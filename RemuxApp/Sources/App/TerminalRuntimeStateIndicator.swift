@@ -14,7 +14,7 @@ struct TerminalRuntimeStateIndicator: View {
                 .frame(width: 6, height: 6)
 
             Text(presentation.label)
-                .font(.caption.weight(.medium))
+                .font(RemuxFont.font(.caption, weight: .medium))
         }
         .foregroundStyle(color)
         .accessibilityElement(children: .combine)

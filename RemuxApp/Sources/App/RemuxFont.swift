@@ -37,6 +37,7 @@ enum RemuxFont {
     static let largeTitle = font(.largeTitle)
     static let title3 = font(.title3)
     static let headline = font(.headline, weight: .semibold)
+    static let subheadline = font(.subheadline)
     static let body = font(.body)
     static let callout = font(.callout)
     static let footnote = font(.footnote)

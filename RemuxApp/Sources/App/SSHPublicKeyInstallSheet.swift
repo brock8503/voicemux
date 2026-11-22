@@ -108,7 +108,7 @@ struct SSHPublicKeyInstallSheet: View {
 
                 if let passwordError = coordinator.passwordError {
                     Text(passwordError)
-                        .font(.footnote)
+                        .font(RemuxFont.footnote)
                         .foregroundStyle(.red)
                 }
 

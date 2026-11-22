@@ -67,7 +67,7 @@ struct ShortcutsSettingsView: View {
                 }
             } header: {
                 Text("Collections")
-                    .font(GhosttyShortcutTypography.sectionLabel)
+                    .font(RemuxFont.font(.subheadline, weight: .semibold))
                     .foregroundStyle(RemuxAppPalette.sectionHeader)
             }
 
@@ -243,7 +243,7 @@ private struct ShortcutCollectionDetailView: View {
                                 .frame(width: 24, height: 24)
 
                             Text("Restore Missing Defaults")
-                                .font(GhosttyShortcutTypography.rowText)
+                                .font(RemuxFont.body)
 
                             Spacer(minLength: 0)
                         }
@@ -358,7 +358,7 @@ private struct ShortcutSettingsRow: View {
 
             if let hint = shortcut.hint, !hint.isEmpty {
                 Text(hint)
-                    .font(GhosttyShortcutTypography.secondaryText)
+                    .font(RemuxFont.footnote)
                     .foregroundStyle(GhosttySheetPalette.secondary)
                     .lineLimit(1)
             }
@@ -398,10 +398,10 @@ private struct ShortcutCollectionSettingsRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(collection.title)
-                    .font(GhosttyShortcutTypography.collectionTitle)
+                    .font(RemuxFont.headline)
                     .foregroundStyle(GhosttySheetPalette.primary)
                 Text(summary)
-                    .font(GhosttyShortcutTypography.secondaryText)
+                    .font(RemuxFont.footnote)
                     .foregroundStyle(GhosttySheetPalette.secondary)
             }
 
@@ -409,7 +409,7 @@ private struct ShortcutCollectionSettingsRow: View {
 
             if favoriteCount > 0 {
                 Label("\(favoriteCount)", systemImage: "star.fill")
-                    .font(GhosttyShortcutTypography.badge)
+                    .font(RemuxFont.font(.caption, weight: .semibold))
                     .foregroundStyle(GhosttySheetPalette.secondary)
                     .labelStyle(.titleAndIcon)
             }
@@ -612,12 +612,12 @@ private struct ShortcutCollectionEditorIconSummaryRow: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(icon.displayTitle)
-                    .font(GhosttyShortcutTypography.collectionTitle)
+                    .font(RemuxFont.headline)
                     .foregroundStyle(GhosttySheetPalette.primary)
                     .lineLimit(1)
 
                 Text(detailText)
-                    .font(GhosttyShortcutTypography.secondaryText)
+                    .font(RemuxFont.footnote)
                     .foregroundStyle(isValid ? GhosttySheetPalette.secondary : Color(uiColor: .systemRed))
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
@@ -965,7 +965,7 @@ private struct ShortcutEditorSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(GhosttyShortcutTypography.sectionLabel)
+                .font(RemuxFont.font(.subheadline, weight: .semibold))
                 .foregroundStyle(GhosttySheetPalette.secondary)
                 .padding(.horizontal, 18)
 
@@ -995,7 +995,7 @@ private struct ShortcutEditorTextFieldRow: View {
 
     var body: some View {
         TextField(title, text: text, axis: axis)
-            .font(GhosttyShortcutTypography.rowText)
+            .font(RemuxFont.body)
             .foregroundStyle(GhosttySheetPalette.primary)
             .tint(RemuxAccent.fill)
             .textFieldStyle(.plain)
@@ -1023,7 +1023,7 @@ private struct ShortcutEditorValueRow<Accessory: View>: View {
             accessory
                 .foregroundStyle(GhosttySheetPalette.secondary)
         }
-        .font(GhosttyShortcutTypography.rowText)
+        .font(RemuxFont.body)
         .padding(.horizontal, 18)
         .frame(minHeight: 56, alignment: .center)
     }
@@ -1039,7 +1039,7 @@ private struct ShortcutEditorModePicker: View {
                     selection = mode
                 } label: {
                     Text(mode.title)
-                        .font(GhosttyShortcutTypography.compactControl)
+                        .font(RemuxFont.font(.footnote, weight: .semibold))
                         .foregroundStyle(selection == mode ? GhosttySheetPalette.primary : GhosttySheetPalette.secondary)
                         .frame(maxWidth: .infinity, minHeight: 32)
                         .background(
@@ -1075,7 +1075,7 @@ private struct ShortcutEditorToggleRow: View {
 
     var body: some View {
         Toggle(title, isOn: isOn)
-            .font(GhosttyShortcutTypography.rowText)
+            .font(RemuxFont.body)
             .foregroundStyle(GhosttySheetPalette.primary)
             .tint(RemuxAccent.fill)
             .padding(.horizontal, 18)

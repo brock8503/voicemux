@@ -223,3 +223,52 @@ private extension UIColor {
         }
     }
 }
+
+extension View {
+    /// Sets JetBrains Mono as the default font, and a monospaced design as the fallback
+    /// for any text that sets only a size.
+    func remuxAppFont() -> some View {
+        font(RemuxFont.body)
+            .fontDesign(.monospaced)
+    }
+}
+
+/// Dresses the UIKit-drawn parts of native chrome (navigation titles, bar buttons,
+/// segmented controls, list section headers) in the app font.
+enum RemuxFontAppearance {
+    @MainActor
+    static func apply() {
+        let title: [NSAttributedString.Key: Any] = [.font: RemuxFont.uiFont(.headline, weight: .semibold)]
+        let largeTitle: [NSAttributedString.Key: Any] = [.font: RemuxFont.uiFont(.largeTitle, weight: .bold)]
+
+        func style(_ appearance: UINavigationBarAppearance) {
+            appearance.titleTextAttributes = title
+            appearance.largeTitleTextAttributes = largeTitle
+        }
+        let standard = UINavigationBarAppearance()
+        style(standard)
+        let compact = UINavigationBarAppearance()
+        style(compact)
+        let scrollEdge = UINavigationBarAppearance()
+        scrollEdge.configureWithTransparentBackground()
+        style(scrollEdge)
+
+        let bar = UINavigationBar.appearance()
+        bar.standardAppearance = standard
+        bar.compactAppearance = compact
+        bar.compactScrollEdgeAppearance = scrollEdge
+        bar.scrollEdgeAppearance = scrollEdge
+
+        let buttonFont: [NSAttributedString.Key: Any] = [.font: RemuxFont.uiFont(.body)]
+        for state in [UIControl.State.normal, .highlighted, .disabled, .focused] {
+            UIBarButtonItem.appearance().setTitleTextAttributes(buttonFont, for: state)
+        }
+
+        let segmentFont: [NSAttributedString.Key: Any] = [.font: RemuxFont.uiFont(.footnote, weight: .medium)]
+        UISegmentedControl.appearance().setTitleTextAttributes(segmentFont, for: .normal)
+        UISegmentedControl.appearance().setTitleTextAttributes(segmentFont, for: .selected)
+
+        UILabel.appearance(whenContainedInInstancesOf: [UITableViewHeaderFooterView.self]).font =
+            RemuxFont.uiFont(.footnote)
+    }
+}

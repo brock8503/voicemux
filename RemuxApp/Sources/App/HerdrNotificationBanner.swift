@@ -83,12 +83,12 @@ struct HerdrNotificationBanner: View {
                             // The banner is dark in either appearance.
                             .environment(\.colorScheme, .dark)
                         Text(content.title)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(RemuxFont.font(.subheadline, weight: .semibold))
                             .foregroundStyle(.white)
                     }
                     if let place = content.place {
                         Text(place)
-                            .font(.system(size: 13))
+                            .font(RemuxFont.footnote)
                             .foregroundStyle(Self.secondary)
                     }
                 }
@@ -96,7 +96,7 @@ struct HerdrNotificationBanner: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text("now")
-                .font(.system(size: 12))
+                .font(RemuxFont.caption)
                 .foregroundStyle(Self.secondary)
         }
         .padding(.horizontal, 14)

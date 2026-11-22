@@ -369,7 +369,7 @@ struct SessionSwitcherView<NewSessionContent: View>: View {
                     Image(systemName: "arrow.clockwise")
                 }
             }
-            .font(.caption.weight(.semibold))
+            .font(RemuxFont.font(.caption, weight: .semibold))
             .foregroundStyle(TerminalSelectionSheetPalette.secondary)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
@@ -527,7 +527,7 @@ struct SessionSwitcherView<NewSessionContent: View>: View {
             onCreateHerdrWorkspace(session.id)
         } label: {
             Label("New Workspace", systemImage: "plus")
-                .font(.body)
+                .font(RemuxFont.body)
                 .foregroundStyle(RemuxAccent.fill)
                 .padding(.leading, HerdrWorkspaceSwitcherRow.leadingInset)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -555,24 +555,24 @@ struct SessionSwitcherView<NewSessionContent: View>: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass")
-                    .font(.callout.weight(.semibold))
+                    .font(RemuxFont.font(.callout, weight: .semibold))
                     .foregroundStyle(TerminalSelectionSheetPalette.secondary)
                     .frame(width: 28, height: 32)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Find Available Sessions…")
-                        .font(.headline)
+                        .font(RemuxFont.headline)
                         .foregroundStyle(TerminalSelectionSheetPalette.primary)
 
                     Text(availableSessionsBrowserSummary)
-                        .font(.footnote)
+                        .font(RemuxFont.footnote)
                         .foregroundStyle(TerminalSelectionSheetPalette.secondary)
                 }
 
                 Spacer(minLength: 8)
 
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
+                    .font(RemuxFont.font(.caption, weight: .semibold))
                     .foregroundStyle(TerminalSelectionSheetPalette.tertiary)
             }
             .frame(minHeight: 52)
@@ -692,7 +692,7 @@ struct SessionSwitcherSectionHeader: View {
 
     var body: some View {
         Text(title)
-            .font(.caption.weight(.semibold))
+            .font(RemuxFont.font(.caption, weight: .semibold))
             .foregroundStyle(TerminalSelectionSheetPalette.secondary)
             .textCase(nil)
     }
@@ -734,7 +734,7 @@ private struct ActiveSessionSwitcherRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 7) {
                     Text(session.sessionName)
-                        .font(.headline)
+                        .font(RemuxFont.headline)
                         .foregroundStyle(TerminalSelectionSheetPalette.primary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -757,7 +757,7 @@ private struct ActiveSessionSwitcherRow: View {
 
                     TerminalRuntimeStateIndicator(state: session.runtimeState)
                 }
-                .font(.footnote)
+                .font(RemuxFont.footnote)
                 .foregroundStyle(TerminalSelectionSheetPalette.secondary)
                 .lineLimit(1)
             }
@@ -766,14 +766,14 @@ private struct ActiveSessionSwitcherRow: View {
 
             if session.showsCheckmark(disclosure: disclosure) {
                 Image(systemName: "checkmark")
-                    .font(.body.weight(.semibold))
+                    .font(RemuxFont.font(.body, weight: .semibold))
                     .foregroundStyle(RemuxAccent.fill)
                     .accessibilityHidden(true)
             }
 
             if let disclosure {
                 Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
+                    .font(RemuxFont.font(.footnote, weight: .semibold))
                     .foregroundStyle(TerminalSelectionSheetPalette.tertiary)
                     .rotationEffect(.degrees(disclosure ? 90 : 0))
                     .accessibilityHidden(true)
@@ -823,7 +823,7 @@ private struct HerdrWorkspaceSwitcherRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(workspace.label)
-                    .font(.body.weight(.medium))
+                    .font(RemuxFont.font(.body, weight: .medium))
                     .foregroundStyle(TerminalSelectionSheetPalette.primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -835,7 +835,7 @@ private struct HerdrWorkspaceSwitcherRow: View {
                     }
 
                 Text(tabCount)
-                    .font(.footnote)
+                    .font(RemuxFont.footnote)
                     .foregroundStyle(TerminalSelectionSheetPalette.secondary)
             }
 
@@ -843,7 +843,7 @@ private struct HerdrWorkspaceSwitcherRow: View {
 
             if isCurrent {
                 Image(systemName: "checkmark")
-                    .font(.body.weight(.semibold))
+                    .font(RemuxFont.font(.body, weight: .semibold))
                     .foregroundStyle(RemuxAccent.fill)
                     .accessibilityHidden(true)
             }
@@ -882,21 +882,21 @@ private struct AvailableSessionSwitcherRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(session.id.locator.name)
-                    .font(.headline)
+                    .font(RemuxFont.headline)
                     .foregroundStyle(TerminalSelectionSheetPalette.primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
 
                 if let detail {
                     Text(detail)
-                        .font(.footnote)
+                        .font(RemuxFont.footnote)
                         .foregroundStyle(TerminalSelectionSheetPalette.secondary)
                         .lineLimit(1)
                 }
 
                 if let reason = session.unavailableReason {
                     Text(reason)
-                        .font(.footnote)
+                        .font(RemuxFont.footnote)
                         .foregroundStyle(TerminalSelectionSheetPalette.tertiary)
                         .lineLimit(2)
                 }
@@ -926,7 +926,7 @@ private struct RecentSessionSwitcherRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(session.sessionName)
-                    .font(.headline)
+                    .font(RemuxFont.headline)
                     .foregroundStyle(TerminalSelectionSheetPalette.primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -947,13 +947,13 @@ private struct RecentSessionSwitcherRow: View {
 
                     SessionLastOpenedText(date: session.lastOpenedAt)
                 }
-                .font(.footnote)
+                .font(RemuxFont.footnote)
                 .foregroundStyle(TerminalSelectionSheetPalette.secondary)
                 .lineLimit(1)
 
                 if let reason = session.unavailableReason {
                     Text(reason)
-                        .font(.footnote)
+                        .font(RemuxFont.footnote)
                         .foregroundStyle(TerminalSelectionSheetPalette.tertiary)
                         .lineLimit(2)
                 }
@@ -1131,26 +1131,26 @@ private struct NewSessionServerPickerView: View {
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "server.rack")
-                        .font(.callout.weight(.semibold))
+                        .font(RemuxFont.font(.callout, weight: .semibold))
                         .foregroundStyle(TerminalSelectionSheetPalette.secondary)
                         .frame(width: 32, height: 32)
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
                             Text(server.displayName)
-                                .font(.headline)
+                                .font(RemuxFont.headline)
                                 .foregroundStyle(TerminalSelectionSheetPalette.primary)
                                 .lineLimit(1)
 
                             if server.id == currentServerID {
                                 Text("Current")
-                                    .font(.caption2.weight(.semibold))
+                                    .font(RemuxFont.font(.caption2, weight: .semibold))
                                     .foregroundStyle(TerminalSelectionSheetPalette.secondary)
                             }
                         }
 
                         Text(server.displayAddress)
-                            .font(.footnote.monospaced())
+                            .font(RemuxFont.footnote)
                             .foregroundStyle(TerminalSelectionSheetPalette.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -1159,7 +1159,7 @@ private struct NewSessionServerPickerView: View {
                     Spacer(minLength: 0)
 
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                        .font(RemuxFont.font(.caption, weight: .semibold))
                         .foregroundStyle(TerminalSelectionSheetPalette.tertiary)
                 }
                 .padding(.vertical, 4)

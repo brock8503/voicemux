@@ -118,6 +118,14 @@ final class RemuxAppUITests: XCTestCase {
         add(attachment)
     }
 
+    func testSettingsUsableAtAccessibilityTextSize() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+        launchSimulatorApp()
+        app.buttons["library.settings"].tap()
+        XCTAssertTrue(settingsForm.waitForExistence(timeout: 2))
+        XCTAssertTrue(app.switches["settings.use-default-font"].isHittable)
+    }
+
     func testCreatesSSHServerThenStartsFirstSessionWithSimulatorTransport() {
         launchSimulatorApp()
         openConnectionSetup()

@@ -64,7 +64,7 @@ struct TerminalAgentStateLine: View {
             TerminalAgentDot(status: state.status, size: 7)
             Text(state.word)
         }
-        .font(.system(size: 11, weight: .semibold))
+        .font(RemuxFont.font(.caption2, weight: .semibold))
         .foregroundStyle(state.status.color)
         .lineLimit(1)
     }

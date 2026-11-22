@@ -307,11 +307,11 @@ struct SessionAgentsList: View {
                 .foregroundStyle(.secondary)
             Spacer(minLength: 8)
             Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
+                .font(RemuxFont.font(.footnote, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .rotationEffect(.degrees(isFolded ? 0 : 90))
         }
-        .font(.subheadline.weight(.semibold))
+        .font(RemuxFont.font(.subheadline, weight: .semibold))
         .textCase(nil)
         .frame(maxWidth: .infinity, minHeight: 32)
         // The whole header folds its section, not only its words: a button in a list's header takes touches
@@ -362,13 +362,13 @@ struct SessionAgentsHomeRows: View {
                             Text(summary).lineLimit(1)
                         }
                     }
-                    .font(.subheadline.weight(.medium))
+                    .font(RemuxFont.font(.subheadline, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                        .font(RemuxFont.font(.caption, weight: .semibold))
                         .foregroundStyle(.tertiary)
                         .accessibilityHidden(true)
                 }
@@ -401,7 +401,7 @@ private struct SessionAgentRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(entry.heading)
-                    .font(.headline)
+                    .font(RemuxFont.headline)
                     .lineLimit(showsState ? 1 : 2)
 
                 let lines = entry.placeLines(namesSession: namesSession)
@@ -411,7 +411,7 @@ private struct SessionAgentRow: View {
                             secondLine(place: line).lineLimit(1)
                         }
                     }
-                    .font(.footnote)
+                    .font(RemuxFont.footnote)
                     .foregroundStyle(.secondary)
                 }
             }
@@ -419,7 +419,7 @@ private struct SessionAgentRow: View {
             Spacer(minLength: 8)
 
             Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
+                .font(RemuxFont.font(.caption, weight: .semibold))
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
         }

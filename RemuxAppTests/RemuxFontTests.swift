@@ -28,4 +28,13 @@ final class RemuxFontTests: XCTestCase {
         let scaled = RemuxFont.uiFont(.body, compatibleWith: large).pointSize
         XCTAssertGreaterThan(scaled, regular)
     }
+
+    @MainActor
+    func testAppearanceSetsNavigationTitleFont() {
+        RemuxFontAppearance.apply()
+        let attrs = UINavigationBar.appearance().standardAppearance.titleTextAttributes
+        XCTAssertEqual((attrs[.font] as? UIFont)?.familyName, "JetBrains Mono")
+        let large = UINavigationBar.appearance().standardAppearance.largeTitleTextAttributes
+        XCTAssertEqual((large[.font] as? UIFont)?.familyName, "JetBrains Mono")
+    }
 }

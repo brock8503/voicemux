@@ -136,6 +136,7 @@ private struct RemuxWorkspaceShell: View {
             )
         }
         .remuxAppTheme(shownTerminalTheme)
+        .remuxAppFont()
         .onAppear {
             model.handleAppLifecyclePhase(
                 RemuxAppLifecycleProjection(scenePhase: scenePhase).appLifecyclePhase
@@ -1419,7 +1420,7 @@ private struct ConnectionLibraryView: View {
                         Text(serverEditMode.isEditing ? "Done" : "Reorder")
                             .frame(minWidth: 44, minHeight: 44)
                     }
-                    .font(.subheadline)
+                    .font(RemuxFont.subheadline)
                     .textCase(nil)
                     .accessibilityLabel(serverEditMode.isEditing ? "Done Reordering Servers" : "Reorder Servers")
                     .accessibilityIdentifier("library.servers.edit")
@@ -1546,7 +1547,7 @@ private struct LibraryHomeSectionHeader: View {
 
     var body: some View {
         Text(title)
-            .font(.subheadline.weight(.semibold))
+            .font(RemuxFont.font(.subheadline, weight: .semibold))
             .foregroundStyle(LibraryHomePalette.sectionHeader)
             .textCase(nil)
     }
@@ -1671,7 +1672,7 @@ private struct ServerDetailView: View {
                     .accessibilityIdentifier("library.server.available.loading")
                 } else if notices.checkFailed {
                     Text("Couldn't check \(server.displayName), so its other sessions aren't listed. Pull down to try again.")
-                        .font(.subheadline)
+                        .font(RemuxFont.subheadline)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("library.server.check-failed")
                 }
@@ -1769,23 +1770,23 @@ private struct ServerDetailView: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: isChanged ? "exclamationmark.triangle.fill" : "checkmark.shield")
-                    .font(.title3)
+                    .font(RemuxFont.title3)
                     .foregroundStyle(isChanged ? Color.red : Color.secondary)
                     .frame(width: 30)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(isChanged ? "Host key changed" : "Verify this server")
-                        .font(.headline)
+                        .font(RemuxFont.headline)
                         .foregroundStyle(isChanged ? Color.red : Color.accentColor)
                     Text(isChanged ? "Remux won't connect until you review it." : "First connection. Check its host key.")
-                        .font(.subheadline)
+                        .font(RemuxFont.subheadline)
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer(minLength: 8)
 
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
+                    .font(RemuxFont.font(.caption, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
             .padding(.vertical, 2)
@@ -1826,11 +1827,11 @@ private struct AvailableServerSessionRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(sessionName)
-                    .font(.headline)
+                    .font(RemuxFont.headline)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(detail)
-                    .font(.footnote)
+                    .font(RemuxFont.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
@@ -1839,7 +1840,7 @@ private struct AvailableServerSessionRow: View {
 
             if session.unavailableReason == nil {
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
+                    .font(RemuxFont.font(.caption, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
         }
@@ -1901,7 +1902,7 @@ struct DisclosureRowLabel: View {
 
     var body: some View {
         Label(title, systemImage: systemImage)
-            .font(.subheadline.weight(.medium))
+            .font(RemuxFont.font(.subheadline, weight: .medium))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -1917,7 +1918,7 @@ private struct DeviceKeyInfoButton: View {
             isPresented = true
         } label: {
             Image(systemName: "info.circle")
-                .font(.body)
+                .font(RemuxFont.body)
                 .foregroundStyle(.secondary)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -1927,7 +1928,7 @@ private struct DeviceKeyInfoButton: View {
         .accessibilityIdentifier("connection.private-key.device-key-info")
         .popover(isPresented: $isPresented) {
             Text("The private key is generated and used inside this \(UIDevice.current.model)’s security hardware, the Secure Enclave. It can’t be exported or transferred to another device.")
-                .font(.footnote)
+                .font(RemuxFont.footnote)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: 280, alignment: .leading)
                 .padding()
@@ -1989,10 +1990,10 @@ private struct ActiveSessionLibraryRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(session.target.workspace.sessionName)
-                    .font(.headline)
+                    .font(RemuxFont.headline)
                     .lineLimit(1)
                 Text(session.target.server.displayName)
-                    .font(.footnote)
+                    .font(RemuxFont.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -2002,7 +2003,7 @@ private struct ActiveSessionLibraryRow: View {
             TerminalRuntimeStateIndicator(state: session.runtimeState)
 
             Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
+                .font(RemuxFont.font(.caption, weight: .semibold))
                 .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 2)
@@ -2033,7 +2034,7 @@ private struct SessionLibraryRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(workspace.sessionName)
-                    .font(.headline)
+                    .font(RemuxFont.headline)
                     .lineLimit(1)
 
                 subtitle
@@ -2047,7 +2048,7 @@ private struct SessionLibraryRow: View {
 
             if unavailableReason == nil {
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
+                    .font(RemuxFont.font(.caption, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
         }
@@ -2061,13 +2062,13 @@ private struct SessionLibraryRow: View {
     private var subtitle: some View {
         if let unavailableReason {
             Text("Unavailable: \(unavailableReason)")
-                .font(.footnote)
+                .font(RemuxFont.footnote)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
         } else if let problem {
             // Wraps rather than truncates: beside a session's state, "Set path" would be cut off.
             Text(problem.sessionRowLine(for: workspace.backend))
-                .font(.footnote)
+                .font(RemuxFont.footnote)
                 .foregroundStyle(.orange)
                 .lineLimit(2)
         } else {
@@ -2085,13 +2086,13 @@ private struct SessionLibraryRow: View {
                     .accessibilityHidden(true)
                 SessionLastOpenedText(date: workspace.lastOpenedAt)
             }
-            .font(.footnote)
+            .font(RemuxFont.footnote)
             .foregroundStyle(.secondary)
             .lineLimit(1)
 
         case .lastOpenedOnly:
             SessionLastOpenedText(date: workspace.lastOpenedAt)
-                .font(.footnote)
+                .font(RemuxFont.footnote)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
@@ -2107,14 +2108,14 @@ private struct ServerLibraryRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "server.rack")
-                .font(.callout.weight(.semibold))
+                .font(RemuxFont.font(.callout, weight: .semibold))
                 .foregroundStyle(LibraryHomePalette.rowIconForeground)
                 .frame(width: 30, height: 30)
                 .background(LibraryHomePalette.rowIconSurface, in: RoundedRectangle(cornerRadius: 7))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(server.displayName)
-                    .font(.headline)
+                    .font(RemuxFont.headline)
                     .lineLimit(1)
 
                 Text(
@@ -2124,7 +2125,7 @@ private struct ServerLibraryRow: View {
                         latestWorkspace: nil
                     )
                 )
-                .font(.footnote)
+                .font(RemuxFont.footnote)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             }
@@ -2473,12 +2474,12 @@ private struct TerminalThemePreviewPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Preview")
-                    .font(.headline)
+                    .font(RemuxFont.headline)
 
                 Spacer()
 
                 Text(settings.theme.displayName)
-                    .font(.subheadline)
+                    .font(RemuxFont.subheadline)
                     .foregroundStyle(.secondary)
             }
 
@@ -2535,7 +2536,7 @@ private struct TerminalThemePreviewSurface: View {
 
             case .failed:
                 Label("Preview unavailable", systemImage: "exclamationmark.triangle")
-                    .font(.caption)
+                    .font(RemuxFont.caption)
                     .foregroundStyle(.secondary)
             }
         }
@@ -2885,7 +2886,7 @@ struct ConnectionSetupView: View {
                 Text("Advanced")
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.bold))
+                    .font(RemuxFont.font(.footnote, weight: .bold))
                     .rotationEffect(.degrees(isAdvancedShown ? 90 : 0))
             }
             .foregroundStyle(Color.primary)
@@ -3075,9 +3076,9 @@ struct ConnectionSetupView: View {
         var font: Font {
             switch self {
             case .standard:
-                .body
+                RemuxFont.body
             case .monospaced:
-                .body.monospaced()
+                RemuxFont.body
             }
         }
     }
@@ -3098,7 +3099,7 @@ struct ConnectionSetupView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.footnote.weight(.semibold))
+                .font(RemuxFont.font(.footnote, weight: .semibold))
                 .foregroundStyle(.secondary)
 
             HStack(spacing: 8) {
@@ -3139,7 +3140,7 @@ struct ConnectionSetupView: View {
                             .accessibilityIdentifier("\(accessibilityIdentifier).note.detail")
                     }
                 }
-                .font(.footnote)
+                .font(RemuxFont.footnote)
                 .foregroundStyle(.secondary)
             }
         }
@@ -3221,7 +3222,7 @@ struct ConnectionSetupView: View {
     private func passwordInputRow(validationMessage: String?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Password")
-                .font(.footnote.weight(.semibold))
+                .font(RemuxFont.font(.footnote, weight: .semibold))
                 .foregroundStyle(.secondary)
 
             SecureField(isClosing ? "" : "Required", text: secureBinding(for: \.password))
@@ -3248,7 +3249,7 @@ struct ConnectionSetupView: View {
             "Signs in with your Tailscale identity, so you don’t need a password or key. " +
             "If Tailscale asks you to verify, Remux offers to open the verification page."
         )
-        .font(.footnote)
+        .font(RemuxFont.footnote)
         .foregroundStyle(.secondary)
         .padding(.vertical, 6)
         .accessibilityIdentifier("connection.authentication.tailscale-info")
@@ -3401,7 +3402,7 @@ struct ConnectionSetupView: View {
                     .lineLimit(1)
 
                 Text(importedPrivateKeySubtitle)
-                    .font(.footnote)
+                    .font(RemuxFont.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -3488,7 +3489,7 @@ struct ConnectionSetupView: View {
         let style = outcome?.style ?? AnyShapeStyle(.secondary)
         return HStack(alignment: .top, spacing: 12) {
             Image(systemName: outcome?.systemImage ?? systemImage)
-                .font(.body.weight(.semibold))
+                .font(RemuxFont.font(.body, weight: .semibold))
                 .foregroundStyle(style)
                 .frame(width: 22)
 
@@ -3504,7 +3505,7 @@ struct ConnectionSetupView: View {
                         Text(subtitle)
                     }
                 }
-                .font(.footnote)
+                .font(RemuxFont.footnote)
                 .foregroundStyle(style)
             }
 
@@ -3570,7 +3571,7 @@ struct ConnectionSetupView: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "ellipsis.circle")
-                    .font(.body.weight(.semibold))
+                    .font(RemuxFont.font(.body, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 22)
 
@@ -3579,14 +3580,14 @@ struct ConnectionSetupView: View {
                         .foregroundStyle(.primary)
 
                     Text("Import, paste, generate, remove")
-                        .font(.footnote)
+                        .font(RemuxFont.footnote)
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer(minLength: 12)
 
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.footnote.weight(.semibold))
+                    .font(RemuxFont.font(.footnote, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
             .contentShape(Rectangle())
@@ -3598,7 +3599,7 @@ struct ConnectionSetupView: View {
     private func privateKeyPassphraseRow() -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Key Passphrase")
-                .font(.footnote.weight(.semibold))
+                .font(RemuxFont.font(.footnote, weight: .semibold))
                 .foregroundStyle(.secondary)
 
             SecureField(
@@ -3636,7 +3637,7 @@ struct ConnectionSetupView: View {
             Button(action: action) {
                 HStack(spacing: 12) {
                     Image(systemName: systemImage)
-                        .font(.body.weight(.semibold))
+                        .font(RemuxFont.font(.body, weight: .semibold))
                         .foregroundStyle(isDestructive ? Color.red : Color.secondary)
                         .frame(width: 22)
 
@@ -3798,7 +3799,7 @@ struct ConnectionSetupView: View {
     private func fieldValidationMessage(_ message: String?) -> some View {
         if let message {
             Text(message)
-                .font(.footnote)
+                .font(RemuxFont.footnote)
                 .foregroundStyle(.red)
         }
     }
@@ -3825,18 +3826,18 @@ private struct ConnectionServerSummaryRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "server.rack")
-                .font(.callout.weight(.semibold))
+                .font(RemuxFont.font(.callout, weight: .semibold))
                 .foregroundStyle(LibraryHomePalette.rowIconForeground)
                 .frame(width: 30, height: 30)
                 .background(LibraryHomePalette.rowIconSurface, in: RoundedRectangle(cornerRadius: 7))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(draft.displayName)
-                    .font(.headline)
+                    .font(RemuxFont.headline)
                     .lineLimit(1)
 
                 Text("\(draft.username)@\(draft.host)\(draft.port == "22" ? "" : ":\(draft.port)")")
-                    .font(.footnote.monospaced())
+                    .font(RemuxFont.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -3945,9 +3946,9 @@ private struct FailureView: View {
     var body: some View {
         VStack(spacing: 12) {
             Text("Remux failed")
-                .font(.headline)
+                .font(RemuxFont.headline)
             Text(message)
-                .font(.footnote)
+                .font(RemuxFont.footnote)
                 .multilineTextAlignment(.center)
         }
         .padding()
@@ -3977,9 +3978,9 @@ private extension View {
                     ToolbarItem(placement: .principal) {
                         VStack(spacing: 0) {
                             Text(title)
-                                .font(.headline)
+                                .font(RemuxFont.headline)
                             Text(subtitle)
-                                .font(.caption)
+                                .font(RemuxFont.caption)
                                 .foregroundStyle(.secondary)
                         }
                         .accessibilityElement(children: .combine)
