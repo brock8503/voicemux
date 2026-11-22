@@ -272,3 +272,18 @@ enum RemuxFontAppearance {
             RemuxFont.uiFont(.footnote)
     }
 }
+
+private struct RemuxRowLineLimit: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func body(content: Content) -> some View {
+        content.lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+    }
+}
+
+extension View {
+    /// One line at regular sizes; wraps at accessibility sizes so nothing is clipped.
+    func remuxRowLineLimit() -> some View {
+        modifier(RemuxRowLineLimit())
+    }
+}

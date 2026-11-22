@@ -1828,7 +1828,7 @@ private struct AvailableServerSessionRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(sessionName)
                     .font(RemuxFont.headline)
-                    .lineLimit(1)
+                    .remuxRowLineLimit()
                     .truncationMode(.middle)
                 Text(detail)
                     .font(RemuxFont.footnote)
@@ -1991,11 +1991,11 @@ private struct ActiveSessionLibraryRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(session.target.workspace.sessionName)
                     .font(RemuxFont.headline)
-                    .lineLimit(1)
+                    .remuxRowLineLimit()
                 Text(session.target.server.displayName)
                     .font(RemuxFont.footnote)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .remuxRowLineLimit()
             }
 
             Spacer()
@@ -2035,7 +2035,7 @@ private struct SessionLibraryRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(workspace.sessionName)
                     .font(RemuxFont.headline)
-                    .lineLimit(1)
+                    .remuxRowLineLimit()
 
                 subtitle
             }
@@ -2088,13 +2088,13 @@ private struct SessionLibraryRow: View {
             }
             .font(RemuxFont.footnote)
             .foregroundStyle(.secondary)
-            .lineLimit(1)
+            .remuxRowLineLimit()
 
         case .lastOpenedOnly:
             SessionLastOpenedText(date: workspace.lastOpenedAt)
                 .font(RemuxFont.footnote)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .remuxRowLineLimit()
         }
     }
 }
@@ -2116,10 +2116,15 @@ private struct ServerLibraryRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(server.displayName)
                     .font(RemuxFont.headline)
-                    .lineLimit(1)
+                    .remuxRowLineLimit()
+
+                Text(server.displayAddress)
+                    .font(RemuxFont.footnote)
+                    .foregroundStyle(.secondary)
+                    .remuxRowLineLimit()
 
                 Text(
-                    server.displayAddress + " · " + serverSummary(
+                    serverSummary(
                         sessionCount: sessionCount,
                         connectedSessionCount: connectedSessionCount,
                         latestWorkspace: nil
@@ -2127,7 +2132,7 @@ private struct ServerLibraryRow: View {
                 )
                 .font(RemuxFont.footnote)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .remuxRowLineLimit()
             }
 
             Spacer(minLength: 0)
@@ -2161,6 +2166,7 @@ private struct TerminalSettingsView: View {
     @Binding private var sourceSettings: TerminalSettings
     private let shortcutStore: ShortcutStore
     @State private var settings: TerminalSettings
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(
         settings: Binding<TerminalSettings>,
@@ -2169,6 +2175,25 @@ private struct TerminalSettingsView: View {
         _sourceSettings = settings
         self.shortcutStore = shortcutStore
         _settings = State(initialValue: settings.wrappedValue)
+    }
+
+    /// Segmented at regular sizes; a menu at accessibility sizes, where segment labels clip.
+    @ViewBuilder
+    private var themePicker: some View {
+        let picker = Picker("Terminal theme", selection: themeBinding) {
+            ForEach(TerminalTheme.allCases) { theme in
+                Text(theme.pickerTitle).tag(theme)
+            }
+        }
+        if dynamicTypeSize.isAccessibilitySize {
+            picker
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("settings.theme")
+        } else {
+            picker
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("settings.theme")
+        }
     }
 
     var body: some View {
@@ -2196,13 +2221,7 @@ private struct TerminalSettingsView: View {
             .libraryHomeListRowSurface()
 
             Section("Theme") {
-                Picker("Terminal theme", selection: themeBinding) {
-                    ForEach(TerminalTheme.allCases) { theme in
-                        Text(theme.pickerTitle).tag(theme)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("settings.theme")
+                themePicker
 
                 TerminalThemePreviewPanel(settings: settings)
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
