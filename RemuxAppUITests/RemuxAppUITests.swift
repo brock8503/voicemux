@@ -1225,6 +1225,14 @@ final class RemuxAppUITests: XCTestCase {
         let fontSize = app.descendants(matching: .any)["settings.font-size"]
         XCTAssertTrue(fontSize.waitForExistence(timeout: 2))
         XCTAssertEqual(fontSize.label, "Font size, 10")
+        let stepper = app.steppers["settings.font-size.stepper"]
+        XCTAssertTrue(stepper.waitForExistence(timeout: 2))
+        stepper.buttons.element(boundBy: 1).tap()
+        let incremented = expectation(
+            for: NSPredicate(format: "label == %@", "Font size, 11"),
+            evaluatedWith: fontSize
+        )
+        wait(for: [incremented], timeout: 3)
 
         let themeButton = app.descendants(matching: .any)["settings.theme"]
         XCTAssertTrue(themeButton.waitForExistence(timeout: 2))
@@ -7633,7 +7641,7 @@ final class RemuxAppUITests: XCTestCase {
 
     private func tapFontDefaultToggle() {
         if app.switches["settings.use-default-font"].exists {
-            app.switches["settings.use-default-font"].tap()
+            app.switches["settings.use-default-font"].switches.firstMatch.tap()
             return
         }
 
