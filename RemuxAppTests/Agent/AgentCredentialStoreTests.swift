@@ -1,0 +1,71 @@
+import XCTest
+import Security
+@testable import Remux
+
+final class AgentCredentialStoreTests: XCTestCase {
+    private let sample = AgentConfiguration(
+        agentID: "agent_1",
+        tokenEndpoint: URL(string: "https://example.test/token"),
+        voiceEnabled: true
+    )
+
+    func testInMemoryStoreStartsEmpty() async throws {
+        let store = InMemoryAgentCredentialStore()
+        let loaded = try await store.loadConfiguration()
+        let secret = try await store.appSecret()
+        XCTAssertNil(loaded)
+        XCTAssertNil(secret)
+    }
+
+    func testInMemoryStoreRoundTripsConfiguration() async throws {
+        let store = InMemoryAgentCredentialStore()
+        try await store.save(sample, appSecret: "s")
+        let loaded = try await store.loadConfiguration()
+        let secret = try await store.appSecret()
+        XCTAssertEqual(loaded, sample)
+        XCTAssertEqual(secret, "s")
+    }
+
+    func testInMemoryStoreSavingNilSecretClearsIt() async throws {
+        let store = InMemoryAgentCredentialStore()
+        try await store.save(sample, appSecret: "s")
+        try await store.save(sample, appSecret: nil)
+        let secret = try await store.appSecret()
+        XCTAssertNil(secret)
+    }
+
+    func testInMemoryStorePreloaded() async throws {
+        let store = InMemoryAgentCredentialStore(configuration: sample, appSecret: "x")
+        let loaded = try await store.loadConfiguration()
+        XCTAssertEqual(loaded, sample)
+    }
+
+    func testDefaultServiceName() {
+        XCTAssertEqual(KeychainAgentCredentialStore.defaultService, "dev.remux.agent-credentials")
+    }
+
+    func testKeychainStoreRoundTrip() async throws {
+        let suffix = UUID().uuidString
+        let store = KeychainAgentCredentialStore(
+            configurationAccount: "test-config-\(suffix)",
+            secretAccount: "test-secret-\(suffix)"
+        )
+        do {
+            try await store.save(sample, appSecret: "s3")
+        } catch KeychainAgentCredentialStoreError.saveFailed(let status) where status == errSecMissingEntitlement {
+            throw XCTSkip("Keychain unavailable in this test host")
+        }
+        let loaded = try await store.loadConfiguration()
+        let secret = try await store.appSecret()
+        XCTAssertEqual(loaded, sample)
+        XCTAssertEqual(secret, "s3")
+
+        try await store.save(sample, appSecret: nil)
+        let cleared = try await store.appSecret()
+        XCTAssertNil(cleared)
+
+        try await store.deleteAll()
+        let gone = try await store.loadConfiguration()
+        XCTAssertNil(gone)
+    }
+}
