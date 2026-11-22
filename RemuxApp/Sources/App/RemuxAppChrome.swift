@@ -225,25 +225,29 @@ private extension UIColor {
 }
 
 extension View {
-    /// Sets JetBrains Mono as the default font, and a monospaced design as the fallback
-    /// for any text that sets only a size.
+    /// Sets JetBrains Mono as the default font.
     func remuxAppFont() -> some View {
         font(RemuxFont.body)
-            .fontDesign(.monospaced)
     }
 }
 
 /// Dresses the UIKit-drawn parts of native chrome (navigation titles, bar buttons,
-/// segmented controls, list section headers) in the app font.
+/// segmented controls) in the app font.
 enum RemuxFontAppearance {
     @MainActor
     static func apply() {
         let title: [NSAttributedString.Key: Any] = [.font: RemuxFont.uiFont(.headline, weight: .semibold)]
         let largeTitle: [NSAttributedString.Key: Any] = [.font: RemuxFont.uiFont(.largeTitle, weight: .bold)]
 
+        let doneButton: [NSAttributedString.Key: Any] = [.font: RemuxFont.uiFont(.body, weight: .semibold)]
+
         func style(_ appearance: UINavigationBarAppearance) {
             appearance.titleTextAttributes = title
             appearance.largeTitleTextAttributes = largeTitle
+            appearance.doneButtonAppearance.normal.titleTextAttributes = doneButton
+            appearance.doneButtonAppearance.highlighted.titleTextAttributes = doneButton
+            appearance.doneButtonAppearance.disabled.titleTextAttributes = doneButton
+            appearance.doneButtonAppearance.focused.titleTextAttributes = doneButton
         }
         let standard = UINavigationBarAppearance()
         style(standard)
@@ -267,9 +271,6 @@ enum RemuxFontAppearance {
         let segmentFont: [NSAttributedString.Key: Any] = [.font: RemuxFont.uiFont(.footnote, weight: .medium)]
         UISegmentedControl.appearance().setTitleTextAttributes(segmentFont, for: .normal)
         UISegmentedControl.appearance().setTitleTextAttributes(segmentFont, for: .selected)
-
-        UILabel.appearance(whenContainedInInstancesOf: [UITableViewHeaderFooterView.self]).font =
-            RemuxFont.uiFont(.footnote)
     }
 }
 

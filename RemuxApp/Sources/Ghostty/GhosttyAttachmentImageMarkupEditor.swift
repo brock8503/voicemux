@@ -171,7 +171,7 @@ struct GhosttyAttachmentImageMarkupEditor: View {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.system(size: 28, weight: .semibold))
                 Text("Image could not be opened.")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(RemuxFont.font(.subheadline, weight: .semibold))
             }
             .foregroundStyle(.secondary)
         }

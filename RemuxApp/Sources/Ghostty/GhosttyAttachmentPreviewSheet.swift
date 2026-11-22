@@ -319,7 +319,7 @@ struct GhosttyAttachmentPreviewSheet: View {
 
             Link(destination: url) {
                 Label("Open Link", systemImage: "arrow.up.forward")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(RemuxFont.font(.subheadline, weight: .semibold))
                     .padding(.horizontal, 18)
                     .frame(height: 40)
                     .frame(maxWidth: .infinity)
@@ -348,7 +348,7 @@ struct GhosttyAttachmentPreviewSheet: View {
     @ViewBuilder
     private func textPreview(textBinding: Binding<String>) -> some View {
         TextEditor(text: textBinding)
-            .font(.system(size: 14, weight: .regular, design: .monospaced))
+            .font(RemuxFont.font(.subheadline))
             .foregroundStyle(GhosttySheetPalette.primary)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -369,7 +369,7 @@ struct GhosttyAttachmentPreviewSheet: View {
                 .foregroundStyle(GhosttySheetPalette.secondary)
 
             Text("Preview unavailable")
-                .font(.system(size: 15, weight: .semibold))
+                .font(RemuxFont.font(.subheadline, weight: .semibold))
                 .foregroundStyle(GhosttySheetPalette.primary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

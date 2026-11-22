@@ -85,7 +85,7 @@ struct TerminalSelectionSheetContextLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12, weight: .semibold))
+            .font(RemuxFont.font(.caption, weight: .semibold))
             .foregroundStyle(TerminalSelectionSheetPalette.secondary)
             .lineLimit(1)
             .truncationMode(.middle)
@@ -162,7 +162,7 @@ struct TerminalSelectionSheetActionButton: View {
             action?()
         } label: {
             Label(title, systemImage: systemName)
-                .font(.body.weight(.semibold))
+                .font(RemuxFont.font(.body, weight: .semibold))
                 .foregroundStyle(TerminalSelectionSheetPalette.primary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

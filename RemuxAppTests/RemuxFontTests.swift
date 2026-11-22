@@ -37,4 +37,11 @@ final class RemuxFontTests: XCTestCase {
         let large = UINavigationBar.appearance().standardAppearance.largeTitleTextAttributes
         XCTAssertEqual((large[.font] as? UIFont)?.familyName, "JetBrains Mono")
     }
+
+    @MainActor
+    func testAppearanceSetsSemiBoldDoneButtonFont() {
+        RemuxFontAppearance.apply()
+        let done = UINavigationBar.appearance().scrollEdgeAppearance?.doneButtonAppearance.normal.titleTextAttributes
+        XCTAssertEqual((done?[.font] as? UIFont)?.fontName, "JetBrainsMono-SemiBold")
+    }
 }

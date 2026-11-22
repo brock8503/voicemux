@@ -2210,7 +2210,7 @@ private struct TerminalSettingsView: View {
                 ) {
                     LabeledContent("Font size") {
                         Text(Int(settings.fontSize ?? TerminalSettings.defaultExplicitFontSize), format: .number)
-                            .font(.body.monospacedDigit())
+                            .font(RemuxFont.body).monospacedDigit()
                             .foregroundStyle(settings.fontSize == nil ? .secondary : .primary)
                     }
                     .accessibilityIdentifier("settings.font-size")
@@ -3154,7 +3154,6 @@ struct ConnectionSetupView: View {
                         .accessibilityIdentifier("\(accessibilityIdentifier).note")
                     if let detail = note.detail {
                         Text(detail)
-                            .monospaced()
                             .textSelection(.enabled)
                             .accessibilityIdentifier("\(accessibilityIdentifier).note.detail")
                     }

@@ -21,7 +21,7 @@ struct GhosttyAttachmentNoticeBanner: View {
                 .accessibilityHidden(true)
 
             Text(notice.message)
-                .font(.system(size: 13, weight: .semibold))
+                .font(RemuxFont.font(.footnote, weight: .semibold))
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
         }

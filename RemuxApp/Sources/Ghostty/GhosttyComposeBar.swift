@@ -481,7 +481,7 @@ struct GhosttyComposeBar: View {
 
                 if isShowingKeyboardDismissHint && !dictationPhase.isActive {
                     Text("Drag down to hide keyboard")
-                        .font(.caption2)
+                        .font(RemuxFont.caption2)
                         .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
                         .transition(.opacity)
                 }
@@ -520,7 +520,7 @@ struct GhosttyComposeBar: View {
         VStack(alignment: .leading, spacing: 0) {
             if !dictationPhase.isActive, let statusMessage {
                 Text(statusMessage)
-                    .font(.caption)
+                    .font(RemuxFont.caption)
                     .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
                     .padding(.leading, 4)
                     .accessibilityIdentifier("terminal.composer.status")
@@ -618,7 +618,7 @@ struct GhosttyComposeBar: View {
 
     private func dictationStatus(_ title: String) -> some View {
         Text(title)
-            .font(.body)
+            .font(RemuxFont.body)
             .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
             .lineLimit(1)
             .accessibilityIdentifier("terminal.composer.dictation.status")
@@ -1214,7 +1214,7 @@ private struct GhosttyComposerAttachmentStrip: View {
                         .font(.system(size: 14, weight: .semibold))
 
                     Text("Retry")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(RemuxFont.fixed(9, weight: .semibold))
                 }
                 .foregroundStyle(.orange)
             } else {
@@ -1250,13 +1250,13 @@ private struct GhosttyComposerAttachmentStrip: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(attachment.title)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(RemuxFont.font(.caption, weight: .medium))
                     .foregroundStyle(GhosttyPhoneChromePalette.chromeForeground)
                     .lineLimit(attachment.didFailPreparingTransferSource ? 1 : 2)
 
                 if attachment.didFailPreparingTransferSource {
                     Text("Tap to retry")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(RemuxFont.font(.caption2, weight: .semibold))
                         .foregroundStyle(.orange)
                         .lineLimit(1)
                 }
@@ -1299,7 +1299,7 @@ private struct GhosttyComposerAttachmentProgress: View {
                 .tint(.blue)
 
             Text(progressLabel)
-                .font(.caption2.monospacedDigit())
+                .font(RemuxFont.caption2).monospacedDigit()
                 .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
                 .lineLimit(1)
         }
@@ -1601,7 +1601,7 @@ struct GhosttyComposerAttachmentMenu: View {
                         .frame(width: Layout.wellDiameter, height: Layout.wellDiameter)
                         .background(GhosttyPhoneChromePalette.toolbarButtonPressedFill, in: Circle())
                     Text(item.title)
-                        .font(.body)
+                        .font(RemuxFont.body)
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(GhosttyPhoneChromePalette.chromeForeground)

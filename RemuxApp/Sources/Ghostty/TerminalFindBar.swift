@@ -49,7 +49,8 @@ final class TerminalFindBarView: UIView, UITextFieldDelegate {
         close.addAction(UIAction { [weak self] _ in self?.close() }, for: .touchUpInside)
         field.onEscape = { [weak self] in self?.close() }
         field.placeholder = "Find"
-        field.font = .systemFont(ofSize: 16)
+        field.font = RemuxFont.uiFont(.callout)
+        field.adjustsFontForContentSizeCategory = true
         field.textColor = .label
         field.autocapitalizationType = .none; field.autocorrectionType = .no
         field.spellCheckingType = .no; field.smartQuotesType = .no; field.smartDashesType = .no
@@ -58,7 +59,8 @@ final class TerminalFindBarView: UIView, UITextFieldDelegate {
         field.accessibilityIdentifier = "terminal.find.query"
         field.delegate = self
         field.addAction(UIAction { [weak self] _ in self?.queryChanged() }, for: .editingChanged)
-        count.font = .systemFont(ofSize: 12)
+        count.font = RemuxFont.uiFont(.caption1)
+        count.adjustsFontForContentSizeCategory = true
         count.textColor = .secondaryLabel
         count.accessibilityIdentifier = "terminal.find.count"
         count.setContentHuggingPriority(.required, for: .horizontal)

@@ -658,7 +658,7 @@ struct GhosttySelectionSheetFailureBanner: View {
                 .accessibilityHidden(true)
 
             Text(message)
-                .font(.system(size: 13, weight: .semibold))
+                .font(RemuxFont.font(.footnote, weight: .semibold))
                 .foregroundStyle(TerminalSelectionSheetPalette.primary)
                 .lineLimit(2)
         }
@@ -752,13 +752,13 @@ private struct GhosttyWindowSelectionTile: View {
 
             // A long name keeps both its ends, where window names differ.
             Text(displayName.isEmpty ? "\(topLevelNoun.singular) \(displayIndex)" : displayName)
-                .font(.system(size: 13, weight: .semibold))
+                .font(RemuxFont.font(.footnote, weight: .semibold))
                 .foregroundStyle(TerminalSelectionSheetPalette.primary)
                 .truncationMode(.middle)
 
             if paneCount > 1 {
                 Text("\(paneCount) panes")
-                    .font(.system(size: 12))
+                    .font(RemuxFont.caption)
                     .foregroundStyle(TerminalSelectionSheetPalette.secondary)
                     .layoutPriority(1)
             }
@@ -976,14 +976,14 @@ private struct GhosttyPaneTopologyDiagram: View {
         let hasFolder = !pane.currentPath.isEmpty
         return VStack(spacing: 2) {
             Text(hasFolder ? directoryName(pane) : commandName(for: pane))
-                .font(.system(size: 13, weight: .semibold))
+                .font(RemuxFont.font(.footnote, weight: .semibold))
                 .foregroundStyle(TerminalSelectionSheetPalette.primary)
                 .lineLimit(1)
                 .truncationMode(.middle)
 
             if hasFolder {
                 Text(commandName(for: pane))
-                    .font(.system(size: 11, weight: .medium))
+                    .font(RemuxFont.font(.caption2, weight: .medium))
                     .foregroundStyle(TerminalSelectionSheetPalette.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -1031,7 +1031,7 @@ private struct GhosttyPaneSheetActionButton: View {
                 Text(title)
                 Image(systemName: systemName)
             }
-            .font(.system(size: 14, weight: .semibold))
+            .font(RemuxFont.font(.subheadline, weight: .semibold))
             .foregroundStyle(TerminalSelectionSheetPalette.primary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -1065,7 +1065,7 @@ private struct GhosttyPaneSheetZoomControl: View {
     var body: some View {
         Toggle(isOn: $isOn) {
             Text("Zoom")
-                .font(.system(size: 14, weight: .semibold))
+                .font(RemuxFont.font(.subheadline, weight: .semibold))
                 .foregroundStyle(TerminalSelectionSheetPalette.primary)
                 .lineLimit(1)
         }

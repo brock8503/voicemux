@@ -61,7 +61,7 @@ struct GhosttySurfaceStatusOverlay: View {
 
         case .ready:
             Text("terminal ready")
-                .font(.caption2)
+                .font(RemuxFont.caption2)
                 .frame(width: 1, height: 1)
                 .opacity(0.01)
                 .accessibilityIdentifier("terminal.status.ready")
@@ -124,7 +124,7 @@ struct GhosttySurfaceStatusOverlay: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(content.title)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(RemuxFont.font(.title3, weight: .semibold))
                     .foregroundStyle(GhosttySheetPalette.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -137,7 +137,7 @@ struct GhosttySurfaceStatusOverlay: View {
 
                 if let detail = content.detail {
                     Text(detail)
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        .font(RemuxFont.font(.caption, weight: .medium))
                         .foregroundStyle(GhosttySheetPalette.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
@@ -147,7 +147,7 @@ struct GhosttySurfaceStatusOverlay: View {
 
             if let hostKey = content.hostKey {
                 Text(hostKey)
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .font(RemuxFont.font(.caption, weight: .medium))
                     .foregroundStyle(GhosttySheetPalette.secondary)
                     .lineLimit(2)
                     .truncationMode(.middle)
@@ -214,7 +214,7 @@ private struct GhosttyRepairActionButton: View {
                     .font(.system(size: 13, weight: .semibold))
 
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(RemuxFont.font(.subheadline, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.82)
             }

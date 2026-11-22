@@ -20,6 +20,11 @@ enum RemuxFont {
         return Font.custom(faceName(for: weight), size: defaultSize(for: uiStyle), relativeTo: style)
     }
 
+    /// Fixed-size SwiftUI font for layouts that cannot grow with Dynamic Type (badges, key labels).
+    static func fixed(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        Font.custom(faceName(for: weight), fixedSize: size)
+    }
+
     /// UIKit font for a text style, scaled to the given traits' content size category
     /// (the current one when `traits` is nil).
     static func uiFont(

@@ -88,7 +88,7 @@ private struct GhosttyWindowRow: View {
             )
 
             text
-                .font(.body)
+                .font(RemuxFont.body)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -587,7 +587,7 @@ private struct GhosttyKeyboardChromeDockButton: View {
         let horizontalPadding: CGFloat = value.count > 1 ? 3 : 0
 
         return Text(value)
-            .font(.system(size: 8, weight: .semibold).monospacedDigit())
+            .font(RemuxFont.fixed(8, weight: .semibold)).monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.75)
             .foregroundStyle(RemuxAccent.onFill)
@@ -636,7 +636,7 @@ private struct GhosttyKeyboardKeyButton: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: fontSize, weight: .semibold))
+            .font(RemuxFont.fixed(fontSize, weight: .semibold))
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .foregroundStyle(isArmed ? GhosttyPhoneChromePalette.armedKeyLabel : GhosttyPhoneChromePalette.chromeForeground)
