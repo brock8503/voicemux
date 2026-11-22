@@ -4,6 +4,7 @@ enum TerminalTheme: String, CaseIterable, Codable, Identifiable, Sendable {
     case ghosttyDefault
     case remuxDark
     case remuxLight
+    case dracula
 
     var id: String { rawValue }
 
@@ -15,6 +16,8 @@ enum TerminalTheme: String, CaseIterable, Codable, Identifiable, Sendable {
             "Catppuccin Mocha"
         case .remuxLight:
             "Catppuccin Latte"
+        case .dracula:
+            "Dracula"
         }
     }
 
@@ -26,6 +29,8 @@ enum TerminalTheme: String, CaseIterable, Codable, Identifiable, Sendable {
             "Mocha"
         case .remuxLight:
             "Latte"
+        case .dracula:
+            "Dracula"
         }
     }
 
@@ -87,6 +92,33 @@ enum TerminalTheme: String, CaseIterable, Codable, Identifiable, Sendable {
                 "selection-foreground = #4c4f69",
                 "split-divider-color = #ccd0da",
             ]
+        case .dracula:
+            [
+                // Matches the Dracula palette in the dotfiles' termux/iTerm config.
+                "palette = 0=#000000",
+                "palette = 1=#ff5555",
+                "palette = 2=#50fa7b",
+                "palette = 3=#f1fa8c",
+                "palette = 4=#caa9fa",
+                "palette = 5=#ff79c6",
+                "palette = 6=#8be9fd",
+                "palette = 7=#bfbfbf",
+                "palette = 8=#4d4d4d",
+                "palette = 9=#ff6e67",
+                "palette = 10=#5af78e",
+                "palette = 11=#f4f99d",
+                "palette = 12=#caa9fa",
+                "palette = 13=#ff92d0",
+                "palette = 14=#9aedfe",
+                "palette = 15=#e6e6e6",
+                "background = #282a36",
+                "foreground = #f8f8f2",
+                "cursor-color = #f8f8f2",
+                "cursor-text = #282a36",
+                "selection-background = #44475a",
+                "selection-foreground = #f8f8f2",
+                "split-divider-color = #44475a",
+            ]
         }
     }
 
@@ -103,6 +135,8 @@ enum TerminalTheme: String, CaseIterable, Codable, Identifiable, Sendable {
             0x1E1E2E
         case .remuxLight:
             0xEFF1F5
+        case .dracula:
+            0x282A36
         }
     }
 
@@ -117,13 +151,15 @@ enum TerminalTheme: String, CaseIterable, Codable, Identifiable, Sendable {
             0xCDD6F4
         case .remuxLight:
             0x4C4F69
+        case .dracula:
+            0xF8F8F2
         }
     }
 
     /// Whether the theme is light, as a terminal tells programs its colour scheme.
     var isLight: Bool {
         switch self {
-        case .ghosttyDefault, .remuxDark:
+        case .ghosttyDefault, .remuxDark, .dracula:
             false
         case .remuxLight:
             true
@@ -141,6 +177,8 @@ enum TerminalTheme: String, CaseIterable, Codable, Identifiable, Sendable {
             0x3E3F52
         case .remuxLight:
             0xD2D4DC
+        case .dracula:
+            0x4D5068
         }
     }
 }
