@@ -18,6 +18,7 @@ import Foundation
     private(set) var toolReplies: [String: AgentToolReply] = [:]
     private(set) var mcpApprovals: [String: Bool] = [:]
     private(set) var micMutedStates: [Bool] = []
+    private(set) var sentToolResults: [String] = []
     private(set) var startCount = 0
     private(set) var endCount = 0
 
@@ -56,9 +57,23 @@ import Foundation
         await run(.context, text: text)
     }
 
-    func setMicMuted(_ muted: Bool) async throws { micMutedStates.append(muted) }
+    struct ScriptedFailure: Error {}
 
-    func sendToolResult(callID: String, reply: AgentToolReply) async throws { toolReplies[callID] = reply }
+    /// Test hooks: make the matching transport call throw.
+    var failSetMicMuted = false
+    var failSendToolResult = false
+
+    func setMicMuted(_ muted: Bool) async throws {
+        if failSetMicMuted { throw ScriptedFailure() }
+        micMutedStates.append(muted)
+    }
+
+    /// Resolves a previously pending call. Immediate replies are recorded from the handler's return value.
+    func sendToolResult(callID: String, reply: AgentToolReply) async throws {
+        if failSendToolResult { throw ScriptedFailure() }
+        toolReplies[callID] = reply
+        sentToolResults.append(callID)
+    }
 
     func answerMCPApproval(callID: String, approved: Bool) async throws { mcpApprovals[callID] = approved }
 
@@ -84,7 +99,8 @@ import Foundation
             yield(.transcript([.user(id: nextID("user"), text: body.replacingOccurrences(of: "{text}", with: text))]))
         case .toolCall(let id, let name, let arguments):
             await settle()
-            _ = await toolHandler?(AgentToolCall(id: id, name: name, arguments: arguments.jsonData, expectsResponse: true))
+            let call = AgentToolCall(id: id, name: name, arguments: arguments.jsonData, expectsResponse: true)
+            if let reply = await toolHandler?(call), reply != .pending { toolReplies[id] = reply }
         case .audioLevel(let level): yield(.audioLevel(level))
         case .mcpApproval(let id, let name, let summary):
             yield(.mcpApprovalRequested(AgentToolRecord(id: id, name: name, summary: summary, status: .awaitingApproval)))

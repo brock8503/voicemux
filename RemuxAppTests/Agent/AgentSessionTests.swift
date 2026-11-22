@@ -35,6 +35,83 @@ import XCTest
         XCTAssertEqual(session.toolRecord("t1")?.summary, #"server: "mac-mini", session: "logs""#)
     }
 
+    func testImmediateReplyIsReturnedNotSent() async {
+        let (session, transport) = makeSession(script: .toolOnText(name: "list_servers"))
+        session.toolHandler = { _ in .result("ok") }
+        await session.launch(mode: .text)
+        await session.send("go")
+        XCTAssertEqual(transport.sentToolResults, [])
+        XCTAssertEqual(transport.toolReplies["t1"], .result("ok"))
+    }
+
+    func testPendingThenResolveSendsOnce() async {
+        let (session, transport) = makeSession(script: .toolOnText(name: "close_window"))
+        session.toolHandler = { _ in .pending }
+        await session.launch(mode: .text)
+        await session.send("go")
+        await session.resolvePendingTool(callID: "t1", reply: .result("closed"))
+        XCTAssertEqual(session.toolRecord("t1")?.status, .done)
+        XCTAssertEqual(transport.sentToolResults, ["t1"])
+    }
+
+    func testDoubleResolveSendsOnce() async {
+        let (session, transport) = makeSession(script: .toolOnText(name: "close_window"))
+        session.toolHandler = { _ in .pending }
+        await session.launch(mode: .text)
+        await session.send("go")
+        async let a: Void = session.resolvePendingTool(callID: "t1", reply: .result("x"))
+        async let b: Void = session.resolvePendingTool(callID: "t1", reply: .result("x"))
+        _ = await (a, b)
+        XCTAssertEqual(transport.sentToolResults, ["t1"])
+    }
+
+    func testResolveSendFailureMarksFailed() async {
+        let (session, transport) = makeSession(script: .toolOnText(name: "close_window"))
+        session.toolHandler = { _ in .pending }
+        await session.launch(mode: .text)
+        await session.send("go")
+        transport.failSendToolResult = true
+        await session.resolvePendingTool(callID: "t1", reply: .result("x"))
+        XCTAssertEqual(session.toolRecord("t1")?.status, .failed("Couldn't send the result to the agent."))
+    }
+
+    func testToggleMicFailureKeepsState() async {
+        let (session, transport) = makeSession(script: .liveOnStart)
+        await session.launch(mode: .voice)
+        transport.failSetMicMuted = true
+        await session.toggleMic()
+        XCTAssertFalse(session.isMicMuted)
+        transport.failSetMicMuted = false
+        await session.toggleMic()
+        XCTAssertTrue(session.isMicMuted)
+    }
+
+    func testRelaunchWhileLiveRedocksHiddenPresentation() async {
+        let (session, transport) = makeSession(script: .liveOnStart)
+        await session.launch(mode: .text)
+        session.presentation = .hidden
+        await session.launch(mode: .text)
+        XCTAssertEqual(session.presentation, .docked)
+        XCTAssertEqual(transport.startCount, 1)
+    }
+
+    func testStaleTransportToolCallIgnored() async {
+        let old = ScriptedAgentTransport(script: .liveOnStart)
+        let new = ScriptedAgentTransport(script: .liveOnStart)
+        var transports = [old, new]
+        let session = AgentSession(transportFactory: { transports.removeFirst() }, contextProvider: { [:] })
+        var handled = 0
+        session.toolHandler = { _ in handled += 1; return .result("x") }
+        await session.launch(mode: .text)
+        let staleHandler = old.toolHandler
+        await session.end()
+        await session.launch(mode: .text)
+        let reply = await staleHandler?(AgentToolCall(id: "s", name: "n", arguments: Data("{}".utf8), expectsResponse: true))
+        XCTAssertEqual(handled, 0)
+        XCTAssertNil(session.toolRecord("s"))
+        XCTAssertEqual(reply, .failure(message: "The conversation has ended.", userRejected: false))
+    }
+
     func testFailedToolReplyMarksRecordFailed() async {
         let (session, transport) = makeSession(script: .toolOnText(name: "list_servers"))
         session.toolHandler = { _ in .failure(message: "No such server", userRejected: false) }

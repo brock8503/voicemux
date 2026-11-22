@@ -47,10 +47,13 @@ enum AgentTransportEvent: Sendable {
     case mcpApprovalRequested(AgentToolRecord)
 }
 
-/// A conversation backend. For tool calls the transport invokes `toolHandler` and
-/// ignores the returned reply: the owning `AgentSession` installs a wrapper that
-/// records the call, runs the real handler, and delivers the reply through
-/// `sendToolResult` itself (except for `.pending`).
+/// A conversation backend.
+///
+/// Tool replies: the transport invokes `toolHandler` for each tool call and delivers the
+/// RETURNED reply to the backend itself (`.result` as a result, `.failure` as an error).
+/// A `.pending` return leaves the call open; the owning `AgentSession` resolves it later
+/// through `sendToolResult`, which is used only for that purpose. When the call has
+/// `expectsResponse == false` the transport still invokes the handler but delivers nothing.
 @MainActor protocol AgentTransport: AnyObject {
     var events: AsyncStream<AgentTransportEvent> { get }
     var toolHandler: (@MainActor (AgentToolCall) async -> AgentToolReply)? { get set }
@@ -63,7 +66,7 @@ enum AgentTransportEvent: Sendable {
     func answerMCPApproval(callID: String, approved: Bool) async throws
 }
 
-enum AgentConfigurationError: LocalizedError {
+enum AgentConfigurationError: LocalizedError, Equatable {
     case missingAgent
     case tokenRequestFailed(status: Int?)
 

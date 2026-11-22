@@ -35,9 +35,7 @@ struct AgentScript: Codable, Equatable, Sendable {
     enum LoadError: Error, Equatable { case notFound(String) }
 
     static func load(named name: String, bundle: Bundle = .main) throws -> AgentScript {
-        let url = bundle.url(forResource: name, withExtension: "json")
-            ?? bundle.url(forResource: name, withExtension: "json", subdirectory: "AgentScripts")
-        guard let url else { throw LoadError.notFound(name) }
+        guard let url = bundle.url(forResource: name, withExtension: "json", subdirectory: "AgentScripts") else { throw LoadError.notFound(name) }
         return try JSONDecoder().decode(AgentScript.self, from: Data(contentsOf: url))
     }
 }

@@ -4,8 +4,10 @@ import Foundation
 ///
 /// Transport seam: the session installs a wrapper as `transport.toolHandler` on every
 /// launch. When the transport delivers a tool call, the wrapper adds a running
-/// `AgentToolRecord`, runs `toolHandler`, updates the record from the reply, and sends
-/// the reply with `sendToolResult` (never for `.pending`; `resolvePendingTool` sends it later).
+/// `AgentToolRecord`, runs `toolHandler`, updates the record from the reply, and RETURNS
+/// the reply to the transport, which delivers it. `sendToolResult` is used only by
+/// `resolvePendingTool` to answer a call that earlier returned `.pending`. Calls from a
+/// transport that is no longer current are ignored.
 @MainActor final class AgentSession: ObservableObject {
     @Published private(set) var phase: AgentPhase = .idle
     @Published private(set) var activity: AgentActivity = .listening
@@ -38,7 +40,10 @@ import Foundation
 
     func launch(mode: AgentMode) async {
         if phase == .connecting || phase == .live {
-            if self.mode == mode { return }
+            if self.mode == mode {
+                if presentation == .hidden { presentation = .docked }
+                return
+            }
             await end()
         }
         phase = .connecting
@@ -58,8 +63,11 @@ import Foundation
             return
         }
         self.transport = transport
-        transport.toolHandler = { [weak self] call in
-            await self?.handleToolCall(call) ?? .failure(message: "The agent is not available.", userRejected: false)
+        transport.toolHandler = { [weak self, weak transport] call in
+            guard let self, let transport else {
+                return .failure(message: "The agent is not available.", userRejected: false)
+            }
+            return await self.handleToolCall(call, from: transport)
         }
         let stream = transport.events
         eventsTask = Task { [weak self] in
@@ -92,8 +100,10 @@ import Foundation
     func toggleMic() async {
         guard let transport else { return }
         let muted = !isMicMuted
-        isMicMuted = muted
-        try? await transport.setMicMuted(muted)
+        do {
+            try await transport.setMicMuted(muted)
+            isMicMuted = muted
+        } catch {}
     }
 
     func pushContext(_ text: String) async {
@@ -102,8 +112,13 @@ import Foundation
     }
 
     func resolvePendingTool(callID: String, reply: AgentToolReply) async {
+        guard let record = toolRecord(callID), record.status == .awaitingApproval else { return }
         setStatus(callID, Self.status(for: reply))
-        try? await transport?.sendToolResult(callID: callID, reply: reply)
+        do {
+            try await transport?.sendToolResult(callID: callID, reply: reply)
+        } catch {
+            setStatus(callID, .failed("Couldn't send the result to the agent."))
+        }
     }
 
     // MARK: - Private
@@ -116,8 +131,10 @@ import Foundation
         await old?.end()
     }
 
-    private func handleToolCall(_ call: AgentToolCall) async -> AgentToolReply {
-        let transport = self.transport
+    private func handleToolCall(_ call: AgentToolCall, from source: any AgentTransport) async -> AgentToolReply {
+        guard transport === source else {
+            return .failure(message: "The conversation has ended.", userRejected: false)
+        }
         upsert(.tool(AgentToolRecord(
             id: call.id,
             name: call.name,
@@ -125,9 +142,6 @@ import Foundation
             status: .running)))
         let reply = await toolHandler?(call) ?? .failure(message: "Tools are unavailable.", userRejected: false)
         setStatus(call.id, Self.status(for: reply))
-        if reply != .pending, call.expectsResponse {
-            try? await transport?.sendToolResult(callID: call.id, reply: reply)
-        }
         return reply
     }
 
