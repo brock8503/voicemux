@@ -1,13 +1,104 @@
 import SwiftUI
 import UIKit
 
+/// Colours for the app's native chrome (Home, settings, sheets). Each resolves against the terminal theme in
+/// the environment, so the native UI wears the same Ghostty theme as the terminal. Without a theme in the
+/// environment it falls back to the system light/dark palette.
 enum RemuxAppPalette {
-    static let background = Color(uiColor: .remuxAppBackground)
-    static let rowSurface = Color(uiColor: .remuxAppRowSurface)
-    static let separator = Color(uiColor: .remuxAppSeparator)
-    static let sectionHeader = Color(uiColor: .remuxAppSectionHeader)
-    static let rowIconForeground = Color(uiColor: .remuxAppRowIconForeground)
-    static let rowIconSurface = Color(uiColor: .remuxAppRowIconSurface)
+    static let background = RemuxAppPaletteStyle(.background)
+    static let rowSurface = RemuxAppPaletteStyle(.rowSurface)
+    static let separator = RemuxAppPaletteStyle(.separator)
+    static let sectionHeader = RemuxAppPaletteStyle(.sectionHeader)
+    static let rowIconForeground = RemuxAppPaletteStyle(.rowIconForeground)
+    static let rowIconSurface = RemuxAppPaletteStyle(.rowIconSurface)
+}
+
+struct RemuxAppPaletteStyle: ShapeStyle {
+    enum Role: Sendable {
+        case background
+        case rowSurface
+        case separator
+        case sectionHeader
+        case rowIconForeground
+        case rowIconSurface
+    }
+
+    let role: Role
+
+    init(_ role: Role) {
+        self.role = role
+    }
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        color(for: environment.remuxAppTheme)
+    }
+
+    func color(for theme: TerminalTheme?) -> Color {
+        Color(uiColor: uiColor(for: theme))
+    }
+
+    func uiColor(for theme: TerminalTheme?) -> UIColor {
+        guard let theme else { return systemColor }
+        let background = theme.terminalBackgroundUIColor
+        let foreground = UIColor(remuxHex: theme.terminalForegroundHex)
+        switch role {
+        case .background:
+            return background
+        case .rowSurface:
+            return theme.isLight
+                ? background.remuxBlended(with: .white, fraction: 0.7)
+                : background.remuxBlended(with: foreground, fraction: 0.07)
+        case .separator:
+            return foreground.withAlphaComponent(0.1)
+        case .sectionHeader:
+            return foreground.withAlphaComponent(0.65)
+        case .rowIconForeground:
+            return foreground.withAlphaComponent(0.85)
+        case .rowIconSurface:
+            return foreground.withAlphaComponent(0.08)
+        }
+    }
+
+    private var systemColor: UIColor {
+        switch role {
+        case .background: .remuxAppBackground
+        case .rowSurface: .remuxAppRowSurface
+        case .separator: .remuxAppSeparator
+        case .sectionHeader: .remuxAppSectionHeader
+        case .rowIconForeground: .remuxAppRowIconForeground
+        case .rowIconSurface: .remuxAppRowIconSurface
+        }
+    }
+}
+
+private struct RemuxAppThemeKey: EnvironmentKey {
+    static let defaultValue: TerminalTheme? = nil
+}
+
+extension EnvironmentValues {
+    /// The terminal theme the app's native chrome follows.
+    var remuxAppTheme: TerminalTheme? {
+        get { self[RemuxAppThemeKey.self] }
+        set { self[RemuxAppThemeKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Dresses native chrome in `theme`: its colours and its light or dark appearance.
+    func remuxAppTheme(_ theme: TerminalTheme) -> some View {
+        environment(\.remuxAppTheme, theme)
+            .preferredColorScheme(theme.isLight ? .light : .dark)
+    }
+}
+
+private struct RemuxAppListRowSurface: ViewModifier {
+    @Environment(\.remuxAppTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .listRowBackground(RemuxAppPalette.rowSurface.color(for: theme))
+            .listRowSeparatorTint(RemuxAppPalette.separator.color(for: theme))
+    }
 }
 
 typealias LibraryHomePalette = RemuxAppPalette
@@ -29,13 +120,12 @@ enum RemuxAccent {
 
 extension View {
     func remuxAppListRowSurface() -> some View {
-        listRowBackground(RemuxAppPalette.rowSurface)
-            .listRowSeparatorTint(RemuxAppPalette.separator)
+        modifier(RemuxAppListRowSurface())
     }
 
     func remuxAppGroupedScrollBackground() -> some View {
         scrollContentBackground(.hidden)
-            .background(RemuxAppPalette.background.ignoresSafeArea())
+            .background(RemuxAppPalette.background, ignoresSafeAreaEdges: .all)
     }
 
     @ViewBuilder
@@ -57,6 +147,28 @@ extension View {
 }
 
 private extension UIColor {
+    convenience init(remuxHex hex: UInt32) {
+        self.init(
+            red: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: 1
+        )
+    }
+
+    func remuxBlended(with other: UIColor, fraction: CGFloat) -> UIColor {
+        var (r1, g1, b1, a1): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        var (r2, g2, b2, a2): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+        other.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+        return UIColor(
+            red: r1 + (r2 - r1) * fraction,
+            green: g1 + (g2 - g1) * fraction,
+            blue: b1 + (b2 - b1) * fraction,
+            alpha: a1 + (a2 - a1) * fraction
+        )
+    }
+
     static let remuxAppBackground = UIColor { traits in
         switch traits.userInterfaceStyle {
         case .dark:

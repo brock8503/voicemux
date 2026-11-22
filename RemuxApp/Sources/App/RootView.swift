@@ -135,7 +135,7 @@ private struct RemuxWorkspaceShell: View {
                 onOpen: openHerdrNotification
             )
         }
-        .preferredColorScheme(shownTerminalColorScheme)
+        .remuxAppTheme(shownTerminalTheme)
         .onAppear {
             model.handleAppLifecyclePhase(
                 RemuxAppLifecycleProjection(scenePhase: scenePhase).appLifecyclePhase
@@ -235,7 +235,7 @@ private struct RemuxWorkspaceShell: View {
                 herdrAgents: model.herdrAgents(of:)
             )
             .remuxSheetPresentationBackground()
-            .ghosttyTerminalChromePresentation(model.terminalSettings.theme.terminalChromeColorScheme)
+            .ghosttyTerminalChromePresentation(model.terminalSettings.theme)
             .tailscaleSSHCheckAlert(
                 request: $tailscaleSSHCheckRequest,
                 isActive: true
@@ -625,13 +625,13 @@ private struct RemuxWorkspaceShell: View {
         return id
     }
 
-    /// Only the terminal on screen sets the window's appearance. Terminals stay
-    /// alive behind Home, which follows the system appearance.
-    private var shownTerminalColorScheme: ColorScheme? {
-        guard let selectedTerminalID else { return nil }
-        return model.activeTerminalScreenEntries
-            .first { $0.id == selectedTerminalID }?
-            .presentation.terminalTheme.terminalChromeColorScheme
+    /// The terminal on screen sets the window's theme. Terminals stay alive
+    /// behind Home, which wears the default terminal theme from settings.
+    private var shownTerminalTheme: TerminalTheme {
+        guard let selectedTerminalID,
+              let entry = model.activeTerminalScreenEntries.first(where: { $0.id == selectedTerminalID })
+        else { return model.terminalSettings.theme }
+        return entry.presentation.terminalTheme
     }
 
     private var visibleTerminalID: SavedWorkspace.ID? {

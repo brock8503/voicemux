@@ -622,7 +622,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     .presentationContentInteraction(gridPresentation == .fitted ? .scrolls : .automatic)
                     .presentationDragIndicator(gridPresentation == .fitted ? .hidden : .visible)
                     .remuxSheetPresentationBackground()
-                    .ghosttyTerminalChromePresentation(presentation.terminalTheme.terminalChromeColorScheme)
+                    .ghosttyTerminalChromePresentation(presentation.terminalTheme)
             }
             .ghosttyCloseConfirmationDialog(selectionSheet == nil ? askedCloseQuestion : nil)
             .sheet(isPresented: $isShortcutsSettingsPresented) {
@@ -630,7 +630,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
                     .remuxSheetPresentationBackground()
-                    .ghosttyTerminalChromePresentation(presentation.terminalTheme.terminalChromeColorScheme)
+                    .ghosttyTerminalChromePresentation(presentation.terminalTheme)
             }
             .sheet(item: $shortcutEditorRequest) { request in
                 ShortcutEditorSheet(request: request) { shortcut, favorite in
@@ -644,7 +644,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
                 .remuxSheetPresentationBackground()
-                .ghosttyTerminalChromePresentation(presentation.terminalTheme.terminalChromeColorScheme)
+                .ghosttyTerminalChromePresentation(presentation.terminalTheme)
             }
             .sheet(item: $attachmentPreviewRequest) { request in
                 GhosttyAttachmentPreviewSheet(
@@ -655,7 +655,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .remuxSheetPresentationBackground()
-                .ghosttyTerminalChromePresentation(presentation.terminalTheme.terminalChromeColorScheme)
+                .ghosttyTerminalChromePresentation(presentation.terminalTheme)
             }
             .fullScreenCover(isPresented: $isAttachmentCameraPresented) {
                 GhosttyAttachmentCameraPicker(onFinish: handleAttachmentCameraCapture)

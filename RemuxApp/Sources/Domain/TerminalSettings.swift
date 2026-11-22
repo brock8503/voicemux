@@ -106,6 +106,20 @@ enum TerminalTheme: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
+    /// Foreground color the terminal renders text with. Values must stay in sync
+    /// with `ghosttyConfigLines` and Ghostty's own default for `.ghosttyDefault`.
+    /// The app's native chrome derives its tints from this and the background.
+    var terminalForegroundHex: UInt32 {
+        switch self {
+        case .ghosttyDefault:
+            0xFFFFFF
+        case .remuxDark:
+            0xCDD6F4
+        case .remuxLight:
+            0x4C4F69
+        }
+    }
+
     /// Whether the theme is light, as a terminal tells programs its colour scheme.
     var isLight: Bool {
         switch self {

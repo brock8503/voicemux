@@ -495,7 +495,7 @@ struct ShortcutCollectionEditorSheet: View {
                 .padding(.bottom, 28)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(RemuxAppPalette.background.ignoresSafeArea())
+            .background(RemuxAppPalette.background, ignoresSafeAreaEdges: .all)
             .navigationTitle(request.collection == nil ? "New Collection" : "Edit Collection")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -794,7 +794,7 @@ struct ShortcutEditorSheet: View {
                 .padding(.bottom, 28)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(RemuxAppPalette.background.ignoresSafeArea())
+            .background(RemuxAppPalette.background, ignoresSafeAreaEdges: .all)
             .navigationTitle(request.shortcut == nil ? "New Shortcut" : "Edit Shortcut")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

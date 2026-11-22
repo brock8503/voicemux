@@ -902,7 +902,7 @@ enum GhosttyPhoneChromePalette {
 }
 
 extension View {
-    func ghosttyTerminalChromePresentation(_ colorScheme: ColorScheme) -> some View {
-        preferredColorScheme(colorScheme)
+    func ghosttyTerminalChromePresentation(_ theme: TerminalTheme) -> some View {
+        remuxAppTheme(theme)
     }
 }
