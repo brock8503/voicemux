@@ -1,0 +1,31 @@
+import UIKit
+import XCTest
+@testable import Remux
+
+/// The bundled monospaced face behind every Remux UI font.
+final class RemuxFontTests: XCTestCase {
+    func testAllFacesRegistered() {
+        for name in RemuxFont.faceNames {
+            XCTAssertNotNil(UIFont(name: name, size: 12), "\(name) is not registered")
+        }
+    }
+
+    func testBodyUsesRegularFace() {
+        XCTAssertEqual(RemuxFont.uiFont(.body).fontName, "JetBrainsMono-Regular")
+    }
+
+    func testBoldWeightResolvesToBoldFace() {
+        XCTAssertEqual(RemuxFont.uiFont(.body, weight: .bold).fontName, "JetBrainsMono-Bold")
+    }
+
+    func testSemiboldWeightResolvesToSemiBoldFace() {
+        XCTAssertEqual(RemuxFont.uiFont(.headline, weight: .semibold).fontName, "JetBrainsMono-SemiBold")
+    }
+
+    func testUIFontScalesWithContentSize() {
+        let large = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraLarge)
+        let regular = RemuxFont.uiFont(.body).pointSize
+        let scaled = RemuxFont.uiFont(.body, compatibleWith: large).pointSize
+        XCTAssertGreaterThan(scaled, regular)
+    }
+}
