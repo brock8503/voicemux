@@ -1,0 +1,3 @@
+{"steps":[
+  {"on":"start","emit":[{"type":"phase","phase":"connecting"},{"type":"toolCall","id":"t1","name":"list_servers","arguments":{}},{"type":"phase","phase":"live"}]}
+]}

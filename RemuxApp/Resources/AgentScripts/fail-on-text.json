@@ -1,0 +1,4 @@
+{"steps":[
+  {"on":"start","emit":[{"type":"phase","phase":"live"}]},
+  {"on":"text","match":"boom","emit":[{"type":"phase","phase":"failed","message":"Connection lost"}]}
+]}

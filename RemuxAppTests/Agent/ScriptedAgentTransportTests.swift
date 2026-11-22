@@ -1,0 +1,49 @@
+import XCTest
+@testable import Remux
+
+@MainActor final class ScriptedAgentTransportTests: XCTestCase {
+    func testStartEmitsScriptedPhase() async throws {
+        let transport = ScriptedAgentTransport(script: .liveOnStart)
+        var iterator = transport.events.makeAsyncIterator()
+        try await transport.start(mode: .text, dynamicVariables: [:])
+        guard case .phase(.live)? = await iterator.next() else { return XCTFail("expected live phase") }
+        XCTAssertEqual(transport.startCount, 1)
+    }
+
+    func testTextTriggerMatchesCaseInsensitiveSubstring() async throws {
+        let script = AgentScript(steps: [
+            .init(on: .text, match: "hello", emit: [.agent(text: "hi", final: true)])
+        ])
+        let transport = ScriptedAgentTransport(script: script)
+        var iterator = transport.events.makeAsyncIterator()
+        try await transport.send(text: "nothing")
+        try await transport.send(text: "Well HELLO there")
+        guard case .transcript(let items)? = await iterator.next() else { return XCTFail("expected transcript") }
+        XCTAssertEqual(items.map(\.plainText), ["hi"])
+        XCTAssertEqual(transport.sentTexts, ["nothing", "Well HELLO there"])
+    }
+
+    func testToolCallDuringConnectingIsDelivered() async throws {
+        let transport = ScriptedAgentTransport(script: .fixture("tool-while-connecting"))
+        var received: [AgentToolCall] = []
+        transport.toolHandler = { call in received.append(call); return .result("{}") }
+        try await transport.start(mode: .voice, dynamicVariables: [:])
+        XCTAssertEqual(received.map(\.name), ["list_servers"])
+    }
+
+    func testContextUpdatesRecorded() async throws {
+        let transport = ScriptedAgentTransport(script: .liveOnStart)
+        try await transport.updateContext("a")
+        try await transport.updateContext("b")
+        XCTAssertEqual(transport.contextUpdates, ["a", "b"])
+    }
+
+    func testScriptRoundTripsThroughJSON() throws {
+        let script = AgentScript(steps: [.init(on: .start, emit: [
+            .phase(.ended(reason: "done")), .activity(.thinking), .toolCall(id: "t", name: "n", arguments: .object(["a": .number(1)])),
+            .audioLevel(0.5), .mcpApproval(id: "m", name: "n", summary: "s"), .user(text: "u")
+        ])])
+        let decoded = try JSONDecoder().decode(AgentScript.self, from: JSONEncoder().encode(script))
+        XCTAssertEqual(decoded, script)
+    }
+}

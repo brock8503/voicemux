@@ -1,0 +1,4 @@
+{"steps":[
+  {"on":"start","emit":[{"type":"phase","phase":"live"}]},
+  {"on":"text","emit":[{"type":"agent","text":"echo: {text}","final":true}]}
+]}

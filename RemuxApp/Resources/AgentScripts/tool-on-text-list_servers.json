@@ -1,0 +1,4 @@
+{"steps":[
+  {"on":"start","emit":[{"type":"phase","phase":"live"}]},
+  {"on":"text","emit":[{"type":"toolCall","id":"t1","name":"list_servers","arguments":{"server":"mac-mini","session":"logs"}}]}
+]}

@@ -1,0 +1,78 @@
+import Foundation
+
+enum AgentMode: Equatable, Sendable { case text, voice }
+enum AgentPhase: Equatable, Sendable { case idle, connecting, live, ended(reason: String?), failed(message: String) }
+enum AgentActivity: Equatable, Sendable { case listening, thinking, speaking }
+enum AgentPresentation: Equatable, Sendable { case hidden, docked, expanded, voice }
+enum AgentToolTier: String, Codable, Sendable { case read, navigate, act, destructive }
+
+struct AgentToolCall: Equatable, Sendable {
+    let id: String
+    let name: String
+    let arguments: Data
+    let expectsResponse: Bool
+}
+
+enum AgentToolReply: Equatable, Sendable {
+    case result(String)
+    case pending
+    case failure(message: String, userRejected: Bool)
+}
+
+enum AgentToolStatus: Equatable, Sendable { case running, done, failed(String), awaitingApproval, denied }
+
+struct AgentToolRecord: Equatable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    /// One line, for example `pane: "%3", lines: 40`.
+    let summary: String
+    var status: AgentToolStatus
+}
+
+enum AgentTranscriptItem: Equatable, Identifiable, Sendable {
+    case user(id: String, text: String)
+    case agent(id: String, text: String, isFinal: Bool)
+    case tool(AgentToolRecord)
+
+    var id: String {
+        switch self {
+        case .user(let id, _), .agent(let id, _, _): return id
+        case .tool(let record): return record.id
+        }
+    }
+}
+
+enum AgentTransportEvent: Sendable {
+    case phase(AgentPhase), activity(AgentActivity), transcript([AgentTranscriptItem]), audioLevel(Float)
+    case mcpApprovalRequested(AgentToolRecord)
+}
+
+/// A conversation backend. For tool calls the transport invokes `toolHandler` and
+/// ignores the returned reply: the owning `AgentSession` installs a wrapper that
+/// records the call, runs the real handler, and delivers the reply through
+/// `sendToolResult` itself (except for `.pending`).
+@MainActor protocol AgentTransport: AnyObject {
+    var events: AsyncStream<AgentTransportEvent> { get }
+    var toolHandler: (@MainActor (AgentToolCall) async -> AgentToolReply)? { get set }
+    func start(mode: AgentMode, dynamicVariables: [String: String]) async throws
+    func end() async
+    func send(text: String) async throws
+    func updateContext(_ text: String) async throws
+    func setMicMuted(_ muted: Bool) async throws
+    func sendToolResult(callID: String, reply: AgentToolReply) async throws
+    func answerMCPApproval(callID: String, approved: Bool) async throws
+}
+
+enum AgentConfigurationError: LocalizedError {
+    case missingAgent
+    case tokenRequestFailed(status: Int?)
+
+    var errorDescription: String? {
+        switch self {
+        case .missingAgent:
+            return "Set up the agent in Settings first."
+        case .tokenRequestFailed:
+            return "Couldn't get a conversation token. Check the token endpoint in Settings."
+        }
+    }
+}

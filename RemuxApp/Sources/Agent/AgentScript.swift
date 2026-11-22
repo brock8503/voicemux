@@ -1,0 +1,176 @@
+import Foundation
+
+/// A replayable conversation script for `ScriptedAgentTransport`.
+///
+/// JSON shape:
+/// `{"steps":[{"on":"text","match":"hello","emit":[{"type":"agent","text":"echo: {text}","final":true}]}]}`
+/// `{text}` in agent and user text is replaced by the text that triggered the step.
+struct AgentScript: Codable, Equatable, Sendable {
+    var steps: [Step]
+
+    enum Trigger: String, Codable, Sendable { case start, text, context }
+
+    struct Step: Codable, Equatable, Sendable {
+        var on: Trigger
+        var match: String?
+        var emit: [Emission]
+
+        init(on: Trigger, match: String? = nil, emit: [Emission]) {
+            self.on = on
+            self.match = match
+            self.emit = emit
+        }
+    }
+
+    enum Emission: Equatable, Sendable {
+        case phase(AgentPhase)
+        case activity(AgentActivity)
+        case agent(text: String, final: Bool)
+        case user(text: String)
+        case toolCall(id: String, name: String, arguments: JSONValue)
+        case audioLevel(Float)
+        case mcpApproval(id: String, name: String, summary: String)
+    }
+
+    enum LoadError: Error, Equatable { case notFound(String) }
+
+    static func load(named name: String, bundle: Bundle = .main) throws -> AgentScript {
+        let url = bundle.url(forResource: name, withExtension: "json")
+            ?? bundle.url(forResource: name, withExtension: "json", subdirectory: "AgentScripts")
+        guard let url else { throw LoadError.notFound(name) }
+        return try JSONDecoder().decode(AgentScript.self, from: Data(contentsOf: url))
+    }
+}
+
+enum JSONValue: Codable, Equatable, Sendable {
+    case null, bool(Bool), number(Double), string(String), array([JSONValue]), object([String: JSONValue])
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if c.decodeNil() { self = .null }
+        else if let v = try? c.decode(Bool.self) { self = .bool(v) }
+        else if let v = try? c.decode(Double.self) { self = .number(v) }
+        else if let v = try? c.decode(String.self) { self = .string(v) }
+        else if let v = try? c.decode([JSONValue].self) { self = .array(v) }
+        else { self = .object(try c.decode([String: JSONValue].self)) }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .null: try c.encodeNil()
+        case .bool(let v): try c.encode(v)
+        case .number(let v): try c.encode(v)
+        case .string(let v): try c.encode(v)
+        case .array(let v): try c.encode(v)
+        case .object(let v): try c.encode(v)
+        }
+    }
+
+    var foundationObject: Any {
+        switch self {
+        case .null: return NSNull()
+        case .bool(let v): return v
+        case .number(let v): return v == v.rounded() && abs(v) < 1e15 ? Int(v) as Any : v
+        case .string(let v): return v
+        case .array(let v): return v.map(\.foundationObject)
+        case .object(let v): return v.mapValues(\.foundationObject)
+        }
+    }
+
+    var jsonData: Data {
+        (try? JSONSerialization.data(withJSONObject: foundationObject, options: [.sortedKeys, .fragmentsAllowed])) ?? Data("{}".utf8)
+    }
+}
+
+extension AgentScript.Emission: Codable {
+    private enum Key: String, CodingKey {
+        case type, phase, message, activity, text, final, id, name, arguments, level, summary
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        let type = try c.decode(String.self, forKey: .type)
+        switch type {
+        case "phase":
+            let name = try c.decode(String.self, forKey: .phase)
+            let message = try c.decodeIfPresent(String.self, forKey: .message)
+            switch name {
+            case "idle": self = .phase(.idle)
+            case "connecting": self = .phase(.connecting)
+            case "live": self = .phase(.live)
+            case "ended": self = .phase(.ended(reason: message))
+            case "failed": self = .phase(.failed(message: message ?? "Failed"))
+            default: throw DecodingError.dataCorruptedError(forKey: .phase, in: c, debugDescription: "Unknown phase \(name)")
+            }
+        case "activity":
+            let name = try c.decode(String.self, forKey: .activity)
+            switch name {
+            case "listening": self = .activity(.listening)
+            case "thinking": self = .activity(.thinking)
+            case "speaking": self = .activity(.speaking)
+            default: throw DecodingError.dataCorruptedError(forKey: .activity, in: c, debugDescription: "Unknown activity \(name)")
+            }
+        case "agent":
+            self = .agent(text: try c.decode(String.self, forKey: .text), final: try c.decodeIfPresent(Bool.self, forKey: .final) ?? true)
+        case "user":
+            self = .user(text: try c.decode(String.self, forKey: .text))
+        case "toolCall":
+            self = .toolCall(
+                id: try c.decode(String.self, forKey: .id),
+                name: try c.decode(String.self, forKey: .name),
+                arguments: try c.decodeIfPresent(JSONValue.self, forKey: .arguments) ?? .object([:]))
+        case "audioLevel":
+            self = .audioLevel(try c.decode(Float.self, forKey: .level))
+        case "mcpApproval":
+            self = .mcpApproval(
+                id: try c.decode(String.self, forKey: .id),
+                name: try c.decode(String.self, forKey: .name),
+                summary: try c.decode(String.self, forKey: .summary))
+        default:
+            throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "Unknown emission \(type)")
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Key.self)
+        switch self {
+        case .phase(let phase):
+            try c.encode("phase", forKey: .type)
+            switch phase {
+            case .idle: try c.encode("idle", forKey: .phase)
+            case .connecting: try c.encode("connecting", forKey: .phase)
+            case .live: try c.encode("live", forKey: .phase)
+            case .ended(let reason):
+                try c.encode("ended", forKey: .phase)
+                try c.encodeIfPresent(reason, forKey: .message)
+            case .failed(let message):
+                try c.encode("failed", forKey: .phase)
+                try c.encode(message, forKey: .message)
+            }
+        case .activity(let activity):
+            try c.encode("activity", forKey: .type)
+            try c.encode("\(activity)", forKey: .activity)
+        case .agent(let text, let final):
+            try c.encode("agent", forKey: .type)
+            try c.encode(text, forKey: .text)
+            try c.encode(final, forKey: .final)
+        case .user(let text):
+            try c.encode("user", forKey: .type)
+            try c.encode(text, forKey: .text)
+        case .toolCall(let id, let name, let arguments):
+            try c.encode("toolCall", forKey: .type)
+            try c.encode(id, forKey: .id)
+            try c.encode(name, forKey: .name)
+            try c.encode(arguments, forKey: .arguments)
+        case .audioLevel(let level):
+            try c.encode("audioLevel", forKey: .type)
+            try c.encode(level, forKey: .level)
+        case .mcpApproval(let id, let name, let summary):
+            try c.encode("mcpApproval", forKey: .type)
+            try c.encode(id, forKey: .id)
+            try c.encode(name, forKey: .name)
+            try c.encode(summary, forKey: .summary)
+        }
+    }
+}

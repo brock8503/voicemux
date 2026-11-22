@@ -39,6 +39,8 @@ targets:
         buildPhase: resources
       - path: RemuxApp/Resources/Fonts
         buildPhase: resources
+      - path: RemuxApp/Resources/AgentScripts
+        buildPhase: resources
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: Remux
