@@ -821,11 +821,6 @@ private struct RemuxWorkspaceShell: View {
         // The terminal screen shows the agent's dock above its toolbar keys; the SDK widget replaces it.
         .environment(\.agentDockSession, usesSDKWidget ? nil : model.agent)
         .environment(\.agentDockApprovals, usesSDKWidget ? nil : model.approvalCoordinator)
-        // The pane or window the request under review, or a running tool, acts on is outlined in the terminal
-        // behind the drawer.
-        .modifier(AgentHighlightSource(model: model.agentHighlights) { activity in
-            Task { await model.showAgentActivity(activity) }
-        })
         // Expanding the dock opens the drawer over the terminal, which stays usable above its medium detent.
         .agentDrawer(
             session: model.agent,
@@ -839,6 +834,12 @@ private struct RemuxWorkspaceShell: View {
             },
             typeFreely: model.router
         )
+        // The pane or window the request under review, or a running tool, acts on is outlined in the terminal
+        // behind the drawer; an action out of sight is named in the dock, or in the drawer while it is up, so
+        // outside the drawer's sheet.
+        .modifier(AgentHighlightSource(model: model.agentHighlights) { activity in
+            Task { await model.showAgentActivity(activity) }
+        })
         // Voice mode covers the whole screen, Home included; it waits for the drawer's sheet to go.
         .agentVoiceMode(
             session: model.agent,

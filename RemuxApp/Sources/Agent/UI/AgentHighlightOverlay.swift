@@ -353,11 +353,14 @@ struct AgentHighlightViewportAnchors: View {
         return GhosttyCompositeViewportLayout(bounds: CGRect(origin: .zero, size: size), grid: grid, cellMetrics: cell)
     }
 
-    /// A pane with no visible frame (closed, or hidden behind a zoomed one) offers none.
+    /// A pane with no visible frame (closed, or hidden behind a zoomed one) offers none. A frame is cut to the
+    /// viewport: the grid's last row can run past it, under the dock and keys, which an outline mustn't cross.
     private func paneFrames(_ layout: GhosttyCompositeViewportLayout) -> [(id: String, rect: CGRect)] {
-        panes.sorted { $0.key < $1.key }.compactMap { id, surface in
+        let viewport = CGRect(origin: .zero, size: size)
+        return panes.sorted { $0.key < $1.key }.compactMap { id, surface in
             guard let cells = projection.panes.first(where: { $0.id == surface })?.visibleFrame else { return nil }
-            return (id, layout.frame(for: cells))
+            let rect = layout.frame(for: cells).intersection(viewport)
+            return rect.isNull || rect.isEmpty ? nil : (id, rect)
         }
     }
 }

@@ -28,10 +28,21 @@ struct AgentDrawerView: View {
     }
 
     @Environment(\.agentStartVoice) private var startVoice
+    /// What the agent does out of sight of the terminal, named under the header while the drawer covers the dock.
+    @Environment(\.agentOffscreenActivity) private var offscreenActivity
+    @Environment(\.agentActivityJump) private var jump
 
     var body: some View {
         VStack(spacing: 6) {
             header
+            if let offscreenActivity {
+                AgentActivityChip(activity: offscreenActivity) {
+                    // Docked, so the terminal it goes to can be seen.
+                    session.presentation = .docked
+                    jump?(offscreenActivity)
+                }
+                .padding(.horizontal, 16)
+            }
             if let audio = startVoice?.audio {
                 AgentMicrophoneDeniedBanner(audio: audio)
             }

@@ -73,9 +73,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @Environment(\.agentDrawerDocking) private var agentDrawerDocking
     /// What the agent asks to have outlined; only the terminal in front shows it.
     @Environment(\.agentHighlights) private var agentHighlights
-    /// What the agent does out of sight of the terminal on screen, and how to go there.
-    @Environment(\.agentOffscreenActivity) private var agentOffscreenActivity
-    @Environment(\.agentActivityJump) private var agentActivityJump
     /// The agent drawer's presentation as last seen, to act once when it comes up.
     @State private var isAgentDrawerPresented = false
     private let composer: GhosttyComposerModel
@@ -560,9 +557,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             }
             .modifier(GhosttyAgentHighlightLayers(
                 outlines: AgentOutline.outlines(for: shownAgentHighlights, regions: shownAgentHighlightRegions),
-                typingPanes: shownAgentTypingPanes,
-                offscreenActivity: isSelected ? agentOffscreenActivity : nil,
-                jump: agentActivityJump
+                typingPanes: shownAgentTypingPanes
             ))
             .onPreferenceChange(GhosttyRenderedBottomChromeHeightPreferenceKey.self) { renderedHeight in
                 let previousHeight = bottomChromeReservation.settledHeight
@@ -2997,14 +2992,12 @@ struct GhosttySurfaceScreenLifecycleProjection: Equatable {
     }
 }
 
-/// The agent's outlines over the terminal, with the typing indicator, and the chip under the navigation bar
-/// that names an action out of sight; a tap on the chip goes there.
+/// The agent's outlines over the terminal, with the typing indicator. An action out of sight is named in the
+/// agent's dock or drawer instead (`AgentActivityChip`), so the terminal never resizes for it.
 private struct GhosttyAgentHighlightLayers: ViewModifier {
     let outlines: [AgentOutline]
     /// The panes the agent types into, by tmux pane id.
     let typingPanes: [String]
-    let offscreenActivity: AgentOffscreenActivity?
-    let jump: (@MainActor (AgentOffscreenActivity) -> Void)?
 
     func body(content: Content) -> some View {
         content
@@ -3014,16 +3007,6 @@ private struct GhosttyAgentHighlightLayers: ViewModifier {
                     typingPanes: typingPanes.compactMap { frames.panes[$0] },
                     anchors: { $0.anchor(panes: frames.panes, windows: frames.windows, others: frames.others) }
                 )
-            }
-            // Under the navigation bar, in room of its own above the terminal, so it never covers a pane or the
-            // outlines and chips on it.
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if let offscreenActivity {
-                    AgentActivityChip(activity: offscreenActivity) { jump?(offscreenActivity) }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity)
-                }
             }
     }
 }

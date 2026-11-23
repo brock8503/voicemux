@@ -795,6 +795,9 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(chip.waitForLabel(containing: "Agent is reading pane %4 in 3:logs", timeout: 3), chip.label)
         XCTAssertFalse(element("agent.highlight.pane.%4").exists, "a pane not on screen is outlined")
 
+        let terminal = app.otherElements["terminal.screen"]
+        let viewportWithChip = terminal.frame
+
         chip.tap()
         XCTAssertTrue(waitForRecordedControlCall(prefix: "focusPane(%4)", timeout: 3), "calls: \(recordedControlCalls())")
         XCTAssertTrue(
@@ -803,5 +806,35 @@ final class AgentUITests: AgentUITestCase {
         )
         XCTAssertTrue(chip.waitForNonExistence(timeout: 2))
         XCTAssertTrue(app.buttons["terminal.windows"].label.hasPrefix("Window 2 of 2"), app.buttons["terminal.windows"].label)
+        XCTAssertEqual(terminal.frame, viewportWithChip, "the chip came and went, and the terminal resized with it")
+    }
+
+    /// The chip is in the dock, and under the drawer's header while the drawer is up; the terminal keeps its size
+    /// throughout, and a tap in the drawer docks it and shows where the agent acts.
+    func testOffscreenChipShowsInTheDrawerWithoutResizingTheTerminal() {
+        launchWithAgentScript(
+            "activity-highlight", recordControl: true, highlightLingerMs: 20000, autoSend: "read the logs",
+            controlReplies: Self.readPaneReply, tmuxWindows: Self.activityWindows
+        )
+        app.buttons["agent.launch"].tap()
+        let dock = app.buttons["agent.dock"]
+        XCTAssertTrue(element("agent.activity-chip").waitForExistence(timeout: 4), "calls: \(recordedControlCalls())")
+        let terminal = app.otherElements["terminal.screen"]
+        let viewport = terminal.frame
+
+        // Up by a swipe, which a tap on the chip in the dock would not be.
+        dock.swipeUp()
+        let drawer = element("agent.drawer")
+        let chip = drawer.buttons["agent.activity-chip"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 4))
+        XCTAssertTrue(chip.label.contains("Agent is reading pane %4 in 3:logs"), chip.label)
+        XCTAssertEqual(terminal.frame, viewport, "the drawer's chip resized the terminal")
+
+        chip.tap()
+        XCTAssertTrue(drawer.waitForNonExistence(timeout: 3), "the jump didn't dock the drawer")
+        XCTAssertTrue(waitForRecordedControlCall(prefix: "focusPane(%4)", timeout: 3), "calls: \(recordedControlCalls())")
+        XCTAssertTrue(element("agent.highlight.pane.%4").waitForExistence(timeout: 3))
+        XCTAssertTrue(element("agent.activity-chip").waitForNonExistence(timeout: 2))
+        XCTAssertEqual(terminal.frame, viewport, "the chip went, and the terminal resized")
     }
 }

@@ -81,10 +81,13 @@ struct AgentOffscreenActivity: Equatable {
     }
 }
 
-/// The chip under the navigation bar, above the terminal, while the agent acts out of sight. Tapping it shows
-/// where, when there is somewhere to go.
+/// The chip that names what the agent does out of sight: in the dock in place of its caption line, or in the
+/// drawer under its header, never over the terminal, which keeps its size. Tapping it shows where, when there is
+/// somewhere to go.
 struct AgentActivityChip: View {
     let activity: AgentOffscreenActivity
+    /// The dock's size: one caption line tall, so the bar keeps its height.
+    var compact = false
     let onJump: () -> Void
 
     var body: some View {
@@ -119,12 +122,12 @@ struct AgentActivityChip: View {
                     .accessibilityHidden(true)
             }
         }
-        .font(RemuxFont.font(.caption, weight: .medium))
+        .font(RemuxFont.font(compact ? .caption2 : .caption, weight: .medium))
         .foregroundStyle(RemuxAccent.onFill)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(.horizontal, compact ? 6 : 12)
+        .padding(.vertical, compact ? 1 : 6)
+        .fixedSize(horizontal: false, vertical: true)
         .background(Capsule(style: .continuous).fill(RemuxAccent.fill))
-        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
         .contentShape(Capsule(style: .continuous))
     }
 }

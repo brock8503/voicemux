@@ -16,6 +16,9 @@ struct AgentDockView: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.agentStartVoice) private var startVoice
     @Environment(\.agentAudio) private var audio
+    /// What the agent does out of sight of the terminal, named in place of the caption, and how to go there.
+    @Environment(\.agentOffscreenActivity) private var offscreenActivity
+    @Environment(\.agentActivityJump) private var jump
 
     /// The bar's height including its vertical margins.
     static let height: CGFloat = 52
@@ -55,7 +58,10 @@ struct AgentDockView: View {
         return HStack(spacing: 9) {
             AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: 26)
             VStack(alignment: .leading, spacing: 1) {
-                if let caption = summary.caption {
+                if let offscreenActivity {
+                    // In the caption's line, so the bar, and the terminal above it, keep their size.
+                    AgentActivityChip(activity: offscreenActivity, compact: true) { jump?(offscreenActivity) }
+                } else if let caption = summary.caption {
                     Text(caption)
                         .font(RemuxFont.font(.caption2))
                         .foregroundStyle(RemuxAccent.fill)
@@ -109,6 +115,10 @@ struct AgentDockView: View {
             .accessibilityAction(named: "Expand") { expand(reviewing: summary.reviewTargetID) }
             .accessibilityAction(named: micActionName) { toggleMic() }
             .accessibilityActions {
+                // VoiceOver hears the bar as one element, so the chip in it is an action of the bar's.
+                if let offscreenActivity, offscreenActivity.canJump {
+                    Button(offscreenActivity.text) { jump?(offscreenActivity) }
+                }
                 if let startVoice {
                     Button(session.mode == .voice && isConversationOpen ? "Show voice screen" : "Start voice conversation") {
                         startVoice()
