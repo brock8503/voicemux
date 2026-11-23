@@ -112,9 +112,16 @@ struct HerdrPaneContent: Equatable, Sendable {
     let columns: UInt16
     let rows: UInt16
     let alternateScreenActive: Bool
+    /// The history's length with the viewport's rows, and those rows, as the scroll state counts them (the
+    /// server's numbers capped to fit), so the pane's live bottom row is `totalRows - 1`.
+    let totalRows: UInt64
+    let viewportRows: UInt64
 
     init(of pane: HerdrSurfacePane) {
         revision = pane.contentRevision
+        let scroll = HerdrPaneScroll(of: pane).scrollState
+        totalRows = scroll.total
+        viewportRows = scroll.len
         alternateScreenActive = pane.alternateScreenActive
         offsetFromBottom = pane.scroll?.offsetFromBottom
         top = HerdrPaneScroll(of: pane).scrollState.offset

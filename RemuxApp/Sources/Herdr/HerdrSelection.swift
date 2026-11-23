@@ -195,3 +195,20 @@ struct HerdrLinkResolve: Encodable, Sendable {
         case offsetFromBottom = "offset_from_bottom"
     }
 }
+
+/// The history rows `pane.selection.read` is asked for to give the agent a pane's last lines. Like tmux's
+/// `capture-pane -S -N`, the window holds the whole screen plus `lines` rows of history, since the screen's
+/// blank rows below the output don't count as lines; the text is then cut to its last `lines` lines.
+enum HerdrPaneTextWindow {
+    static let maxLines = 500
+
+    static func clamped(lines: Int) -> Int { min(max(lines, 1), maxLines) }
+
+    /// The first and last history row to read; the last is the live bottom, `totalRows - 1`.
+    static func rows(totalRows: UInt64, viewportRows: UInt64, lines: Int) -> (first: UInt64, last: UInt64) {
+        let last = totalRows > 0 ? totalRows - 1 : 0
+        let (window, overflow) = viewportRows.addingReportingOverflow(UInt64(clamped(lines: lines)))
+        let span = overflow ? UInt64.max : window
+        return (last >= span ? last - span + 1 : 0, last)
+    }
+}

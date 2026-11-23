@@ -1660,28 +1660,39 @@ final class HerdrScreenModel {
         }
     }
 
-    /// The text of the last `lines` rows (1...500) of `paneID` for the agent: one `pane.selection.read` that
-    /// names its cells, which Herdr reads from the pane's terminal without a selection on the pane. So
-    /// nothing is left to clear, the user's own selection is untouched, and nothing goes to the clipboard.
-    /// The rows count back from the bottom of the live screen, wherever the user has scrolled, and are
-    /// trimmed to the agent's byte limit.
+    /// The text of the last `lines` lines (1...500) of `paneID` for the agent: `pane.selection.read` names
+    /// its cells, which Herdr reads from the pane's terminal without a selection on the pane. So nothing is
+    /// left to clear, the user's own selection is untouched, and nothing goes to the clipboard. The window
+    /// is the whole screen plus `lines` rows of history, counted back from the bottom of the live screen
+    /// wherever the user has scrolled, then cut as tmux's capture is (`TmuxPaneCapture.trimmed`). The read
+    /// names the content revision it was worked out from; Herdr refuses it (`stale_content`) when the pane
+    /// has changed since, and it is worked out again once from the newer content.
     func readPaneText(_ paneID: String, lines: Int) async throws -> String {
         guard let attempt = shownAttempt else { throw HerdrCommandError.notSent }
-        guard let content = await engine.content(ofPane: paneID), content.rows > 0, content.columns > 0
-        else { throw HerdrCommandError.noSnapshot }
-        let count = UInt64(min(max(lines, 1), 500))
-        let bottom = content.top + (content.offsetFromBottom ?? 0) + UInt64(content.rows) - 1
-        let first = bottom >= count ? bottom - count + 1 : 0
-        let selection = GhosttyHistorySelection(
-            start: GhosttyTerminalCell(row: first, column: 0),
-            end: GhosttyTerminalCell(row: bottom, column: content.columns - 1)
-        )
-        let reply = try await command(
-            Self.paneSelectionReadMethod,
-            params: HerdrSelectionRead(paneID: paneID, selection: selection),
-            on: attempt
-        ).get()
-        return TmuxPaneCapture.trimmed(try HerdrSelectionRead.text(fromReply: reply.json)).text
+        var retried = false
+        while true {
+            guard let content = await engine.content(ofPane: paneID), content.rows > 0, content.columns > 0
+            else { throw HerdrCommandError.noSnapshot }
+            let window = HerdrPaneTextWindow.rows(
+                totalRows: content.totalRows, viewportRows: content.viewportRows, lines: lines
+            )
+            let selection = GhosttyHistorySelection(
+                start: GhosttyTerminalCell(row: window.first, column: 0),
+                end: GhosttyTerminalCell(row: window.last, column: content.columns - 1)
+            )
+            // An odd revision is Herdr still changing the pane; it can't be named, so that read is live.
+            let read = HerdrSelectionRead(
+                paneID: paneID, selection: selection,
+                contentRevision: content.revision.isMultiple(of: 2) ? content.revision : nil
+            )
+            do {
+                let reply = try await command(Self.paneSelectionReadMethod, params: read, on: attempt).get()
+                let text = try HerdrSelectionRead.text(fromReply: reply.json)
+                return TmuxPaneCapture.trimmed(text, lines: HerdrPaneTextWindow.clamped(lines: lines)).text
+            } catch HerdrCommandError.failed(code: "stale_content", message: _) where !retried {
+                retried = true
+            }
+        }
     }
 
     /// What Herdr says of `selection` in `paneID`, made around `cell`, a history cell of the pane, when it

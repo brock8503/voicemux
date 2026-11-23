@@ -3043,35 +3043,133 @@ final class HerdrScreenModelTests: XCTestCase {
         try await harness.waitUntil("the show didn't complete on its pane's frame") { harness.model.stateTraceLabel == "shown" }
     }
 
-    /// The agent's pane read asks Herdr for the pane's last rows with one `pane.selection.read`, which names
-    /// its cells itself: no selection is made, so none is left on the pane or sent to the clipboard.
-    func testReadPaneTextReadsTheLastRowsWithoutSelecting() async throws {
-        let harness = await makeHarness()
-        let session = try await shownWorkspaces(harness, zoomingOnShow: false)
-        var index = session.next
-
-        let read = Task { try await harness.model.readPaneText("w1:p1", lines: 40) }
-        let sent = try await nextWrite(session.bridge, from: &index, command)
-        XCTAssertEqual(sent.method, HerdrScreenModel.paneSelectionReadMethod)
-        let frame = try await session.bridge.written(index - 1)
+    /// The cell range and content revision of a `pane.selection.read` frame.
+    private func selectionRead(_ frame: [UInt8]) throws -> (anchor: [String: Int], cursor: [String: Int], revision: Int?) {
         var reader = HerdrWireReader(Array(frame.dropFirst(4)))
         _ = try reader.variant()
         _ = try reader.string()
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try reader.string().utf8)) as? [String: Any])
         let params = try XCTUnwrap(body["params"] as? [String: Any])
-        XCTAssertEqual(params["pane_id"] as? String, "w1:p1")
-        XCTAssertEqual(params["anchor"] as? [String: Int], ["row": 0, "col": 0], "the pane has one row, so the read starts at its top")
-        XCTAssertEqual(params["cursor"] as? [String: Int], ["row": 0, "col": 2])
-        XCTAssertNil(params["content_revision"])
+        return (
+            try XCTUnwrap(params["anchor"] as? [String: Int]),
+            try XCTUnwrap(params["cursor"] as? [String: Int]),
+            params["content_revision"] as? Int
+        )
+    }
+
+    /// A shown session whose `w1:p1` is 4 rows high over 10 history rows, scrolled 2 up, at revision 4:
+    /// its live bottom is history row 13.
+    private func shownScrolledPane(_ harness: HerdrModelHarness) async throws -> (bridge: FakeBridgeTransport, next: Int) {
+        let session = try await shownWorkspaces(harness, zoomingOnShow: false)
+        var pane = HerdrServerScript.Pane(id: "w1:p1", x: 0, width: 3, height: 4, focused: true)
+        pane.scroll = (fromBottom: 2, max: 10, rows: 4)
+        pane.contentRevision = 4
+        await session.bridge.serve(try harness.shownSurface(projection: 1, revision: 2, lines: ["one"], panes: [pane]))
+        try await Task.sleep(for: .milliseconds(150))
+        return session
+    }
+
+    /// The agent's pane read asks Herdr for the screen and `lines` rows of history with one
+    /// `pane.selection.read`, which names its cells and content revision itself: no selection is made, so
+    /// none is left on the pane or sent to the clipboard.
+    func testReadPaneTextReadsTheScreenAndHistoryWithoutSelecting() async throws {
+        let harness = await makeHarness()
+        let session = try await shownScrolledPane(harness)
+        var index = session.next
+
+        let read = Task { try await harness.model.readPaneText("w1:p1", lines: 3) }
+        let sent = try await nextWrite(session.bridge, from: &index, command)
+        XCTAssertEqual(sent.method, HerdrScreenModel.paneSelectionReadMethod)
+        let request = try selectionRead(try await session.bridge.written(index - 1))
+        XCTAssertEqual(request.anchor, ["row": 7, "col": 0], "the 4 screen rows and 3 history rows end at row 13")
+        XCTAssertEqual(request.cursor, ["row": 13, "col": 2])
+        XCTAssertEqual(request.revision, 4)
         await session.bridge.serve(HerdrConnectionTests.reply(
             id: sent.id,
-            json: #"{"type":"pane_selection","pane_id":"w1:p1","text":"one\n\n\n"}"#
+            json: #"{"type":"pane_selection","pane_id":"w1:p1","text":"a\nb\nc\nd\ne\nf\n\n"}"#
         ))
         let text = try await read.value
-        XCTAssertEqual(text, "one")
+        XCTAssertEqual(text, "d\ne\nf", "the last 3 lines, not the last 3 rows")
         try await Task.sleep(for: .milliseconds(100))
         let written = await session.bridge.writtenCount
         XCTAssertEqual(written, index, "the read sent nothing but the one read")
+    }
+
+    /// Output at the top of a tall pane with blank rows below it still comes back when more lines are asked
+    /// than the output has.
+    func testReadPaneTextReturnsShortOutputAboveBlankRows() async throws {
+        let harness = await makeHarness()
+        let session = try await shownScrolledPane(harness)
+        var index = session.next
+
+        let read = Task { try await harness.model.readPaneText("w1:p1", lines: 10) }
+        let sent = try await nextWrite(session.bridge, from: &index, command)
+        let request = try selectionRead(try await session.bridge.written(index - 1))
+        XCTAssertEqual(request.anchor["row"], 0)
+        await session.bridge.serve(HerdrConnectionTests.reply(
+            id: sent.id,
+            json: #"{"type":"pane_selection","pane_id":"w1:p1","text":"one\ntwo\n\n\n"}"#
+        ))
+        let text = try await read.value
+        XCTAssertEqual(text, "one\ntwo")
+    }
+
+    /// Herdr refuses a read whose content revision the pane has passed; the window is worked out again from
+    /// the newer content and read once more.
+    func testReadPaneTextRetriesOnceOnStaleContent() async throws {
+        let harness = await makeHarness()
+        let session = try await shownScrolledPane(harness)
+        var index = session.next
+
+        let read = Task { try await harness.model.readPaneText("w1:p1", lines: 3) }
+        let first = try await nextWrite(session.bridge, from: &index, command)
+        await session.bridge.serve(HerdrConnectionTests.reply(id: first.id, error: ("stale_content", "pane content changed")))
+        let second = try await nextWrite(session.bridge, from: &index, command)
+        XCTAssertEqual(second.method, HerdrScreenModel.paneSelectionReadMethod)
+        await session.bridge.serve(HerdrConnectionTests.reply(
+            id: second.id, json: #"{"type":"pane_selection","pane_id":"w1:p1","text":"fresh"}"#
+        ))
+        let text = try await read.value
+        XCTAssertEqual(text, "fresh")
+    }
+
+    func testReadPaneTextThrowsNoSnapshotForAPaneWithoutContent() async throws {
+        let harness = await makeHarness()
+        _ = try await shownWorkspaces(harness, zoomingOnShow: false)
+        do {
+            _ = try await harness.model.readPaneText("w1:p9", lines: 5)
+            XCTFail("a pane without content was read")
+        } catch {
+            XCTAssertEqual(error as? HerdrCommandError, .noSnapshot)
+        }
+    }
+
+    func testReadPaneTextThrowsNotSentWithoutAShownSession() async throws {
+        let harness = await makeHarness()
+        do {
+            _ = try await harness.model.readPaneText("w1:p1", lines: 5)
+            XCTFail("a read went with no session shown")
+        } catch {
+            XCTAssertEqual(error as? HerdrCommandError, .notSent)
+        }
+    }
+
+    func testPaneTextWindowRows() {
+        let cases: [(total: UInt64, viewport: UInt64, lines: Int, first: UInt64, last: UInt64)] = [
+            (14, 4, 3, 7, 13),       // multi-row pane: screen plus 3 history rows
+            (14, 4, 10, 0, 13),      // more lines than the history has: from the top
+            (24, 24, 5, 0, 23),      // no history yet
+            (1000, 24, 50, 926, 999), // history far longer than the window
+            (1000, 24, 0, 975, 999), // lines <= 0 count as 1
+            (1000, 24, -7, 975, 999),
+            (1000, 24, 9999, 476, 999), // lines > 500 count as 500
+            (0, 0, 5, 0, 0),
+        ]
+        for c in cases {
+            let rows = HerdrPaneTextWindow.rows(totalRows: c.total, viewportRows: c.viewport, lines: c.lines)
+            XCTAssertEqual(rows.first, c.first, "\(c)")
+            XCTAssertEqual(rows.last, c.last, "\(c)")
+        }
     }
 
     /// A selection read asked while a move's steps are under way waits behind them in the one lane, as
