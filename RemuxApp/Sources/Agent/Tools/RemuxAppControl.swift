@@ -786,14 +786,13 @@ import GhosttyKit
     private func tmuxInputSurface(_ pane: String?, _ tmux: TmuxTerminal) throws -> UUID {
         let paneID = try pane.map { try resolveTmuxPane($0, tmux) } ?? focusedTmuxPane(tmux)
         guard tmux.isInActiveWindow(paneID) else { throw otherWindow(paneID, tmux) }
-        guard let surfaceID = tmux.adapter.inputSurfaceID(forPane: paneID) else {
-            throw AgentControlError.failed("Pane \(Self.paneID(paneID)) isn't ready for input yet. Try again in a moment.")
-        }
+        guard let surfaceID = tmux.adapter.inputSurfaceID(forPane: paneID) else { throw notReadyForInput(paneID) }
         return surfaceID
     }
 
     /// The surface of `paneID`, focusing its window first when it is in another one and waiting for the
-    /// surface to come up.
+    /// surface to come up. Off screen (backgrounded, or under the voice screen) a pane whose renderer hasn't
+    /// drawn can't draw its first frame, so that fails at once rather than waiting.
     private func tmuxSurfaceShowing(_ paneID: TmuxPaneID, _ tmux: TmuxTerminal) async throws -> UUID {
         if !tmux.isInActiveWindow(paneID), let pane = tmux.topology.panes.first(where: { $0.id == paneID }) {
             try check(tmux.adapter.topLevelID(forWindow: pane.windowID).map(tmux.adapter.focusTopLevel), "focus the pane's window")
@@ -801,12 +800,20 @@ import GhosttyKit
         let deadline = ContinuousClock.now + waiting.surfaceWait
         while true {
             if let surfaceID = tmux.adapter.inputSurfaceID(forPane: paneID) { return surfaceID }
-            guard ContinuousClock.now < deadline else {
-                throw AgentControlError.failed("Pane \(Self.paneID(paneID)) isn't ready for input yet. Try again in a moment.")
-            }
+            let canNeverDraw = model?.terminalIsOnScreen == false
+                && tmux.session.surfacesByPaneID[paneID]?.renderer.inputControlSurface == nil
+            guard ContinuousClock.now < deadline, !canNeverDraw else { throw notReadyForInput(paneID) }
             try await Task.sleep(for: .milliseconds(50))
         }
     }
+
+    /// Why `paneID` takes no input. Its renderer draws only on screen, so off screen the user has to show it.
+    private func notReadyForInput(_ paneID: TmuxPaneID) -> AgentControlError {
+        if model?.terminalIsOnScreen == false { return Self.openTheTerminal }
+        return .failed("Pane \(Self.paneID(paneID)) isn't ready for input yet. Try again in a moment.")
+    }
+
+    static let openTheTerminal = AgentControlError.failed("Open the terminal to type.")
 
     // MARK: Resolution
 

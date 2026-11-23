@@ -575,6 +575,12 @@ final class RemuxRootModel: ObservableObject {
         screen: { [weak self] in self?.router.control.screen ?? .home }
     )
 
+    /// Whether the terminal can be seen: the app is in the foreground and the voice screen doesn't cover it. A
+    /// pane draws its first frame, and so takes input, only then; one already drawn keeps taking input.
+    var terminalIsOnScreen: Bool {
+        (currentAppLifecyclePhase ?? .active) == .active && agent.presentation != .voice
+    }
+
     /// The session on screen as approvals are scoped to it, nil on Home.
     var agentShownScope: AgentApprovalScope? {
         guard case .terminal(let state) = router.control.screen else { return nil }
