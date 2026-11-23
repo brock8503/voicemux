@@ -9,6 +9,29 @@ private func decodeTmuxString(_ bytes: ghostty_tmux_bytes_s) -> String {
     )
 }
 
+/// Why a tmux command sent through `TmuxSessionController.run(_:)` failed.
+enum TmuxCommandError: LocalizedError, Equatable, Sendable {
+    case sessionUnavailable
+    case paneUnavailable
+    /// The command held a line break, which would start a second command.
+    case invalidCommand
+    /// tmux answered with an error; the associated text is tmux's message.
+    case commandFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .sessionUnavailable:
+            return "The tmux session is no longer available."
+        case .paneUnavailable:
+            return "That pane is not in the current tmux session."
+        case .invalidCommand:
+            return "A tmux command must be a single line."
+        case .commandFailed(let detail):
+            return detail.isEmpty ? "tmux reported an error." : detail
+        }
+    }
+}
+
 /// Queue-confined host for Ghostty's sans-I/O tmux control client.
 ///
 /// The SSH transport owns the wire. This type owns protocol parsing, copied
@@ -198,6 +221,7 @@ final class TmuxSessionController: @unchecked Sendable {
             @Sendable (Result<String, PaneCurrentDirectoryError>) -> Void
         )
         case trackedInput(@Sendable (Bool) -> Void)
+        case commandReply(@Sendable (Result<String, TmuxCommandError>) -> Void)
         case zoomMarks
         case zoomReadback(TmuxWindowID)
     }
@@ -355,6 +379,7 @@ final class TmuxSessionController: @unchecked Sendable {
         queue.async { [self] in
             guard !shuttingDown else { return }
             failOutstandingPaneDirectoryQueries(with: .sessionUnavailable)
+            failOutstandingCommandReplies()
             failOutstandingTrackedInput()
             deferredNavigationIntent = nil
             successfulMutationRequiredAfterRevision = nil
@@ -375,6 +400,7 @@ final class TmuxSessionController: @unchecked Sendable {
         queue.async { [self] in
             guard !shuttingDown else { return }
             failOutstandingPaneDirectoryQueries(with: .sessionUnavailable)
+            failOutstandingCommandReplies()
             failOutstandingTrackedInput()
             deferredNavigationIntent = nil
             successfulMutationRequiredAfterRevision = nil
@@ -391,9 +417,11 @@ final class TmuxSessionController: @unchecked Sendable {
             shuttingDown = true
             outboundSink = nil
             let directoryQueries = outstandingPaneDirectoryQueries()
+            let commandReplies = outstandingCommandReplies()
             let trackedInputCompletions = outstandingTrackedInputCompletions()
             requestsByToken.removeAll()
             directoryQueries.forEach { $0(.failure(.sessionUnavailable)) }
+            commandReplies.forEach { $0(.failure(.sessionUnavailable)) }
             trackedInputCompletions.forEach { $0(false) }
             deferredNavigationIntent = nil
             successfulMutationRequiredAfterRevision = nil
@@ -472,6 +500,7 @@ final class TmuxSessionController: @unchecked Sendable {
         switch action.tag {
         case GHOSTTY_TMUX_ACTION_EXIT:
             failOutstandingPaneDirectoryQueries(with: .sessionUnavailable)
+            failOutstandingCommandReplies()
             failOutstandingTrackedInput()
             deferredNavigationIntent = nil
             successfulMutationRequiredAfterRevision = nil
@@ -691,6 +720,9 @@ final class TmuxSessionController: @unchecked Sendable {
             return
         case .paneCurrentDirectory(let completionHandler):
             completionHandler(paneCurrentDirectoryResult(for: completion))
+            return
+        case .commandReply(let completionHandler):
+            completionHandler(commandReplyResult(for: completion))
             return
         case .zoomMarks:
             adoptZoomMarks(from: completion)
@@ -1133,6 +1165,24 @@ final class TmuxSessionController: @unchecked Sendable {
             queue.async { [self] in
                 submitPaneCurrentDirectoryQueryOnWriter(
                     paneID: paneID,
+                    completion: { continuation.resume(with: $0) }
+                )
+            }
+        }
+    }
+
+    /// Sends one tmux control-mode command and returns tmux's reply body,
+    /// less one trailing newline. The command goes out byte for byte, so its
+    /// quoting is the caller's; it must be a single line, since a line break
+    /// would start a second command.
+    func run(_ command: String) async throws -> String {
+        guard !command.contains(where: \.isNewline) else {
+            throw TmuxCommandError.invalidCommand
+        }
+        return try await withCheckedThrowingContinuation { continuation in
+            queue.async { [self] in
+                submitCommandOnWriter(
+                    command,
                     completion: { continuation.resume(with: $0) }
                 )
             }
@@ -1596,6 +1646,25 @@ final class TmuxSessionController: @unchecked Sendable {
         _ = drainOutbound()
     }
 
+    private func submitCommandOnWriter(
+        _ command: String,
+        completion: @escaping @Sendable (Result<String, TmuxCommandError>) -> Void
+    ) {
+        preconditionOnWriterQueue()
+        guard let client, outboundSink != nil, !shuttingDown else {
+            completion(.failure(.sessionUnavailable))
+            return
+        }
+        let (result, token) = enqueueCommandTokenOnWriter(command, client: client)
+        guard result == GHOSTTY_TMUX_RESULT_OK else {
+            completion(.failure(.commandFailed(String(describing: result))))
+            failClientIfUnusable(result)
+            return
+        }
+        requestsByToken[token] = .commandReply(completion)
+        _ = drainOutbound()
+    }
+
     private func enqueueCommandTokenOnWriter(
         _ command: String,
         client: ghostty_tmux_client_t
@@ -1739,6 +1808,7 @@ final class TmuxSessionController: @unchecked Sendable {
         preconditionOnWriterQueue()
         guard !shuttingDown else { return }
         failOutstandingPaneDirectoryQueries(with: .sessionUnavailable)
+        failOutstandingCommandReplies()
         failOutstandingTrackedInput()
         deferredNavigationIntent = nil
         successfulMutationRequiredAfterRevision = nil
@@ -1815,6 +1885,44 @@ final class TmuxSessionController: @unchecked Sendable {
             return false
         }
         completions.forEach { $0(.failure(error)) }
+    }
+
+    private func commandReplyResult(
+        for completion: ghostty_tmux_command_completion_s
+    ) -> Result<String, TmuxCommandError> {
+        switch completion.status {
+        case GHOSTTY_TMUX_COMMAND_SUCCESS:
+            var body = decodeTmuxString(completion.body)
+            if body.hasSuffix("\n") { body.removeLast() }
+            return .success(body)
+        case GHOSTTY_TMUX_COMMAND_ERROR_BLOCK:
+            let detail = decodeTmuxString(completion.body)
+                .trimmingCharacters(in: .newlines)
+            return .failure(.commandFailed(detail))
+        case GHOSTTY_TMUX_COMMAND_SKIPPED:
+            return .failure(.commandFailed("tmux skipped the command."))
+        default:
+            return .failure(.commandFailed("tmux sent an unrecognized reply."))
+        }
+    }
+
+    private func outstandingCommandReplies() -> [
+        @Sendable (Result<String, TmuxCommandError>) -> Void
+    ] {
+        requestsByToken.values.compactMap {
+            guard case .commandReply(let completion) = $0 else { return nil }
+            return completion
+        }
+    }
+
+    private func failOutstandingCommandReplies() {
+        preconditionOnWriterQueue()
+        let completions = outstandingCommandReplies()
+        requestsByToken = requestsByToken.filter {
+            guard case .commandReply = $0.value else { return true }
+            return false
+        }
+        completions.forEach { $0(.failure(.sessionUnavailable)) }
     }
 
     private func outstandingTrackedInputCompletions() -> [@Sendable (Bool) -> Void] {
