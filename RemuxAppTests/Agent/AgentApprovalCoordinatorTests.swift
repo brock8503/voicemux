@@ -67,6 +67,9 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
 
     private func start(_ harness: Harness) async {
         await harness.session.launch(mode: .text)
+        // The script answers the start with `.live`; send only once it has landed, so no call races the phase.
+        let live = await agentWaitUntil { harness.session.phase == .live }
+        XCTAssertTrue(live, "the conversation went live")
         await harness.session.send("go")
     }
 
