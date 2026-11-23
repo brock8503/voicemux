@@ -114,7 +114,8 @@ final class AgentCaptionsTests: XCTestCase {
         XCTAssertEqual(AgentActionPhrase.target(target(window: "@2", index: 2, name: "server", pane: "%3")), "2:server")
         XCTAssertEqual(AgentActionPhrase.target(target(window: "@2", index: 2, name: "")), "2")
         XCTAssertEqual(AgentActionPhrase.target(target(window: "@2", name: "server")), "server")
-        XCTAssertEqual(AgentActionPhrase.target(target(window: "@2")), "@2", "a window the screen didn't list")
+        XCTAssertEqual(AgentActionPhrase.target(target(window: "@2")), "init", "a window the screen didn't list is never shown by its tmux id")
+        XCTAssertEqual(AgentActionPhrase.target(target(window: "@2", pane: "%3")), "%3")
         XCTAssertEqual(AgentActionPhrase.target(target(pane: "%9")), "%9")
         XCTAssertEqual(AgentActionPhrase.target(target(session: "work")), "work")
     }

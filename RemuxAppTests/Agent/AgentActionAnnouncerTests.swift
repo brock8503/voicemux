@@ -122,13 +122,31 @@ final class AgentActionAnnouncerTests: XCTestCase {
             "Agent read pane %3 in window server")
         XCTAssertEqual(
             AgentActionPhrase.pastTense(action("close_window", target: Self.window("@2"))),
-            "Agent closed window @2", "a window the screen didn't list goes by its id")
+            "Agent closed a window", "a window the screen didn't list is never spoken by its tmux id")
+    }
+
+    func testPlaceNeverSpeaksARawWindowIdAndFallsBackToPaneThenSession() {
+        XCTAssertEqual(
+            AgentActionPhrase.pastTense(action("run_command", detail: "ls", target: Self.pane("%3", window: "@9", index: 2))),
+            "Agent ran ls in window 2")
+        XCTAssertEqual(
+            AgentActionPhrase.pastTense(action("run_command", detail: "ls", target: Self.pane("%3", window: "@9", name: "logs"))),
+            "Agent ran ls in window logs")
+        XCTAssertEqual(
+            AgentActionPhrase.pastTense(action("run_command", detail: "ls", target: Self.pane("%3", window: "@9"))),
+            "Agent ran ls in pane %3")
+        XCTAssertEqual(
+            AgentActionPhrase.pastTense(action("type_text", target: Self.window("@9"))),
+            "Agent typed in session work")
+        XCTAssertEqual(
+            AgentActionPhrase.pastTense(action("run_command", detail: "ls", target: Self.window(nil))),
+            "Agent ran ls in session work")
     }
 
     func testFailedActionAnnouncesFailure() async {
         XCTAssertEqual(
             AgentActionPhrase.pastTense(action("run_command", detail: "make test", target: Self.window(nil), outcome: .failed)),
-            "Agent couldn't run make test")
+            "Agent couldn't run make test in session work")
         XCTAssertEqual(
             AgentActionPhrase.pastTense(action("run_command", detail: "make test", target: Self.pane("%3"), outcome: .failed)),
             "Agent couldn't run make test in pane %3")
@@ -139,7 +157,7 @@ final class AgentActionAnnouncerTests: XCTestCase {
 
         let h = Harness()
         h.run("f1", "run_command", verb: "running", detail: "make test", target: Self.pane("%3", window: "@9"), succeeded: false)
-        await waitFor({ h.posts == ["Agent couldn't run make test in window @9"] }, "\(h.posts)")
+        await waitFor({ h.posts == ["Agent couldn't run make test in pane %3"] }, "\(h.posts)")
     }
 
     // MARK: Announcing

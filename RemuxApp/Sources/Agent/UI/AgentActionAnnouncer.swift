@@ -108,27 +108,26 @@ enum AgentActionPhrase {
         return target.pane ?? target.session
     }
 
-    /// The window as the tabs name it, `2:server`, or its index or name alone, or its id when the screen
-    /// didn't list it. Nil without a window.
+    /// The window as the tabs name it, `2:server`, or its index or name alone. Nil when the screen didn't
+    /// list it: the raw tmux id (`@9`) is never spoken.
     private static func window(_ target: AgentActionTarget) -> String? {
-        guard let id = target.window else { return nil }
+        guard target.window != nil else { return nil }
         let name = target.windowName.flatMap { $0.isEmpty ? nil : $0 }
         switch (target.windowIndex, name) {
         case (let index?, let name?): return "\(index):\(name)"
         case (let index?, nil): return "\(index)"
         case (nil, let name?): return name
-        case (nil, nil): return id
+        case (nil, nil): return nil
         }
     }
 
-    /// Where a pane action happened, shortest first: "in window 2", else "in pane %3".
+    /// Where a pane action happened, shortest first: "in window 2", else "in pane %3", else "in session logs".
+    /// A window known only by its tmux id is skipped, never spoken.
     private static func place(_ target: AgentActionTarget, naming pane: Bool = true) -> String? {
-        if target.window != nil {
-            let window = target.windowIndex.map(String.init) ?? window(target)
-            return window.map { "in window \($0)" }
-        }
-        guard pane, let id = target.pane else { return nil }
-        return "in pane \(id)"
+        if let window = target.windowIndex.map(String.init) ?? window(target) { return "in window \(window)" }
+        guard pane else { return nil }
+        if let id = target.pane { return "in pane \(id)" }
+        return "in session \(target.session)"
     }
 
     private static func joined(_ words: String?...) -> String? {
