@@ -50,7 +50,7 @@ struct AgentLaunchButton: View {
 /// this one steps aside; once the dock is swiped away it comes back, with its live dot.
 ///
 /// It can be dragged out of the way of the terminal's text: on release it snaps to the nearer side edge, at the
-/// height it was let go, and keeps that place (one for portrait, one for landscape) across launches.
+/// height it was let go, and keeps that place (one for a tall window, one for a wide one) across launches.
 struct AgentFloatingLaunchButton: View {
     @ObservedObject var agent: AgentSession
     @State private var store = AgentLaunchPositionStore()
@@ -93,6 +93,9 @@ struct AgentFloatingLaunchButton: View {
 /// area its overlay is laid out in.
 struct AgentLaunchPosition: Codable, Equatable {
     enum Side: String, Codable { case leading, trailing }
+    /// Which saved place applies. It follows the shape of the area the button is laid out in, not the device's
+    /// orientation: a portrait iPad running Remux in a wide window uses the landscape place, and a landscape
+    /// iPad in a narrow Split View or Slide Over window uses the portrait one.
     enum Orientation: String {
         case portrait, landscape
 
