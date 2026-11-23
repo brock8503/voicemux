@@ -61,6 +61,8 @@ targets:
       - package: Citadel
       - package: ElevenLabs
         product: ElevenLabs
+      - package: ElevenLabs
+        product: ElevenLabsWidget
     info:
       path: RemuxApp/Info.plist
       properties:

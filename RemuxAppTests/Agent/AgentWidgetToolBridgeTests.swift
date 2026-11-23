@@ -1,0 +1,54 @@
+#if DEBUG
+import XCTest
+@_spi(Experimental) import ElevenLabsWidget
+import ElevenLabs
+@testable import Remux
+
+@MainActor
+final class AgentWidgetToolBridgeTests: XCTestCase {
+    private func makeBridge() -> (AgentWidgetToolBridge, FakeRemuxAppControl, AgentApprovalCenter) {
+        let control = FakeRemuxAppControl()
+        control.screenValue = .terminal(AgentTerminalState(
+            server: "mac-mini", session: "work", backend: .tmux,
+            windows: [AgentWindowSummary(id: "@1", index: 0, name: "shell", active: true)],
+            focusedWindow: "@1", focusedPane: "%3",
+            panes: [AgentPaneSummary(id: "%3", window: "@1", command: "zsh", path: "/tmp", active: true)]))
+        let approvals = AgentApprovalCenter()
+        let router = RemuxToolRouter(
+            control: control, policy: AgentApprovalPolicy(), approvals: approvals, redactor: AgentSecretRedactor())
+        return (AgentWidgetToolBridge(router: router), control, approvals)
+    }
+
+    private func event(_ name: String, _ json: String = "{}", id: String = "call-1") -> ClientToolCallEvent {
+        ClientToolCallEvent(toolName: name, toolCallId: id, parametersData: Data(json.utf8), eventId: 1, expectsResponse: true)
+    }
+
+    func testResultReplyBecomesSuccessEvent() async {
+        let (bridge, control, _) = makeBridge()
+        control.paneText = AgentPaneText(pane: "%3", text: "ok", truncated: false)
+        let result = await bridge.handle(event("read_pane", #"{"lines":40}"#))
+        XCTAssertEqual(result.toolCallId, "call-1")
+        XCTAssertFalse(result.isError)
+        XCTAssertEqual(result.result, #"{"pane":"%3","text":"ok","truncated":false}"#)
+    }
+
+    func testFailureBecomesErrorEvent() async {
+        let (bridge, _, _) = makeBridge()
+        let result = await bridge.handle(event("no_such_tool"))
+        XCTAssertEqual(result.toolCallId, "call-1")
+        XCTAssertTrue(result.isError)
+        XCTAssertNil(result.errorType)
+    }
+
+    func testBridgeDeniesApprovalRequiringTools() async {
+        let (bridge, control, approvals) = makeBridge()
+        let result = await bridge.handle(event("type_text", #"{"text":"rm -rf build"}"#, id: "c7"))
+        XCTAssertTrue(result.isError)
+        XCTAssertEqual(result.result, "Approvals are not available in the reference widget.")
+        XCTAssertEqual(result.errorType, .userRejected)
+        XCTAssertEqual(result.toolCallId, "c7")
+        XCTAssertTrue(approvals.pending.isEmpty)
+        XCTAssertFalse(control.calls.contains { $0.hasPrefix("type") })
+    }
+}
+#endif
