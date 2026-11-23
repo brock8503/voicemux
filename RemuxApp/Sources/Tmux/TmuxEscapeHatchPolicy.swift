@@ -1,0 +1,212 @@
+import Foundation
+
+/// Whether a raw tmux command may go through the agent's escape hatch.
+enum TmuxEscapeHatchDecision: Equatable, Sendable {
+    case allowed
+    /// `reason` is written for the model: it says what was refused and why.
+    case denied(reason: String)
+}
+
+/// Screens a raw tmux command before the agent's `tmux` tool runs it with
+/// `TmuxSessionController.run(_:)`. It refuses commands that would break
+/// Remux's own control-mode client: resizing or refreshing it, detaching or
+/// moving it, killing the server, blocking its command queue, or changing the
+/// options Remux relies on. It does not run anything itself.
+///
+/// The command name is resolved as tmux resolves it: an exact name or alias,
+/// else a unique prefix of a full name. A word that is ambiguous or unknown
+/// here but is a prefix of a refused command is refused too, so a newer tmux
+/// with more commands can't make a prefix resolve to one of them unseen.
+enum TmuxEscapeHatchPolicy {
+    static func check(_ command: String) -> TmuxEscapeHatchDecision {
+        let words = Self.words(command)
+        guard let first = words.first else {
+            return .denied(reason: "The tmux command is empty.")
+        }
+        if first.hasPrefix("#") {
+            return .denied(reason: "The tmux command is only a comment.")
+        }
+        let arguments = Array(words.dropFirst())
+        guard let name = Self.resolve(first) else {
+            if let refused = Self.refusedNames.first(where: { $0.hasPrefix(first) }) {
+                return .denied(
+                    reason: "`\(first)` is not a unique tmux command and could mean `\(refused)`, "
+                        + "which the tmux tool can't run. Spell the command out in full."
+                )
+            }
+            return .allowed
+        }
+        return Self.decision(for: name, arguments: arguments)
+    }
+
+    // MARK: Rules
+
+    private static let refusedNames = [
+        "refresh-client", "resize-pane", "resize-window", "detach-client", "kill-server",
+        "switch-client", "attach-session", "new-session", "wait-for", "run-shell", "if-shell",
+        "source-file", "set-option", "set-window-option",
+    ]
+
+    private static func decision(for name: String, arguments: [String]) -> TmuxEscapeHatchDecision {
+        switch name {
+        case "refresh-client":
+            return .denied(reason: "refresh-client changes how Remux's own tmux client is sized and fed, so the tmux tool can't run it.")
+        case "resize-pane", "resize-window":
+            return .denied(reason: "\(name) would fight Remux, which sizes panes and windows to the phone's screen, so the tmux tool can't run it.")
+        case "detach-client":
+            return .denied(reason: "detach-client would disconnect Remux from tmux, so the tmux tool can't run it.")
+        case "kill-server":
+            return .denied(reason: "kill-server would end every tmux session and Remux's connection, so the tmux tool can't run it.")
+        case "switch-client":
+            return .denied(reason: "switch-client would move Remux's own client to another session, so the tmux tool can't run it.")
+        case "attach-session":
+            return .denied(reason: "attach-session would move Remux's own client to another session, so the tmux tool can't run it.")
+        case "wait-for":
+            return .denied(reason: "wait-for would block Remux's tmux command queue, so the tmux tool can't run it.")
+        case "source-file":
+            return .denied(reason: "source-file runs a file of arbitrary tmux commands, so the tmux tool can't run it.")
+        case "new-session":
+            guard Self.flags(arguments, valued: "cefFnstxy").contains("d") else {
+                return .denied(reason: "new-session would attach Remux's own client to the new session. Add -d to create it detached.")
+            }
+            return .allowed
+        case "run-shell", "if-shell":
+            let valued = name == "run-shell" ? "cdst" : "t"
+            guard Self.flags(arguments, valued: valued).contains("b") else {
+                return .denied(reason: "\(name) without -b would block Remux's tmux command queue until the shell command ends. Add -b to run it in the background.")
+            }
+            return .allowed
+        case "set-option", "set-window-option":
+            if let option = arguments.first(where: Self.isProtectedOption) {
+                return .denied(reason: "\(name) can't change `\(option)`: Remux relies on window-size, aggressive-resize and its own @remux options.")
+            }
+            return .allowed
+        default:
+            return .allowed
+        }
+    }
+
+    private static func isProtectedOption(_ word: String) -> Bool {
+        word.contains("window-size") || word.contains("aggressive-resize") || word.hasPrefix("@remux")
+    }
+
+    /// The single-letter flags in `arguments`, read as tmux's getopt reads
+    /// them: clusters such as `-dP`, stopping at `--` or the first word that
+    /// is not a flag. A letter in `valued` takes a value, the rest of its
+    /// cluster or the next word.
+    private static func flags(_ arguments: [String], valued: String) -> Set<Character> {
+        var found = Set<Character>()
+        var index = 0
+        while index < arguments.count {
+            let word = arguments[index]
+            guard word.hasPrefix("-"), word.count > 1, word != "--" else { break }
+            for (offset, letter) in word.dropFirst().enumerated() {
+                found.insert(letter)
+                if valued.contains(letter) {
+                    if offset == word.count - 2 { index += 1 }
+                    break
+                }
+            }
+            index += 1
+        }
+        return found
+    }
+
+    // MARK: Command names
+
+    /// tmux's commands and their aliases.
+    private static let commands: [(name: String, alias: String?)] = [
+        ("attach-session", "attach"), ("bind-key", "bind"), ("break-pane", "breakp"),
+        ("capture-pane", "capturep"), ("choose-buffer", nil), ("choose-client", nil),
+        ("choose-tree", nil), ("clear-history", "clearhist"), ("clear-prompt-history", "clearphist"),
+        ("clock-mode", nil), ("command-prompt", nil), ("confirm-before", "confirm"),
+        ("copy-mode", nil), ("customize-mode", nil), ("delete-buffer", "deleteb"),
+        ("detach-client", "detach"), ("display-menu", "menu"), ("display-message", "display"),
+        ("display-popup", "popup"), ("display-panes", "displayp"), ("find-window", "findw"),
+        ("has-session", "has"), ("if-shell", "if"), ("join-pane", "joinp"),
+        ("kill-pane", "killp"), ("kill-server", nil), ("kill-session", nil),
+        ("kill-window", "killw"), ("last-pane", "lastp"), ("last-window", "last"),
+        ("link-window", "linkw"), ("list-buffers", "lsb"), ("list-clients", "lsc"),
+        ("list-commands", "lscm"), ("list-keys", "lsk"), ("list-panes", "lsp"),
+        ("list-sessions", "ls"), ("list-windows", "lsw"), ("load-buffer", "loadb"),
+        ("lock-client", "lockc"), ("lock-server", "lock"), ("lock-session", "locks"),
+        ("move-pane", "movep"), ("move-window", "movew"), ("new-session", "new"),
+        ("new-window", "neww"), ("next-layout", "nextl"), ("next-window", "next"),
+        ("paste-buffer", "pasteb"), ("pipe-pane", "pipep"), ("previous-layout", "prevl"),
+        ("previous-window", "prev"), ("refresh-client", "refresh"), ("rename-session", "rename"),
+        ("rename-window", "renamew"), ("resize-pane", "resizep"), ("resize-window", "resizew"),
+        ("respawn-pane", "respawnp"), ("respawn-window", "respawnw"), ("rotate-window", "rotatew"),
+        ("run-shell", "run"), ("save-buffer", "saveb"), ("select-layout", "selectl"),
+        ("select-pane", "selectp"), ("select-window", "selectw"), ("send-keys", "send"),
+        ("send-prefix", nil), ("server-access", nil), ("set-buffer", "setb"),
+        ("set-environment", "setenv"), ("set-hook", nil), ("set-option", "set"),
+        ("set-window-option", "setw"), ("show-buffer", "showb"), ("show-environment", "showenv"),
+        ("show-hooks", nil), ("show-messages", "showmsgs"), ("show-options", "show"),
+        ("show-prompt-history", "showphist"), ("show-window-options", "showw"),
+        ("source-file", "source"), ("split-window", "splitw"), ("start-server", "start"),
+        ("suspend-client", "suspendc"), ("swap-pane", "swapp"), ("swap-window", "swapw"),
+        ("switch-client", "switchc"), ("unbind-key", "unbind"), ("unlink-window", "unlinkw"),
+        ("wait-for", "wait"),
+    ]
+
+    /// The full command `word` names, as tmux's `cmd_find` resolves it: an
+    /// alias or full name exactly, else the one full name it prefixes.
+    static func resolve(_ word: String) -> String? {
+        if let exact = commands.first(where: { $0.name == word || $0.alias == word }) {
+            return exact.name
+        }
+        let prefixed = commands.filter { $0.name.hasPrefix(word) }
+        return prefixed.count == 1 ? prefixed[0].name : nil
+    }
+
+    // MARK: Words
+
+    /// `command` split into words as tmux's parser splits them, with quotes
+    /// removed: single quotes are literal, double quotes and bare words take
+    /// backslash escapes.
+    static func words(_ command: String) -> [String] {
+        enum Quote { case none, single, double }
+        var words: [String] = []
+        var current = ""
+        var inWord = false
+        var quote = Quote.none
+        var escaped = false
+        for character in command {
+            if escaped {
+                current.append(character)
+                escaped = false
+                continue
+            }
+            switch (quote, character) {
+            case (.single, "'"):
+                quote = .none
+            case (.single, _):
+                current.append(character)
+            case (_, "\\"):
+                escaped = true
+                inWord = true
+            case (.double, "\""):
+                quote = .none
+            case (.double, _):
+                current.append(character)
+            case (.none, "'"):
+                quote = .single
+                inWord = true
+            case (.none, "\""):
+                quote = .double
+                inWord = true
+            case (.none, _) where character.isWhitespace:
+                if inWord {
+                    words.append(current)
+                    current = ""
+                    inWord = false
+                }
+            case (.none, _):
+                current.append(character)
+                inWord = true
+            }
+        }
+        if inWord { words.append(current) }
+        return words
+    }
+}
