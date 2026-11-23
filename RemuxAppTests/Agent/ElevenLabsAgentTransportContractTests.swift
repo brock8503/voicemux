@@ -126,4 +126,57 @@ private actor NoCredentials: AgentCredentialStore {
             XCTAssertEqual(error as? ConversationError, .notConnected)
         }
     }
+
+    // MARK: MCP approval answers
+
+    private func announceMCPCall(_ transport: ElevenLabsAgentTransport, id: String = "m1") async {
+        var iterator = transport.events.makeAsyncIterator()
+        transport.apply([.init(id: id, name: "host_run", arguments: Data("{}".utf8), state: .awaitingApproval)])
+        _ = await iterator.next()
+    }
+
+    private func answerStatus(approved: Bool) async throws -> (sent: [String], status: AgentToolStatus?) {
+        let transport = makeTransport()
+        var sent: [String] = []
+        transport.mcpApprovalSender = { id, value in sent.append("\(id):\(value)") }
+        var iterator = transport.events.makeAsyncIterator()
+        transport.apply([.init(id: "m1", name: "host_run", arguments: Data("{}".utf8), state: .awaitingApproval)])
+        _ = await iterator.next()
+        try await transport.answerMCPApproval(callID: "m1", approved: approved)
+        guard case .transcript(let items)? = await iterator.next(), case .tool(let record)? = items.first else {
+            return (sent, nil)
+        }
+        XCTAssertEqual(record.id, AgentMCP.recordID("m1"))
+        return (sent, record.status)
+    }
+
+    func testApprovalForwardsCallIDAndTrueThenRunning() async throws {
+        let result = try await answerStatus(approved: true)
+        XCTAssertEqual(result.sent, ["m1:true"])
+        XCTAssertEqual(result.status, .running)
+    }
+
+    func testDenialForwardsCallIDAndFalseThenDenied() async throws {
+        let result = try await answerStatus(approved: false)
+        XCTAssertEqual(result.sent, ["m1:false"])
+        XCTAssertEqual(result.status, .denied)
+    }
+
+    func testThrowingSenderLeavesStatusUntouched() async throws {
+        struct Boom: Error {}
+        let transport = makeTransport()
+        transport.mcpApprovalSender = { _, _ in throw Boom() }
+        await announceMCPCall(transport)
+        var iterator = transport.events.makeAsyncIterator()
+        do {
+            try await transport.answerMCPApproval(callID: "m1", approved: true)
+            XCTFail("expected a throw")
+        } catch is Boom {}
+        // No status transcript was emitted: the next event is the one yielded afterwards.
+        transport.apply([.init(id: "m1", name: "host_run", arguments: Data("{}".utf8), state: .success)])
+        guard case .transcript(let items)? = await iterator.next(), case .tool(let record)? = items.first else {
+            return XCTFail("no transcript")
+        }
+        XCTAssertEqual(record.status, .done)
+    }
 }

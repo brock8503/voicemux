@@ -21,6 +21,8 @@ import Synchronization
 /// kept under that record id too.
 @MainActor final class ElevenLabsAgentTransport: AgentTransport {
     var toolHandler: (@MainActor (AgentToolCall) async -> AgentToolReply)?
+    /// Test seam for the SDK's MCP approval call (call id, approved); nil in production.
+    var mcpApprovalSender: (@MainActor (String, Bool) async throws -> Void)?
 
     private let configuration: AgentConfiguration
     private let credentials: any AgentCredentialStore
@@ -134,7 +136,11 @@ import Synchronization
     }
 
     func answerMCPApproval(callID: String, approved: Bool) async throws {
-        try await requireClient().sendMCPToolApproval(toolCallId: callID, isApproved: approved)
+        if let mcpApprovalSender {
+            try await mcpApprovalSender(callID, approved)
+        } else {
+            try await requireClient().sendMCPToolApproval(toolCallId: callID, isApproved: approved)
+        }
         setToolStatus(AgentMCP.recordID(callID), approved ? .running : .denied)
     }
 
