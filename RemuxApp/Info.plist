@@ -25,7 +25,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Remux uses the camera so you can attach a photo you take.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Remux uses the microphone so you can dictate messages.</string>
+	<string>Remux uses the microphone so you can dictate messages and talk to the agent.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Remux uses on-device speech recognition to turn your dictation into text.</string>
 	<key>UIAppFonts</key>
@@ -37,6 +37,10 @@
 	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

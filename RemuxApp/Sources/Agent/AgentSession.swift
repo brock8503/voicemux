@@ -151,8 +151,13 @@ import Foundation
     }
 
     func toggleMic() async {
+        await setMicMuted(!isMicMuted)
+    }
+
+    /// Mutes or unmutes the microphone of the current conversation; nothing without one. `isMicMuted`
+    /// changes only once the transport has taken it.
+    func setMicMuted(_ muted: Bool) async {
         guard let transport else { return }
-        let muted = !isMicMuted
         do {
             try await transport.setMicMuted(muted)
             isMicMuted = muted

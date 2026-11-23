@@ -534,6 +534,10 @@ final class RemuxRootModel: ObservableObject {
 
     /// The agent conversation, which outlives switching sessions and screens.
     let agent: AgentSession
+    /// The message composer, shared by every session. Its dictation hands the microphone to the agent's voice.
+    let composer: GhosttyComposerModel
+    /// Hands the microphone between `composer`'s dictation and the agent's voice conversation.
+    let agentAudio: AgentAudioCoordinator
     /// The agent's saved configuration, read at launch and again by `reloadAgentConfiguration()`.
     @Published private(set) var agentConfiguration: AgentConfiguration?
     /// Where the user is, as the agent is told: at a conversation's start and, while one is live, on each change.
@@ -666,9 +670,17 @@ final class RemuxRootModel: ObservableObject {
         )
         self.terminalScreenModelFactory = terminalScreenModelFactory ?? Self.makeDefaultTerminalScreenModel
         let agentSource = AgentSessionSource()
-        self.agent = AgentSession(
+        let agent = AgentSession(
             transportFactory: { try agentSource.makeTransport() },
             contextProvider: { agentSource.dynamicVariables() }
+        )
+        self.agent = agent
+        let composer = GhosttyComposerModel()
+        self.composer = composer
+        self.agentAudio = AgentAudioCoordinator(
+            session: agent,
+            dictation: composer,
+            permission: dependencies.agentMicrophonePermission
         )
         agentSource.model = self
         // What changed while the conversation was connecting is told once it is live. The publisher

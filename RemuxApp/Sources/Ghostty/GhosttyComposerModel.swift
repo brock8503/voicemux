@@ -154,8 +154,13 @@ final class GhosttyComposerModel: ObservableObject {
         isPresented = false
     }
 
+    /// Set while the agent's voice conversation has the microphone, so dictation never opens a second one.
+    @Published var isDictationBlocked = false
+
+    var isDictating: Bool { dictationController.phase.isActive }
+
     func startDictation() {
-        guard dictationController.phase == .idle else { return }
+        guard !isDictationBlocked, dictationController.phase == .idle else { return }
         statusMessage = nil
         dictationController.start(
             draft: draft,

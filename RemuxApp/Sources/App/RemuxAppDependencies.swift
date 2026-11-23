@@ -42,6 +42,8 @@ struct RemuxAppDependencies: Sendable {
     let agentCredentialStore: any AgentCredentialStore
     /// Makes the transport for one agent conversation with a configuration.
     let agentTransportFactory: @MainActor @Sendable (AgentConfiguration) -> any AgentTransport
+    /// Asks for the microphone before a voice conversation starts.
+    let agentMicrophonePermission: any AgentMicrophonePermission
     private let sshRootService: RemuxSSHRootService
     /// The SFTP sessions previews and attachments share, one per server transfer connection.
     private let sftpSessions: RemuxTransferSFTPSessions
@@ -157,7 +159,8 @@ struct RemuxAppDependencies: Sendable {
             _ credentialStore: any SSHCredentialStore
         ) async throws -> Bool = RemuxAppDependencies.liveDebugConnectionSeeder,
         agentCredentialStore: any AgentCredentialStore,
-        agentTransportFactory: @escaping @MainActor @Sendable (AgentConfiguration) -> any AgentTransport
+        agentTransportFactory: @escaping @MainActor @Sendable (AgentConfiguration) -> any AgentTransport,
+        agentMicrophonePermission: any AgentMicrophonePermission = LiveAgentMicrophonePermission()
     ) {
         self.profileRepository = profileRepository
         self.settingsRepository = settingsRepository
@@ -194,6 +197,7 @@ struct RemuxAppDependencies: Sendable {
         self.debugConnectionSeeder = debugConnectionSeeder
         self.agentCredentialStore = agentCredentialStore
         self.agentTransportFactory = agentTransportFactory
+        self.agentMicrophonePermission = agentMicrophonePermission
     }
 
     @MainActor
@@ -232,6 +236,7 @@ struct RemuxAppDependencies: Sendable {
 #endif
         let agentCredentialStore: any AgentCredentialStore
         let agentTransportFactory: @MainActor @Sendable (AgentConfiguration) -> any AgentTransport
+        let agentMicrophonePermission: any AgentMicrophonePermission
 #if DEBUG || REMUX_LIVE_UI_TESTING
         if let scripted = uiTestingScriptedAgent() {
             (agentCredentialStore, agentTransportFactory) = scripted
@@ -239,9 +244,11 @@ struct RemuxAppDependencies: Sendable {
             agentCredentialStore = KeychainAgentCredentialStore()
             agentTransportFactory = liveAgentTransportFactory(credentials: agentCredentialStore)
         }
+        agentMicrophonePermission = uiTestingMicrophonePermission() ?? LiveAgentMicrophonePermission()
 #else
         agentCredentialStore = KeychainAgentCredentialStore()
         agentTransportFactory = liveAgentTransportFactory(credentials: agentCredentialStore)
+        agentMicrophonePermission = LiveAgentMicrophonePermission()
 #endif
         let trustedHostStore = TrustedHostStore(rootURL: root)
         return RemuxAppDependencies(
@@ -258,7 +265,8 @@ struct RemuxAppDependencies: Sendable {
             ),
             herdrOwnedZoomStore: FileBackedHerdrOwnedZoomStore(rootURL: root),
             agentCredentialStore: agentCredentialStore,
-            agentTransportFactory: agentTransportFactory
+            agentTransportFactory: agentTransportFactory,
+            agentMicrophonePermission: agentMicrophonePermission
         )
     }
 
@@ -795,8 +803,17 @@ struct RemuxAppDependencies: Sendable {
             // Without a script the store is empty, so a launch fails before it asks for a transport.
             agentTransportFactory: scriptedAgent?.factory ?? { @MainActor @Sendable _ in
                 ScriptedAgentTransport(script: AgentScript(steps: []))
-            }
+            },
+            agentMicrophonePermission: uiTestingMicrophonePermission() ?? LiveAgentMicrophonePermission()
         )
+    }
+
+    /// With a scripted agent, the microphone is granted unless `REMUX_UI_TEST_MIC_PERMISSION=denied`, so UI
+    /// tests never raise the system prompt. Nil without a script.
+    private static func uiTestingMicrophonePermission() -> (any AgentMicrophonePermission)? {
+        let environment = ProcessInfo.processInfo.environment
+        guard let name = environment["REMUX_UI_TEST_AGENT_SCRIPT"], !name.isEmpty else { return nil }
+        return FixedAgentMicrophonePermission(granted: environment["REMUX_UI_TEST_MIC_PERMISSION"] != "denied")
     }
 
     /// With `REMUX_UI_TEST_AGENT_SCRIPT=<fixture name>`, the agent replays that bundled script and its

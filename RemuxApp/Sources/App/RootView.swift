@@ -27,14 +27,12 @@ struct RootView: View {
 
 private struct RemuxRootContentView: View {
     @StateObject private var model: RemuxRootModel
-    @State private var composer: GhosttyComposerModel
     @State private var shortcutStore: ShortcutStore
     @State private var tailscaleSSHCheckRequests: [TailscaleSSHCheckRequest]
     private let tailscaleSSHCheckEvents: AsyncStream<TailscaleSSHCheckEvent>
 
     init(dependencies: RemuxAppDependencies) {
         _model = StateObject(wrappedValue: RemuxRootModel(dependencies: dependencies))
-        _composer = State(initialValue: GhosttyComposerModel())
         _shortcutStore = State(
             initialValue: ShortcutStore(repository: dependencies.shortcutRepository)
         )
@@ -56,7 +54,7 @@ private struct RemuxRootContentView: View {
             case .library, .terminal:
                 RemuxWorkspaceShell(
                     model: model,
-                    composer: composer,
+                    composer: model.composer,
                     shortcutStore: shortcutStore,
                     tailscaleSSHCheckRequest: currentTailscaleSSHCheckRequest
                 )
