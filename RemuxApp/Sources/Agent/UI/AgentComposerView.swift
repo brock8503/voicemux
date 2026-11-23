@@ -4,10 +4,11 @@ import UIKit
 /// The drawer's text box and send button. Only usable while the conversation is live; otherwise an empty box
 /// says how to get going. A hardware keyboard's Return sends and Shift-Return starts a new line.
 struct AgentComposerView: View {
+    /// The draft, kept by the session so it outlasts the drawer's sheet.
+    @Binding var text: String
     let isEnabled: Bool
     let onSend: (String) -> Void
 
-    @State private var text = ""
     @Environment(\.displayScale) private var displayScale
 
     static let enabledPlaceholder = "Ask about this session…"
@@ -97,7 +98,7 @@ struct AgentComposerTextField: UIViewRepresentable {
         if view.text != text { view.text = text }
         view.onReturn = { [weak coordinator = context.coordinator] in coordinator?.parent.onReturn() }
         view.isEditable = isEnabled
-        // A draft left when the conversation stops stays, dimmed, for the next one.
+        // A draft left when the conversation stops stays, dimmed, until a new one starts.
         view.textColor = isEnabled ? .label : .secondaryLabel
         view.isComposerEnabled = isEnabled
         if !isEnabled, view.isFirstResponder { view.resignFirstResponder() }

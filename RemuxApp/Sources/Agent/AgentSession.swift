@@ -25,6 +25,10 @@ import Foundation
     let meter = AgentAudioLevel()
     var audioLevel: Float { meter.level }
     @Published private(set) var isMicMuted = false
+    /// What the drawer's composer holds and hasn't sent. It lives here rather than in the composer, whose
+    /// view goes with the drawer's sheet each time the drawer docks. Emptied on send and when a new
+    /// conversation starts; a draft left when a conversation stops stays until then.
+    @Published var composerDraft = ""
     /// How the agent is on screen. A new conversation always starts docked. An ended or failed one hides
     /// after `endedLineDuration`, but only from the dock: the timer never closes `.expanded` or `.voice`, and
     /// coming back to the dock after the end starts the timer again.
@@ -90,6 +94,7 @@ import Foundation
         await teardownTransport()
         guard conversation == launchConversation else { return }
         transcript = []
+        composerDraft = ""
         activity = .listening
         meter.level = 0
         isMicMuted = false

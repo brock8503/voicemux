@@ -269,6 +269,37 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(drawer.exists)
     }
 
+    /// The drawer's sheet goes each time it docks; the draft in its composer comes back with it.
+    func testComposerDraftSurvivesDocking() {
+        launchWithAgentScript("live-on-start")
+        openAgentDrawer()
+        let drawer = app.descendants(matching: .any)["agent.drawer"].firstMatch
+        let field = app.textViews["agent.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        field.typeText("half a thought")
+        XCTAssertEqual(field.value as? String, "half a thought")
+        // The software keyboard lifts the drawer over the terminal; dragging the transcript puts it away.
+        app.descendants(matching: .any)["agent.transcript"].firstMatch.swipeDown()
+        XCTAssertTrue(waitForKeyboardFocus(field, false), "the composer kept the keyboard")
+
+        let terminal = app.otherElements["terminal.screen"]
+        let tapPoint = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+        tapPoint.tap()
+        XCTAssertTrue(
+            drawer.waitForNonExistence(timeout: 3),
+            "the tap on the terminal didn't dock the drawer: tap \(tapPoint.screenPoint) drawer \(drawer.frame) terminal \(terminal.frame)"
+        )
+
+        let dock = app.buttons["agent.dock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 3))
+        dock.tap()
+        XCTAssertTrue(drawer.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertEqual(field.value as? String, "half a thought", "the draft was lost when the drawer docked")
+        XCTAssertTrue(app.buttons["agent.composer.send"].isEnabled)
+    }
+
     /// A presentation from the terminal docks the drawer first, so the two sheets never race, and the drawer
     /// stays docked once that presentation closes.
     func testSessionSwitcherDocksTheDrawerFirst() {

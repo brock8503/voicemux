@@ -344,6 +344,27 @@ import XCTest
         XCTAssertEqual(transport.contextUpdates, ["on pane %3"])
     }
 
+    // MARK: - Composer draft
+
+    func testComposerDraftOutlastsTheEndAndGoesWithANewConversation() async {
+        let (session, _) = makeSession(script: .liveOnStart)
+        await session.launch(mode: .text)
+        session.composerDraft = "half a thought"
+        session.presentation = .expanded
+        session.presentation = .docked
+        XCTAssertEqual(session.composerDraft, "half a thought", "docking dropped the draft")
+
+        // Launching the conversation already live keeps it going, and keeps the draft.
+        await session.launch(mode: .text)
+        XCTAssertEqual(session.composerDraft, "half a thought")
+
+        await session.end()
+        XCTAssertEqual(session.composerDraft, "half a thought", "the end dropped the draft")
+
+        await session.launch(mode: .text)
+        XCTAssertEqual(session.composerDraft, "", "a new conversation kept the old draft")
+    }
+
     // MARK: - Presentation
 
     func testNewConversationStartsDockedWhateverThePresentation() async {

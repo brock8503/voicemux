@@ -22,7 +22,7 @@ struct AgentDrawerView: View {
             header
             AgentContextChips(context: context)
             AgentTranscriptView(session: session, approvalCard: approvalCard)
-            AgentComposerView(isEnabled: session.phase == .live) { text in
+            AgentComposerView(text: $session.composerDraft, isEnabled: session.phase == .live) { text in
                 Task { await session.send(text) }
             }
         }
