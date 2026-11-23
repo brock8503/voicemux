@@ -5913,6 +5913,8 @@ extension XCTestCase {
 struct RootModelFixture {
     let model: RemuxRootModel
     let savePassword: @MainActor (String, SavedServer.ID) async throws -> Void
+    /// Forgets the server's saved password, as a keychain can.
+    let deletePassword: @MainActor (SavedServer.ID) async throws -> Void
     /// The Herdr bridge opened `index`th, waiting up to two seconds for it.
     let herdrBridge: (Int) async throws -> FakeBridgeTransport
 }
@@ -5947,6 +5949,7 @@ extension XCTestCase {
         return RootModelFixture(
             model: harness.model,
             savePassword: { password, serverID in try await credentials.savePassword(password, for: serverID) },
+            deletePassword: { serverID in try await credentials.deletePassword(for: serverID) },
             herdrBridge: { try await opener.bridge($0) }
         )
     }

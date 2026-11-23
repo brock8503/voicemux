@@ -124,6 +124,84 @@ final class RemuxAppControlTests: XCTestCase {
         XCTAssertEqual(after - before, 1, "the refreshes and the agent's listing each ran a discovery")
     }
 
+    // MARK: Opening a session that needs the connection setup
+
+    /// A control over a server whose saved session `main` discovery listed before its password went missing,
+    /// so opening it brings up the connection setup. `clock` moves the control's time on.
+    private func makeControlNeedingPassword(clock: TestClock) async throws -> (RootModelFixture, RemuxAppControl) {
+        let main = SavedWorkspace(serverID: server.id, sessionName: "main")
+        let fixture = makeRootModelFixture(
+            servers: [server],
+            workspaces: [main],
+            tmuxTransport: { name in ScriptedTmuxServerTransport(sessionName: name, respond: RemuxAppControlTests.reply) },
+            tmuxSessions: ["main"]
+        )
+        try await fixture.savePassword("demo-password", server.id)
+        await fixture.model.load()
+        await fixture.model.refreshSessionsAndWait(for: server.id)
+        try await fixture.deletePassword(server.id)
+        fixtures.append(fixture)
+        let control = RemuxAppControl(
+            model: fixture.model, waiting: Self.fastWaiting, loadShortcuts: { [] }, now: { clock.now }
+        )
+        return (fixture, control)
+    }
+
+    private func waitForSetup(_ model: RemuxRootModel) async {
+        for _ in 0..<400 where model.connectionSetup == nil { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertNotNil(model.connectionSetup, "the connection setup didn't come up")
+    }
+
+    func testOpenSessionWaitsForTheConnectionSetupThenSucceeds() async throws {
+        let clock = TestClock()
+        let (fixture, control) = try await makeControlNeedingPassword(clock: clock)
+
+        let open = Task { @MainActor in try await control.openSession(server: "Build Host", session: "main") }
+        await waitForSetup(fixture.model)
+        // Past open_session's usual wait: the setup is still the user's to finish.
+        clock.advance(by: .seconds(30))
+        try await Task.sleep(for: .milliseconds(150))
+        fixture.model.updateDraft { $0.password = "new-password" }
+        await fixture.model.saveAndConnect()
+
+        let opened = try await open.value
+        XCTAssertTrue(opened)
+        XCTAssertEqual(try terminalState(control).session, "main")
+    }
+
+    func testOpenSessionFailsWhenTheConnectionSetupIsClosed() async throws {
+        let clock = TestClock()
+        let (fixture, control) = try await makeControlNeedingPassword(clock: clock)
+
+        let open = Task { @MainActor in try await control.openSession(server: "Build Host", session: "main") }
+        await waitForSetup(fixture.model)
+        fixture.model.cancelSetup()
+
+        do {
+            _ = try await open.value
+            XCTFail("open_session succeeded after the setup was closed")
+        } catch let error as AgentControlError {
+            XCTAssertEqual(error, RemuxAppControl.setupClosed)
+        }
+    }
+
+    func testOpenSessionGivesUpOnTheConnectionSetupAfterItsWait() async throws {
+        let clock = TestClock()
+        let (fixture, control) = try await makeControlNeedingPassword(clock: clock)
+
+        let open = Task { @MainActor in try await control.openSession(server: "Build Host", session: "main") }
+        await waitForSetup(fixture.model)
+        clock.advance(by: .seconds(111))
+
+        do {
+            _ = try await open.value
+            XCTFail("open_session kept waiting past its limit")
+        } catch let error as AgentControlError {
+            XCTAssertEqual(error, RemuxAppControl.setupTimedOut)
+        }
+        XCTAssertNotNil(fixture.model.connectionSetup, "the setup stays for the user")
+    }
+
     func testSessionsListDiscoveredSessionsOnTheNamedServer() async throws {
         let (_, control) = try await makeControl()
 
@@ -726,4 +804,15 @@ private actor DiscoveryCounter {
     private(set) var count = 0
 
     func begin() { count += 1 }
+}
+
+/// A time the test moves on by hand, starting now.
+@MainActor
+private final class TestClock {
+    private let start = ContinuousClock.now
+    private var offset: Duration = .zero
+
+    var now: ContinuousClock.Instant { start + offset }
+
+    func advance(by duration: Duration) { offset += duration }
 }

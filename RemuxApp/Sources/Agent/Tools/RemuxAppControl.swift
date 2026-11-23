@@ -30,6 +30,9 @@ import GhosttyKit
         var reserve: Duration = .seconds(5)
         /// How long open_session waits for the session to be on screen with its windows known.
         var openWait: Duration = .seconds(10)
+        /// How long open_session waits, in all, when the session needs the connection setup (a password, a host
+        /// key to trust): long enough for the user to fix it, short enough to answer inside the router's limit.
+        var setupWait: Duration = .seconds(110)
 
         /// How long run_command may wait for the command, given the router's `budget` for the whole call.
         func commandWait(budget: Duration) -> Duration {
@@ -45,6 +48,8 @@ import GhosttyKit
     private weak var model: RemuxRootModel?
     private let waiting: Waiting
     private let loadShortcuts: @MainActor () async throws -> [Shortcut]
+    /// The time open_session's waits are measured by; tests move it on.
+    private let now: @MainActor () -> ContinuousClock.Instant
 
     /// The tmux session a window index cache belongs to, and its windows when it was read.
     private struct WindowIndexKey: Equatable {
@@ -63,10 +68,12 @@ import GhosttyKit
     init(
         model: RemuxRootModel,
         waiting: Waiting = .standard,
-        loadShortcuts: (@MainActor () async throws -> [Shortcut])? = nil
+        loadShortcuts: (@MainActor () async throws -> [Shortcut])? = nil,
+        now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }
     ) {
         self.model = model
         self.waiting = waiting
+        self.now = now
         self.loadShortcuts = loadShortcuts ?? { [weak model] in
             try await model?.loadShortcuts() ?? []
         }
@@ -183,17 +190,36 @@ import GhosttyKit
         return try await waitUntilShown(locator, on: server)
     }
 
+    static let setupClosed = AgentControlError.failed("The user closed the connection setup.")
+    static let setupTimedOut = AgentControlError.failed("Timed out waiting for the connection setup.")
+
     /// Waits, briefly, for the session to be on screen with its windows known, so the screen state
     /// returned lists them. False when it isn't by `waiting.openWait`.
+    ///
+    /// When opening it brings up the connection setup for its server (a password to enter, a host key to
+    /// trust), it waits for the user instead, up to `waiting.setupWait` in all: the session shown is success;
+    /// the setup closed without the session connecting, or the wait running out, fails.
     private func waitUntilShown(_ locator: SessionLocator, on server: SavedServer) async throws -> Bool {
         let model = try requireModel()
-        let deadline = ContinuousClock.now + waiting.openWait
+        let start = now()
+        var waitsForSetup = false
         while true {
             if case .failed(let message) = model.state {
                 throw AgentControlError.failed("Couldn't open \(locator.name): \(message)")
             }
-            if model.connectionSetup != nil {
-                throw AgentControlError.failed("Remux needs the user to fix how it signs in to \(server.displayName) before it can open \(locator.name).")
+            if let setup = model.connectionSetup {
+                guard setup.mode.existingServerID == server.id else {
+                    throw AgentControlError.failed("Remux needs the user to fix how it signs in to \(server.displayName) before it can open \(locator.name).")
+                }
+                waitsForSetup = true
+                guard now() - start < waiting.setupWait else { throw Self.setupTimedOut }
+                try await Task.sleep(for: .milliseconds(50))
+                continue
+            }
+            if waitsForSetup, !model.activeSessions.contains(where: {
+                $0.target.server.id == server.id && $0.target.locator == locator
+            }) {
+                throw Self.setupClosed
             }
             if let shown = shownTerminal(), shown.session.target.server.id == server.id, shown.session.target.locator == locator {
                 switch shown.runtime {
@@ -208,7 +234,7 @@ import GhosttyKit
                     break
                 }
             }
-            guard ContinuousClock.now < deadline else { return false }
+            guard now() - start < (waitsForSetup ? waiting.setupWait : waiting.openWait) else { return false }
             try await Task.sleep(for: .milliseconds(50))
         }
     }
