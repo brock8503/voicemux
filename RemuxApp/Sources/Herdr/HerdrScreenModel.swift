@@ -1660,6 +1660,30 @@ final class HerdrScreenModel {
         }
     }
 
+    /// The text of the last `lines` rows (1...500) of `paneID` for the agent: one `pane.selection.read` that
+    /// names its cells, which Herdr reads from the pane's terminal without a selection on the pane. So
+    /// nothing is left to clear, the user's own selection is untouched, and nothing goes to the clipboard.
+    /// The rows count back from the bottom of the live screen, wherever the user has scrolled, and are
+    /// trimmed to the agent's byte limit.
+    func readPaneText(_ paneID: String, lines: Int) async throws -> String {
+        guard let attempt = shownAttempt else { throw HerdrCommandError.notSent }
+        guard let content = await engine.content(ofPane: paneID), content.rows > 0, content.columns > 0
+        else { throw HerdrCommandError.noSnapshot }
+        let count = UInt64(min(max(lines, 1), 500))
+        let bottom = content.top + (content.offsetFromBottom ?? 0) + UInt64(content.rows) - 1
+        let first = bottom >= count ? bottom - count + 1 : 0
+        let selection = GhosttyHistorySelection(
+            start: GhosttyTerminalCell(row: first, column: 0),
+            end: GhosttyTerminalCell(row: bottom, column: content.columns - 1)
+        )
+        let reply = try await command(
+            Self.paneSelectionReadMethod,
+            params: HerdrSelectionRead(paneID: paneID, selection: selection),
+            on: attempt
+        ).get()
+        return TmuxPaneCapture.trimmed(try HerdrSelectionRead.text(fromReply: reply.json)).text
+    }
+
     /// What Herdr says of `selection` in `paneID`, made around `cell`, a history cell of the pane, when it
     /// reaches a row edge. First the plain-text link at `cell`, which Herdr finds across the pane's wrapped
     /// rows: its regions, rows of the frame's viewport, come back as history rows. Herdr finds only web

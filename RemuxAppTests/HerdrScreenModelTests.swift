@@ -3043,6 +3043,37 @@ final class HerdrScreenModelTests: XCTestCase {
         try await harness.waitUntil("the show didn't complete on its pane's frame") { harness.model.stateTraceLabel == "shown" }
     }
 
+    /// The agent's pane read asks Herdr for the pane's last rows with one `pane.selection.read`, which names
+    /// its cells itself: no selection is made, so none is left on the pane or sent to the clipboard.
+    func testReadPaneTextReadsTheLastRowsWithoutSelecting() async throws {
+        let harness = await makeHarness()
+        let session = try await shownWorkspaces(harness, zoomingOnShow: false)
+        var index = session.next
+
+        let read = Task { try await harness.model.readPaneText("w1:p1", lines: 40) }
+        let sent = try await nextWrite(session.bridge, from: &index, command)
+        XCTAssertEqual(sent.method, HerdrScreenModel.paneSelectionReadMethod)
+        let frame = try await session.bridge.written(index - 1)
+        var reader = HerdrWireReader(Array(frame.dropFirst(4)))
+        _ = try reader.variant()
+        _ = try reader.string()
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try reader.string().utf8)) as? [String: Any])
+        let params = try XCTUnwrap(body["params"] as? [String: Any])
+        XCTAssertEqual(params["pane_id"] as? String, "w1:p1")
+        XCTAssertEqual(params["anchor"] as? [String: Int], ["row": 0, "col": 0], "the pane has one row, so the read starts at its top")
+        XCTAssertEqual(params["cursor"] as? [String: Int], ["row": 0, "col": 2])
+        XCTAssertNil(params["content_revision"])
+        await session.bridge.serve(HerdrConnectionTests.reply(
+            id: sent.id,
+            json: #"{"type":"pane_selection","pane_id":"w1:p1","text":"one\n\n\n"}"#
+        ))
+        let text = try await read.value
+        XCTAssertEqual(text, "one")
+        try await Task.sleep(for: .milliseconds(100))
+        let written = await session.bridge.writtenCount
+        XCTAssertEqual(written, index, "the read sent nothing but the one read")
+    }
+
     /// A selection read asked while a move's steps are under way waits behind them in the one lane, as
     /// Herdr takes one command at a time, and goes once they are answered.
     func testASelectionReadWaitsBehindAMovesSteps() async throws {
