@@ -425,9 +425,9 @@ final class RemuxAppUITests: RemuxUITestCase {
         XCTAssertTrue(app.buttons["connection.save"].isEnabled)
     }
 
-    /// Terminals stay alive behind Home. Home follows the system appearance,
-    /// not the theme of the terminal it covers.
-    func testHomeFollowsSystemAppearanceAfterDarkTerminal() {
+    /// Terminals stay alive behind Home. Home draws its colors from the default terminal theme (dark by
+    /// default), not from the system appearance, so it stays dark under a light system.
+    func testHomeFollowsTheDefaultThemeNotTheSystemAppearance() {
         XCUIDevice.shared.appearance = .light
         launchSeededSimulatorTerminal()
         XCTAssertLessThan(
@@ -437,14 +437,12 @@ final class RemuxAppUITests: RemuxUITestCase {
         )
 
         openHomeFromTerminal()
-
-        let deadline = Date().addingTimeInterval(3)
-        var luminance = averageLuminance(app.screenshot()) ?? 0
-        while luminance <= 0.5, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-            luminance = averageLuminance(app.screenshot()) ?? 0
-        }
-        XCTAssertGreaterThan(luminance, 0.5, "Home should be light, like the system.")
+        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
+        XCTAssertLessThan(
+            averageLuminance(app.screenshot()) ?? 1,
+            0.5,
+            "Home should follow the default dark theme, not the light system appearance."
+        )
     }
 
     func testToolbarKeysUpdateRetainedSimulatorTerminalAndFirstSlotOpensShortcuts() {
