@@ -46,6 +46,7 @@ final class RemuxAppControlTests: XCTestCase {
         servers: [SavedServer]? = nil,
         transport: ScriptedTmuxServerTransport? = nil,
         transports: [String: ScriptedTmuxServerTransport] = [:],
+        tmuxSessions: [String] = ["main", "logs"],
         waiting: RemuxAppControl.Waiting = RemuxAppControlTests.fastWaiting
     ) async throws -> (RootModelFixture, RemuxAppControl) {
         let servers = servers ?? [server]
@@ -56,7 +57,7 @@ final class RemuxAppControlTests: XCTestCase {
             tmuxTransport: { [transports] name in
                 transports[name] ?? ScriptedTmuxServerTransport(sessionName: name, respond: RemuxAppControlTests.reply)
             },
-            tmuxSessions: ["main", "logs"]
+            tmuxSessions: tmuxSessions
         )
         for server in servers { try await fixture.savePassword("demo-password", server.id) }
         await fixture.model.load()
@@ -208,11 +209,11 @@ final class RemuxAppControlTests: XCTestCase {
         defer { window.isHidden = true }
         let sentBefore = await transport.lines.count
 
-        let output = try await control.runCommand("ls -la", pane: nil)
+        let output = try await control.runCommand("ls -la", pane: nil, budget: .seconds(115))
 
         XCTAssertEqual(output, AgentPaneText(pane: "%0", text: Self.capturedText, truncated: false, stillRunning: false))
         let sent = await Array(transport.lines.dropFirst(sentBefore))
-        let clear = try XCTUnwrap(sent.firstIndex { $0 == "send-keys -H -t %0 15" }, "\(sent)")
+        let clear = try XCTUnwrap(sent.firstIndex { $0 == "send-keys -H -t %0 05 15" }, "C-e then C-u: \(sent)")
         let paste = try XCTUnwrap(sent.firstIndex { $0.contains("ls -la") }, "\(sent)")
         let snapshot = try XCTUnwrap(sent.firstIndex { $0.hasPrefix("capture-pane") }, "\(sent)")
         let enter = try XCTUnwrap(sent.lastIndex { $0 == "send-keys -H -t %0 0d" }, "\(sent)")
@@ -237,7 +238,7 @@ final class RemuxAppControlTests: XCTestCase {
         defer { window.isHidden = true }
         let sentBefore = await transport.lines.count
 
-        let output = try await control.runCommand("a && b", pane: nil)
+        let output = try await control.runCommand("a && b", pane: nil, budget: .seconds(115))
 
         XCTAssertEqual(output.stillRunning, false)
         XCTAssertEqual(output.text, "out\n$")
@@ -255,7 +256,7 @@ final class RemuxAppControlTests: XCTestCase {
         let window = try await showPane(of: fixture.model)
         defer { window.isHidden = true }
 
-        let output = try await control.runCommand("sleep 5", pane: nil)
+        let output = try await control.runCommand("sleep 5", pane: nil, budget: .seconds(115))
 
         XCTAssertEqual(output.stillRunning, true, "the shell hasn't taken Enter yet")
         XCTAssertEqual(output.note, "The command may still be running. Call read_pane to check.")
@@ -271,7 +272,7 @@ final class RemuxAppControlTests: XCTestCase {
         let window = try await showPane(of: fixture.model)
         defer { window.isHidden = true }
 
-        let output = try await control.runCommand("bash build.sh", pane: nil)
+        let output = try await control.runCommand("bash build.sh", pane: nil, budget: .seconds(115))
 
         XCTAssertEqual(output.stillRunning, true, "a script under the shell still printing")
     }
@@ -288,7 +289,7 @@ final class RemuxAppControlTests: XCTestCase {
         let window = try await showPane(of: fixture.model)
         defer { window.isHidden = true }
 
-        let output = try await control.runCommand("make", pane: nil)
+        let output = try await control.runCommand("make", pane: nil, budget: .seconds(115))
 
         XCTAssertEqual(output, AgentPaneText(
             pane: "%0", text: Self.capturedText, truncated: false,
@@ -309,7 +310,7 @@ final class RemuxAppControlTests: XCTestCase {
         let window = try await showPane(of: fixture.model)
         defer { window.isHidden = true }
 
-        let run = Task { try await control.runCommand("make", pane: nil) }
+        let run = Task { try await control.runCommand("make", pane: nil, budget: .seconds(115)) }
         let polling = await eventually { await main.lines.contains(Self.currentCommandQuery) }
         XCTAssertTrue(polling)
         try await control.openSession(server: "Build Host", session: "logs")
@@ -334,7 +335,7 @@ final class RemuxAppControlTests: XCTestCase {
         let window = try await showPane(of: fixture.model)
         defer { window.isHidden = true }
 
-        let run = Task { try await control.runCommand("make", pane: nil) }
+        let run = Task { try await control.runCommand("make", pane: nil, budget: .seconds(115)) }
         let polling = await eventually { await transport.lines.contains(Self.currentCommandQuery) }
         XCTAssertTrue(polling)
         fixture.model.disconnectActiveSession(try XCTUnwrap(fixture.model.activeSessions.first).id)
@@ -396,6 +397,22 @@ final class RemuxAppControlTests: XCTestCase {
         let sent = await transport.lines
         XCTAssertTrue(sent.contains("kill-session -t '=main'"), "\(sent)")
         XCTAssertTrue(fixture.model.activeSessions.isEmpty)
+    }
+
+    func testKillingASessionWhoseNameDiffersOnlyInCaseKillsThatSessionNotTheShownOne() async throws {
+        let transport = ScriptedTmuxServerTransport { line in
+            line.hasPrefix("kill-session") ? .body("") : Self.reply(line)
+        }
+        let (fixture, control) = try await makeControl(transport: transport, tmuxSessions: ["main", "MAIN"])
+        try await control.openSession(server: "Build Host", session: "main")
+
+        try await control.killSession("MAIN")
+
+        let sent = await transport.lines
+        XCTAssertTrue(sent.contains("kill-session -t '=MAIN'"), "\(sent)")
+        XCTAssertFalse(sent.contains("kill-session -t '=main'"), "\(sent)")
+        XCTAssertEqual(fixture.model.activeSessions.map(\.target.workspace.sessionName), ["main"], "the shown session stays open")
+        XCTAssertEqual(try terminalState(control).session, "main")
     }
 
     func testKillingTheShownSessionSucceedsWhenTmuxExitsBeforeAnswering() async throws {

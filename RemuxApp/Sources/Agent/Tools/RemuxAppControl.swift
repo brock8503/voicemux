@@ -26,6 +26,15 @@ import GhosttyKit
         var surfaceWait: Duration
         /// How long the pane must sit at a shell with unchanged output before the command counts as done.
         var quietPeriod: Duration = .seconds(1)
+        /// Kept back from the router's budget for typing the command and the final read.
+        var reserve: Duration = .seconds(5)
+        /// How long open_session waits for the session to be on screen with its windows known.
+        var openWait: Duration = .seconds(10)
+
+        /// How long run_command may wait for the command, given the router's `budget` for the whole call.
+        func commandWait(budget: Duration) -> Duration {
+            max(.zero, min(limit, budget - reserve))
+        }
 
         static let standard = Waiting(pollInterval: .milliseconds(500), limit: .seconds(110), surfaceWait: .seconds(5))
     }
@@ -146,13 +155,13 @@ import GhosttyKit
         return tmux + herdr
     }
 
-    func openSession(server name: String, session: String) async throws {
+    @discardableResult
+    func openSession(server name: String, session: String) async throws -> Bool {
         let model = try requireModel()
         let server = try resolveServer(name)
         if let open = Self.match(session, in: model.activeSessions.filter { $0.target.server.id == server.id }, name: \.target.workspace.sessionName) {
             model.showActiveSession(open.id)
-            try await waitUntilShown(open.target.locator, on: server)
-            return
+            return try await waitUntilShown(open.target.locator, on: server)
         }
         await model.refreshSessionsAndWait(for: server.id)
         let discovery = model.sessionDiscovery(for: server.id)
@@ -171,14 +180,14 @@ import GhosttyKit
             )
         }
         await model.connectToDiscoveredSession(locator, on: server.id)
-        try await waitUntilShown(locator, on: server)
+        return try await waitUntilShown(locator, on: server)
     }
 
     /// Waits, briefly, for the session to be on screen with its windows known, so the screen state
-    /// returned lists them.
-    private func waitUntilShown(_ locator: SessionLocator, on server: SavedServer) async throws {
+    /// returned lists them. False when it isn't by `waiting.openWait`.
+    private func waitUntilShown(_ locator: SessionLocator, on server: SavedServer) async throws -> Bool {
         let model = try requireModel()
-        let deadline = ContinuousClock.now + .seconds(10)
+        let deadline = ContinuousClock.now + waiting.openWait
         while true {
             if case .failed(let message) = model.state {
                 throw AgentControlError.failed("Couldn't open \(locator.name): \(message)")
@@ -191,15 +200,15 @@ import GhosttyKit
                 case .tmux(let tmuxModel)?:
                     if let tmux = tmuxModel.session, let topology = tmux.topology {
                         await refreshWindowIndexes(TmuxTerminal(server: server.id, model: tmuxModel, session: tmux, topology: topology))
-                        return
+                        return true
                     }
                 case .herdr(let herdr)?:
-                    if herdr.layout != nil { return }
+                    if herdr.layout != nil { return true }
                 case nil:
                     break
                 }
             }
-            guard ContinuousClock.now < deadline else { return }
+            guard ContinuousClock.now < deadline else { return false }
             try await Task.sleep(for: .milliseconds(50))
         }
     }
@@ -399,12 +408,13 @@ import GhosttyKit
         }
     }
 
-    /// Clears the prompt with C-u (never Escape, which would leave modes such as vi's), types the command
-    /// and Enter, then waits for the pane's foreground program to be a shell again before reading its
-    /// last 60 lines. The session and pane are bound here: switching sessions meanwhile doesn't move the
-    /// reads, and the session going away fails the call.
-    func runCommand(_ command: String, pane: String?) async throws -> AgentPaneText {
-        let deadline = ContinuousClock.now + waiting.limit
+    /// Clears the prompt with C-e then C-u (never Escape, which would leave modes such as vi's), types the
+    /// command and Enter, then waits for the pane's foreground program to be a shell again before reading
+    /// its last 60 lines. It waits at most `waiting.commandWait(budget:)`, so it answers within `budget`,
+    /// the time the router has left for the call. The session and pane are bound here: switching
+    /// sessions meanwhile doesn't move the reads, and the session going away fails the call.
+    func runCommand(_ command: String, pane: String?, budget: Duration) async throws -> AgentPaneText {
+        let deadline = ContinuousClock.now + waiting.commandWait(budget: budget)
         switch try requireTerminal().backend {
         case .tmux(let tmux):
             let paneID = try pane.map { try resolveTmuxPane($0, tmux) } ?? focusedTmuxPane(tmux)
@@ -430,8 +440,17 @@ import GhosttyKit
             output.note = Self.stillRunningNote
             return output
         case .herdr(let herdr):
-            return try await herdr.runCommand(command, pane: pane)
+            return try await herdr.runCommand(command, pane: pane, budget: budget)
         }
+    }
+
+    /// The foreground program of `pane` (else the focused pane) asked of tmux now, nil when tmux can't
+    /// say. Herdr has no such signal, so it is always nil there.
+    func paneForegroundCommand(_ pane: String?) async -> String? {
+        guard let shown = try? requireTerminal(), case .tmux(let tmux) = shown.backend,
+              let paneID = try? (pane.map { try resolveTmuxPane($0, tmux) } ?? focusedTmuxPane(tmux))
+        else { return nil }
+        return try? await tmux.session.paneCurrentCommand(for: paneID)
     }
 
     /// The pane's text once the command is done, nil when `deadline` passes first. Done means the
@@ -814,7 +833,8 @@ import GhosttyKit
         )
     }
 
-    private static func describe(_ window: AgentWindowSummary) -> String {
+    /// `<index> <name> (<id>)`, the index left out when unknown.
+    static func describe(_ window: AgentWindowSummary) -> String {
         [window.index.map(String.init), window.name, "(\(window.id))"].compactMap { $0 }.joined(separator: " ")
     }
 
@@ -851,8 +871,9 @@ import GhosttyKit
 
     // MARK: Keys
 
-    /// Ctrl+U, which clears the line a shell prompt holds.
-    static let clearLine = "\u{15}"
+    /// Ctrl+E then Ctrl+U: to the end of the line, then delete back to its start, which clears the
+    /// line a shell prompt holds wherever the cursor was.
+    static let clearLine = "\u{05}\u{15}"
     static let enterPress = GhosttySurfaceKeyEvent(action: .press, keyCode: .enter)
     static let enterRelease = GhosttySurfaceKeyEvent(action: .release, keyCode: .enter)
 

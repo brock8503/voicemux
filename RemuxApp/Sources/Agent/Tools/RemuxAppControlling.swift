@@ -13,7 +13,9 @@ import Foundation
     var screen: AgentScreenState { get }
     func servers() -> [AgentServerSummary]
     func sessions(onServer server: String) async throws -> [AgentSessionSummary]
-    func openSession(server: String, session: String) async throws
+    /// True once the session is on screen; false when it wasn't shown within the wait.
+    @discardableResult
+    func openSession(server: String, session: String) async throws -> Bool
     func switchSession(_ session: String) throws
     func goHome() async
     func focusWindow(_ window: String) throws
@@ -23,7 +25,11 @@ import Foundation
     func readPane(_ pane: String?, lines: Int) async throws -> AgentPaneText
     func typeText(_ text: String, submit: Bool, pane: String?) async throws
     func sendKeys(_ keys: [AgentKey], pane: String?) throws
-    func runCommand(_ command: String, pane: String?) async throws -> AgentPaneText
+    /// `budget` is the time the router has left for the call; the reply must come within it.
+    func runCommand(_ command: String, pane: String?, budget: Duration) async throws -> AgentPaneText
+    /// The foreground program of `pane` (else the focused pane), asked live rather than read from
+    /// `screen`. Nil when unknown, and always nil for Herdr, which has no such signal.
+    func paneForegroundCommand(_ pane: String?) async -> String?
     func newWindow(name: String?) throws
     func splitPane(_ direction: AgentSplitDirection, pane: String?) throws
     func renameWindow(_ window: String, to name: String) throws

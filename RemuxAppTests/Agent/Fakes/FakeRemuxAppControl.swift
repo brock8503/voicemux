@@ -22,6 +22,10 @@ import Foundation
 /// Set `errors["methodName"]` to make that method throw after recording, and
 /// add a method name to `hangingMethods` to make that async method wait until
 /// its task is cancelled (supported by `readPane` and `runCommand`).
+///
+/// `paneForegroundCommand` is not recorded. It answers from `liveCommands` when the pane is listed
+/// there, else from the pane's `command` in `screenValue`, and always nil in a Herdr session.
+/// `runCommand` keeps the budget it was given in `runCommandBudgets`.
 @MainActor
 final class FakeRemuxAppControl: RemuxAppControlling {
     var calls: [String] = []
@@ -36,6 +40,9 @@ final class FakeRemuxAppControl: RemuxAppControlling {
     var settingsValue = TerminalSettings.default
     var tmuxOutput = ""
     var agentsValue: [AgentHerdrAgentSummary] = []
+    var openSessionShown = true
+    var liveCommands: [String: String?] = [:]
+    private(set) var runCommandBudgets: [Duration] = []
 
     var screen: AgentScreenState { screenValue }
 
@@ -65,8 +72,10 @@ final class FakeRemuxAppControl: RemuxAppControlling {
         return sessionsValue
     }
 
-    func openSession(server: String, session: String) async throws {
+    @discardableResult
+    func openSession(server: String, session: String) async throws -> Bool {
         try record("openSession(\(server), \(session))")
+        return openSessionShown
     }
 
     func switchSession(_ session: String) throws { try record("switchSession(\(session))") }
@@ -95,10 +104,18 @@ final class FakeRemuxAppControl: RemuxAppControlling {
         try record("sendKeys(\(AgentControlCallFormat.keys(keys)), pane: \(pane ?? "nil"))")
     }
 
-    func runCommand(_ command: String, pane: String?) async throws -> AgentPaneText {
+    func runCommand(_ command: String, pane: String?, budget: Duration) async throws -> AgentPaneText {
+        runCommandBudgets.append(budget)
         try record("runCommand(\(command), pane: \(pane ?? "nil"))")
         try await hangIfAsked()
         return commandResult
+    }
+
+    func paneForegroundCommand(_ pane: String?) async -> String? {
+        guard case .terminal(let state) = screenValue, state.backend == .tmux,
+              let id = pane ?? state.focusedPane else { return nil }
+        if let live = liveCommands[id] { return live }
+        return state.panes.first { $0.id == id }?.command
     }
 
     func newWindow(name: String?) throws { try record("newWindow(name: \(name ?? "nil"))") }

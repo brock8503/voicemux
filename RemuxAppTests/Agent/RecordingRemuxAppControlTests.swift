@@ -49,7 +49,7 @@ final class RecordingRemuxAppControlTests: XCTestCase {
         _ = try await recorder.readPane(nil, lines: 40)
         try await recorder.typeText("a\r\nb", submit: false, pane: "%1")
         try recorder.sendKeys(keys, pane: nil)
-        _ = try await recorder.runCommand("ls", pane: "%1")
+        _ = try await recorder.runCommand("ls", pane: "%1", budget: .seconds(115))
         try recorder.newWindow(name: nil)
         try recorder.splitPane(.right, pane: nil)
         try recorder.renameWindow("1", to: "x")

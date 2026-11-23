@@ -4,8 +4,8 @@ import Foundation
 ///
 /// A Herdr session's windows are its tabs, named `workspace/tab`; its panes are every pane of every tab.
 /// Herdr doesn't say what runs in a plain pane or whether it is idle, so panes carry no command (the
-/// approval policy then treats them as no shell) and `run_command` always reports that the command may
-/// still be running. Characters typed by `send_keys` and shortcuts go to the focused pane only: Herdr
+/// approval policy then treats them as no shell, so run_command always asks first) and `run_command`
+/// always reports that the command may still be running. Characters typed by `send_keys` and shortcuts go to the focused pane only: Herdr
 /// takes characters only as typed text, and its text input goes to the pane the user is in.
 @MainActor struct HerdrAgentControl {
     let model: HerdrScreenModel
@@ -179,12 +179,14 @@ import Foundation
         )
     }
 
-    /// Clears the target pane's prompt with C-u (moving focus there first, since Herdr types characters
-    /// only into the focused pane), types the command and Enter, then reads the pane once its output is
-    /// quiet. The pane and model are bound here, so a switch of the screen doesn't move the reads.
-    func runCommand(_ command: String, pane: String?) async throws -> AgentPaneText {
+    /// Clears the target pane's prompt with C-e then C-u (moving focus there first, since Herdr types
+    /// characters only into the focused pane), types the command and Enter, then reads the pane once its
+    /// output is quiet, waiting at most `waiting.commandWait(budget:)`. The pane and model are bound
+    /// here, so a switch of the screen doesn't move the reads.
+    func runCommand(_ command: String, pane: String?, budget: Duration) async throws -> AgentPaneText {
         // The limit runs from the call's start, the focus and typing included.
         let start = ContinuousClock.now
+        let limit = waiting.commandWait(budget: budget)
         let paneID = try resolvePane(pane)
         if paneID != model.inputPaneID {
             try check(model.reveal(.pane(paneID), bootID: bootID), "focus pane \(paneID)")
@@ -202,7 +204,7 @@ import Foundation
         else { throw AgentControlError.failed("Couldn't type the command into \(paneID).") }
         // Herdr says nothing of whether a plain pane's program is done, so quiet output is all there is.
         var last: AgentPaneText?
-        while ContinuousClock.now - start < waiting.limit {
+        while ContinuousClock.now - start < limit {
             try await Task.sleep(for: waiting.pollInterval)
             guard model.isConnectionOpen else { throw RemuxAppControl.sessionClosed }
             let next = try await read(paneID, lines: 60)

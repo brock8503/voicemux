@@ -29,9 +29,10 @@ final class RecordingRemuxAppControl: RemuxAppControlling {
         return try await wrapped.sessions(onServer: server)
     }
 
-    func openSession(server: String, session: String) async throws {
+    @discardableResult
+    func openSession(server: String, session: String) async throws -> Bool {
         record("openSession(\(server), \(session))")
-        try await wrapped.openSession(server: server, session: session)
+        return try await wrapped.openSession(server: server, session: session)
     }
 
     func switchSession(_ session: String) throws {
@@ -79,9 +80,14 @@ final class RecordingRemuxAppControl: RemuxAppControlling {
         try wrapped.sendKeys(keys, pane: pane)
     }
 
-    func runCommand(_ command: String, pane: String?) async throws -> AgentPaneText {
+    func runCommand(_ command: String, pane: String?, budget: Duration) async throws -> AgentPaneText {
         record("runCommand(\(command), pane: \(pane ?? "nil"))")
-        return try await wrapped.runCommand(command, pane: pane)
+        return try await wrapped.runCommand(command, pane: pane, budget: budget)
+    }
+
+    /// Not recorded: the router asks it before run_command, and the recorded calls are the tools' own.
+    func paneForegroundCommand(_ pane: String?) async -> String? {
+        await wrapped.paneForegroundCommand(pane)
     }
 
     func newWindow(name: String?) throws {

@@ -68,14 +68,19 @@ enum RemuxToolCatalog {
              "Returns the current terminal settings: theme, font size and the available theme names. Use before update_settings.",
              .read) { _, control in settingsOutput(control.settings()) },
         tool("open_session",
-             "Connects to a server and opens a session in the terminal; returns the resulting screen state. Use when the user wants to go to a specific session.",
+             "Connects to a server and opens a session in the terminal; returns ok and the resulting screen state. If the session isn't on screen in time, returns ok false and a message: call get_screen_state before trying again. Use when the user wants to go to a specific session.",
              .navigate,
              ["server": .string(description: "Server name from list_servers."),
               "session": .string(description: "Session name from list_sessions.")],
              required: ["server", "session"]) { args, control in
             let server = try args.string("server")
             let session = try args.string("session")
-            try await control.openSession(server: server, session: session)
+            guard try await control.openSession(server: server, session: session) else {
+                return try object(control.screen, adding: [
+                    "ok": .bool(false),
+                    "message": .string("\(session) didn't open in time. It may still be connecting. Call get_screen_state to check before calling open_session again."),
+                ])
+            }
             return try screenOutput(control)
         },
         tool("switch_session",
@@ -150,7 +155,7 @@ enum RemuxToolCatalog {
             return ok
         },
         tool("run_command",
-             "Types a shell command in a pane and presses Enter; returns ok and the pane output after it settles (max 4 KB, secrets redacted). Use when the user asks to run something. Defaults to the focused pane.",
+             "Types a shell command in a pane and presses Enter; returns ok and the pane output once the command finishes (max 4 KB, secrets redacted). If it is still running when the wait ends, still_running is true and note says what to do: call read_pane later to see the rest. Use when the user asks to run something. Defaults to the focused pane.",
              .act,
              needsTerminal: true,
              scrubsOutput: true,
@@ -159,26 +164,26 @@ enum RemuxToolCatalog {
              required: ["command"]) { args, control in
             let command = try commandLine(args)
             let pane = try args.stringIfPresent("pane")
-            let output = try await control.runCommand(command, pane: pane)
+            let output = try await control.runCommand(command, pane: pane, budget: AgentToolTimeouts().long)
             return try object(output, adding: ["ok": .bool(true)])
         },
         tool("new_window",
-             "Creates a window in the open session and focuses it; returns the screen state. Use when the user wants a fresh shell.",
+             "Creates a window in the open session and focuses it; returns ok. The new window may take a moment to appear: call get_screen_state to see it. Use when the user wants a fresh shell.",
              .act,
              needsTerminal: true,
              ["name": .string(description: "Optional window name.")]) { args, control in
             try control.newWindow(name: try args.stringIfPresent("name"))
-            return try screenOutput(control)
+            return ok
         },
         tool("split_pane",
-             "Splits the focused pane and focuses the new one; returns the screen state. Use when the user wants a second shell side by side or stacked.",
+             "Splits the focused pane and focuses the new one; returns ok. The new pane may take a moment to appear: call get_screen_state to see it. Use when the user wants a second shell side by side or stacked.",
              .act,
              needsTerminal: true,
              ["direction": .string(description: "right for side by side, down for stacked.", enumValues: ["right", "down"]),
               "pane": .string(description: "Pane id such as %3. Defaults to the focused pane.")],
              required: ["direction"]) { args, control in
             try control.splitPane(try direction(args), pane: try args.stringIfPresent("pane"))
-            return try screenOutput(control)
+            return ok
         },
         tool("rename_window",
              "Renames a window and returns ok. Use when the user asks to label a window.",

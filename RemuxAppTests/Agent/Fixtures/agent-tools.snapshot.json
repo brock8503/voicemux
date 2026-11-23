@@ -93,7 +93,7 @@
     "type" : "client"
   },
   {
-    "description" : "Connects to a server and opens a session in the terminal; returns the resulting screen state. Use when the user wants to go to a specific session.",
+    "description" : "Connects to a server and opens a session in the terminal; returns ok and the resulting screen state. If the session isn't on screen in time, returns ok false and a message: call get_screen_state before trying again. Use when the user wants to go to a specific session.",
     "expects_response" : true,
     "name" : "open_session",
     "parameters" : {
@@ -279,7 +279,7 @@
     "type" : "client"
   },
   {
-    "description" : "Types a shell command in a pane and presses Enter; returns ok and the pane output after it settles (max 4 KB, secrets redacted). Use when the user asks to run something. Defaults to the focused pane.",
+    "description" : "Types a shell command in a pane and presses Enter; returns ok and the pane output once the command finishes (max 4 KB, secrets redacted). If it is still running when the wait ends, still_running is true and note says what to do: call read_pane later to see the rest. Use when the user asks to run something. Defaults to the focused pane.",
     "expects_response" : true,
     "name" : "run_command",
     "parameters" : {
@@ -302,7 +302,7 @@
     "type" : "client"
   },
   {
-    "description" : "Creates a window in the open session and focuses it; returns the screen state. Use when the user wants a fresh shell.",
+    "description" : "Creates a window in the open session and focuses it; returns ok. The new window may take a moment to appear: call get_screen_state to see it. Use when the user wants a fresh shell.",
     "expects_response" : true,
     "name" : "new_window",
     "parameters" : {
@@ -318,7 +318,7 @@
     "type" : "client"
   },
   {
-    "description" : "Splits the focused pane and focuses the new one; returns the screen state. Use when the user wants a second shell side by side or stacked.",
+    "description" : "Splits the focused pane and focuses the new one; returns ok. The new pane may take a moment to appear: call get_screen_state to see it. Use when the user wants a second shell side by side or stacked.",
     "expects_response" : true,
     "name" : "split_pane",
     "parameters" : {
