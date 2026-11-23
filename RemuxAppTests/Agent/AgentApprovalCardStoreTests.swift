@@ -22,6 +22,11 @@ final class AgentApprovalCardStoreTests: XCTestCase {
         let transport: ScriptedAgentTransport
         let control: FakeRemuxAppControl
         let center: AgentApprovalCenter
+        let announcements: Announcements
+    }
+
+    @MainActor final class Announcements {
+        var posted: [String] = []
     }
 
     private static func runCommand(_ command: String, id: String = "t1") -> AgentScript.Emission {
@@ -44,10 +49,15 @@ final class AgentApprovalCardStoreTests: XCTestCase {
         let router = RemuxToolRouter(control: control, policy: AgentApprovalPolicy(), approvals: center, redactor: IdentityRedactor())
         session.toolHandler = { await router.handle($0) }
         let coordinator = AgentApprovalCoordinator(center: center, router: router, session: session, clock: clock)
+        let announcements = Announcements()
         let store = AgentApprovalCardStore(
-            center: center, coordinator: coordinator, session: session, screen: { control.screen }, now: now
+            center: center, coordinator: coordinator, session: session, screen: { control.screen }, now: now,
+            announce: { announcements.posted.append($0) }
         )
-        return Harness(store: store, coordinator: coordinator, session: session, transport: transport, control: control, center: center)
+        return Harness(
+            store: store, coordinator: coordinator, session: session, transport: transport, control: control, center: center,
+            announcements: announcements
+        )
     }
 
     private func start(_ h: Harness) async {
@@ -203,6 +213,17 @@ final class AgentApprovalCardStoreTests: XCTestCase {
         XCTAssertTrue(running)
         XCTAssertFalse(h.store.acceptsRun("t1"))
         XCTAssertEqual(AgentApprovalCardView.runningLabel, "running…")
+    }
+
+    // MARK: VoiceOver
+
+    func testAQueuedRequestIsAnnounced() async throws {
+        let h = makeHarness()
+        await start(h)
+        XCTAssertEqual(h.announcements.posted, ["Approval needed: Run a command"])
+        h.store.deny("t1")
+        _ = await agentWaitUntil { h.session.toolRecord("t1")?.status == .denied }
+        XCTAssertEqual(h.announcements.posted.count, 1, "an answer isn't announced")
     }
 
     // MARK: Marks

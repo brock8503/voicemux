@@ -11,7 +11,7 @@ import SwiftUI
 /// shows the request that its Run would approve. Run and Deny act only while the request they were shown for
 /// is the one waiting, and pass that request to the coordinator, which checks it again before it acts. Copy
 /// taken again in place gives the card a new `identity`, so the view (and VoiceOver's focus on it) starts over,
-/// and holds Run again.
+/// and holds Run again. A request reaching the queue is announced to VoiceOver as "Approval needed: <title>".
 ///
 /// A tap takes the card's buttons away at once and asks the coordinator, which acts once whatever else is
 /// tapped meanwhile; an approved call reads "running…" until it is answered. Run ignores taps for `runHold`
@@ -63,6 +63,8 @@ import SwiftUI
         let generation: Int
     }
 
+    static let approvalNeededPrefix = "Approval needed: "
+
     @Published private var entries: [Key: Entry] = [:]
     @Published private var answering: Set<Key> = []
     private var runHeldUntil: [Key: ContinuousClock.Instant] = [:]
@@ -72,6 +74,7 @@ import SwiftUI
     private let session: AgentSession
     private let screen: @MainActor () -> AgentScreenState
     private let now: @MainActor () -> ContinuousClock.Instant
+    private let announce: @MainActor (String) -> Void
     /// The conversation the transcript shows: the one last launched. Ending a conversation counts a new one in
     /// `AgentSession`, but its transcript and cards stay until the next launch.
     private var conversation: Int
@@ -83,13 +86,15 @@ import SwiftUI
         coordinator: AgentApprovalCoordinator,
         session: AgentSession,
         screen: @escaping @MainActor () -> AgentScreenState,
-        now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }
+        now: @escaping @MainActor () -> ContinuousClock.Instant = { .now },
+        announce: @escaping @MainActor (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
     ) {
         self.center = center
         self.coordinator = coordinator
         self.session = session
         self.screen = screen
         self.now = now
+        self.announce = announce
         self.conversation = session.conversation
         // `@Published` announces a value before it lands; each handler works from the announced value.
         observations = [
@@ -185,10 +190,11 @@ import SwiftUI
             let key = Key(conversation: request.conversation, id: request.id)
             let previous = entries[key]
             if let previous, previous.call == request.call, previous.detail == request.detail { continue }
+            let title = AgentApprovalCopy.title(for: request, screen: screen)
             entries[key] = Entry(
                 content: Content(
                     toolName: request.toolName,
-                    title: AgentApprovalCopy.title(for: request, screen: screen),
+                    title: title,
                     detail: request.detail,
                     location: AgentApprovalCopy.location(for: request, screen: screen),
                     confirmVerb: AgentApprovalCopy.confirmVerb(for: request),
@@ -201,6 +207,7 @@ import SwiftUI
             answering.remove(key)
             // A card whose copy changed under the user's finger holds Run again; a new card holds it when it shows.
             runHeldUntil[key] = previous == nil ? nil : now() + Self.runHold
+            if request.conversation == session.conversation { announce(Self.approvalNeededPrefix + title) }
         }
     }
 
