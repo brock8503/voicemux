@@ -189,6 +189,30 @@ final class AgentActivityTrackerTests: XCTestCase {
             AgentActionTarget(server: "mac-mini", session: "work", window: nil, pane: "%99", paneCommand: nil, panePath: nil))
     }
 
+    func testOpenSessionTargetsTheServerItNamesNotTheOneShown() {
+        let screen = AgentScreenState.terminal(Self.state)
+        XCTAssertEqual(
+            AgentActionTarget.resolve(tool: "open_session", arguments: arguments(#"{"server":"build-box","session":"main"}"#), on: screen),
+            target("main", server: "build-box"))
+        XCTAssertEqual(
+            AgentActionTarget.resolve(tool: "open_session", arguments: arguments(#"{"server":"build-box","session":"main"}"#), on: .home),
+            target("main", server: "build-box"))
+        XCTAssertEqual(
+            AgentActionTarget.resolve(tool: "switch_session", arguments: arguments(#"{"session":"main"}"#), on: screen),
+            target("main"), "switch_session stays on the shown server")
+    }
+
+    func testOpenSessionChipJumpsToTheNamedServer() async throws {
+        let fake = FakeRemuxAppControl()
+        fake.screenValue = .terminal(Self.state)
+        let named = try XCTUnwrap(AgentActionTarget.resolve(
+            tool: "open_session", arguments: arguments(#"{"server":"build-box","session":"main"}"#), on: fake.screenValue))
+        let action = AgentAction(id: "a1", tool: "open_session", verb: "focused", target: named, startedAt: ContinuousClock.now)
+        guard case .terminal(let shown) = fake.screenValue else { return XCTFail("not on a terminal") }
+        await AgentOffscreenActivity.show(AgentOffscreenActivity(action: action, shown: shown), control: fake)
+        XCTAssertEqual(fake.calls, ["openSession(build-box, main)"])
+    }
+
     func testWindowToolsResolveTheWindowID() {
         let screen = AgentScreenState.terminal(Self.state)
         XCTAssertEqual(

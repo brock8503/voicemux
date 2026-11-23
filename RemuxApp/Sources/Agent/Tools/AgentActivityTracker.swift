@@ -30,8 +30,11 @@ struct AgentActionTarget: Equatable, Sendable {
         let server: String? = if case .terminal(let state) = screen { state.server } else { nil }
         // Tools that name their session act on it from anywhere, Home included.
         switch tool {
-        case "kill_session", "switch_session", "open_session":
+        case "kill_session", "switch_session":
             return named("session").map { session(of: $0, on: server) }
+        case "open_session":
+            // It names the server it opens on, which may not be the one shown.
+            return named("session").map { session(of: $0, on: named("server") ?? server) }
         case "open_herdr_workspace":
             return named("workspace").map { session(of: $0, on: server) }
         default:
