@@ -320,6 +320,21 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(app.buttons["agent.dock"].exists)
     }
 
+    /// The shell's own presentations wait for the drawer too: a tool that needs the server's sign-in fixed
+    /// brings the drawer down to the dock, then the setup sheet up.
+    func testConnectionSetupDocksTheDrawerFirst() {
+        launchWithAgentScript("live-on-start")
+        openAgentDrawer()
+        let drawer = app.descendants(matching: .any)["agent.drawer"].firstMatch
+        // The same request a tool opening a session makes, from above the medium detent.
+        app.buttons["agent.debug.repair-server"].tap()
+
+        let host = app.textFields["connection.host"]
+        XCTAssertTrue(host.waitForExistence(timeout: 5), "the connection setup sheet didn't come up")
+        XCTAssertFalse(drawer.exists, "the drawer is still up under the setup sheet")
+        XCTAssertTrue(app.buttons["agent.dock"].exists, "the agent didn't stay docked")
+    }
+
     /// Scrolled up to read history, a late reply doesn't move the reader; a pill says it came, and tapping it
     /// goes to the bottom.
     func testNewMessagesPillAppearsWhenScrolledUp() {

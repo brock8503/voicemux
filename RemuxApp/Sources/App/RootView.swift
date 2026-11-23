@@ -100,6 +100,12 @@ private struct RemuxRootContentView: View {
     }
 }
 
+/// A presentation of the shell's own that waits for the agent drawer to dock and go.
+private enum DrawerHeldPresentation: Hashable {
+    case tailscaleSSHCheck
+    case settingsSaveFailure
+}
+
 /// The setup the connection setup sheet keeps showing while it closes, after
 /// the model has let go of it. A reference, so keeping it current on every
 /// draft change doesn't redraw the shell.
@@ -122,8 +128,11 @@ private struct RemuxWorkspaceShell: View {
     @Binding var tailscaleSSHCheckRequest: TailscaleSSHCheckRequest?
     @State private var retainedTerminalID: SavedWorkspace.ID?
     @State private var isSessionSwitcherPresented = false
-    /// Docks the agent drawer before the terminal presents anything of its own.
-    @State private var agentDrawerDocking = AgentDrawerDocking()
+    /// Docks the agent drawer before the terminal or the shell presents anything of its own. Observed, so the
+    /// shell's own presentations wait for the drawer's sheet to go.
+    @StateObject private var agentDrawerDocking = AgentDrawerDocking()
+    /// The shell's presentations waiting for the agent drawer to dock and go.
+    @State private var presentationsHeldForDrawer: Set<DrawerHeldPresentation> = []
     @State private var presentedServerID: SavedServer.ID?
     @State private var connectionSetupSheetShowsServerSummary = true
     @State private var isConnectionSetupSheetPresented = false
@@ -199,7 +208,12 @@ private struct RemuxWorkspaceShell: View {
         .tailscaleSSHCheckAlert(
             request: $tailscaleSSHCheckRequest,
             isActive: !isSessionSwitcherPresented && model.connectionSetup == nil
+                && isClearOfDrawer(.tailscaleSSHCheck)
         )
+        // An agent's tool can start a connection that needs the check while the drawer is up.
+        .onChange(of: tailscaleSSHCheckRequest?.id, initial: true) { _, id in
+            if id != nil { holdUntilDrawerDocks(.tailscaleSSHCheck) }
+        }
         .sheet(
             isPresented: $isSessionSwitcherPresented,
             onDismiss: cancelSessionSetupIfNeeded
@@ -286,7 +300,10 @@ private struct RemuxWorkspaceShell: View {
         }
         .onChange(of: showsConnectionSetupSheet, initial: true) { _, shows in
             guard !shows else {
-                isConnectionSetupSheetPresented = true
+                // An agent's tool can need the setup (a server's sign-in to fix) while the drawer is up.
+                agentDrawerDocking.presentAfterDocking {
+                    isConnectionSetupSheetPresented = showsConnectionSetupSheet
+                }
                 return
             }
             // A closing sheet holding a password first redraws its secure fields
@@ -301,6 +318,10 @@ private struct RemuxWorkspaceShell: View {
                 isConnectionSetupSheetPresented = showsConnectionSetupSheet
             }
         }
+        // An agent's tool can change the settings while the drawer is up.
+        .onChange(of: model.terminalSettingsSaveFailed, initial: true) { _, failed in
+            if failed { holdUntilDrawerDocks(.settingsSaveFailure) }
+        }
         .alert(
             "Settings Couldn’t Be Saved",
             isPresented: terminalSettingsSaveFailureIsPresented
@@ -313,9 +334,21 @@ private struct RemuxWorkspaceShell: View {
         }
     }
 
+    /// Holds `presentation` back while the agent drawer is up, docking the drawer, until its sheet has gone.
+    /// SwiftUI can't present from the shell while the drawer's sheet, presented further in, is up.
+    private func holdUntilDrawerDocks(_ presentation: DrawerHeldPresentation) {
+        guard agentDrawerDocking.isDrawerUp, !presentationsHeldForDrawer.contains(presentation) else { return }
+        presentationsHeldForDrawer.insert(presentation)
+        agentDrawerDocking.presentAfterDocking { presentationsHeldForDrawer.remove(presentation) }
+    }
+
+    private func isClearOfDrawer(_ presentation: DrawerHeldPresentation) -> Bool {
+        !presentationsHeldForDrawer.contains(presentation) && !agentDrawerDocking.isDrawerPresented
+    }
+
     private var terminalSettingsSaveFailureIsPresented: Binding<Bool> {
         Binding(
-            get: { model.terminalSettingsSaveFailed },
+            get: { model.terminalSettingsSaveFailed && isClearOfDrawer(.settingsSaveFailure) },
             set: { isPresented in
                 guard !isPresented else { return }
                 model.dismissTerminalSettingsSaveFailure()
@@ -752,6 +785,22 @@ private struct RemuxWorkspaceShell: View {
                 .accessibilityLabel("Show sessions")
                 .accessibilityIdentifier("agent.debug.show-sessions")
                 .padding(.top, 160)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            // Asks for the server's sign-in to be fixed, as a tool opening a session can, from above the drawer.
+            if let selectedTerminalID, AgentDebugProbeModel.isActive {
+                Button {
+                    Task { await model.beginServerRepair(for: selectedTerminalID) }
+                } label: {
+                    Color.clear
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Fix server sign-in")
+                .accessibilityIdentifier("agent.debug.repair-server")
+                .padding(.top, 220)
             }
         }
         #endif
