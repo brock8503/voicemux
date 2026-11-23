@@ -51,6 +51,8 @@ struct SimulatedTmuxServer: Sendable {
     }
 
     private(set) var windows: [Window]
+    /// The session's name, as tmux reports it on attach.
+    var sessionName = "main"
     /// The window on screen, by id.
     private(set) var activeWindow: UInt64
     private var activePanes: [UInt64: UInt64] = [:]
@@ -73,7 +75,7 @@ struct SimulatedTmuxServer: Sendable {
     }
 
     /// What tmux sends a client as it attaches.
-    var greeting: String { "%begin 1 1 0\n%end 1 1 0\n%session-changed $42 main\n" }
+    var greeting: String { "%begin 1 1 0\n%end 1 1 0\n%session-changed $42 \(sessionName)\n" }
 
     /// The answer to one command line: a reply block for each of its `;`-separated commands, each after the
     /// notifications its change makes.

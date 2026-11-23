@@ -765,8 +765,12 @@ struct RemuxAppDependencies: Sendable {
                     try await publicKeyInstallState.run(credential: credential)
                 }
             ),
-            transportFactory: { _, _, _ in
-                if let simulatedTmux { return SimulatedTmuxControlTransport(server: simulatedTmux) }
+            transportFactory: { target, _, _ in
+                // Each session attaches to its own copy of the simulated server, named as it was opened.
+                if var simulatedTmux {
+                    simulatedTmux.sessionName = target.workspace.sessionName
+                    return SimulatedTmuxControlTransport(server: simulatedTmux)
+                }
                 return DeterministicTmuxControlTransport(chunks: uiTestingTransportChunks())
             },
             sshConnectionPrewarmer: { _, _, _ in
@@ -791,7 +795,8 @@ struct RemuxAppDependencies: Sendable {
                     try await credentialStore.deleteCredential(identityID: target.sshAuth.identityID)
                 }
                 return uiTestingTmuxListing(
-                    sessionNames: DebugConnectionProfileSeeder.seededSessionName().map { [$0] } ?? []
+                    sessionNames: (DebugConnectionProfileSeeder.seededSessionName().map { [$0] } ?? [])
+                        + uiTestingExtraTmuxSessionNames()
                 )
             },
             herdrSessionDiscoverer: { _, _, _ in
@@ -860,6 +865,15 @@ struct RemuxAppDependencies: Sendable {
             transport.onLogChange = { AgentDebugProbeModel.shared.setTransportLog($0, generation: generation) }
             return transport
         })
+    }
+
+    /// More sessions the simulated server's tmux lists after the seeded one, from the comma-separated
+    /// `REMUX_UI_TEST_EXTRA_TMUX_SESSIONS`, so a test can switch between two. Each attaches like the seeded one.
+    private static func uiTestingExtraTmuxSessionNames() -> [String] {
+        (ProcessInfo.processInfo.environment["REMUX_UI_TEST_EXTRA_TMUX_SESSIONS"] ?? "")
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
     }
 
     private static func uiTestingTmuxListing(sessionNames: [String]) -> SessionListing {
