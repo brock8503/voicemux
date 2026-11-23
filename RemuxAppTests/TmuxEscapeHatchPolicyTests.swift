@@ -16,15 +16,22 @@ final class TmuxEscapeHatchPolicyTests: XCTestCase {
             "new -s scratch -d",
             "new-session -dP -F '#{session_id}'",
             "new-session -c /tmp -d",
-            "run-shell -b 'sleep 1'",
-            "run -b 'date'",
-            "if-shell -b 'true' 'display-message ok'",
-            "if -bF 1 'display ok'",
             "set-option -g status-left 'x'",
             "set -g mouse on",
             "setw -g mode-keys vi",
             "show-options -g window-size",
             "split-window -h",
+            "set -g status-left 'window-size'",
+            "set -g status on",
+            "set -g allow-rename on",
+            "set -g remain-on-exit on",
+            "setw -g @other 1",
+            "display -p x",
+            "select-pane -t %1",
+            "selectw -t 1",
+            "show-hooks -g",
+            "list-keys",
+            "move-window -t 3",
             "  list-windows",
             "frobnicate",
             "resize-panes",
@@ -76,6 +83,41 @@ final class TmuxEscapeHatchPolicyTests: XCTestCase {
             "source ~/.tmux.conf",
             "sou ~/.tmux.conf",
             "'kill-server'",
+            "run-shell -b 'sleep 1'",
+            "run -b 'date'",
+            "run-sh -b date",
+            "if-shell -b 'true' 'display-message ok'",
+            "if -bF 1 'display ok'",
+            "bind-key x kill-server",
+            "bind x kill-server",
+            "set-hook -g client-attached 'run-shell x'",
+            "command-prompt 'kill-server'",
+            "display-menu -T x",
+            "menu x",
+            "display-popup -E sh",
+            "popup sh",
+            "confirm-before kill-server",
+            "confirm kill-server",
+            "choose-tree",
+            "choose-client",
+            "choose-buffer",
+            "choose-t",
+            "choose",
+            "command-p",
+            "set -g window-si manual",
+            "set -g aggr off",
+            "setw aggressive-r on",
+            "set-option -t work window-size latest",
+            "set -t work -g window-size latest",
+            "set-window-option -q @remuxFoo 1",
+            "select-layout tiled",
+            "selectl even-horizontal",
+            "join-pane -s 1",
+            "joinp -s 1",
+            "break-pane",
+            "breakp -d",
+            "move-pane -s 1",
+            "movep -s 1",
         ] {
             guard case .denied(let reason) = TmuxEscapeHatchPolicy.check(command) else {
                 XCTFail("allowed: \(command)")
@@ -90,10 +132,18 @@ final class TmuxEscapeHatchPolicyTests: XCTestCase {
             TmuxEscapeHatchPolicy.check("new -s x"),
             .denied(reason: "new-session would attach Remux's own client to the new session. Add -d to create it detached.")
         )
-        guard case .denied(let reason) = TmuxEscapeHatchPolicy.check("run 'date'") else {
-            return XCTFail("run without -b was allowed")
+        guard case .denied(let reason) = TmuxEscapeHatchPolicy.check("run -b 'date'") else {
+            return XCTFail("run-shell was allowed")
         }
-        XCTAssertTrue(reason.contains("-b"), reason)
+        XCTAssertTrue(reason.contains("run-shell"), reason)
+        XCTAssertEqual(
+            TmuxEscapeHatchPolicy.check("set -g aggr off"),
+            .denied(reason: "set-option can't change `aggr`: Remux relies on window-size, aggressive-resize and its own @remux options.")
+        )
+        XCTAssertEqual(
+            TmuxEscapeHatchPolicy.check("selectl tiled"),
+            .denied(reason: "select-layout would change the pane layout and sizes Remux manages, so the tmux tool can't run it.")
+        )
     }
 
     func testResolvesNamesAsTmuxDoes() {
