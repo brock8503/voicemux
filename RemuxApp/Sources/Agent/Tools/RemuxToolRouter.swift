@@ -74,6 +74,9 @@ struct AgentApprovalCancellation: Equatable, Sendable {
 
     static let approvedTooLateCommandMessage = "Approved too late to run within the agent's time limit. Ask again."
 
+    /// Why a call pinned to a session is refused once another session is on screen.
+    static let sessionSwitchedMessage = "You switched sessions while this was waiting. Ask again."
+
     /// Tools whose approval holds only in the session it was given in.
     static let sessionPinnedTools: Set<String> = focusedPaneTools.union([
         "close_pane", "close_window", "rename_window", "new_window", "disconnect", "kill_session", "tmux",
@@ -159,7 +162,7 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         }
         if let approved {
             if Self.sessionPinnedTools.contains(tool.name), currentScope != approved.scope {
-                return Self.failure("You switched sessions after approving this. Ask again.")
+                return Self.failure(Self.sessionSwitchedMessage)
             }
             switch approved.target {
             case .pane(let pane)?:
@@ -184,8 +187,13 @@ struct AgentApprovalCancellation: Equatable, Sendable {
             // the pane that was asked about.
             let pane = try? targetPane(arguments)
             if let pane { arguments = arguments.setting("pane", to: .string(pane)) }
+            let askedScope = currentScope
             guard case .answered(let live) = await liveForegroundCommand(pane) else {
                 return Self.failure("\(tool.name) was cancelled.")
+            }
+            // The pane was asked about in the session on screen then; another session's pane can share its id.
+            guard currentScope == askedScope else {
+                return Self.failure(Self.sessionSwitchedMessage)
             }
             guard AgentApprovalPolicy.isShell(live) else {
                 return enqueue(call, arguments: arguments, arrival: arrival, conversation: conversation)

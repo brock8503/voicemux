@@ -162,6 +162,22 @@ import XCTest
         XCTAssertNil(AgentApprovalCopy.location(for: request("kill_session", ["session": "logs"]), screen: .home))
     }
 
+    func testLocationOfAPinnedRequestNamesItsSession() {
+        let pinned = AgentApprovalScope(server: "mac-mini", session: "work")
+        let kill = request("kill_session", ["session": "logs"])
+        let killPinned = AgentApprovalRequest(
+            id: kill.id, toolName: kill.toolName, title: kill.title, detail: kill.detail, target: nil, scope: pinned,
+            isMCP: false, call: kill.call
+        )
+        XCTAssertEqual(AgentApprovalCopy.location(for: killPinned, screen: Self.screen), "in work on mac-mini")
+        let close = request("close_window", ["window": "2"], target: .window("@3"))
+        let closePinned = AgentApprovalRequest(
+            id: close.id, toolName: close.toolName, title: close.title, detail: close.detail, target: close.target,
+            scope: AgentApprovalScope(server: "mac-mini", session: "build"), isMCP: false, call: close.call
+        )
+        XCTAssertEqual(AgentApprovalCopy.location(for: closePinned, screen: Self.screen), "in build on mac-mini")
+    }
+
     func testLocationOfAnMCPRequestSaysItComesThroughTheHostServer() {
         let mcp = request("mystery", isMCP: true)
         XCTAssertEqual(AgentApprovalCopy.location(for: mcp, screen: Self.screen), "on mac-mini via host server")

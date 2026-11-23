@@ -552,7 +552,7 @@ final class RemuxToolRouterTests: XCTestCase {
         XCTAssertEqual(approvals.pending.first?.scope, AgentApprovalScope(server: "mac-mini", session: "work"))
         switchSession(control, to: "logs")
         let reply = await router.resolveApproval(id: "t", approved: true)
-        XCTAssertEqual(reply, failure("You switched sessions after approving this. Ask again."))
+        XCTAssertEqual(reply, failure("You switched sessions while this was waiting. Ask again."))
         XCTAssertTrue(control.calls.isEmpty)
     }
 
@@ -569,7 +569,7 @@ final class RemuxToolRouterTests: XCTestCase {
         switchSession(control, to: "work", server: "other-mac")
         for id in ["w", "r", "n", "d", "k", "p"] {
             let reply = await router.resolveApproval(id: id, approved: true)
-            XCTAssertEqual(reply, failure("You switched sessions after approving this. Ask again."), id)
+            XCTAssertEqual(reply, failure("You switched sessions while this was waiting. Ask again."), id)
         }
         XCTAssertTrue(control.calls.isEmpty)
     }
@@ -771,6 +771,24 @@ final class RemuxToolRouterTests: XCTestCase {
             gate.open()
             let reply = await task.value
             XCTAssertEqual(reply, failure("The conversation has ended."), answer)
+            XCTAssertTrue(approvals.pending.isEmpty, answer)
+            XCTAssertTrue(control.calls.isEmpty, answer)
+        }
+    }
+
+    /// The live check asks about a pane by id; once another session is on screen, that id can name another pane.
+    func testAllowlistedRunCommandIsRefusedWhenTheSessionSwitchesDuringTheLiveCheck() async {
+        for answer in ["zsh", "vim"] {
+            let (router, control, approvals) = makeRouter()
+            let gate = AgentTestGate()
+            control.foregroundAnswer = { await gate.wait(); return answer }
+            let task = Task { await router.handle(self.call("run_command", #"{"command":"ls"}"#)) }
+            let reached = await gate.reached()
+            XCTAssertTrue(reached)
+            switchSession(control, to: "logs")
+            gate.open()
+            let reply = await task.value
+            XCTAssertEqual(reply, failure("You switched sessions while this was waiting. Ask again."), answer)
             XCTAssertTrue(approvals.pending.isEmpty, answer)
             XCTAssertTrue(control.calls.isEmpty, answer)
         }

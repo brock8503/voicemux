@@ -67,9 +67,9 @@ import Foundation
         }
     }
 
-    /// Where the call will act, as "in 2:server · ~/svc/api" for a pane, "in work on mac-mini" for a window,
-    /// "on mac-mini" for a session tool, and "on mac-mini via host server" for one asked for by an MCP server.
-    /// Nil when there is nothing on screen to name.
+    /// Where the call will act, as "in 2:server · ~/svc/api" for a pane, "in work on mac-mini" for a window or a
+    /// session tool (the session it was pinned to; "on mac-mini" when it wasn't pinned), and "on mac-mini via host
+    /// server" for one asked for by an MCP server. Nil when there is nothing on screen to name.
     static func location(for request: AgentApprovalRequest, screen: AgentScreenState) -> String? {
         let state: AgentTerminalState?
         if case .terminal(let terminal) = screen { state = terminal } else { state = nil }
@@ -88,9 +88,11 @@ import Foundation
             let place = window.map { "in \($0)" } ?? "in pane \(RemuxToolRouter.escapingNonPrintables(paneID))"
             return [place, path].compactMap { $0 }.joined(separator: " · ")
         case .window?:
-            return "in \(RemuxToolRouter.escapingNonPrintables(state.session)) on \(server)"
+            let session = RemuxToolRouter.escapingNonPrintables(request.scope?.session ?? state.session)
+            return "in \(session) on \(pinnedServer(request) ?? server)"
         case nil:
-            return "on \(server)"
+            guard let session = request.scope?.session else { return "on \(server)" }
+            return "in \(RemuxToolRouter.escapingNonPrintables(session)) on \(pinnedServer(request) ?? server)"
         }
     }
 
@@ -108,6 +110,11 @@ import Foundation
         }
         let rest = parts.dropFirst(homeLength)
         return rest.isEmpty ? "~" : "~/" + rest.joined(separator: "/")
+    }
+
+    /// The server the request was pinned to, escaped.
+    private static func pinnedServer(_ request: AgentApprovalRequest) -> String? {
+        request.scope.map { RemuxToolRouter.escapingNonPrintables($0.server) }
     }
 
     // MARK: Windows
