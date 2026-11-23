@@ -129,12 +129,19 @@ final class RemuxAppControlTests: XCTestCase {
     /// A control over a server whose session `main` discovery listed before its password went missing,
     /// so opening it brings up the connection setup. `clock` moves the control's time on.
     /// With `saved` false, `main` is only discovered, not saved.
-    private func makeControlNeedingPassword(clock: TestClock, saved: Bool = true) async throws -> (RootModelFixture, RemuxAppControl) {
+    /// With `answers` false, the session's tmux never answers, as a terminal stuck signing in.
+    private func makeControlNeedingPassword(
+        clock: TestClock, saved: Bool = true, answers: Bool = true
+    ) async throws -> (RootModelFixture, RemuxAppControl) {
         let main = SavedWorkspace(serverID: server.id, sessionName: "main")
         let fixture = makeRootModelFixture(
             servers: [server],
             workspaces: saved ? [main] : [],
-            tmuxTransport: { name in ScriptedTmuxServerTransport(sessionName: name, respond: RemuxAppControlTests.reply) },
+            tmuxTransport: { name in
+                answers
+                    ? ScriptedTmuxServerTransport(sessionName: name, respond: RemuxAppControlTests.reply)
+                    : DeterministicTmuxControlTransport(chunks: []) as any TmuxControlTransport
+            },
             tmuxSessions: ["main"]
         )
         try await fixture.savePassword("demo-password", server.id)
@@ -214,6 +221,39 @@ final class RemuxAppControlTests: XCTestCase {
         } catch let error as AgentControlError {
             XCTAssertEqual(error, RemuxAppControl.setupClosed)
         }
+    }
+
+    /// Once the setup closes with the session connecting, the session gets open_session's usual wait to
+    /// show, from then, not what is left of the setup's: a terminal stuck signing in answers in seconds.
+    func testOpenSessionWaitsTheUsualTimeOnceTheConnectionSetupHasClosed() async throws {
+        let clock = TestClock()
+        let (fixture, control) = try await makeControlNeedingPassword(clock: clock, answers: false)
+
+        var result: Bool?
+        let open = Task { @MainActor in
+            let opened = try await control.openSession(server: "Build Host", session: "main")
+            result = opened
+            return opened
+        }
+        await waitForSetup(fixture.model)
+        clock.advance(by: .seconds(30))
+        try await Task.sleep(for: .milliseconds(150))
+        fixture.model.updateDraft { $0.password = "new-password" }
+        await fixture.model.saveAndConnect()
+        XCTAssertNil(fixture.model.connectionSetup)
+        XCTAssertFalse(fixture.model.activeSessions.isEmpty)
+        // Lets open_session see the setup closed before the time moves on.
+        try await Task.sleep(for: .milliseconds(150))
+
+        // Under the usual wait since the setup closed: still waiting, though the start was longer ago.
+        clock.advance(by: .seconds(9))
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertNil(result, "open_session answered before the usual wait ran out")
+
+        clock.advance(by: .seconds(2))
+        for _ in 0..<200 where result == nil { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(result, false, "open_session kept the setup's wait after the setup closed")
+        open.cancel()
     }
 
     func testOpenSessionGivesUpOnTheConnectionSetupAfterItsWait() async throws {

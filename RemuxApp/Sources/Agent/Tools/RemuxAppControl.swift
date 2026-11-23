@@ -198,11 +198,15 @@ import GhosttyKit
     ///
     /// When opening it brings up the connection setup for its server (a password to enter, a host key to
     /// trust), it waits for the user instead, up to `waiting.setupWait` in all: the session shown is success;
-    /// the setup closed without the session connecting, or the wait running out, fails.
+    /// the setup closed without the session connecting, or the wait running out, fails. Once the setup has
+    /// closed with the session connecting, the session gets `waiting.openWait` from then to show.
     private func waitUntilShown(_ locator: SessionLocator, on server: SavedServer) async throws -> Bool {
         let model = try requireModel()
         let start = now()
         var waitsForSetup = false
+        /// When the usual wait for the session to show began: the start, or when the setup this open waited
+        /// on closed with the session connecting. Nil while the setup is up.
+        var openWaitStart: ContinuousClock.Instant? = start
         while true {
             if case .failed(let message) = model.state {
                 throw AgentControlError.failed("Couldn't open \(locator.name): \(message)")
@@ -212,6 +216,7 @@ import GhosttyKit
                     throw AgentControlError.failed("Remux needs the user to fix how it signs in to \(server.displayName) before it can open \(locator.name).")
                 }
                 waitsForSetup = true
+                openWaitStart = nil
                 guard now() - start < waiting.setupWait else { throw Self.setupTimedOut }
                 try await Task.sleep(for: .milliseconds(50))
                 continue
@@ -221,6 +226,9 @@ import GhosttyKit
             }) {
                 throw Self.setupClosed
             }
+            // The usual wait restarts once the user is done, rather than running on the setup's.
+            let openWaitBegan = openWaitStart ?? now()
+            openWaitStart = openWaitBegan
             if let shown = shownTerminal(), shown.session.target.server.id == server.id, shown.session.target.locator == locator {
                 switch shown.runtime {
                 case .tmux(let tmuxModel)?:
@@ -234,7 +242,7 @@ import GhosttyKit
                     break
                 }
             }
-            guard now() - start < (waitsForSetup ? waiting.setupWait : waiting.openWait) else { return false }
+            guard now() - openWaitBegan < waiting.openWait else { return false }
             try await Task.sleep(for: .milliseconds(50))
         }
     }
