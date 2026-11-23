@@ -14,6 +14,7 @@ struct AgentDockView: View {
 
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.agentStartVoice) private var startVoice
 
     /// The bar's height including its vertical margins.
     static let height: CGFloat = 52
@@ -107,6 +108,11 @@ struct AgentDockView: View {
             .accessibilityAction(named: "Expand") { expand(reviewing: summary.reviewTargetID) }
             .accessibilityAction(named: micActionName) { toggleMic() }
             .accessibilityActions {
+                if let startVoice {
+                    Button(session.mode == .voice && isConversationOpen ? "Show voice screen" : "Start voice conversation") {
+                        startVoice()
+                    }
+                }
                 if isConversationOpen {
                     Button("End conversation") { Task { await session.end() } }
                 }
@@ -123,20 +129,23 @@ struct AgentDockView: View {
         session.isMicMuted ? "Unmute microphone" : "Mute microphone"
     }
 
+    /// A tap mutes or unmutes; a long press switches to voice mode. Gestures rather than a Button: a Button's
+    /// action also fires on the release that ends a long press.
     private var micButton: some View {
-        Button(action: toggleMic) {
-            Image(systemName: session.isMicMuted ? "mic.slash.fill" : "mic.fill")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconForeground) : AnyShapeStyle(RemuxAccent.onFill))
-                .frame(width: 30, height: 30)
-                .background {
-                    Circle().fill(session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconSurface) : AnyShapeStyle(RemuxAccent.fill))
-                }
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(micActionName)
-        .accessibilityIdentifier("agent.mic")
+        Image(systemName: session.isMicMuted ? "mic.slash.fill" : "mic.fill")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconForeground) : AnyShapeStyle(RemuxAccent.onFill))
+            .frame(width: 30, height: 30)
+            .background {
+                Circle().fill(session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconSurface) : AnyShapeStyle(RemuxAccent.fill))
+            }
+            .contentShape(Circle())
+            .gesture(AgentLaunchButton.tapOrHold(onTap: toggleMic, onHold: { startVoice?() }))
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(micActionName)
+            .accessibilityAction { toggleMic() }
+            .accessibilityIdentifier("agent.mic")
     }
 
     /// Expands the bar; while it reads "Tap to review", the drawer opens at the card for `reviewing`. When the

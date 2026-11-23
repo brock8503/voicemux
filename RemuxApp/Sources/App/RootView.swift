@@ -840,6 +840,16 @@ private struct RemuxWorkspaceShell: View {
             },
             typeFreely: model.router
         )
+        // Voice mode covers the whole screen, Home included; it waits for the drawer's sheet to go.
+        .agentVoiceMode(
+            session: model.agent,
+            audio: model.agentAudio,
+            context: model.agentContext,
+            theme: shownTerminalTheme,
+            isAvailable: !usesSDKWidget && !isSessionSwitcherPresented && model.connectionSetup == nil,
+            docking: agentDrawerDocking,
+            approvals: model.approvalCoordinator
+        )
     }
 
     @ViewBuilder

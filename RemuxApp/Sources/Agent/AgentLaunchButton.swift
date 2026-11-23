@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Starts a text conversation with the agent. While one is live and out of sight, a small dot says so.
+/// Starts a text conversation with the agent; a long press starts voice mode instead. While one is live and out
+/// of sight, a small dot says so.
 struct AgentLaunchButton: View {
     @ObservedObject var agent: AgentSession
     var width: CGFloat = 38
@@ -8,29 +9,65 @@ struct AgentLaunchButton: View {
     /// Asked on each tap; the floating button says no to the tap that ends a drag.
     var shouldLaunch: @MainActor () -> Bool = { true }
 
+    @Environment(\.agentStartVoice) private var startVoice
+
+    /// How long a press is held before it starts voice mode.
+    static let voicePressDuration: Double = 0.5
+
+    private static let orbDiameter: CGFloat = 22
+
+    // Gestures rather than a Button: a Button's action also fires on the release that ends a long press.
     var body: some View {
-        Button {
-            guard shouldLaunch() else { return }
-            Task { await agent.launch(mode: .text) }
-        } label: {
-            AgentMeteredOrb(meter: agent.meter, activity: agent.activity, diameter: 22)
-                .overlay(alignment: .topTrailing) {
-                    if isLiveAndHidden {
-                        Circle()
-                            .fill(RemuxAccent.fill)
-                            .overlay(Circle().strokeBorder(Color.white.opacity(0.9), lineWidth: 1))
-                            .frame(width: 8, height: 8)
-                            .offset(x: 3, y: -3)
-                            .accessibilityIdentifier("agent.launch.live-dot")
-                    }
+        AgentMeteredOrb(meter: agent.meter, activity: agent.activity, diameter: Self.orbDiameter)
+            .frame(width: width, height: height)
+            .contentShape(Rectangle())
+            .gesture(Self.tapOrHold(
+                onTap: launchText,
+                onHold: {
+                    guard shouldLaunch() else { return }
+                    startVoice?()
                 }
-                .frame(width: width, height: height)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Agent")
-        .accessibilityValue(phaseValue)
-        .accessibilityIdentifier("agent.launch")
+            ))
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel("Agent")
+            .accessibilityValue(phaseValue)
+            .accessibilityHint(startVoice == nil ? "" : "Touch and hold to talk hands-free.")
+            .accessibilityAction { launchText() }
+            .accessibilityActions {
+                if let startVoice {
+                    Button("Start voice conversation") { startVoice() }
+                }
+            }
+            .accessibilityIdentifier("agent.launch")
+            // Outside the button's element, so it can be found on its own; at the orb's top trailing edge.
+            .overlay(alignment: .topTrailing) {
+                if isLiveAndHidden {
+                    Circle()
+                        .fill(RemuxAccent.fill)
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.9), lineWidth: 1))
+                        .frame(width: 8, height: 8)
+                        .offset(x: 3 - (width - Self.orbDiameter) / 2, y: (height - Self.orbDiameter) / 2 - 3)
+                        .allowsHitTesting(false)
+                        .accessibilityIdentifier("agent.launch.live-dot")
+                }
+            }
+    }
+
+    /// A long press, or a tap when the press ends before it counts as long. The long press goes first: a tap
+    /// tried first would take every press, since it has no time limit.
+    static func tapOrHold(
+        onTap: @escaping () -> Void,
+        onHold: @escaping () -> Void
+    ) -> some Gesture {
+        LongPressGesture(minimumDuration: voicePressDuration)
+            .onEnded { _ in onHold() }
+            .exclusively(before: TapGesture().onEnded(onTap))
+    }
+
+    private func launchText() {
+        guard shouldLaunch() else { return }
+        Task { await agent.launch(mode: .text) }
     }
 
     private var isLiveAndHidden: Bool {
@@ -47,7 +84,7 @@ struct AgentLaunchButton: View {
 }
 
 /// The launch button floating over the terminal. While the dock is on screen the dock's orb is the way in, so
-/// this one steps aside; once the dock is swiped away it comes back, with its live dot.
+/// this one steps aside (and under the voice screen too); once the dock is swiped away it comes back, with its live dot.
 ///
 /// It can be dragged out of the way of the terminal's text: on release it snaps to the nearer side edge, at the
 /// height it was let go, and keeps that place (one for a tall window, one for a wide one) across launches.
@@ -60,7 +97,8 @@ struct AgentFloatingLaunchButton: View {
 
     var body: some View {
         GeometryReader { proxy in
-            if !AgentDockView.isShown(phase: agent.phase, presentation: agent.presentation) {
+            // Nor under the voice screen, which has its own way back.
+            if !AgentDockView.isShown(phase: agent.phase, presentation: agent.presentation), agent.presentation != .voice {
                 let size = proxy.size
                 let orientation = AgentLaunchPosition.Orientation(size: size)
                 let position = store.position(for: orientation)

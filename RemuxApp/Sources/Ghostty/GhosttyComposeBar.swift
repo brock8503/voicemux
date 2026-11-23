@@ -740,6 +740,11 @@ struct GhosttyComposeBar: View {
         .accessibilityIdentifier("terminal.composer.toggle")
     }
 
+    /// Off while the agent's voice conversation has the microphone, as well as while the bar takes no input.
+    private var allowsDictation: Bool {
+        submissionState.allowsComposerInput && !composer.isDictationBlocked
+    }
+
     private var dictationButton: some View {
         Button {
             Haptic.chromeControlPress()
@@ -752,9 +757,10 @@ struct GhosttyComposeBar: View {
                 .frame(width: 42, height: 42)
         }
         .buttonStyle(GhosttyComposerPressButtonStyle())
-        .disabled(!submissionState.allowsComposerInput)
-        .opacity(submissionState.allowsComposerInput ? 1 : 0.38)
+        .disabled(!allowsDictation)
+        .opacity(allowsDictation ? 1 : 0.38)
         .accessibilityLabel("Start dictation")
+        .accessibilityHint(composer.isDictationBlocked ? "The agent's voice conversation has the microphone." : "")
         .accessibilityIdentifier("terminal.composer.mic")
     }
 

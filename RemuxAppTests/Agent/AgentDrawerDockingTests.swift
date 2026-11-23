@@ -219,4 +219,69 @@ import XCTest
         holds.hold(.alert)
         XCTAssertEqual(docking.queuedCount, 1)
     }
+
+    // MARK: The voice screen
+
+    private func voiceSession() async -> AgentSession {
+        let (session, _) = makeSession(script: .liveOnStart)
+        await session.launch(mode: .voice, presentation: .voice)
+        return session
+    }
+
+    /// A presentation of the terminal's or the shell's can't come up over the voice screen's cover either: the
+    /// voice screen goes back to the dock first.
+    func testDocksTheVoiceScreenThenPresentsAfterItHasGone() async {
+        let session = await voiceSession()
+        let docking = AgentDrawerDocking()
+        docking.session = session
+        docking.isVoiceAvailable = true
+        docking.voiceAppeared()
+        var presented = 0
+
+        docking.presentAfterDocking { presented += 1 }
+
+        XCTAssertEqual(session.presentation, .docked)
+        XCTAssertEqual(presented, 0, "presented while the voice screen was still up")
+        docking.voiceDismissed()
+        let didPresent = await agentWaitUntil { presented == 1 }
+        XCTAssertTrue(didPresent)
+    }
+
+    func testAVoiceScreenOnItsWayUpCountsAsUp() async {
+        let session = await voiceSession()
+        let docking = AgentDrawerDocking()
+        docking.session = session
+        docking.isVoiceAvailable = true
+        XCTAssertTrue(docking.isDrawerUp)
+        docking.isVoiceAvailable = false
+        XCTAssertFalse(docking.isDrawerUp, "a voice screen that can't show holds nothing")
+    }
+
+    func testDockLeavesTheVoiceScreenAlone() async {
+        let session = await voiceSession()
+        let docking = AgentDrawerDocking()
+        docking.session = session
+        docking.voiceAppeared()
+
+        // The terminal taking the keyboard docks the drawer; it must not end voice mode.
+        docking.dock()
+
+        XCTAssertEqual(session.presentation, .voice)
+    }
+
+    func testAHeldAlertWaitsForTheVoiceScreen() async {
+        let session = await voiceSession()
+        let docking = AgentDrawerDocking()
+        docking.session = session
+        docking.isVoiceAvailable = true
+        docking.voiceAppeared()
+        let holds = AgentDrawerHeldPresentations<String>(docking: docking)
+
+        holds.hold("alert")
+        XCTAssertFalse(holds.isClear("alert"))
+
+        docking.voiceDismissed()
+        let cleared = await agentWaitUntil { holds.isClear("alert") }
+        XCTAssertTrue(cleared)
+    }
 }

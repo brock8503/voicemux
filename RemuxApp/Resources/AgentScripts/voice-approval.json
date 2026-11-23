@@ -1,0 +1,9 @@
+{"steps":[
+  {"on":"start","emit":[
+    {"type":"phase","phase":"live"},
+    {"type":"user","text":"start the staging server"},
+    {"type":"toolCall","id":"t1","name":"run_command","arguments":{"command":"make serve ENV=staging"}},
+    {"type":"activity","activity":"speaking"},
+    {"type":"agent","text":"I need your OK to run make serve. Tap the request to review it.","final":true}
+  ]}
+]}

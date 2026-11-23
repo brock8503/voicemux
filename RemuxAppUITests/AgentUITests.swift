@@ -547,5 +547,143 @@ final class AgentUITests: AgentUITestCase {
         let last = element("agent.transcript").staticTexts["While that waits, here is part 12 of 12 of what I found in the server log."]
         XCTAssertFalse(last.exists && last.isHittable, "the drawer opened at the end, not at the card")
     }
-}
 
+    // MARK: Voice mode
+
+    private static var readPaneReply: [String: Any] { [
+        "readPane": ["pane": "%0", "text": "GET /health 200", "truncated": false],
+    ] }
+
+    /// Long-pressing the launch button starts voice mode: the full-screen orb, what the agent said, what it
+    /// heard and its last tools.
+    private func startVoiceMode() {
+        let launch = app.buttons["agent.launch"]
+        XCTAssertTrue(launch.waitForExistence(timeout: 3))
+        launch.press(forDuration: 0.6)
+        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 3))
+    }
+
+    func testVoiceModeShowsCaptionsAndTicker() {
+        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
+        app.buttons["agent.launch"].press(forDuration: 0.6)
+        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["agent.voice.caption"].waitForLabel(containing: "Health checks are returning 200", timeout: 3))
+        XCTAssertTrue(app.staticTexts["agent.voice.heard"].label.hasPrefix("You: "), app.staticTexts["agent.voice.heard"].label)
+        XCTAssertTrue(app.staticTexts["agent.voice.heard"].label.contains("is it healthy now?"))
+        XCTAssertTrue(app.staticTexts["agent.voice.activity"].waitForLabel(containing: "SPEAKING", timeout: 3))
+        XCTAssertTrue(element("agent.voice.tool.t1").waitForLabel(containing: "read_pane, done", timeout: 3))
+        XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 3), "transport log: \(transportLog())")
+        XCTAssertFalse(transportLog().contains("start(text)"), "the long press also started a text conversation")
+        XCTAssertFalse(app.buttons["agent.dock"].exists, "the dock shows under the voice screen")
+    }
+
+    func testKeyboardButtonReturnsToDrawer() {
+        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
+        startVoiceMode()
+
+        app.buttons["agent.voice.keyboard"].tap()
+
+        XCTAssertTrue(element("agent.drawer").waitForExistence(timeout: 3))
+        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["agent.drawer.status"].waitForLabel(containing: "connected", timeout: 3))
+        XCTAssertFalse(transportLog().contains("end"), "switching to the keyboard ended the conversation")
+    }
+
+    /// The agent asks by voice, the ticker shows "!", and nothing runs until the card in the drawer is tapped.
+    func testApprovalInVoiceModeRequiresTap() {
+        launchWithAgentScript("voice-approval", recordControl: true, controlReplies: Self.runCommandReply)
+        startVoiceMode()
+        XCTAssertTrue(app.staticTexts["agent.voice.caption"].waitForLabel(containing: "I need your OK", timeout: 3))
+        let chip = app.buttons["agent.voice.tool.t1"]
+        XCTAssertTrue(chip.waitForLabel(containing: "run_command, needs approval", timeout: 3), chip.label)
+        XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("runCommand") }, "ran before approval")
+
+        chip.tap()
+        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
+        let run = app.buttons["agent.approval.t1.run"]
+        XCTAssertTrue(run.waitForExistence(timeout: 3))
+        XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("runCommand") }, "ran before the tap")
+
+        run.tap()
+        XCTAssertTrue(
+            waitForRecordedControlCall(prefix: "runCommand(make serve ENV=staging", timeout: 3),
+            "calls: \(recordedControlCalls())"
+        )
+    }
+
+    func testEndButtonEndsTheVoiceConversation() {
+        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
+        startVoiceMode()
+
+        app.buttons["agent.voice.end"].tap()
+
+        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
+        XCTAssertTrue(waitForTransportLog(containing: "end", timeout: 3), "transport log: \(transportLog())")
+        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "ended", timeout: 3))
+    }
+
+    func testMuteButtonMutesTheMicrophone() {
+        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
+        startVoiceMode()
+        let mute = app.buttons["agent.voice.mute"]
+        XCTAssertEqual(mute.label, "Mute microphone")
+
+        mute.tap()
+
+        XCTAssertTrue(waitForTransportLog(containing: "mic(true)", timeout: 3), "transport log: \(transportLog())")
+        XCTAssertTrue(mute.waitForLabel(containing: "Unmute microphone", timeout: 3))
+    }
+
+    /// Voice from the drawer docks the drawer first, then covers the screen; the sheet and the cover never race.
+    func testVoiceButtonInTheDrawerSwitchesToVoiceMode() {
+        launchWithAgentScript("live-on-start")
+        openAgentDrawer()
+
+        app.buttons["agent.drawer.voice"].tap()
+
+        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 4))
+        XCTAssertFalse(element("agent.drawer").exists)
+        XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 3), "transport log: \(transportLog())")
+    }
+
+    func testLongPressOnTheDockMicSwitchesToVoiceMode() {
+        launchWithAgentScript("live-on-start")
+        app.buttons["agent.launch"].tap()
+        let mic = app.buttons["agent.mic"]
+        XCTAssertTrue(mic.waitForExistence(timeout: 3))
+
+        mic.press(forDuration: 0.6)
+
+        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 3))
+        XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 3), "transport log: \(transportLog())")
+        XCTAssertFalse(transportLog().contains("mic(true)"), "the long press also muted the text conversation")
+    }
+
+    func testDeniedMicrophoneOpensTheDrawerWithTheBanner() {
+        app.launchEnvironment["REMUX_UI_TEST_MIC_PERMISSION"] = "denied"
+        launchWithAgentScript("live-on-start")
+        app.buttons["agent.launch"].press(forDuration: 0.6)
+
+        XCTAssertTrue(element("agent.drawer").waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["agent.audio.banner"].waitForLabel(containing: "Remux can't use the microphone", timeout: 3))
+        XCTAssertTrue(app.buttons["agent.audio.banner.settings"].exists)
+        XCTAssertFalse(app.otherElements["agent.voice"].exists)
+        XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: 3), "transport log: \(transportLog())")
+    }
+
+    /// While the agent has the microphone, the compose bar's dictation button is off.
+    func testComposerDictationIsOffWhileVoiceIsLive() {
+        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
+        startVoiceMode()
+        app.buttons["agent.voice.keyboard"].tap()
+        let drawer = element("agent.drawer")
+        XCTAssertTrue(drawer.waitForExistence(timeout: 3))
+        app.otherElements["terminal.screen"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        XCTAssertTrue(drawer.waitForNonExistence(timeout: 3))
+
+        app.buttons["terminal.composer.toggle"].tap()
+        let mic = app.buttons["terminal.composer.mic"]
+        XCTAssertTrue(mic.waitForExistence(timeout: 3))
+        XCTAssertFalse(mic.isEnabled, "dictation can start while the agent has the microphone")
+    }
+}

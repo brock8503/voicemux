@@ -1561,7 +1561,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private var agentDrawerPresentedPublisher: AnyPublisher<Bool, Never> {
-        agentDrawerDocking?.$isDrawerPresented.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()
+        agentDrawerDocking?.isCoveringTerminal ?? Empty().eraseToAnyPublisher()
     }
 
     /// Runs `present` once the agent drawer, when up, has docked and gone: a second sheet can't come up while

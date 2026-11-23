@@ -27,9 +27,14 @@ struct AgentDrawerView: View {
         self.typeFreely = typeFreely
     }
 
+    @Environment(\.agentStartVoice) private var startVoice
+
     var body: some View {
         VStack(spacing: 6) {
             header
+            if let audio = startVoice?.audio {
+                AgentMicrophoneDeniedBanner(audio: audio)
+            }
             AgentContextChips(context: context)
             AgentTranscriptView(session: session, approvalCard: approvalCard)
             AgentComposerView(text: $session.composerDraft, isEnabled: session.phase == .live) { text in
@@ -62,9 +67,30 @@ struct AgentDrawerView: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             statusPill
+            voiceButton
             menu
         }
         .padding(.horizontal, 12)
+    }
+
+    @ScaledMetric(relativeTo: .footnote) private var voiceGlyphSize: CGFloat = 15
+
+    /// Switches to voice mode; the drawer docks first and the voice screen follows.
+    @ViewBuilder
+    private var voiceButton: some View {
+        if let startVoice {
+            Button { startVoice() } label: {
+                Image(systemName: "waveform")
+                    .font(.system(size: voiceGlyphSize, weight: .regular))
+                    .foregroundStyle(RemuxAppPalette.sectionHeader)
+                    .frame(minWidth: 32, minHeight: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Voice")
+            .accessibilityHint("Talk to the agent hands-free.")
+            .accessibilityIdentifier("agent.drawer.voice")
+        }
     }
 
     @ViewBuilder
@@ -96,6 +122,46 @@ struct AgentDrawerView: View {
         case .live: ("● connected", .palette(2))
         case .connecting: ("connecting…", .accent)
         case .idle, .ended, .failed: ("ended", .secondary)
+        }
+    }
+}
+
+/// Says the microphone is off limits after voice mode couldn't start, with the way to allow it. The text
+/// conversation it fell back to carries on below.
+private struct AgentMicrophoneDeniedBanner: View {
+    @ObservedObject var audio: AgentAudioCoordinator
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        if audio.banner == AgentAudioCoordinator.microphoneDeniedBanner {
+            HStack(spacing: 8) {
+                Text(AgentAudioCoordinator.microphoneDeniedBanner)
+                    .font(RemuxFont.font(.caption))
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("agent.audio.banner")
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+                .font(RemuxFont.font(.caption, weight: .semibold))
+                .accessibilityIdentifier("agent.audio.banner.settings")
+                Button {
+                    audio.dismissBanner()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(RemuxAppPalette.sectionHeader)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss")
+                .accessibilityIdentifier("agent.audio.banner.dismiss")
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(RemuxAppPalette.rowSurface))
+            .padding(.horizontal, 12)
         }
     }
 }
@@ -155,13 +221,14 @@ enum AgentDrawerAnnouncements {
 }
 
 /// Presents `AgentDrawerView` while the agent is expanded. Pulling the sheet down returns the agent to the dock.
+/// The sheet waits for the voice screen's cover to go, so the keyboard button there never races the two.
 struct AgentDrawerPresenter: ViewModifier {
     @ObservedObject var session: AgentSession
     let context: AgentContextSnapshot
     let theme: TerminalTheme
     /// False while the drawer can't be shown (no terminal in front, or another sheet up).
     let isAvailable: Bool
-    let docking: AgentDrawerDocking
+    @ObservedObject var docking: AgentDrawerDocking
     let approvalCard: (AgentToolRecord) -> AnyView?
     let typeFreely: RemuxToolRouter?
 
@@ -181,7 +248,7 @@ struct AgentDrawerPresenter: ViewModifier {
 
     private var isPresented: Binding<Bool> {
         Binding(
-            get: { isAvailable && session.presentation == .expanded },
+            get: { isAvailable && session.presentation == .expanded && !docking.isVoicePresented },
             set: { presented in
                 if !presented, session.presentation == .expanded { session.presentation = .docked }
             }
@@ -189,21 +256,25 @@ struct AgentDrawerPresenter: ViewModifier {
     }
 }
 
-/// Keeps the drawer out of the way of other presentations and of the terminal's keyboard.
+/// Keeps the drawer, and the voice screen, out of the way of other presentations and of the terminal's keyboard.
 ///
 /// SwiftUI can't present a second sheet while the drawer's is up or still going, so whatever the terminal
 /// presents goes through `presentAfterDocking`: the drawer docks first, and the presentation follows once the
 /// drawer's sheet has gone. The agent stays docked afterwards, so the drawer doesn't come back when that
-/// presentation closes.
+/// presentation closes. The voice screen's full-screen cover is treated the same way.
 ///
-/// The terminal follows `isDrawerPresented` to give up its keyboard while the drawer is up, which would
-/// otherwise lift the drawer over it.
+/// The terminal follows `isCoveringTerminal` to give up its keyboard while the drawer or the voice screen is
+/// up; the keyboard would otherwise lift the drawer over the terminal, or stay over the voice screen.
 @MainActor final class AgentDrawerDocking: ObservableObject {
     weak var session: AgentSession?
     /// Whether the drawer's sheet is on screen, from its appearance until its dismissal completes.
     @Published private(set) var isDrawerPresented = false
+    /// Whether the voice screen's cover is on screen, from its appearance until its dismissal completes.
+    @Published private(set) var isVoicePresented = false
     /// Whether the drawer can be shown at all, as its presenter last said.
     var isAvailable = false
+    /// Whether the voice screen can be shown at all, as its presenter last said.
+    var isVoiceAvailable = false
     private var pending: [() -> Void] = []
     /// The one wait for the dismissal that the queued presentations share, from the first one queued until
     /// they run.
@@ -216,19 +287,31 @@ struct AgentDrawerPresenter: ViewModifier {
         self.dismissalTimeout = dismissalTimeout
     }
 
-    /// Whether the drawer is up or coming up: on screen, or expanded and available with its sheet still on
-    /// the way, which a presentation must wait out as well.
+    /// Whether the drawer or the voice screen is up or coming up: on screen, or presented and available with
+    /// its sheet or cover still on the way, which a presentation must wait out as well.
     var isDrawerUp: Bool {
-        isDrawerPresented || (isAvailable && session?.presentation == .expanded)
+        isDrawerPresented || isVoicePresented
+            || (isAvailable && session?.presentation == .expanded)
+            || (isVoiceAvailable && session?.presentation == .voice)
     }
 
-    /// Docks the drawer when it is up.
+    /// Whether the drawer or the voice screen is on screen over the terminal.
+    var isCoveringTerminal: AnyPublisher<Bool, Never> {
+        $isDrawerPresented.combineLatest($isVoicePresented)
+            .map { $0 || $1 }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+
+    /// Docks the drawer when it is up. The voice screen stays: the terminal taking the keyboard docks the
+    /// drawer, and nothing the terminal does on its own should end voice mode.
     func dock() {
         guard let session, session.presentation == .expanded else { return }
         session.presentation = .docked
     }
 
-    /// Runs `present` now when the drawer isn't up; otherwise docks it and runs `present` once it has gone.
+    /// Runs `present` now when neither the drawer nor the voice screen is up; otherwise docks the agent and
+    /// runs `present` once its sheet or cover has gone.
     func presentAfterDocking(_ present: @escaping () -> Void) {
         guard isDrawerUp else {
             present()
@@ -236,6 +319,7 @@ struct AgentDrawerPresenter: ViewModifier {
         }
         pending.append(present)
         dock()
+        if let session, session.presentation == .voice { session.presentation = .docked }
         guard timeoutTask == nil else { return }
         timeoutTask = Task { @MainActor [weak self, dismissalTimeout] in
             try? await Task.sleep(for: dismissalTimeout)
@@ -254,6 +338,16 @@ struct AgentDrawerPresenter: ViewModifier {
     func drawerDismissed() {
         isDrawerPresented = false
         // On the next turn, once UIKit has finished taking the sheet down.
+        Task { @MainActor [weak self] in self?.runPending() }
+    }
+
+    func voiceAppeared() {
+        isVoicePresented = true
+    }
+
+    func voiceDismissed() {
+        isVoicePresented = false
+        // On the next turn, once UIKit has finished taking the cover down.
         Task { @MainActor [weak self] in self?.runPending() }
     }
 
@@ -300,9 +394,10 @@ struct AgentDrawerPresenter: ViewModifier {
         held.remove(presentation)
     }
 
-    /// Whether `presentation` may show: not held, and the drawer's sheet not on screen.
+    /// Whether `presentation` may show: not held, and neither the drawer's sheet nor the voice screen's cover
+    /// on screen.
     func isClear(_ presentation: Presentation) -> Bool {
-        !held.contains(presentation) && !docking.isDrawerPresented
+        !held.contains(presentation) && !docking.isDrawerPresented && !docking.isVoicePresented
     }
 }
 
