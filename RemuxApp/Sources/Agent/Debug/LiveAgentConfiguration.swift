@@ -11,35 +11,24 @@ enum LiveAgentConfiguration {
     static let fileEnvironmentKey = "REMUX_LIVE_AGENT_CONFIG"
     static let tokenEndpointOverrideKey = "REMUX_LIVE_AGENT_TOKEN_ENDPOINT"
 
-    /// The configuration and app secret `data` describes, or nil when it is not a JSON object with a
-    /// non-empty `agent_id` and a `token_endpoint` that is a URL. `app_secret` is optional.
+    /// The configuration and app secret `data` describes; see `LiveAgentConfigurationFile.parse`.
     static func parse(_ data: Data) -> (configuration: AgentConfiguration, appSecret: String?)? {
-        guard
-            let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-            let agentID = (object["agent_id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-            !agentID.isEmpty,
-            let endpointText = (object["token_endpoint"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-            !endpointText.isEmpty,
-            let endpoint = URL(string: endpointText),
-            endpoint.scheme != nil,
-            endpoint.host != nil
-        else {
-            return nil
-        }
-        let secret = (object["app_secret"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        return (AgentConfiguration(agentID: agentID, tokenEndpoint: endpoint, voiceEnabled: true), secret)
+        guard let values = LiveAgentConfigurationFile.parse(data) else { return nil }
+        return (AgentConfiguration(agentID: values.agentID, tokenEndpoint: values.tokenEndpoint, voiceEnabled: true), values.appSecret)
     }
 
-    /// The store for the configuration `environment` names, or nil without one (or when it can't be read).
+    /// The store for the configuration `environment` names, or nil when it names none. When it names a file
+    /// that is missing or malformed the store is empty (no agent, so the conversation fails to start), never
+    /// the Keychain's agent: a run that asked for the live agent must not quietly use another one.
     static func credentialStore(environment: [String: String]) -> InMemoryAgentCredentialStore? {
+        guard let path = environment[fileEnvironmentKey], !path.isEmpty else { return nil }
         guard
-            let path = environment[fileEnvironmentKey], !path.isEmpty,
             let data = FileManager.default.contents(atPath: path),
             var parsed = parse(data)
         else {
-            return nil
+            return InMemoryAgentCredentialStore()
         }
-        if let override = environment[tokenEndpointOverrideKey], let url = URL(string: override), !override.isEmpty {
+        if let override = environment[tokenEndpointOverrideKey], !override.isEmpty, let url = URL(string: override) {
             parsed.configuration.tokenEndpoint = url
         }
         return InMemoryAgentCredentialStore(configuration: parsed.configuration, appSecret: parsed.appSecret)

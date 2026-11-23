@@ -26,12 +26,9 @@ final class AgentLiveE2ETests: AgentUITestCase {
         var herdrExecutablePath: String?
     }
 
-    private struct HarnessError: Error, CustomStringConvertible {
-        let description: String
-    }
+    private var harness: LiveSSHHarness { LiveSSHHarness(testName: name) }
 
     private var agentConfigurationPath = ""
-    private var runDirectory: URL?
     private var acceptedHostKey = false
 
     // MARK: Set up
@@ -39,15 +36,20 @@ final class AgentLiveE2ETests: AgentUITestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         let path = ProcessInfo.processInfo.environment["REMUX_LIVE_AGENT_CONFIG"] ?? ""
-        guard !path.isEmpty, FileManager.default.isReadableFile(atPath: path) else {
+        guard !path.isEmpty else {
             throw XCTSkip("Set REMUX_LIVE_AGENT_CONFIG to the live agent's JSON file; run scripts/remux_live_agent_test.sh.")
         }
-        guard let run = ProcessInfo.processInfo.environment["REMUX_LIVE_RUN_DIR"], !run.isEmpty else {
+        // A file that is named but unreadable or malformed is a broken run, not an opt-out: the app would
+        // have no agent, and the tests could pass or fail for the wrong reason.
+        guard let data = FileManager.default.contents(atPath: path), LiveAgentConfigurationFile.parse(data) != nil else {
+            XCTFail("REMUX_LIVE_AGENT_CONFIG names \(path), which is unreadable or lacks agent_id and an absolute token_endpoint.")
+            throw XCTSkip("Invalid live agent configuration.")
+        }
+        guard harness.runDirectory != nil else {
             throw XCTSkip("Run the live agent tests through scripts/remux_live_agent_test.sh, which supplies the live SSH host.")
         }
         agentConfigurationPath = path
-        runDirectory = URL(fileURLWithPath: run, isDirectory: true)
-        guard harnessFields() != nil else {
+        guard harness.fieldsIfEnabled() != nil else {
             throw XCTSkip("The live SSH cleanup harness is not running; run scripts/remux_live_agent_test.sh.")
         }
         addUIInterruptionMonitor(withDescription: "Allow the microphone") { alert in
@@ -57,7 +59,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
             }
             return false
         }
-        try waitForEarlierTestCleanupThenMarkThisTest()
+        try harness.waitForEarlierCleanupThenMarkThisTest()
     }
 
     override func tearDown() {
@@ -212,7 +214,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
 
     /// Seeds the live server, attaches a new `remux-agent-live-<uuid>` session and waits for its terminal.
     private func startLiveSession() throws -> String {
-        let fields = try XCTUnwrap(harnessFields())
+        let fields = try XCTUnwrap(harness.fieldsIfEnabled())
         let sshConfigurationPath = try XCTUnwrap(fields["config"], "The cleanup harness marker has no config.")
         let ssh = try JSONDecoder().decode(
             LiveSSHConfiguration.self,
@@ -305,89 +307,26 @@ final class AgentLiveE2ETests: AgentUITestCase {
 
     // MARK: Cleanup harness records
 
-    /// The harness marker's fields, or nil when it is missing, stale (30 minutes) or its process is gone.
-    private func harnessFields() -> [String: String]? {
-        guard
-            let url = runDirectory?.appendingPathComponent("harness.txt"),
-            let data = try? Data(contentsOf: url),
-            let text = String(data: data, encoding: .utf8)
-        else { return nil }
-        let fields = text.split(whereSeparator: \.isNewline).reduce(into: [String: String]()) { result, line in
-            let parts = line.split(separator: "=", maxSplits: 1)
-            if parts.count == 2 { result[String(parts[0])] = String(parts[1]) }
-        }
-        guard
-            let pid = fields["pid"].flatMap({ Int32($0) }),
-            let startedAt = fields["startedAt"].flatMap({ TimeInterval($0) }),
-            Date().timeIntervalSince1970 - startedAt <= 30 * 60,
-            pid > 1, Darwin.kill(pid_t(pid), 0) == 0 || errno == EPERM
-        else { return nil }
-        return fields
-    }
-
-    /// XCTest names a test "-[RemuxUITests.AgentLiveE2ETests testLiveExample]".
-    private var methodName: String {
-        String(name.split(separator: " ").last?.dropLast() ?? "")
-    }
-
-    private func recordPath(_ kind: String) -> String? {
-        runDirectory?.appendingPathComponent("tests/\(methodName).\(kind)").path
-    }
-
-    /// The harness removes `<test>.awaiting-cleanup` once it has checked this test and removed its sessions;
-    /// the next test waits for that, so it never sees an earlier test's session.
-    private func waitForEarlierTestCleanupThenMarkThisTest() throws {
-        guard let records = runDirectory?.appendingPathComponent("tests", isDirectory: true) else { return }
-        let suffix = ".awaiting-cleanup"
-        let started = Date()
-        while true {
-            let awaiting = try FileManager.default.contentsOfDirectory(atPath: records.path).filter { $0.hasSuffix(suffix) }
-            if awaiting.isEmpty { break }
-            for marker in awaiting {
-                if let contents = FileManager.default.contents(atPath: records.appendingPathComponent(marker).path), !contents.isEmpty {
-                    throw HarnessError(description: "The cleanup harness could not remove the sessions of \(marker.dropLast(suffix.count)).")
-                }
-            }
-            guard Date().timeIntervalSince(started) < 120 else {
-                throw HarnessError(description: "The cleanup harness has not finished with \(awaiting.joined(separator: ", ")) after 120 s.")
-            }
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-        try Data().write(to: records.appendingPathComponent(methodName + suffix))
-    }
-
     private func recordSession(_ session: String) throws {
         guard session.range(of: #"^remux-agent-live-[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil,
-              let path = recordPath("sessions") else {
-            throw HarnessError(description: "Cannot record the live tmux session for cleanup; refusing to create it.")
+              let path = harness.recordPath("sessions") else {
+            throw LiveSSHHarness.Error(description: "Cannot record the live tmux session for cleanup; refusing to create it.")
         }
-        try append("\(session)\n", to: path)
+        try harness.append("\(session)\n", to: path)
     }
 
     /// Asks the harness to capture the session's first pane, history included, when the test ends and fail the
     /// run unless it contains `marker`.
     private func recordPaneExpectation(session: String, marker: String) {
         XCTAssertNotNil(marker.range(of: #"^[A-Za-z0-9._-]+$"#, options: .regularExpression), "unsafe marker")
-        guard let path = recordPath("expectations") else {
+        guard let path = harness.recordPath("expectations") else {
             XCTFail("Live tmux expectations need the cleanup harness's run directory.")
             return
         }
         do {
-            try append("pane-index-history-contains\t\(session)\t1\t\(marker)\n", to: path)
+            try harness.append("pane-index-history-contains\t\(session)\t1\t\(marker)\n", to: path)
         } catch {
             XCTFail("Failed to record the pane expectation: \(error)")
-        }
-    }
-
-    private func append(_ line: String, to path: String) throws {
-        let data = Data(line.utf8)
-        if FileManager.default.fileExists(atPath: path) {
-            let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: path))
-            defer { try? handle.close() }
-            try handle.seekToEnd()
-            try handle.write(contentsOf: data)
-        } else {
-            try data.write(to: URL(fileURLWithPath: path), options: .atomic)
         }
     }
 }

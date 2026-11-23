@@ -38,9 +38,39 @@ final class LiveAgentConfigurationTests: XCTestCase {
         XCTAssertNil(parse(#"{"agent_id":"a","token_endpoint":"/relative"}"#))
     }
 
-    func testStoreIsNilWithoutAConfigurationFile() {
+    func testNoStoreWhenTheEnvironmentNamesNoFile() {
         XCTAssertNil(LiveAgentConfiguration.credentialStore(environment: [:]))
-        XCTAssertNil(LiveAgentConfiguration.credentialStore(environment: ["REMUX_LIVE_AGENT_CONFIG": "/nonexistent/x.json"]))
+        XCTAssertNil(LiveAgentConfiguration.credentialStore(environment: ["REMUX_LIVE_AGENT_CONFIG": ""]))
+    }
+
+    func testMissingFileGivesAnEmptyStoreNotTheKeychainFallback() async throws {
+        let store = try XCTUnwrap(LiveAgentConfiguration.credentialStore(environment: ["REMUX_LIVE_AGENT_CONFIG": "/nonexistent/x.json"]))
+        let configuration = try await store.loadConfiguration()
+        let secret = try await store.appSecret()
+        XCTAssertNil(configuration)
+        XCTAssertNil(secret)
+    }
+
+    func testMalformedFileGivesAnEmptyStoreNotTheKeychainFallback() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("live-agent-\(UUID().uuidString).json")
+        try Data(#"{"agent_id":"a"}"#.utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = try XCTUnwrap(LiveAgentConfiguration.credentialStore(environment: [
+            "REMUX_LIVE_AGENT_CONFIG": url.path,
+            "REMUX_LIVE_AGENT_TOKEN_ENDPOINT": "https://example.test/t",
+        ]))
+        let configuration = try await store.loadConfiguration()
+        let secret = try await store.appSecret()
+        XCTAssertNil(configuration)
+        XCTAssertNil(secret)
+    }
+
+    func testFileParserMatchesTheAppParser() {
+        XCTAssertEqual(
+            LiveAgentConfigurationFile.parse(Data(#"{"agent_id":"a","token_endpoint":"https://example.test/t","app_secret":"s"}"#.utf8)),
+            LiveAgentConfigurationFile.Values(agentID: "a", tokenEndpoint: URL(string: "https://example.test/t")!, appSecret: "s")
+        )
+        XCTAssertNil(LiveAgentConfigurationFile.parse(Data("{".utf8)))
     }
 
     func testStoreHoldsTheFileAndTheEndpointOverride() async throws {

@@ -66,46 +66,16 @@ final class RemuxAppUITests: RemuxUITestCase {
         super.tearDown()
     }
 
-    /// The cleanup harness checks and cleans up after a live test once XCTest
-    /// reports its result, by which time the next test may have started. So
-    /// each test creates `<test>.awaiting-cleanup` in setUp, before its body
-    /// runs; the harness removes it when it is done with the test, and the
-    /// next test waits for that in setUp. If the harness could not remove the
-    /// test's sessions, it keeps the marker and writes "cleanup failed" in it.
+    /// See `LiveSSHHarness.waitForEarlierCleanupThenMarkThisTest`.
     private func waitForEarlierLiveTestCleanupThenMarkThisTest() throws {
-        guard let records = liveHarnessRunDirectory?.appendingPathComponent("tests", isDirectory: true) else {
-            return
+        do {
+            try liveHarness.waitForEarlierCleanupThenMarkThisTest()
+        } catch let error as LiveSSHHarness.Error {
+            throw LiveSSHCleanupHarnessError(description: error.description)
         }
-        let suffix = ".awaiting-cleanup"
-        let timeout: TimeInterval = 120
-        let started = Date()
-        while true {
-            let awaiting = try FileManager.default.contentsOfDirectory(atPath: records.path)
-                .filter { $0.hasSuffix(suffix) }
-            if awaiting.isEmpty {
-                break
-            }
-            for marker in awaiting {
-                if let contents = FileManager.default.contents(atPath: records.appendingPathComponent(marker).path),
-                   !contents.isEmpty {
-                    throw LiveSSHCleanupHarnessError(
-                        description: "The cleanup harness could not remove the tmux sessions of \(marker.dropLast(suffix.count)); refusing to start a test that could see them."
-                    )
-                }
-            }
-            guard Date().timeIntervalSince(started) < timeout else {
-                throw LiveSSHCleanupHarnessError(
-                    description: "The cleanup harness has not finished with \(awaiting.joined(separator: ", ")) after \(Int(timeout)) s; refusing to start a test that could see its tmux sessions."
-                )
-            }
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-        let waited = Date().timeIntervalSince(started)
-        if waited >= 0.2 {
-            print(String(format: "Waited %.1f s for the cleanup harness to finish the previous test.", waited))
-        }
-        try Data().write(to: records.appendingPathComponent(liveHarnessTestMethod + suffix))
     }
+
+    private var liveHarness: LiveSSHHarness { LiveSSHHarness(testName: name) }
 
     private func attachScreenshot(named name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
@@ -5730,45 +5700,11 @@ final class RemuxAppUITests: RemuxUITestCase {
     /// test runner as TEST_RUNNER_REMUX_LIVE_RUN_DIR. It holds the harness
     /// marker and each test's records.
     private var liveHarnessRunDirectory: URL? {
-        guard
-            let path = ProcessInfo.processInfo.environment["REMUX_LIVE_RUN_DIR"],
-            !path.isEmpty
-        else {
-            return nil
-        }
-        return URL(fileURLWithPath: path, isDirectory: true)
+        liveHarness.runDirectory
     }
 
     private func liveCleanupHarnessFieldsIfEnabled() -> [String: String]? {
-        guard
-            let url = liveHarnessRunDirectory?.appendingPathComponent("harness.txt"),
-            let data = try? Data(contentsOf: url),
-            let value = String(data: data, encoding: .utf8)
-        else {
-            return nil
-        }
-
-        let fields = value
-            .split(whereSeparator: \.isNewline)
-            .reduce(into: [String: String]()) { result, line in
-                let parts = line.split(separator: "=", maxSplits: 1)
-                guard parts.count == 2 else { return }
-                result[String(parts[0])] = String(parts[1])
-            }
-
-        guard
-            let pidString = fields["pid"],
-            let pid = Int32(pidString),
-            let startedAtString = fields["startedAt"],
-            let startedAt = TimeInterval(startedAtString)
-        else {
-            return nil
-        }
-
-        let markerAge = Date().timeIntervalSince1970 - startedAt
-        guard markerAge >= 0, markerAge <= 30 * 60 else { return nil }
-
-        return liveCleanupHarnessProcessExists(pid) ? fields : nil
+        liveHarness.fieldsIfEnabled()
     }
 
     private func liveCleanupHarnessOverride(_ key: String) -> String? {
@@ -5776,17 +5712,6 @@ final class RemuxAppUITests: RemuxUITestCase {
             return value
         }
         return liveCleanupHarnessFieldsIfEnabled()?[key]
-    }
-
-    private func liveCleanupHarnessProcessExists(_ pid: Int32) -> Bool {
-        guard pid > 1 else { return false }
-
-        let result = Darwin.kill(pid_t(pid), 0)
-        if result == 0 {
-            return true
-        }
-
-        return errno == EPERM
     }
 
     /// The live SSH configuration file the cleanup harness was given.
@@ -5834,7 +5759,7 @@ final class RemuxAppUITests: RemuxUITestCase {
 
     /// XCTest names a test "-[RemuxUITests.RemuxAppUITests testLiveExample]".
     private var liveHarnessTestMethod: String {
-        String(name.split(separator: " ").last?.dropLast() ?? "")
+        liveHarness.testMethod
     }
 
     /// The cleanup harness assigns values to individual tests, such as a
@@ -5848,9 +5773,7 @@ final class RemuxAppUITests: RemuxUITestCase {
     /// its own files, which the cleanup harness checks and cleans up as soon
     /// as the test ends.
     private func liveHarnessTestRecordPath(_ kind: String) -> String? {
-        liveHarnessRunDirectory?
-            .appendingPathComponent("tests/\(liveHarnessTestMethod).\(kind)")
-            .path
+        liveHarness.recordPath(kind)
     }
 
     private func recordGeneratedLiveLatencySession(_ sessionName: String, manifestPath: String) {
@@ -5862,18 +5785,8 @@ final class RemuxAppUITests: RemuxUITestCase {
             "Refusing to record non-allowlisted generated live tmux session \(sessionName)."
         )
 
-        let manifestURL = URL(fileURLWithPath: manifestPath)
-        let data = Data("\(sessionName)\n".utf8)
-
         do {
-            if FileManager.default.fileExists(atPath: manifestPath) {
-                let handle = try FileHandle(forWritingTo: manifestURL)
-                try handle.seekToEnd()
-                try handle.write(contentsOf: data)
-                try handle.close()
-            } else {
-                try data.write(to: manifestURL, options: .atomic)
-            }
+            try liveHarness.append("\(sessionName)\n", to: manifestPath)
         } catch {
             XCTFail("Failed to record generated live tmux session \(sessionName): \(error)")
         }
@@ -5975,18 +5888,8 @@ final class RemuxAppUITests: RemuxUITestCase {
             XCTAssertFalse(field.contains("\n"), "Live tmux expectation fields cannot contain newlines.")
         }
 
-        let manifestURL = URL(fileURLWithPath: manifestPath)
-        let data = Data("\(fields.joined(separator: "\t"))\n".utf8)
-
         do {
-            if FileManager.default.fileExists(atPath: manifestPath) {
-                let handle = try FileHandle(forWritingTo: manifestURL)
-                try handle.seekToEnd()
-                try handle.write(contentsOf: data)
-                try handle.close()
-            } else {
-                try data.write(to: manifestURL, options: .atomic)
-            }
+            try liveHarness.append("\(fields.joined(separator: "\t"))\n", to: manifestPath)
         } catch {
             XCTFail("Failed to record live tmux expectation \(fields): \(error)")
         }
