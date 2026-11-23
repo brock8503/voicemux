@@ -98,6 +98,7 @@ final class TmuxSessionController: @unchecked Sendable {
 
     enum Request: Equatable, Sendable {
         case newWindow
+        case renameWindow
         case splitPane
         case closePane
         case closeWindow
@@ -990,11 +991,35 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    func requestNewWindow() {
+    /// A new window, called `name` when given.
+    func requestNewWindow(name: String? = nil) {
+        let command = name.map { "new-window -n \(Self.literalName($0))" } ?? "new-window"
         queue.async { [self] in
             _ = admitActiveViewportClaimIfNeeded()
-            enqueueOnWriter(command: "new-window", request: .newWindow)
+            enqueueOnWriter(command: command, request: .newWindow)
         }
+    }
+
+    /// Renames `windowID`. False, with nothing sent, for a name that can't be one tmux word on one line.
+    @discardableResult
+    func requestRenameWindow(windowID: TmuxWindowID, name: String) -> Bool {
+        guard !name.isEmpty, !name.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else {
+            return false
+        }
+        let command = "rename-window -t @\(windowID.rawValue) \(Self.literalName(name))"
+        queue.async { [self] in
+            enqueueOnWriter(command: command, request: .renameWindow)
+        }
+        return true
+    }
+
+    /// `name` as one single-quoted tmux word that names exactly `name`: tmux expands formats in a
+    /// window name, so each `#` is doubled, which also keeps a `#()` job from running.
+    static func literalName(_ name: String) -> String {
+        let escaped = name
+            .replacingOccurrences(of: "#", with: "##")
+            .replacingOccurrences(of: "'", with: #"'\''"#)
+        return "'" + escaped + "'"
     }
 
     /// A split of a zoomed window keeps it zoomed, on the new pane; with the
@@ -1598,7 +1623,7 @@ final class TmuxSessionController: @unchecked Sendable {
         case .newWindow, .splitPane, .closePane, .closeWindow,
              .selectWindow, .selectPane, .zoomPane:
             true
-        case .copyMode, .setClientSize, .sendInput:
+        case .copyMode, .setClientSize, .sendInput, .renameWindow:
             false
         }
     }

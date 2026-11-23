@@ -122,6 +122,25 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
         return paneID
     }
 
+    /// The UUID the screen knows `paneID` by, nil when the pane isn't in the session's topology.
+    func surfaceID(forPane paneID: TmuxPaneID) -> UUID? {
+        guard latestTopology?.panes.contains(where: { $0.id == paneID }) == true else { return nil }
+        return identities.surfaceID(for: paneID)
+    }
+
+    /// The UUID the screen knows `windowID` by, nil when the window isn't in the session's topology.
+    func topLevelID(forWindow windowID: TmuxWindowID) -> UUID? {
+        guard latestTopology?.windows.contains(where: { $0.id == windowID }) == true else { return nil }
+        return identities.surfaceID(for: windowID)
+    }
+
+    /// The UUID of the surface that takes input for `paneID`: a pane of the window on screen whose
+    /// renderer is up. Nil for any other pane.
+    func inputSurfaceID(forPane paneID: TmuxPaneID) -> UUID? {
+        guard let managed = managedSurfacesByPaneID[paneID], managed.rendererIsAvailable else { return nil }
+        return managed.id
+    }
+
     // MARK: Topology synthesis
 
     private static var emptyTopologySnapshot: GhosttyRuntimeSurfaceTopologySnapshot {
@@ -381,6 +400,7 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     private static func failureLabel(for request: TmuxSessionController.Request) -> String {
         switch request {
         case .newWindow: "new window"
+        case .renameWindow: "rename window"
         case .splitPane: "split pane"
         case .closePane: "close pane"
         case .closeWindow: "close window"
@@ -518,6 +538,14 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         _ = controller.sendPaste(paneID: paneID, text) { _ in }
         managed.scrollViewportToBottom()
         return .accepted
+    }
+
+    /// Types `text` into the pane `surfaceID` shows, as the keyboard types into the focused one. Only
+    /// panes of the window on screen have a surface that takes input.
+    func sendInput(_ text: String, to surfaceID: UUID) -> FocusedTerminalInputSubmissionResult {
+        guard isTransportWritable else { return .transportUnavailable }
+        guard let managed = managedSurface(for: surfaceID) else { return .noFocusedSurface }
+        return managed.sendInput(text)
     }
 
     func sendPasteAwaitingCommandCompletion(_ text: String, to surfaceID: UUID) async -> Bool {
@@ -712,6 +740,14 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         return .queued
     }
 
+    /// A new window called `name`, or tmux's automatic name when nil.
+    @discardableResult
+    func createTopLevel(named name: String?) -> GhosttyTerminalActionOutcome {
+        guard let controller else { return .missingTarget(.host) }
+        controller.requestNewWindow(name: name)
+        return .queued
+    }
+
     func createTopLevelGroup(from group: UUID?) -> GhosttyTerminalActionOutcome {
         .missingTarget(.host)
     }
@@ -776,7 +812,14 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
 
     func answerAskedCloseConfirmation(agreed: Bool) {}
 
-    func renameTopLevel(_ id: UUID, to name: String) -> Bool { false }
+    /// The screen offers no rename for a tmux window; the agent's rename_window uses this.
+    func renameTopLevel(_ id: UUID, to name: String) -> Bool {
+        guard let windowID = identities.windowID(for: id),
+              latestTopology?.windows.contains(where: { $0.id == windowID }) == true,
+              let controller
+        else { return false }
+        return controller.requestRenameWindow(windowID: windowID, name: name)
+    }
 
     func renamePane(_ id: UUID, to name: String) -> Bool { false }
 

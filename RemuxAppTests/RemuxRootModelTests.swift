@@ -4919,140 +4919,6 @@ final class RemuxRootModelTests: XCTestCase {
         ])
     }
 
-    private func makeHarness(
-        servers: [SavedServer] = [],
-        workspaces: [SavedWorkspace] = [],
-        identities: [SSHIdentity] = [],
-        settings: TerminalSettings = .default,
-        settingsRepository: (any TerminalSettingsRepository)? = nil,
-        transportFactory: (@Sendable (
-            SessionTarget,
-            TrustedHostStore,
-            RemuxSSHRootService
-        ) -> any TmuxControlTransport)? = nil,
-        sshConnectionPrewarmer: (@Sendable (
-            SessionTarget,
-            TrustedHostStore,
-            RemuxSSHRootService
-        ) async -> Void)? = nil,
-        sshConnectionChecker: (@Sendable (String, RemuxSSHRootService) async -> Void)? = nil,
-        networkPath: TestNetworkPath = TestNetworkPath(),
-        attachmentTransferServiceFactory: (@Sendable (
-            SessionTarget,
-            TrustedHostStore,
-            RemuxSSHRootService
-        ) -> any GhosttyAttachmentTransferService)? = nil,
-        tmuxSessionDiscoverer: (@Sendable (
-            SessionTarget,
-            TrustedHostStore,
-            RemuxSSHRootService
-        ) async throws -> [String])? = nil,
-        sshAccessVerifier: (@Sendable (
-            SessionTarget,
-            TrustedHostStore,
-            RemuxSSHRootService
-        ) async throws -> Void)? = nil,
-        publicKeyInstaller: SSHPublicKeyInstaller? = nil,
-        herdrBridgeOpener: (@Sendable (
-            SessionTarget,
-            HerdrBridgeKind,
-            TrustedHostStore,
-            RemuxSSHRootService
-        ) async throws -> any HerdrBridgeTransport)? = nil,
-        herdrSessionDiscoverer: (@Sendable (
-            SessionTarget,
-            TrustedHostStore,
-            RemuxSSHRootService
-        ) async throws -> [DiscoveredSession])? = nil,
-        terminalScreenModelFactory: RemuxRootModel.TerminalScreenModelFactory? = nil,
-        agentConfiguration: AgentConfiguration? = AgentConfiguration(
-            agentID: "test-agent",
-            tokenEndpoint: nil,
-            voiceEnabled: true
-        ),
-        agentScript: AgentScript = .liveOnStart
-    ) -> RemuxRootModelHarness {
-        let profileRepository = TestConnectionProfileRepository(
-            servers: servers,
-            workspaces: workspaces,
-            identities: identities
-        )
-        let settingsRepository = settingsRepository ?? TestTerminalSettingsRepository(settings: settings)
-        let shortcutRepository = FileBackedShortcutRepository(rootURL: temporaryRoot())
-        let credentialStore = TestSSHCredentialStore()
-        let credentialHelper = TestServerCredentialStore(
-            profileRepository: profileRepository,
-            credentialStore: credentialStore
-        )
-        let trustedHostRoot = temporaryRoot()
-        let trustedHostStore = TrustedHostStore(rootURL: trustedHostRoot)
-        let resolvedTransportFactory = transportFactory ?? { _, _, _ in
-            DeterministicTmuxControlTransport(chunks: [])
-        }
-        let resolvedSSHConnectionPrewarmer = sshConnectionPrewarmer ?? { _, _, _ in }
-        let resolvedAttachmentTransferServiceFactory = attachmentTransferServiceFactory ?? { _, _, _ in
-            FailingGhosttyAttachmentTransferService()
-        }
-        let resolvedTmuxSessionDiscoverer = tmuxSessionDiscoverer ?? { _, _, _ in [] }
-        let resolvedHerdrSessionDiscoverer = herdrSessionDiscoverer ?? { _, _, _ in [] }
-        let resolvedPublicKeyInstaller = publicKeyInstaller ?? makePublicKeyInstaller(
-            recorder: RootModelPublicKeyInstallerRecorder(results: [])
-        )
-        let resolvedTerminalScreenModelFactory = terminalScreenModelFactory ?? makeTestTerminalScreenModel
-        let agentCredentialStore = InMemoryAgentCredentialStore(configuration: agentConfiguration)
-        let agentTransports = RecordingAgentTransportFactory(script: agentScript)
-        let dependencies = RemuxAppDependencies(
-            profileRepository: profileRepository,
-            settingsRepository: settingsRepository,
-            shortcutRepository: shortcutRepository,
-            credentialStore: credentialStore,
-            trustedHostStore: trustedHostStore,
-            publicKeyInstaller: resolvedPublicKeyInstaller,
-            transportFactory: resolvedTransportFactory,
-            sshConnectionPrewarmer: resolvedSSHConnectionPrewarmer,
-            sshConnectionChecker: sshConnectionChecker ?? { _, _ in },
-            attachmentTransferServiceFactory: resolvedAttachmentTransferServiceFactory,
-            tmuxSessionDiscoverer: { target, trustedHostStore, sshRootService in
-                SessionListing(
-                    executablePath: Self.tmuxPath,
-                    sessions: try await resolvedTmuxSessionDiscoverer(target, trustedHostStore, sshRootService)
-                        .map { DiscoveredSession(name: $0, isRunning: true) }
-                )
-            },
-            herdrSessionDiscoverer: { target, trustedHostStore, sshRootService in
-                SessionListing(
-                    executablePath: Self.herdrPath,
-                    sessions: try await resolvedHerdrSessionDiscoverer(target, trustedHostStore, sshRootService)
-                )
-            },
-            sshAccessVerifier: sshAccessVerifier ?? { _, _, _ in },
-            herdrBridgeOpener: herdrBridgeOpener ?? { _, _, _, _ in
-                throw HerdrBridgeError.channel("this test opens no Herdr bridge")
-            },
-            debugConnectionSeeder: { _, _ in false },
-            agentCredentialStore: agentCredentialStore,
-            agentTransportFactory: { configuration in agentTransports.make(configuration) }
-        )
-
-        return RemuxRootModelHarness(
-            model: RemuxRootModel(
-                dependencies: dependencies,
-                terminalScreenModelFactory: resolvedTerminalScreenModelFactory,
-                makeNetworkPathObserver: { onUsablePathChange in
-                    networkPath.attach(onUsablePathChange)
-                    return networkPath
-                }
-            ),
-            profileRepository: profileRepository,
-            settingsRepository: settingsRepository,
-            credentialHelper: credentialHelper,
-            credentialStore: credentialStore,
-            trustedHostRoot: trustedHostRoot,
-            agentCredentialStore: agentCredentialStore,
-            agentTransports: agentTransports
-        )
-    }
-
     private func running(_ names: [String]) -> [DiscoveredSession] {
         names.map { DiscoveredSession(name: $0, isRunning: true) }
     }
@@ -5063,8 +4929,8 @@ final class RemuxRootModelTests: XCTestCase {
     }
 
     /// Where the harness's discovery finds tmux and Herdr.
-    private nonisolated static let tmuxPath = "/usr/bin/tmux"
-    private nonisolated static let herdrPath = "/usr/local/bin/herdr"
+    fileprivate nonisolated static let tmuxPath = "/usr/bin/tmux"
+    fileprivate nonisolated static let herdrPath = "/usr/local/bin/herdr"
 
     /// `TmuxScreenModel` starts connecting in `init`.
     private func waitForConnecting(
@@ -5200,21 +5066,6 @@ final class RemuxRootModelTests: XCTestCase {
         )
     }
 
-    private func makePublicKeyInstaller(
-        recorder: RootModelPublicKeyInstallerRecorder
-    ) -> SSHPublicKeyInstaller {
-        SSHPublicKeyInstaller(
-            installationCommand: "fixture installation command",
-            commandRunner: { target, credential, command, stdin in
-                try await recorder.run(
-                    target: target,
-                    credential: credential,
-                    command: command,
-                    stdin: stdin
-                )
-            }
-        )
-    }
 
     // MARK: - Herdr sessions
 
@@ -5765,6 +5616,193 @@ final class RemuxRootModelTests: XCTestCase {
         )
 
         return (server, identity)
+    }
+}
+
+/// The harness is an extension of every test case so tests in other files can reach it through
+/// `makeAgentControlFixture`.
+@MainActor
+extension XCTestCase {
+    fileprivate func makeHarness(
+        servers: [SavedServer] = [],
+        workspaces: [SavedWorkspace] = [],
+        identities: [SSHIdentity] = [],
+        settings: TerminalSettings = .default,
+        settingsRepository: (any TerminalSettingsRepository)? = nil,
+        transportFactory: (@Sendable (
+            SessionTarget,
+            TrustedHostStore,
+            RemuxSSHRootService
+        ) -> any TmuxControlTransport)? = nil,
+        sshConnectionPrewarmer: (@Sendable (
+            SessionTarget,
+            TrustedHostStore,
+            RemuxSSHRootService
+        ) async -> Void)? = nil,
+        sshConnectionChecker: (@Sendable (String, RemuxSSHRootService) async -> Void)? = nil,
+        networkPath: TestNetworkPath = TestNetworkPath(),
+        attachmentTransferServiceFactory: (@Sendable (
+            SessionTarget,
+            TrustedHostStore,
+            RemuxSSHRootService
+        ) -> any GhosttyAttachmentTransferService)? = nil,
+        tmuxSessionDiscoverer: (@Sendable (
+            SessionTarget,
+            TrustedHostStore,
+            RemuxSSHRootService
+        ) async throws -> [String])? = nil,
+        sshAccessVerifier: (@Sendable (
+            SessionTarget,
+            TrustedHostStore,
+            RemuxSSHRootService
+        ) async throws -> Void)? = nil,
+        publicKeyInstaller: SSHPublicKeyInstaller? = nil,
+        herdrBridgeOpener: (@Sendable (
+            SessionTarget,
+            HerdrBridgeKind,
+            TrustedHostStore,
+            RemuxSSHRootService
+        ) async throws -> any HerdrBridgeTransport)? = nil,
+        herdrSessionDiscoverer: (@Sendable (
+            SessionTarget,
+            TrustedHostStore,
+            RemuxSSHRootService
+        ) async throws -> [DiscoveredSession])? = nil,
+        terminalScreenModelFactory: RemuxRootModel.TerminalScreenModelFactory? = nil,
+        agentConfiguration: AgentConfiguration? = AgentConfiguration(
+            agentID: "test-agent",
+            tokenEndpoint: nil,
+            voiceEnabled: true
+        ),
+        agentScript: AgentScript = .liveOnStart
+    ) -> RemuxRootModelHarness {
+        let profileRepository = TestConnectionProfileRepository(
+            servers: servers,
+            workspaces: workspaces,
+            identities: identities
+        )
+        let settingsRepository = settingsRepository ?? TestTerminalSettingsRepository(settings: settings)
+        let shortcutRepository = FileBackedShortcutRepository(rootURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true))
+        let credentialStore = TestSSHCredentialStore()
+        let credentialHelper = TestServerCredentialStore(
+            profileRepository: profileRepository,
+            credentialStore: credentialStore
+        )
+        let trustedHostRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let trustedHostStore = TrustedHostStore(rootURL: trustedHostRoot)
+        let resolvedTransportFactory = transportFactory ?? { _, _, _ in
+            DeterministicTmuxControlTransport(chunks: [])
+        }
+        let resolvedSSHConnectionPrewarmer = sshConnectionPrewarmer ?? { _, _, _ in }
+        let resolvedAttachmentTransferServiceFactory = attachmentTransferServiceFactory ?? { _, _, _ in
+            FailingGhosttyAttachmentTransferService()
+        }
+        let resolvedTmuxSessionDiscoverer = tmuxSessionDiscoverer ?? { _, _, _ in [] }
+        let resolvedHerdrSessionDiscoverer = herdrSessionDiscoverer ?? { _, _, _ in [] }
+        let resolvedPublicKeyInstaller = publicKeyInstaller ?? makePublicKeyInstaller(
+            recorder: RootModelPublicKeyInstallerRecorder(results: [])
+        )
+        let resolvedTerminalScreenModelFactory = terminalScreenModelFactory ?? makeTestTerminalScreenModel
+        let agentCredentialStore = InMemoryAgentCredentialStore(configuration: agentConfiguration)
+        let agentTransports = RecordingAgentTransportFactory(script: agentScript)
+        let dependencies = RemuxAppDependencies(
+            profileRepository: profileRepository,
+            settingsRepository: settingsRepository,
+            shortcutRepository: shortcutRepository,
+            credentialStore: credentialStore,
+            trustedHostStore: trustedHostStore,
+            publicKeyInstaller: resolvedPublicKeyInstaller,
+            transportFactory: resolvedTransportFactory,
+            sshConnectionPrewarmer: resolvedSSHConnectionPrewarmer,
+            sshConnectionChecker: sshConnectionChecker ?? { _, _ in },
+            attachmentTransferServiceFactory: resolvedAttachmentTransferServiceFactory,
+            tmuxSessionDiscoverer: { target, trustedHostStore, sshRootService in
+                SessionListing(
+                    executablePath: RemuxRootModelTests.tmuxPath,
+                    sessions: try await resolvedTmuxSessionDiscoverer(target, trustedHostStore, sshRootService)
+                        .map { DiscoveredSession(name: $0, isRunning: true) }
+                )
+            },
+            herdrSessionDiscoverer: { target, trustedHostStore, sshRootService in
+                SessionListing(
+                    executablePath: RemuxRootModelTests.herdrPath,
+                    sessions: try await resolvedHerdrSessionDiscoverer(target, trustedHostStore, sshRootService)
+                )
+            },
+            sshAccessVerifier: sshAccessVerifier ?? { _, _, _ in },
+            herdrBridgeOpener: herdrBridgeOpener ?? { _, _, _, _ in
+                throw HerdrBridgeError.channel("this test opens no Herdr bridge")
+            },
+            debugConnectionSeeder: { _, _ in false },
+            agentCredentialStore: agentCredentialStore,
+            agentTransportFactory: { configuration in agentTransports.make(configuration) }
+        )
+
+        return RemuxRootModelHarness(
+            model: RemuxRootModel(
+                dependencies: dependencies,
+                terminalScreenModelFactory: resolvedTerminalScreenModelFactory,
+                makeNetworkPathObserver: { onUsablePathChange in
+                    networkPath.attach(onUsablePathChange)
+                    return networkPath
+                }
+            ),
+            profileRepository: profileRepository,
+            settingsRepository: settingsRepository,
+            credentialHelper: credentialHelper,
+            credentialStore: credentialStore,
+            trustedHostRoot: trustedHostRoot,
+            agentCredentialStore: agentCredentialStore,
+            agentTransports: agentTransports
+        )
+    }
+
+    fileprivate func makePublicKeyInstaller(
+        recorder: RootModelPublicKeyInstallerRecorder
+    ) -> SSHPublicKeyInstaller {
+        SSHPublicKeyInstaller(
+            installationCommand: "fixture installation command",
+            commandRunner: { target, credential, command, stdin in
+                try await recorder.run(
+                    target: target,
+                    credential: credential,
+                    command: command,
+                    stdin: stdin
+                )
+            }
+        )
+    }
+}
+
+/// A root model over the root-model tests' dependencies, for tests in other files.
+@MainActor
+struct RootModelFixture {
+    let model: RemuxRootModel
+    let savePassword: @MainActor (String, SavedServer.ID) async throws -> Void
+}
+
+@MainActor
+extension XCTestCase {
+    /// `tmuxTransport` makes each tmux session's transport; discovery finds `tmuxSessions` and
+    /// `herdrSessions` on every server.
+    func makeRootModelFixture(
+        servers: [SavedServer],
+        workspaces: [SavedWorkspace] = [],
+        tmuxTransport: @escaping @Sendable () -> any TmuxControlTransport = { DeterministicTmuxControlTransport(chunks: []) },
+        tmuxSessions: [String] = [],
+        herdrSessions: [DiscoveredSession] = []
+    ) -> RootModelFixture {
+        let harness = makeHarness(
+            servers: servers,
+            workspaces: workspaces,
+            transportFactory: { _, _, _ in tmuxTransport() },
+            tmuxSessionDiscoverer: { _, _, _ in tmuxSessions },
+            herdrSessionDiscoverer: { _, _, _ in herdrSessions }
+        )
+        let credentials = harness.credentialHelper
+        return RootModelFixture(model: harness.model) { password, serverID in
+            try await credentials.savePassword(password, for: serverID)
+        }
     }
 }
 
