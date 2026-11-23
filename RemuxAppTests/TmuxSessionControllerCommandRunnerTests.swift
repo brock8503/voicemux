@@ -28,6 +28,32 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
         XCTAssertFalse(h.recorder.hasWrites)
     }
 
+    /// tmux parses a blank or comment-only line to no command and sends no
+    /// reply block, so such a request would take the next command's reply.
+    func testRunRejectsBlankAndCommentOnlyCommands() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        let controller = h.controller
+        for command in ["", "   ", "\t", "# note", "  # x ; y", "#kill-server"] {
+            await XCTAssertThrowsErrorAsync(try await withTimeout { try await controller.run(command) }) {
+                XCTAssertEqual($0 as? TmuxCommandError, .invalidCommand, command)
+            }
+        }
+        await drain(h.controller)
+        XCTAssertFalse(h.recorder.hasWrites)
+    }
+
+    func testRunAllowsHashInsideACommand() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        var n = h.nextCommandNumber
+        let command = "display-message -p '#{session_name}'"
+        let reply = Task { try await h.controller.run(command) }
+        try await waitUntil("not written") { h.recorder.hasWrites }
+        XCTAssertEqual(h.recorder.takeStrings(), [command + "\n"])
+        h.controller.pump(Data(responseBlock(commandNumber: &n, body: "main\n").utf8))
+        let body = try await withTimeout { try await reply.value }
+        XCTAssertEqual(body, "main")
+    }
+
     func testRunSurfacesTmuxErrorBody() async throws {
         let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
         var n = h.nextCommandNumber
@@ -203,19 +229,20 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
         XCTAssertFalse(h.recorder.hasWrites)
     }
 
-    func testKillSessionQuotesName() async throws {
+    /// The `=` makes tmux match the name exactly, not as a prefix or glob.
+    func testKillSessionQuotesNameAsAnExactTarget() async throws {
         let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
         var n = h.nextCommandNumber
         let reply = Task { try await h.controller.killSession(named: "my session") }
         try await waitUntil("not written") { h.recorder.hasWrites }
-        XCTAssertEqual(h.recorder.takeStrings(), ["kill-session -t 'my session'\n"])
+        XCTAssertEqual(h.recorder.takeStrings(), ["kill-session -t '=my session'\n"])
         h.controller.pump(Data(responseBlock(commandNumber: &n).utf8))
         try await withTimeout { try await reply.value }
     }
 
     func testKillSessionRejectsUnquotableNames() async throws {
         let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
-        for name in ["it's", "a\nb"] {
+        for name in ["it's", "a\nb", ""] {
             await XCTAssertThrowsErrorAsync(try await h.controller.killSession(named: name)) {
                 XCTAssertEqual($0 as? TmuxCommandError, .invalidCommand)
             }

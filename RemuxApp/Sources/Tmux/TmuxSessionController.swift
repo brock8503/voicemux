@@ -13,7 +13,9 @@ private func decodeTmuxString(_ bytes: ghostty_tmux_bytes_s) -> String {
 enum TmuxCommandError: LocalizedError, Equatable, Sendable {
     case sessionUnavailable
     case paneUnavailable
-    /// The command held a line break, which would start a second command.
+    /// The command can't go out as exactly one command with one reply: it was
+    /// empty or only a comment, or held a line break or a `;` that would start
+    /// a second command.
     case invalidCommand
     /// tmux answered with an error; the associated text is tmux's message.
     case commandFailed(String)
@@ -25,7 +27,7 @@ enum TmuxCommandError: LocalizedError, Equatable, Sendable {
         case .paneUnavailable:
             return "That pane is not in the current tmux session."
         case .invalidCommand:
-            return "A tmux command must be a single line."
+            return "A tmux command must be one non-empty command on a single line."
         case .commandFailed(let detail):
             return detail.isEmpty ? "tmux reported an error." : detail
         }
@@ -1175,9 +1177,12 @@ final class TmuxSessionController: @unchecked Sendable {
     /// less one trailing newline. The command goes out byte for byte, so its
     /// quoting is the caller's. It must be one command: a line break or a `;`
     /// outside quotes would make tmux answer with more than one reply block,
-    /// and the extra block would answer a later request.
+    /// and the extra block would answer a later request. An empty or
+    /// comment-only command parses to nothing and gets no reply block at all,
+    /// so its request would take the next command's reply; it is rejected too.
     func run(_ command: String) async throws -> String {
         guard !command.contains(where: \.isNewline),
+              !Self.isEmptyOrComment(command),
               !Self.containsCommandSeparator(command)
         else {
             throw TmuxCommandError.invalidCommand
@@ -1210,15 +1215,17 @@ final class TmuxSessionController: @unchecked Sendable {
         return TmuxPaneText(paneID: paneID, text: text, truncated: truncated)
     }
 
-    /// Kills the session called `name`. The name is single-quoted for tmux, so
-    /// one holding a quote or a line break is rejected. Killing the session
-    /// this client is attached to may throw `.sessionUnavailable` even though
-    /// the kill succeeded: tmux sends `%exit` and closes before it replies.
+    /// Kills the session called exactly `name`. The target is `=name`, so tmux
+    /// matches the name exactly rather than as a prefix or a glob (`dev` must
+    /// not kill `dev-backend`). The name is single-quoted for tmux, so an empty
+    /// one or one holding a quote or a line break is rejected. Killing the
+    /// session this client is attached to may throw `.sessionUnavailable` even
+    /// though the kill succeeded: tmux sends `%exit` and closes before it replies.
     func killSession(named name: String) async throws {
-        guard !name.contains("'"), !name.contains(where: \.isNewline) else {
+        guard !name.isEmpty, !name.contains("'"), !name.contains(where: \.isNewline) else {
             throw TmuxCommandError.invalidCommand
         }
-        _ = try await run("kill-session -t '\(name)'")
+        _ = try await run("kill-session -t '=\(name)'")
     }
 
     /// tmux's own window numbers, by window ID.
@@ -1235,6 +1242,13 @@ final class TmuxSessionController: @unchecked Sendable {
             indexes[TmuxWindowID(id)] = index
         }
         return indexes
+    }
+
+    /// Whether tmux would parse `command` to no command at all: it is blank,
+    /// or its first word starts a comment.
+    static func isEmptyOrComment(_ command: String) -> Bool {
+        let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty || trimmed.hasPrefix("#")
     }
 
     /// Whether tmux's parser would split `command` at a `;`: one outside
@@ -1990,7 +2004,7 @@ final class TmuxSessionController: @unchecked Sendable {
         case GHOSTTY_TMUX_RESULT_NOT_READY, GHOSTTY_TMUX_RESULT_CLOSED:
             return .sessionUnavailable
         default:
-            return .commandFailed(String(describing: result))
+            return .commandFailed("tmux didn't accept the command.")
         }
     }
 

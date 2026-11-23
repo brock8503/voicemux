@@ -4,7 +4,7 @@ import Foundation
 struct TmuxPaneText: Equatable, Sendable {
     let paneID: TmuxPaneID
     let text: String
-    /// Whether older output was dropped to fit the byte cap.
+    /// Whether older output was omitted, by the line count or the byte cap.
     let truncated: Bool
 }
 
@@ -22,7 +22,8 @@ enum TmuxPaneCapture {
         return "capture-pane -p -J -t %\(paneID.rawValue) -S -\(clamped)"
     }
 
-    /// Drops trailing blank lines, keeps the last `lines` lines (`capture-pane
+    /// Drops trailing blank lines (empty, or only spaces and tabs, which `-J`
+    /// keeps), keeps the last `lines` lines (`capture-pane
     /// -S -N` returns N scrollback lines plus the whole visible screen), then
     /// keeps the last `maxBytes` UTF-8 bytes, starting on a line boundary (or,
     /// in a single over-long line, on a character boundary).
@@ -32,7 +33,13 @@ enum TmuxPaneCapture {
         maxBytes: Int = 4096
     ) -> (text: String, truncated: Bool) {
         var body = Substring(text)
-        while let last = body.last, last.isNewline { body.removeLast() }
+        while true {
+            while let last = body.last, last.isNewline { body.removeLast() }
+            let lineStart = body.lastIndex(where: \.isNewline).map { body.index(after: $0) } ?? body.startIndex
+            let lastLine = body[lineStart...]
+            guard !lastLine.isEmpty, lastLine.allSatisfy({ $0 == " " || $0 == "\t" }) else { break }
+            body = body[..<lineStart]
+        }
         var rows = body.split(separator: "\n", omittingEmptySubsequences: false)
         let droppedRows = rows.count > lines
         if droppedRows {

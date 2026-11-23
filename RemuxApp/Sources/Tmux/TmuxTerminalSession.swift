@@ -437,7 +437,9 @@ final class TmuxTerminalSession: ObservableObject {
         )
     }
 
-    func runCommand(_ command: String) async throws -> String {
+    /// Runs one raw tmux command (not a shell command typed into a pane) and
+    /// returns tmux's reply body.
+    func runTmuxCommand(_ command: String) async throws -> String {
         try await link.controller.run(command)
     }
 

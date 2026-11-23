@@ -33,6 +33,16 @@ final class TmuxPaneCaptureTests: XCTestCase {
         XCTAssertFalse(truncated)
     }
 
+    func testTrimTreatsWhitespaceOnlyTrailingLinesAsBlank() {
+        let (out, truncated) = TmuxPaneCapture.trimmed("a\nb  \n   \n\t \n  ")
+        XCTAssertEqual(out, "a\nb  ", "whitespace-only lines go; trailing spaces on a real line stay")
+        XCTAssertFalse(truncated)
+        XCTAssertEqual(TmuxPaneCapture.trimmed("  \n\t\n").text, "")
+        let (counted, cut) = TmuxPaneCapture.trimmed("l1\nl2\nl3\n   \n \n", lines: 2)
+        XCTAssertEqual(counted, "l2\nl3", "blank-looking lines don't use up the line count")
+        XCTAssertTrue(cut)
+    }
+
     func testTrimKeepsOnlyLastRequestedLines() {
         let text = (1...30).map { "l\($0)" }.joined(separator: "\n") + "\n\n\n"
         let (out, truncated) = TmuxPaneCapture.trimmed(text, lines: 5)
