@@ -546,8 +546,6 @@ final class RemuxRootModel: ObservableObject {
     /// The newest context update, which the next one waits for.
     private var agentContextPush: Task<Void, Never>?
     private var agentPhaseObservation: AnyCancellable?
-    /// The conversation whose tool calls the approvals belong to.
-    private var agentApprovalsConversation = 0
     /// The tool calls waiting for the user, for the approval UI.
     let approvals = AgentApprovalCenter()
     /// Runs the agent's tool calls against this model.
@@ -556,6 +554,13 @@ final class RemuxRootModel: ObservableObject {
         policy: Self.agentApprovalPolicy(),
         approvals: approvals,
         redactor: AgentSecretRedactor()
+    )
+    /// Answers `approvals` for the user, times them out, and cancels them when the conversation ends.
+    private(set) lazy var approvalCoordinator = AgentApprovalCoordinator(
+        center: approvals,
+        router: router,
+        session: agent,
+        typeFreelyDefault: Self.agentApprovalPolicy().typeFreely
     )
 
     /// The default policy, except that UI tests can let the agent type freely with
@@ -658,10 +663,10 @@ final class RemuxRootModel: ObservableObject {
             .removeDuplicates()
             .sink { [weak self] phase in
                 if phase == .live { self?.tellAgentContext() }
-                self?.cancelStaleAgentApprovals(phase: phase)
             }
         let router = self.router
         agent.toolHandler = { await router.handle($0) }
+        _ = approvalCoordinator
         herdrNotifications.sessions = { [weak self] workspaceID in
             self?.herdrNotificationState(of: workspaceID)
         }
@@ -2776,17 +2781,6 @@ final class RemuxRootModel: ObservableObject {
     fileprivate func agentDynamicVariablesForStart() -> [String: String] {
         agentContextTold = agentContext
         return AgentContextBuilder.dynamicVariables(from: agentContext)
-    }
-
-    /// Approvals belong to the conversation that asked for them: they are cancelled when it ends or
-    /// fails, and when a new one starts connecting. The phase publisher announces a launch's phase after
-    /// the launch has counted its conversation.
-    private func cancelStaleAgentApprovals(phase: AgentPhase) {
-        let isNewConversation = phase == .connecting && agent.conversation != agentApprovalsConversation
-        agentApprovalsConversation = agent.conversation
-        guard phase != .live, phase != .connecting || isNewConversation, !approvals.pending.isEmpty else { return }
-        // The conversation's transport is gone, and `AgentSession` has failed its waiting calls.
-        _ = router.cancelAllApprovals(reason: "The conversation ended.")
     }
 
     /// The saved shortcuts, for the agent's run_shortcut.

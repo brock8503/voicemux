@@ -1,0 +1,232 @@
+import XCTest
+@testable import Remux
+
+private struct IdentityRedactor: AgentOutputRedacting {
+    func scrub(_ text: String) -> String { text }
+}
+
+@MainActor
+final class AgentApprovalCoordinatorTests: XCTestCase {
+    private static let screen = AgentScreenState.terminal(AgentTerminalState(
+        server: "mac-mini", session: "work", backend: .tmux,
+        windows: [
+            AgentWindowSummary(id: "@1", index: 0, name: "shell", active: true),
+            AgentWindowSummary(id: "@3", index: 2, name: "server", active: false),
+        ],
+        focusedWindow: "@1", focusedPane: "%3",
+        panes: [AgentPaneSummary(id: "%3", window: "@1", command: "zsh", path: "/tmp", active: true)]
+    ))
+
+    private struct Harness {
+        let coordinator: AgentApprovalCoordinator
+        let session: AgentSession
+        let transport: ScriptedAgentTransport
+        let control: FakeRemuxAppControl
+        let center: AgentApprovalCenter
+        let router: RemuxToolRouter
+    }
+
+    /// A conversation that goes live on start and, on the text "go", makes `calls` in order.
+    private func makeHarness(
+        _ calls: [(id: String, name: String, arguments: JSONValue)],
+        after: [AgentScript.Emission] = [],
+        clock: ManualClock = ManualClock()
+    ) -> Harness {
+        let script = AgentScript(steps: [
+            .init(on: .start, emit: [.phase(.live)]),
+            .init(on: .text, match: "go", emit: calls.map { .toolCall(id: $0.id, name: $0.name, arguments: $0.arguments) } + after),
+        ])
+        let (session, transport) = makeSession(script: script)
+        let control = FakeRemuxAppControl()
+        control.screenValue = Self.screen
+        let center = AgentApprovalCenter()
+        let router = RemuxToolRouter(control: control, policy: AgentApprovalPolicy(), approvals: center, redactor: IdentityRedactor())
+        session.toolHandler = { await router.handle($0) }
+        let coordinator = AgentApprovalCoordinator(center: center, router: router, session: session, clock: clock)
+        return Harness(coordinator: coordinator, session: session, transport: transport, control: control, center: center, router: router)
+    }
+
+    private static let typeLs: (id: String, name: String, arguments: JSONValue) =
+        ("c1", "type_text", .object(["text": .string("ls"), "submit": .bool(true)]))
+    private static let closeServer: (id: String, name: String, arguments: JSONValue) =
+        ("c2", "close_window", .object(["window": .string("2")]))
+
+    private func start(_ harness: Harness) async {
+        await harness.session.launch(mode: .text)
+        await harness.session.send("go")
+    }
+
+    func testApproveExecutesStoredCallAndResolves() async {
+        let h = makeHarness([Self.typeLs])
+        await start(h)
+        XCTAssertEqual(h.center.pending.map(\.id), ["c1"])
+        XCTAssertEqual(h.session.toolRecord("c1")?.status, .awaitingApproval)
+
+        await h.coordinator.approve("c1")
+
+        XCTAssertEqual(h.control.calls, ["typeText(ls, submit: true, pane: %3)"])
+        XCTAssertEqual(h.transport.toolReplies["c1"], .result(#"{"ok":true}"#))
+        XCTAssertEqual(h.transport.sentToolResults, ["c1"])
+        XCTAssertEqual(h.session.toolRecord("c1")?.status, .done)
+        XCTAssertTrue(h.center.pending.isEmpty)
+    }
+
+    func testDenySendsUserRejected() async {
+        let h = makeHarness([Self.typeLs])
+        await start(h)
+
+        await h.coordinator.deny("c1")
+
+        XCTAssertEqual(h.transport.toolReplies["c1"], .failure(message: "The user denied this action.", userRejected: true))
+        XCTAssertEqual(h.session.toolRecord("c1")?.status, .denied)
+        XCTAssertTrue(h.control.calls.isEmpty)
+        XCTAssertTrue(h.center.pending.isEmpty)
+    }
+
+    func testDoubleApproveRunsOnce() async {
+        let h = makeHarness([Self.typeLs])
+        await start(h)
+
+        async let first: Void = h.coordinator.approve("c1")
+        async let second: Void = h.coordinator.approve("c1")
+        _ = await (first, second)
+        await h.coordinator.approve("c1")
+
+        XCTAssertEqual(h.control.calls, ["typeText(ls, submit: true, pane: %3)"])
+        XCTAssertEqual(h.transport.sentToolResults, ["c1"])
+    }
+
+    func testApproveAfterTargetClosedFails() async {
+        let h = makeHarness([Self.closeServer])
+        await start(h)
+        XCTAssertEqual(h.center.pending.first?.target, .window("@3"))
+        guard case .terminal(var state) = h.control.screenValue else { return XCTFail("no terminal") }
+        state.windows.removeAll { $0.id == "@3" }
+        h.control.screenValue = .terminal(state)
+
+        await h.coordinator.approve("c2")
+
+        let message = "The window this was approved for no longer exists."
+        XCTAssertEqual(h.transport.toolReplies["c2"], .failure(message: message, userRejected: false))
+        XCTAssertEqual(h.session.toolRecord("c2")?.status, .failed(message))
+        XCTAssertTrue(h.control.calls.isEmpty)
+    }
+
+    func testEndingConversationCancelsPendingApprovals() async {
+        let h = makeHarness([Self.typeLs, Self.closeServer])
+        await start(h)
+        XCTAssertEqual(h.center.pending.map(\.id), ["c1", "c2"])
+
+        await h.session.end()
+
+        XCTAssertTrue(h.center.pending.isEmpty)
+        XCTAssertEqual(h.coordinator.cancelled, ["c1", "c2"])
+        for id in ["c1", "c2"] {
+            guard case .failed? = h.session.toolRecord(id)?.status else {
+                return XCTFail("\(id): \(String(describing: h.session.toolRecord(id)?.status))")
+            }
+        }
+        await h.coordinator.approve("c1")
+        await h.coordinator.deny("c2")
+        XCTAssertTrue(h.control.calls.isEmpty, "the tool never runs")
+        XCTAssertEqual(h.transport.sentToolResults, [], "nothing is sent to a dead session")
+    }
+
+    func testFailedConversationCancelsPendingApprovals() async {
+        let h = makeHarness([Self.typeLs], after: [.phase(.failed(message: "The connection dropped."))])
+        await start(h)
+        XCTAssertEqual(h.session.phase, .failed(message: "The connection dropped."))
+
+        XCTAssertTrue(h.center.pending.isEmpty)
+        XCTAssertEqual(h.coordinator.cancelled, ["c1"])
+        guard case .failed? = h.session.toolRecord("c1")?.status else {
+            return XCTFail(String(describing: h.session.toolRecord("c1")?.status))
+        }
+        await h.coordinator.approve("c1")
+        XCTAssertTrue(h.control.calls.isEmpty)
+        XCTAssertEqual(h.transport.sentToolResults, [])
+    }
+
+    func testApprovalQueuedAfterTheEndIsCancelled() async {
+        let h = makeHarness([Self.typeLs])
+        let router = h.router
+        // The conversation ends while the router is still deciding; the call lands in the queue afterwards.
+        h.session.toolHandler = { [weak session = h.session] call in
+            await session?.end()
+            return await router.handle(call)
+        }
+        await start(h)
+
+        let swept = await agentWaitUntil {
+            h.center.pending.isEmpty && h.session.toolRecord("c1")?.status != .awaitingApproval
+        }
+        XCTAssertTrue(swept, "\(h.center.pending.map(\.id)) \(String(describing: h.session.toolRecord("c1")?.status))")
+        XCTAssertEqual(h.coordinator.cancelled, ["c1"])
+        XCTAssertTrue(h.control.calls.isEmpty)
+        XCTAssertEqual(h.transport.sentToolResults, [])
+    }
+
+    func testHighlightFollowsFirstPending() async {
+        let h = makeHarness([Self.typeLs, Self.closeServer])
+        XCTAssertNil(h.coordinator.highlightTarget)
+        await start(h)
+        XCTAssertEqual(h.coordinator.highlightTarget, .pane("%3"))
+
+        await h.coordinator.deny("c1")
+        XCTAssertEqual(h.coordinator.highlightTarget, .window("@3"))
+
+        await h.coordinator.deny("c2")
+        XCTAssertNil(h.coordinator.highlightTarget)
+    }
+
+    func testApprovalExpiresAfter110Seconds() async {
+        let clock = ManualClock()
+        let h = makeHarness([Self.typeLs], clock: clock)
+        await start(h)
+
+        clock.advance(by: .seconds(109))
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertTrue(h.coordinator.expired.isEmpty)
+        XCTAssertEqual(h.center.pending.map(\.id), ["c1"])
+
+        clock.advance(by: .seconds(2))
+        let expired = await agentWaitUntil { h.coordinator.expired == ["c1"] && h.transport.toolReplies["c1"] != nil }
+        XCTAssertTrue(expired)
+        XCTAssertEqual(h.transport.toolReplies["c1"], .failure(message: "The approval timed out.", userRejected: false))
+        XCTAssertEqual(h.session.toolRecord("c1")?.status, .failed("The approval timed out."))
+        XCTAssertTrue(h.center.pending.isEmpty)
+        await h.coordinator.approve("c1")
+        XCTAssertTrue(h.control.calls.isEmpty, "an expired approval can't run")
+        XCTAssertEqual(h.transport.sentToolResults, ["c1"])
+    }
+
+    func testAnsweredApprovalDoesNotExpire() async {
+        let clock = ManualClock()
+        let h = makeHarness([Self.typeLs], clock: clock)
+        await start(h)
+        await h.coordinator.deny("c1")
+
+        clock.advance(by: .seconds(200))
+        try? await Task.sleep(for: .milliseconds(30))
+
+        XCTAssertTrue(h.coordinator.expired.isEmpty)
+        XCTAssertEqual(h.transport.sentToolResults, ["c1"])
+    }
+
+    func testTypeFreelyResetsOnEnd() async {
+        let h = makeHarness([])
+        h.router.policy.typeFreely = true
+        await h.session.launch(mode: .text)
+        XCTAssertTrue(h.router.policy.typeFreely)
+
+        await h.session.end()
+
+        XCTAssertFalse(h.router.policy.typeFreely)
+    }
+
+    func testApprovalToolsWaitLongerThanTheCardIsOpen() {
+        XCTAssertEqual(RemuxToolSchemaExport.approvalTimeoutSecs, 120)
+        XCTAssertLessThan(AgentApprovalCoordinator.expiry, .seconds(RemuxToolSchemaExport.approvalTimeoutSecs))
+        XCTAssertEqual(AgentApprovalCoordinator.expiry, .seconds(110))
+    }
+}

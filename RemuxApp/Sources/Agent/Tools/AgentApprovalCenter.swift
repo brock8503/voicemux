@@ -40,7 +40,7 @@ struct AgentApprovalRequest: Identifiable, Equatable, Sendable {
 /// The owner must call `cancelAll(reason:)` (or `RemuxToolRouter.cancelAllApprovals(reason:)`)
 /// whenever the conversation that issued these calls ends, fails or is torn
 /// down, and fail each returned call as user-rejected, so no approval can run
-/// a call for a conversation that is gone. Task 5 wires this to `AgentSession` ending.
+/// a call for a conversation that is gone. `AgentApprovalCoordinator` does this for the app.
 @MainActor final class AgentApprovalCenter: ObservableObject {
     @Published private(set) var pending: [AgentApprovalRequest] = []
     /// Why the queue was last cleared by `cancelAll(reason:)`, for the UI.

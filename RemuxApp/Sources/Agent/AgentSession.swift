@@ -169,6 +169,13 @@ import Foundation
         }
     }
 
+    /// Fails a call awaiting approval without telling the agent, for a conversation that can no longer be
+    /// answered: one that ended or failed. Does nothing unless the call is awaiting approval.
+    func abandonPendingTool(callID: String) {
+        guard toolRecord(callID)?.status == .awaitingApproval else { return }
+        setStatus(callID, .failed(Self.endedMessage))
+    }
+
     /// Keeps the end or error line on screen for `endedLineDuration`, then hides the dock, unless a new
     /// conversation has started by then or the agent is no longer docked. Called whenever the phase becomes
     /// ended or failed, and whenever the agent returns to the dock after that.
@@ -193,7 +200,7 @@ import Foundation
     /// A call awaiting the user's approval can no longer be answered once the conversation ends.
     private func failAwaitingApprovals() {
         for case .tool(let record) in transcript where record.status == .awaitingApproval {
-            setStatus(record.id, .failed(Self.endedMessage))
+            abandonPendingTool(callID: record.id)
         }
     }
 

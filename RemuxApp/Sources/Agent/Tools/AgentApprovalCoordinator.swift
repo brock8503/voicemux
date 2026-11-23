@@ -1,0 +1,195 @@
+import Combine
+import Foundation
+
+/// Answers the router's approval requests for the user and reports each answer to the agent.
+///
+/// `approve` runs the stored request through `RemuxToolRouter`, which applies its pinned pane, window,
+/// session and time budget, then resolves the call's tool record in `AgentSession` with the reply. `deny`
+/// dequeues it through the router and tells the agent the user denied it. Either one acts once: the
+/// request leaves the queue before anything runs, so a second tap finds nothing.
+///
+/// A request still waiting `expiry` after it reached the router is marked `expired`, dequeued, and failed
+/// with "The approval timed out.", so the agent hears back before ElevenLabs stops waiting at 120 seconds.
+///
+/// When the conversation ends or fails, or a new one starts connecting, every waiting request is cancelled
+/// (`cancelled`): nothing runs and nothing is sent, and the tool records are failed locally. A call that
+/// lands in the queue after the end, because the router was still deciding, is swept the same way. The
+/// router's `typeFreely` goes back to `typeFreelyDefault` at the same time.
+@MainActor final class AgentApprovalCoordinator: ObservableObject {
+    /// How long a request may wait for the user. Under the 120 seconds the agent waits for the reply.
+    static let expiry: Duration = .seconds(110)
+    static let deniedMessage = "The user denied this action."
+    static let timedOutMessage = "The approval timed out."
+    static let cancelledReason = "The conversation ended."
+
+    /// Requests that timed out, by call id.
+    @Published private(set) var expired: Set<String> = []
+    /// Requests cancelled because their conversation ended, by call id.
+    @Published private(set) var cancelled: Set<String> = []
+
+    /// What the first waiting request acts on, for the terminal to highlight.
+    var highlightTarget: AgentApprovalTarget? { center.pending.first?.target }
+
+    private let center: AgentApprovalCenter
+    private let router: RemuxToolRouter
+    private let session: AgentSession
+    private let typeFreelyDefault: Bool
+    private let sleepUntil: @Sendable (ContinuousClock.Instant) async throws -> Void
+    /// Whether the conversation the queue belongs to is over, as of the latest phase.
+    private var isOver: Bool
+    /// The conversation the queue belongs to.
+    private var conversation: Int
+    private var expiryTasks: [String: Task<Void, Never>] = [:]
+    private var sweepScheduled = false
+    private var observations: [AnyCancellable] = []
+
+    convenience init(center: AgentApprovalCenter, router: RemuxToolRouter, session: AgentSession, typeFreelyDefault: Bool = false) {
+        self.init(center: center, router: router, session: session, clock: ContinuousClock(), typeFreelyDefault: typeFreelyDefault)
+    }
+
+    /// `clock` times expiry against each request's `enqueuedAt`, so it must tell `ContinuousClock` time.
+    init<C: Clock>(
+        center: AgentApprovalCenter,
+        router: RemuxToolRouter,
+        session: AgentSession,
+        clock: C,
+        typeFreelyDefault: Bool = false
+    ) where C.Instant == ContinuousClock.Instant {
+        self.center = center
+        self.router = router
+        self.session = session
+        self.typeFreelyDefault = typeFreelyDefault
+        self.sleepUntil = { try await clock.sleep(until: $0, tolerance: nil) }
+        self.isOver = !Self.isActive(session.phase)
+        self.conversation = session.conversation
+        // `@Published` announces a value before it lands; each handler works from the announced value.
+        observations = [
+            center.objectWillChange.sink { [weak self] in self?.objectWillChange.send() },
+            center.$pending.sink { [weak self] in self?.pendingChanged($0) },
+            session.$phase.dropFirst().removeDuplicates().sink { [weak self] in self?.phaseChanged($0) },
+            session.$transcript.sink { [weak self] _ in self?.scheduleSweep() },
+        ]
+    }
+
+    /// Runs the request with `id` and sends its result to the agent. Does nothing when it isn't waiting.
+    func approve(_ id: String) async {
+        await answer(id, approved: true)
+    }
+
+    /// Tells the agent the user denied the request with `id`. Does nothing when it isn't waiting.
+    func deny(_ id: String) async {
+        await answer(id, approved: false)
+    }
+
+    // MARK: Answers
+
+    private func answer(_ id: String, approved: Bool) async {
+        guard !isOver, center.pending.contains(where: { $0.id == id }) else { return }
+        stopExpiry(id)
+        let asked = conversation
+        guard let reply = await router.resolveApproval(id: id, approved: approved) else { return }
+        await deliver(id, approved ? reply : .failure(message: Self.deniedMessage, userRejected: true), in: asked)
+    }
+
+    private func expire(_ id: String) async {
+        expiryTasks[id] = nil
+        guard !isOver, center.pending.contains(where: { $0.id == id }) else { return }
+        expired.insert(id)
+        let asked = conversation
+        guard await router.resolveApproval(id: id, approved: false) != nil else { return }
+        await deliver(id, .failure(message: Self.timedOutMessage, userRejected: false), in: asked)
+    }
+
+    /// Sends `reply` for `id` unless the conversation it was asked in is over, in which case the record is
+    /// only failed locally.
+    private func deliver(_ id: String, _ reply: AgentToolReply, in asked: Int) async {
+        guard !isOver, conversation == asked else {
+            session.abandonPendingTool(callID: id)
+            return
+        }
+        await session.resolvePendingTool(callID: id, reply: reply)
+    }
+
+    // MARK: Conversation
+
+    private static func isActive(_ phase: AgentPhase) -> Bool {
+        switch phase {
+        case .connecting, .live: return true
+        case .idle, .ended, .failed: return false
+        }
+    }
+
+    private func phaseChanged(_ phase: AgentPhase) {
+        // A launch counts its conversation before it announces `.connecting`.
+        let isNewConversation = session.conversation != conversation
+        conversation = session.conversation
+        switch phase {
+        case .live:
+            isOver = false
+        case .connecting:
+            if isNewConversation {
+                // Requests left from the previous conversation; typeFreely was reset when it ended.
+                sweep()
+                expired = []
+                cancelled = []
+            }
+            isOver = false
+        case .idle, .ended, .failed:
+            endConversation()
+        }
+    }
+
+    private func endConversation() {
+        isOver = true
+        router.policy.typeFreely = typeFreelyDefault
+        sweep()
+    }
+
+    /// Cancels every waiting request and fails every record still awaiting approval, nothing sent.
+    private func sweep() {
+        for cancellation in router.cancelAllApprovals(reason: Self.cancelledReason) {
+            stopExpiry(cancellation.callID)
+            cancelled.insert(cancellation.callID)
+            session.abandonPendingTool(callID: cancellation.callID)
+        }
+        for case .tool(let record) in session.transcript where record.status == .awaitingApproval {
+            session.abandonPendingTool(callID: record.id)
+        }
+    }
+
+    /// Sweeps once the change being announced has landed, while the conversation is over.
+    private func scheduleSweep() {
+        guard isOver, !sweepScheduled else { return }
+        sweepScheduled = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.sweepScheduled = false
+            if self.isOver { self.sweep() }
+        }
+    }
+
+    // MARK: Expiry
+
+    private func pendingChanged(_ pending: [AgentApprovalRequest]) {
+        guard !isOver else {
+            if !pending.isEmpty { scheduleSweep() }
+            return
+        }
+        let ids = Set(pending.map(\.id))
+        for id in expiryTasks.keys where !ids.contains(id) { stopExpiry(id) }
+        for request in pending where expiryTasks[request.id] == nil {
+            let id = request.id
+            let deadline = request.enqueuedAt + Self.expiry
+            let sleepUntil = self.sleepUntil
+            expiryTasks[id] = Task { @MainActor [weak self] in
+                do { try await sleepUntil(deadline) } catch { return }
+                guard !Task.isCancelled else { return }
+                await self?.expire(id)
+            }
+        }
+    }
+
+    private func stopExpiry(_ id: String) {
+        expiryTasks.removeValue(forKey: id)?.cancel()
+    }
+}
