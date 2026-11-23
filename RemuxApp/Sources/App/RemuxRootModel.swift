@@ -2731,6 +2731,10 @@ final class RemuxRootModel: ObservableObject {
         usesSDKWidget = enabled
     }
 
+    struct AgentWidgetActiveError: LocalizedError {
+        var errorDescription: String? { "The SDK widget is on. Turn it off in Settings to use the Remux agent." }
+    }
+
     /// The stored app secret, for the widget's token requests.
     func agentAppSecretForWidget() async -> String? {
         let secret = try? await dependencies.agentCredentialStore.appSecret()
@@ -2748,6 +2752,10 @@ final class RemuxRootModel: ObservableObject {
         guard let agentConfiguration, !agentConfiguration.agentID.isEmpty else {
             throw AgentConfigurationError.missingAgent
         }
+        #if DEBUG
+        // No path may start a Remux conversation while the SDK widget stands in for it.
+        guard !usesSDKWidget else { throw AgentWidgetActiveError() }
+        #endif
         return dependencies.agentTransportFactory(agentConfiguration)
     }
 

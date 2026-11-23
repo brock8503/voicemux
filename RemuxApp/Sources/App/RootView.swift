@@ -745,6 +745,8 @@ private struct RemuxWorkspaceShell: View {
                     router: model.router,
                     appSecret: { await model.agentAppSecretForWidget() }
                 )
+                // The terminal's bottom toolbar sits at the foot of the screen; keep the widget's launcher above it.
+                .padding(.bottom, GhosttyKeyboardChromeSizing.baselineHeight + 8)
             }
         }
         #endif

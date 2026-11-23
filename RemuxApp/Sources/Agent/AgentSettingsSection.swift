@@ -227,7 +227,7 @@ struct AgentDeveloperSection: View {
             } header: {
                 Text("Developer").font(RemuxFont.body)
             } footer: {
-                Text("Overlays the ElevenLabs SDK widget wired to Remux's tools, to compare with the Remux agent UI.")
+                Text("Overlays the ElevenLabs SDK widget wired to Remux's tools, to compare with the Remux agent UI. Remembered until you turn it off.")
                     .font(RemuxFont.font(.footnote))
             }
             .libraryHomeListRowSurface()

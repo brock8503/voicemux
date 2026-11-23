@@ -51,4 +51,33 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(app.buttons["Open agent widget"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["agent.launch"].exists)
     }
+
+    func testDebugWidgetTurnedOffRemovesOverlayAndRestoresLaunchButton() {
+        app.launchArguments += ["-agent.debug.useSDKWidget", "YES"]
+        launchWithAgentScript("live-on-start")
+        XCTAssertTrue(app.buttons["Open agent widget"].waitForExistence(timeout: 3))
+
+        app.buttons["terminal.home"].tap()
+        app.buttons["library.settings"].tap()
+        let form = app.collectionViews["settings.form"]
+        XCTAssertTrue(form.waitForExistence(timeout: 3))
+        let toggle = app.switches["agent.debug.widget"]
+        for _ in 0..<8 where !toggle.exists || !toggle.isHittable { form.swipeUp() }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 2))
+        toggle.switches.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        let resume = app.descendants(matching: .any)["library.active-session.show"].firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        resume.tap()
+        XCTAssertTrue(app.buttons["agent.launch"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Open agent widget"].exists)
+    }
+
+    func testDebugWidgetShowsSetupNoteWithoutAgentConfiguration() {
+        app.launchArguments += ["-agent.debug.useSDKWidget", "YES"]
+        launchSeededSimulatorTerminal()
+        XCTAssertTrue(app.staticTexts["Set up the agent in Settings first."].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Open agent widget"].exists)
+    }
 }
