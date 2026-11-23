@@ -4830,6 +4830,59 @@ final class RemuxRootModelTests: XCTestCase {
         ))
     }
 
+    /// Focusing another tmux window, and nothing else, moves the agent's highlights with it.
+    func testAgentHighlightsFollowAFocusOnlyWindowChange() async throws {
+        let server = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
+        let main = SavedWorkspace(serverID: server.id, sessionName: "main")
+        let harness = makeHarness(
+            servers: [server],
+            workspaces: [main],
+            transportFactory: { _, _, _ in
+                DeterministicTmuxControlTransport(chunks: [RemuxAppDependencies.uiTestingTmuxTranscript()])
+            }
+        )
+        try await harness.credentialHelper.savePassword("demo-password", for: server.id)
+        await harness.model.load()
+        await harness.model.connect(to: main.id)
+        let followed = await waitUntil(timeout: 5) { harness.model.agentContext.pane != nil }
+        XCTAssertTrue(followed, "context is \(harness.model.agentContext)")
+
+        let active = try XCTUnwrap(harness.model.activeSessions.first)
+        let tmux = try XCTUnwrap(harness.model.terminalRuntime(for: active).tmuxModel.session)
+        let topology = try XCTUnwrap(tmux.topology)
+        let shownWindow = try XCTUnwrap(topology.activeWindowID)
+        let first = try XCTUnwrap(topology.windows.first { $0.id == shownWindow })
+        let otherID: TmuxWindowID = 9
+        func window(_ id: TmuxWindowID, active: Bool) -> TmuxSessionController.WindowInfo {
+            TmuxSessionController.WindowInfo(
+                id: id, name: "window-\(id.rawValue)", active: active, zoomed: false,
+                width: first.width, height: first.height, activePaneID: nil
+            )
+        }
+        func snapshot(activeWindowID: TmuxWindowID) -> TmuxSessionController.TopologySnapshot {
+            TmuxSessionController.TopologySnapshot(
+                sessionName: topology.sessionName,
+                windows: topology.windows.map { window($0.id, active: $0.id == activeWindowID) }
+                    + [window(otherID, active: otherID == activeWindowID)],
+                panes: topology.panes,
+                activeWindowID: activeWindowID
+            )
+        }
+        tmux.handleTopology(snapshot(activeWindowID: shownWindow))
+
+        harness.model.router.activity.begin(
+            callID: "a1", tool: "focus_window", verb: "focused",
+            target: AgentActionTarget(
+                server: "Build Host", session: "main", window: "@\(otherID.rawValue)", pane: nil, paneCommand: nil, panePath: nil
+            )
+        )
+        XCTAssertEqual(harness.model.agentHighlights.highlights, [], "@9 is behind the shown window")
+
+        tmux.handleTopology(snapshot(activeWindowID: otherID))
+        let moved = await waitUntil(timeout: 2) { harness.model.agentHighlights.highlights.map(\.id) == ["action:a1"] }
+        XCTAssertTrue(moved, "highlights are \(harness.model.agentHighlights.highlights)")
+    }
+
     func testEnablingWidgetEndsRemuxConversation() async throws {
         addTeardownBlock { UserDefaults.standard.removeObject(forKey: RemuxRootModel.useSDKWidgetDefaultsKey) }
         let harness = makeHarness(servers: [], workspaces: [])

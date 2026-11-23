@@ -69,12 +69,14 @@ final class AgentHighlightModelTests: XCTestCase {
         Harness(calls: calls, linger: linger)
     }
 
-    private static func pane(_ id: String, window: String = "@1", session: String = "init") -> AgentActionTarget {
-        AgentActionTarget(session: session, window: window, pane: id, paneCommand: nil, panePath: nil)
+    private static func pane(
+        _ id: String, window: String = "@1", session: String = "init", server: String = "mac-mini"
+    ) -> AgentActionTarget {
+        AgentActionTarget(server: server, session: session, window: window, pane: id, paneCommand: nil, panePath: nil)
     }
 
-    private static func window(_ id: String?, session: String = "init") -> AgentActionTarget {
-        AgentActionTarget(session: session, window: id, pane: nil, paneCommand: nil, panePath: nil)
+    private static func window(_ id: String?, session: String = "init", server: String = "mac-mini") -> AgentActionTarget {
+        AgentActionTarget(server: server, session: session, window: id, pane: nil, paneCommand: nil, panePath: nil)
     }
 
     /// Lets the model's timers see a clock the test just moved, then reports whether `id` is highlighted.
@@ -235,6 +237,27 @@ final class AgentHighlightModelTests: XCTestCase {
         h.begin("a2", "read_pane", Self.pane("%3", window: "@1"))
         XCTAssertEqual(h.model.highlights.map(\.id), ["action:a2"])
         XCTAssertEqual(h.model.offscreen(shownSession: "init", shownWindow: "1")?.id, "action:a1", "only the off-screen one")
+    }
+
+    func testASameNamedSessionOnAnotherServerShowsChipNotOutline() {
+        let h = harness()
+        guard case .terminal(var state) = Self.initScreen else { return XCTFail("no terminal") }
+        state.server = "build-box"
+        h.screen = .terminal(state)
+        h.model.screenChanged()
+
+        // Started on mac-mini's `init`, %3 in @1; build-box's `init` has its own %3 in its own @1.
+        h.begin("a1", "read_pane", Self.pane("%3"))
+        XCTAssertEqual(h.model.highlights, [], "never outlined on the other server's pane with the same id")
+        XCTAssertEqual(h.model.offscreen(shownSession: "init", shownWindow: "1")?.id, "action:a1")
+
+        h.begin("a2", "read_pane", Self.pane("%3", server: "build-box"))
+        XCTAssertEqual(h.model.highlights.map(\.id), ["action:a2"])
+
+        h.screen = Self.initScreen
+        h.model.screenChanged()
+        XCTAssertEqual(h.model.highlights.map(\.id), ["action:a1"], "back on mac-mini, its action is outlined")
+        XCTAssertEqual(h.model.offscreen(shownSession: "init", shownWindow: "1")?.id, "action:a2")
     }
 
     func testOffscreenIsTheNewestOffscreenAction() {

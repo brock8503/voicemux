@@ -941,7 +941,7 @@ final class RemuxToolRouterTests: XCTestCase {
         _ = await router.handle(call("read_pane", id: "r1"))
         XCTAssertEqual(
             router.activity.actions.first?.target,
-            AgentActionTarget(session: "work", window: "@1", pane: "%3", paneCommand: "zsh", panePath: "/tmp"))
+            AgentActionTarget(server: "mac-mini", session: "work", window: "@1", pane: "%3", paneCommand: "zsh", panePath: "/tmp"))
     }
 
     func testApprovedToolReportsWhenExecutedNotWhenRequested() async throws {

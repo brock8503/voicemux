@@ -6,8 +6,11 @@ import Foundation
 /// `window` and `pane` are ids (`@2`, `%3`), as `AgentApprovalTarget` names them. A pane tool called without a
 /// `pane` is resolved to the pane focused when it starts, so `pane` is nil only when the call has no pane
 /// target: a window or session tool, or no pane was focused. `paneCommand` and `panePath` are what the
-/// screen listed for that pane then.
+/// screen listed for that pane then. `server` is the server on screen when it started (its display name, as
+/// `AgentTerminalState.server` names it), nil on Home: tmux ids and session names repeat across servers, so a
+/// target is only the same as one on screen when the server is too.
 struct AgentActionTarget: Equatable, Sendable {
+    let server: String?
     let session: String
     let window: String?
     let pane: String?
@@ -18,12 +21,13 @@ struct AgentActionTarget: Equatable, Sendable {
     /// name: a terminal tool on Home, or a tool that acts on nothing in a session.
     @MainActor static func resolve(tool: String, arguments: AgentToolArguments, on screen: AgentScreenState) -> AgentActionTarget? {
         let named = { (key: String) in (try? arguments.stringIfPresent(key)).flatMap { $0 } }
+        let server: String? = if case .terminal(let state) = screen { state.server } else { nil }
         // Tools that name their session act on it from anywhere, Home included.
         switch tool {
         case "kill_session", "switch_session", "open_session":
-            return named("session").map { session(of: $0) }
+            return named("session").map { session(of: $0, on: server) }
         case "open_herdr_workspace":
-            return named("workspace").map { session(of: $0) }
+            return named("workspace").map { session(of: $0, on: server) }
         default:
             break
         }
@@ -33,23 +37,23 @@ struct AgentActionTarget: Equatable, Sendable {
              "focus_pane", "close_pane":
             // zoom_pane takes no pane: it acts on the focused one.
             let paneID = tool == "zoom_pane" ? state.focusedPane : named("pane") ?? state.focusedPane
-            guard let paneID else { return session(of: state.session, window: state.focusedWindow) }
+            guard let paneID else { return session(of: state.session, on: state.server, window: state.focusedWindow) }
             let pane = state.panes.first { $0.id == paneID }
             return AgentActionTarget(
-                session: state.session, window: pane?.window, pane: paneID,
+                server: state.server, session: state.session, window: pane?.window, pane: paneID,
                 paneCommand: pane?.command, panePath: pane?.path)
         case "focus_window", "rename_window", "close_window":
             let window = named("window").flatMap { try? RemuxAppControl.resolveWindow($0, in: state.windows) }
-            return session(of: state.session, window: window?.id)
+            return session(of: state.session, on: state.server, window: window?.id)
         case "new_window", "tmux":
-            return session(of: state.session)
+            return session(of: state.session, on: state.server)
         default:
             return nil
         }
     }
 
-    private static func session(of session: String, window: String? = nil) -> AgentActionTarget {
-        AgentActionTarget(session: session, window: window, pane: nil, paneCommand: nil, panePath: nil)
+    private static func session(of session: String, on server: String?, window: String? = nil) -> AgentActionTarget {
+        AgentActionTarget(server: server, session: session, window: window, pane: nil, paneCommand: nil, panePath: nil)
     }
 }
 

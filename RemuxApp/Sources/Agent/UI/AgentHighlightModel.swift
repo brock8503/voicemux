@@ -9,7 +9,7 @@ import Foundation
 /// `AgentApprovalCoordinator.reviewRequest` and wins over any action on the same target.
 ///
 /// `highlights` is for the screen `screen` returns: approvals only when they may run in the session on screen,
-/// actions only when they act in the session and window on screen. Actions elsewhere are what `offscreen`
+/// actions only when they act on the server, in the session and window on screen. Actions elsewhere are what `offscreen`
 /// returns, for the off-screen chip, so none is ever outlined on a pane of the shown window that only shares
 /// its index. Call `screenChanged()` when the shown session or window changes.
 @MainActor final class AgentHighlightModel: ObservableObject {
@@ -87,12 +87,16 @@ import Foundation
     /// `shownWindow` (a window index, as the terminal shows it). Nil when every action is on screen.
     ///
     /// Actions name windows by id (`@2`), so `shownWindow` is matched to an id through the windows of the
-    /// screen on show. A nil `shownWindow` matches any window of `shownSession`.
+    /// screen on show. A nil `shownWindow` matches any window of `shownSession`. The server is the one on screen
+    /// (none on Home), since session names and tmux ids repeat across servers.
     func offscreen(shownSession: String?, shownWindow: String?) -> AgentHighlight? {
+        let state = terminalState
         let shownWindowID = shownWindow.map { index in
-            terminalState?.windows.first { $0.index.map(String.init) == index }?.id ?? index
+            state?.windows.first { $0.index.map(String.init) == index }?.id ?? index
         }
-        let visible = actionHighlights(where: { !Self.isShown($0, session: shownSession, windowID: shownWindowID) })
+        let visible = actionHighlights(where: {
+            !Self.isShown($0, server: state?.server, session: shownSession, windowID: shownWindowID)
+        })
         return visible.last
     }
 
@@ -172,7 +176,7 @@ import Foundation
         let approvedTargets = approvalHighlights.compactMap(\.target)
         let actionHighlights = actionHighlights(where: { target in
             guard let state else { return false }
-            return Self.isShown(target, session: state.session, windowID: state.focusedWindow)
+            return Self.isShown(target, server: state.server, session: state.session, windowID: state.focusedWindow)
         }).filter { highlight in
             highlight.target.map { !approvedTargets.contains($0) } ?? true
         }
@@ -184,10 +188,11 @@ import Foundation
         entries.map(\.action).filter { isIncluded($0.target) }.map(Self.highlight(for:))
     }
 
-    /// Whether `target` acts in `session`, in the window `windowID` names. A target with no window (a session-wide
-    /// action) is in every window of its session, and a nil `windowID` matches every window.
-    private static func isShown(_ target: AgentActionTarget, session: String?, windowID: String?) -> Bool {
-        guard target.session == session else { return false }
+    /// Whether `target` acts on `server`, in `session`, in the window `windowID` names. A target with no window (a
+    /// session-wide action) is in every window of its session, and a nil `windowID` matches every window. A
+    /// session of the same name on another server is somewhere else: its ids name other panes and windows.
+    private static func isShown(_ target: AgentActionTarget, server: String?, session: String?, windowID: String?) -> Bool {
+        guard target.server == server, target.session == session else { return false }
         guard let window = target.window, let windowID else { return true }
         return window == windowID
     }

@@ -20,8 +20,10 @@ final class AgentActivityTrackerTests: XCTestCase {
         try! AgentToolArguments(Data(json.utf8))
     }
 
-    private func target(_ session: String = "work", window: String? = nil, pane: String? = nil) -> AgentActionTarget {
-        AgentActionTarget(session: session, window: window, pane: pane, paneCommand: nil, panePath: nil)
+    private func target(
+        _ session: String = "work", server: String? = "mac-mini", window: String? = nil, pane: String? = nil
+    ) -> AgentActionTarget {
+        AgentActionTarget(server: server, session: session, window: window, pane: pane, paneCommand: nil, panePath: nil)
     }
 
     // MARK: Verbs
@@ -129,10 +131,10 @@ final class AgentActivityTrackerTests: XCTestCase {
         let screen = AgentScreenState.terminal(Self.state)
         XCTAssertEqual(
             AgentActionTarget.resolve(tool: "read_pane", arguments: arguments(), on: screen),
-            AgentActionTarget(session: "work", window: "@1", pane: "%3", paneCommand: "zsh", panePath: "/tmp"))
+            AgentActionTarget(server: "mac-mini", session: "work", window: "@1", pane: "%3", paneCommand: "zsh", panePath: "/tmp"))
         XCTAssertEqual(
             AgentActionTarget.resolve(tool: "run_command", arguments: arguments(#"{"command":"ls","pane":"%7"}"#), on: screen),
-            AgentActionTarget(session: "work", window: "@2", pane: "%7", paneCommand: "tail", panePath: "/var/log"))
+            AgentActionTarget(server: "mac-mini", session: "work", window: "@2", pane: "%7", paneCommand: "tail", panePath: "/var/log"))
         XCTAssertEqual(
             AgentActionTarget.resolve(tool: "zoom_pane", arguments: arguments(#"{"zoomed":true}"#), on: screen)?.pane, "%3")
         XCTAssertEqual(
@@ -143,7 +145,7 @@ final class AgentActivityTrackerTests: XCTestCase {
         let screen = AgentScreenState.terminal(Self.state)
         XCTAssertEqual(
             AgentActionTarget.resolve(tool: "read_pane", arguments: arguments(#"{"pane":"%99"}"#), on: screen),
-            AgentActionTarget(session: "work", window: nil, pane: "%99", paneCommand: nil, panePath: nil))
+            AgentActionTarget(server: "mac-mini", session: "work", window: nil, pane: "%99", paneCommand: nil, panePath: nil))
     }
 
     func testWindowToolsResolveTheWindowID() {
@@ -169,7 +171,7 @@ final class AgentActivityTrackerTests: XCTestCase {
             target("logs"))
         XCTAssertEqual(
             AgentActionTarget.resolve(tool: "kill_session", arguments: arguments(#"{"session":"logs"}"#), on: .home),
-            target("logs"))
+            target("logs", server: nil), "on Home no server is on screen")
         XCTAssertEqual(
             AgentActionTarget.resolve(tool: "switch_session", arguments: arguments(#"{"session":"build"}"#), on: screen),
             target("build"))
