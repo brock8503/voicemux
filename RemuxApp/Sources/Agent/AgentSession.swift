@@ -21,7 +21,8 @@ import Foundation
     private let transportFactory: @MainActor () throws -> any AgentTransport
     private let contextProvider: @MainActor () -> [String: String]
     private var transport: (any AgentTransport)?
-    private var mode: AgentMode?
+    /// The mode of the conversation that is connecting or live; nil once it ends.
+    private(set) var mode: AgentMode?
     private var eventsTask: Task<Void, Never>?
     private var localCounter = 0
 
@@ -90,10 +91,10 @@ import Foundation
         do { try await transport.send(text: text) } catch { phase = .failed(message: error.localizedDescription) }
     }
 
-    func end() async {
+    func end(reason: String? = nil) async {
         guard transport != nil else { return }
         await teardownTransport()
-        phase = .ended(reason: nil)
+        phase = .ended(reason: reason)
         mode = nil
     }
 

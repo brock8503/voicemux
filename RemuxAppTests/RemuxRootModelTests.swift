@@ -4585,6 +4585,161 @@ final class RemuxRootModelTests: XCTestCase {
         XCTAssertEqual(savedSettings, toolbarUpdated)
     }
 
+    // MARK: - Agent
+
+    func testScenePhaseBackgroundEndsTextConversation() async throws {
+        let harness = makeHarness()
+        await harness.model.load()
+        await harness.model.agent.launch(mode: .text)
+        XCTAssertEqual(harness.model.agent.phase, .live)
+
+        harness.model.handleAppLifecyclePhase(.background)
+
+        let ended = await waitUntil {
+            harness.model.agent.phase == .ended(reason: "App went to the background")
+        }
+        XCTAssertTrue(ended, "phase is \(harness.model.agent.phase)")
+        XCTAssertEqual(harness.agentTransports.created.first?.endCount, 1)
+    }
+
+    func testScenePhaseBackgroundLeavesVoiceConversation() async throws {
+        let harness = makeHarness()
+        await harness.model.load()
+        await harness.model.agent.launch(mode: .voice)
+        XCTAssertEqual(harness.model.agent.phase, .live)
+
+        harness.model.handleAppLifecyclePhase(.background)
+        try? await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertEqual(harness.model.agent.phase, .live)
+        XCTAssertEqual(harness.agentTransports.created.first?.endCount, 0)
+    }
+
+    func testAgentLaunchFailsWithoutConfiguredAgent() async throws {
+        let harness = makeHarness(agentConfiguration: nil)
+        await harness.model.load()
+
+        await harness.model.agent.launch(mode: .text)
+
+        XCTAssertEqual(
+            harness.model.agent.phase,
+            .failed(message: AgentConfigurationError.missingAgent.localizedDescription)
+        )
+        XCTAssertTrue(harness.agentTransports.created.isEmpty)
+    }
+
+    func testReloadAgentConfigurationPicksUpSavedAgent() async throws {
+        let harness = makeHarness(agentConfiguration: nil)
+        await harness.model.load()
+        XCTAssertNil(harness.model.agentConfiguration)
+        let saved = AgentConfiguration(agentID: "saved-agent", tokenEndpoint: nil, voiceEnabled: false)
+        try await harness.agentCredentialStore.save(saved, appSecret: nil)
+
+        await harness.model.reloadAgentConfiguration()
+        await harness.model.agent.launch(mode: .text)
+
+        XCTAssertEqual(harness.model.agentConfiguration, saved)
+        XCTAssertEqual(harness.agentTransports.configurations, [saved])
+        XCTAssertEqual(harness.model.agent.phase, .live)
+    }
+
+    func testAgentContextStartsOnHomeAndPassesDynamicVariables() async throws {
+        let harness = makeHarness()
+        await harness.model.load()
+
+        XCTAssertEqual(harness.model.agentContext, AgentContextSnapshot(screen: "home"))
+        await harness.model.agent.launch(mode: .text)
+        XCTAssertEqual(harness.agentTransports.created.first?.startedDynamicVariables, ["remux_screen": "home"])
+    }
+
+    func testAgentSurvivesSwitchingSessions() async throws {
+        let server = SavedServer(
+            displayName: "Build Host",
+            host: "build.example.test",
+            username: "builder"
+        )
+        let base = SavedWorkspace(serverID: server.id, sessionName: "base")
+        let logs = SavedWorkspace(serverID: server.id, sessionName: "logs")
+        let harness = makeHarness(servers: [server], workspaces: [base, logs])
+        try await harness.credentialHelper.savePassword("demo-password", for: server.id)
+        await harness.model.load()
+        await harness.model.connect(to: base.id)
+        await harness.model.connect(to: logs.id)
+        XCTAssertEqual(harness.model.agentContext.session, "logs")
+        await harness.model.agent.launch(mode: .text)
+        let transport = try XCTUnwrap(harness.agentTransports.created.first)
+
+        harness.model.showActiveSession(base.id)
+
+        XCTAssertEqual(harness.model.agentContext, AgentContextSnapshot(
+            screen: "terminal",
+            server: "Build Host",
+            session: "base"
+        ))
+        let pushed = await waitUntil { !transport.contextUpdates.isEmpty }
+        XCTAssertTrue(pushed)
+        XCTAssertEqual(transport.contextUpdates, ["User switched to session base on Build Host."])
+        XCTAssertEqual(harness.model.agent.phase, .live)
+        XCTAssertEqual(harness.agentTransports.created.count, 1)
+        XCTAssertEqual(transport.startCount, 1)
+        XCTAssertEqual(transport.endCount, 0)
+
+        await harness.model.showLibrary()
+        let pushedHome = await waitUntil { transport.contextUpdates.count == 2 }
+        XCTAssertTrue(pushedHome)
+        XCTAssertEqual(transport.contextUpdates.last, "User went back to the home screen.")
+        XCTAssertEqual(harness.model.agent.phase, .live)
+    }
+
+    func testAgentContextFollowsTmuxTopologyOfShownSession() async throws {
+        let server = SavedServer(
+            displayName: "Build Host",
+            host: "build.example.test",
+            username: "builder"
+        )
+        let main = SavedWorkspace(serverID: server.id, sessionName: "main")
+        let harness = makeHarness(
+            servers: [server],
+            workspaces: [main],
+            transportFactory: { _, _, _ in
+                DeterministicTmuxControlTransport(chunks: [RemuxAppDependencies.uiTestingTmuxTranscript()])
+            }
+        )
+        try await harness.credentialHelper.savePassword("demo-password", for: server.id)
+        await harness.model.load()
+
+        await harness.model.connect(to: main.id)
+
+        let followed = await waitUntil(timeout: 5) { harness.model.agentContext.pane != nil }
+        XCTAssertTrue(followed, "context is \(harness.model.agentContext)")
+        XCTAssertEqual(harness.model.agentContext, AgentContextSnapshot(
+            screen: "terminal",
+            server: "Build Host",
+            session: "main",
+            window: "0:window-0",
+            pane: "%0",
+            paneCommand: "zsh",
+            panePath: "/home/demo"
+        ))
+    }
+
+    func testAgentContextIsNotPushedWhileAgentIsIdle() async throws {
+        let server = SavedServer(
+            displayName: "Build Host",
+            host: "build.example.test",
+            username: "builder"
+        )
+        let base = SavedWorkspace(serverID: server.id, sessionName: "base")
+        let harness = makeHarness(servers: [server], workspaces: [base])
+        try await harness.credentialHelper.savePassword("demo-password", for: server.id)
+        await harness.model.load()
+
+        await harness.model.connect(to: base.id)
+
+        XCTAssertEqual(harness.model.agentContext.session, "base")
+        XCTAssertTrue(harness.agentTransports.created.isEmpty)
+    }
+
     private func makeHarness(
         servers: [SavedServer] = [],
         workspaces: [SavedWorkspace] = [],
@@ -4630,7 +4785,13 @@ final class RemuxRootModelTests: XCTestCase {
             TrustedHostStore,
             RemuxSSHRootService
         ) async throws -> [DiscoveredSession])? = nil,
-        terminalScreenModelFactory: RemuxRootModel.TerminalScreenModelFactory? = nil
+        terminalScreenModelFactory: RemuxRootModel.TerminalScreenModelFactory? = nil,
+        agentConfiguration: AgentConfiguration? = AgentConfiguration(
+            agentID: "test-agent",
+            tokenEndpoint: nil,
+            voiceEnabled: true
+        ),
+        agentScript: AgentScript = .liveOnStart
     ) -> RemuxRootModelHarness {
         let profileRepository = TestConnectionProfileRepository(
             servers: servers,
@@ -4659,6 +4820,8 @@ final class RemuxRootModelTests: XCTestCase {
             recorder: RootModelPublicKeyInstallerRecorder(results: [])
         )
         let resolvedTerminalScreenModelFactory = terminalScreenModelFactory ?? makeTestTerminalScreenModel
+        let agentCredentialStore = InMemoryAgentCredentialStore(configuration: agentConfiguration)
+        let agentTransports = RecordingAgentTransportFactory(script: agentScript)
         let dependencies = RemuxAppDependencies(
             profileRepository: profileRepository,
             settingsRepository: settingsRepository,
@@ -4687,7 +4850,9 @@ final class RemuxRootModelTests: XCTestCase {
             herdrBridgeOpener: herdrBridgeOpener ?? { _, _, _, _ in
                 throw HerdrBridgeError.channel("this test opens no Herdr bridge")
             },
-            debugConnectionSeeder: { _, _ in false }
+            debugConnectionSeeder: { _, _ in false },
+            agentCredentialStore: agentCredentialStore,
+            agentTransportFactory: { configuration in agentTransports.make(configuration) }
         )
 
         return RemuxRootModelHarness(
@@ -4703,7 +4868,9 @@ final class RemuxRootModelTests: XCTestCase {
             settingsRepository: settingsRepository,
             credentialHelper: credentialHelper,
             credentialStore: credentialStore,
-            trustedHostRoot: trustedHostRoot
+            trustedHostRoot: trustedHostRoot,
+            agentCredentialStore: agentCredentialStore,
+            agentTransports: agentTransports
         )
     }
 
@@ -5429,6 +5596,27 @@ private struct RemuxRootModelHarness {
     let credentialHelper: TestServerCredentialStore
     let credentialStore: TestSSHCredentialStore
     let trustedHostRoot: URL
+    let agentCredentialStore: InMemoryAgentCredentialStore
+    let agentTransports: RecordingAgentTransportFactory
+}
+
+/// Makes a scripted agent transport for each launch and keeps them, with the configurations asked for.
+@MainActor
+private final class RecordingAgentTransportFactory {
+    private let script: AgentScript
+    private(set) var created: [ScriptedAgentTransport] = []
+    private(set) var configurations: [AgentConfiguration] = []
+
+    init(script: AgentScript) {
+        self.script = script
+    }
+
+    func make(_ configuration: AgentConfiguration) -> any AgentTransport {
+        let transport = ScriptedAgentTransport(script: script)
+        created.append(transport)
+        configurations.append(configuration)
+        return transport
+    }
 }
 
 private enum RootModelSetupTestError: Error {

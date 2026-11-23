@@ -20,6 +20,7 @@ import Foundation
     private(set) var micMutedStates: [Bool] = []
     private(set) var sentToolResults: [String] = []
     private(set) var startCount = 0
+    private(set) var startedDynamicVariables: [String: String]?
     private(set) var endCount = 0
 
     init(script: AgentScript) {
@@ -36,6 +37,7 @@ import Foundation
 
     func start(mode: AgentMode, dynamicVariables: [String: String]) async throws {
         startCount += 1
+        startedDynamicVariables = dynamicVariables
         _ = events
         await run(.start, text: nil)
     }

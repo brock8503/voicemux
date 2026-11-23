@@ -38,6 +38,9 @@ struct RemuxAppDependencies: Sendable {
     /// The zooms Remux made on Herdr servers, which a session's end takes off, kept by one session model at
     /// a time.
     let herdrZoomKeepers: HerdrZoomKeepers
+    /// Where the agent's configuration and app secret are kept.
+    let agentCredentialStore: any AgentCredentialStore
+    private let agentTransportFactory: @MainActor @Sendable (AgentConfiguration) -> any AgentTransport
     private let sshRootService: RemuxSSHRootService
     /// The SFTP sessions previews and attachments share, one per server transfer connection.
     private let sftpSessions: RemuxTransferSFTPSessions
@@ -151,7 +154,10 @@ struct RemuxAppDependencies: Sendable {
         debugConnectionSeeder: @escaping @Sendable (
             _ profileRepository: any ConnectionProfileRepository,
             _ credentialStore: any SSHCredentialStore
-        ) async throws -> Bool = RemuxAppDependencies.liveDebugConnectionSeeder
+        ) async throws -> Bool = RemuxAppDependencies.liveDebugConnectionSeeder,
+        agentCredentialStore: any AgentCredentialStore = InMemoryAgentCredentialStore(),
+        // nil: a transport that replays an empty script; `live()` passes the ElevenLabs transport.
+        agentTransportFactory: (@MainActor @Sendable (AgentConfiguration) -> any AgentTransport)? = nil
     ) {
         self.profileRepository = profileRepository
         self.settingsRepository = settingsRepository
@@ -186,6 +192,10 @@ struct RemuxAppDependencies: Sendable {
         self.sshAccessVerifier = sshAccessVerifier
         self.herdrBridgeOpener = herdrBridgeOpener
         self.debugConnectionSeeder = debugConnectionSeeder
+        self.agentCredentialStore = agentCredentialStore
+        self.agentTransportFactory = agentTransportFactory ?? { _ in
+            ScriptedAgentTransport(script: AgentScript(steps: []))
+        }
     }
 
     @MainActor
@@ -222,6 +232,19 @@ struct RemuxAppDependencies: Sendable {
         let root = try ApplicationStorage.remuxRoot()
         let credentialStore: any SSHCredentialStore = KeychainSSHCredentialStore()
 #endif
+        let agentCredentialStore: any AgentCredentialStore
+        let agentTransportFactory: @MainActor @Sendable (AgentConfiguration) -> any AgentTransport
+#if DEBUG || REMUX_LIVE_UI_TESTING
+        if let scripted = uiTestingScriptedAgent() {
+            (agentCredentialStore, agentTransportFactory) = scripted
+        } else {
+            agentCredentialStore = KeychainAgentCredentialStore()
+            agentTransportFactory = liveAgentTransportFactory(credentials: agentCredentialStore)
+        }
+#else
+        agentCredentialStore = KeychainAgentCredentialStore()
+        agentTransportFactory = liveAgentTransportFactory(credentials: agentCredentialStore)
+#endif
         let trustedHostStore = TrustedHostStore(rootURL: root)
         return RemuxAppDependencies(
             profileRepository: FileBackedConnectionProfileRepository(rootURL: root),
@@ -235,8 +258,28 @@ struct RemuxAppDependencies: Sendable {
             publicKeyInstaller: try SSHPublicKeyInstaller(
                 trustedHostStore: trustedHostStore
             ),
-            herdrOwnedZoomStore: FileBackedHerdrOwnedZoomStore(rootURL: root)
+            herdrOwnedZoomStore: FileBackedHerdrOwnedZoomStore(rootURL: root),
+            agentCredentialStore: agentCredentialStore,
+            agentTransportFactory: agentTransportFactory
         )
+    }
+
+    private static func liveAgentTransportFactory(
+        credentials: any AgentCredentialStore
+    ) -> @MainActor @Sendable (AgentConfiguration) -> any AgentTransport {
+        { configuration in
+            ElevenLabsAgentTransport(
+                configuration: configuration,
+                credentials: credentials,
+                tokenProvider: AgentTokenProvider()
+            )
+        }
+    }
+
+    /// A transport for one agent conversation with this configuration.
+    @MainActor
+    func makeAgentTransport(for configuration: AgentConfiguration) -> any AgentTransport {
+        agentTransportFactory(configuration)
     }
 
     @MainActor
@@ -693,6 +736,7 @@ struct RemuxAppDependencies: Sendable {
         let simulatesMissingTmux = ProcessInfo.processInfo.environment[
             "REMUX_UI_TEST_TMUX_MISSING"
         ] == "1"
+        let scriptedAgent = uiTestingScriptedAgent()
 
         return RemuxAppDependencies(
             profileRepository: InMemoryConnectionProfileRepository(),
@@ -754,8 +798,36 @@ struct RemuxAppDependencies: Sendable {
             // opens and its first read reports it.
             herdrBridgeOpener: { _, _, _, _ in
                 UITestingMissingHerdrBridge()
-            }
+            },
+            agentCredentialStore: scriptedAgent?.store ?? InMemoryAgentCredentialStore(),
+            agentTransportFactory: scriptedAgent?.factory
         )
+    }
+
+    /// With `REMUX_UI_TEST_AGENT_SCRIPT=<fixture name>`, the agent replays that bundled script and its
+    /// configuration is a stand-in, so the agent can be launched without Settings.
+    private static func uiTestingScriptedAgent() -> (
+        store: any AgentCredentialStore,
+        factory: @MainActor @Sendable (AgentConfiguration) -> any AgentTransport
+    )? {
+        guard let name = ProcessInfo.processInfo.environment["REMUX_UI_TEST_AGENT_SCRIPT"], !name.isEmpty else {
+            return nil
+        }
+        let store = InMemoryAgentCredentialStore(
+            configuration: AgentConfiguration(agentID: "ui-test", tokenEndpoint: nil, voiceEnabled: true)
+        )
+        return (store, { _ in
+            let script: AgentScript
+            do {
+                script = try AgentScript.load(named: name)
+            } catch {
+                // A missing or broken fixture shows as a failed conversation rather than a silent one.
+                script = AgentScript(steps: [
+                    AgentScript.Step(on: .start, emit: [.phase(.failed(message: "No agent script named \(name)."))]),
+                ])
+            }
+            return ScriptedAgentTransport(script: script)
+        })
     }
 
     private static func uiTestingTmuxListing(sessionNames: [String]) -> SessionListing {

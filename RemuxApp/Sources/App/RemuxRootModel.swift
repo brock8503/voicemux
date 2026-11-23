@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 
@@ -510,7 +511,10 @@ final class RemuxRootModel: ObservableObject {
     }
 
     @Published private(set) var state: State = .loading {
-        didSet { reconcileRuntimeSelection() }
+        didSet {
+            reconcileRuntimeSelection()
+            refreshAgentContext()
+        }
     }
     @Published private(set) var connectionSetup: ConnectionSetupState?
     @Published private(set) var library: ConnectionLibrarySnapshot = .empty
@@ -519,12 +523,24 @@ final class RemuxRootModel: ObservableObject {
         didSet { Haptic.follow(terminalSettings) }
     }
     @Published private(set) var terminalSettingsSaveFailed = false
-    @Published private(set) var activeSessions: [ActiveTerminalSession] = []
+    @Published private(set) var activeSessions: [ActiveTerminalSession] = [] {
+        didSet { refreshAgentContext() }
+    }
     @Published private(set) var isSetupActionInProgress = false
     @Published private(set) var sessionDiscoveries: [SavedServer.ID: ServerSessionDiscovery] = [:]
 
     /// The notifications of every open Herdr session, shown one at a time over whatever is on screen.
     let herdrNotifications = HerdrNotificationCenter()
+
+    /// The agent conversation, which outlives switching sessions and screens.
+    let agent: AgentSession
+    /// The agent's saved configuration, read at launch and again by `reloadAgentConfiguration()`.
+    @Published private(set) var agentConfiguration: AgentConfiguration?
+    /// Where the user is, as the agent is told: at a conversation's start and, while one is live, on each change.
+    @Published private(set) var agentContext: AgentContextSnapshot = .home
+    /// The runtime whose topology `agentContext` follows, and the subscription that follows it.
+    private var agentContextRuntimeID: ObjectIdentifier?
+    private var agentContextObservation: AnyCancellable?
 
     var setupSessionID: UUID? {
         currentSetupID
@@ -592,6 +608,12 @@ final class RemuxRootModel: ObservableObject {
             }
         )
         self.terminalScreenModelFactory = terminalScreenModelFactory ?? Self.makeDefaultTerminalScreenModel
+        let agentSource = AgentSessionSource()
+        self.agent = AgentSession(
+            transportFactory: { try agentSource.makeTransport() },
+            contextProvider: { agentSource.dynamicVariables() }
+        )
+        agentSource.model = self
         herdrNotifications.sessions = { [weak self] workspaceID in
             self?.herdrNotificationState(of: workspaceID)
         }
@@ -613,6 +635,7 @@ final class RemuxRootModel: ObservableObject {
             try await dependencies.seedDebugConnectionIfRequested()
 #endif
 
+            await reloadAgentConfiguration()
             let terminalSettings = try await dependencies.settingsRepository.loadSettings()
             dependencies.applyHostKeyPolicy(allowInsecureRSA: terminalSettings.allowInsecureRSAHostKeys)
             let library = try await dependencies.profileRepository.loadSnapshot()
@@ -1930,6 +1953,7 @@ final class RemuxRootModel: ObservableObject {
         if phase == .background {
             hasBeenInBackground = true
             cancelAllSessionRefreshes()
+            endTextAgentConversation(reason: "App went to the background")
         }
         // A connection can die silently while the app is suspended (the network changed, a router dropped it), and
         // a tmux session would otherwise find out only when TCP gives up, minutes later. Offline, the check waits
@@ -2611,6 +2635,7 @@ final class RemuxRootModel: ObservableObject {
         }
         terminalRuntimes[key] = runtime
         runtime.setSelected(state == .terminal(session.id))
+        refreshAgentContext()
     }
 
     private func applyCurrentAppLifecyclePhase(to session: ActiveTerminalSession) {
@@ -2618,6 +2643,114 @@ final class RemuxRootModel: ObservableObject {
             terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]?
                 .handleAppLifecyclePhase(currentAppLifecyclePhase)
         }
+    }
+
+    // MARK: - Agent
+
+    /// Reads the agent's configuration again, after Settings saved it.
+    func reloadAgentConfiguration() async {
+        do {
+            agentConfiguration = try await dependencies.agentCredentialStore.loadConfiguration()
+        } catch {
+            NSLog("Remux agent configuration load failed: %@", String(describing: error))
+            agentConfiguration = nil
+        }
+    }
+
+    fileprivate func makeAgentTransport() throws -> any AgentTransport {
+        guard let agentConfiguration, !agentConfiguration.agentID.isEmpty else {
+            throw AgentConfigurationError.missingAgent
+        }
+        return dependencies.makeAgentTransport(for: agentConfiguration)
+    }
+
+    /// A voice conversation keeps going in the background; a text one ends.
+    private func endTextAgentConversation(reason: String) {
+        guard agent.mode == .text, agent.phase == .live || agent.phase == .connecting else { return }
+        Task { [agent] in await agent.end(reason: reason) }
+    }
+
+    /// Recomputes `agentContext` from what the root shows and tells a live conversation what changed.
+    private func refreshAgentContext() {
+        let shown = shownTerminal()
+        followAgentContext(of: shown?.runtime)
+        let snapshot = shown.map { Self.agentContext(session: $0.session, runtime: $0.runtime) } ?? .home
+        guard snapshot != agentContext else { return }
+        let old = agentContext
+        agentContext = snapshot
+        guard agent.phase == .live,
+              let update = AgentContextBuilder.contextUpdate(from: old, to: snapshot)
+        else { return }
+        Task { [agent] in await agent.pushContext(update) }
+    }
+
+    private func shownTerminal() -> (session: ActiveTerminalSession, runtime: TerminalRuntime?)? {
+        guard case .terminal(let id) = state,
+              let session = RemuxActiveSessionCollection.session(id, in: activeSessions)
+        else { return nil }
+        return (session, terminalRuntimes[TerminalRuntimeAttemptKey(session: session)])
+    }
+
+    /// Follows the shown runtime's focused window and pane, so a move inside a session updates the context.
+    private func followAgentContext(of runtime: TerminalRuntime?) {
+        let runtimeID: ObjectIdentifier? = switch runtime {
+        case .tmux(let model)?: ObjectIdentifier(model)
+        case .herdr(let model)?: ObjectIdentifier(model)
+        case nil: nil
+        }
+        guard runtimeID != agentContextRuntimeID else { return }
+        agentContextRuntimeID = runtimeID
+        let changes: AnyPublisher<Void, Never>? = switch runtime {
+        case .tmux(let model)?:
+            model.$session
+                .map { session -> AnyPublisher<Void, Never> in
+                    guard let session else { return Just(()).eraseToAnyPublisher() }
+                    return session.$topology.map { _ in () }.eraseToAnyPublisher()
+                }
+                .switchToLatest()
+                .eraseToAnyPublisher()
+        case .herdr(let model)?:
+            model.terminalScreenAdapter.objectWillChange.map { _ in () }.eraseToAnyPublisher()
+        case nil:
+            nil
+        }
+        // The publishers announce a change before it lands, so the context is read on the next turn.
+        agentContextObservation = changes?
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.refreshAgentContext() }
+    }
+
+    private static func agentContext(session: ActiveTerminalSession, runtime: TerminalRuntime?) -> AgentContextSnapshot {
+        var snapshot = AgentContextSnapshot(
+            screen: "terminal",
+            server: session.target.server.displayName,
+            session: session.target.workspace.sessionName
+        )
+        switch runtime {
+        case .tmux(let model)?:
+            guard let topology = model.session?.topology else { break }
+            snapshot.session = topology.sessionName
+            guard let activeWindowID = topology.activeWindowID,
+                  let index = topology.windows.firstIndex(where: { $0.id == activeWindowID })
+            else { break }
+            let window = topology.windows[index]
+            snapshot.window = "\(index):\(window.name)"
+            guard let paneID = window.activePaneID,
+                  let pane = topology.panes.first(where: { $0.id == paneID })
+            else { break }
+            snapshot.pane = "%\(paneID)"
+            snapshot.paneCommand = pane.currentCommand.isEmpty ? nil : pane.currentCommand
+            snapshot.panePath = pane.currentPath.isEmpty ? nil : pane.currentPath
+        case .herdr(let model)?:
+            // Herdr's workspace plays the part of a window; its panes' commands and paths aren't followed here.
+            if let tabID = model.layout?.tab?.tabID {
+                snapshot.window = model.places.outline?.workspace(containingTab: tabID)?.label
+            }
+            snapshot.pane = model.focusedPaneID
+        case nil:
+            break
+        }
+        return snapshot
     }
 
     /// The root shows the selected session, outside Home; another session and Home hide it, and the
@@ -2806,5 +2939,20 @@ final class RemuxRootModel: ObservableObject {
 
     private func sessionReconnectFlowID(_ workspaceID: SavedWorkspace.ID) -> String {
         "session.reconnect.\(workspaceID.uuidString)"
+    }
+}
+
+/// Lets the root model's `AgentSession` reach the model, which it is made before.
+@MainActor
+private final class AgentSessionSource {
+    weak var model: RemuxRootModel?
+
+    func makeTransport() throws -> any AgentTransport {
+        guard let model else { throw AgentConfigurationError.missingAgent }
+        return try model.makeAgentTransport()
+    }
+
+    func dynamicVariables() -> [String: String] {
+        AgentContextBuilder.dynamicVariables(from: model?.agentContext ?? .home)
     }
 }
