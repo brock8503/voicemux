@@ -242,7 +242,7 @@ import XCTest
         XCTAssertEqual(run.detail, "make deploy")
         let keys = hostRequest("host_send_keys", .object(["target": .string("%1"), "keys": .array([.string("q"), .string("Enter")])]))
         assertCopy(keys, title: "Type into a host pane", verb: "Send")
-        XCTAssertEqual(keys.detail, "q Enter")
+        XCTAssertEqual(keys.detail, "\"q\" [Enter]")
         let window = hostRequest("host_new_window", .object(["session": .string("work"), "name": .string("logs")]))
         assertCopy(window, title: "Open a host window", verb: "Open")
         XCTAssertEqual(window.detail, "logs")
@@ -264,9 +264,32 @@ import XCTest
         let run = hostRequest("host_run", .object(["command": .string("aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY")]))
         XCTAssertEqual(run.detail, "aws_secret_access_key = [redacted]")
         let keys = hostRequest("host_send_keys", .object(["keys": .array([.string("token ghp_abcdefghijklmnopqrstuvwxyz0123456789")])]))
-        XCTAssertEqual(keys.detail, "token [redacted]")
+        XCTAssertEqual(keys.detail, "\"token [redacted]\"")
         let escaped = hostRequest("host_run", .object(["command": .string("printf x\u{202E}y")]))
         XCTAssertEqual(escaped.detail, "printf x\\u{202E}y")
+        let escapedKeys = hostRequest("host_send_keys", .object(["keys": .array([.string("printf x\u{202E}y\n")])]))
+        XCTAssertEqual(escapedKeys.detail, "\"printf x\\u{202E}y\\n\"")
+    }
+
+    /// The server sends key names as keys and types other items with nothing between them, so the card shows
+    /// which is which: these keys run two commands.
+    func testHostSendKeysDetailTellsKeysFromText() {
+        let keys = hostRequest("host_send_keys", .object(["target": .string("%1"), "keys": .array(
+            ["echo", "Enter", "rm -rf ~", "Enter"].map(JSONValue.string))]))
+        XCTAssertEqual(keys.detail, "\"echo\" [Enter] \"rm -rf ~\" [Enter]")
+        let other = hostRequest("host_send_keys", .object(["keys": .array(
+            ["C-c", "C-m", "[Enter]", "say \"hi\"", "a\\b", "enter", "F12", "M-x"].map(JSONValue.string))]))
+        XCTAssertEqual(other.detail, "[C-c] [C-m] \"[Enter]\" \"say \\\"hi\\\"\" \"a\\\\b\" \"enter\" [F12] [M-x]")
+    }
+
+    /// The vectors in `tools/remux-mcp/test/key-name-vectors.json`, which the host server's `isKeyName` passes too.
+    func testKeyNamesMatchTheHostServer() throws {
+        struct Vectors: Decodable { let keys: [String]; let text: [String] }
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "key-name-vectors", withExtension: "json"))
+        let vectors = try JSONDecoder().decode(Vectors.self, from: Data(contentsOf: url))
+        XCTAssertGreaterThan(vectors.keys.count, 20, "the bundle holds the host server's vectors")
+        for key in vectors.keys { XCTAssertTrue(AgentHostKeys.isKeyName(key), key) }
+        for text in vectors.text { XCTAssertFalse(AgentHostKeys.isKeyName(text), text) }
     }
 
     func testHomeDirectoriesAreShortened() {
