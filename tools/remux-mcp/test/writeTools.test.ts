@@ -1,17 +1,28 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { BUSY_MESSAGE, MAX_CONCURRENT_RUNS } from "../src/server.js";
 import {
   capturePaneArgs,
   cursorLineArgs,
-  foregroundGroupArgs,
+  isInteractiveShell,
   isKeyName,
+  LIST_PANES_ARGS,
   NEW_WINDOW_FORMAT,
   newWindowArgs,
   PANE_FORMAT,
+  PANE_LIST_FORMAT,
   paneInfoArgs,
   parsePaneInfo,
+  parsePaneRows,
+  parseProcesses,
+  type PaneRow,
+  PROCESS_LIST_ARGS,
+  programName,
+  resolveSession,
+  resolveTarget,
   sendKeyArgs,
   shellName,
+  terminalState,
   type TmuxExec,
 } from "../src/tmux.js";
 import { hasUnsafeCharacters, isValidWindowName } from "../src/validate.js";
@@ -33,12 +44,16 @@ interface Screen {
   y?: number;
   hist?: number;
   line?: string;
+  /** Programs other than the shell in the foreground group, as a shell without job control runs them. */
+  others?: string[];
 }
 
 interface PaneSpec {
   id: string;
   pid: number;
   command?: string;
+  /** The pane process's command line as ps shows it; `-zsh` (an interactive login shell) by default. */
+  args?: string;
   inMode?: boolean;
   /** Screens before the command is typed, one per pane read; the last repeats. */
   before?: Screen[];
@@ -49,7 +64,36 @@ interface PaneSpec {
 }
 
 /**
- * A fake tmux and ps for panes addressed by target or pane id. Each `display-message` read moves
+ * Where a fake pane sits, from its key: `session[:window[.pane]]`, where a window that is not an
+ * index is a window name at index 0. Windows are named `zsh` unless the key names them.
+ */
+function layout(panes: Record<string, PaneSpec>): string {
+  const sessionIds = new Map<string, string>();
+  const windowIds = new Map<string, string>();
+  const seen = new Set<string>();
+  const rows: string[] = [];
+  for (const [key, pane] of Object.entries(panes)) {
+    if (seen.has(pane.id)) continue;
+    seen.add(pane.id);
+    const colon = key.indexOf(":");
+    const session = colon === -1 ? key : key.slice(0, colon);
+    const [windowPart = "0", paneIndex = "0"] = (colon === -1 ? "0" : key.slice(colon + 1)).split(".");
+    const numeric = /^\d+$/.test(windowPart);
+    const windowIndex = numeric ? windowPart : "0";
+    const windowName = numeric ? "zsh" : windowPart;
+    if (!sessionIds.has(session)) sessionIds.set(session, `$${sessionIds.size}`);
+    const windowKey = `${session}:${windowIndex}`;
+    const firstWindow = !windowIds.has(windowKey) && ![...windowIds.keys()].some((k) => k.startsWith(`${session}:`));
+    if (!windowIds.has(windowKey)) windowIds.set(windowKey, `@${windowIds.size}`);
+    const fields = [pane.id, paneIndex, 1, windowIds.get(windowKey), windowIndex, firstWindow ? 1 : 0];
+    rows.push([...fields, sessionIds.get(session), session, windowName].join("\t"));
+  }
+  return rows.map((row) => `${row}\n`).join("");
+}
+
+/**
+ * A fake tmux and ps for panes addressed by pane id, listed by `list-panes -a` from their keys
+ * (see `layout`). Each `display-message` read moves
  * the pane on to its next screen; ps and the cursor-line capture answer from the current screen.
  * Every tmux call is recorded with the time it started and ended, so tests can tell sequential
  * calls from overlapping ones.
@@ -61,8 +105,8 @@ function fakeHost(panes: Record<string, PaneSpec>, opts: { capture?: string; lat
   type Phase = { name: "before" | "typed" | "after"; reads: number; text: string; screen: Screen };
   const phases = new Map<string, Phase>();
   const byId = new Map(Object.values(panes).map((pane) => [pane.id, pane]));
-  const find = (target: string) => panes[target] ?? byId.get(target);
-  const paneOf = (pid: number) => Object.values(panes).find((pane) => pane.pid === pid);
+  const find = (target: string) => byId.get(target);
+  const tty = (pane: PaneSpec) => `ttys${pane.id.slice(1)}`;
   const phaseOf = (pane: PaneSpec) => {
     let phase = phases.get(pane.id);
     if (!phase) {
@@ -93,8 +137,11 @@ function fakeHost(panes: Record<string, PaneSpec>, opts: { capture?: string; lat
         if (!pane) return { stdout: "", code: 1 };
         const screen = nextScreen(pane);
         phaseOf(pane).screen = screen;
-        const fields = [pane.id, pane.pid, pane.inMode ? 1 : 0, screen.x ?? 2, screen.y ?? 0, screen.hist ?? 0];
+        const fields = [pane.id, pane.pid, pane.inMode ? 1 : 0, screen.x ?? 2, screen.y ?? 0, screen.hist ?? 0, `/dev/${tty(pane)}`];
         return { stdout: `${fields.join("\t")}\t${pane.command ?? "zsh"}\n`, code: 0 };
+      }
+      case "list-panes": {
+        return { stdout: layout(panes), code: 0 };
       }
       case "send-keys": {
         if (!pane) return { stdout: "", code: 1 };
@@ -108,19 +155,24 @@ function fakeHost(panes: Record<string, PaneSpec>, opts: { capture?: string; lat
         if (args.includes("-E")) return { stdout: `${phaseOf(pane).screen.line ?? "$ "}\n`, code: 0 };
         return { stdout: opts.capture ?? "$\n", code: 0 };
       case "new-window":
-        return pane ? { stdout: "main:4\n", code: 0 } : { stdout: "", code: 1 };
+        return /^\$\d+$/.test(target) ? { stdout: "main:4\n", code: 0 } : { stdout: "", code: 1 };
       default:
         return { stdout: "", code: 1 };
     }
   };
 
+  /** Lists each pane's own process (gone when its screen's group is negative) and the other programs in its group. */
   const ps: TmuxExec = async (args) => {
     psCalls.push(args);
-    const pane = paneOf(Number(args.at(-1)));
-    if (!pane) return { stdout: "", code: 1 };
-    const group = phaseOf(pane).screen.fg ?? pane.pid;
-    if (group < 0) return { stdout: "", code: 1 };
-    return { stdout: `  ${group}\n`, code: 0 };
+    const rows = ["    1     1     0 ??       /sbin/launchd"];
+    for (const pane of byId.values()) {
+      const screen = phaseOf(pane).screen;
+      const group = screen.fg ?? pane.pid;
+      if (group < 0) continue;
+      rows.push(`${pane.pid} ${pane.pid} ${group} ${tty(pane)} ${pane.args ?? "-zsh"}`);
+      (screen.others ?? []).forEach((name, i) => rows.push(`${pane.pid + 1000 + i} ${group} ${group} ${tty(pane)} ${name}`));
+    }
+    return { stdout: rows.map((row) => `${row}\n`).join(""), code: 0 };
   };
 
   /** The send-keys calls made to pane `id`, as their last argument. */
@@ -130,6 +182,8 @@ function fakeHost(panes: Record<string, PaneSpec>, opts: { capture?: string; lat
 }
 
 const display = (target: string) => paneInfoArgs(target);
+/** The calls that resolve a target to pane `id` and read it. */
+const resolveCalls = (id: string) => [LIST_PANES_ARGS, display(id)];
 
 describe("argument building", () => {
   it("sends a tmux key name as a key after --", () => {
@@ -145,25 +199,30 @@ describe("argument building", () => {
     expect(sendKeyArgs("%1", "#{host} #(id)")).toEqual(["send-keys", "-t", "%1", "-l", "--", "#{host} #(id)"]);
   });
 
-  it("knows the allowlisted key names and nothing else", () => {
-    const keys = ["Enter", "Escape", "Tab", "BSpace", "Up", "Down", "Left", "Right", "Home", "End"];
-    for (const key of [...keys, "PageUp", "PPage", "PageDown", "NPage", "C-a", "C-z", "M-x", "M-Q", "F1", "F12", "Space"]) {
-      expect(isKeyName(key), key).toBe(true);
-    }
-    for (const key of ["enter", "C-1", "C-aa", "M-1", "F0", "F13", "C-M-x", "S-Up", "KP0", "ls", "", "#{host}"]) {
-      expect(isKeyName(key), key).toBe(false);
-    }
+  it("knows the allowlisted key names and nothing else, as the app's approval card does", () => {
+    // The app mirrors isKeyName (AgentHostKeys.isKeyName) and passes the same vectors.
+    const vectors: { keys: string[]; text: string[] } = JSON.parse(
+      readFileSync(new URL("./key-name-vectors.json", import.meta.url), "utf8"),
+    );
+    expect(vectors.keys.length).toBeGreaterThan(20);
+    for (const key of vectors.keys) expect(isKeyName(key), key).toBe(true);
+    for (const text of vectors.text) expect(isKeyName(text), text).toBe(false);
   });
 
   it("uses constant -F formats and a numeric capture range", () => {
     expect(paneInfoArgs("main")).toEqual(["display-message", "-p", "-t", "main", PANE_FORMAT]);
     expect(PANE_FORMAT).toBe(
-      "#{pane_id}\t#{pane_pid}\t#{pane_in_mode}\t#{cursor_x}\t#{cursor_y}\t#{history_size}\t#{pane_current_command}",
+      "#{pane_id}\t#{pane_pid}\t#{pane_in_mode}\t#{cursor_x}\t#{cursor_y}\t#{history_size}\t#{pane_tty}\t#{pane_current_command}",
     );
+    expect(LIST_PANES_ARGS).toEqual(["list-panes", "-a", "-F", PANE_LIST_FORMAT]);
+    expect(PANE_LIST_FORMAT).toBe(
+      "#{pane_id}\t#{pane_index}\t#{pane_active}\t#{window_id}\t#{window_index}\t#{window_active}\t" +
+        "#{session_id}\t#{session_name}\t#{window_name}",
+    );
+    expect(PROCESS_LIST_ARGS).toEqual(["-A", "-o", "pid=,pgid=,tpgid=,tty=,args="]);
     expect(cursorLineArgs("%1", 7)).toEqual(["capture-pane", "-p", "-t", "%1", "-S", "7", "-E", "7"]);
     expect(NEW_WINDOW_FORMAT).toBe("#{session_name}:#{window_index}");
     expect(capturePaneArgs("%1", 60)).toEqual(["capture-pane", "-p", "-J", "-t", "%1", "-S", "-60"]);
-    expect(foregroundGroupArgs(123)).toEqual(["-o", "tpgid=", "-p", "123"]);
   });
 
   it("builds new-window arguments with and without a name", () => {
@@ -195,13 +254,14 @@ describe("text validation", () => {
 
 describe("pane parsing", () => {
   it("parses pane info and normalizes shell names", () => {
-    expect(parsePaneInfo("%3\t123\t0\t2\t5\t40\t-zsh\n")).toEqual({
-      id: "%3", pid: 123, inMode: false, cursorX: 2, cursorY: 5, historySize: 40, command: "-zsh",
+    expect(parsePaneInfo("%3\t123\t0\t2\t5\t40\t/dev/ttys004\t-zsh\n")).toEqual({
+      id: "%3", pid: 123, inMode: false, cursorX: 2, cursorY: 5, historySize: 40, tty: "ttys004", command: "-zsh",
     });
-    expect(parsePaneInfo("%3\t123\t1\t0\t0\t0\tbash\n")?.inMode).toBe(true);
-    expect(parsePaneInfo("%3\t123\t0\t0\t0\t0\ta\tb")?.command).toBe("a\tb");
+    expect(parsePaneInfo("%3\t123\t0\t0\t0\t0\t/dev/pts/3\tbash")?.tty).toBe("pts/3");
+    expect(parsePaneInfo("%3\t123\t1\t0\t0\t0\t/dev/ttys1\tbash\n")?.inMode).toBe(true);
+    expect(parsePaneInfo("%3\t123\t0\t0\t0\t0\t/dev/ttys1\ta\tb")?.command).toBe("a\tb");
     expect(parsePaneInfo("")).toBeUndefined();
-    expect(parsePaneInfo("x\t1\t0\t0\t0\t0\tzsh")).toBeUndefined();
+    expect(parsePaneInfo("x\t1\t0\t0\t0\t0\t/dev/ttys1\tzsh")).toBeUndefined();
     expect(parsePaneInfo("%3\t123\t0\tzsh")).toBeUndefined();
     expect(shellName("-zsh")).toBe("zsh");
     expect(shellName("/bin/bash")).toBe("bash");
@@ -226,7 +286,7 @@ describe("host_send_keys", () => {
     expect(result.isError).toBeFalsy();
     expect(structured(result)).toEqual({ ok: true });
     expect(host.calls).toEqual([
-      display("main:1"),
+      ...resolveCalls("%1"),
       ["send-keys", "-t", "%1", "-l", "--", "git status"],
       ["send-keys", "-t", "%1", "--", "Enter"],
       ["send-keys", "-t", "%1", "--", "C-c"],
@@ -281,8 +341,21 @@ describe("host_send_keys", () => {
     const result = await client.callTool({ name: "host_send_keys", arguments: { target: "gone", keys: ["a", "Enter"] } });
 
     expect(result.isError).toBe(true);
-    expect(JSON.stringify(result.content)).toContain("gone");
-    expect(host.calls).toEqual([display("gone")]);
+    expect(JSON.stringify(result.content)).toContain("No such target: gone");
+    expect(host.calls).toEqual([LIST_PANES_ARGS]);
+    await client.close();
+  });
+
+  it("refuses a pane in copy mode, where keys would go to copy-mode bindings", async () => {
+    const host = fakeHost({ copy: { id: "%1", pid: 100, inMode: true } });
+    running = await start(host.tmux, { ps: host.ps });
+    const client = await connect(running);
+
+    const result = await client.callTool({ name: "host_send_keys", arguments: { target: "copy", keys: ["q", "Enter"] } });
+
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain("copy mode");
+    expect(host.calls.filter((call) => call[0] === "send-keys")).toEqual([]);
     await client.close();
   });
 });
@@ -303,11 +376,12 @@ describe("host_run", () => {
 
     expect(result.isError).toBeFalsy();
     expect(structured<Run>(result)).toEqual({ target: "main:1.0", text: "$ make\nbuilt\n$", truncated: false, timedOut: false });
-    expect(host.calls[0]).toEqual(display("main:1.0"));
+    expect(host.calls.slice(0, 2)).toEqual(resolveCalls("%2"));
     expect(host.sent("%2")).toEqual(["C-u", "make", "Enter"]);
     expect(host.calls.filter((call) => call[0] === "send-keys")[1]).toEqual(["send-keys", "-t", "%2", "-l", "--", "make"]);
     expect(host.calls.at(-1)).toEqual(["capture-pane", "-p", "-J", "-t", "%2", "-S", "-60"]);
-    expect(host.psCalls.every((call) => call.join(" ") === "-o tpgid= -p 200")).toBe(true);
+    expect(host.psCalls.length).toBeGreaterThan(0);
+    expect(host.psCalls.every((call) => call.join(" ") === PROCESS_LIST_ARGS.join(" "))).toBe(true);
     await client.close();
   });
 
@@ -482,7 +556,8 @@ describe("host_run", () => {
     const result = await client.callTool({ name: "host_run", arguments: { target: "nope", command: "ls" } });
 
     expect(result.isError).toBe(true);
-    expect(host.calls).toEqual([display("nope")]);
+    expect(JSON.stringify(result.content)).toContain("No such target: nope");
+    expect(host.calls).toEqual([LIST_PANES_ARGS]);
     await client.close();
   });
 
@@ -629,7 +704,7 @@ describe("host_new_window", () => {
 
     expect(structured(unnamed)).toEqual({ window: "main:4" });
     expect(structured(named)).toEqual({ window: "main:4" });
-    expect(host.calls).toEqual([display("main"), newWindowArgs("main"), display("main"), newWindowArgs("main", "logs")]);
+    expect(host.calls).toEqual([LIST_PANES_ARGS, newWindowArgs("$0"), LIST_PANES_ARGS, newWindowArgs("$0", "logs")]);
     expect(newWindowArgs("main")).toContain("-d");
     await client.close();
   });
@@ -663,7 +738,245 @@ describe("host_new_window", () => {
     const result = await client.callTool({ name: "host_new_window", arguments: { session: "nope" } });
 
     expect(result.isError).toBe(true);
-    expect(JSON.stringify(result.content)).toContain("nope");
+    expect(JSON.stringify(result.content)).toContain("No such target: nope");
+    await client.close();
+  });
+});
+
+describe("exact target resolution", () => {
+  const row = (fields: Partial<PaneRow> & { paneId: string }): PaneRow => ({
+    paneIndex: 0, paneActive: true, windowId: "@0", windowIndex: 0, windowActive: true,
+    sessionId: "$0", sessionName: "main", windowName: "zsh", ...fields,
+  });
+  const rows: PaneRow[] = [
+    row({ paneId: "%0", sessionId: "$0", sessionName: "production", windowId: "@0", windowName: "bash" }),
+    row({ paneId: "%1", sessionId: "$1", sessionName: "c", windowId: "@1", windowIndex: 0, windowName: "bash" }),
+    row({ paneId: "%2", sessionId: "$1", sessionName: "c", windowId: "@2", windowIndex: 1, windowActive: false, windowName: "b" }),
+    row({ paneId: "%3", sessionId: "$1", sessionName: "c", windowId: "@2", windowIndex: 1, windowActive: false, windowName: "b", paneIndex: 1, paneActive: false }),
+    row({ paneId: "%4", sessionId: "$1", sessionName: "c", windowId: "@3", windowIndex: 2, windowActive: false, windowName: "7" }),
+    row({ paneId: "%5", sessionId: "$1", sessionName: "c", windowId: "@4", windowIndex: 7, windowActive: false, windowName: "my.win" }),
+    row({ paneId: "%6", sessionId: "$1", sessionName: "c", windowId: "@5", windowIndex: 8, windowActive: false, windowName: "dup" }),
+    row({ paneId: "%7", sessionId: "$1", sessionName: "c", windowId: "@6", windowIndex: 9, windowActive: false, windowName: "dup" }),
+    row({ paneId: "%8", sessionId: "$2", sessionName: "a.b:c", windowId: "@7" }),
+    // A session grouped with c lists c's first window again.
+    row({ paneId: "%1", sessionId: "$3", sessionName: "c-group", windowId: "@1", windowName: "bash" }),
+  ];
+  const resolve = (target: string) => {
+    const found = resolveTarget(rows, target);
+    return typeof found === "object" ? found.paneId : found;
+  };
+
+  it("matches session names exactly, never by prefix or pattern", () => {
+    expect(resolve("production")).toBe("%0");
+    expect(resolve("prod")).toBeUndefined();
+    expect(resolve("prod:0")).toBeUndefined();
+    expect(resolve("product")).toBeUndefined();
+    expect(resolve("c")).toBe("%1");
+    expect(resolve("c-")).toBeUndefined();
+  });
+
+  it("never falls back to a window name in another session", () => {
+    expect(resolve("b")).toBeUndefined();
+    expect(resolve("bash")).toBeUndefined();
+    expect(resolve("c:b")).toBe("%2");
+    expect(resolve("production:b")).toBeUndefined();
+  });
+
+  it("resolves window indexes before names, exact names, and pane indexes", () => {
+    expect(resolve("c:1")).toBe("%2");
+    expect(resolve("c:1.1")).toBe("%3");
+    expect(resolve("c:b.1")).toBe("%3");
+    expect(resolve("c:1.2")).toBeUndefined();
+    expect(resolve("c:7")).toBe("%5");
+    expect(resolve("c:2")).toBe("%4");
+    expect(resolve("c:my.win")).toBe("%5");
+    expect(resolve("c:my")).toBeUndefined();
+    expect(resolve("c:")).toBe("%1");
+    expect(resolve("c:dup")).toBe("ambiguous");
+    expect(resolve("c:8")).toBe("%6");
+  });
+
+  it("resolves pane, window and session ids, and whole session names holding : or .", () => {
+    expect(resolve("%3")).toBe("%3");
+    expect(resolve("%1")).toBe("%1");
+    expect(resolve("%99")).toBeUndefined();
+    expect(resolve("@2")).toBe("%2");
+    expect(resolve("@1")).toBe("%1");
+    expect(resolve("$1")).toBe("%1");
+    expect(resolve("$1:1.1")).toBe("%3");
+    expect(resolve("c:@4")).toBe("%5");
+    expect(resolve("production:@4")).toBeUndefined();
+    expect(resolve("a.b:c")).toBe("%8");
+    expect(resolve("a.b")).toBeUndefined();
+  });
+
+  it("resolves a session to its active pane, exactly", () => {
+    expect(resolveSession(rows, "c")?.paneId).toBe("%1");
+    expect(resolveSession(rows, "$0")?.sessionName).toBe("production");
+    expect(resolveSession(rows, "prod")).toBeUndefined();
+    expect(resolveSession(rows, "c:1")).toBeUndefined();
+  });
+
+  it("parses list-panes rows, skipping lines it cannot read", () => {
+    const line = ["%3", "1", "0", "@2", "4", "1", "$1", "work", "logs"].join("\t");
+    expect(parsePaneRows(`${line}\n\nbad\n%x\t1\t0\t@2\t4\t1\t$1\twork\tlogs\n`)).toEqual([
+      {
+        paneId: "%3", paneIndex: 1, paneActive: false, windowId: "@2", windowIndex: 4, windowActive: true,
+        sessionId: "$1", sessionName: "work", windowName: "logs",
+      },
+    ]);
+  });
+});
+
+describe("process listing", () => {
+  const listing = [
+    "    1     1     0 ??       /sbin/launchd",
+    "  200   200   200 ttys004  sh -c python3 -q; exec bash",
+    "  201   200   200 ttys004  /usr/bin/python3 -q",
+    "  300   300   305 ttys005  -zsh",
+    "  305   305   305 ttys005  vim notes",
+    "  400   200   200 ttys009  other tty",
+    "  500   500    -1 ?        kworker",
+    "garbage",
+  ].join("\n");
+
+  it("parses pid, group, foreground group, tty and the command line", () => {
+    const rows = parseProcesses(listing);
+    expect(rows).toHaveLength(7);
+    expect(rows[1]).toEqual({ pid: 200, pgid: 200, tpgid: 200, tty: "ttys004", args: "sh -c python3 -q; exec bash" });
+    expect(rows[6]?.tpgid).toBe(-1);
+  });
+
+  it("lists the other processes on the pane's terminal in its foreground group", () => {
+    const rows = parseProcesses(listing);
+    expect(terminalState(rows, 200, "ttys004")).toEqual({
+      foreground: 200,
+      others: [rows[2]],
+      args: "sh -c python3 -q; exec bash",
+    });
+    expect(terminalState(rows, 300, "ttys005")?.foreground).toBe(305);
+    expect(terminalState(rows, 300, "ttys005")?.others.map((p) => p.pid)).toEqual([305]);
+    expect(terminalState(rows, 999, "ttys004")).toBeUndefined();
+    expect(programName("/usr/bin/python3 -q")).toBe("python3");
+    expect(programName("-zsh")).toBe("zsh");
+  });
+
+  it("tells interactive shells from shells running a script", () => {
+    for (const args of ["-zsh", "zsh", "/bin/sh", "bash --norc --noprofile", "bash -l", "bash -i -c ls", "zsh -o vi",
+      "bash --rcfile ~/.myrc", "bash -s", "bash -s arg", "fish --init-command x", "bash --norc --noprofile -i"]) {
+      expect(isInteractiveShell(args), args).toBe(true);
+    }
+    for (const args of ["sh -c read x", "/bin/zsh -c ssh prod; exec zsh", "bash -lc make", "-zsh -c make", "bash deploy.sh",
+      "bash -- deploy.sh", "fish --command ls", "sh -e script", "bash --norc script.sh"]) {
+      expect(isInteractiveShell(args), args).toBe(false);
+    }
+  });
+});
+
+describe("host_run with programs sharing the shell's process group", () => {
+  let running: Running;
+  afterEach(() => running.close());
+
+  it("refuses a pane whose shell, without job control, runs a program in its own group", async () => {
+    const host = fakeHost({ py: { id: "%1", pid: 100, command: "bash", before: [{ others: ["/usr/bin/python3 -q"], line: ">>> ", x: 4 }] } });
+    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    const client = await connect(running);
+
+    const result = await client.callTool({ name: "host_run", arguments: { target: "py", command: "print(6*7)" } });
+
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain("busy running python3");
+    expect(host.calls.filter((call) => call[0] === "send-keys")).toEqual([]);
+    await client.close();
+  });
+
+  it("refuses a pane whose own process is a shell running a script, even waiting on read", async () => {
+    const host = fakeHost({ script: { id: "%1", pid: 100, command: "sh", args: "sh -c printf 'Continue? '; read x", before: [{ x: 10 }] } });
+    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    const client = await connect(running);
+
+    const result = await client.callTool({ name: "host_run", arguments: { target: "script", command: "echo INJECTED" } });
+
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain("busy running a script in sh");
+    expect(host.calls.filter((call) => call[0] === "send-keys")).toEqual([]);
+    await client.close();
+  });
+
+  it("waits out a prompt's own command substitution, then types", async () => {
+    // bash runs PS1's $(...) in its own group while it draws the prompt.
+    const drawing = { others: ["git status"], x: 0, line: "" };
+    const host = fakeHost({ main: { id: "%1", pid: 100, before: [drawing, drawing, {}] } });
+    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    const client = await connect(running);
+
+    const result = await client.callTool({ name: "host_run", arguments: { target: "main", command: "ls" } });
+
+    expect(result.isError).toBeFalsy();
+    expect(host.sent("%1")).toEqual(["C-u", "ls", "Enter"]);
+    await client.close();
+  });
+
+  it("does not report done while a program runs in the shell's group, even with a still screen", async () => {
+    const running1 = { others: ["make"], y: 1 };
+    const host = fakeHost({ main: { id: "%1", pid: 100, afterEnter: [running1, running1, running1, running1, { y: 1 }] } });
+    running = await start(host.tmux, { ps: host.ps, runWait: { ...fastWait, timeoutMs: 5_000 } });
+    const client = await connect(running);
+
+    const result = await client.callTool({ name: "host_run", arguments: { target: "main", command: "make" } });
+
+    expect(structured<Run>(result).timedOut).toBe(false);
+    const enter = host.calls.findIndex((call) => call.at(-1) === "Enter");
+    const readsAfter = host.calls.slice(enter).filter((call) => call[0] === "display-message").length;
+    // Four reads with make in the group, then two matching prompt reads.
+    expect(readsAfter).toBeGreaterThanOrEqual(6);
+    await client.close();
+  });
+});
+
+describe("tools resolve targets exactly", () => {
+  let running: Running;
+  afterEach(() => running.close());
+
+  const panes = (): Record<string, PaneSpec> => ({
+    production: { id: "%1", pid: 100 },
+    "c:bash": { id: "%2", pid: 200 },
+  });
+
+  for (const target of ["prod", "b", "bash", "product*"]) {
+    it(`refuses ${target}, which tmux would match fuzzily, in every tool`, async () => {
+      const host = fakeHost(panes());
+      running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+      const client = await connect(running);
+
+      const calls = [
+        { name: "host_run", arguments: { target, command: "ls" } },
+        { name: "host_send_keys", arguments: { target, keys: ["ls"] } },
+        { name: "host_capture_pane", arguments: { target } },
+        { name: "host_new_window", arguments: { session: target } },
+      ];
+      for (const call of calls) {
+        const result = await client.callTool(call);
+        expect(result.isError, call.name).toBe(true);
+        if (target !== "product*") expect(JSON.stringify(result.content), call.name).toContain(`No such target: ${target}`);
+      }
+      expect(host.calls.every((call) => call[0] === "list-panes")).toBe(true);
+      await client.close();
+    });
+  }
+
+  it("acts on exactly named targets by pane id", async () => {
+    const host = fakeHost(panes(), { capture: "$ ls\n" });
+    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    const client = await connect(running);
+
+    expect((await client.callTool({ name: "host_send_keys", arguments: { target: "c:bash", keys: ["q"] } })).isError).toBeFalsy();
+    expect((await client.callTool({ name: "host_capture_pane", arguments: { target: "production" } })).isError).toBeFalsy();
+    expect((await client.callTool({ name: "host_new_window", arguments: { session: "production" } })).isError).toBeFalsy();
+
+    expect(host.calls).toContainEqual(["send-keys", "-t", "%2", "-l", "--", "q"]);
+    expect(host.calls).toContainEqual(["capture-pane", "-p", "-J", "-t", "%1", "-S", "-60"]);
+    expect(host.calls).toContainEqual(newWindowArgs("$0"));
     await client.close();
   });
 });

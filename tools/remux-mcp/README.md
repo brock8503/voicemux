@@ -16,7 +16,18 @@ client tools.
 | `host_capture_pane` | `target` (tmux target, `^[A-Za-z0-9_.:%$@-]{1,64}$`), `lines` (integer 1 to 2000, default 60) | `{ target, text, truncated }`; `text` is at most 4096 bytes, newest output kept |
 | `host_send_keys` | `target`, `keys` (1 to 64 items, each at most 4096 characters) | `{ ok: true }` |
 | `host_run` | `target`, `command` (one line, at most 4096 characters) | `{ target, text, truncated, timedOut }` |
-| `host_new_window` | `session` (tmux target), `name` (optional, 1 to 64 characters, no leading `-`) | `{ window }` as `session:index` |
+| `host_new_window` | `session` (a session name or `$` id), `name` (optional, 1 to 64 characters, no `#`, no leading `-`) | `{ window }` as `session:index` |
+
+Targets are matched exactly, never the way tmux's own `-t` would match them
+(a unique prefix or pattern of a session name, or failing that a window name
+in some other session). A target is a pane id (`%3`), a window id (`@2`, its
+active pane), or `session[:window[.pane]]`: the session is its `$` id or its
+whole name, the window its `@` id, its index or its whole name, and the pane
+its index; a session or window alone means its active pane. Every tool lists
+the panes (`list-panes -a`), picks the one exact match, and then addresses
+tmux only by pane or session id. A target with no exact match is refused with
+"No such target: <target>"; one that names two windows of the same name is
+refused too.
 
 The first two are read tools. **`host_send_keys`, `host_run` and
 `host_new_window` are write tools: set each to require approval in the
@@ -28,17 +39,28 @@ ElevenLabs MCP server settings.**
   `C-a` to `C-z`, `M-<letter>`, `F1` to `F12`) is sent as that key; anything
   else is typed literally with `-l`. Literal text may not contain control
   characters (tabs and newlines included) or invisible formatting characters;
-  send `Enter` or `Tab` items instead.
+  send `Enter` or `Tab` items instead. A pane in copy mode is refused, since
+  its keys would go to copy-mode bindings rather than the program. The app's
+  approval card shows key items as `[Enter]` and text items quoted; it keeps
+  its own copy of the key names, and both pass `test/key-name-vectors.json`.
 - `host_run` only types into a pane whose shell is idle at a drawn prompt:
   the pane's command is a shell (`sh`, `bash`, `zsh`, `fish`, `dash`, `ksh`),
-  the pane is not in copy mode, the terminal's foreground process group is
-  the shell's own pid (`ps -o tpgid= -p <pane_pid>`, so a running script is
-  refused even though tmux names it `bash`), the cursor is past column 0, and
-  two reads 150 ms apart show the same cursor, history size and cursor line.
-  It waits up to 5 seconds for that, then refuses. It sends `C-u` (clearing
+  the pane is not in copy mode, the pane's own process is a shell started
+  interactive (not `sh -c '...'` or `bash script.sh`, whose prompts belong to
+  the script), the terminal's foreground process group is the shell's own
+  pid, and no other process on the pane's terminal is in that group. One
+  `ps -A -o pid=,pgid=,tpgid=,tty=,args=`, filtered by `#{pane_tty}`, shows
+  all three. tmux names a pane after its foreground group's leader, so a job
+  the shell started with job control is refused even though tmux names it
+  `bash`; a shell without job control (a pane started as `sh -c '...'`, or
+  after `set +m`) runs its programs in its own group, so they show up only as
+  other members of it. The cursor must also be past column 0, and two reads
+  150 ms apart must show the same cursor, history size and cursor line. It
+  waits up to 5 seconds for that (a prompt's own `$(...)` runs in the shell's
+  group while it draws), then refuses. It sends `C-u` (clearing
   anything half typed), types the command literally and presses Enter. The
-  command counts as finished once the shell again owns the terminal at a
-  settled prompt and either a job owned the terminal meanwhile or the screen
+  command counts as finished once the shell again owns the terminal, by the
+  same test, at a settled prompt and either a job owned the terminal meanwhile or the screen
   has moved on from the typed line (builtins such as `cd` never hand the
   terminal over). It waits at most 60 seconds (then `timedOut` is true) and
   returns the last 60 lines, capped and redacted like `host_capture_pane`. At
@@ -305,7 +327,7 @@ read "on mac-mini via host server".
 
 ## Develop
 
-Requires Node 22 or later.
+Requires Node 22.12 or later.
 
 ```sh
 npm ci

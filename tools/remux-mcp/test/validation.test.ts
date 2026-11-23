@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { isValidTarget } from "../src/validate.js";
-import { connect, fakeTmux, start, type Running } from "./helpers.js";
+import { captureTmux, connect, fakeTmux, start, type Running } from "./helpers.js";
 
 const hostile = [
   "foo; rm -rf ~",
@@ -50,7 +50,7 @@ describe("host_capture_pane argument validation", () => {
   });
 
   it("rejects line counts outside 1 to 2000 and non-integers", async () => {
-    const tmux = fakeTmux(() => ({ stdout: "", code: 0 }));
+    const tmux = captureTmux("");
     running = await start(tmux.exec);
     const client = await connect(running);
 
@@ -64,7 +64,7 @@ describe("host_capture_pane argument validation", () => {
       const result = await client.callTool({ name: "host_capture_pane", arguments: { target: "main", lines } });
       expect(result.isError).toBeFalsy();
     }
-    expect(tmux.calls.map((args) => args.at(-1))).toEqual(["-1", "-2000"]);
+    expect(tmux.calls.filter((args) => args[0] === "capture-pane").map((args) => args.at(-1))).toEqual(["-1", "-2000"]);
     await client.close();
   });
 });

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { trimCapture } from "../src/tmux.js";
-import { connect, fakeTmux, start, structured, type Running } from "./helpers.js";
+import { LIST_PANES_ARGS, trimCapture } from "../src/tmux.js";
+import { captureTmux, connect, start, structured, type Running } from "./helpers.js";
 
 type Capture = { target: string; text: string; truncated: boolean };
 
@@ -9,33 +9,33 @@ describe("host_capture_pane", () => {
   afterEach(() => running.close());
 
   it("captures 60 lines by default", async () => {
-    const tmux = fakeTmux(() => ({ stdout: "$ ls\nfile\n", code: 0 }));
+    const tmux = captureTmux("$ ls\nfile\n");
     running = await start(tmux.exec);
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_capture_pane", arguments: { target: "main:1.0" } });
 
-    expect(tmux.calls).toEqual([["capture-pane", "-p", "-J", "-t", "main:1.0", "-S", "-60"]]);
+    expect(tmux.calls).toEqual([LIST_PANES_ARGS, ["capture-pane", "-p", "-J", "-t", "%1", "-S", "-60"]]);
     expect(result.isError).toBeFalsy();
     expect(structured<Capture>(result)).toEqual({ target: "main:1.0", text: "$ ls\nfile", truncated: false });
     await client.close();
   });
 
   it("passes the requested line count and keeps only that many lines", async () => {
-    const tmux = fakeTmux(() => ({ stdout: "one\ntwo\nthree\nfour\n", code: 0 }));
+    const tmux = captureTmux("one\ntwo\nthree\nfour\n");
     running = await start(tmux.exec);
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_capture_pane", arguments: { target: "%3", lines: 2 } });
 
-    expect(tmux.calls).toEqual([["capture-pane", "-p", "-J", "-t", "%3", "-S", "-2"]]);
+    expect(tmux.calls).toEqual([LIST_PANES_ARGS, ["capture-pane", "-p", "-J", "-t", "%3", "-S", "-2"]]);
     expect(structured<Capture>(result)).toEqual({ target: "%3", text: "three\nfour", truncated: true });
     await client.close();
   });
 
   it("caps the text at 4096 bytes and keeps the tail", async () => {
     const lines = Array.from({ length: 200 }, (_, i) => `line ${String(i).padStart(3, "0")} ${"x".repeat(40)}`);
-    const tmux = fakeTmux(() => ({ stdout: lines.join("\n") + "\n", code: 0 }));
+    const tmux = captureTmux(lines.join("\n") + "\n");
     running = await start(tmux.exec);
     const client = await connect(running);
 
@@ -50,7 +50,7 @@ describe("host_capture_pane", () => {
   });
 
   it("redacts secrets in the capture", async () => {
-    const tmux = fakeTmux(() => ({ stdout: "$ env\nGITHUB_TOKEN=abc123xyz\n", code: 0 }));
+    const tmux = captureTmux("$ env\nGITHUB_TOKEN=abc123xyz\n");
     running = await start(tmux.exec);
     const client = await connect(running);
 
@@ -61,14 +61,28 @@ describe("host_capture_pane", () => {
   });
 
   it("reports a tool error when tmux cannot capture the pane", async () => {
-    const tmux = fakeTmux(() => ({ stdout: "", code: 1 }));
+    const tmux = captureTmux(undefined);
     running = await start(tmux.exec);
     const client = await connect(running);
 
-    const result = await client.callTool({ name: "host_capture_pane", arguments: { target: "nope" } });
+    const result = await client.callTool({ name: "host_capture_pane", arguments: { target: "main" } });
 
     expect(result.isError).toBe(true);
-    expect(JSON.stringify(result.content)).toContain("nope");
+    expect(JSON.stringify(result.content)).toContain("main");
+    await client.close();
+  });
+
+  it("refuses a target with no exact match, without capturing", async () => {
+    const tmux = captureTmux("secret\n");
+    running = await start(tmux.exec);
+    const client = await connect(running);
+
+    for (const target of ["nope", "ma", "logs", "main:log"]) {
+      const result = await client.callTool({ name: "host_capture_pane", arguments: { target } });
+      expect(result.isError, target).toBe(true);
+      expect(JSON.stringify(result.content)).toContain(`No such target: ${target}`);
+    }
+    expect(tmux.calls.every((call) => call[0] === "list-panes")).toBe(true);
     await client.close();
   });
 });

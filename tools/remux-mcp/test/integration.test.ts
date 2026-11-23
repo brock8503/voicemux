@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { execPs, execTmux, foregroundGroupArgs, parseForegroundGroup, shellName, type TmuxExec } from "../src/tmux.js";
+import {
+  execPs,
+  execTmux,
+  parseProcesses,
+  PROCESS_LIST_ARGS,
+  shellName,
+  terminalState,
+  type TmuxExec,
+} from "../src/tmux.js";
 import { connect, start, structured, type Running } from "./helpers.js";
 
 /**
@@ -9,7 +17,12 @@ import { connect, start, structured, type Running } from "./helpers.js";
  *
  * Two real interactive shells: `it` is bash with a prompt that takes a second to expand (like a git
  * prompt), so the shell owns the terminal for a while after each command without having drawn its
- * prompt; `plain` is /bin/sh with its default prompt.
+ * prompt; `plain` is /bin/sh with its default prompt. `nojc` is bash with job control off, so the
+ * programs it runs share its process group.
+ *
+ * Two panes whose own process is a shell running a script (`sh -c '...'`), where tmux names the pane
+ * `sh` even while a program runs: `py` runs python3 (or cat, without python3), `readx` waits on
+ * `read`. And a session `production` with a window `b`, for exact target matching.
  */
 const SOCKET = "remux-mcp-test";
 const SLOW_PROMPT = "$(sleep 1)$ ";
@@ -55,8 +68,14 @@ describe.skipIf(process.env.REMUX_MCP_INTEGRATION !== "1")("integration with a r
     const slow = ["new-session", "-d", "-s", "it", "-e", `PS1=${SLOW_PROMPT}`, "bash", "--norc", "--noprofile"];
     expect((await testTmux(["-f", "/dev/null", ...slow])).code).toBe(0);
     expect((await testTmux(["new-session", "-d", "-s", "plain", "/bin/sh"])).code).toBe(0);
-    expect(await waitForPrompt("it")).toBe(true);
-    expect(await waitForPrompt("plain")).toBe(true);
+    expect((await testTmux(["new-session", "-d", "-s", "nojc", "-e", "PS1=$ ", "bash", "--norc", "--noprofile"])).code).toBe(0);
+    const python = "if command -v python3 >/dev/null; then python3 -q; else cat; fi; exec bash --norc --noprofile -i";
+    expect((await testTmux(["new-session", "-d", "-s", "py", "sh", "-c", python])).code).toBe(0);
+    const prompt = "printf 'Continue? '; read x; exec bash --norc --noprofile -i";
+    expect((await testTmux(["new-session", "-d", "-s", "readx", "sh", "-c", prompt])).code).toBe(0);
+    expect((await testTmux(["new-session", "-d", "-s", "production", "-e", "PS1=$ ", "bash", "--norc", "--noprofile"])).code).toBe(0);
+    expect((await testTmux(["new-window", "-d", "-t", "production", "-n", "b", "bash", "--norc", "--noprofile"])).code).toBe(0);
+    for (const target of ["it", "plain", "nojc", "production", "production:b"]) expect(await waitForPrompt(target)).toBe(true);
     running = await start(testTmux);
   });
 
@@ -148,13 +167,14 @@ describe.skipIf(process.env.REMUX_MCP_INTEGRATION !== "1")("integration with a r
   it("refuses to type into a script waiting on read, though tmux names it a shell", async () => {
     await sendKeys("plain", ["sh -c 'read x'", "Enter"]);
     // Wait until the script owns the terminal, while tmux still names a shell as the command.
-    const { stdout: pidText } = await testTmux(["display-message", "-p", "-t", "plain", "#{pane_pid}"]);
-    const pid = Number(pidText.trim());
+    const { stdout: paneText } = await testTmux(["display-message", "-p", "-t", "plain", "#{pane_pid}\t#{pane_tty}"]);
+    const [pidText = "", tty = ""] = paneText.trim().split("\t");
+    const pid = Number(pidText);
     let scriptRunning = false;
     for (const deadline = Date.now() + 5_000; Date.now() < deadline && !scriptRunning; await sleep(50)) {
-      const group = parseForegroundGroup((await execPs(foregroundGroupArgs(pid))).stdout);
+      const state = terminalState(parseProcesses((await execPs(PROCESS_LIST_ARGS)).stdout), pid, tty.replace(/^\/dev\//, ""));
       const { stdout: command } = await testTmux(["display-message", "-p", "-t", "plain", "#{pane_current_command}"]);
-      scriptRunning = group !== undefined && group !== pid && shellName(command.trim()) !== undefined;
+      scriptRunning = state !== undefined && state.foreground !== pid && shellName(command.trim()) !== undefined;
     }
     expect(scriptRunning).toBe(true);
 
@@ -163,5 +183,60 @@ describe.skipIf(process.env.REMUX_MCP_INTEGRATION !== "1")("integration with a r
     expect(result.isError).toBe(true);
     expect(JSON.stringify(result.content)).toContain("busy");
     await sendKeys("plain", ["C-c"]);
+  }, 70_000);
+
+  async function screenOf(target: string) {
+    return (await testTmux(["capture-pane", "-p", "-t", target])).stdout;
+  }
+
+  it("refuses a pane whose shell runs a program without job control, though tmux names it bash", async () => {
+    await sendKeys("nojc", ["set +m", "Enter"]);
+    await sleep(300);
+    await sendKeys("nojc", ["cat", "Enter"]);
+    await sleep(500);
+    const { stdout: command } = await testTmux(["display-message", "-p", "-t", "nojc", "#{pane_current_command}"]);
+    expect(shellName(command.trim())).toBe("bash");
+
+    const { result } = await run("nojc", "echo typed-into-cat");
+
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain("busy running cat");
+    expect(await screenOf("nojc")).not.toContain("typed-into-cat");
+    await sendKeys("nojc", ["C-d"]);
+  }, 70_000);
+
+  it("refuses a pane whose own process is sh -c running python3 (or cat), and one waiting on read", async () => {
+    await sleep(500);
+    for (const target of ["py", "readx"]) {
+      const { stdout: command } = await testTmux(["display-message", "-p", "-t", target, "#{pane_current_command}"]);
+      expect(shellName(command.trim()), target).toBeDefined();
+
+      const { result } = await run(target, "print('INJECTED')");
+
+      expect(result.isError, target).toBe(true);
+      expect(JSON.stringify(result.content), target).toContain("busy");
+      expect(await screenOf(target), target).not.toContain("INJECTED");
+    }
+  }, 70_000);
+
+  it("runs only in exactly named targets, never a session prefix or another session's window", async () => {
+    for (const target of ["prod", "b", "producti"]) {
+      const { result } = await run(target, "echo fuzzy-ran");
+      expect(result.isError, target).toBe(true);
+      expect(JSON.stringify(result.content), target).toContain(`No such target: ${target}`);
+      const keys = await sendKeys(target, ["echo fuzzy-keys"]);
+      expect(keys.isError, target).toBe(true);
+    }
+    const client = await connect(running!);
+    const window = await client.callTool({ name: "host_new_window", arguments: { session: "prod" } });
+    expect(window.isError).toBe(true);
+    const capture = await client.callTool({ name: "host_capture_pane", arguments: { target: "prod" } });
+    expect(capture.isError).toBe(true);
+    await client.close();
+    for (const target of ["production", "production:b"]) expect(await screenOf(target)).not.toContain("fuzzy");
+
+    const { body } = await run("production:b", "echo exact-ran");
+    expect(lines(body.text)).toContain("exact-ran");
+    expect(await screenOf("production:0")).not.toContain("exact-ran");
   }, 70_000);
 });

@@ -1,0 +1,14 @@
+{
+  "keys": [
+    "Enter", "Escape", "Tab", "BSpace", "Space",
+    "Up", "Down", "Left", "Right", "Home", "End",
+    "PageUp", "PPage", "PageDown", "NPage",
+    "C-a", "C-c", "C-m", "C-j", "C-u", "C-z",
+    "M-a", "M-x", "M-Q", "M-Z",
+    "F1", "F9", "F10", "F12"
+  ],
+  "text": [
+    "enter", "ENTER", "Enter ", " Enter", "C-1", "C-aa", "C-A", "M-1", "M-ab", "F0", "F13", "F01",
+    "C-M-x", "S-Up", "KP0", "BTab", "DC", "IC", "ls", "", "#{host}", "[Enter]", "rm -rf ~", "C-", "M-", "F"
+  ]
+}

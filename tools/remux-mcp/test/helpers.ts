@@ -60,3 +60,17 @@ export async function connect(running: Running, token = TOKEN): Promise<Client> 
 export function structured<T>(result: Awaited<ReturnType<Client["callTool"]>>): T {
   return result.structuredContent as T;
 }
+
+/** `list-panes -a` output: session `main` (id `$0`) with pane %1 in its active window 1 and pane %3 in window 3. */
+export const MAIN_PANES = [
+  ["%1", "0", "1", "@1", "1", "1", "$0", "main", "zsh"].join("\t"),
+  ["%3", "0", "1", "@3", "3", "0", "$0", "main", "logs"].join("\t"),
+].join("\n") + "\n";
+
+/** A fake tmux that lists `MAIN_PANES` and answers `capture-pane` with `capture` (exit 1 when undefined). */
+export function captureTmux(capture: string | undefined): FakeTmux {
+  return fakeTmux((args) => {
+    if (args[0] === "list-panes") return { stdout: MAIN_PANES, code: 0 };
+    return capture === undefined ? { stdout: "", code: 1 } : { stdout: capture, code: 0 };
+  });
+}

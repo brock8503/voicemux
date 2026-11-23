@@ -10,21 +10,29 @@ import {
   cursorLineArgs,
   DEFAULT_CAPTURE_LINES,
   execPs,
-  foregroundGroupArgs,
+  isInteractiveShell,
   isKeyName,
+  LIST_PANES_ARGS,
   LIST_SESSIONS_ARGS,
   MAX_CAPTURE_BYTES,
   MAX_CAPTURE_LINES,
   newWindowArgs,
   paneInfoArgs,
-  parseForegroundGroup,
   parsePaneInfo,
+  parsePaneRows,
+  parseProcesses,
   parseSessions,
   type PaneInfo,
+  type PaneRow,
+  PROCESS_LIST_ARGS,
   type ProcessExec,
+  programName,
+  resolveSession,
+  resolveTarget,
   sendKeyArgs,
   sendTextArgs,
   shellName,
+  terminalState,
   TMUX_NOT_FOUND,
   trimCapture,
   type TmuxExec,
@@ -44,7 +52,7 @@ export interface CreateServerOptions {
   tmux: TmuxExec;
   /** Browser origins allowed to call the server. A request with any other `Origin` is refused. */
   allowedOrigins?: string[];
-  /** Runs `ps`, used to find a pane's foreground process group. Tests pass a fake. */
+  /** Runs `ps`, used to see which processes own a pane's terminal. Tests pass a fake. */
   ps?: ProcessExec;
   /** How `host_run` waits for its command to finish. Tests shorten it; production uses the defaults. */
   runWait?: RunWait;
@@ -195,7 +203,7 @@ function buildMCPServer(host: HostState): McpServer {
       title: "Read a host tmux pane",
       description:
         "Returns the recent text of a tmux pane on this host (secrets redacted, at most 4096 bytes, newest kept). " +
-        "target is a tmux target such as main, main:1, main:1.0 or %3.",
+        "target is a tmux target such as main, main:1, main:1.0 or %3, matched exactly.",
       inputSchema: {
         target: targetSchema,
         lines: z.number().int().min(1).max(MAX_CAPTURE_LINES).default(DEFAULT_CAPTURE_LINES),
@@ -204,15 +212,17 @@ function buildMCPServer(host: HostState): McpServer {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ target, lines }) => {
-      const capture = await capturePane(tmux, target, lines);
-      if (capture === undefined) return failure(`Could not capture pane ${target}; it may not exist.`);
+      const pane = await resolvePane(tmux, target);
+      if ("error" in pane) return failure(pane.error);
+      const capture = await capturePane(tmux, pane.ok.paneId, lines);
+      if (capture === undefined) return failure(`Could not capture pane ${target}; it may have closed.`);
       return result({ target, ...capture });
     },
   );
 
   // Write tools. Each must be set to require approval in the ElevenLabs MCP server settings. Each
-  // resolves its target to a pane id and holds that pane's lock for its whole run, so calls on one
-  // pane never interleave.
+  // resolves its target exactly to a pane id and holds that pane's lock for its whole run, so calls
+  // on one pane never interleave.
 
   server.registerTool(
     "host_send_keys",
@@ -222,7 +232,7 @@ function buildMCPServer(host: HostState): McpServer {
         "Sends keys to a tmux pane on this host, in order. Each item is either a key name (Enter, Escape, Tab, " +
         "BSpace, Space, Up, Down, Left, Right, Home, End, PageUp, PageDown, C-a to C-z, M-<letter>, F1 to F12), " +
         "sent as that key, or text, typed literally. Text may not contain newlines, control or invisible " +
-        "formatting characters; send an Enter item instead of a newline.",
+        "formatting characters; send an Enter item instead of a newline. Refused while the pane is in copy mode.",
       inputSchema: {
         target: targetSchema,
         keys: z
@@ -243,6 +253,8 @@ function buildMCPServer(host: HostState): McpServer {
     },
     async ({ target, keys }, extra) =>
       withPane(host, target, extra.signal, async (pane) => {
+        // In copy mode keys go to copy-mode bindings (which can run commands), not the program.
+        if (pane.inMode) return failure(`Pane ${target} is in copy mode; not sending keys to it.`);
         for (const item of keys) {
           const { code } = await tmux(sendKeyArgs(pane.id, item));
           if (code !== 0) return failure(`Could not send keys to pane ${target}; it may have closed.`);
@@ -289,7 +301,8 @@ function buildMCPServer(host: HostState): McpServer {
     {
       title: "Open a window in a host tmux session",
       description:
-        "Opens a new window in a tmux session on this host and returns it as session:index. name is optional: " +
+        "Opens a new window in a tmux session on this host and returns it as session:index. session is a " +
+        "session name or $ id, matched exactly. name is optional: " +
         "1 to 64 characters, no #, no leading -, no control or formatting characters.",
       inputSchema: {
         session: targetSchema,
@@ -304,51 +317,93 @@ function buildMCPServer(host: HostState): McpServer {
       outputSchema: { window: z.string() },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
-    async ({ session, name }, extra) =>
-      withPane(host, session, extra.signal, async () => {
-        const { stdout, code } = await tmux(newWindowArgs(session, name));
+    async ({ session, name }, extra) => {
+      const listed = await listPanes(tmux);
+      const active = listed && resolveSession(listed, session);
+      if (active === undefined) return failure(noSuchTarget(session));
+      // The session's active pane stands in for the session, so the window opens between other calls on it.
+      return withLock(host, active.paneId, extra.signal, async () => {
+        const { stdout, code } = await tmux(newWindowArgs(active.sessionId, name));
         const window = stdout.trim();
         if (code !== 0 || window === "") return failure(`Could not open a window in session ${session}.`);
         return result({ window: scrub(window) });
-      }),
+      });
+    },
   );
 
   return server;
 }
 
-/** The pane `target` names now (a session or window target means its active pane), or undefined. */
-async function readPane(tmux: TmuxExec, target: string): Promise<PaneInfo | undefined> {
-  const { stdout, code } = await tmux(paneInfoArgs(target));
+/** The pane with id `id` (`%3`) now, or undefined. Only ever called with a pane id, so tmux matches exactly. */
+async function readPane(tmux: TmuxExec, id: string): Promise<PaneInfo | undefined> {
+  const { stdout, code } = await tmux(paneInfoArgs(id));
   return code === 0 ? parsePaneInfo(stdout) : undefined;
 }
 
+const noSuchTarget = (target: string) => `No such target: ${target}`;
+
+/** Every pane on the server, or undefined when tmux cannot list them (no server, say). */
+async function listPanes(tmux: TmuxExec): Promise<PaneRow[] | undefined> {
+  const { stdout, code } = await tmux(LIST_PANES_ARGS);
+  return code === 0 ? parsePaneRows(stdout) : undefined;
+}
+
 /**
- * Resolves `target` to its pane and runs `body` holding that pane's lock. An abort while waiting
- * or running ends the call with a tool error (nobody is listening by then) and releases the lock.
+ * The pane `target` names exactly (see `resolveTarget`), so a call never lands in a session or
+ * window the approval did not name.
  */
-async function withPane(
+async function resolvePane(tmux: TmuxExec, target: string): Promise<Outcome<PaneRow>> {
+  const rows = await listPanes(tmux);
+  const pane = rows && resolveTarget(rows, target);
+  if (pane === "ambiguous") return { error: `Target ${target} names more than one window; use its index or id.` };
+  return pane === undefined ? { error: noSuchTarget(target) } : { ok: pane };
+}
+
+/**
+ * Runs `body` holding pane `id`'s lock. An abort while waiting or running ends the call with a tool
+ * error (nobody is listening by then) and releases the lock.
+ */
+async function withLock(
   host: HostState,
-  target: string,
+  id: string,
   signal: AbortSignal | undefined,
-  body: (pane: PaneInfo) => Promise<CallToolResult>,
+  body: () => Promise<CallToolResult>,
 ): Promise<CallToolResult> {
-  const pane = await readPane(host.tmux, target);
-  if (pane === undefined) return failure(`Could not find pane ${target}; it may not exist.`);
   try {
-    return await host.locks.run(pane.id, signal, () => body(pane));
+    return await host.locks.run(id, signal, body);
   } catch (error) {
     if (error instanceof AbortedError) return failure("The request was cancelled.");
     throw error;
   }
 }
 
+/** Resolves `target` exactly to its pane, then runs `body` with the pane as read under its lock. */
+async function withPane(
+  host: HostState,
+  target: string,
+  signal: AbortSignal | undefined,
+  body: (pane: PaneInfo) => Promise<CallToolResult>,
+): Promise<CallToolResult> {
+  const resolved = await resolvePane(host.tmux, target);
+  if ("error" in resolved) return failure(resolved.error);
+  return withLock(host, resolved.ok.paneId, signal, async () => {
+    const pane = await readPane(host.tmux, resolved.ok.paneId);
+    if (pane === undefined) return failure(`Could not find pane ${target}; it may have closed.`);
+    return body(pane);
+  });
+}
+
 /**
  * What the pane looks like at one moment: its cursor and history (in `pane`), the text of the
- * cursor's line, and the terminal's foreground process group.
+ * cursor's line, the terminal's foreground process group and the other processes in it, and
+ * whether the pane's own process is an interactive shell.
  */
 interface PaneSnapshot {
   pane: PaneInfo;
   foreground: number;
+  /** Names of the processes other than the pane's own in the foreground group. */
+  others: string[];
+  interactive: boolean;
   line: string;
 }
 
@@ -356,16 +411,26 @@ interface PaneSnapshot {
 async function readSnapshot(host: HostState, id: string): Promise<PaneSnapshot | undefined> {
   const pane = await readPane(host.tmux, id);
   if (pane === undefined) return undefined;
-  const ps = await host.ps(foregroundGroupArgs(pane.pid));
-  const foreground = ps.code === 0 ? parseForegroundGroup(ps.stdout) : undefined;
-  if (foreground === undefined) return undefined;
+  const ps = await host.ps(PROCESS_LIST_ARGS);
+  const state = ps.code === 0 ? terminalState(parseProcesses(ps.stdout), pane.pid, pane.tty) : undefined;
+  if (state === undefined) return undefined;
   const capture = await host.tmux(cursorLineArgs(id, pane.cursorY));
   const line = capture.code === 0 ? capture.stdout.replace(/\r?\n$/, "") : "";
-  return { pane, foreground, line };
+  const others = state.others.map((process) => programName(process.args) || String(process.pid));
+  return { pane, foreground: state.foreground, others, interactive: isInteractiveShell(state.args), line };
 }
 
-/** The shell, not a job, owns the terminal. */
-const shellOwnsTerminal = (snap: PaneSnapshot) => snap.foreground === snap.pane.pid;
+/**
+ * An interactive shell, not a job, owns the terminal: the pane's process is a shell started
+ * interactive, the foreground group is its own, and nothing else is in that group. A shell without
+ * job control (`sh -c '...'` as the pane's command) runs its children in its own group, so a
+ * program it runs shows up only as another member of the group.
+ */
+const shellOwnsTerminal = (snap: PaneSnapshot) =>
+  shellName(snap.pane.command) !== undefined &&
+  snap.interactive &&
+  snap.foreground === snap.pane.pid &&
+  snap.others.length === 0;
 
 function sameScreen(a: PaneSnapshot, b: PaneSnapshot): boolean {
   return (
@@ -378,12 +443,18 @@ function sameScreen(a: PaneSnapshot, b: PaneSnapshot): boolean {
 }
 
 /**
- * The shell has drawn its prompt and is waiting: it owns the terminal, the cursor sits after some
- * prompt text (a shell still expanding PS1, say for a git prompt, leaves it at column 0), and two
- * reads in a row match.
+ * The shell has drawn its prompt and is waiting: it owns the terminal in both reads, the cursor
+ * sits after some prompt text (a shell still expanding PS1, say for a git prompt, leaves it at
+ * column 0), and two reads in a row match.
  */
 function isSettledPrompt(previous: PaneSnapshot | undefined, snap: PaneSnapshot): boolean {
-  return shellOwnsTerminal(snap) && snap.pane.cursorX > 0 && previous !== undefined && sameScreen(previous, snap);
+  return (
+    previous !== undefined &&
+    shellOwnsTerminal(previous) &&
+    shellOwnsTerminal(snap) &&
+    snap.pane.cursorX > 0 &&
+    sameScreen(previous, snap)
+  );
 }
 
 type Outcome<T> = { ok: T } | { error: string };
@@ -401,11 +472,16 @@ async function waitForSettledPrompt(
     const snap = await readSnapshot(host, id);
     if (snap === undefined) return { error: `Could not find pane ${target}; it may have closed.` };
     if (snap.pane.inMode) return { error: `Pane ${target} is in copy mode; not typing into it.` };
-    if (shellName(snap.pane.command) === undefined || !shellOwnsTerminal(snap)) {
+    const shell = shellName(snap.pane.command);
+    if (shell === undefined || snap.foreground !== snap.pane.pid) {
       return { error: `Pane ${target} is busy running ${scrub(snap.pane.command) || "something"}; not typing into it.` };
     }
+    if (!snap.interactive) return { error: `Pane ${target} is busy running a script in ${shell}; not typing into it.` };
     if (isSettledPrompt(previous, snap)) return { ok: snap };
     if (Date.now() >= deadline) {
+      // Another process in the shell's group: a program the shell runs without job control, or one
+      // that outlived the prompt's own command substitutions.
+      if (snap.others.length > 0) return { error: `Pane ${target} is busy running ${scrub(snap.others[0]!)}; not typing into it.` };
       return { error: `Pane ${target} has not settled at a shell prompt; not typing into it.` };
     }
     previous = snap;
@@ -465,8 +541,8 @@ async function waitForTyped(
 }
 
 /**
- * Polls until the command has finished: the shell owns the terminal and shows a settled prompt,
- * and either a job was seen owning the terminal meanwhile or the screen has moved on from the typed
+ * Polls until the command has finished: the shell owns the terminal (see `shellOwnsTerminal`) and
+ * shows a settled prompt, and either a job was seen owning the terminal meanwhile or the screen has moved on from the typed
  * line (a builtin such as `cd` never hands the terminal over). Resolves true when finished, false
  * at the timeout, and undefined when the pane closed. Rejects with `AbortedError` on abort.
  */
