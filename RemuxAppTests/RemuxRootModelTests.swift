@@ -5922,20 +5922,24 @@ extension XCTestCase {
     /// A root model over the root-model tests' dependencies with `servers` and `workspaces` saved.
     /// `tmuxTransport` makes the transport of each tmux session it opens, given the session's name;
     /// each Herdr session opens a `FakeBridgeTransport`, which `herdrBridge` hands out. Discovery
-    /// finds `tmuxSessions` and `herdrSessions` on every server.
+    /// finds `tmuxSessions` and `herdrSessions` on every server; each tmux discovery runs `onTmuxDiscovery` first.
     func makeRootModelFixture(
         servers: [SavedServer],
         workspaces: [SavedWorkspace] = [],
         tmuxTransport: @escaping @Sendable (String) -> any TmuxControlTransport = { _ in DeterministicTmuxControlTransport(chunks: []) },
         tmuxSessions: [String] = [],
-        herdrSessions: [DiscoveredSession] = []
+        herdrSessions: [DiscoveredSession] = [],
+        onTmuxDiscovery: @escaping @Sendable () async -> Void = {}
     ) -> RootModelFixture {
         let opener = RecordingHerdrBridgeOpener()
         let harness = makeHarness(
             servers: servers,
             workspaces: workspaces,
             transportFactory: { target, _, _ in tmuxTransport(target.workspace.sessionName) },
-            tmuxSessionDiscoverer: { _, _, _ in tmuxSessions },
+            tmuxSessionDiscoverer: { _, _, _ in
+                await onTmuxDiscovery()
+                return tmuxSessions
+            },
             herdrBridgeOpener: { target, _, _, _ in await opener.open(target) },
             herdrSessionDiscoverer: { _, _, _ in herdrSessions }
         )

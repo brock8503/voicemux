@@ -85,6 +85,45 @@ final class RemuxAppControlTests: XCTestCase {
         XCTAssertEqual(servers.map(\.host), ["build.example.test", "mini.example.test"])
     }
 
+    func testServersAreEmptyWithAnEmptyLibrary() async throws {
+        let (_, control) = try await makeControl(servers: [])
+
+        XCTAssertEqual(control.servers(), [])
+    }
+
+    /// The agent lists a server's sessions while a pull to refresh lists them too: the two share the one
+    /// discovery, and both get its sessions.
+    func testAgentListSessionsDuringPullToRefresh() async throws {
+        let discoveries = DiscoveryCounter()
+        let fixture = makeRootModelFixture(
+            servers: [server],
+            tmuxSessions: ["main", "logs"],
+            onTmuxDiscovery: {
+                await discoveries.begin()
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        )
+        try await fixture.savePassword("demo-password", server.id)
+        await fixture.model.load()
+        fixtures.append(fixture)
+        let control = RemuxAppControl(model: fixture.model, waiting: Self.fastWaiting, loadShortcuts: { [] })
+        // The launch's own discovery first.
+        await fixture.model.refreshSessionsAndWait(for: server.id)
+        let before = await discoveries.count
+
+        let pull = Task { @MainActor in await fixture.model.refreshSessionsAndWait(for: self.server.id) }
+        while await discoveries.count == before { await Task.yield() }
+        async let listed = control.sessions(onServer: "Build Host")
+        let secondPull = Task { @MainActor in await fixture.model.refreshSessionsAndWait(for: self.server.id) }
+        let sessions = try await listed
+        await pull.value
+        await secondPull.value
+
+        XCTAssertEqual(sessions.map(\.name), ["main", "logs"])
+        let after = await discoveries.count
+        XCTAssertEqual(after - before, 1, "the refreshes and the agent's listing each ran a discovery")
+    }
+
     func testSessionsListDiscoveredSessionsOnTheNamedServer() async throws {
         let (_, control) = try await makeControl()
 
@@ -680,4 +719,11 @@ private extension JSONEncoder {
         encoder.outputFormatting = .sortedKeys
         return encoder
     }
+}
+
+/// Counts the discoveries a root model runs.
+private actor DiscoveryCounter {
+    private(set) var count = 0
+
+    func begin() { count += 1 }
 }
