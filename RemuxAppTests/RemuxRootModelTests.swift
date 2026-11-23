@@ -4689,6 +4689,28 @@ final class RemuxRootModelTests: XCTestCase {
         XCTAssertFalse(hasSecret)
     }
 
+    func testRemoveAgentSecretKeepsStoredConfiguration() async throws {
+        let harness = makeHarness(agentConfiguration: nil)
+        await harness.model.load()
+        let saved = AgentConfiguration(
+            agentID: "kept-agent",
+            tokenEndpoint: URL(string: "https://example.test/token"),
+            voiceEnabled: false
+        )
+        try await harness.model.saveAgentConfiguration(saved, secret: .set("s3cret"))
+
+        // Settings may hold half-edited fields; removing the secret must not save them.
+        try await harness.model.removeAgentSecret()
+
+        let stored = try await harness.agentCredentialStore.loadConfiguration()
+        XCTAssertEqual(stored, saved)
+        XCTAssertEqual(harness.model.agentConfiguration, saved)
+        let secret = try await harness.agentCredentialStore.appSecret()
+        XCTAssertNil(secret)
+        let hasSecret = await harness.model.hasStoredAgentSecret()
+        XCTAssertFalse(hasSecret)
+    }
+
     func testAgentEndpointInputRequiresHTTPS() {
         XCTAssertEqual(AgentEndpointInput(text: ""), .none)
         XCTAssertEqual(AgentEndpointInput(text: "   "), .none)

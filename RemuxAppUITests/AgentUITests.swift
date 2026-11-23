@@ -23,12 +23,17 @@ final class AgentUITests: AgentUITestCase {
         launchWithAgentScript("live-on-start", opensTerminal: false)
         app.buttons["library.settings"].tap()
         let form = app.collectionViews["settings.form"]
-        let agentID = app.textFields["agent.settings.agent-id"]
-        for _ in 0..<6 where !agentID.exists { form.swipeUp() }
-        XCTAssertTrue(agentID.waitForExistence(timeout: 2))
-        XCTAssertTrue(app.textFields["agent.settings.token-endpoint"].exists)
-        XCTAssertTrue(app.secureTextFields["agent.settings.app-secret"].exists)
-        XCTAssertTrue(app.switches["agent.settings.voice"].exists)
-        XCTAssertTrue(app.buttons["agent.settings.save"].exists)
+        // The Agent section runs past the bottom of the screen, so each control is scrolled to in turn.
+        let controls = [
+            app.textFields["agent.settings.agent-id"],
+            app.textFields["agent.settings.token-endpoint"],
+            app.secureTextFields["agent.settings.app-secret"],
+            app.switches["agent.settings.voice"],
+            app.buttons["agent.settings.save"],
+        ]
+        for control in controls {
+            for _ in 0..<6 where !control.exists || !control.isHittable { form.swipeUp() }
+            XCTAssertTrue(control.waitForExistence(timeout: 2), "\(control) is missing")
+        }
     }
 }

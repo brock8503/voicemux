@@ -5,6 +5,8 @@ struct AgentSettingsActions: Sendable {
     var configuration: @MainActor @Sendable () -> AgentConfiguration?
     var hasStoredSecret: @MainActor @Sendable () async -> Bool
     var save: @MainActor @Sendable (AgentConfiguration, AgentSecretEdit) async throws -> Void
+    /// Removes only the stored secret, leaving the stored configuration as it is.
+    var removeSecret: @MainActor @Sendable () async throws -> Void
 }
 
 private struct AgentSettingsActionsKey: EnvironmentKey {
@@ -38,19 +40,22 @@ struct AgentSettingsSection: View {
     var body: some View {
         if let actions {
             Section {
-                TextField("Agent ID", text: edited($agentID))
-                    .font(RemuxFont.body)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .accessibilityIdentifier("agent.settings.agent-id")
+                labeled("Agent ID") {
+                    TextField("Agent ID", text: edited($agentID))
+                        .font(RemuxFont.body)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("agent.settings.agent-id")
+                }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    TextField("Token endpoint", text: edited($tokenEndpoint))
+                labeled("Token endpoint") {
+                    TextField("https://", text: edited($tokenEndpoint))
                         .font(RemuxFont.body)
                         .keyboardType(.URL)
                         .textContentType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .accessibilityLabel("Token endpoint")
                         .accessibilityIdentifier("agent.settings.token-endpoint")
                     if endpointIsInvalid {
                         Text("Use an https:// address.")
@@ -60,11 +65,14 @@ struct AgentSettingsSection: View {
                     }
                 }
 
-                SecureField(hasStoredSecret ? "Saved" : "App secret", text: edited($appSecret))
-                    .font(RemuxFont.body)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .accessibilityIdentifier("agent.settings.app-secret")
+                labeled("App secret") {
+                    SecureField(hasStoredSecret ? "Saved" : "Not set", text: edited($appSecret))
+                        .font(RemuxFont.body)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityLabel("App secret")
+                        .accessibilityIdentifier("agent.settings.app-secret")
+                }
 
                 Toggle("Voice", isOn: edited($voiceEnabled))
                     .font(RemuxFont.body)
@@ -73,7 +81,7 @@ struct AgentSettingsSection: View {
 
                 if hasStoredSecret {
                     Button("Remove secret", role: .destructive) {
-                        save(using: actions, secret: .clear)
+                        removeSecret(using: actions)
                     }
                     .font(RemuxFont.body)
                     .accessibilityIdentifier("agent.settings.remove-secret")
@@ -119,6 +127,17 @@ struct AgentSettingsSection: View {
         }
     }
 
+    /// A field with its name above it, so the field keeps its meaning once filled in.
+    private func labeled(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(RemuxFont.font(.footnote))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            content()
+        }
+    }
+
     /// A binding that also clears the "Saved" confirmation, since the field no longer matches what was saved.
     private func edited<Value>(_ binding: Binding<Value>) -> Binding<Value> {
         Binding(
@@ -148,6 +167,19 @@ struct AgentSettingsSection: View {
                 }
                 appSecret = ""
                 didSave = true
+            } catch {
+                saveError = error.localizedDescription
+            }
+        }
+    }
+
+    /// Removes the stored secret only. Field edits not yet saved stay as they are, unsaved.
+    private func removeSecret(using actions: AgentSettingsActions) {
+        saveError = nil
+        Task {
+            do {
+                try await actions.removeSecret()
+                hasStoredSecret = false
             } catch {
                 saveError = error.localizedDescription
             }

@@ -658,7 +658,8 @@ private struct RemuxWorkspaceShell: View {
             hasStoredSecret: { await model.hasStoredAgentSecret() },
             save: { configuration, secret in
                 try await model.saveAgentConfiguration(configuration, secret: secret)
-            }
+            },
+            removeSecret: { try await model.removeAgentSecret() }
         )
     }
 

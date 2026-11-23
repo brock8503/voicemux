@@ -2682,6 +2682,14 @@ final class RemuxRootModel: ObservableObject {
         await reloadAgentConfiguration()
     }
 
+    /// Removes the stored app secret and nothing else: the stored configuration is saved back as it is,
+    /// whatever Settings has half-edited.
+    func removeAgentSecret() async throws {
+        let stored = try await dependencies.agentCredentialStore.loadConfiguration()
+            ?? AgentConfiguration(agentID: "", tokenEndpoint: nil, voiceEnabled: true)
+        try await saveAgentConfiguration(stored, secret: .clear)
+    }
+
     /// Whether an app secret is stored. Settings shows only that, never the secret.
     func hasStoredAgentSecret() async -> Bool {
         let secret = try? await dependencies.agentCredentialStore.appSecret()
