@@ -183,6 +183,8 @@ import Foundation
     /// only into the focused pane), types the command and Enter, then reads the pane once its output is
     /// quiet. The pane and model are bound here, so a switch of the screen doesn't move the reads.
     func runCommand(_ command: String, pane: String?) async throws -> AgentPaneText {
+        // The limit runs from the call's start, the focus and typing included.
+        let start = ContinuousClock.now
         let paneID = try resolvePane(pane)
         if paneID != model.inputPaneID {
             try check(model.reveal(.pane(paneID), bootID: bootID), "focus pane \(paneID)")
@@ -199,7 +201,6 @@ import Foundation
               await model.sendKeyAwaitingDelivery(RemuxAppControl.enterPress, toPane: paneID)
         else { throw AgentControlError.failed("Couldn't type the command into \(paneID).") }
         // Herdr says nothing of whether a plain pane's program is done, so quiet output is all there is.
-        let start = ContinuousClock.now
         var last: AgentPaneText?
         while ContinuousClock.now - start < waiting.limit {
             try await Task.sleep(for: waiting.pollInterval)

@@ -23,9 +23,23 @@ final class RemuxAppControlTests: XCTestCase {
         return .body("")
     }
 
+    /// Polls every 20 ms; a shell with the same output at two polls in a row is quiet enough.
     private static let fastWaiting = RemuxAppControl.Waiting(
-        pollInterval: .milliseconds(20), limit: .seconds(5), surfaceWait: .seconds(5)
+        pollInterval: .milliseconds(20), limit: .seconds(5), surfaceWait: .seconds(5), quietPeriod: .milliseconds(20)
     )
+
+    /// The scripted server with `program` answering the foreground-program polls and `captures` the
+    /// captures, the first of them the one taken just before Enter.
+    private static func server(
+        program: @escaping @Sendable () -> String,
+        captures: @escaping @Sendable () -> String
+    ) -> ScriptedTmuxServerTransport {
+        ScriptedTmuxServerTransport { line in
+            if line == currentCommandQuery { return .body(program()) }
+            if line.hasPrefix("capture-pane") { return .body(captures()) }
+            return reply(line)
+        }
+    }
 
     /// `transports` serve the tmux sessions they're named for; any other gets the default server.
     private func makeControl(
@@ -184,10 +198,10 @@ final class RemuxAppControlTests: XCTestCase {
     // MARK: Commands
 
     func testRunCommandWaitsForCompletionThenCaptures() async throws {
-        let program = ScriptedAnswers(["make", "make", "make"], then: "zsh")
-        let transport = ScriptedTmuxServerTransport { line in
-            line == Self.currentCommandQuery ? .body(program.next()) : Self.reply(line)
-        }
+        let transport = Self.server(
+            program: { [answers = ScriptedAnswers(["make", "make", "make"], then: "zsh")] in answers.next() },
+            captures: { [answers = ScriptedAnswers(["$ ls -la"], then: Self.capturedText)] in answers.next() }
+        )
         let (fixture, control) = try await makeControl(transport: transport)
         try await control.openSession(server: "Build Host", session: "main")
         let window = try await showPane(of: fixture.model)
@@ -200,16 +214,66 @@ final class RemuxAppControlTests: XCTestCase {
         let sent = await Array(transport.lines.dropFirst(sentBefore))
         let clear = try XCTUnwrap(sent.firstIndex { $0 == "send-keys -H -t %0 15" }, "\(sent)")
         let paste = try XCTUnwrap(sent.firstIndex { $0.contains("ls -la") }, "\(sent)")
+        let snapshot = try XCTUnwrap(sent.firstIndex { $0.hasPrefix("capture-pane") }, "\(sent)")
         let enter = try XCTUnwrap(sent.lastIndex { $0 == "send-keys -H -t %0 0d" }, "\(sent)")
         let polls = sent.indices.filter { sent[$0] == Self.currentCommandQuery }
-        let capture = try XCTUnwrap(sent.firstIndex { $0.hasPrefix("capture-pane") }, "\(sent)")
+        let captures = sent.indices.filter { sent[$0].hasPrefix("capture-pane") }
         XCTAssertLessThan(clear, paste, "\(sent)")
-        XCTAssertLessThan(paste, enter, "\(sent)")
-        XCTAssertEqual(polls.count, 4, "make three times, then zsh: \(sent)")
+        XCTAssertLessThan(paste, snapshot, "\(sent)")
+        XCTAssertLessThan(snapshot, enter, "the snapshot is taken just before Enter: \(sent)")
+        XCTAssertEqual(polls.count, 5, "make three times, then the shell twice: \(sent)")
         XCTAssertLessThan(enter, polls[0], "\(sent)")
-        XCTAssertLessThan(polls[3], capture, "captured once the shell is back: \(sent)")
-        XCTAssertTrue(sent[capture].contains("-t %0 -S -60"), sent[capture])
+        XCTAssertEqual(captures.count, 3, "the snapshot, then one at each shell reading: \(sent)")
+        XCTAssertTrue(sent[snapshot].contains("-t %0 -S -60"), sent[snapshot])
         XCTAssertFalse(sent.contains { $0.hasPrefix("send-keys") && $0.contains(" 1b") }, "no Escape: \(sent)")
+    }
+
+    func testRunCommandIsDoneOnlyAfterTwoQuietShellReadingsInARow() async throws {
+        let program = ScriptedAnswers(["zsh", "make", "zsh", "zsh"], then: "make")
+        let transport = Self.server(program: { program.next() }, captures: { [answers = ScriptedAnswers(["$ a && b"], then: "out\n$")] in answers.next() })
+        let (fixture, control) = try await makeControl(transport: transport)
+        try await control.openSession(server: "Build Host", session: "main")
+        let window = try await showPane(of: fixture.model)
+        defer { window.isHidden = true }
+        let sentBefore = await transport.lines.count
+
+        let output = try await control.runCommand("a && b", pane: nil)
+
+        XCTAssertEqual(output.stillRunning, false)
+        XCTAssertEqual(output.text, "out\n$")
+        let sent = await Array(transport.lines.dropFirst(sentBefore))
+        XCTAssertEqual(sent.filter { $0 == Self.currentCommandQuery }.count, 4, "done at the fourth reading, not before: \(sent)")
+    }
+
+    func testRunCommandWhoseOutputNeverChangesKeepsWaitingToTheLimit() async throws {
+        let transport = Self.server(program: { [answers = ScriptedAnswers([], then: "zsh")] in answers.next() }, captures: { [answers = ScriptedAnswers([], then: "$ sleep 5")] in answers.next() })
+        let (fixture, control) = try await makeControl(
+            transport: transport,
+            waiting: .init(pollInterval: .milliseconds(20), limit: .milliseconds(300), surfaceWait: .seconds(5), quietPeriod: .milliseconds(20))
+        )
+        try await control.openSession(server: "Build Host", session: "main")
+        let window = try await showPane(of: fixture.model)
+        defer { window.isHidden = true }
+
+        let output = try await control.runCommand("sleep 5", pane: nil)
+
+        XCTAssertEqual(output.stillRunning, true, "the shell hasn't taken Enter yet")
+        XCTAssertEqual(output.note, "The command may still be running. Call read_pane to check.")
+    }
+
+    func testRunCommandAtAShellWithChangingOutputIsNotDone() async throws {
+        let transport = Self.server(program: { [answers = ScriptedAnswers([], then: "bash")] in answers.next() }, captures: { [answers = ScriptedAnswers.counting(prefix: "line ")] in answers.next() })
+        let (fixture, control) = try await makeControl(
+            transport: transport,
+            waiting: .init(pollInterval: .milliseconds(20), limit: .milliseconds(300), surfaceWait: .seconds(5), quietPeriod: .milliseconds(20))
+        )
+        try await control.openSession(server: "Build Host", session: "main")
+        let window = try await showPane(of: fixture.model)
+        defer { window.isHidden = true }
+
+        let output = try await control.runCommand("bash build.sh", pane: nil)
+
+        XCTAssertEqual(output.stillRunning, true, "a script under the shell still printing")
     }
 
     func testRunCommandThatOutlastsTheLimitSaysItMayStillBeRunning() async throws {
@@ -238,11 +302,7 @@ final class RemuxAppControlTests: XCTestCase {
 
     func testRunCommandKeepsReadingItsOwnPaneWhenTheScreenSwitchesSessions() async throws {
         let program = ScriptedAnswers([], then: "make")
-        let main = ScriptedTmuxServerTransport { line in
-            if line == Self.currentCommandQuery { return .body(program.next()) }
-            if line.hasPrefix("capture-pane") { return .body("from main") }
-            return Self.reply(line)
-        }
+        let main = Self.server(program: { program.next() }, captures: { [answers = ScriptedAnswers(["$ make"], then: "from main")] in answers.next() })
         let logs = ScriptedTmuxServerTransport(sessionName: "logs", respond: Self.reply)
         let (fixture, control) = try await makeControl(transports: ["main": main, "logs": logs])
         try await control.openSession(server: "Build Host", session: "main")
@@ -472,6 +532,24 @@ private final class ScriptedAnswers: @unchecked Sendable {
 
     func finish(with answer: String) {
         lock.withLock { then = answer }
+    }
+
+    /// `prefix` followed by 1, 2, 3 and on, a new answer every time.
+    static func counting(prefix: String) -> CountingAnswers { CountingAnswers(prefix: prefix) }
+}
+
+private final class CountingAnswers: @unchecked Sendable {
+    private let lock = NSLock()
+    private let prefix: String
+    private var count = 0
+
+    init(prefix: String) { self.prefix = prefix }
+
+    func next() -> String {
+        lock.withLock {
+            count += 1
+            return "\(prefix)\(count)"
+        }
     }
 }
 

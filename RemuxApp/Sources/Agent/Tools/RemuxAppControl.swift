@@ -24,6 +24,8 @@ import GhosttyKit
         var limit: Duration
         /// How long a pane in another window may take to take input once its window is focused.
         var surfaceWait: Duration
+        /// How long the pane must sit at a shell with unchanged output before the command counts as done.
+        var quietPeriod: Duration = .seconds(1)
 
         static let standard = Waiting(pollInterval: .milliseconds(500), limit: .seconds(110), surfaceWait: .seconds(5))
     }
@@ -43,9 +45,11 @@ import GhosttyKit
     }
     /// tmux's real window indexes, nil when tmux couldn't be asked.
     private var windowIndexes: (key: WindowIndexKey, indexes: [TmuxWindowID: Int]?)?
-    private var windowIndexRefresh: (key: WindowIndexKey, task: Task<Void, Never>)?
+    /// The newest read of the indexes; an older read that finishes late is dropped by its token.
+    private var windowIndexRefresh: (token: UUID, key: WindowIndexKey, task: Task<Void, Never>)?
     /// Follows the shown tmux session's topology, so its indexes are read again when its windows change.
-    private var topologyObservation: (session: ObjectIdentifier, cancellable: AnyCancellable)?
+    /// Dropped when that session's screen model lets it go.
+    private var topologyObservation: (session: ObjectIdentifier, cancellables: [AnyCancellable])?
 
     init(
         model: RemuxRootModel,
@@ -400,6 +404,7 @@ import GhosttyKit
     /// last 60 lines. The session and pane are bound here: switching sessions meanwhile doesn't move the
     /// reads, and the session going away fails the call.
     func runCommand(_ command: String, pane: String?) async throws -> AgentPaneText {
+        let deadline = ContinuousClock.now + waiting.limit
         switch try requireTerminal().backend {
         case .tmux(let tmux):
             let paneID = try pane.map { try resolveTmuxPane($0, tmux) } ?? focusedTmuxPane(tmux)
@@ -410,24 +415,40 @@ import GhosttyKit
             guard await adapter.sendPasteAwaitingCommandCompletion(command, to: surfaceID) else {
                 throw AgentControlError.failed("Couldn't type the command into \(Self.paneID(paneID)).")
             }
+            let before = try await capture(paneID, lines: 60, in: session, whileRunning: true)
             guard await adapter.sendKeyEventAwaitingCommandCompletion(Self.enterPress, to: surfaceID) else {
                 throw AgentControlError.failed("Couldn't press Enter in \(Self.paneID(paneID)).")
             }
             adapter.sendKeyEvent(Self.enterRelease, to: surfaceID)
-            let finished = try await waitForShell(paneID, in: session)
+            if let done = try await waitForCompletion(paneID, in: session, before: before, deadline: deadline) {
+                var output = done
+                output.stillRunning = false
+                return output
+            }
             var output = try await capture(paneID, lines: 60, in: session, whileRunning: true)
-            output.stillRunning = !finished
-            output.note = finished ? nil : Self.stillRunningNote
+            output.stillRunning = true
+            output.note = Self.stillRunningNote
             return output
         case .herdr(let herdr):
             return try await herdr.runCommand(command, pane: pane)
         }
     }
 
-    /// Whether `paneID`'s foreground program became a shell again within the limit.
-    private func waitForShell(_ paneID: TmuxPaneID, in session: TmuxTerminalSession) async throws -> Bool {
-        let start = ContinuousClock.now
-        while ContinuousClock.now - start < waiting.limit {
+    /// The pane's text once the command is done, nil when `deadline` passes first. Done means the
+    /// pane's output differs from `before` (taken just before Enter, so the command has started), and the
+    /// pane has sat at a shell, with output unchanged, for the quiet period: two shell readings at least
+    /// that far apart, with no other program between them and the same text at both.
+    ///
+    /// A script that runs in the foreground shell itself (`source x.sh`, a `( ... )` subshell named as
+    /// the shell) and goes quiet for longer than the quiet period still looks done.
+    private func waitForCompletion(
+        _ paneID: TmuxPaneID,
+        in session: TmuxTerminalSession,
+        before: AgentPaneText,
+        deadline: ContinuousClock.Instant
+    ) async throws -> AgentPaneText? {
+        var atShell: (since: ContinuousClock.Instant, text: AgentPaneText)?
+        while ContinuousClock.now < deadline {
             try await Task.sleep(for: waiting.pollInterval)
             let program: String
             do {
@@ -437,11 +458,26 @@ import GhosttyKit
             } catch TmuxSessionController.PaneCurrentDirectoryError.sessionUnavailable {
                 throw Self.sessionClosed
             } catch {
+                atShell = nil
                 continue
             }
-            if AgentApprovalPolicy.isShell(program) { return true }
+            guard AgentApprovalPolicy.isShell(program) else {
+                atShell = nil
+                continue
+            }
+            let now = ContinuousClock.now
+            let text = try await capture(paneID, lines: 60, in: session, whileRunning: true)
+            guard text != before else {
+                atShell = nil
+                continue
+            }
+            if let settled = atShell, settled.text == text {
+                if now - settled.since >= waiting.quietPeriod { return text }
+            } else {
+                atShell = (now, text)
+            }
         }
-        return false
+        return nil
     }
 
     func runShortcut(named name: String, pane: String?) async throws {
@@ -490,7 +526,11 @@ import GhosttyKit
         guard case .tmux(let tmux) = shown.backend else { throw AgentControlError.tmuxOnly }
         let argument = session.trimmingCharacters(in: .whitespaces)
         var name = argument
-        var isShown = argument.caseInsensitiveCompare(tmux.topology.sessionName) == .orderedSame
+        // An exact name wins; only a name no session has exactly falls back to the shown session in any case.
+        let known = Set(model.sessionDiscovery(for: shown.session.target.server.id).tmux.sessions.map(\.name))
+            .union([tmux.topology.sessionName])
+        var isShown = argument == tmux.topology.sessionName
+            || (!known.contains(argument) && argument.caseInsensitiveCompare(tmux.topology.sessionName) == .orderedSame)
         if argument.hasPrefix("$") {
             // A session id: only the session on screen's own is known here.
             guard (try? await tmux.session.currentSessionID()) == argument else {
@@ -644,14 +684,15 @@ import GhosttyKit
 
     private func startWindowIndexRefresh(_ tmux: TmuxTerminal) {
         let key = tmux.indexKey
+        let token = UUID()
         let task = Task { @MainActor [weak self, weak session = tmux.session] in
             guard let session else { return }
             let indexes = try? await session.windowIndexes()
-            guard let self, self.windowIndexRefresh?.key == key else { return }
+            guard let self, self.windowIndexRefresh?.token == token else { return }
             self.windowIndexes = (key, indexes)
             self.windowIndexRefresh = nil
         }
-        windowIndexRefresh = (key, task)
+        windowIndexRefresh = (token, key, task)
     }
 
     private func refreshWindowIndexes(_ tmux: TmuxTerminal) async {
@@ -667,16 +708,21 @@ import GhosttyKit
         let identity = ObjectIdentifier(tmux.session)
         guard topologyObservation?.session != identity else { return }
         let server = tmux.server
-        let model = tmux.model
-        let cancellable = tmux.session.$topology
+        let topology = tmux.session.$topology
             .compactMap { $0 }
-            .sink { [weak self, weak session = tmux.session] topology in
-                guard let self, let session else { return }
+            .sink { [weak self, weak model = tmux.model, weak session = tmux.session] topology in
+                guard let self, let model, let session, model.session === session else { return }
                 let terminal = TmuxTerminal(server: server, model: model, session: session, topology: topology)
                 guard self.windowIndexes?.key != terminal.indexKey, self.windowIndexRefresh?.key != terminal.indexKey else { return }
                 self.startWindowIndexRefresh(terminal)
             }
-        topologyObservation = (identity, cancellable)
+        // The screen model lets its session go when it stops; the observation goes with it.
+        let shutdown = tmux.model.$session
+            .sink { [weak self, weak session = tmux.session] current in
+                guard let self, current !== session, self.topologyObservation?.session == identity else { return }
+                self.topologyObservation = nil
+            }
+        topologyObservation = (identity, [topology, shutdown])
     }
 
     // MARK: tmux windows and panes

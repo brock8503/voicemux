@@ -2013,12 +2013,12 @@ final class TmuxSessionController: @unchecked Sendable {
             let value = decodeTmuxString(completion.body)
                 .trimmingCharacters(in: .newlines)
             let isValid = switch query {
-            case .currentDirectory: value.hasPrefix("/")
-            case .currentCommand: !value.isEmpty
+            case .currentDirectory:
+                value.hasPrefix("/") && !value.contains("\0") && !value.contains("\n") && !value.contains("\r")
+            case .currentCommand:
+                !value.isEmpty && !value.unicodeScalars.contains { $0.properties.generalCategory == .control }
             }
-            guard isValid,
-                  !value.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
-            else { return .failure(.invalidResponse) }
+            guard isValid else { return .failure(.invalidResponse) }
             return .success(value)
         case GHOSTTY_TMUX_COMMAND_SKIPPED:
             return .failure(.commandSkipped)
