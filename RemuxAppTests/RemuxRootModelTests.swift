@@ -4803,6 +4803,42 @@ final class RemuxRootModelTests: XCTestCase {
         XCTAssertEqual(transport.contextUpdates, [])
     }
 
+    func testAgentContextQueuedForEndedConversationIsNotToldToTheNext() async throws {
+        let server = SavedServer(
+            displayName: "Build Host",
+            host: "build.example.test",
+            username: "builder"
+        )
+        let base = SavedWorkspace(serverID: server.id, sessionName: "base")
+        let logs = SavedWorkspace(serverID: server.id, sessionName: "logs")
+        let harness = makeHarness(servers: [server], workspaces: [base, logs])
+        try await harness.credentialHelper.savePassword("demo-password", for: server.id)
+        await harness.model.load()
+        await harness.model.connect(to: base.id)
+        await harness.model.connect(to: logs.id)
+        await harness.model.agent.launch(mode: .text)
+        let first = try XCTUnwrap(harness.agentTransports.created.first)
+        let gate = AgentTestGate()
+        first.beforeUpdateContext = { await gate.wait() }
+
+        // The first update holds the first conversation's transport; the second queues behind it.
+        harness.model.showActiveSession(base.id)
+        let held = await gate.reached()
+        XCTAssertTrue(held)
+        harness.model.showActiveSession(logs.id)
+        await harness.model.agent.end()
+        await harness.model.agent.launch(mode: .text)
+        XCTAssertEqual(harness.model.agent.phase, .live)
+        let second = try XCTUnwrap(harness.agentTransports.created.last)
+        XCTAssertFalse(first === second)
+
+        gate.open()
+        try? await Task.sleep(for: .milliseconds(100))
+
+        XCTAssertEqual(first.contextUpdates, ["User switched to session base on Build Host."])
+        XCTAssertEqual(second.contextUpdates, [])
+    }
+
     func testAgentContextChangedWhileConnectingIsToldOnceLive() async throws {
         let server = SavedServer(
             displayName: "Build Host",

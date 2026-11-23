@@ -2725,8 +2725,11 @@ final class RemuxRootModel: ObservableObject {
         else { return }
         agentContextTold = agentContext
         let previous = agentContextPush
+        let conversation = agent.conversation
         agentContextPush = Task { [agent] in
             await previous?.value
+            // An update queued for a conversation that has since ended is not for the next one.
+            guard agent.conversation == conversation else { return }
             await agent.pushContext(update)
         }
     }
