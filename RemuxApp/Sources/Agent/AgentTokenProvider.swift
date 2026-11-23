@@ -1,8 +1,26 @@
 import Foundation
 
-struct AgentConversationCredentials: Equatable, Sendable {
+struct AgentConversationCredentials: Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
     let token: String
     let signedURL: String?
+
+    var description: String {
+        "AgentConversationCredentials(token: <redacted>, signedURL: \(signedURL == nil ? "nil" : "<redacted>"))"
+    }
+    var debugDescription: String { description }
+}
+
+/// Refuses every redirect so the bearer secret is never forwarded to another location.
+private final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
 }
 
 /// Fetches a conversation token from the configured token endpoint. Never logs the token, signed URL or secret.
@@ -24,7 +42,11 @@ struct AgentTokenProvider: Sendable {
         guard let endpoint = configuration.tokenEndpoint else {
             throw AgentConfigurationError.missingAgent
         }
+        guard endpoint.scheme?.lowercased() == "https" else {
+            throw AgentConfigurationError.tokenRequestFailed(status: nil)
+        }
         var request = URLRequest(url: endpoint)
+        request.timeoutInterval = 15
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let appSecret {
@@ -35,7 +57,7 @@ struct AgentTokenProvider: Sendable {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await session.data(for: request, delegate: NoRedirectDelegate())
         } catch {
             throw AgentConfigurationError.tokenRequestFailed(status: nil)
         }

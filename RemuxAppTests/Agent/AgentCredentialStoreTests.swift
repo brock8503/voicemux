@@ -40,16 +40,40 @@ final class AgentCredentialStoreTests: XCTestCase {
         XCTAssertEqual(loaded, sample)
     }
 
+    func testInMemoryStoreNormalizesEmptySecretToNil() async throws {
+        let store = InMemoryAgentCredentialStore()
+        try await store.save(sample, appSecret: "")
+        let secret = try await store.appSecret()
+        XCTAssertNil(secret)
+    }
+
     func testDefaultServiceName() {
         XCTAssertEqual(KeychainAgentCredentialStore.defaultService, "dev.remux.agent-credentials")
     }
 
+    private func makeKeychainStore() -> (KeychainAgentCredentialStore, String) {
+        let service = "dev.remux.tests.agent-credentials.\(UUID().uuidString)"
+        let store = KeychainAgentCredentialStore(service: service)
+        addTeardownBlock { try? await store.deleteAll() }
+        return (store, service)
+    }
+
+    private func accessibility(service: String, account: String) -> String? {
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: service,
+            kSecAttrAccount: account,
+            kSecReturnAttributes: true,
+            kSecMatchLimit: kSecMatchLimitOne,
+        ]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let attrs = item as? [CFString: Any] else { return nil }
+        return attrs[kSecAttrAccessible] as? String
+    }
+
     func testKeychainStoreRoundTrip() async throws {
-        let suffix = UUID().uuidString
-        let store = KeychainAgentCredentialStore(
-            configurationAccount: "test-config-\(suffix)",
-            secretAccount: "test-secret-\(suffix)"
-        )
+        let (store, _) = makeKeychainStore()
         do {
             try await store.save(sample, appSecret: "s3")
         } catch KeychainAgentCredentialStoreError.saveFailed(let status) where status == errSecMissingEntitlement {
@@ -67,5 +91,17 @@ final class AgentCredentialStoreTests: XCTestCase {
         try await store.deleteAll()
         let gone = try await store.loadConfiguration()
         XCTAssertNil(gone)
+    }
+
+    func testKeychainItemsAreDeviceOnly() async throws {
+        let (store, service) = makeKeychainStore()
+        do {
+            try await store.save(sample, appSecret: "s3")
+        } catch KeychainAgentCredentialStoreError.saveFailed(let status) where status == errSecMissingEntitlement {
+            throw XCTSkip("Keychain unavailable in this test host")
+        }
+        let expected = kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String
+        XCTAssertEqual(accessibility(service: service, account: KeychainAgentCredentialStore.defaultConfigurationAccount), expected)
+        XCTAssertEqual(accessibility(service: service, account: KeychainAgentCredentialStore.defaultSecretAccount), expected)
     }
 }

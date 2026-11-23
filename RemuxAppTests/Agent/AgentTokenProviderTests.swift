@@ -137,6 +137,49 @@ final class AgentTokenProviderTests: XCTestCase {
         }
     }
 
+    func testRedactsSecretsInDescriptions() {
+        let creds = AgentConversationCredentials(token: "tok-SECRET", signedURL: "wss://sig-SECRET")
+        for text in [String(describing: creds), String(reflecting: creds)] {
+            XCTAssertFalse(text.contains("tok-SECRET"))
+            XCTAssertFalse(text.contains("sig-SECRET"))
+        }
+        XCTAssertTrue(String(describing: AgentConversationCredentials(token: "t", signedURL: nil)).contains("signedURL: nil"))
+    }
+
+    func testRejectsNonHTTPSEndpointWithoutRequest() async {
+        respond(body: #"{"token":"t"}"#)
+        let config = AgentConfiguration(agentID: "a", tokenEndpoint: URL(string: "http://example.test/t"), voiceEnabled: false)
+        do {
+            _ = try await makeProvider().token(for: config, appSecret: "s")
+            XCTFail("expected throw")
+        } catch {
+            XCTAssertEqual(error as? AgentConfigurationError, .tokenRequestFailed(status: nil))
+        }
+        XCTAssertNil(AgentTokenStubProtocol.captured)
+    }
+
+    func testRequestTimeoutIs15Seconds() async throws {
+        respond(body: #"{"token":"t"}"#)
+        _ = try await makeProvider().token(for: configuration, appSecret: nil)
+        XCTAssertEqual(AgentTokenStubProtocol.captured?.timeoutInterval, 15)
+    }
+
+    func testRedirectIsFailure() async {
+        let url = endpoint
+        AgentTokenStubProtocol.handler = { _ in
+            (HTTPURLResponse(url: url, statusCode: 302, httpVersion: nil,
+                             headerFields: ["Location": "https://evil.test/t"])!, Data(#"{"token":"t"}"#.utf8))
+        }
+        do {
+            _ = try await makeProvider().token(for: configuration, appSecret: "s")
+            XCTFail("expected throw")
+        } catch {
+            guard case .tokenRequestFailed = error as? AgentConfigurationError else {
+                return XCTFail("wrong error \(error)")
+            }
+        }
+    }
+
     private func assertFails(_ expected: AgentConfigurationError, file: StaticString = #filePath, line: UInt = #line) async {
         do {
             _ = try await makeProvider().token(for: configuration, appSecret: nil)

@@ -59,12 +59,14 @@ actor KeychainAgentCredentialStore: AgentCredentialStore {
     }
 
     func save(_ configuration: AgentConfiguration, appSecret: String?) async throws {
-        try write(try encoder.encode(configuration), account: configurationAccount)
+        let configurationData = try encoder.encode(configuration)
+        // The secret goes first so a failed secret write leaves the previous configuration intact.
         if let appSecret, !appSecret.isEmpty {
             try write(Data(appSecret.utf8), account: secretAccount)
         } else {
             try delete(account: secretAccount)
         }
+        try write(configurationData, account: configurationAccount)
     }
 
     func appSecret() async throws -> String? {
@@ -93,7 +95,7 @@ actor KeychainAgentCredentialStore: AgentCredentialStore {
         let base = query(account: account, returnData: false)
         let attributes: [CFString: Any] = [
             kSecValueData: data,
-            kSecAttrAccessible: kSecAttrAccessibleWhenUnlocked,
+            kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
         ]
         let updateStatus = SecItemUpdate(base as CFDictionary, attributes as CFDictionary)
         if updateStatus == errSecItemNotFound {
@@ -137,14 +139,14 @@ actor InMemoryAgentCredentialStore: AgentCredentialStore {
 
     init(configuration: AgentConfiguration? = nil, appSecret: String? = nil) {
         self.configuration = configuration
-        self.secret = appSecret
+        self.secret = appSecret.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     func loadConfiguration() async throws -> AgentConfiguration? { configuration }
 
     func save(_ configuration: AgentConfiguration, appSecret: String?) async throws {
         self.configuration = configuration
-        self.secret = appSecret
+        self.secret = appSecret.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     func appSecret() async throws -> String? { secret }
