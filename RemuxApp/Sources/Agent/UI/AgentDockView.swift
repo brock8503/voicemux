@@ -50,24 +50,34 @@ struct AgentDockView: View {
 
     var body: some View {
         let summary = summary
-        accessible(bar(summary), line: summary.line)
+        AgentPausedForCallReader(audio: audio) { isPaused in
+            let captionLine = AgentDockCaptionLine.make(
+                isPausedForCall: isPaused, offscreen: offscreenActivity, caption: summary.caption
+            )
+            accessible(bar(summary, captionLine: captionLine), line: summary.line, captionLine: captionLine)
+        }
     }
 
-    private func bar(_ summary: AgentDockSummary) -> some View {
+    private func bar(_ summary: AgentDockSummary, captionLine: AgentDockCaptionLine) -> some View {
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
         return HStack(spacing: 9) {
             AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: 26)
             VStack(alignment: .leading, spacing: 1) {
-                if let offscreenActivity {
-                    // In the caption's line, so the bar, and the terminal above it, keep their size.
-                    AgentActivityChip(activity: offscreenActivity, compact: true) { jump?(offscreenActivity) }
-                } else if let caption = summary.caption {
+                // All in the caption's line, so the bar, and the terminal above it, keep their size.
+                switch captionLine {
+                case .pausedForCall:
+                    if let audio { AgentPausedForCallCue(audio: audio, identifier: "agent.dock.paused") }
+                case .offscreen(let activity):
+                    AgentActivityChip(activity: activity, compact: true) { jump?(activity) }
+                case .caption(let caption):
                     Text(caption)
                         .font(RemuxFont.font(.caption2))
                         .foregroundStyle(RemuxAccent.fill)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .accessibilityIdentifier("agent.dock.caption")
+                case .none:
+                    EmptyView()
                 }
                 Text(summary.line)
                     .font(RemuxFont.font(.footnote))
@@ -105,19 +115,25 @@ struct AgentDockView: View {
 
     /// VoiceOver hears the bar as one element with actions; without it, the mic stays its own control for
     /// Voice Control and Switch Control.
-    private func accessible(_ bar: some View, line: String) -> some View {
+    private func accessible(_ bar: some View, line: String, captionLine: AgentDockCaptionLine) -> some View {
         let summary = summary
+        let label = captionLine == .pausedForCall ? "Agent, \(AgentAudioCoordinator.interruptedBanner) \(line)" : "Agent, \(line)"
         return bar
             .accessibilityElement(children: isVoiceOverEnabled ? .ignore : .contain)
-            .accessibilityLabel(Text("Agent, \(line)"))
+            .accessibilityLabel(Text(label))
             .accessibilityAddTraits(isVoiceOverEnabled ? .isButton : [])
             .accessibilityAction { expand(reviewing: summary.reviewTargetID) }
             .accessibilityAction(named: "Expand") { expand(reviewing: summary.reviewTargetID) }
             .accessibilityAction(named: micActionName) { toggleMic() }
             .accessibilityActions {
-                // VoiceOver hears the bar as one element, so the chip in it is an action of the bar's.
-                if let offscreenActivity, offscreenActivity.canJump {
-                    Button(offscreenActivity.text) { jump?(offscreenActivity) }
+                // VoiceOver hears the bar as one element, so the cue or chip in it is an action of the bar's.
+                switch captionLine {
+                case .pausedForCall:
+                    if let audio { Button("Resume") { Task { await audio.resume() } } }
+                case .offscreen(let activity) where activity.canJump:
+                    Button(activity.text) { jump?(activity) }
+                default:
+                    EmptyView()
                 }
                 if let startVoice {
                     Button(session.mode == .voice && isConversationOpen ? "Show voice screen" : "Start voice conversation") {
@@ -177,6 +193,85 @@ struct AgentDockView: View {
             await audio.toggleMic()
         } else {
             await session.toggleMic()
+        }
+    }
+}
+
+/// What the dock's caption line shows, first match first: that a call paused the microphone (tap to resume),
+/// the off-screen chip, or the caption.
+enum AgentDockCaptionLine: Equatable {
+    case pausedForCall
+    case offscreen(AgentOffscreenActivity)
+    case caption(String)
+    case none
+
+    static func make(isPausedForCall: Bool, offscreen: AgentOffscreenActivity?, caption: String?) -> AgentDockCaptionLine {
+        if isPausedForCall { return .pausedForCall }
+        if let offscreen { return .offscreen(offscreen) }
+        if let caption { return .caption(caption) }
+        return .none
+    }
+
+    /// Whether `banner` (`AgentAudioCoordinator.banner`) says an interruption muted the microphone.
+    @MainActor static func isPausedForCall(banner: String?) -> Bool {
+        banner == AgentAudioCoordinator.interruptedBanner
+    }
+}
+
+/// "Paused for a call. Tap to resume.", which resumes the microphone the call took. The voice screen has its
+/// own banner; this is the dock's and the drawer's.
+struct AgentPausedForCallCue: View {
+    let audio: AgentAudioCoordinator
+    let identifier: String
+    var font: Font = RemuxFont.font(.caption2, weight: .semibold)
+
+    var body: some View {
+        Button {
+            Task { await audio.resume() }
+        } label: {
+            Label(AgentAudioCoordinator.interruptedBanner, systemImage: "phone.fill")
+                .labelStyle(AgentPausedForCallLabelStyle())
+                .font(font)
+                .foregroundStyle(RemuxAccent.fill)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(AgentAudioCoordinator.interruptedBanner)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+private struct AgentPausedForCallLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon.imageScale(.small)
+            configuration.title
+        }
+    }
+}
+
+/// Hands `content` whether a call has paused the microphone, following `audio` (which the environment only
+/// passes along, unobserved) when there is one.
+struct AgentPausedForCallReader<Content: View>: View {
+    let audio: AgentAudioCoordinator?
+    @ViewBuilder let content: (Bool) -> Content
+
+    var body: some View {
+        if let audio {
+            Observing(audio: audio, content: content)
+        } else {
+            content(false)
+        }
+    }
+
+    private struct Observing: View {
+        @ObservedObject var audio: AgentAudioCoordinator
+        let content: (Bool) -> Content
+
+        var body: some View {
+            content(AgentDockCaptionLine.isPausedForCall(banner: audio.banner))
         }
     }
 }

@@ -42,6 +42,47 @@ final class AgentVoiceViewTests: XCTestCase {
         )
     }
 
+    func testTickerChipsNameTheirTarget() {
+        let none = AgentDockSummary.Approvals()
+        let chip = AgentVoiceView.chip(for: record(.done), target: "2:server", approvals: none)
+        XCTAssertEqual(chip.text, "run_command \u{00B7} 2:server \u{2713}")
+        XCTAssertEqual(chip.accessibilityLabel, "run_command, done, 2:server")
+        XCTAssertEqual(
+            AgentVoiceView.chip(for: record(.awaitingApproval), target: "2:server", approvals: none, canReview: false).text,
+            "Open the terminal to review"
+        )
+    }
+
+    // MARK: Orb pulse
+
+    func testOrbPulsesByScaleOrByOpacityUnderReduceMotion() {
+        XCTAssertEqual(AgentOrb.pulse(pulsing: false, reduceMotion: false), AgentOrb.Pulse(scale: 1, opacity: 1))
+        XCTAssertEqual(AgentOrb.pulse(pulsing: false, reduceMotion: true), AgentOrb.Pulse(scale: 1, opacity: 1))
+        let scaled = AgentOrb.pulse(pulsing: true, reduceMotion: false)
+        XCTAssertGreaterThan(scaled.scale, 1)
+        XCTAssertEqual(scaled.opacity, 1)
+        let blipped = AgentOrb.pulse(pulsing: true, reduceMotion: true)
+        XCTAssertEqual(blipped.scale, 1, "Reduce Motion scaled the orb")
+        XCTAssertLessThan(blipped.opacity, 1)
+    }
+
+    /// The orb pulses once per action that begins: a new key each time one starts, none for an end.
+    @MainActor func testOrbPulseKeyChangesOnlyWhenAnActionBegins() {
+        let tracker = AgentActivityTracker()
+        XCTAssertNil(AgentOrb.pulseKey(tracker.actions))
+        let target = AgentActionTarget(server: nil, session: "s", window: nil, pane: nil, paneCommand: nil, panePath: nil)
+        tracker.begin(callID: "a", tool: "read_pane", verb: "reading", target: target)
+        let first = AgentOrb.pulseKey(tracker.actions)
+        XCTAssertNotNil(first)
+        tracker.end(callID: "a", succeeded: true)
+        XCTAssertEqual(AgentOrb.pulseKey(tracker.actions), first, "an end pulsed the orb")
+        tracker.begin(callID: "b", tool: "read_pane", verb: "reading", target: target)
+        XCTAssertNotEqual(AgentOrb.pulseKey(tracker.actions), first)
+        let second = AgentOrb.pulseKey(tracker.actions)
+        tracker.begin(callID: "b", tool: "read_pane", verb: "reading", target: target)
+        XCTAssertNotEqual(AgentOrb.pulseKey(tracker.actions), second, "a restarted call didn't pulse")
+    }
+
     // MARK: Leaving for the terminal
 
     func testExitOverATerminalHomeWithOneAndHomeWithout() {

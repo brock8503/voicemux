@@ -356,12 +356,15 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         return reply
     }
 
-    /// Reports `callID` to `activity` as starting, when its tool has a verb and a target. Returns whether it did.
+    /// Reports `callID` to `activity` as starting, when its tool has a verb and a target, with its detail
+    /// redacted. Returns whether it did.
     private func beginActivity(_ tool: String, callID: String, arguments: AgentToolArguments) -> Bool {
         guard let verb = AgentActionVerb.verb(for: tool, arguments: arguments),
               let target = control.resolveTarget(tool: tool, arguments: arguments)
         else { return false }
-        activity.begin(callID: callID, tool: tool, verb: verb, target: target)
+        // Read out by VoiceOver, so a secret in a command is scrubbed as its output is.
+        let detail = AgentActionVerb.detail(for: tool, arguments: arguments).map(redactor.scrub)
+        activity.begin(callID: callID, tool: tool, verb: verb, target: target, detail: detail)
         return true
     }
 

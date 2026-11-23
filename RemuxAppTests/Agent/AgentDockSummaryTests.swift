@@ -187,4 +187,35 @@ final class AgentDockVisibilityTests: XCTestCase {
                 "\(phase) under \(presentation)")
         }
     }
+
+    // MARK: The caption line
+
+    private static let offscreen = AgentOffscreenActivity(
+        action: AgentAction(
+            id: "a1", tool: "read_pane", verb: "reading",
+            target: AgentActionTarget(server: "mac", session: "logs", window: nil, pane: "%4", paneCommand: nil, panePath: nil),
+            startedAt: ContinuousClock.now
+        ),
+        shown: AgentTerminalState(
+            server: "mac", session: "work", backend: .tmux, windows: [], focusedWindow: nil, focusedPane: nil, panes: []
+        )
+    )
+
+    /// A call pausing the microphone says so first, over the off-screen chip and the caption.
+    func testCaptionLinePausedForACallComesFirst() {
+        XCTAssertEqual(
+            AgentDockCaptionLine.make(isPausedForCall: true, offscreen: Self.offscreen, caption: "Reading"),
+            .pausedForCall)
+        XCTAssertEqual(
+            AgentDockCaptionLine.make(isPausedForCall: false, offscreen: Self.offscreen, caption: "Reading"),
+            .offscreen(Self.offscreen))
+        XCTAssertEqual(AgentDockCaptionLine.make(isPausedForCall: false, offscreen: nil, caption: "Reading"), .caption("Reading"))
+        XCTAssertEqual(AgentDockCaptionLine.make(isPausedForCall: false, offscreen: nil, caption: nil), .none)
+    }
+
+    @MainActor func testPausedForACallFollowsTheInterruptionBanner() {
+        XCTAssertTrue(AgentDockCaptionLine.isPausedForCall(banner: AgentAudioCoordinator.interruptedBanner))
+        XCTAssertFalse(AgentDockCaptionLine.isPausedForCall(banner: AgentAudioCoordinator.microphoneDeniedBanner))
+        XCTAssertFalse(AgentDockCaptionLine.isPausedForCall(banner: nil))
+    }
 }

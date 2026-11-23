@@ -577,6 +577,49 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(app.buttons["agent.dock"].exists, "the dock shows under the voice screen")
     }
 
+    /// The ticker names where each call acted, as the tabs name the window.
+    func testVoiceTickerNamesTheTarget() {
+        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
+        startVoiceMode()
+        let chip = element("agent.voice.tool.t1")
+        XCTAssertTrue(chip.waitForLabel(containing: "read_pane, done, ", timeout: 3), chip.label)
+        XCTAssertTrue(
+            chip.label.range(of: #"read_pane, done, \S+"#, options: .regularExpression) != nil, chip.label)
+    }
+
+    /// A call takes the microphone: the voice screen says so, and so does the dock once the screen is closed,
+    /// in its caption line; tapping it there resumes.
+    func testPausedForACallShowsInTheDockAndResumes() {
+        launchWithAgentScript("voice-interruption")
+        startVoiceMode()
+        XCTAssertTrue(app.buttons["agent.voice.banner"].waitForExistence(timeout: 4))
+        XCTAssertTrue(waitForTransportLog(containing: "mic(true)", timeout: 3), "transport log: \(transportLog())")
+
+        app.buttons["agent.voice.minimize"].tap()
+        let cue = app.buttons["agent.dock.paused"]
+        XCTAssertTrue(cue.waitForExistence(timeout: 3))
+        XCTAssertEqual(cue.label, "Paused for a call. Tap to resume.")
+
+        cue.tap()
+        XCTAssertTrue(waitForTransportLog(containing: "mic(false)", timeout: 3), "transport log: \(transportLog())")
+        XCTAssertTrue(cue.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(element("agent.drawer").waitForNonExistence(timeout: 1), "the tap opened the drawer too")
+    }
+
+    func testPausedForACallShowsInTheDrawerHeaderAndResumes() {
+        launchWithAgentScript("voice-interruption")
+        startVoiceMode()
+        XCTAssertTrue(app.buttons["agent.voice.banner"].waitForExistence(timeout: 4))
+
+        app.buttons["agent.voice.keyboard"].tap()
+        let cue = app.buttons["agent.drawer.paused"]
+        XCTAssertTrue(cue.waitForExistence(timeout: 3))
+
+        cue.tap()
+        XCTAssertTrue(waitForTransportLog(containing: "mic(false)", timeout: 3), "transport log: \(transportLog())")
+        XCTAssertTrue(cue.waitForNonExistence(timeout: 3))
+    }
+
     func testKeyboardButtonReturnsToDrawer() {
         launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
         startVoiceMode()

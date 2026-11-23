@@ -9,6 +9,10 @@ import Foundation
 /// screen listed for that pane then. `server` is the server on screen when it started (its display name, as
 /// `AgentTerminalState.server` names it), nil on Home: tmux ids and session names repeat across servers, so a
 /// target is only the same as one on screen when the server is too.
+///
+/// `windowIndex` and `windowName` are what the screen listed for `window` when the call started, so the voice
+/// screen and VoiceOver can name it as the tabs do (`2:server`) even once it is closed or renumbered; both nil
+/// when the screen didn't list it.
 struct AgentActionTarget: Equatable, Sendable {
     let server: String?
     let session: String
@@ -16,6 +20,8 @@ struct AgentActionTarget: Equatable, Sendable {
     let pane: String?
     let paneCommand: String?
     let panePath: String?
+    var windowIndex: Int? = nil
+    var windowName: String? = nil
 
     /// The target of `tool` called with `arguments` while `screen` is shown, nil when there is nothing to
     /// name: a terminal tool on Home, or a tool that acts on nothing in a session.
@@ -37,14 +43,15 @@ struct AgentActionTarget: Equatable, Sendable {
              "focus_pane", "close_pane":
             // zoom_pane takes no pane: it acts on the focused one.
             let paneID = tool == "zoom_pane" ? state.focusedPane : named("pane") ?? state.focusedPane
-            guard let paneID else { return session(of: state.session, on: state.server, window: state.focusedWindow) }
+            guard let paneID else { return session(of: state.session, on: state.server, window: state.focusedWindow, in: state) }
             let pane = state.panes.first { $0.id == paneID }
+            let window = pane.flatMap { pane in state.windows.first { $0.id == pane.window } }
             return AgentActionTarget(
                 server: state.server, session: state.session, window: pane?.window, pane: paneID,
-                paneCommand: pane?.command, panePath: pane?.path)
+                paneCommand: pane?.command, panePath: pane?.path, windowIndex: window?.index, windowName: window?.name)
         case "focus_window", "rename_window", "close_window":
             let window = named("window").flatMap { try? RemuxAppControl.resolveWindow($0, in: state.windows) }
-            return session(of: state.session, on: state.server, window: window?.id)
+            return session(of: state.session, on: state.server, window: window?.id, in: state)
         case "new_window", "tmux":
             return session(of: state.session, on: state.server)
         default:
@@ -52,8 +59,13 @@ struct AgentActionTarget: Equatable, Sendable {
         }
     }
 
-    private static func session(of session: String, on server: String?, window: String? = nil) -> AgentActionTarget {
-        AgentActionTarget(server: server, session: session, window: window, pane: nil, paneCommand: nil, panePath: nil)
+    private static func session(
+        of session: String, on server: String?, window: String? = nil, in state: AgentTerminalState? = nil
+    ) -> AgentActionTarget {
+        let shown = window.flatMap { id in state?.windows.first { $0.id == id } }
+        return AgentActionTarget(
+            server: server, session: session, window: window, pane: nil, paneCommand: nil, panePath: nil,
+            windowIndex: shown?.index, windowName: shown?.name)
     }
 }
 
@@ -72,6 +84,8 @@ struct AgentAction: Equatable, Identifiable, Sendable {
     var endedAt: ContinuousClock.Instant?
     /// Nil while it runs.
     var outcome: Outcome?
+    /// What the call names besides its target, from `AgentActionVerb.detail(for:arguments:)`, for VoiceOver.
+    var detail: String? = nil
 }
 
 /// The label for each tool's action, nil for a tool the terminal shows nothing for.
@@ -92,6 +106,23 @@ enum AgentActionVerb {
         default: nil
         }
     }
+
+    /// What VoiceOver names besides the target when `tool` is done: the command run, the shortcut, the new
+    /// window's name. Nil for the rest, typed text included, which may be a password.
+    static func detail(for tool: String, arguments: AgentToolArguments) -> String? {
+        let named = { (key: String) in (try? arguments.stringIfPresent(key)).flatMap { $0 } }
+        let value: String? = switch tool {
+        case "run_command": named("command")
+        case "run_shortcut", "new_window", "rename_window": named("name")
+        case "tmux": (try? arguments.strings("args"))?.joined(separator: " ")
+        default: nil
+        }
+        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        return value.count > detailLimit ? String(value.prefix(detailLimit - 1)) + "\u{2026}" : value
+    }
+
+    /// The most of a detail VoiceOver reads; a longer command is cut short.
+    static let detailLimit = 60
 }
 
 /// The agent's recent tool calls, as `RemuxToolRouter` runs them, for the terminal to show.
@@ -104,9 +135,9 @@ enum AgentActionVerb {
     @Published private(set) var actions: [AgentAction] = []
 
     /// Records that `callID` started running. An earlier action under the same id is replaced.
-    func begin(callID: String, tool: String, verb: String, target: AgentActionTarget) {
+    func begin(callID: String, tool: String, verb: String, target: AgentActionTarget, detail: String? = nil) {
         var next = actions.filter { $0.id != callID }
-        next.append(AgentAction(id: callID, tool: tool, verb: verb, target: target, startedAt: .now))
+        next.append(AgentAction(id: callID, tool: tool, verb: verb, target: target, startedAt: .now, detail: detail))
         while next.count > Self.capacity {
             let drop = next.firstIndex { $0.endedAt != nil } ?? next.startIndex
             next.remove(at: drop)
@@ -117,7 +148,10 @@ enum AgentActionVerb {
     /// Records that the running action `callID` finished. Does nothing when no such action is running.
     func end(callID: String, succeeded: Bool) {
         guard let index = actions.lastIndex(where: { $0.id == callID && $0.endedAt == nil }) else { return }
-        actions[index].endedAt = .now
-        actions[index].outcome = succeeded ? .succeeded : .failed
+        // One change, so observers never see an end without its outcome.
+        var action = actions[index]
+        action.endedAt = .now
+        action.outcome = succeeded ? .succeeded : .failed
+        actions[index] = action
     }
 }

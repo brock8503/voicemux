@@ -849,7 +849,8 @@ private struct RemuxWorkspaceShell: View {
             isAvailable: !usesSDKWidget && !isSessionSwitcherPresented && model.connectionSetup == nil,
             docking: agentDrawerDocking,
             approvals: model.approvalCoordinator,
-            terminal: agentVoiceTerminal
+            terminal: agentVoiceTerminal,
+            activity: model.router.activity
         )
     }
 

@@ -941,7 +941,16 @@ final class RemuxToolRouterTests: XCTestCase {
         _ = await router.handle(call("read_pane", id: "r1"))
         XCTAssertEqual(
             router.activity.actions.first?.target,
-            AgentActionTarget(server: "mac-mini", session: "work", window: "@1", pane: "%3", paneCommand: "zsh", panePath: "/tmp"))
+            AgentActionTarget(
+                server: "mac-mini", session: "work", window: "@1", pane: "%3", paneCommand: "zsh", panePath: "/tmp",
+                windowIndex: 0, windowName: "shell"))
+    }
+
+    /// VoiceOver reads the detail out, so a secret in the command is scrubbed first.
+    func testActionDetailIsRedacted() async {
+        let (router, _, _) = makeRouter(policy: AgentApprovalPolicy(typeFreely: true), redactor: MarkingRedactor())
+        _ = await approveAndRun(router, call("run_command", #"{"command":"export TOKEN=SECRET"}"#, id: "c1"))
+        XCTAssertEqual(router.activity.actions.first?.detail, "export TOKEN=[redacted]")
     }
 
     func testApprovedToolReportsWhenExecutedNotWhenRequested() async throws {

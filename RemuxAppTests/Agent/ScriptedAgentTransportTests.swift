@@ -1,3 +1,4 @@
+import AVFAudio
 import XCTest
 @testable import Remux
 
@@ -57,7 +58,8 @@ import XCTest
     func testScriptRoundTripsThroughJSON() throws {
         let script = AgentScript(steps: [.init(on: .start, emit: [
             .phase(.ended(reason: "done")), .activity(.thinking), .toolCall(id: "t", name: "n", arguments: .object(["a": .number(1)])),
-            .audioLevel(0.5), .mcpApproval(id: "m", name: "n", summary: "s"), .user(text: "u"), .delay(milliseconds: 20)
+            .audioLevel(0.5), .mcpApproval(id: "m", name: "n", summary: "s"), .user(text: "u"), .delay(milliseconds: 20),
+            .interruption
         ])])
         let decoded = try JSONDecoder().decode(AgentScript.self, from: JSONEncoder().encode(script))
         XCTAssertEqual(decoded, script)
@@ -71,5 +73,18 @@ import XCTest
         let started = clock.now
         try await transport.send(text: "go")
         XCTAssertGreaterThanOrEqual(clock.now - started, .milliseconds(150))
+    }
+
+    func testInterruptionPostsTheStartOfAnAudioInterruption() async throws {
+        let center = NotificationCenter()
+        var types: [UInt] = []
+        let observer = center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) {
+            if let type = $0.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt { types.append(type) }
+        }
+        defer { center.removeObserver(observer) }
+        let transport = ScriptedAgentTransport(
+            script: AgentScript(steps: [.init(on: .start, emit: [.interruption])]), notificationCenter: center)
+        try await transport.start(mode: .voice, dynamicVariables: [:])
+        XCTAssertEqual(types, [AVAudioSession.InterruptionType.began.rawValue])
     }
 }

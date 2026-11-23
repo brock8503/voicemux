@@ -32,6 +32,8 @@ struct AgentScript: Codable, Equatable, Sendable {
         case mcpApproval(id: String, name: String, summary: String)
         /// Waits before the next emission, as a late reply would.
         case delay(milliseconds: Int)
+        /// Posts the start of an audio interruption (an incoming call), as iOS does, for UI tests.
+        case interruption
     }
 
     enum LoadError: Error, Equatable { case notFound(String) }
@@ -129,6 +131,8 @@ extension AgentScript.Emission: Codable {
                 summary: try c.decode(String.self, forKey: .summary))
         case "delay":
             self = .delay(milliseconds: try c.decode(Int.self, forKey: .ms))
+        case "interruption":
+            self = .interruption
         default:
             throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "Unknown emission \(type)")
         }
@@ -176,6 +180,8 @@ extension AgentScript.Emission: Codable {
         case .delay(let milliseconds):
             try c.encode("delay", forKey: .type)
             try c.encode(milliseconds, forKey: .ms)
+        case .interruption:
+            try c.encode("interruption", forKey: .type)
         }
     }
 }

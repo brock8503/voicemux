@@ -1,0 +1,169 @@
+import Combine
+import Foundation
+import UIKit
+
+/// Tells VoiceOver what the agent did, as each tool call it ran ends: "Agent ran git status in window 2".
+///
+/// At most one announcement every `interval`: what ends meanwhile is said together once it has passed, as
+/// "Agent did 4 things. Open the conversation to see them." when it is more than one. Nothing is said while
+/// VoiceOver is off, nor later of what ended then. A call waiting for approval isn't an action until it runs
+/// (the approval card announces the request), so it is said only once it has run.
+@MainActor final class AgentActionAnnouncer {
+    static let interval: Duration = .seconds(2)
+
+    private let post: (String) -> Void
+    private let clock: any Clock<Duration>
+    private let isVoiceOverRunning: () -> Bool
+    /// The runs already seen ending (or ended when the announcer started), so each is said once.
+    private var ended: Set<Run> = []
+    /// What ended since the last announcement, oldest first.
+    private var pending: [AgentAction] = []
+    /// The announcement on its way, or the wait after one; while set, what ends joins `pending`.
+    private var flush: Task<Void, Never>?
+    private var observation: AnyCancellable?
+
+    /// One run of a call: a call id the agent reuses starts a new run.
+    private struct Run: Hashable {
+        let id: String
+        let startedAt: ContinuousClock.Instant
+    }
+
+    init(
+        tracker: AgentActivityTracker,
+        post: @escaping (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) },
+        clock: any Clock<Duration> = ContinuousClock(),
+        isVoiceOverRunning: @escaping () -> Bool = { UIAccessibility.isVoiceOverRunning }
+    ) {
+        self.post = post
+        self.clock = clock
+        self.isVoiceOverRunning = isVoiceOverRunning
+        ended = Set(tracker.actions.filter { $0.endedAt != nil }.map(Self.run))
+        // `$actions` publishes before the value lands, so the new value is used rather than read back.
+        observation = tracker.$actions.dropFirst().sink { [weak self] actions in self?.track(actions) }
+    }
+
+    deinit {
+        MainActor.assumeIsolated { flush?.cancel() }
+    }
+
+    private static func run(_ action: AgentAction) -> Run {
+        Run(id: action.id, startedAt: action.startedAt)
+    }
+
+    private func track(_ actions: [AgentAction]) {
+        let finished = actions.filter { $0.endedAt != nil }
+        let new = finished.filter { !ended.contains(Self.run($0)) }
+        // Only runs the tracker still keeps can end again, so the rest are forgotten.
+        ended = Set(finished.map(Self.run))
+        guard !new.isEmpty, isVoiceOverRunning() else { return }
+        pending.append(contentsOf: new)
+        if flush == nil { scheduleFlush(after: nil) }
+    }
+
+    /// Says what is pending once `wait` has passed on the clock (at the next turn when nil, so actions ending
+    /// together are said together), then holds the next announcement for `interval`.
+    private func scheduleFlush(after wait: Duration?) {
+        let sleep = wait.map { clock.sleeper(for: $0) }
+        flush = Task { [weak self] in
+            if let sleep {
+                guard (try? await sleep()) != nil else { return }
+            } else {
+                await Task.yield()
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.announcePending()
+        }
+    }
+
+    private func announcePending() {
+        guard !pending.isEmpty else {
+            flush = nil
+            return
+        }
+        let actions = pending
+        pending = []
+        if isVoiceOverRunning() { post(Self.announcement(for: actions)) }
+        scheduleFlush(after: Self.interval)
+    }
+
+    static func announcement(for actions: [AgentAction]) -> String {
+        if actions.count == 1, let action = actions.first { return AgentActionPhrase.pastTense(action) }
+        return "Agent did \(actions.count) things. Open the conversation to see them."
+    }
+}
+
+/// What the agent did, said as VoiceOver announces it and named as the voice screen's ticker shows it.
+enum AgentActionPhrase {
+    /// "Agent <past-tense action> <target>", or "Agent couldn't <action> <target>" when it failed.
+    static func pastTense(_ action: AgentAction) -> String {
+        let parts = parts(of: action)
+        let verb = action.outcome == .failed ? "couldn't \(parts.base)" : parts.past
+        return ["Agent", verb, parts.object].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// The target the ticker names: the window as the tabs show it (`2:server`), else the pane (`%3`), else
+    /// the session.
+    static func target(_ target: AgentActionTarget) -> String {
+        if let window = window(target) { return window }
+        return target.pane ?? target.session
+    }
+
+    /// The window as the tabs name it, `2:server`, or its index or name alone, or its id when the screen
+    /// didn't list it. Nil without a window.
+    private static func window(_ target: AgentActionTarget) -> String? {
+        guard let id = target.window else { return nil }
+        let name = target.windowName.flatMap { $0.isEmpty ? nil : $0 }
+        switch (target.windowIndex, name) {
+        case (let index?, let name?): return "\(index):\(name)"
+        case (let index?, nil): return "\(index)"
+        case (nil, let name?): return name
+        case (nil, nil): return id
+        }
+    }
+
+    /// Where a pane action happened, shortest first: "in window 2", else "in pane %3".
+    private static func place(_ target: AgentActionTarget, naming pane: Bool = true) -> String? {
+        if target.window != nil {
+            let window = target.windowIndex.map(String.init) ?? window(target)
+            return window.map { "in window \($0)" }
+        }
+        guard pane, let id = target.pane else { return nil }
+        return "in pane \(id)"
+    }
+
+    private static func joined(_ words: String?...) -> String? {
+        let words = words.compactMap { $0 }
+        return words.isEmpty ? nil : words.joined(separator: " ")
+    }
+
+    /// The verb as "couldn't" takes it, the verb in the past, and what follows both.
+    private static func parts(of action: AgentAction) -> (base: String, past: String, object: String?) {
+        let target = action.target
+        let detail = action.detail
+        let pane = target.pane.map { "pane \($0)" } ?? "a pane"
+        let window = window(target).map { "window \($0)" } ?? "a window"
+        let paneObject = joined(pane, place(target, naming: false))
+        switch action.tool {
+        case "read_pane": return ("read", "read", paneObject)
+        case "type_text": return ("type", "typed", place(target))
+        case "send_keys": return ("send keys", "sent keys", place(target))
+        case "run_command": return ("run", "ran", joined(detail ?? "a command", place(target)))
+        case "run_shortcut": return ("run", "ran", joined(detail.map { "shortcut \($0)" } ?? "a shortcut", place(target)))
+        case "tmux": return ("run", "ran", joined("tmux", detail))
+        case "split_pane": return ("split", "split", paneObject)
+        case "zoom_pane":
+            return action.verb == "unzoomed" ? ("unzoom", "unzoomed", paneObject) : ("zoom", "zoomed", paneObject)
+        case "focus_pane": return ("focus", "focused", paneObject)
+        case "close_pane": return ("close", "closed", paneObject)
+        case "focus_window": return ("focus", "focused", window)
+        case "rename_window": return ("rename", "renamed", joined(window, detail.map { "to \($0)" }))
+        case "close_window": return ("close", "closed", window)
+        case "new_window": return ("open", "opened", detail.map { "window \($0)" } ?? "a window")
+        case "switch_session": return ("switch", "switched", "to session \(target.session)")
+        case "open_session": return ("open", "opened", "session \(target.session)")
+        case "open_herdr_workspace": return ("open", "opened", "workspace \(target.session)")
+        case "kill_session": return ("end", "ended", "session \(target.session)")
+        default: return ("use", "used", joined(action.tool, place(target)))
+        }
+    }
+}

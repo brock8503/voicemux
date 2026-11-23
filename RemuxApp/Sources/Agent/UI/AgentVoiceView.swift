@@ -3,8 +3,9 @@ import SwiftUI
 /// Hands-free voice mode: a large orb that follows the audio, what the agent is doing, its latest line, what it
 /// heard, and a ticker of its last tool calls, with mute, end and switch-to-keyboard controls. Presented as a
 /// full-screen cover while the agent's presentation is `.voice`; it covers the terminal, so the ticker is where
-/// the user sees what the agent does. A call that needs approval shows "!" there and runs only once its card
-/// in the drawer is tapped.
+/// the user sees what the agent does, and where: each chip names its tool and target, and the orb pulses once
+/// as each call begins. A call that needs approval shows "!" there and runs only once its card in the drawer
+/// is tapped.
 struct AgentVoiceView: View {
     @ObservedObject var session: AgentSession
     @ObservedObject var audio: AgentAudioCoordinator
@@ -13,18 +14,23 @@ struct AgentVoiceView: View {
     var approvals = AgentDockSummary.Approvals()
     /// The terminal the keyboard, minimize and "!" controls go to, which on Home has to be opened first.
     var terminal = AgentVoiceTerminal.shown
+    /// The calls the router runs, for the ticker's targets and the orb's pulse.
+    @ObservedObject var activity = AgentActivityTracker()
 
     @Environment(\.remuxAppTheme) private var theme
 
     static let orbDiameter: CGFloat = 150
 
     var body: some View {
-        let captions = AgentCaptions.make(session.transcript)
+        let captions = AgentCaptions.make(session.transcript, actions: activity.actions)
         VStack(spacing: 0) {
             topBar
             banner
             Spacer(minLength: 16)
-            AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: Self.orbDiameter)
+            AgentMeteredOrb(
+                meter: session.meter, activity: session.activity, diameter: Self.orbDiameter,
+                pulseKey: AgentOrb.pulseKey(activity.actions)
+            )
                 .padding(.bottom, 28)
             Text(Self.activityLabel(phase: session.phase, activity: session.activity, isMicMuted: session.isMicMuted))
                 .font(RemuxFont.font(.caption, weight: .semibold))
@@ -144,10 +150,10 @@ struct AgentVoiceView: View {
 
     // MARK: Ticker
 
-    private func ticker(_ records: [AgentToolRecord]) -> some View {
+    private func ticker(_ items: [AgentCaptions.TickerItem]) -> some View {
         HStack(spacing: 6) {
-            ForEach(records) { record in
-                chip(Self.chip(for: record, approvals: approvals, canReview: terminal.canLeave))
+            ForEach(items) { item in
+                chip(Self.chip(for: item.record, target: item.target, approvals: approvals, canReview: terminal.canLeave))
             }
         }
         .frame(minHeight: 28)
@@ -251,12 +257,12 @@ struct AgentVoiceView: View {
 // MARK: - What the voice screen says
 
 extension AgentVoiceView {
-    /// One ticker chip: the tool's name and a mark for its status.
+    /// One ticker chip: the tool's name, its target when known, and a mark for its status.
     struct Chip: Equatable, Identifiable {
         let id: String
-        /// What the chip shows, as "read_pane ✓".
+        /// What the chip shows, as "read_pane · 2:server ✓".
         let text: String
-        /// What VoiceOver reads, as "read_pane, done".
+        /// What VoiceOver reads, as "read_pane, done, 2:server".
         let accessibilityLabel: String
         /// Waiting for the user's approval.
         let needsApproval: Bool
@@ -266,10 +272,11 @@ extension AgentVoiceView {
 
     static let openTheTerminalToReview = "Open the terminal to review"
 
-    /// The chip for `record`. Without a terminal to open (`canReview` false), a call that needs approval says
-    /// so instead, and can't be tapped.
+    /// The chip for `record`, which acts on `target` (as `AgentActionPhrase.target` names it). Without a
+    /// terminal to open (`canReview` false), a call that needs approval says so instead, and can't be tapped.
     static func chip(
         for record: AgentToolRecord,
+        target: String? = nil,
         approvals: AgentDockSummary.Approvals,
         canReview: Bool = true
     ) -> Chip {
@@ -293,10 +300,11 @@ extension AgentVoiceView {
                 needsApproval: true
             )
         }
+        let name = [record.name, target].compactMap { $0 }.joined(separator: " \u{00B7} ")
         return Chip(
             id: record.id,
-            text: "\(record.name) \(mark)",
-            accessibilityLabel: "\(record.name), \(status)",
+            text: "\(name) \(mark)",
+            accessibilityLabel: [record.name, status, target].compactMap { $0 }.joined(separator: ", "),
             needsApproval: needsApproval,
             isReviewable: needsApproval
         )
@@ -393,12 +401,14 @@ struct AgentVoicePresenter: ViewModifier {
     @ObservedObject var docking: AgentDrawerDocking
     let approvals: AgentApprovalCoordinator?
     let terminal: AgentVoiceTerminal
+    let activity: AgentActivityTracker
 
     func body(content: Content) -> some View {
         content
             .fullScreenCover(isPresented: isPresented, onDismiss: docking.voiceDismissed) {
                 AgentVoiceScreen(
-                    session: session, audio: audio, context: context, approvals: approvals, terminal: terminal
+                    session: session, audio: audio, context: context, approvals: approvals, terminal: terminal,
+                    activity: activity
                 )
                     .remuxAppTheme(theme)
                     // The terminal gives up its keyboard once this is on screen (`isCoveringTerminal`).
@@ -424,14 +434,16 @@ private struct AgentVoiceScreen: View {
     let context: AgentContextSnapshot
     let approvals: AgentApprovalCoordinator?
     let terminal: AgentVoiceTerminal
+    let activity: AgentActivityTracker
 
     var body: some View {
         if let approvals {
             AgentVoiceApprovalsHost(
-                session: session, audio: audio, context: context, approvals: approvals, terminal: terminal
+                session: session, audio: audio, context: context, approvals: approvals, terminal: terminal,
+                activity: activity
             )
         } else {
-            AgentVoiceView(session: session, audio: audio, context: context, terminal: terminal)
+            AgentVoiceView(session: session, audio: audio, context: context, terminal: terminal, activity: activity)
         }
     }
 }
@@ -442,10 +454,12 @@ private struct AgentVoiceApprovalsHost: View {
     let context: AgentContextSnapshot
     @ObservedObject var approvals: AgentApprovalCoordinator
     let terminal: AgentVoiceTerminal
+    let activity: AgentActivityTracker
 
     var body: some View {
         AgentVoiceView(
-            session: session, audio: audio, context: context, approvals: approvals.dockApprovals, terminal: terminal
+            session: session, audio: audio, context: context, approvals: approvals.dockApprovals, terminal: terminal,
+            activity: activity
         )
     }
 }
@@ -502,7 +516,8 @@ extension View {
         isAvailable: Bool,
         docking: AgentDrawerDocking,
         approvals: AgentApprovalCoordinator?,
-        terminal: AgentVoiceTerminal
+        terminal: AgentVoiceTerminal,
+        activity: AgentActivityTracker
     ) -> some View {
         modifier(AgentVoicePresenter(
             session: session,
@@ -512,7 +527,8 @@ extension View {
             isAvailable: isAvailable,
             docking: docking,
             approvals: approvals,
-            terminal: terminal
+            terminal: terminal,
+            activity: activity
         ))
         .environment(\.agentStartVoice, AgentStartVoiceAction(audio: audio, docking: docking))
         .environment(\.agentAudio, audio)

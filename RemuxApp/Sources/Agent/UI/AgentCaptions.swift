@@ -10,11 +10,22 @@ struct AgentCaptions: Equatable {
     /// message without words hasn't answered it.
     let heardLine: String?
     /// The most recent tool calls, oldest first.
-    let ticker: [AgentToolRecord]
+    let ticker: [TickerItem]
+
+    /// A tool call in the ticker, and where it acts as the ticker names it (`AgentActionPhrase.target`).
+    struct TickerItem: Equatable, Identifiable {
+        let record: AgentToolRecord
+        /// Nil for a call the terminal shows nothing for, or one that hasn't run yet (waiting for approval).
+        let target: String?
+
+        var id: String { record.id }
+    }
 
     private static let tickerLimit = 3
 
-    static func make(_ transcript: [AgentTranscriptItem]) -> AgentCaptions {
+    /// `actions` are the calls the router ran (`AgentActivityTracker.actions`), matched to the transcript's
+    /// tool records by call id for their targets.
+    static func make(_ transcript: [AgentTranscriptItem], actions: [AgentAction] = []) -> AgentCaptions {
         var agentLine: String?
         var agentIndex: Int?
         var heardLine: String?
@@ -41,7 +52,12 @@ struct AgentCaptions: Equatable {
             }
         }
         if let userIndex, userIndex < (agentIndex ?? -1) { heardLine = nil }
-        return AgentCaptions(agentLine: agentLine, heardLine: heardLine, ticker: tools.reversed())
+        let ticker = tools.reversed().map { record in
+            // The newest run of a call id the agent reused.
+            let action = actions.last { $0.id == record.id }
+            return TickerItem(record: record, target: action.map { AgentActionPhrase.target($0.target) })
+        }
+        return AgentCaptions(agentLine: agentLine, heardLine: heardLine, ticker: ticker)
     }
 
     private static func trimmed(_ text: String) -> String? {

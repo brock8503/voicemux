@@ -35,6 +35,19 @@ struct AgentDrawerView: View {
     var body: some View {
         VStack(spacing: 6) {
             header
+            if let audio = startVoice?.audio {
+                // Under the header, over the off-screen chip, while a call has paused the microphone.
+                AgentPausedForCallReader(audio: audio) { isPaused in
+                    if isPaused {
+                        AgentPausedForCallCue(
+                            audio: audio, identifier: "agent.drawer.paused",
+                            font: RemuxFont.font(.footnote, weight: .semibold)
+                        )
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                    }
+                }
+            }
             if let offscreenActivity {
                 AgentActivityChip(activity: offscreenActivity) {
                     // Docked, so the terminal it goes to can be seen.

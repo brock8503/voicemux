@@ -275,7 +275,7 @@ import Foundation
     }
 }
 
-private extension Clock where Duration == Swift.Duration {
+extension Clock where Duration == Swift.Duration {
     /// A wait until `duration` from now, its deadline fixed before it is first awaited.
     func sleeper(for duration: Duration) -> @Sendable () async throws -> Void {
         let deadline = now.advanced(by: duration)

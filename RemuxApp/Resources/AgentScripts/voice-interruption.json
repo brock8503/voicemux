@@ -1,0 +1,8 @@
+{"steps":[
+  {"on":"start","emit":[
+    {"type":"phase","phase":"live"},
+    {"type":"agent","text":"I'm listening.","final":true},
+    {"type":"delay","ms":300},
+    {"type":"interruption"}
+  ]}
+]}

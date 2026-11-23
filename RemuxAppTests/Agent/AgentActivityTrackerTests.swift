@@ -21,9 +21,12 @@ final class AgentActivityTrackerTests: XCTestCase {
     }
 
     private func target(
-        _ session: String = "work", server: String? = "mac-mini", window: String? = nil, pane: String? = nil
+        _ session: String = "work", server: String? = "mac-mini", window: String? = nil, pane: String? = nil,
+        index: Int? = nil, name: String? = nil
     ) -> AgentActionTarget {
-        AgentActionTarget(server: server, session: session, window: window, pane: pane, paneCommand: nil, panePath: nil)
+        AgentActionTarget(
+            server: server, session: session, window: window, pane: pane, paneCommand: nil, panePath: nil,
+            windowIndex: index, windowName: name)
     }
 
     // MARK: Verbs
@@ -125,16 +128,51 @@ final class AgentActivityTrackerTests: XCTestCase {
         XCTAssertEqual(tracker.actions.first?.id, "long")
     }
 
+    // MARK: Details
+
+    func testDetailNamesWhatTheCallRunsButNeverTypedText() {
+        XCTAssertEqual(AgentActionVerb.detail(for: "run_command", arguments: arguments(#"{"command":" git status "}"#)), "git status")
+        XCTAssertEqual(AgentActionVerb.detail(for: "run_shortcut", arguments: arguments(#"{"name":"deploy"}"#)), "deploy")
+        XCTAssertEqual(AgentActionVerb.detail(for: "new_window", arguments: arguments(#"{"name":"tests"}"#)), "tests")
+        XCTAssertEqual(AgentActionVerb.detail(for: "rename_window", arguments: arguments(#"{"window":"1","name":"api"}"#)), "api")
+        XCTAssertEqual(AgentActionVerb.detail(for: "tmux", arguments: arguments(#"{"args":["list-windows","-a"]}"#)), "list-windows -a")
+        XCTAssertNil(AgentActionVerb.detail(for: "type_text", arguments: arguments(#"{"text":"hunter2"}"#)))
+        XCTAssertNil(AgentActionVerb.detail(for: "new_window", arguments: arguments()))
+        XCTAssertNil(AgentActionVerb.detail(for: "new_window", arguments: arguments(#"{"name":"  "}"#)))
+    }
+
+    func testALongDetailIsCutShort() throws {
+        let command = String(repeating: "x", count: 100)
+        let detail = try XCTUnwrap(AgentActionVerb.detail(for: "run_command", arguments: arguments(#"{"command":"\#(command)"}"#)))
+        XCTAssertEqual(detail.count, AgentActionVerb.detailLimit)
+        XCTAssertTrue(detail.hasSuffix("\u{2026}"))
+    }
+
+    func testAnEndIsPublishedOnceWithItsOutcome() {
+        let tracker = AgentActivityTracker()
+        tracker.begin(callID: "c1", tool: "read_pane", verb: "reading", target: target(pane: "%3"))
+        var published: [[AgentAction]] = []
+        let observation = tracker.$actions.dropFirst().sink { published.append($0) }
+        tracker.end(callID: "c1", succeeded: false)
+        XCTAssertEqual(published.count, 1)
+        XCTAssertEqual(published.first?.first?.outcome, .failed)
+        observation.cancel()
+    }
+
     // MARK: Targets
 
     func testPaneToolsResolveTheFocusedPaneAndItsWindow() {
         let screen = AgentScreenState.terminal(Self.state)
         XCTAssertEqual(
             AgentActionTarget.resolve(tool: "read_pane", arguments: arguments(), on: screen),
-            AgentActionTarget(server: "mac-mini", session: "work", window: "@1", pane: "%3", paneCommand: "zsh", panePath: "/tmp"))
+            AgentActionTarget(
+                server: "mac-mini", session: "work", window: "@1", pane: "%3", paneCommand: "zsh", panePath: "/tmp",
+                windowIndex: 0, windowName: "shell"))
         XCTAssertEqual(
             AgentActionTarget.resolve(tool: "run_command", arguments: arguments(#"{"command":"ls","pane":"%7"}"#), on: screen),
-            AgentActionTarget(server: "mac-mini", session: "work", window: "@2", pane: "%7", paneCommand: "tail", panePath: "/var/log"))
+            AgentActionTarget(
+                server: "mac-mini", session: "work", window: "@2", pane: "%7", paneCommand: "tail", panePath: "/var/log",
+                windowIndex: 1, windowName: "logs"))
         XCTAssertEqual(
             AgentActionTarget.resolve(tool: "zoom_pane", arguments: arguments(#"{"zoomed":true}"#), on: screen)?.pane, "%3")
         XCTAssertEqual(
@@ -152,13 +190,13 @@ final class AgentActivityTrackerTests: XCTestCase {
         let screen = AgentScreenState.terminal(Self.state)
         XCTAssertEqual(
             AgentActionTarget.resolve(tool: "focus_window", arguments: arguments(#"{"window":"logs"}"#), on: screen),
-            target(window: "@2"))
+            target(window: "@2", index: 1, name: "logs"))
         XCTAssertEqual(
             AgentActionTarget.resolve(tool: "close_window", arguments: arguments(#"{"window":"1"}"#), on: screen),
-            target(window: "@2"))
+            target(window: "@2", index: 1, name: "logs"))
         XCTAssertEqual(
             AgentActionTarget.resolve(tool: "rename_window", arguments: arguments(#"{"window":"@1","name":"x"}"#), on: screen),
-            target(window: "@1"))
+            target(window: "@1", index: 0, name: "shell"))
         XCTAssertEqual(
             AgentActionTarget.resolve(tool: "focus_window", arguments: arguments(#"{"window":"nope"}"#), on: screen),
             target(), "a window that can't be found leaves the session")

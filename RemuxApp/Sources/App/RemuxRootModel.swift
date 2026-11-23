@@ -575,6 +575,9 @@ final class RemuxRootModel: ObservableObject {
         linger: AgentHighlightModel.linger()
     )
 
+    /// Tells VoiceOver what the agent did as each tool call it runs ends.
+    private(set) lazy var agentAnnouncer = AgentActionAnnouncer(tracker: router.activity)
+
     /// Shows where an action the agent runs out of sight acts, for the chip that names it
     /// (`AgentOffscreenActivity.show`).
     func showAgentActivity(_ activity: AgentOffscreenActivity) async {
@@ -709,6 +712,7 @@ final class RemuxRootModel: ObservableObject {
         _ = approvalCoordinator
         _ = approvalCards
         _ = agentHighlights
+        _ = agentAnnouncer
         herdrNotifications.sessions = { [weak self] workspaceID in
             self?.herdrNotificationState(of: workspaceID)
         }

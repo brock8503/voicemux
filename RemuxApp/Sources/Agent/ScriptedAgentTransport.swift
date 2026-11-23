@@ -1,3 +1,4 @@
+import AVFAudio
 import Foundation
 
 /// Replays an `AgentScript`. Used by unit tests and UI tests.
@@ -32,8 +33,12 @@ import Foundation
     /// Sent once, as the user, after `start` has run its script. Set by the UI-test hook.
     var autoSendText: String?
 
-    init(script: AgentScript) {
+    /// Where an `interruption` emission is posted; the audio coordinator listens on `.default`.
+    private let notificationCenter: NotificationCenter
+
+    init(script: AgentScript, notificationCenter: NotificationCenter = .default) {
         self.script = script
+        self.notificationCenter = notificationCenter
     }
 
     var events: AsyncStream<AgentTransportEvent> {
@@ -146,6 +151,11 @@ import Foundation
         case .delay(let milliseconds):
             await settle()
             try? await Task.sleep(for: .milliseconds(milliseconds))
+        case .interruption:
+            await settle()
+            notificationCenter.post(
+                name: AVAudioSession.interruptionNotification, object: nil,
+                userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue])
         }
     }
 
