@@ -1,7 +1,23 @@
+import SwiftUI
 import XCTest
 @testable import Remux
 
 final class TerminalSettingsTests: XCTestCase {
+    func testDraculaPaletteGreen() {
+        XCTAssertEqual(TerminalTheme.dracula.paletteHex(2), 0x50FA7B)
+        XCTAssertEqual(TerminalTheme.dracula.paletteColor(2), Color(uiColor: TerminalTheme.dracula.paletteUIColor(2)))
+    }
+
+    func testGhosttyDefaultPaletteUsesBuiltInColors() {
+        XCTAssertEqual(TerminalTheme.ghosttyDefault.paletteHex(1), 0xCC6666)
+        XCTAssertEqual(TerminalTheme.ghosttyDefault.paletteHex(15), 0xEAEAEA)
+    }
+
+    func testPaletteOutOfRangeFallsBackToForeground() {
+        XCTAssertEqual(TerminalTheme.dracula.paletteHex(16), TerminalTheme.dracula.terminalForegroundHex)
+        XCTAssertEqual(TerminalTheme.dracula.paletteHex(-1), TerminalTheme.dracula.terminalForegroundHex)
+    }
+
     func testDefaultSettingsProduceNoGhosttyConfig() {
         XCTAssertNil(TerminalSettings.default.ghosttyConfigContents)
     }
