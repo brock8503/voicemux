@@ -122,6 +122,8 @@ private struct RemuxWorkspaceShell: View {
     @Binding var tailscaleSSHCheckRequest: TailscaleSSHCheckRequest?
     @State private var retainedTerminalID: SavedWorkspace.ID?
     @State private var isSessionSwitcherPresented = false
+    /// Docks the agent drawer before the terminal presents anything of its own.
+    @State private var agentDrawerDocking = AgentDrawerDocking()
     @State private var presentedServerID: SavedServer.ID?
     @State private var connectionSetupSheetShowsServerSummary = true
     @State private var isConnectionSetupSheetPresented = false
@@ -669,6 +671,11 @@ private struct RemuxWorkspaceShell: View {
         )
     }
 
+    /// Opens the session switcher, once the agent drawer (when up) has docked and gone.
+    private func showSessions() {
+        agentDrawerDocking.presentAfterDocking { isSessionSwitcherPresented = true }
+    }
+
     private var usesSDKWidget: Bool {
         #if DEBUG
         model.usesSDKWidget
@@ -711,9 +718,7 @@ private struct RemuxWorkspaceShell: View {
                     onTrustHostKey: {
                         model.trustHostKeyAndReconnect(entry.id)
                     },
-                    onShowSessions: {
-                        isSessionSwitcherPresented = true
-                    },
+                    onShowSessions: showSessions,
                     onShowLibrary: {
                         // The terminal gives up the keyboard once Home replaces it, as the screen decides;
                         // a resign here as well would be taken back while the terminal is still on screen.
@@ -734,6 +739,22 @@ private struct RemuxWorkspaceShell: View {
                 AgentFloatingLaunchButton(agent: model.agent)
             }
         }
+        #if DEBUG || REMUX_LIVE_UI_TESTING
+        .overlay(alignment: .topLeading) {
+            // The Sessions button sits under the drawer's medium detent; UI tests reach the same path here.
+            if selectedTerminalID != nil, AgentDebugProbeModel.isActive {
+                Button(action: showSessions) {
+                    Color.clear
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Show sessions")
+                .accessibilityIdentifier("agent.debug.show-sessions")
+                .padding(.top, 160)
+            }
+        }
+        #endif
         #if DEBUG
         .overlay {
             if selectedTerminalID != nil, model.usesSDKWidget {
@@ -755,7 +776,8 @@ private struct RemuxWorkspaceShell: View {
             context: model.agentContext,
             theme: shownTerminalTheme,
             isAvailable: selectedTerminalID != nil && !usesSDKWidget
-                && !isSessionSwitcherPresented && model.connectionSetup == nil
+                && !isSessionSwitcherPresented && model.connectionSetup == nil,
+            docking: agentDrawerDocking
         )
     }
 

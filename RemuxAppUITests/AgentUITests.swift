@@ -234,8 +234,9 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["agent.bubble.local-user-1"].firstMatch.waitForExistence(timeout: 3))
     }
 
-    /// At the medium detent the terminal above the drawer still takes touches, and the drawer stays open. The
-    /// keyboard then goes back and forth: the composer takes it from the terminal, which leaves it there.
+    /// At the medium detent the terminal above the drawer still takes touches. A tap there gives the terminal
+    /// the keyboard and docks the drawer, so the keyboard never lifts the drawer over the terminal. The
+    /// composer's own keyboard stays its own: the terminal doesn't take it back.
     func testTerminalStaysInteractiveBehindMediumDetent() {
         launchWithAgentScript("live-on-start")
         openAgentDrawer()
@@ -250,13 +251,69 @@ final class AgentUITests: AgentUITestCase {
         tapPoint.tap()
 
         XCTAssertTrue(waitForTerminalFirstResponder(true), "the tap above the drawer did not reach the terminal")
-        XCTAssertTrue(drawer.exists, "the tap closed the drawer")
+        XCTAssertTrue(drawer.waitForNonExistence(timeout: 3), "the terminal's keyboard didn't dock the drawer")
+        let dock = app.buttons["agent.dock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 3))
+        XCTAssertTrue(terminal.isHittable)
+        XCTAssertGreaterThan(terminal.frame.height, 100, "terminal \(terminal.frame)")
 
+        // Back up, the drawer takes the keyboard from the terminal, and its composer keeps it.
+        dock.tap()
+        XCTAssertTrue(drawer.waitForExistence(timeout: 3))
+        XCTAssertTrue(waitForTerminalFirstResponder(false), "the terminal kept the keyboard under the drawer")
         field.tap()
         XCTAssertTrue(waitForKeyboardFocus(field, true), "the composer did not take the keyboard")
-        XCTAssertTrue(waitForTerminalFirstResponder(false), "the terminal kept the keyboard")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         XCTAssertEqual(field.value(forKey: "hasKeyboardFocus") as? Bool, true, "the terminal took the keyboard back")
+        XCTAssertTrue(waitForTerminalFirstResponder(false))
+        XCTAssertTrue(drawer.exists)
+    }
+
+    /// A presentation from the terminal docks the drawer first, so the two sheets never race, and the drawer
+    /// stays docked once that presentation closes.
+    func testSessionSwitcherDocksTheDrawerFirst() {
+        launchWithAgentScript("live-on-start")
+        openAgentDrawer()
+        let drawer = app.descendants(matching: .any)["agent.drawer"].firstMatch
+        // The Sessions button is under the medium detent; this reaches the same path from above it.
+        app.buttons["agent.debug.show-sessions"].tap()
+
+        let switcher = app.descendants(matching: .any)["terminal.sessions.sheet"].firstMatch
+        XCTAssertTrue(switcher.waitForExistence(timeout: 5), "the session switcher didn't come up")
+        XCTAssertFalse(drawer.exists, "the drawer is still up under the switcher")
+
+        app.buttons["terminal.sessions.close"].tap()
+        XCTAssertTrue(switcher.waitForNonExistence(timeout: 5))
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        XCTAssertFalse(drawer.exists, "the drawer came back after the switcher closed")
+        XCTAssertTrue(app.buttons["agent.dock"].exists)
+    }
+
+    /// Scrolled up to read history, a late reply doesn't move the reader; a pill says it came, and tapping it
+    /// goes to the bottom.
+    func testNewMessagesPillAppearsWhenScrolledUp() {
+        launchWithAgentScript("late-reply-on-text", autoSend: "go")
+        openAgentDrawer()
+        let transcript = app.descendants(matching: .any)["agent.transcript"].firstMatch
+        // In the transcript: the dock under the drawer shows the latest line too.
+        let lastEarly = transcript.staticTexts["Reading the test log, part 12 of 12."]
+        XCTAssertTrue(lastEarly.waitForExistence(timeout: 3))
+        transcript.swipeDown()
+        XCTAssertFalse(lastEarly.isHittable, "the swipe didn't scroll the transcript up")
+
+        let pill = app.buttons["agent.transcript.new-messages"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 10), "no pill for the late reply")
+        let late = transcript.staticTexts["Late reply: DrainTests is fixed."]
+        XCTAssertFalse(late.exists && late.isHittable, "the transcript jumped to the late reply")
+
+        pill.tap()
+        let atBottom = NSPredicate { _, _ in late.exists && late.isHittable }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: atBottom, object: nil)], timeout: 3),
+            .completed,
+            "late \(late.exists) \(late.frame) transcript \(transcript.frame) pill \(pill.exists)"
+        )
+        XCTAssertTrue(pill.waitForNonExistence(timeout: 2))
     }
 
     private func waitForTerminalFirstResponder(_ expected: Bool, timeout: TimeInterval = 5) -> Bool {

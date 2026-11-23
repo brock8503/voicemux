@@ -74,16 +74,20 @@ struct AgentDrawerPresenter: ViewModifier {
     let theme: TerminalTheme
     /// False while the drawer can't be shown (no terminal in front, or another sheet up).
     let isAvailable: Bool
+    let docking: AgentDrawerDocking
+    let approvalCard: (AgentToolRecord) -> AnyView?
 
     func body(content: Content) -> some View {
-        content.sheet(isPresented: isPresented) {
-            AgentDrawerView(session: session, context: context)
+        content.sheet(isPresented: isPresented, onDismiss: docking.drawerDismissed) {
+            AgentDrawerView(session: session, context: context, approvalCard: approvalCard)
                 .remuxAppTheme(theme)
                 .presentationDetents([.medium, .large])
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .presentationDragIndicator(.visible)
                 .presentationBackground(RemuxAppPalette.background.color(for: theme))
+                .onAppear(perform: docking.drawerAppeared)
         }
+        .onAppear { docking.session = session }
     }
 
     private var isPresented: Binding<Bool> {
@@ -96,8 +100,90 @@ struct AgentDrawerPresenter: ViewModifier {
     }
 }
 
+/// Keeps the drawer out of the way of other presentations and of the terminal's keyboard.
+///
+/// SwiftUI can't present a second sheet while the drawer's is up or still going, so whatever the terminal
+/// presents goes through `presentAfterDocking`: the drawer docks first, and the presentation follows once the
+/// drawer's sheet has gone. The agent stays docked afterwards, so the drawer doesn't come back when that
+/// presentation closes.
+///
+/// The terminal follows `isDrawerPresented` to give up its keyboard while the drawer is up, which would
+/// otherwise lift the drawer over it.
+@MainActor final class AgentDrawerDocking: ObservableObject {
+    weak var session: AgentSession?
+    /// Whether the drawer's sheet is on screen, from its appearance until its dismissal completes.
+    @Published private(set) var isDrawerPresented = false
+    private var pending: [() -> Void] = []
+
+    /// How long a presentation waits for the drawer's dismissal before going ahead anyway.
+    static let dismissalTimeout: Duration = .seconds(1)
+
+    /// Docks the drawer when it is up.
+    func dock() {
+        guard let session, session.presentation == .expanded else { return }
+        session.presentation = .docked
+    }
+
+    /// Runs `present` now when the drawer isn't up; otherwise docks it and runs `present` once it has gone.
+    func presentAfterDocking(_ present: @escaping () -> Void) {
+        guard isDrawerPresented else {
+            present()
+            return
+        }
+        pending.append(present)
+        dock()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.dismissalTimeout)
+            self?.runPending()
+        }
+    }
+
+    func drawerAppeared() {
+        isDrawerPresented = true
+    }
+
+    func drawerDismissed() {
+        isDrawerPresented = false
+        // On the next turn, once UIKit has finished taking the sheet down.
+        Task { @MainActor [weak self] in self?.runPending() }
+    }
+
+    private func runPending() {
+        let actions = pending
+        pending = []
+        actions.forEach { $0() }
+    }
+}
+
+private struct AgentDrawerDockingKey: EnvironmentKey {
+    static let defaultValue: AgentDrawerDocking? = nil
+}
+
+extension EnvironmentValues {
+    /// Docks the agent drawer around the terminal's own presentations; nil where there is no drawer.
+    var agentDrawerDocking: AgentDrawerDocking? {
+        get { self[AgentDrawerDockingKey.self] }
+        set { self[AgentDrawerDockingKey.self] = newValue }
+    }
+}
+
 extension View {
-    func agentDrawer(session: AgentSession, context: AgentContextSnapshot, theme: TerminalTheme, isAvailable: Bool) -> some View {
-        modifier(AgentDrawerPresenter(session: session, context: context, theme: theme, isAvailable: isAvailable))
+    func agentDrawer(
+        session: AgentSession,
+        context: AgentContextSnapshot,
+        theme: TerminalTheme,
+        isAvailable: Bool,
+        docking: AgentDrawerDocking,
+        approvalCard: @escaping (AgentToolRecord) -> AnyView? = { _ in nil }
+    ) -> some View {
+        modifier(AgentDrawerPresenter(
+            session: session,
+            context: context,
+            theme: theme,
+            isAvailable: isAvailable,
+            docking: docking,
+            approvalCard: approvalCard
+        ))
+        .environment(\.agentDrawerDocking, docking)
     }
 }

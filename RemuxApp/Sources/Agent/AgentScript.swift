@@ -30,6 +30,8 @@ struct AgentScript: Codable, Equatable, Sendable {
         case toolCall(id: String, name: String, arguments: JSONValue)
         case audioLevel(Float)
         case mcpApproval(id: String, name: String, summary: String)
+        /// Waits before the next emission, as a late reply would.
+        case delay(milliseconds: Int)
     }
 
     enum LoadError: Error, Equatable { case notFound(String) }
@@ -83,7 +85,7 @@ enum JSONValue: Codable, Equatable, Sendable {
 
 extension AgentScript.Emission: Codable {
     private enum Key: String, CodingKey {
-        case type, phase, message, activity, text, final, id, name, arguments, level, summary
+        case type, phase, message, activity, text, final, id, name, arguments, level, summary, ms
     }
 
     init(from decoder: Decoder) throws {
@@ -125,6 +127,8 @@ extension AgentScript.Emission: Codable {
                 id: try c.decode(String.self, forKey: .id),
                 name: try c.decode(String.self, forKey: .name),
                 summary: try c.decode(String.self, forKey: .summary))
+        case "delay":
+            self = .delay(milliseconds: try c.decode(Int.self, forKey: .ms))
         default:
             throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "Unknown emission \(type)")
         }
@@ -169,6 +173,9 @@ extension AgentScript.Emission: Codable {
             try c.encode(id, forKey: .id)
             try c.encode(name, forKey: .name)
             try c.encode(summary, forKey: .summary)
+        case .delay(let milliseconds):
+            try c.encode("delay", forKey: .type)
+            try c.encode(milliseconds, forKey: .ms)
         }
     }
 }

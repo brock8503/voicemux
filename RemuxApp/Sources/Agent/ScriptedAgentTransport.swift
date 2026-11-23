@@ -141,6 +141,9 @@ import Foundation
         case .audioLevel(let level): yield(.audioLevel(level))
         case .mcpApproval(let id, let name, let summary):
             yield(.mcpApprovalRequested(AgentToolRecord(id: id, name: name, summary: summary, status: .awaitingApproval)))
+        case .delay(let milliseconds):
+            await settle()
+            try? await Task.sleep(for: .milliseconds(milliseconds))
         }
     }
 

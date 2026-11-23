@@ -57,9 +57,19 @@ import XCTest
     func testScriptRoundTripsThroughJSON() throws {
         let script = AgentScript(steps: [.init(on: .start, emit: [
             .phase(.ended(reason: "done")), .activity(.thinking), .toolCall(id: "t", name: "n", arguments: .object(["a": .number(1)])),
-            .audioLevel(0.5), .mcpApproval(id: "m", name: "n", summary: "s"), .user(text: "u")
+            .audioLevel(0.5), .mcpApproval(id: "m", name: "n", summary: "s"), .user(text: "u"), .delay(milliseconds: 20)
         ])])
         let decoded = try JSONDecoder().decode(AgentScript.self, from: JSONEncoder().encode(script))
         XCTAssertEqual(decoded, script)
+    }
+
+    func testDelayHoldsBackTheNextEmission() async throws {
+        let script = AgentScript(steps: [.init(on: .text, emit: [.delay(milliseconds: 150), .agent(text: "late", final: true)])])
+        let transport = ScriptedAgentTransport(script: script)
+        try await transport.start(mode: .text, dynamicVariables: [:])
+        let clock = ContinuousClock()
+        let started = clock.now
+        try await transport.send(text: "go")
+        XCTAssertGreaterThanOrEqual(clock.now - started, .milliseconds(150))
     }
 }

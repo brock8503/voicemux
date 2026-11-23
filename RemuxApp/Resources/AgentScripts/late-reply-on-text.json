@@ -1,0 +1,19 @@
+{"steps":[
+  {"on":"start","emit":[{"type":"phase","phase":"live"}]},
+  {"on":"text","emit":[
+    {"type":"agent","text":"Reading the test log, part 1 of 12.","final":true},
+    {"type":"agent","text":"Reading the test log, part 2 of 12.","final":true},
+    {"type":"agent","text":"Reading the test log, part 3 of 12.","final":true},
+    {"type":"agent","text":"Reading the test log, part 4 of 12.","final":true},
+    {"type":"agent","text":"Reading the test log, part 5 of 12.","final":true},
+    {"type":"agent","text":"Reading the test log, part 6 of 12.","final":true},
+    {"type":"agent","text":"Reading the test log, part 7 of 12.","final":true},
+    {"type":"agent","text":"Reading the test log, part 8 of 12.","final":true},
+    {"type":"agent","text":"Reading the test log, part 9 of 12.","final":true},
+    {"type":"agent","text":"Reading the test log, part 10 of 12.","final":true},
+    {"type":"agent","text":"Reading the test log, part 11 of 12.","final":true},
+    {"type":"agent","text":"Reading the test log, part 12 of 12.","final":true},
+    {"type":"delay","ms":7000},
+    {"type":"agent","text":"Late reply: DrainTests is fixed.","final":true}
+  ]}
+]}

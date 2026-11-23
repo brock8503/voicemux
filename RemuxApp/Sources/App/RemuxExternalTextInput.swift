@@ -31,7 +31,6 @@ import UIKit
             if isEditing { isEditing = false }
             return
         }
-        _ = editor.resignFirstResponder()
-        ended(editor)
+        if editor.resignFirstResponder() { ended(editor) }
     }
 }

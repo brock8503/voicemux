@@ -66,8 +66,13 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.displayScale) private var displayScale
     @ObservedObject private var model: Model
-    /// A field outside this screen using the keyboard, which the terminal then leaves alone.
-    @ObservedObject private var externalTextInput = RemuxExternalTextInput.shared
+    /// Whether a field outside this screen (the agent's composer) is using the keyboard, which the terminal then
+    /// leaves alone. Followed only while this screen is selected.
+    @State private var isExternalTextInputEditing = false
+    /// Docks the agent drawer before this screen presents anything of its own.
+    @Environment(\.agentDrawerDocking) private var agentDrawerDocking
+    /// The agent drawer's presentation as last seen, to act once when it comes up.
+    @State private var isAgentDrawerPresented = false
     private let composer: GhosttyComposerModel
     private let presentation: GhosttySurfaceScreenPresentation
     private let isSelected: Bool
@@ -329,7 +334,11 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             // the iOS keyboard keeps a tapped Shift through the same drag.
                             sendCursorKeyEvent: { sendTerminalKeyEvent($0, appliesModifiers: false) },
                             isModifierArmed: { !terminalInputController.armedModifiers.isEmpty },
-                            onFirstResponderChange: { isTerminalResponderFirstResponder = $0 }
+                            onFirstResponderChange: { isFirstResponder in
+                                isTerminalResponderFirstResponder = isFirstResponder
+                                // The terminal's keyboard would lift the drawer over the terminal.
+                                if isFirstResponder { agentDrawerDocking?.dock() }
+                            }
                         )
                         .frame(
                             width: terminalViewportSize.width,
@@ -580,6 +589,22 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 GhosttyRuntimeTrace.perf("kbd.didHide")
                 completeKeyboardDidHide()
             }
+            .onReceive(RemuxExternalTextInput.shared.$isEditing) { editing in
+                guard isSelected else { return }
+                updateExternalTextInputEditing(editing)
+            }
+            .onChange(of: isSelected) { _, selected in
+                updateExternalTextInputEditing(selected && RemuxExternalTextInput.shared.isEditing)
+            }
+            .onReceive(agentDrawerPresentedPublisher) { presented in
+                // SwiftUI subscribes again on each update and gets the current value, so only the drawer coming
+                // up counts. The terminal's keyboard would lift the drawer over the terminal; a tap takes it
+                // back, docking the drawer.
+                guard presented != isAgentDrawerPresented else { return }
+                isAgentDrawerPresented = presented
+                guard isSelected, presented, inputCoordinator.keyboardOwner == .terminal else { return }
+                inputCoordinator.dismissKeyboard()
+            }
             .sheet(item: selectionSheetBinding, onDismiss: {
                 if isFindPresented { findWantsKeyboard = true }
             }) { sheet in
@@ -810,7 +835,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private var isTransientInputOwnerPresented: Bool {
-        externalTextInput.isEditing
+        isExternalTextInputEditing
             || isAttachmentInputOwnerPresented
             || isShortcutsSettingsPresented
             || shortcutEditorRequest != nil
@@ -903,7 +928,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         shouldShowKeyboard: Bool
     ) {
         // A field outside the screen (the agent's composer) gives the keyboard back to the terminal tapped.
-        if externalTextInput.isEditing { externalTextInput.endEditing() }
+        if isExternalTextInputEditing { RemuxExternalTextInput.shared.endEditing() }
         if isFindPresented {
             if surfaceID != findSurfaceID { closeFind(); _ = model.focusPane(surfaceID) }
             else { findWantsKeyboard = false }
@@ -1377,22 +1402,27 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     onAddShortcut: {
                         isShortcutPalettePresented = false
                         guard let defaultCollection = shortcutStore.snapshot.defaultShortcutCollectionID else {
-                            isShortcutsSettingsPresented = true
+                            presentAfterDockingAgent { isShortcutsSettingsPresented = true }
                             return
                         }
-                        shortcutEditorRequest = .new(
-                            defaultCollection: defaultCollection,
-                            favoriteOnSave: true,
-                            snapshot: shortcutStore.snapshot
-                        )
+                        presentAfterDockingAgent {
+                            shortcutEditorRequest = .new(
+                                defaultCollection: defaultCollection,
+                                favoriteOnSave: true,
+                                snapshot: shortcutStore.snapshot
+                            )
+                        }
                     },
                     onEditShortcut: {
                         isShortcutPalettePresented = false
-                        shortcutEditorRequest = .edit($0, snapshot: shortcutStore.snapshot)
+                        let shortcut = $0
+                        presentAfterDockingAgent {
+                            shortcutEditorRequest = .edit(shortcut, snapshot: shortcutStore.snapshot)
+                        }
                     },
                     onOpenSettings: {
                         isShortcutPalettePresented = false
-                        isShortcutsSettingsPresented = true
+                        presentAfterDockingAgent { isShortcutsSettingsPresented = true }
                     }
                 )
                 .padding(.horizontal, 18)
@@ -1429,7 +1459,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             return
         }
 
-        attachmentPreviewRequest = AttachmentPreviewRequest(attachmentID: attachmentID)
+        presentAfterDockingAgent {
+            attachmentPreviewRequest = AttachmentPreviewRequest(attachmentID: attachmentID)
+        }
     }
 
     private func retryPendingAttachment(_ attachmentID: GhosttyPendingAttachment.ID) {
@@ -1448,7 +1480,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 presentAttachmentNotice("Camera access is off. Turn it on in Settings.")
                 return
             }
-            isAttachmentCameraPresented = true
+            presentAfterDockingAgent { isAttachmentCameraPresented = true }
         }
     }
 
@@ -1463,11 +1495,35 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private func openAttachmentPhotosPicker() {
-        isAttachmentPhotosPickerPresented = true
+        presentAfterDockingAgent { isAttachmentPhotosPickerPresented = true }
     }
 
     private func openAttachmentFilePicker() {
-        isAttachmentFileImporterPresented = true
+        presentAfterDockingAgent { isAttachmentFileImporterPresented = true }
+    }
+
+    private var agentDrawerPresentedPublisher: AnyPublisher<Bool, Never> {
+        agentDrawerDocking?.$isDrawerPresented.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()
+    }
+
+    /// Runs `present` once the agent drawer, when up, has docked and gone: a second sheet can't come up while
+    /// the drawer's is.
+    private func presentAfterDockingAgent(_ present: @escaping () -> Void) {
+        if let agentDrawerDocking {
+            agentDrawerDocking.presentAfterDocking(present)
+        } else {
+            present()
+        }
+    }
+
+    /// Follows the external field's editing. When it starts, the terminal (or its composer) gives up the
+    /// keyboard as it does for Find, so it doesn't take it back once the field is done with it.
+    private func updateExternalTextInputEditing(_ editing: Bool) {
+        guard editing != isExternalTextInputEditing else { return }
+        isExternalTextInputEditing = editing
+        if editing, inputCoordinator.keyboardOwner != .none {
+            inputCoordinator.dismissKeyboard()
+        }
     }
 
     private func handleAttachmentPhotoSelection(_ items: [PhotosPickerItem]) {
@@ -1638,6 +1694,10 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private func showWindows() {
+        presentAfterDockingAgent(presentWindows)
+    }
+
+    private func presentWindows() {
         guard !composer.isSubmitting, model.terminalScreenPresentationProjection.viewport.popup == nil else { return }
         model.claimActiveTmuxViewportIfNeeded()
         guard let projection = model.windowSheetPresentationProjection() else { return }
@@ -1670,6 +1730,10 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private func showPanes() {
+        presentAfterDockingAgent(presentPanes)
+    }
+
+    private func presentPanes() {
         guard !composer.isSubmitting, model.terminalScreenPresentationProjection.viewport.popup == nil else { return }
         model.claimActiveTmuxViewportIfNeeded()
         guard let projection = model.selectedPaneSheetPresentationProjection() else { return }
@@ -1925,7 +1989,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             updatedCoordinator.updateSoftwareKeyboardVisibility(
                 true,
                 isInputCovered: isTerminalInputCovered || isFindPresented || isReadingAfterFind
-                    || externalTextInput.isEditing
+                    || isExternalTextInputEditing
             )
             if updatedCoordinator == inputCoordinator {
                 GhosttyRuntimeTrace.perf("kbd.visibility unchanged overlap=\(projection.overlapHeight)")
@@ -1957,7 +2021,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             updatedCoordinator.updateSoftwareKeyboardVisibility(
                 projection.isVisible,
                 isInputCovered: isTerminalInputCovered || isFindPresented || isReadingAfterFind
-                    || externalTextInput.isEditing
+                    || isExternalTextInputEditing
             )
             if updatedCoordinator != inputCoordinator {
                 inputCoordinator = updatedCoordinator

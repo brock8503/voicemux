@@ -2,9 +2,10 @@ import SwiftUI
 
 /// The whole conversation: bubbles for what was said and a card for every tool call, in order.
 ///
-/// New items scroll into view when the reader is at the bottom or just sent something
-/// (`AgentAutoScrollPolicy`); a reader who scrolled up to read history stays put and gets a "New messages"
-/// pill instead.
+/// The transcript follows its end until the reader drags it, and follows again once they scroll back to the
+/// bottom or tap the "New messages" pill a new item brings up meanwhile. Whatever grows or changes while it
+/// follows (a streaming reply, a tool's status) stays in view without animating; something the user sent
+/// always brings it back to the end (`AgentAutoScrollPolicy`).
 ///
 /// A call waiting for approval is drawn by `approvalCard` when it returns a view, and as a plain tool card
 /// otherwise.
@@ -12,8 +13,14 @@ struct AgentTranscriptView: View {
     @ObservedObject var session: AgentSession
     let approvalCard: (AgentToolRecord) -> AnyView?
 
+    /// Whether new and growing content is kept in view; only a drag by the reader clears it.
+    @State private var isFollowing = true
     @State private var isNearBottom = true
+    @State private var isDragging = false
     @State private var hasUnseenItems = false
+    /// The transcript's length and last item as last seen, to tell a new item from other changes.
+    @State private var seenCount = 0
+    @State private var seenLastID: String?
     @State private var width: CGFloat = 0
 
     private static let bottomID = "agent.transcript.bottom"
@@ -45,24 +52,47 @@ struct AgentTranscriptView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
             }
+            // On the scroll view alone, so the pill over it keeps its own identifier.
+            .accessibilityIdentifier("agent.transcript")
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .scrollDismissesKeyboard(.interactively)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
             .onScrollGeometryChange(for: Bool.self, of: Self.isNearBottom) { _, nearBottom in
                 isNearBottom = nearBottom
-                if nearBottom { hasUnseenItems = false }
+                if nearBottom, !isDragging { resumeFollowing() }
             }
-            .onChange(of: session.transcript) { old, new in
-                transcriptChanged(from: old, to: new, proxy: proxy)
+            .onScrollPhaseChange { _, phase in
+                isDragging = phase == .interacting
+                if isDragging {
+                    isFollowing = false
+                } else if phase == .idle, isNearBottom {
+                    resumeFollowing()
+                }
+            }
+            // Any growth or change while following, from a new item to a streaming reply to a tool's status.
+            .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentSize.height }) { _, _ in
+                if isFollowing { scrollToBottom(proxy, animated: false) }
+            }
+            .onAppear {
+                seenCount = session.transcript.count
+                seenLastID = session.transcript.last?.id
+            }
+            .onChange(of: session.transcript.count) { _, _ in
+                transcriptChanged(proxy: proxy)
+            }
+            .onChange(of: session.transcript.last?.id) { _, _ in
+                transcriptChanged(proxy: proxy)
             }
             .overlay(alignment: .bottom) {
                 if hasUnseenItems {
-                    newMessagesPill { scrollToBottom(proxy, animated: true) }
+                    newMessagesPill {
+                        resumeFollowing()
+                        scrollToBottom(proxy, animated: true)
+                    }
                         .padding(.bottom, 8)
                         .transition(.opacity)
                 }
             }
-            .accessibilityIdentifier("agent.transcript")
         }
     }
 
@@ -91,27 +121,36 @@ struct AgentTranscriptView: View {
         return contentBottom - visibleBottom <= AgentAutoScrollPolicy.nearBottomThreshold
     }
 
-    /// Follows a new or growing last item when the policy says to; otherwise flags a new one as unseen.
-    private func transcriptChanged(from old: [AgentTranscriptItem], to new: [AgentTranscriptItem], proxy: ScrollViewProxy) {
-        guard let last = new.last else {
+    /// A new last item: follows when the policy says to, otherwise flags it as unseen.
+    private func transcriptChanged(proxy: ScrollViewProxy) {
+        let transcript = session.transcript
+        let last = transcript.last
+        let isNewItem = transcript.count > seenCount && last?.id != seenLastID
+        seenCount = transcript.count
+        seenLastID = last?.id
+        guard let last else {
             hasUnseenItems = false
             return
         }
-        let isNewItem = !old.contains { $0.id == last.id }
-        guard isNewItem || old.last != last else { return }
+        guard isNewItem else { return }
         let isFromUser: Bool
-        if case .user = last { isFromUser = isNewItem } else { isFromUser = false }
-        if AgentAutoScrollPolicy.shouldFollow(isNearBottom: isNearBottom, newItemIsFromUser: isFromUser) {
+        if case .user = last { isFromUser = true } else { isFromUser = false }
+        if AgentAutoScrollPolicy.shouldFollow(isNearBottom: isFollowing, newItemIsFromUser: isFromUser) {
+            isFollowing = true
             hasUnseenItems = false
             // After this update lays the new item out.
-            Task { @MainActor in scrollToBottom(proxy, animated: true) }
-        } else if isNewItem {
+            Task { @MainActor in scrollToBottom(proxy, animated: false) }
+        } else {
             hasUnseenItems = true
         }
     }
 
-    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
+    private func resumeFollowing() {
+        isFollowing = true
         hasUnseenItems = false
+    }
+
+    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
         if animated {
             withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
         } else {
