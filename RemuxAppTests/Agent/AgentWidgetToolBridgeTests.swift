@@ -19,8 +19,11 @@ final class AgentWidgetToolBridgeTests: XCTestCase {
         return (AgentWidgetToolBridge(router: router), control, approvals)
     }
 
-    private func event(_ name: String, _ json: String = "{}", id: String = "call-1") -> ClientToolCallEvent {
-        ClientToolCallEvent(toolName: name, toolCallId: id, parametersData: Data(json.utf8), eventId: 1, expectsResponse: true)
+    private func event(
+        _ name: String, _ json: String = "{}", id: String = "call-1", expectsResponse: Bool = true
+    ) -> ClientToolCallEvent {
+        ClientToolCallEvent(
+            toolName: name, toolCallId: id, parametersData: Data(json.utf8), eventId: 1, expectsResponse: expectsResponse)
     }
 
     func testResultReplyBecomesSuccessEvent() async {
@@ -49,6 +52,24 @@ final class AgentWidgetToolBridgeTests: XCTestCase {
         XCTAssertEqual(result.toolCallId, "c7")
         XCTAssertTrue(approvals.pending.isEmpty)
         XCTAssertFalse(control.calls.contains { $0.hasPrefix("type") })
+    }
+
+    func testCallThatDoesNotExpectResponseStillRunsAndMapsResult() async {
+        let (bridge, control, _) = makeBridge()
+        control.paneText = AgentPaneText(pane: "%3", text: "ok", truncated: false)
+        let result = await bridge.handle(event("read_pane", #"{"lines":10}"#, expectsResponse: false))
+        XCTAssertFalse(result.isError)
+        XCTAssertEqual(result.toolCallId, "call-1")
+        XCTAssertEqual(control.calls, ["readPane(nil, lines: 10)"])
+    }
+
+    func testUserRejectedFailureKeepsUserRejectedErrorType() {
+        let result = AgentWidgetToolBridge.resultEvent(
+            callID: "c9", reply: .failure(message: "The user declined type_text.", userRejected: true))
+        XCTAssertTrue(result.isError)
+        XCTAssertEqual(result.result, "The user declined type_text.")
+        XCTAssertEqual(result.errorType, .userRejected)
+        XCTAssertEqual(result.toolCallId, "c9")
     }
 }
 #endif

@@ -13,23 +13,31 @@ struct AgentWidgetToolBridge {
 
     let router: RemuxToolRouter
 
-    init(router: RemuxToolRouter) {
-        self.router = router
-    }
-
     func handle(_ event: ClientToolCallEvent) async -> ClientToolResultEvent {
         let call = AgentToolCall(
             id: event.toolCallId,
             name: event.toolName,
             arguments: event.parametersData,
             expectsResponse: event.expectsResponse)
-        var reply = await router.handle(call)
+        let reply = await router.handle(call)
         if reply == .pending {
             _ = await router.resolveApproval(id: call.id, approved: false)
-            reply = .failure(message: Self.approvalsUnavailable, userRejected: true)
         }
-        return ElevenLabsAgentTransport.toolResultEvent(callID: call.id, reply: reply)
-            ?? ClientToolResultEvent(toolCallId: call.id, result: Self.approvalsUnavailable, isError: true, errorType: .userRejected)
+        return Self.resultEvent(callID: call.id, reply: reply)
+    }
+
+    /// The SDK event that answers `callID` with `reply`. A pending reply becomes a denial.
+    static func resultEvent(callID: String, reply: AgentToolReply) -> ClientToolResultEvent {
+        switch reply {
+        case .result(let text):
+            return ClientToolResultEvent(toolCallId: callID, result: text)
+        case .pending:
+            return ClientToolResultEvent(
+                toolCallId: callID, result: approvalsUnavailable, isError: true, errorType: .userRejected)
+        case .failure(let message, let userRejected):
+            return ClientToolResultEvent(
+                toolCallId: callID, result: message, isError: true, errorType: userRejected ? .userRejected : nil)
+        }
     }
 }
 #endif
