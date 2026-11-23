@@ -300,6 +300,25 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(app.buttons["agent.composer.send"].isEnabled)
     }
 
+    /// The compose bar's keyboard would lift the drawer over the terminal, so the drawer coming up takes it.
+    func testDrawerTakesTheKeyboardFromTheComposeBar() {
+        launchWithAgentScript("live-on-start")
+        app.buttons["agent.launch"].tap()
+        let dock = app.buttons["agent.dock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 3))
+        app.buttons["terminal.composer.toggle"].tap()
+        let composeField = app.textViews["terminal.composer.field"]
+        XCTAssertTrue(composeField.waitForExistence(timeout: 3))
+        composeField.tap()
+        XCTAssertTrue(waitForKeyboardFocus(composeField, true), "the compose bar didn't take the keyboard")
+
+        XCTAssertTrue(dock.waitForExistence(timeout: 3))
+        dock.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["agent.drawer"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(waitForKeyboardFocus(composeField, false), "the compose bar kept the keyboard under the drawer")
+        XCTAssertTrue(waitForTerminalFirstResponder(false))
+    }
+
     /// A presentation from the terminal docks the drawer first, so the two sheets never race, and the drawer
     /// stays docked once that presentation closes.
     func testSessionSwitcherDocksTheDrawerFirst() {

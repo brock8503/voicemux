@@ -598,12 +598,22 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             }
             .onReceive(agentDrawerPresentedPublisher) { presented in
                 // SwiftUI subscribes again on each update and gets the current value, so only the drawer coming
-                // up counts. The terminal's keyboard would lift the drawer over the terminal; a tap takes it
-                // back, docking the drawer.
+                // up counts. Any keyboard of the screen's own (the terminal's, its compose bar's, Find's) would
+                // lift the drawer over the terminal; taking it back docks the drawer.
                 guard presented != isAgentDrawerPresented else { return }
                 isAgentDrawerPresented = presented
-                guard isSelected, presented, inputCoordinator.keyboardOwner == .terminal else { return }
-                inputCoordinator.dismissKeyboard()
+                guard isSelected, presented else { return }
+                if inputCoordinator.keyboardOwner != .none { inputCoordinator.dismissKeyboard() }
+                if findWantsKeyboard { findWantsKeyboard = false }
+            }
+            // The compose bar and Find taking the keyboard dock the drawer, as the terminal taking it does.
+            .onChange(of: inputCoordinator.keyboardOwner) { _, owner in
+                guard isSelected, owner == .composer else { return }
+                agentDrawerDocking?.dock()
+            }
+            .onChange(of: findWantsKeyboard) { _, wantsKeyboard in
+                guard isSelected, wantsKeyboard else { return }
+                agentDrawerDocking?.dock()
             }
             .sheet(item: selectionSheetBinding, onDismiss: {
                 if isFindPresented { findWantsKeyboard = true }
