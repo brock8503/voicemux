@@ -30,11 +30,28 @@ struct AgentHomeHighlight: Equatable {
 }
 
 extension AgentHomeHighlight {
-    /// Whether a Home row for `session` on the server named `server` is the one being opened. Names match
-    /// without regard to case, as `open_session` resolves them.
-    func matches(server: String, session: String) -> Bool {
-        self.server.caseInsensitiveCompare(server) == .orderedSame
-            && self.session.caseInsensitiveCompare(session) == .orderedSame
+    /// The Home row being opened: its server and the session's name, as `open_session` resolves them.
+    struct Row: Equatable {
+        let serverID: SavedServer.ID
+        let session: String
+
+        func matches(serverID: SavedServer.ID, session: String) -> Bool {
+            self.serverID == serverID && self.session == session
+        }
+    }
+
+    /// The row `open_session` opens, resolved as the tool resolves its names (`AgentNameMatch`): the server among
+    /// `servers`, then the session in the first of `sessionTiers(server)` that has it, in the tool's order (the
+    /// server's open sessions, then the sessions discovery found). Nil when a name is ambiguous or unknown: the
+    /// tool opens nothing then, so no row is outlined.
+    func row(servers: [SavedServer], sessionTiers: (SavedServer.ID) -> [[String]]) -> Row? {
+        guard let resolved = AgentNameMatch.match(server, in: servers, name: \.displayName) else { return nil }
+        for names in sessionTiers(resolved.id) {
+            if let name = AgentNameMatch.match(session, in: names, name: \.self) {
+                return Row(serverID: resolved.id, session: name)
+            }
+        }
+        return nil
     }
 
     /// The running `open_session` call in `transcript` whose row Home outlines, the latest one.
@@ -47,12 +64,12 @@ extension AgentHomeHighlight {
 }
 
 private struct AgentHomeHighlightKey: EnvironmentKey {
-    static let defaultValue: AgentHomeHighlight? = nil
+    static let defaultValue: AgentHomeHighlight.Row? = nil
 }
 
 extension EnvironmentValues {
     /// The Home row the agent is opening, which shows "Opening…" in an outline; nil when it opens nothing.
-    var agentHomeHighlight: AgentHomeHighlight? {
+    var agentHomeHighlight: AgentHomeHighlight.Row? {
         get { self[AgentHomeHighlightKey.self] }
         set { self[AgentHomeHighlightKey.self] = newValue }
     }
@@ -61,15 +78,25 @@ extension EnvironmentValues {
 /// Hands Home the row the agent is opening, from the session's transcript as it changes.
 private struct AgentHomeHighlightSource: ViewModifier {
     @ObservedObject var session: AgentSession
+    let servers: [SavedServer]
+    let sessionTiers: (SavedServer.ID) -> [[String]]
 
     func body(content: Content) -> some View {
-        content.environment(\.agentHomeHighlight, AgentHomeHighlight.make(session.transcript))
+        content.environment(
+            \.agentHomeHighlight,
+            AgentHomeHighlight.make(session.transcript)?.row(servers: servers, sessionTiers: sessionTiers)
+        )
     }
 }
 
 extension View {
-    /// Outlines the Home row `session` is opening (`AgentHomeHighlight.make`).
-    func agentHomeHighlight(from session: AgentSession) -> some View {
-        modifier(AgentHomeHighlightSource(session: session))
+    /// Outlines the Home row `session` is opening (`AgentHomeHighlight.make`), resolved among `servers` and
+    /// each server's session names (`AgentHomeHighlight.row`).
+    func agentHomeHighlight(
+        from session: AgentSession,
+        servers: [SavedServer],
+        sessionTiers: @escaping (SavedServer.ID) -> [[String]]
+    ) -> some View {
+        modifier(AgentHomeHighlightSource(session: session, servers: servers, sessionTiers: sessionTiers))
     }
 }

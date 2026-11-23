@@ -46,11 +46,54 @@ final class AgentHomeHighlightTests: XCTestCase {
         }
     }
 
-    func testMatchesServerDisplayNameAndSessionWithoutRegardToCase() {
-        let highlight = AgentHomeHighlight(server: "mac-mini", session: "Logs")
-        XCTAssertTrue(highlight.matches(server: "Mac-Mini", session: "logs"))
-        XCTAssertFalse(highlight.matches(server: "mac-mini", session: "logs-2"))
-        XCTAssertFalse(highlight.matches(server: "build-box", session: "logs"))
+    // MARK: Resolving the row as open_session does
+
+    private static let mac = SavedServer(displayName: "Mac", host: "mac.example.test", username: "me")
+    private static let lowerMac = SavedServer(displayName: "mac", host: "mac2.example.test", username: "me")
+    private static let build = SavedServer(displayName: "Build Box", host: "build.example.test", username: "me")
+
+    private func row(
+        _ server: String, _ session: String, servers: [SavedServer], tiers: [[String]] = [["logs"]]
+    ) -> AgentHomeHighlight.Row? {
+        AgentHomeHighlight(server: server, session: session).row(servers: servers, sessionTiers: { _ in tiers })
+    }
+
+    func testRowResolvesAUniqueCaseInsensitiveServerAndSession() {
+        XCTAssertEqual(
+            row("build box", "LOGS", servers: [Self.mac, Self.build]),
+            AgentHomeHighlight.Row(serverID: Self.build.id, session: "logs")
+        )
+    }
+
+    func testAnExactServerNameWinsOverACaseVariant() {
+        XCTAssertEqual(row("Mac", "logs", servers: [Self.lowerMac, Self.mac])?.serverID, Self.mac.id)
+        XCTAssertEqual(row("mac", "logs", servers: [Self.mac, Self.lowerMac])?.serverID, Self.lowerMac.id)
+    }
+
+    func testTwoCaseVariantsOfTheServerAndNoExactOneIsAmbiguous() {
+        XCTAssertNil(row("MAC", "logs", servers: [Self.mac, Self.lowerMac]))
+        XCTAssertNil(row("nowhere", "logs", servers: [Self.mac]))
+    }
+
+    func testSessionNamesResolveLikewiseInTheToolsOrder() {
+        XCTAssertEqual(row("Mac", "Logs", servers: [Self.mac], tiers: [["logs", "Logs"]])?.session, "Logs", "exact wins")
+        XCTAssertNil(row("Mac", "LOGS", servers: [Self.mac], tiers: [["logs", "Logs"]]), "two case variants")
+        XCTAssertEqual(
+            row("Mac", "LOGS", servers: [Self.mac], tiers: [["logs", "Logs"], ["logs"]])?.session, "logs",
+            "an ambiguous tier falls through to the next, as the tool's lookups do"
+        )
+        XCTAssertEqual(
+            row("Mac", "api", servers: [Self.mac], tiers: [["logs"], ["API"], ["api"]])?.session, "API",
+            "the first tier that has it, as open sessions come before discovered ones"
+        )
+        XCTAssertNil(row("Mac", "api", servers: [Self.mac], tiers: [["logs"]]))
+    }
+
+    func testRowMatchesOnlyItsServerAndExactSession() {
+        let row = AgentHomeHighlight.Row(serverID: Self.mac.id, session: "Logs")
+        XCTAssertTrue(row.matches(serverID: Self.mac.id, session: "Logs"))
+        XCTAssertFalse(row.matches(serverID: Self.mac.id, session: "logs"))
+        XCTAssertFalse(row.matches(serverID: Self.lowerMac.id, session: "Logs"))
     }
 
     func testRunningRecordIsTheLatestRunningOpenSession() {

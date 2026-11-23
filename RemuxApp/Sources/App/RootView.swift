@@ -867,6 +867,17 @@ private struct RemuxWorkspaceShell: View {
         return AgentVoiceTerminal(isShown: false, open: { model.showActiveSession(id) })
     }
 
+    /// A server's session names in the order `open_session` looks for one: its open sessions, then the tmux and
+    /// Herdr sessions discovery found.
+    private func agentSessionNameTiers(_ serverID: SavedServer.ID) -> [[String]] {
+        let discovery = model.sessionDiscovery(for: serverID)
+        return [
+            model.activeSessions.filter { $0.target.server.id == serverID }.map(\.target.workspace.sessionName),
+            discovery.tmux.sessions.map(\.name),
+            discovery.herdr.sessions.filter { $0.unavailableReason == nil }.map(\.name),
+        ]
+    }
+
     /// Whether Home is on screen, as `routeLayer` shows it.
     private var isHomeShown: Bool {
         switch model.state {
@@ -957,7 +968,7 @@ private struct RemuxWorkspaceShell: View {
             }
         }
         // The row the agent is opening shows it.
-        .agentHomeHighlight(from: model.agent)
+        .agentHomeHighlight(from: model.agent, servers: model.library.servers, sessionTiers: agentSessionNameTiers)
         .zIndex(2)
         .alert("Server Order Couldn’t Be Saved", isPresented: Binding(
             get: { model.serverOrderSaveFailed },
@@ -2176,7 +2187,7 @@ private struct ActiveSessionLibraryRow: View {
     @Environment(\.agentHomeHighlight) private var agentHighlight
 
     private var isOpening: Bool {
-        agentHighlight?.matches(server: session.target.server.displayName, session: session.target.workspace.sessionName) ?? false
+        agentHighlight?.matches(serverID: session.target.server.id, session: session.target.workspace.sessionName) ?? false
     }
 
     var body: some View {
@@ -2251,7 +2262,7 @@ private struct SessionLibraryRow: View {
     @Environment(\.agentHomeHighlight) private var agentHighlight
 
     private var isOpening: Bool {
-        agentHighlight?.matches(server: server.displayName, session: workspace.sessionName) ?? false
+        agentHighlight?.matches(serverID: server.id, session: workspace.sessionName) ?? false
     }
 
     var body: some View {

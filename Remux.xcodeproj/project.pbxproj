@@ -410,6 +410,7 @@
 		BCFDD04E99F80E73053BE38A /* GhosttyAttachmentImagePreviewDataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B657FFBCF25A6A1A77FD231 /* GhosttyAttachmentImagePreviewDataTests.swift */; };
 		BE129D63D6BDCAA96AC4A8CF /* GhosttyTerminalResponderFocusPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB312A306DE375B66AB05D39 /* GhosttyTerminalResponderFocusPolicyTests.swift */; };
 		BEE2A2A66CCA23B63414486C /* AgentToolCardModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B898AE068178157CD251B8AD /* AgentToolCardModelTests.swift */; };
+		BF76992233FB69547A89C1DC /* AgentNameMatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E08F5F6AEF18111DD0A78EC /* AgentNameMatch.swift */; };
 		C004B8CB3BEA6B9F5F7C43BF /* Haptic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8926D94B4AAF192302FC58E4 /* Haptic.swift */; };
 		C06B1A8C646AC576CD000072 /* HerdrDirectTerminalMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = E286828E58947F19C85BBA05 /* HerdrDirectTerminalMessage.swift */; };
 		C0AFE6C34AC4BA6DBB0862DF /* direct-terminal-0.9.3-05-keyboard.c2s.bin in Resources */ = {isa = PBXBuildFile; fileRef = D4B979BB1BBA23267D1ED33D /* direct-terminal-0.9.3-05-keyboard.c2s.bin */; };
@@ -713,6 +714,7 @@
 		3B9F0C98AD825A4C55CFAA9C /* direct-terminal-0.9.5-05-keyboard.s2c.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = "direct-terminal-0.9.5-05-keyboard.s2c.bin"; sourceTree = "<group>"; };
 		3BCC60608FA4ECD38CC55FAD /* herdr-02-handshake-no-caps-A.c2s.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = "herdr-02-handshake-no-caps-A.c2s.bin"; sourceTree = "<group>"; };
 		3DB6E40491C90AD3206B4D86 /* HerdrAgentPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrAgentPresentationTests.swift; sourceTree = "<group>"; };
+		3E08F5F6AEF18111DD0A78EC /* AgentNameMatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentNameMatch.swift; sourceTree = "<group>"; };
 		3E5FFD924F2AFA1F6E22CB4C /* AgentComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentComposerView.swift; sourceTree = "<group>"; };
 		3EC4CAA9116316609CF030FC /* GhosttySurfaceMouseEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttySurfaceMouseEvent.swift; sourceTree = "<group>"; };
 		3ECB8858AE4DC16DA1AD1ECF /* ElevenLabsAgentTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElevenLabsAgentTransport.swift; sourceTree = "<group>"; };
@@ -1709,6 +1711,7 @@
 				A62B4D41F3E54383347DCBD6 /* AgentApprovalCoordinator.swift */,
 				B743AE8E79D19980608A4B25 /* AgentApprovalPolicy.swift */,
 				11D206F1BB66848288CD07D0 /* AgentKeyParser.swift */,
+				3E08F5F6AEF18111DD0A78EC /* AgentNameMatch.swift */,
 				81A67DEB3B4B8475C156E31E /* AgentSecretRedactor.swift */,
 				E885944F5812495FA11B8AF6 /* HerdrAgentControl.swift */,
 				02645D0C4926AB5D47954E3F /* JSONSchema.swift */,
@@ -2220,6 +2223,7 @@
 				18BECD35B54A93CFA8F5588C /* AgentHomeHighlight.swift in Sources */,
 				26CBD4C5BF86282DE8003134 /* AgentKeyParser.swift in Sources */,
 				87E6C16AF741C18CB326A5FB /* AgentLaunchButton.swift in Sources */,
+				BF76992233FB69547A89C1DC /* AgentNameMatch.swift in Sources */,
 				C320E74A173E57A287159C32 /* AgentOrb.swift in Sources */,
 				D6994C80B71DEA2A09FD549A /* AgentScript.swift in Sources */,
 				FC89FF882B023955D99B4151 /* AgentSecretRedactor.swift in Sources */,

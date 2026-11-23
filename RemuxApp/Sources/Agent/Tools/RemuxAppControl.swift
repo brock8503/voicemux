@@ -868,12 +868,9 @@ import GhosttyKit
         )
     }
 
-    /// The element named exactly `name`, else the one named so ignoring case.
+    /// The element named exactly `name`, else the only one named so ignoring case (`AgentNameMatch`).
     private static func match<Element>(_ name: String, in elements: [Element], name key: KeyPath<Element, String>) -> Element? {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        if let exact = elements.first(where: { $0[keyPath: key] == trimmed }) { return exact }
-        let folded = elements.filter { $0[keyPath: key].caseInsensitiveCompare(trimmed) == .orderedSame }
-        return folded.count == 1 ? folded[0] : nil
+        AgentNameMatch.match(name, in: elements, name: key)
     }
 
     static func windowID(_ id: TmuxWindowID) -> String { "@\(id.rawValue)" }
