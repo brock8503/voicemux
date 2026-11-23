@@ -124,8 +124,10 @@ describe("argument building", () => {
   });
 
   it("builds new-window arguments with and without a name", () => {
-    expect(newWindowArgs("main")).toEqual(["new-window", "-P", "-F", NEW_WINDOW_FORMAT, "-t", "main"]);
-    expect(newWindowArgs("main", "logs")).toEqual(["new-window", "-P", "-F", NEW_WINDOW_FORMAT, "-t", "main", "-n", "logs"]);
+    expect(newWindowArgs("main")).toEqual(["new-window", "-d", "-P", "-F", NEW_WINDOW_FORMAT, "-t", "main"]);
+    expect(newWindowArgs("main", "logs")).toEqual([
+      "new-window", "-d", "-P", "-F", NEW_WINDOW_FORMAT, "-t", "main", "-n", "logs",
+    ]);
   });
 });
 

@@ -39,7 +39,8 @@ ElevenLabs MCP server settings.**
   redacted like `host_capture_pane`. At most 4 `host_run` calls run at once;
   more get "The host server is busy. Try again shortly." A client that
   disconnects cancels its wait.
-- `host_new_window` runs `new-window -P -F '#{session_name}:#{window_index}'`.
+- `host_new_window` runs `new-window -d -P -F '#{session_name}:#{window_index}'`;
+  `-d` leaves attached clients on the window they are viewing.
 - Each write tool resolves its target to a pane id first and holds that
   pane's lock for its whole run, so calls on one pane never interleave; calls
   on different panes run in parallel.

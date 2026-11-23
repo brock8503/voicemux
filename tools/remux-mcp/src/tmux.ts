@@ -168,6 +168,7 @@ export function shellName(command: string): string | undefined {
 export const NEW_WINDOW_FORMAT = "#{session_name}:#{window_index}";
 
 export function newWindowArgs(session: string, name?: string): string[] {
-  const args = ["new-window", "-P", "-F", NEW_WINDOW_FORMAT, "-t", session];
+  // -d: open it without switching attached clients to it.
+  const args = ["new-window", "-d", "-P", "-F", NEW_WINDOW_FORMAT, "-t", session];
   return name === undefined ? args : [...args, "-n", name];
 }
