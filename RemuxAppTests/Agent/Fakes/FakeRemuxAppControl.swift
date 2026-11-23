@@ -27,6 +27,10 @@ import Foundation
 /// `paneForegroundCommand` is not recorded. It answers from `liveCommands` when the pane is listed
 /// there, else from the pane's `command` in `screenValue`, and always nil in a Herdr session.
 /// `runCommand` keeps the budget it was given in `runCommandBudgets`.
+///
+/// `resolveTarget` is not recorded either; it resolves against `screenValue` as the live control does.
+/// `onCall`, when set, is told each recorded call as it is recorded, so a test can look at other state
+/// at the moment a handler reaches the control.
 @MainActor
 final class FakeRemuxAppControl: RemuxAppControlling {
     var calls: [String] = []
@@ -48,11 +52,18 @@ final class FakeRemuxAppControl: RemuxAppControlling {
     var foregroundAnswer: (@MainActor () async -> String?)?
     /// How many hanging `paneForegroundCommand` calls were cancelled.
     private(set) var foregroundCancellations = 0
+    var onCall: (@MainActor (String) -> Void)?
 
     var screen: AgentScreenState { screenValue }
 
     private func log(_ call: String) {
-        calls.append(AgentControlCallFormat.line(call))
+        let line = AgentControlCallFormat.line(call)
+        calls.append(line)
+        onCall?(line)
+    }
+
+    func resolveTarget(tool: String, arguments: AgentToolArguments) -> AgentActionTarget? {
+        AgentActionTarget.resolve(tool: tool, arguments: arguments, on: screenValue)
     }
 
     private func record(_ call: String, _ method: String = #function) throws {

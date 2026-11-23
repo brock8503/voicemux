@@ -51,11 +51,18 @@ struct AgentApprovalCancellation: Equatable, Sendable {
 /// gets what is left of `timeouts.long` from its arrival; with less than
 /// `minimumBudget` left it fails without running, since nobody would read
 /// its result.
+///
+/// Each call that gets as far as its handler is reported to `activity`: `begin` just before the handler
+/// runs, with the target the control resolves from the final arguments (an approved call's pinned pane or
+/// window included), and `end` once it has an outcome. A call waiting for approval is reported only when
+/// it is approved and run. Tools without an `AgentActionVerb` are not reported.
 @MainActor final class RemuxToolRouter: ObservableObject {
     let control: any RemuxAppControlling
     /// Published so the drawer's "type freely" switch follows it, including the reset when a conversation ends.
     @Published var policy: AgentApprovalPolicy
     let approvals: AgentApprovalCenter
+    /// The calls this router runs, for the terminal to show.
+    let activity: AgentActivityTracker
     private let redactor: any AgentOutputRedacting
     private let timeouts: AgentToolTimeouts
     /// The conversation now current, read when a call arrives and again before it is queued or run, or
@@ -87,11 +94,13 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         policy: AgentApprovalPolicy,
         approvals: AgentApprovalCenter,
         redactor: any AgentOutputRedacting,
-        timeouts: AgentToolTimeouts = AgentToolTimeouts()
+        timeouts: AgentToolTimeouts = AgentToolTimeouts(),
+        activity: AgentActivityTracker? = nil
     ) {
         self.control = control
         self.policy = policy
         self.approvals = approvals
+        self.activity = activity ?? AgentActivityTracker()
         self.redactor = redactor
         self.timeouts = timeouts
     }
@@ -202,7 +211,7 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         guard isCurrent(conversation) else {
             return Self.failure(Self.conversationEndedMessage)
         }
-        return await run(tool, arguments: arguments, approved: approved != nil, arrival: arrival)
+        return await run(tool, callID: call.id, arguments: arguments, approved: approved != nil, arrival: arrival)
     }
 
     /// Queues `call` for the user and returns `.pending`, or a failure when its prompt can't be built.
@@ -301,6 +310,7 @@ struct AgentApprovalCancellation: Equatable, Sendable {
 
     private func run(
         _ tool: RemuxToolDefinition,
+        callID: String,
         arguments: AgentToolArguments,
         approved: Bool,
         arrival: ContinuousClock.Instant
@@ -319,6 +329,7 @@ struct AgentApprovalCancellation: Equatable, Sendable {
             limit = min(limit, remaining)
         }
         let arguments = arguments.withBudget(limit)
+        let reported = beginActivity(tool.name, callID: callID, arguments: arguments)
         let outcome = await Self.race(timeout: limit) { () async -> Result<AgentToolOutput, Error> in
             do {
                 return .success(try await handler(arguments, control))
@@ -326,6 +337,28 @@ struct AgentApprovalCancellation: Equatable, Sendable {
                 return .failure(error)
             }
         }
+        let reply = reply(for: outcome, tool: tool, limit: limit)
+        if reported {
+            let succeeded = if case .result = reply { true } else { false }
+            activity.end(callID: callID, succeeded: succeeded)
+        }
+        return reply
+    }
+
+    /// Reports `callID` to `activity` as starting, when its tool has a verb and a target. Returns whether it did.
+    private func beginActivity(_ tool: String, callID: String, arguments: AgentToolArguments) -> Bool {
+        guard let verb = AgentActionVerb.verb(for: tool, arguments: arguments),
+              let target = control.resolveTarget(tool: tool, arguments: arguments)
+        else { return false }
+        activity.begin(callID: callID, tool: tool, verb: verb, target: target)
+        return true
+    }
+
+    private func reply(
+        for outcome: RaceOutcome<Result<AgentToolOutput, Error>>,
+        tool: RemuxToolDefinition,
+        limit: Duration
+    ) -> AgentToolReply {
         switch outcome {
         case .timedOut:
             return Self.failure(Self.timeoutMessage(tool: tool.name, tier: tool.tier, limit: limit))

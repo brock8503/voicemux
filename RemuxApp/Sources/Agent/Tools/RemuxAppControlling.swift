@@ -42,6 +42,9 @@ import Foundation
     func disconnect(_ session: String?) async throws
     func tmux(_ args: String) async throws -> String
     func agents() -> [AgentHerdrAgentSummary]
+    /// What `tool` called with `arguments` acts on now, for the activity the terminal shows: a missing `pane` is
+    /// the focused pane's id, a window argument the window's id. Nil when it acts on nothing on screen.
+    func resolveTarget(tool: String, arguments: AgentToolArguments) -> AgentActionTarget?
 }
 
 enum AgentSplitDirection: String, Equatable, Sendable, Encodable { case right, down }

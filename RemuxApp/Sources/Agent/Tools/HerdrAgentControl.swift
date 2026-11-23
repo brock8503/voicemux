@@ -46,6 +46,11 @@ import Foundation
         )
     }
 
+    /// What `tool` acts on in this session now: its tab (window) and pane ids, a missing pane being the focused one.
+    func resolveTarget(tool: String, arguments: AgentToolArguments, server: String, session: String) -> AgentActionTarget? {
+        AgentActionTarget.resolve(tool: tool, arguments: arguments, on: .terminal(state(server: server, session: session)))
+    }
+
     /// Every tab of the session, named after its workspace and itself.
     private var tabs: [(tab: HerdrSessionOutline.Tab, name: String)] {
         (model.places.outline?.workspaces ?? []).flatMap { workspace in

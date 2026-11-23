@@ -610,6 +610,15 @@ import GhosttyKit
         }
     }
 
+    func resolveTarget(tool: String, arguments: AgentToolArguments) -> AgentActionTarget? {
+        if let shown = shownTerminal(), case .herdr(let herdrModel)? = shown.runtime {
+            return HerdrAgentControl(model: herdrModel, waiting: waiting).resolveTarget(
+                tool: tool, arguments: arguments,
+                server: shown.session.target.server.displayName, session: shown.session.target.workspace.sessionName)
+        }
+        return AgentActionTarget.resolve(tool: tool, arguments: arguments, on: screen)
+    }
+
     func agents() -> [AgentHerdrAgentSummary] {
         guard let model else { return [] }
         return model.activeSessions.flatMap { session -> [AgentHerdrAgentSummary] in

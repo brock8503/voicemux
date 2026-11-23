@@ -882,4 +882,89 @@ final class RemuxToolRouterTests: XCTestCase {
         let split = await router.handle(call("split_pane", #"{"direction":"down"}"#))
         XCTAssertEqual(split, .result(#"{"ok":true}"#))
     }
+
+    // MARK: Activity
+
+    func testRouterBeginsBeforeHandlerAndEndsAfter() async {
+        let (router, control, _) = makeRouter()
+        var order: [String] = []
+        control.onCall = { _ in
+            if router.activity.actions.contains(where: { $0.id == "r1" && $0.endedAt == nil }) { order.append("begin") }
+            order.append("handler")
+        }
+        _ = await router.handle(call("read_pane", #"{"lines":5}"#, id: "r1"))
+        if router.activity.actions.contains(where: { $0.id == "r1" && $0.endedAt != nil }) { order.append("end") }
+        XCTAssertEqual(order, ["begin", "handler", "end"])
+        XCTAssertEqual(router.activity.actions.first?.tool, "read_pane")
+        XCTAssertEqual(router.activity.actions.first?.verb, "reading")
+        XCTAssertEqual(router.activity.actions.first?.outcome, .succeeded)
+    }
+
+    func testFailedToolEndsWithFailedOutcome() async {
+        let (router, control, _) = makeRouter()
+        control.errors["focusWindow"] = SomeError()
+        let reply = await router.handle(call("focus_window", #"{"window":"1"}"#, id: "f1"))
+        XCTAssertEqual(reply, failure("The pipe broke."))
+        XCTAssertEqual(router.activity.actions.map(\.id), ["f1"])
+        XCTAssertEqual(router.activity.actions.first?.outcome, .failed)
+        XCTAssertEqual(router.activity.actions.first?.target.window, "@2")
+    }
+
+    func testTimedOutToolEndsWithFailedOutcome() async {
+        let (router, control, _) = makeRouter(timeouts: AgentToolTimeouts(standard: .milliseconds(50)))
+        control.hangingMethods = ["readPane"]
+        _ = await router.handle(call("read_pane", id: "t1"))
+        XCTAssertEqual(router.activity.actions.first?.outcome, .failed)
+        XCTAssertNotNil(router.activity.actions.first?.endedAt)
+    }
+
+    func testNoActionForReadOnlyListTools() async {
+        let (router, _, _) = makeRouter()
+        for name in ["list_servers", "get_screen_state", "list_agents", "get_settings"] {
+            _ = await router.handle(call(name, id: name))
+        }
+        _ = await router.handle(call("list_sessions", #"{"server":"mac-mini"}"#, id: "list_sessions"))
+        XCTAssertEqual(router.activity.actions, [])
+    }
+
+    func testCallsRefusedBeforeTheyRunReportNothing() async {
+        let (router, _, _) = makeRouter()
+        _ = await router.handle(call("no_such_tool"))
+        _ = await router.handle(call("read_pane", #"{"pane":3}"#))
+        router.currentConversation = { RemuxToolRouter.noConversation }
+        _ = await router.handle(call("read_pane"))
+        XCTAssertEqual(router.activity.actions, [])
+    }
+
+    func testFocusedPaneResolvedToActualID() async {
+        let (router, _, _) = makeRouter()
+        _ = await router.handle(call("read_pane", id: "r1"))
+        XCTAssertEqual(
+            router.activity.actions.first?.target,
+            AgentActionTarget(session: "work", window: "@1", pane: "%3", paneCommand: "zsh", panePath: "/tmp"))
+    }
+
+    func testApprovedToolReportsWhenExecutedNotWhenRequested() async throws {
+        let (router, control, approvals) = makeRouter()
+        let reply = await router.handle(call("type_text", #"{"text":"ls"}"#, id: "a1"))
+        XCTAssertEqual(reply, .pending)
+        XCTAssertEqual(router.activity.actions, [], "nothing runs while it waits")
+        // Focus moves while the user decides; the action names the pane it was approved for.
+        guard case .terminal(var state) = control.screenValue else { return XCTFail() }
+        state.focusedPane = "%4"
+        control.screenValue = .terminal(state)
+        _ = await router.resolveApproval(id: "a1", approved: true)
+        XCTAssertEqual(router.activity.actions.map(\.id), ["a1"])
+        XCTAssertEqual(router.activity.actions.first?.verb, "typing")
+        XCTAssertEqual(router.activity.actions.first?.target.pane, "%3")
+        XCTAssertEqual(router.activity.actions.first?.outcome, .succeeded)
+        XCTAssertTrue(approvals.pending.isEmpty)
+    }
+
+    func testDeclinedToolReportsNothing() async {
+        let (router, _, _) = makeRouter()
+        _ = await router.handle(call("close_pane", #"{"pane":"%3"}"#, id: "d1"))
+        _ = await router.resolveApproval(id: "d1", approved: false)
+        XCTAssertEqual(router.activity.actions, [])
+    }
 }

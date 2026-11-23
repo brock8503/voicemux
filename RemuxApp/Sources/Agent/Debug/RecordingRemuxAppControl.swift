@@ -180,6 +180,11 @@ final class RecordingRemuxAppControl: RemuxAppControlling {
         return try await wrapped.tmux(args)
     }
 
+    /// Not recorded: the router asks it for every call it runs, and the log lists what tools did.
+    func resolveTarget(tool: String, arguments: AgentToolArguments) -> AgentActionTarget? {
+        wrapped.resolveTarget(tool: tool, arguments: arguments)
+    }
+
     func agents() -> [AgentHerdrAgentSummary] {
         record("agents()")
         return wrapped.agents()
