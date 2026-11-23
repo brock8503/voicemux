@@ -1192,6 +1192,49 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
+    /// The recent plain text of `paneID`, newest last, capped at 4096 bytes.
+    /// A pane outside the current topology fails with `.paneUnavailable`
+    /// before anything is written.
+    func capturePane(_ paneID: TmuxPaneID, lines: Int) async throws -> TmuxPaneText {
+        let command = TmuxPaneCapture.command(paneID: paneID, lines: lines)
+        let body: String = try await withCheckedThrowingContinuation { continuation in
+            queue.async { [self] in
+                guard topology?.panes.contains(where: { $0.id == paneID }) == true else {
+                    continuation.resume(throwing: TmuxCommandError.paneUnavailable)
+                    return
+                }
+                submitCommandOnWriter(command, completion: { continuation.resume(with: $0) })
+            }
+        }
+        let (text, truncated) = TmuxPaneCapture.trimmed(body)
+        return TmuxPaneText(paneID: paneID, text: text, truncated: truncated)
+    }
+
+    /// Kills the session called `name`. The name is single-quoted for tmux, so
+    /// one holding a quote or a line break is rejected.
+    func killSession(named name: String) async throws {
+        guard !name.contains("'"), !name.contains(where: \.isNewline) else {
+            throw TmuxCommandError.invalidCommand
+        }
+        _ = try await run("kill-session -t '\(name)'")
+    }
+
+    /// tmux's own window numbers, by window ID.
+    func windowIndexes() async throws -> [TmuxWindowID: Int] {
+        let body = try await run("list-windows -F '#{window_id} #{window_index}'")
+        var indexes: [TmuxWindowID: Int] = [:]
+        for line in body.split(whereSeparator: \.isNewline) {
+            let fields = line.split(separator: " ")
+            guard fields.count == 2,
+                  fields[0].hasPrefix("@"),
+                  let id = UInt64(fields[0].dropFirst()),
+                  let index = Int(fields[1])
+            else { continue }
+            indexes[TmuxWindowID(id)] = index
+        }
+        return indexes
+    }
+
     /// Whether tmux's parser would split `command` at a `;`: one outside
     /// single and double quotes and not escaped with a backslash. Inside
     /// single quotes a backslash is literal; elsewhere it escapes the next

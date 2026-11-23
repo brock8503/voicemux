@@ -182,6 +182,58 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
         await drain(controller)
         XCTAssertFalse(recorder.hasWrites)
     }
+
+    func testCapturePaneWritesCommandAndReturnsTrimmedText() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        var n = h.nextCommandNumber
+        let reply = Task { try await h.controller.capturePane(1, lines: 20) }
+        try await waitUntil("not written") { h.recorder.hasWrites }
+        XCTAssertEqual(h.recorder.takeStrings(), ["capture-pane -p -J -t %1 -S -20\n"])
+        h.controller.pump(Data(responseBlock(commandNumber: &n, body: "$ ls\nfoo\n\n\n").utf8))
+        let text = try await withTimeout { try await reply.value }
+        XCTAssertEqual(text, TmuxPaneText(paneID: 1, text: "$ ls\nfoo", truncated: false))
+    }
+
+    func testCapturePaneRejectsUnknownPane() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        await XCTAssertThrowsErrorAsync(try await withTimeout { try await h.controller.capturePane(99, lines: 10) }) {
+            XCTAssertEqual($0 as? TmuxCommandError, .paneUnavailable)
+        }
+        await drain(h.controller)
+        XCTAssertFalse(h.recorder.hasWrites)
+    }
+
+    func testKillSessionQuotesName() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        var n = h.nextCommandNumber
+        let reply = Task { try await h.controller.killSession(named: "my session") }
+        try await waitUntil("not written") { h.recorder.hasWrites }
+        XCTAssertEqual(h.recorder.takeStrings(), ["kill-session -t 'my session'\n"])
+        h.controller.pump(Data(responseBlock(commandNumber: &n).utf8))
+        try await withTimeout { try await reply.value }
+    }
+
+    func testKillSessionRejectsUnquotableNames() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        for name in ["it's", "a\nb"] {
+            await XCTAssertThrowsErrorAsync(try await h.controller.killSession(named: name)) {
+                XCTAssertEqual($0 as? TmuxCommandError, .invalidCommand)
+            }
+        }
+        await drain(h.controller)
+        XCTAssertFalse(h.recorder.hasWrites)
+    }
+
+    func testWindowIndexesParsesListWindowsReply() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        var n = h.nextCommandNumber
+        let reply = Task { try await h.controller.windowIndexes() }
+        try await waitUntil("not written") { h.recorder.hasWrites }
+        XCTAssertEqual(h.recorder.takeStrings(), ["list-windows -F '#{window_id} #{window_index}'\n"])
+        h.controller.pump(Data(responseBlock(commandNumber: &n, body: "@0 1\n@3 2\nbogus\n").utf8))
+        let indexes = try await withTimeout { try await reply.value }
+        XCTAssertEqual(indexes, [0: 1, 3: 2])
+    }
 }
 
 @MainActor

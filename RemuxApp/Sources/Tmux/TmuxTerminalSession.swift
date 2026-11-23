@@ -437,6 +437,22 @@ final class TmuxTerminalSession: ObservableObject {
         )
     }
 
+    func runCommand(_ command: String) async throws -> String {
+        try await link.controller.run(command)
+    }
+
+    func capturePane(_ paneID: TmuxPaneID, lines: Int) async throws -> TmuxPaneText {
+        try await link.controller.capturePane(paneID, lines: lines)
+    }
+
+    func killSession(named name: String) async throws {
+        try await link.controller.killSession(named: name)
+    }
+
+    func windowIndexes() async throws -> [TmuxWindowID: Int] {
+        try await link.controller.windowIndexes()
+    }
+
     // MARK: Composite presentation
 
     /// Before a pane's window is shown: a picker frame still pending must not complete into the
