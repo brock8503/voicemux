@@ -86,3 +86,47 @@ export function trimCapture(
   }
   return { text: bytes.subarray(start).toString("utf8"), truncated: true };
 }
+
+/** Key names `host_send_keys` sends as keys; every other item is typed as literal text. */
+const NAMED_KEYS = new Set([
+  "Enter", "Escape", "Tab", "BSpace", "Space",
+  "Up", "Down", "Left", "Right", "Home", "End",
+  "PageUp", "PPage", "PageDown", "NPage",
+]);
+const MODIFIED_KEY = /^(?:C-[a-z]|M-[A-Za-z]|F(?:[1-9]|1[0-2]))$/;
+
+export function isKeyName(item: string): boolean {
+  return NAMED_KEYS.has(item) || MODIFIED_KEY.test(item);
+}
+
+/**
+ * One `send-keys` call for one item: a key name as a key, anything else as literal text (`-l`).
+ * The item always follows `--`, so tmux never reads it as an option.
+ */
+export function sendKeyArgs(target: string, item: string): string[] {
+  return isKeyName(item) ? ["send-keys", "-t", target, "--", item] : sendTextArgs(target, item);
+}
+
+/** `send-keys -l`: types `text` literally, even when it spells a key name. */
+export function sendTextArgs(target: string, text: string): string[] {
+  return ["send-keys", "-t", target, "-l", "--", text];
+}
+
+export function currentCommandArgs(target: string): string[] {
+  return ["display-message", "-p", "-t", target, "#{pane_current_command}"];
+}
+
+const SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh"]);
+
+/** The shell `command` names (`-zsh` and `/bin/zsh` are `zsh`), or undefined when it is not a shell. */
+export function shellName(command: string): string | undefined {
+  const name = command.replace(/^-/, "").split("/").at(-1) ?? "";
+  return SHELLS.has(name) ? name : undefined;
+}
+
+export const NEW_WINDOW_FORMAT = "#{session_name}:#{window_index}";
+
+export function newWindowArgs(session: string, name?: string): string[] {
+  const args = ["new-window", "-P", "-F", NEW_WINDOW_FORMAT, "-t", session];
+  return name === undefined ? args : [...args, "-n", name];
+}

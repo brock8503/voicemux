@@ -34,3 +34,17 @@ export function bearerChecker(token: string): (header: string | undefined) => bo
     return equal && match !== null;
   };
 }
+
+/** True when `text` holds a C0 control character (including tab and newline) or DEL. */
+export function hasControlCharacters(text: string): boolean {
+  return /[\u0000-\u001f\u007f]/.test(text);
+}
+
+export const MAX_WINDOW_NAME_LENGTH = 64;
+
+/** A window name: 1 to 64 characters, no control characters, and no leading `-`. */
+export function isValidWindowName(name: string): boolean {
+  return (
+    name.length >= 1 && name.length <= MAX_WINDOW_NAME_LENGTH && !name.startsWith("-") && !hasControlCharacters(name)
+  );
+}
