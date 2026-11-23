@@ -19,6 +19,14 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [started], timeout: 5), .completed, "transport log: \(transportLog())")
     }
 
+    func testHarnessRecordsControlCalls() {
+        launchWithAgentScript("live-on-start", recordControl: true)
+        app.buttons["agent.launch"].tap()
+        XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: 5), "transport log: \(transportLog())")
+        XCTAssertEqual(recordedControlCalls(), [])
+        XCTAssertTrue(app.descendants(matching: .any)["agent.debug.calls"].firstMatch.exists)
+    }
+
     func testAgentSettingsFieldsExist() {
         launchWithAgentScript("live-on-start", opensTerminal: false)
         app.buttons["library.settings"].tap()

@@ -11,6 +11,17 @@ class RemuxUITestCase: XCTestCase {
         app = XCUIApplication()
     }
 
+    /// The environment that seeds the saved server and session the UI tests open.
+    static let seededServerEnvironment = [
+        "REMUX_UI_TESTING": "1",
+        "REMUX_DEBUG_SEED_CONNECTION": "1",
+        "REMUX_DEBUG_SERVER_NAME": "UI Test Server",
+        "REMUX_DEBUG_SERVER_HOST": "example.com",
+        "REMUX_DEBUG_SERVER_USERNAME": "tester",
+        "REMUX_DEBUG_SERVER_PASSWORD": "password",
+        "REMUX_DEBUG_TMUX_SESSION": "ui-test",
+    ]
+
     func launchSimulatorApp() {
         app.launchEnvironment["REMUX_UI_TESTING"] = "1"
         app.launch()
@@ -22,18 +33,7 @@ class RemuxUITestCase: XCTestCase {
         if attachesTmux {
             app.launchEnvironment["REMUX_UI_TEST_INPUT_READY"] = "1"
         }
-        app.launchEnvironment.merge(
-            [
-                "REMUX_UI_TESTING": "1",
-                "REMUX_DEBUG_SEED_CONNECTION": "1",
-                "REMUX_DEBUG_SERVER_NAME": "UI Test Server",
-                "REMUX_DEBUG_SERVER_HOST": "example.com",
-                "REMUX_DEBUG_SERVER_USERNAME": "tester",
-                "REMUX_DEBUG_SERVER_PASSWORD": "password",
-                "REMUX_DEBUG_TMUX_SESSION": "ui-test",
-            ],
-            uniquingKeysWith: { _, new in new }
-        )
+        app.launchEnvironment.merge(Self.seededServerEnvironment, uniquingKeysWith: { _, new in new })
         app.launch()
 
         let session = app.descendants(matching: .any)["library.session.resume"].firstMatch

@@ -40,7 +40,7 @@ final class FakeRemuxAppControl: RemuxAppControlling {
     var screen: AgentScreenState { screenValue }
 
     private func log(_ call: String) {
-        calls.append(call.replacingOccurrences(of: "\n", with: "\\n").replacingOccurrences(of: "\r", with: "\\r"))
+        calls.append(AgentControlCallFormat.line(call))
     }
 
     private func record(_ call: String, _ method: String = #function) throws {
@@ -92,7 +92,7 @@ final class FakeRemuxAppControl: RemuxAppControlling {
     }
 
     func sendKeys(_ keys: [AgentKey], pane: String?) throws {
-        try record("sendKeys(\(keys.map(Self.describe).joined(separator: " ")), pane: \(pane ?? "nil"))")
+        try record("sendKeys(\(AgentControlCallFormat.keys(keys)), pane: \(pane ?? "nil"))")
     }
 
     func runCommand(_ command: String, pane: String?) async throws -> AgentPaneText {
@@ -138,33 +138,5 @@ final class FakeRemuxAppControl: RemuxAppControlling {
     func agents() -> [AgentHerdrAgentSummary] {
         log("agents()")
         return agentsValue
-    }
-
-    private static func describe(_ key: AgentKey) -> String {
-        var prefix = ""
-        if key.control { prefix += "C-" }
-        if key.meta { prefix += "M-" }
-        if key.shift { prefix += "S-" }
-        let base: String
-        switch key.base {
-        case .character(let c): base = String(c)
-        case .enter: base = "Enter"
-        case .escape: base = "Escape"
-        case .tab: base = "Tab"
-        case .backTab: base = "BackTab"
-        case .backspace: base = "Backspace"
-        case .up: base = "Up"
-        case .down: base = "Down"
-        case .left: base = "Left"
-        case .right: base = "Right"
-        case .home: base = "Home"
-        case .end: base = "End"
-        case .pageUp: base = "PageUp"
-        case .pageDown: base = "PageDown"
-        case .delete: base = "Delete"
-        case .insert: base = "Insert"
-        case .function(let number): base = "F\(number)"
-        }
-        return prefix + base
     }
 }

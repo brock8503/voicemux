@@ -552,11 +552,21 @@ final class RemuxRootModel: ObservableObject {
     let approvals = AgentApprovalCenter()
     /// Runs the agent's tool calls against this model.
     private(set) lazy var router = RemuxToolRouter(
-        control: RemuxAppControl(model: self),
+        control: makeAgentControl(),
         policy: AgentApprovalPolicy(),
         approvals: approvals,
         redactor: AgentSecretRedactor()
     )
+
+    private func makeAgentControl() -> any RemuxAppControlling {
+        let live = RemuxAppControl(model: self)
+#if DEBUG || REMUX_LIVE_UI_TESTING
+        if ProcessInfo.processInfo.environment["REMUX_UI_TEST_AGENT_CONTROL"] == "recording" {
+            return RecordingRemuxAppControl(wrapping: live)
+        }
+#endif
+        return live
+    }
 
     var setupSessionID: UUID? {
         currentSetupID

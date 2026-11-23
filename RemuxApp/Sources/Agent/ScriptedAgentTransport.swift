@@ -47,7 +47,12 @@ import Foundation
     func start(mode: AgentMode, dynamicVariables: [String: String]) async throws {
         await beforeStart?()
         startCount += 1
-        log.append("start(\(mode == .voice ? "voice" : "text"))")
+        let label: String
+        switch mode {
+        case .voice: label = "voice"
+        case .text: label = "text"
+        }
+        log.append("start(\(label))")
         startedDynamicVariables = dynamicVariables
         _ = events
         await run(.start, text: nil)

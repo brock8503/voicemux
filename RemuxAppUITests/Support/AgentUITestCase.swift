@@ -6,7 +6,7 @@ class AgentUITestCase: RemuxUITestCase {
     /// - Parameters:
     ///   - seedServer: Seeds a saved server and session.
     ///   - opensTerminal: With `seedServer`, opens the seeded session; without it, stays on Home.
-    ///   - recordControl: Records the app-control calls the agent makes (used from a later task).
+    ///   - recordControl: Records the app-control calls the agent makes (read them with `recordedControlCalls()`).
     ///   - highlightLingerMs: How long a highlight lingers, when the app honors it.
     ///   - autoSend: Text the scripted conversation sends once it starts.
     func launchWithAgentScript(
@@ -31,18 +31,7 @@ class AgentUITestCase: RemuxUITestCase {
         if seedServer && opensTerminal {
             launchSeededSimulatorTerminal()
         } else if seedServer {
-            app.launchEnvironment.merge(
-                [
-                    "REMUX_UI_TESTING": "1",
-                    "REMUX_DEBUG_SEED_CONNECTION": "1",
-                    "REMUX_DEBUG_SERVER_NAME": "UI Test Server",
-                    "REMUX_DEBUG_SERVER_HOST": "example.com",
-                    "REMUX_DEBUG_SERVER_USERNAME": "tester",
-                    "REMUX_DEBUG_SERVER_PASSWORD": "password",
-                    "REMUX_DEBUG_TMUX_SESSION": "ui-test",
-                ],
-                uniquingKeysWith: { _, new in new }
-            )
+            app.launchEnvironment.merge(Self.seededServerEnvironment, uniquingKeysWith: { _, new in new })
             app.launch()
         } else {
             launchSimulatorApp()
@@ -71,5 +60,32 @@ class AgentUITestCase: RemuxUITestCase {
         }
         let value = probe.value as? String ?? ""
         return value.isEmpty ? [] : value.components(separatedBy: "\n")
+    }
+
+    /// The app-control calls the agent has made, read from the `agent.debug.calls` probe.
+    func recordedControlCalls() -> [String] {
+        let probe = app.descendants(matching: .any)["agent.debug.calls"].firstMatch
+        guard probe.waitForExistence(timeout: 5) else {
+            XCTFail("agent.debug.calls probe is missing; launch with launchWithAgentScript.")
+            return []
+        }
+        let value = probe.value as? String ?? ""
+        return value.isEmpty ? [] : value.components(separatedBy: "\n")
+    }
+
+    /// Waits until a recorded app-control call starts with `prefix`.
+    func waitForRecordedControlCall(prefix: String, timeout: TimeInterval) -> Bool {
+        waitForProbe("agent.debug.calls", predicate: NSPredicate(format: "value BEGINSWITH %@ OR value CONTAINS %@", prefix, "\n" + prefix), timeout: timeout)
+    }
+
+    /// Waits until the scripted transport's log contains `text`.
+    func waitForTransportLog(containing text: String, timeout: TimeInterval) -> Bool {
+        waitForProbe("agent.debug.transport", predicate: NSPredicate(format: "value CONTAINS %@", text), timeout: timeout)
+    }
+
+    private func waitForProbe(_ identifier: String, predicate: NSPredicate, timeout: TimeInterval) -> Bool {
+        let probe = app.descendants(matching: .any)[identifier].firstMatch
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: probe)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
     }
 }

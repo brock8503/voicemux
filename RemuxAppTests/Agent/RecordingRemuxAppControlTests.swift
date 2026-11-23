@@ -1,0 +1,69 @@
+import XCTest
+@testable import Remux
+
+@MainActor
+final class RecordingRemuxAppControlTests: XCTestCase {
+    func testRecordsThenForwards() async throws {
+        let fake = FakeRemuxAppControl()
+        fake.paneText = AgentPaneText(pane: "%2", text: "hello", truncated: false)
+        let recorder = RecordingRemuxAppControl(wrapping: fake)
+
+        let text = try await recorder.readPane("%2", lines: 5)
+        try await recorder.typeText("ls\n", submit: true, pane: nil)
+
+        XCTAssertEqual(text.text, "hello")
+        XCTAssertEqual(recorder.calls, ["readPane(%2, lines: 5)", #"typeText(ls\n, submit: true, pane: nil)"#])
+        XCTAssertEqual(fake.calls, recorder.calls)
+    }
+
+    func testRecordsThrowingCallBeforeForwarding() async {
+        let fake = FakeRemuxAppControl()
+        fake.errors["openSession"] = AgentControlError.noTerminal
+        let recorder = RecordingRemuxAppControl(wrapping: fake)
+        do {
+            try await recorder.openSession(server: "a", session: "b")
+            XCTFail("expected throw")
+        } catch {
+            XCTAssertEqual(error as? AgentControlError, .noTerminal)
+        }
+        XCTAssertEqual(recorder.calls, ["openSession(a, b)"])
+    }
+
+    func testFormatMatchesFake() async throws {
+        let fake = FakeRemuxAppControl()
+        let recorder = RecordingRemuxAppControl(wrapping: fake)
+        let keys = [
+            AgentKey(base: .up, control: true, meta: true, shift: true),
+            AgentKey(base: .character("c"), control: true, meta: false, shift: false),
+            AgentKey(base: .function(5), control: false, meta: false, shift: false),
+        ]
+        _ = recorder.servers()
+        _ = try await recorder.sessions(onServer: "mac")
+        try await recorder.openSession(server: "mac", session: "logs")
+        try recorder.switchSession("logs")
+        await recorder.goHome()
+        try recorder.focusWindow("2")
+        try recorder.focusPane("%3")
+        try recorder.setPaneZoomed(true)
+        try recorder.openHerdrWorkspace("w")
+        _ = try await recorder.readPane(nil, lines: 40)
+        try await recorder.typeText("a\r\nb", submit: false, pane: "%1")
+        try recorder.sendKeys(keys, pane: nil)
+        _ = try await recorder.runCommand("ls", pane: "%1")
+        try recorder.newWindow(name: nil)
+        try recorder.splitPane(.right, pane: nil)
+        try recorder.renameWindow("1", to: "x")
+        try await recorder.runShortcut(named: "deploy", pane: nil)
+        _ = recorder.settings()
+        await recorder.updateSettings(theme: nil, fontSize: 14)
+        try recorder.closePane("%1")
+        try recorder.closeWindow("1")
+        try await recorder.killSession("s")
+        try await recorder.disconnect(nil)
+        _ = try await recorder.tmux("list-panes")
+        _ = recorder.agents()
+
+        XCTAssertEqual(recorder.calls.count, 25)
+        XCTAssertEqual(recorder.calls, fake.calls)
+    }
+}

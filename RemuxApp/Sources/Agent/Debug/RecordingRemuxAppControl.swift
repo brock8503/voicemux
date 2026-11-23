@@ -1,0 +1,147 @@
+#if DEBUG || REMUX_LIVE_UI_TESTING
+import Foundation
+
+/// Wraps an app control, writes each call down in `FakeRemuxAppControl`'s format, then forwards it. UI tests
+/// read the calls from the `agent.debug.calls` probe.
+@MainActor
+final class RecordingRemuxAppControl: RemuxAppControlling {
+    private let wrapped: any RemuxAppControlling
+    private(set) var calls: [String] = []
+
+    init(wrapping wrapped: any RemuxAppControlling) {
+        self.wrapped = wrapped
+    }
+
+    private func record(_ call: String) {
+        calls.append(AgentControlCallFormat.line(call))
+        AgentDebugProbeModel.shared.setControlCalls(calls)
+    }
+
+    var screen: AgentScreenState { wrapped.screen }
+
+    func servers() -> [AgentServerSummary] {
+        record("servers()")
+        return wrapped.servers()
+    }
+
+    func sessions(onServer server: String) async throws -> [AgentSessionSummary] {
+        record("sessions(\(server))")
+        return try await wrapped.sessions(onServer: server)
+    }
+
+    func openSession(server: String, session: String) async throws {
+        record("openSession(\(server), \(session))")
+        try await wrapped.openSession(server: server, session: session)
+    }
+
+    func switchSession(_ session: String) throws {
+        record("switchSession(\(session))")
+        try wrapped.switchSession(session)
+    }
+
+    func goHome() async {
+        record("goHome()")
+        await wrapped.goHome()
+    }
+
+    func focusWindow(_ window: String) throws {
+        record("focusWindow(\(window))")
+        try wrapped.focusWindow(window)
+    }
+
+    func focusPane(_ pane: String) throws {
+        record("focusPane(\(pane))")
+        try wrapped.focusPane(pane)
+    }
+
+    func setPaneZoomed(_ zoomed: Bool) throws {
+        record("setPaneZoomed(\(zoomed))")
+        try wrapped.setPaneZoomed(zoomed)
+    }
+
+    func openHerdrWorkspace(_ workspace: String) throws {
+        record("openHerdrWorkspace(\(workspace))")
+        try wrapped.openHerdrWorkspace(workspace)
+    }
+
+    func readPane(_ pane: String?, lines: Int) async throws -> AgentPaneText {
+        record("readPane(\(pane ?? "nil"), lines: \(lines))")
+        return try await wrapped.readPane(pane, lines: lines)
+    }
+
+    func typeText(_ text: String, submit: Bool, pane: String?) async throws {
+        record("typeText(\(text), submit: \(submit), pane: \(pane ?? "nil"))")
+        try await wrapped.typeText(text, submit: submit, pane: pane)
+    }
+
+    func sendKeys(_ keys: [AgentKey], pane: String?) throws {
+        record("sendKeys(\(AgentControlCallFormat.keys(keys)), pane: \(pane ?? "nil"))")
+        try wrapped.sendKeys(keys, pane: pane)
+    }
+
+    func runCommand(_ command: String, pane: String?) async throws -> AgentPaneText {
+        record("runCommand(\(command), pane: \(pane ?? "nil"))")
+        return try await wrapped.runCommand(command, pane: pane)
+    }
+
+    func newWindow(name: String?) throws {
+        record("newWindow(name: \(name ?? "nil"))")
+        try wrapped.newWindow(name: name)
+    }
+
+    func splitPane(_ direction: AgentSplitDirection, pane: String?) throws {
+        record("splitPane(\(direction.rawValue), pane: \(pane ?? "nil"))")
+        try wrapped.splitPane(direction, pane: pane)
+    }
+
+    func renameWindow(_ window: String, to name: String) throws {
+        record("renameWindow(\(window), to: \(name))")
+        try wrapped.renameWindow(window, to: name)
+    }
+
+    func runShortcut(named: String, pane: String?) async throws {
+        record("runShortcut(\(named), pane: \(pane ?? "nil"))")
+        try await wrapped.runShortcut(named: named, pane: pane)
+    }
+
+    func settings() -> TerminalSettings {
+        record("settings()")
+        return wrapped.settings()
+    }
+
+    func updateSettings(theme: TerminalTheme?, fontSize: Float32?) async {
+        record("updateSettings(theme: \(theme?.rawValue ?? "nil"), fontSize: \(fontSize.map { "\($0)" } ?? "nil"))")
+        await wrapped.updateSettings(theme: theme, fontSize: fontSize)
+    }
+
+    func closePane(_ pane: String) throws {
+        record("closePane(\(pane))")
+        try wrapped.closePane(pane)
+    }
+
+    func closeWindow(_ window: String) throws {
+        record("closeWindow(\(window))")
+        try wrapped.closeWindow(window)
+    }
+
+    func killSession(_ session: String) async throws {
+        record("killSession(\(session))")
+        try await wrapped.killSession(session)
+    }
+
+    func disconnect(_ session: String?) async throws {
+        record("disconnect(\(session ?? "nil"))")
+        try await wrapped.disconnect(session)
+    }
+
+    func tmux(_ args: String) async throws -> String {
+        record("tmux(\(args))")
+        return try await wrapped.tmux(args)
+    }
+
+    func agents() -> [AgentHerdrAgentSummary] {
+        record("agents()")
+        return wrapped.agents()
+    }
+}
+#endif

@@ -824,7 +824,8 @@ struct RemuxAppDependencies: Sendable {
             let transport = ScriptedAgentTransport(script: script)
             let autoSend = ProcessInfo.processInfo.environment["REMUX_UI_TEST_AGENT_AUTOSEND"]
             transport.autoSendText = autoSend?.isEmpty == false ? autoSend : nil
-            transport.onLogChange = { AgentDebugProbeModel.shared.transportLog = $0 }
+            let generation = AgentDebugProbeModel.shared.beginTransport()
+            transport.onLogChange = { AgentDebugProbeModel.shared.setTransportLog($0, generation: generation) }
             return transport
         })
     }
