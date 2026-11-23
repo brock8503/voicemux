@@ -192,7 +192,8 @@ struct AgentVoiceView: View {
                 foreground: session.isMicMuted
                     ? AnyShapeStyle(RemuxAppPalette.rowIconForeground) : AnyShapeStyle(RemuxAccent.onFill)
             ) {
-                Task { await session.toggleMic() }
+                // Through the coordinator, so an unmute after a call also resumes from it.
+                Task { await audio.toggleMic() }
             }
             .disabled(!isConversationOpen)
             roundButton(
@@ -384,11 +385,21 @@ private struct AgentStartVoiceKey: EnvironmentKey {
     static let defaultValue: AgentStartVoiceAction? = nil
 }
 
+private struct AgentAudioKey: EnvironmentKey {
+    static let defaultValue: AgentAudioCoordinator? = nil
+}
+
 extension EnvironmentValues {
     /// Starts voice mode; nil where there is no agent to talk to.
     var agentStartVoice: AgentStartVoiceAction? {
         get { self[AgentStartVoiceKey.self] }
         set { self[AgentStartVoiceKey.self] = newValue }
+    }
+
+    /// Hands the microphone between dictation and the agent, and owns its mute; nil where there is no agent.
+    var agentAudio: AgentAudioCoordinator? {
+        get { self[AgentAudioKey.self] }
+        set { self[AgentAudioKey.self] = newValue }
     }
 }
 
@@ -414,5 +425,6 @@ extension View {
             approvals: approvals
         ))
         .environment(\.agentStartVoice, AgentStartVoiceAction(audio: audio, docking: docking))
+        .environment(\.agentAudio, audio)
     }
 }

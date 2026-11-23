@@ -15,6 +15,7 @@ struct AgentDockView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
     @Environment(\.displayScale) private var displayScale
     @Environment(\.agentStartVoice) private var startVoice
+    @Environment(\.agentAudio) private var audio
 
     /// The bar's height including its vertical margins.
     static let height: CGFloat = 52
@@ -156,7 +157,17 @@ struct AgentDockView: View {
     }
 
     private func toggleMic() {
-        Task { await session.toggleMic() }
+        Task { [session, audio] in await Self.toggleMic(session: session, audio: audio) }
+    }
+
+    /// The mic's tap: through the audio coordinator when there is one, so an unmute after a call also resumes
+    /// from it.
+    static func toggleMic(session: AgentSession, audio: AgentAudioCoordinator?) async {
+        if let audio {
+            await audio.toggleMic()
+        } else {
+            await session.toggleMic()
+        }
     }
 }
 

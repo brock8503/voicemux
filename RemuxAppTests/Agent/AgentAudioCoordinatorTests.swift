@@ -364,6 +364,69 @@ import XCTest
         XCTAssertEqual(transport.micMutedStates, [true, false])
     }
 
+    /// The voice screen's mute button, after a call: it unmutes by resuming, as the banner does.
+    func testUnmutingWithTheVoiceMuteButtonAfterAnInterruptionResumes() async {
+        let harness = makeHarness()
+        await harness.coordinator.startVoice()
+        postInterruption(.began, on: harness.notifications)
+        _ = await agentWaitUntil { harness.session.isMicMuted }
+
+        await harness.coordinator.toggleMic()
+
+        XCTAssertEqual(harness.log.entries.last, "activateAudioSession")
+        XCTAssertFalse(harness.session.isMicMuted)
+        XCTAssertNil(harness.coordinator.banner)
+        XCTAssertEqual(harness.transport.micMutedStates, [true, false])
+
+        // Nothing is left of the interruption: the next mute and unmute are plain ones.
+        await harness.coordinator.toggleMic()
+        await harness.coordinator.toggleMic()
+        XCTAssertEqual(harness.log.entries.filter { $0 == "activateAudioSession" }.count, 1)
+        XCTAssertEqual(harness.transport.micMutedStates, [true, false, true, false])
+    }
+
+    /// The dock's mic, after a call: the same resume.
+    func testUnmutingWithTheDockMicAfterAnInterruptionResumes() async {
+        let harness = makeHarness()
+        await harness.coordinator.startVoice()
+        postInterruption(.began, on: harness.notifications)
+        _ = await agentWaitUntil { harness.session.isMicMuted }
+
+        await AgentDockView.toggleMic(session: harness.session, audio: harness.coordinator)
+
+        XCTAssertEqual(harness.log.entries.last, "activateAudioSession")
+        XCTAssertFalse(harness.session.isMicMuted)
+        XCTAssertNil(harness.coordinator.banner)
+        XCTAssertEqual(harness.transport.micMutedStates, [true, false])
+    }
+
+    /// A call that comes while the user has the microphone muted still takes the audio session, so unmuting
+    /// after it reactivates the session too.
+    func testUnmutingAfterACallThatFoundTheMicMutedReactivates() async {
+        let harness = makeHarness()
+        await harness.coordinator.startVoice()
+        await harness.coordinator.setMicMuted(true)
+        postInterruption(.began, on: harness.notifications)
+        _ = await agentWaitUntil { harness.coordinator.banner != nil }
+
+        await harness.coordinator.setMicMuted(false)
+
+        XCTAssertEqual(harness.log.entries.last, "activateAudioSession")
+        XCTAssertFalse(harness.session.isMicMuted)
+        XCTAssertNil(harness.coordinator.banner)
+    }
+
+    func testMutingAndUnmutingWithoutAnInterruptionLeavesTheAudioSessionAlone() async {
+        let harness = makeHarness()
+        await harness.coordinator.startVoice()
+
+        await AgentDockView.toggleMic(session: harness.session, audio: harness.coordinator)
+        await AgentDockView.toggleMic(session: harness.session, audio: harness.coordinator)
+
+        XCTAssertFalse(harness.log.entries.contains("activateAudioSession"), "\(harness.log.entries)")
+        XCTAssertEqual(harness.transport.micMutedStates, [true, false])
+    }
+
     func testResumeWaitsForTheInterruptionsMute() async {
         let harness = makeHarness()
         await harness.coordinator.startVoice()

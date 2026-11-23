@@ -151,8 +151,31 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     /// Reactivates the audio session the interruption took, unmutes the microphone it muted, and clears its
     /// banner. The banner's tap calls it.
     func resume() async {
+        await resume(unmute: mutedByInterruption)
+    }
+
+    /// Mutes or unmutes the conversation's microphone, as the voice screen's mute button and the dock's mic
+    /// do. An unmute while an interruption has paused the microphone resumes from it instead, so the audio
+    /// session comes back and the banner goes, whichever control the user reached for.
+    func setMicMuted(_ muted: Bool) async {
+        if !muted, isPausedByInterruption {
+            await resume(unmute: true)
+            return
+        }
+        await changeMicrophone { [session] in await session.setMicMuted(muted) }.value
+    }
+
+    /// Mutes an open microphone or unmutes a muted one, through `setMicMuted(_:)`.
+    func toggleMic() async {
+        await setMicMuted(!session.isMicMuted)
+    }
+
+    private var isPausedByInterruption: Bool {
+        mutedByInterruption || banner == Self.interruptedBanner
+    }
+
+    private func resume(unmute: Bool) async {
         if banner == Self.interruptedBanner { banner = nil }
-        let unmute = mutedByInterruption
         mutedByInterruption = false
         await changeMicrophone { [session, activateAudioSession] in
             // iOS deactivates the session for the call, and LiveKit doesn't reactivate it on unmute. Whether
