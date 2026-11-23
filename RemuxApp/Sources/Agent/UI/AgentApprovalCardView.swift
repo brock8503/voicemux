@@ -103,8 +103,8 @@ import SwiftUI
     func state(for record: AgentToolRecord) -> State? {
         let key = key(record.id)
         guard entries[key] != nil else { return nil }
-        if coordinator.expired.contains(record.id) { return .expired }
-        if coordinator.cancelled.contains(record.id) { return .cancelled }
+        if coordinator.isExpired(record.id, in: key.conversation) { return .expired }
+        if coordinator.isCancelled(record.id, in: key.conversation) { return .cancelled }
         guard record.status == .awaitingApproval else { return nil }
         return answering.contains(key) ? .answering : .pending
     }
@@ -141,7 +141,7 @@ import SwiftUI
     /// The request shown under `key` is the one waiting, and nobody has answered it.
     private func canAnswer(_ key: Key) -> Bool {
         guard let entry = entries[key], !answering.contains(key),
-              !coordinator.expired.contains(key.id), !coordinator.cancelled.contains(key.id),
+              !coordinator.isExpired(key.id, in: key.conversation), !coordinator.isCancelled(key.id, in: key.conversation),
               let waiting = center.pending.first(where: { $0.id == key.id }),
               waiting.conversation == key.conversation, waiting.call == entry.call, waiting.detail == entry.detail
         else { return false }

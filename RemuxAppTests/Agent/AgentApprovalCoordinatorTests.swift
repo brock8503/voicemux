@@ -51,6 +51,10 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
     private static let closeServer: (id: String, name: String, arguments: JSONValue) =
         ("c2", "close_window", .object(["window": .string("2")]))
 
+    private func ids(_ marks: Set<AgentApprovalCoordinator.Mark>) -> Set<String> {
+        Set(marks.map(\.id))
+    }
+
     private func start(_ harness: Harness) async {
         await harness.session.launch(mode: .text)
         await harness.session.send("go")
@@ -120,7 +124,7 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         await h.session.end()
 
         XCTAssertTrue(h.center.pending.isEmpty)
-        XCTAssertEqual(h.coordinator.cancelled, ["c1", "c2"])
+        XCTAssertEqual(ids(h.coordinator.cancelled), ["c1", "c2"])
         for id in ["c1", "c2"] {
             guard case .failed? = h.session.toolRecord(id)?.status else {
                 return XCTFail("\(id): \(String(describing: h.session.toolRecord(id)?.status))")
@@ -138,7 +142,7 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         XCTAssertEqual(h.session.phase, .failed(message: "The connection dropped."))
 
         XCTAssertTrue(h.center.pending.isEmpty)
-        XCTAssertEqual(h.coordinator.cancelled, ["c1"])
+        XCTAssertEqual(ids(h.coordinator.cancelled), ["c1"])
         guard case .failed? = h.session.toolRecord("c1")?.status else {
             return XCTFail(String(describing: h.session.toolRecord("c1")?.status))
         }
@@ -178,7 +182,7 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
 
         let swept = await agentWaitUntil { h.center.pending.isEmpty }
         XCTAssertTrue(swept)
-        XCTAssertEqual(h.coordinator.cancelled, ["late"])
+        XCTAssertEqual(ids(h.coordinator.cancelled), ["late"])
         XCTAssertTrue(h.control.calls.isEmpty)
     }
 
@@ -225,7 +229,7 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         XCTAssertEqual(h.center.pending.map(\.id), ["c1"])
 
         clock.advance(by: .seconds(2))
-        let expired = await agentWaitUntil { h.coordinator.expired == ["c1"] && h.transport.toolReplies["c1"] != nil }
+        let expired = await agentWaitUntil { ids(h.coordinator.expired) == ["c1"] && h.transport.toolReplies["c1"] != nil }
         XCTAssertTrue(expired)
         XCTAssertEqual(h.transport.toolReplies["c1"], .failure(message: "The approval timed out.", userRejected: false))
         XCTAssertEqual(h.session.toolRecord("c1")?.status, .failed("The approval timed out."))
@@ -312,7 +316,7 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
 
         let swept = await agentWaitUntil { h.center.pending.isEmpty }
         XCTAssertTrue(swept)
-        XCTAssertEqual(h.coordinator.cancelled, ["old"])
+        XCTAssertEqual(ids(h.coordinator.cancelled), ["old"])
         XCTAssertTrue(h.control.calls.isEmpty)
     }
 
@@ -356,6 +360,34 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         gate.open()
         await connecting.value
         await switching.value
+    }
+
+    // MARK: Marks
+
+    /// Expired and cancelled marks belong to their conversation and call; a new request under the id clears them.
+    func testAMarkIsClearedWhenANewRequestIsQueuedUnderItsID() async {
+        let clock = ManualClock()
+        let h = makeHarness([Self.typeLs], clock: clock)
+        await start(h)
+        let conversation = h.session.conversation
+        clock.advance(by: AgentApprovalCoordinator.expiry + .seconds(1))
+        let expired = await agentWaitUntil { h.coordinator.isExpired("c1", in: conversation) }
+        XCTAssertTrue(expired)
+        XCTAssertFalse(h.coordinator.isExpired("c1", in: conversation + 1), "a mark is for its own conversation")
+
+        // The agent asks again under the same id. (Queued directly: the manual clock is already past a request
+        // that arrives now.)
+        let call = AgentToolCall(id: "c1", name: "type_text", arguments: Data(#"{"submit":true,"text":"ls"}"#.utf8), expectsResponse: true)
+        var again = AgentApprovalRequest(
+            id: "c1", toolName: "type_text", title: "Type", detail: "ls", target: .pane("%3"),
+            scope: AgentApprovalScope(server: "mac-mini", session: "work"), isMCP: false, call: call
+        )
+        again.enqueuedAt = .now + .seconds(1_000)
+        again.conversation = conversation
+        h.center.enqueue(again)
+        XCTAssertFalse(h.coordinator.isExpired("c1", in: conversation), "the new request was born expired")
+        await h.coordinator.approve("c1")
+        XCTAssertEqual(h.control.calls, ["typeText(ls, submit: true, pane: %3)"])
     }
 
     func testApprovalToolsWaitLongerThanTheCardIsOpen() {

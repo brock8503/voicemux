@@ -105,7 +105,7 @@ final class AgentApprovalCardStoreTests: XCTestCase {
         let h = makeHarness(clock: clock)
         await start(h)
         clock.advance(by: AgentApprovalCoordinator.expiry + .seconds(1))
-        let expired = await agentWaitUntil { h.coordinator.expired.contains("t1") }
+        let expired = await agentWaitUntil { h.coordinator.isExpired("t1", in: h.session.conversation) }
         XCTAssertTrue(expired)
         XCTAssertEqual(h.store.state(for: try XCTUnwrap(record(h))), .expired)
         XCTAssertEqual(h.store.content(for: "t1")?.title, "Run a command", "the card keeps its copy after the request leaves the queue")
@@ -161,6 +161,20 @@ final class AgentApprovalCardStoreTests: XCTestCase {
         await h.session.send("again")
         XCTAssertEqual(h.store.content(for: "t1")?.detail, "rm -rf build")
         XCTAssertTrue(h.store.acceptsRun("t1"))
+    }
+
+    // MARK: Marks
+
+    /// The last conversation's cancelled `t1` doesn't mark the next conversation's `t1`.
+    func testACancelledMarkStaysWithItsConversation() async throws {
+        let h = makeHarness()
+        await start(h)
+        await h.session.end()
+        XCTAssertEqual(h.store.state(for: try XCTUnwrap(record(h))), .cancelled)
+
+        await h.session.launch(mode: .text)
+        await h.session.send("again")
+        XCTAssertEqual(h.store.state(for: try XCTUnwrap(record(h))), .pending)
     }
 
     // MARK: Ordering

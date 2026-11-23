@@ -20,19 +20,33 @@ import Foundation
 /// otherwise), so the router stamps each request with its conversation and refuses one that would be queued
 /// or run after it; a request stamped with an earlier conversation that still reaches the queue is cancelled.
 @MainActor final class AgentApprovalCoordinator: ObservableObject {
+    /// A call id within the conversation it was asked in.
+    struct Mark: Hashable {
+        let conversation: Int
+        let id: String
+    }
+
     /// How long a request may wait for the user. Under the 120 seconds the agent waits for the reply.
     static let expiry: Duration = .seconds(110)
     static let deniedMessage = "The user denied this action."
     static let timedOutMessage = "The approval timed out."
     static let cancelledReason = "The conversation ended."
 
-    /// Requests that timed out, by call id.
-    @Published private(set) var expired: Set<String> = []
-    /// Requests cancelled because their conversation ended, by call id.
-    @Published private(set) var cancelled: Set<String> = []
+    /// Requests that timed out. A new request queued under the same id clears its mark.
+    @Published private(set) var expired: Set<Mark> = []
+    /// Requests cancelled because their conversation ended. A new request queued under the same id clears its mark.
+    @Published private(set) var cancelled: Set<Mark> = []
 
     /// What the first waiting request acts on, for the terminal to highlight.
     var highlightTarget: AgentApprovalTarget? { center.pending.first?.target }
+
+    func isExpired(_ id: String, in conversation: Int) -> Bool {
+        expired.contains(Mark(conversation: conversation, id: id))
+    }
+
+    func isCancelled(_ id: String, in conversation: Int) -> Bool {
+        cancelled.contains(Mark(conversation: conversation, id: id))
+    }
 
     private let center: AgentApprovalCenter
     private let router: RemuxToolRouter
@@ -104,10 +118,10 @@ import Foundation
 
     private func expire(_ id: String) async {
         expiryTasks[id] = nil
-        guard !isOver, center.pending.contains(where: { $0.id == id }) else { return }
+        guard !isOver, let waiting = center.pending.first(where: { $0.id == id }) else { return }
         let asked = conversation
         guard await router.resolveApproval(id: id, approved: false) != nil else { return }
-        expired.insert(id)
+        expired.insert(Mark(conversation: waiting.conversation, id: id))
         await deliver(id, .failure(message: Self.timedOutMessage, userRejected: false), in: asked)
     }
 
@@ -160,9 +174,10 @@ import Foundation
 
     /// Cancels every waiting request and fails every record still awaiting approval, nothing sent.
     private func sweep() {
+        let askedIn = Dictionary(center.pending.map { ($0.id, $0.conversation) }, uniquingKeysWith: { first, _ in first })
         for cancellation in router.cancelAllApprovals(reason: Self.cancelledReason) {
             stopExpiry(cancellation.callID)
-            cancelled.insert(cancellation.callID)
+            cancelled.insert(Mark(conversation: askedIn[cancellation.callID] ?? conversation, id: cancellation.callID))
             session.abandonPendingTool(callID: cancellation.callID)
         }
         for case .tool(let record) in session.transcript where record.status == .awaitingApproval {
@@ -175,7 +190,7 @@ import Foundation
         for request in center.pending where request.conversation != session.conversation {
             guard center.resolve(id: request.id, approved: false) != nil else { continue }
             stopExpiry(request.id)
-            cancelled.insert(request.id)
+            cancelled.insert(Mark(conversation: request.conversation, id: request.id))
             session.abandonPendingTool(callID: request.id)
         }
     }
@@ -195,6 +210,14 @@ import Foundation
     // MARK: Expiry
 
     private func pendingChanged(_ pending: [AgentApprovalRequest]) {
+        // A request newly queued under an id that timed out or was cancelled before is a new request.
+        for request in pending {
+            let mark = Mark(conversation: request.conversation, id: request.id)
+            guard expired.contains(mark) || cancelled.contains(mark) else { continue }
+            guard !center.pending.contains(where: { $0.id == request.id && $0.conversation == request.conversation }) else { continue }
+            expired.remove(mark)
+            cancelled.remove(mark)
+        }
         guard !isOver else {
             if !pending.isEmpty { scheduleSweep() }
             return
