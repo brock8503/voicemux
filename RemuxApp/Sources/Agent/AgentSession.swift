@@ -30,6 +30,9 @@ import Foundation
     /// conversation starts, except one that carries on a text conversation by voice; a draft left when a
     /// conversation stops stays until then.
     @Published var composerDraft = ""
+    /// Asks the drawer's composer to take the keyboard as soon as it can (it is up and the conversation live),
+    /// as the Ask bar on Home does; the composer clears it once it has.
+    @Published var composerFocusRequested = false
     /// How the agent is on screen. A new conversation always starts docked. An ended or failed one hides
     /// after `endedLineDuration`, but only from the dock: the timer never closes `.expanded` or `.voice`, and
     /// coming back to the dock after the end starts the timer again.

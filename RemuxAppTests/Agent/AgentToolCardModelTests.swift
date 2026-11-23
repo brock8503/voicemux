@@ -21,6 +21,15 @@ final class AgentToolCardModelTests: XCTestCase {
         }
     }
 
+    func testRunningOpenSessionSaysConnecting() {
+        let record = AgentToolRecord(id: "c1", name: "open_session", summary: "server: \"mac\", session: \"logs\"", status: .running)
+        XCTAssertEqual(AgentToolCardModel(record).statusLabel, "connecting")
+        XCTAssertEqual(AgentToolCardModel(record).statusRole, .running)
+        var done = record
+        done.status = .done
+        XCTAssertEqual(AgentToolCardModel(done).statusLabel, "done")
+    }
+
     func testShortSummaryIsNotTruncated() {
         let m = model(.done, summary: "a\nb")
         XCTAssertEqual(m.title, "read_pane")

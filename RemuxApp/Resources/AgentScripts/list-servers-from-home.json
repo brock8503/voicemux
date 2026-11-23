@@ -1,0 +1,7 @@
+{"steps":[
+  {"on":"start","emit":[{"type":"phase","phase":"live"}]},
+  {"on":"text","emit":[
+    {"type":"toolCall","id":"t1","name":"list_servers","arguments":{}},
+    {"type":"agent","text":"You haven't added any servers yet.","final":true}
+  ]}
+]}

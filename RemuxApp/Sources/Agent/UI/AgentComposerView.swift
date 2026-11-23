@@ -7,6 +7,8 @@ struct AgentComposerView: View {
     /// The draft, kept by the session so it outlasts the drawer's sheet.
     @Binding var text: String
     let isEnabled: Bool
+    /// Set to have the text box take the keyboard once it is enabled; cleared once it has.
+    var focusRequest: Binding<Bool> = .constant(false)
     let onSend: (String) -> Void
 
     @Environment(\.displayScale) private var displayScale
@@ -23,7 +25,7 @@ struct AgentComposerView: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         HStack(alignment: .bottom, spacing: 7) {
-            AgentComposerTextField(text: $text, isEnabled: isEnabled, onReturn: send)
+            AgentComposerTextField(text: $text, isEnabled: isEnabled, focusRequest: focusRequest, onReturn: send)
                 .overlay(alignment: .topLeading) {
                     if text.isEmpty {
                         Text(isEnabled ? Self.enabledPlaceholder : Self.disabledPlaceholder)
@@ -68,6 +70,7 @@ struct AgentComposerView: View {
 struct AgentComposerTextField: UIViewRepresentable {
     @Binding var text: String
     let isEnabled: Bool
+    var focusRequest: Binding<Bool> = .constant(false)
     let onReturn: () -> Void
 
     static let horizontalInset: CGFloat = 12
@@ -105,6 +108,14 @@ struct AgentComposerTextField: UIViewRepresentable {
         view.textColor = isEnabled ? .label : .secondaryLabel
         view.isComposerEnabled = isEnabled
         if !isEnabled, view.isFirstResponder { view.resignFirstResponder() }
+        if isEnabled, focusRequest.wrappedValue {
+            let request = focusRequest
+            // Not during the update: taking the keyboard and clearing the request both change state.
+            DispatchQueue.main.async {
+                request.wrappedValue = false
+                view.becomeFirstResponderWhenInWindow()
+            }
+        }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: AgentComposerUITextView, context: Context) -> CGSize? {
@@ -162,6 +173,22 @@ final class AgentComposerUITextView: UITextView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window == nil { RemuxExternalTextInput.shared.ended(self) }
+        if window != nil, becomesFirstResponderInWindow {
+            becomesFirstResponderInWindow = false
+            _ = becomeFirstResponder()
+        }
+    }
+
+    /// Whether the view takes the keyboard once it is in a window, as asked before it was.
+    private var becomesFirstResponderInWindow = false
+
+    /// Takes the keyboard now when in a window, otherwise as soon as it is in one.
+    func becomeFirstResponderWhenInWindow() {
+        guard window != nil else {
+            becomesFirstResponderInWindow = true
+            return
+        }
+        _ = becomeFirstResponder()
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {

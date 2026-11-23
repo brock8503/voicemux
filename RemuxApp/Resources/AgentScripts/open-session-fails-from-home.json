@@ -1,0 +1,7 @@
+{"steps":[
+  {"on":"start","emit":[{"type":"phase","phase":"live"}]},
+  {"on":"text","emit":[
+    {"type":"toolCall","id":"t1","name":"open_session","arguments":{"server":"Nowhere","session":"ui-test"}},
+    {"type":"agent","text":"I couldn't find that server.","final":true}
+  ]}
+]}

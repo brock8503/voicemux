@@ -27,19 +27,10 @@ final class AgentVoiceViewTests: XCTestCase {
         XCTAssertFalse(chip.needsApproval)
     }
 
-    func testWithoutATerminalAChipThatNeedsApprovalSaysToOpenItAndCantBeTapped() {
+    func testAChipThatNeedsApprovalCanBeTappedToReviewIt() {
         let none = AgentDockSummary.Approvals()
-        let chip = AgentVoiceView.chip(for: record(.awaitingApproval), approvals: none, canReview: false)
-        XCTAssertEqual(chip.text, "Open the terminal to review")
-        XCTAssertEqual(chip.accessibilityLabel, "run_command, needs approval. Open the terminal to review")
-        XCTAssertTrue(chip.needsApproval)
-        XCTAssertFalse(chip.isReviewable)
-
         XCTAssertTrue(AgentVoiceView.chip(for: record(.awaitingApproval), approvals: none).isReviewable)
         XCTAssertFalse(AgentVoiceView.chip(for: record(.done), approvals: none).isReviewable)
-        XCTAssertEqual(
-            AgentVoiceView.chip(for: record(.done), approvals: none, canReview: false).text, "run_command \u{2713}"
-        )
     }
 
     func testTickerChipsNameTheirTarget() {
@@ -48,8 +39,8 @@ final class AgentVoiceViewTests: XCTestCase {
         XCTAssertEqual(chip.text, "run_command \u{00B7} 2:server \u{2713}")
         XCTAssertEqual(chip.accessibilityLabel, "run_command, done, 2:server")
         XCTAssertEqual(
-            AgentVoiceView.chip(for: record(.awaitingApproval), target: "2:server", approvals: none, canReview: false).text,
-            "Open the terminal to review"
+            AgentVoiceView.chip(for: record(.awaitingApproval), target: "2:server", approvals: none).text,
+            "run_command \u{00B7} 2:server !"
         )
     }
 
@@ -85,13 +76,11 @@ final class AgentVoiceViewTests: XCTestCase {
 
     // MARK: Leaving for the terminal
 
-    func testExitOverATerminalHomeWithOneAndHomeWithout() {
-        XCTAssertEqual(AgentVoiceTerminal.shown.exit, .inPlace)
+    func testExitIsInPlaceWhereverTheDrawerIsHosted() {
+        XCTAssertEqual(AgentVoiceTerminal.shown.exit, .inPlace, "over a terminal or on Home")
+        XCTAssertEqual(AgentVoiceTerminal(isShown: true, open: {}).exit, .inPlace, "Home with a terminal kept behind")
         XCTAssertEqual(AgentVoiceTerminal(isShown: false, open: {}).exit, .openingTerminal)
-        XCTAssertEqual(AgentVoiceTerminal(isShown: false, open: nil).exit, .unavailable)
-        XCTAssertTrue(AgentVoiceTerminal.shown.canLeave)
-        XCTAssertTrue(AgentVoiceTerminal(isShown: false, open: {}).canLeave)
-        XCTAssertFalse(AgentVoiceTerminal(isShown: false, open: nil).canLeave)
+        XCTAssertEqual(AgentVoiceTerminal(isShown: false, open: nil).exit, .inPlace)
     }
 
     @MainActor func testOverATerminalLeavingOnlyChangesThePresentation() {
@@ -104,7 +93,22 @@ final class AgentVoiceViewTests: XCTestCase {
         XCTAssertEqual(session.reviewTargetID, "t1")
     }
 
-    @MainActor func testOnHomeLeavingOpensTheTerminalFirst() {
+    @MainActor func testOnHomeLeavingStaysOnHome() {
+        for target in [AgentPresentation.expanded, .docked] {
+            let (session, _) = makeSession(script: .liveOnStart)
+            session.presentation = .voice
+            var opened = 0
+            // Home hosts the drawer, so a terminal kept behind it stays where it is.
+            let home = AgentVoiceTerminal(isShown: true, open: { opened += 1 })
+
+            home.leave(session, to: target)
+
+            XCTAssertEqual(opened, 0, "a terminal opened")
+            XCTAssertEqual(session.presentation, target)
+        }
+    }
+
+    @MainActor func testWithNothingHostingTheDrawerLeavingOpensTheTerminalFirst() {
         for target in [AgentPresentation.expanded, .docked] {
             let (session, _) = makeSession(script: .liveOnStart)
             session.presentation = .voice
@@ -118,7 +122,7 @@ final class AgentVoiceViewTests: XCTestCase {
         }
     }
 
-    @MainActor func testOnHomeTheReviewChipOpensTheTerminalThenTheDrawerAtTheCard() {
+    @MainActor func testWithNothingHostingTheDrawerTheReviewChipOpensTheTerminalThenTheDrawerAtTheCard() {
         let (session, _) = makeSession(script: .liveOnStart)
         session.presentation = .voice
         var opened = 0
@@ -131,14 +135,14 @@ final class AgentVoiceViewTests: XCTestCase {
         XCTAssertEqual(session.reviewTargetID, "t1")
     }
 
-    @MainActor func testOnHomeWithoutATerminalLeavingDoesNothing() {
+    @MainActor func testWithNothingHostingTheDrawerAndNoTerminalLeavingStillChangesThePresentation() {
         let (session, _) = makeSession(script: .liveOnStart)
         session.presentation = .voice
 
         AgentVoiceTerminal(isShown: false, open: nil).leave(session, to: .expanded, reviewing: "t1")
 
-        XCTAssertEqual(session.presentation, .voice, "the voice screen went with nothing to go to")
-        XCTAssertNil(session.reviewTargetID)
+        XCTAssertEqual(session.presentation, .expanded, "the drawer comes up once something hosts it")
+        XCTAssertEqual(session.reviewTargetID, "t1")
     }
 
     func testActivityLabel() {
@@ -166,5 +170,13 @@ final class AgentVoiceViewTests: XCTestCase {
             "init \u{00B7} 2:server"
         )
         XCTAssertEqual(AgentVoiceView.contextLine(AgentContextSnapshot(screen: "home")), "home")
+    }
+
+    /// The context names the window as tmux names it (`window.name`), never by its id; an unnamed one is left out.
+    func testContextLineNeverShowsAnEmptyWindow() {
+        XCTAssertEqual(
+            AgentVoiceView.contextLine(AgentContextSnapshot(screen: "terminal", server: "mac", session: "init", window: "")),
+            "init"
+        )
     }
 }

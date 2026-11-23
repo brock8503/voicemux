@@ -21,7 +21,8 @@ struct AgentToolCardModel: Equatable {
         summaryLines = Array(lines.prefix(Self.maxSummaryLines))
         isTruncated = lines.count > Self.maxSummaryLines
         switch record.status {
-        case .running: (statusLabel, statusRole) = ("running…", .running)
+        // Opening a session is connecting to it, which can take a while (a sign-in to fix, a slow server).
+        case .running: (statusLabel, statusRole) = (record.name == "open_session" ? "connecting" : "running…", .running)
         case .done: (statusLabel, statusRole) = ("done", .done)
         case .failed: (statusLabel, statusRole) = ("failed", .failed)
         case .awaitingApproval: (statusLabel, statusRole) = ("needs approval", .approval)

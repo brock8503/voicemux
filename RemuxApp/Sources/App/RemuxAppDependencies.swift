@@ -736,6 +736,12 @@ struct RemuxAppDependencies: Sendable {
         let simulatesMissingTmux = ProcessInfo.processInfo.environment[
             "REMUX_UI_TEST_TMUX_MISSING"
         ] == "1"
+        // The saved password goes missing once the first discovery has listed the sessions, as a keychain can
+        // lose it: the session is still listed (from that discovery), but opening it needs the password again.
+        let losesCredentialAfterDiscovery = ProcessInfo.processInfo.environment[
+            "REMUX_UI_TEST_CREDENTIAL_LOST_AFTER_DISCOVERY"
+        ] == "1"
+        let credentialStore = InMemorySSHCredentialStore()
         let scriptedAgent = uiTestingScriptedAgent()
         // A test that changes windows and panes has a simulated server that answers what it is asked.
         let simulatedTmux = SimulatedTmuxServer(environment: ProcessInfo.processInfo.environment)
@@ -751,7 +757,7 @@ struct RemuxAppDependencies: Sendable {
                 }()
             ),
             shortcutRepository: InMemoryShortcutRepository(),
-            credentialStore: InMemorySSHCredentialStore(),
+            credentialStore: credentialStore,
             trustedHostStore: trustedHostStore,
             publicKeyInstaller: SSHPublicKeyInstaller(
                 installationCommand: "exit 0",
@@ -780,6 +786,9 @@ struct RemuxAppDependencies: Sendable {
                 }
                 if simulatesMissingTmux {
                     throw RemoteProgramFailure.notFound
+                }
+                if losesCredentialAfterDiscovery {
+                    try await credentialStore.deleteCredential(identityID: target.sshAuth.identityID)
                 }
                 return uiTestingTmuxListing(
                     sessionNames: DebugConnectionProfileSeeder.seededSessionName().map { [$0] } ?? []

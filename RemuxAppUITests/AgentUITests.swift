@@ -632,9 +632,9 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(transportLog().contains("end"), "switching to the keyboard ended the conversation")
     }
 
-    /// The agent takes a voice conversation Home, where there is no drawer or dock: the keyboard button opens
-    /// the terminal kept behind Home first, and the drawer comes up there, the conversation still live.
-    func testKeyboardButtonOnHomeOpensTheTerminalAndTheDrawer() {
+    /// The agent takes a voice conversation Home, which hosts the drawer too: the keyboard button brings the
+    /// drawer up on Home, the terminal kept behind staying there, and the conversation still live.
+    func testKeyboardButtonOnHomeOpensTheDrawerOnHome() {
         launchWithAgentScript("voice-go-home")
         startVoiceMode()
         XCTAssertTrue(app.staticTexts["agent.voice.caption"].waitForLabel(containing: "home screen", timeout: 4))
@@ -643,6 +643,26 @@ final class AgentUITests: AgentUITestCase {
 
         XCTAssertTrue(element("agent.drawer").waitForExistence(timeout: 4))
         XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.otherElements["agent.ask-bar"].exists, "Home isn't behind the drawer")
+        XCTAssertFalse(terminalIsInFront, "the terminal opened")
+        XCTAssertFalse(transportLog().contains("end"), "leaving the voice screen ended the conversation")
+    }
+
+    /// Minimizing the voice screen on Home goes back to the Ask bar: no terminal, no dock.
+    func testMinimizeOnHomeReturnsToTheAskBar() {
+        launchWithAgentScript("voice-go-home")
+        startVoiceMode()
+        XCTAssertTrue(app.staticTexts["agent.voice.caption"].waitForLabel(containing: "home screen", timeout: 4))
+
+        app.buttons["agent.voice.minimize"].tap()
+
+        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.otherElements["agent.ask-bar"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.otherElements["agent.ask-bar"].isHittable, "Home isn't on screen")
+        XCTAssertFalse(terminalIsInFront, "the terminal opened")
+        let dock = app.buttons["agent.dock"]
+        XCTAssertFalse(dock.exists && dock.isHittable, "the dock shows on Home")
+        XCTAssertFalse(element("agent.drawer").exists)
         XCTAssertFalse(transportLog().contains("end"), "leaving the voice screen ended the conversation")
     }
 
@@ -879,5 +899,113 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(element("agent.highlight.pane.%4").waitForExistence(timeout: 3))
         XCTAssertTrue(element("agent.activity-chip").waitForNonExistence(timeout: 2))
         XCTAssertEqual(terminal.frame, viewport, "the chip went, and the terminal resized")
+    }
+
+    // MARK: Home
+
+    /// Whether a terminal is in front: one kept behind Home is in the tree but can't be tapped.
+    private var terminalIsInFront: Bool {
+        let key = app.buttons["terminal.toolbar-key.0"]
+        return key.exists && key.isHittable
+    }
+
+    /// Types to the agent from Home's Ask bar.
+    private func askFromHome(_ text: String) {
+        let bar = app.otherElements["agent.ask-bar"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        bar.tap()
+        let field = app.textViews["agent.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(waitForKeyboardFocus(field, true, timeout: 3), "the composer didn't take the keyboard")
+        field.typeText(text)
+        app.buttons["agent.composer.send"].tap()
+    }
+
+    func testAgentOpensSessionFromHome() {
+        // The seeded server's session attaches once opened.
+        app.launchEnvironment["REMUX_UI_TEST_INPUT_READY"] = "1"
+        launchWithAgentScript("open-session-from-home", seedServer: true, opensTerminal: false)
+        app.otherElements["agent.ask-bar"].tap()
+        let field = app.textViews["agent.composer.field"]
+        XCTAssertTrue(waitForKeyboardFocus(field, true, timeout: 3), "the composer didn't take the keyboard")
+        field.typeText("open my ui-test session")
+        app.buttons["agent.composer.send"].tap()
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["agent.dock"].waitForExistence(timeout: 3), "the conversation didn't dock in the terminal")
+        XCTAssertFalse(element("agent.drawer").exists, "the drawer stayed up over the terminal")
+    }
+
+    /// While the agent opens a session, its Home row says so, and the call's card above the Ask bar reads
+    /// `open_session · connecting`.
+    func testHomeRowShowsOpeningWhileTheAgentOpensIt() {
+        app.launchEnvironment["REMUX_UI_TEST_INPUT_READY"] = "1"
+        launchWithAgentScript(
+            "open-session-from-home", opensTerminal: false, recordControl: true,
+            controlReplies: ["openSession": [String: Any]()], controlReplyDelayMs: 15000
+        )
+        askFromHome("open my ui-test session")
+        XCTAssertTrue(waitForRecordedControlCall(prefix: "openSession(UI Test Server, ui-test)", timeout: 3))
+
+        let row = app.descendants(matching: .any)["library.session.resume"].firstMatch
+        XCTAssertTrue(row.waitForValue("Opening", timeout: 3), "row value: \(String(describing: row.value))")
+        XCTAssertTrue(row.label.contains("Opening\u{2026}"), row.label)
+        XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "connecting", timeout: 2))
+
+        // Down to the Ask bar, where the call's card sits above it.
+        let drawer = element("agent.drawer")
+        drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
+        XCTAssertTrue(drawer.waitForNonExistence(timeout: 3))
+        let card = element("agent.ask-bar.tool")
+        XCTAssertTrue(card.waitForExistence(timeout: 2))
+        XCTAssertEqual(card.staticTexts["open_session"].exists, true)
+        XCTAssertTrue(card.staticTexts["agent.tool.t1.status"].label == "connecting")
+
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 20))
+    }
+
+    /// An open that fails (no such server) never outlines a row.
+    func testNoHighlightWhenOpenFails() {
+        launchWithAgentScript("open-session-fails-from-home", opensTerminal: false)
+        askFromHome("open my ui-test session")
+        XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "failed", timeout: 5))
+        let row = app.descendants(matching: .any)["library.session.resume"].firstMatch
+        XCTAssertTrue(row.exists)
+        XCTAssertNotEqual(row.value as? String, "Opening")
+        XCTAssertFalse(row.label.contains("Opening"), row.label)
+        XCTAssertFalse(app.otherElements["terminal.screen"].exists)
+    }
+
+    /// With no servers, the bar still works: the agent lists none.
+    func testAskBarWorksWithEmptyLibrary() {
+        launchWithAgentScript("list-servers-from-home", seedServer: false, recordControl: true)
+        XCTAssertTrue(app.buttons["library.empty.add-server"].waitForExistence(timeout: 5))
+        askFromHome("what servers do I have?")
+        XCTAssertTrue(waitForRecordedControlCall(prefix: "servers()", timeout: 3), "calls: \(recordedControlCalls())")
+        XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "done", timeout: 3))
+        XCTAssertTrue(app.staticTexts["You haven't added any servers yet."].waitForExistence(timeout: 3))
+    }
+
+    /// Opening a session whose password went missing brings the drawer down and the connection setup up.
+    func testOpenSessionNeedingPasswordShowsSetupSheet() {
+        app.launchEnvironment["REMUX_UI_TEST_CREDENTIAL_LOST_AFTER_DISCOVERY"] = "1"
+        launchWithAgentScript("open-session-from-home", opensTerminal: false)
+        askFromHome("open my ui-test session")
+
+        let password = app.secureTextFields["connection.password"]
+        XCTAssertTrue(password.waitForExistence(timeout: 8), "the connection setup sheet didn't come up")
+        XCTAssertFalse(element("agent.drawer").exists, "the drawer is still up over the setup sheet")
+        XCTAssertFalse(app.otherElements["terminal.screen"].exists)
+    }
+
+    /// The orb on the Ask bar starts voice mode.
+    func testAskBarOrbStartsVoiceMode() {
+        launchWithAgentScript("voice-captions", opensTerminal: false, recordControl: true, controlReplies: Self.readPaneReply)
+        let voice = app.buttons["agent.ask-bar.voice"]
+        XCTAssertTrue(voice.waitForExistence(timeout: 5))
+        voice.tap()
+        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 3))
+        XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 3), "transport log: \(transportLog())")
+        XCTAssertFalse(transportLog().contains("start(text)"))
     }
 }

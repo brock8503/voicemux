@@ -7,7 +7,7 @@ import Foundation
 /// `REMUX_UI_TEST_AGENT_CONTROL_REPLIES` holds canned answers as a JSON object keyed by method base name, for
 /// calls the simulated server can't answer; a call with one is recorded but not forwarded. `readPane` and
 /// `runCommand` take one as `{"pane": "%0", "text": "...", "truncated": false}`; `newWindow` and `typeText`
-/// take `{}`.
+/// take `{}`. `openSession` takes `{}` too, but is still forwarded once the delay is up.
 /// `REMUX_UI_TEST_AGENT_CONTROL_REPLY_DELAY_MS` holds each canned answer back, so a test can see the call run.
 @MainActor
 final class RecordingRemuxAppControl: RemuxAppControlling {
@@ -51,6 +51,8 @@ final class RecordingRemuxAppControl: RemuxAppControlling {
     @discardableResult
     func openSession(server: String, session: String) async throws -> Bool {
         record("openSession(\(server), \(session))")
+        // Held back, then forwarded: Home shows the row being opened meanwhile.
+        _ = await cannedReply("openSession")
         return try await wrapped.openSession(server: server, session: session)
     }
 

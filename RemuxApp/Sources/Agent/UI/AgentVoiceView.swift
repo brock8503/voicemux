@@ -12,7 +12,7 @@ struct AgentVoiceView: View {
     let context: AgentContextSnapshot
     /// The approval queue as the dock follows it: which calls awaiting approval already run.
     var approvals = AgentDockSummary.Approvals()
-    /// The terminal the keyboard, minimize and "!" controls go to, which on Home has to be opened first.
+    /// Where the keyboard, minimize and "!" controls go: the drawer behind, over a terminal or on Home.
     var terminal = AgentVoiceTerminal.shown
     /// The calls the router runs, for the ticker's targets and the orb's pulse.
     @ObservedObject var activity = AgentActivityTracker()
@@ -56,13 +56,8 @@ struct AgentVoiceView: View {
 
     private var topBar: some View {
         HStack(spacing: 8) {
-            if terminal.canLeave {
-                iconButton("chevron.down", label: "Close voice screen", identifier: "agent.voice.minimize") {
-                    terminal.leave(session, to: .docked)
-                }
-            } else {
-                // Keeps the context line centered without the button.
-                Color.clear.frame(width: 44, height: 44)
+            iconButton("chevron.down", label: "Close voice screen", identifier: "agent.voice.minimize") {
+                terminal.leave(session, to: .docked)
             }
             Spacer(minLength: 0)
             Text(Self.contextLine(context))
@@ -72,12 +67,8 @@ struct AgentVoiceView: View {
                 .truncationMode(.middle)
                 .accessibilityIdentifier("agent.voice.context")
             Spacer(minLength: 0)
-            if terminal.canLeave {
-                iconButton("keyboard", label: "Switch to keyboard", identifier: "agent.voice.keyboard") {
-                    terminal.leave(session, to: .expanded)
-                }
-            } else {
-                Color.clear.frame(width: 44, height: 44)
+            iconButton("keyboard", label: "Switch to keyboard", identifier: "agent.voice.keyboard") {
+                terminal.leave(session, to: .expanded)
             }
         }
     }
@@ -153,7 +144,7 @@ struct AgentVoiceView: View {
     private func ticker(_ items: [AgentCaptions.TickerItem]) -> some View {
         HStack(spacing: 6) {
             ForEach(items) { item in
-                chip(Self.chip(for: item.record, target: item.target, approvals: approvals, canReview: terminal.canLeave))
+                chip(Self.chip(for: item.record, target: item.target, approvals: approvals))
             }
         }
         .frame(minHeight: 28)
@@ -183,12 +174,6 @@ struct AgentVoiceView: View {
             .accessibilityLabel(chip.accessibilityLabel)
             .accessibilityHint("Opens the request to review it.")
             .accessibilityIdentifier("agent.voice.tool.\(chip.id)")
-        } else if chip.needsApproval {
-            label
-                .foregroundStyle(RemuxAccent.fill)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(chip.accessibilityLabel)
-                .accessibilityIdentifier("agent.voice.tool.\(chip.id)")
         } else {
             label
                 .foregroundStyle(AgentCaptionInk.color(.secondary, on: .drawer, theme: theme))
@@ -266,19 +251,15 @@ extension AgentVoiceView {
         let accessibilityLabel: String
         /// Waiting for the user's approval.
         let needsApproval: Bool
-        /// Tapping the chip opens its card: it needs approval and a terminal, where the card is, can be opened.
+        /// Tapping the chip opens its card in the drawer: it needs approval.
         var isReviewable = false
     }
 
-    static let openTheTerminalToReview = "Open the terminal to review"
-
-    /// The chip for `record`, which acts on `target` (as `AgentActionPhrase.target` names it). Without a
-    /// terminal to open (`canReview` false), a call that needs approval says so instead, and can't be tapped.
+    /// The chip for `record`, which acts on `target` (as `AgentActionPhrase.target` names it).
     static func chip(
         for record: AgentToolRecord,
         target: String? = nil,
-        approvals: AgentDockSummary.Approvals,
-        canReview: Bool = true
+        approvals: AgentDockSummary.Approvals
     ) -> Chip {
         let (mark, status, needsApproval): (String, String, Bool)
         switch record.status {
@@ -291,14 +272,6 @@ extension AgentVoiceView {
             (mark, status, needsApproval) = approvals.running.contains(record.id)
                 ? ("\u{2026}", "running", false)
                 : ("!", "needs approval", true)
-        }
-        if needsApproval, !canReview {
-            return Chip(
-                id: record.id,
-                text: openTheTerminalToReview,
-                accessibilityLabel: "\(record.name), \(status). \(openTheTerminalToReview)",
-                needsApproval: true
-            )
         }
         let name = [record.name, target].compactMap { $0 }.joined(separator: " \u{00B7} ")
         return Chip(
@@ -337,50 +310,42 @@ extension AgentVoiceView {
 
     /// Where the agent is looking, over the orb: the session and window, or the screen on Home.
     static func contextLine(_ context: AgentContextSnapshot) -> String {
-        let parts = [context.session, context.window].compactMap { $0 }
+        // The window goes by its name (`AgentContextSnapshot.window`), never by tmux's id; an unnamed one is left out.
+        let parts = [context.session, context.window].compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? context.screen : parts.joined(separator: " \u{00B7} ")
     }
 }
 
-// MARK: - Leaving it for the terminal
+// MARK: - Leaving it for the drawer
 
-/// The terminal the voice screen's keyboard, minimize and "!" controls take the agent to. The drawer and the
-/// dock they go to live on a terminal, so on Home those controls first open the terminal kept behind it, and
-/// without one they aren't offered. The end button needs no terminal and always works.
+/// Where the voice screen's keyboard, minimize and "!" controls take the agent. The drawer is hosted over a
+/// terminal and on Home alike (on Home it collapses to the Ask bar rather than the dock), so wherever either is
+/// behind the voice screen the controls only change the presentation. Only while neither is (the app still
+/// loading, say) do they open the terminal kept behind first, when there is one. The end button always works.
 struct AgentVoiceTerminal {
-    /// A terminal is in front, so the drawer and the dock are behind the voice screen.
+    /// A terminal or Home is behind the voice screen, with the drawer and its collapsed form (dock or Ask bar).
     let isShown: Bool
-    /// Opens the terminal kept behind Home, through the same path as opening its session; nil without one.
+    /// Opens the terminal kept behind, through the same path as opening its session; nil without one.
     let open: (@MainActor () -> Void)?
 
     static let shown = AgentVoiceTerminal(isShown: true, open: nil)
 
     /// How the controls leave the voice screen.
     enum Exit: Equatable {
-        /// The drawer and dock are behind it: only the presentation changes.
+        /// The drawer and its collapsed form are behind it: only the presentation changes.
         case inPlace
-        /// On Home: the terminal opens first.
+        /// Nothing hosts the drawer: the terminal kept behind opens first.
         case openingTerminal
-        /// On Home with no terminal to open: the controls aren't offered.
-        case unavailable
     }
 
     var exit: Exit {
-        if isShown { return .inPlace }
-        return open == nil ? .unavailable : .openingTerminal
+        isShown || open == nil ? .inPlace : .openingTerminal
     }
 
-    /// Whether the keyboard, minimize and "!" controls are offered.
-    var canLeave: Bool { exit != .unavailable }
-
     /// Leaves the voice screen for `presentation` (the drawer at the card for `reviewing`, when given), opening
-    /// the terminal first on Home. Does nothing without a terminal to open.
+    /// the terminal kept behind first when nothing hosts the drawer.
     @MainActor func leave(_ session: AgentSession, to presentation: AgentPresentation, reviewing: String? = nil) {
-        switch exit {
-        case .unavailable: return
-        case .openingTerminal: open?()
-        case .inPlace: break
-        }
+        if exit == .openingTerminal { open?() }
         if let reviewing { session.reviewTargetID = reviewing }
         session.presentation = presentation
     }

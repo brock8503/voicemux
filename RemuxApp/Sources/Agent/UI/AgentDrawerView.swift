@@ -61,7 +61,10 @@ struct AgentDrawerView: View {
             }
             AgentContextChips(context: context)
             AgentTranscriptView(session: session, approvalCard: approvalCard)
-            AgentComposerView(text: $session.composerDraft, isEnabled: session.phase == .live) { text in
+            AgentComposerView(
+                text: $session.composerDraft, isEnabled: session.phase == .live,
+                focusRequest: $session.composerFocusRequested
+            ) { text in
                 Task { await session.send(text) }
             }
         }

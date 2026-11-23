@@ -186,9 +186,12 @@ private struct RemuxWorkspaceShell: View {
                 RemuxAppLifecycleProjection(scenePhase: newPhase).appLifecyclePhase
             )
         }
-        .onChange(of: selectedTerminalID) { _, newValue in
+        .onChange(of: selectedTerminalID) { oldValue, newValue in
             guard let newValue else { return }
             retainedTerminalID = newValue
+            // Home into a terminal (the agent's open_session, or a tapped row) with the drawer up: the
+            // conversation docks there, so the terminal is in view.
+            if oldValue == nil { agentDrawerDocking.dock() }
         }
         .onChange(of: model.activeTerminalScreenEntries.map(\.id)) { _, ids in
             guard !ids.isEmpty else {
@@ -826,7 +829,8 @@ private struct RemuxWorkspaceShell: View {
             session: model.agent,
             context: model.agentContext,
             theme: shownTerminalTheme,
-            isAvailable: selectedTerminalID != nil && !usesSDKWidget
+            // Over a terminal, or on Home, where it collapses to the Ask bar.
+            isAvailable: (selectedTerminalID != nil || isHomeShown) && !usesSDKWidget
                 && !isSessionSwitcherPresented && model.connectionSetup == nil,
             docking: agentDrawerDocking,
             approvalCard: { [cards = model.approvalCards] record in
@@ -854,12 +858,22 @@ private struct RemuxWorkspaceShell: View {
         )
     }
 
-    /// Where the voice screen's keyboard, minimize and "!" controls go: on Home, the terminal kept behind it
-    /// opens first, as tapping its session does.
+    /// Where the voice screen's keyboard, minimize and "!" controls go: the drawer, over the terminal on screen
+    /// or on Home, which hosts it too. Only with neither shown (the app still loading) does the terminal kept
+    /// behind open first.
     private var agentVoiceTerminal: AgentVoiceTerminal {
-        if selectedTerminalID != nil { return .shown }
+        if selectedTerminalID != nil || isHomeShown { return .shown }
         guard let id = visibleTerminalID else { return AgentVoiceTerminal(isShown: false, open: nil) }
         return AgentVoiceTerminal(isShown: false, open: { model.showActiveSession(id) })
+    }
+
+    /// Whether Home is on screen, as `routeLayer` shows it.
+    private var isHomeShown: Bool {
+        switch model.state {
+        case .library: true
+        case .terminal(let id): !model.activeSessions.contains { $0.id == id }
+        case .loading, .failed: false
+        }
     }
 
     @ViewBuilder
@@ -932,7 +946,18 @@ private struct RemuxWorkspaceShell: View {
                     Task { await model.deleteWorkspace(workspaceID) }
                 }
             )
+            // Home's way to the agent, over the list's foot; the drawer collapses to it here.
+            .safeAreaInset(edge: .bottom) {
+                if !usesSDKWidget {
+                    AgentAskBar(
+                        session: model.agent,
+                        startVoice: AgentStartVoiceAction(audio: model.agentAudio, docking: agentDrawerDocking)
+                    )
+                }
+            }
         }
+        // The row the agent is opening shows it.
+        .agentHomeHighlight(from: model.agent)
         .zIndex(2)
         .alert("Server Order Couldn’t Be Saved", isPresented: Binding(
             get: { model.serverOrderSaveFailed },
@@ -2148,6 +2173,12 @@ private extension View {
 private struct ActiveSessionLibraryRow: View {
     let session: ActiveTerminalSession
 
+    @Environment(\.agentHomeHighlight) private var agentHighlight
+
+    private var isOpening: Bool {
+        agentHighlight?.matches(server: session.target.server.displayName, session: session.target.workspace.sessionName) ?? false
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             SessionBackendLogo(backend: session.target.workspace.backend)
@@ -2156,7 +2187,7 @@ private struct ActiveSessionLibraryRow: View {
                 Text(session.target.workspace.sessionName)
                     .font(RemuxFont.headline)
                     .remuxRowLineLimit()
-                Text(session.target.server.displayName)
+                Text(isOpening ? AgentHomeOpeningRow.subtitle : session.target.server.displayName)
                     .font(RemuxFont.footnote)
                     .foregroundStyle(.secondary)
                     .remuxRowLineLimit()
@@ -2174,6 +2205,31 @@ private struct ActiveSessionLibraryRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .modifier(AgentHomeOpeningRow(isOpening: isOpening))
+    }
+}
+
+/// A Home row the agent is opening (`AgentHomeHighlight`): outlined in the accent, its subtitle "Opening…".
+private struct AgentHomeOpeningRow: ViewModifier {
+    static let subtitle = "Opening\u{2026}"
+
+    let isOpening: Bool
+
+    func body(content: Content) -> some View {
+        if isOpening {
+            content
+                .overlay {
+                    // Out to the edges of the row's cell.
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(RemuxAccent.fill, lineWidth: 1.5)
+                        .padding(.horizontal, -12)
+                        .padding(.vertical, -6)
+                        .allowsHitTesting(false)
+                }
+                .accessibilityValue("Opening")
+        } else {
+            content
+        }
     }
 }
 
@@ -2191,6 +2247,12 @@ private struct SessionLibraryRow: View {
     var problem: BackendProblem?
     /// Why the session can't be opened, as the server's newest list says.
     var unavailableReason: String?
+
+    @Environment(\.agentHomeHighlight) private var agentHighlight
+
+    private var isOpening: Bool {
+        agentHighlight?.matches(server: server.displayName, session: workspace.sessionName) ?? false
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -2220,11 +2282,17 @@ private struct SessionLibraryRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .modifier(AgentHomeOpeningRow(isOpening: isOpening))
     }
 
     @ViewBuilder
     private var subtitle: some View {
-        if let unavailableReason {
+        if isOpening {
+            Text(AgentHomeOpeningRow.subtitle)
+                .font(RemuxFont.footnote)
+                .foregroundStyle(.secondary)
+                .remuxRowLineLimit()
+        } else if let unavailableReason {
             Text("Unavailable: \(unavailableReason)")
                 .font(RemuxFont.footnote)
                 .foregroundStyle(.secondary)

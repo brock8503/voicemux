@@ -1,0 +1,7 @@
+{"steps":[
+  {"on":"start","emit":[{"type":"phase","phase":"live"}]},
+  {"on":"text","emit":[
+    {"type":"toolCall","id":"t1","name":"open_session","arguments":{"server":"UI Test Server","session":"ui-test"}},
+    {"type":"agent","text":"ui-test is open.","final":true}
+  ]}
+]}
