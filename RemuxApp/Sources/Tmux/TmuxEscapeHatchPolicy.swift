@@ -13,8 +13,9 @@ enum TmuxEscapeHatchDecision: Equatable, Sendable {
 /// moving it, killing the server, blocking its command queue, rearranging the
 /// layout it manages, or changing the options Remux relies on. It also refuses
 /// commands that embed another command (if-shell, run-shell, bind-key, hooks,
-/// prompts, menus, popups, choose modes), since that command would run
-/// unchecked. It does not run anything itself.
+/// prompts, menus, popups, choose modes) or set an option whose value runs
+/// as a command (hooks, command-alias, default-command, default-shell),
+/// since that command would run unchecked. It does not run anything itself.
 ///
 /// The command name is resolved as tmux resolves it: an exact name or alias,
 /// else a unique prefix of a full name. A word that is ambiguous or unknown
@@ -60,8 +61,35 @@ enum TmuxEscapeHatchPolicy {
     /// Commands that rearrange or resize panes under Remux's own layout.
     private static let layoutNames = ["select-layout", "join-pane", "move-pane", "break-pane"]
 
-    /// Options whose full name, or any abbreviation of it, can't be set.
-    private static let protectedOptions = ["window-size", "aggressive-resize"]
+    /// Options Remux's layout relies on; neither the full name nor any
+    /// abbreviation of it can be set.
+    private static let layoutOptions = ["window-size", "aggressive-resize"]
+
+    /// Options whose value tmux runs as a command, so setting one would run
+    /// a command the policy never sees: the shell and alias options and
+    /// every hook, as listed in tmux's options-table.c.
+    private static let commandOptions = [
+        "command-alias", "default-command", "default-shell",
+        "after-bind-key", "after-capture-pane", "after-copy-mode", "after-display-message",
+        "after-display-panes", "after-kill-pane", "after-list-buffers", "after-list-clients",
+        "after-list-keys", "after-list-panes", "after-list-sessions", "after-list-windows",
+        "after-load-buffer", "after-lock-server", "after-new-session", "after-new-window",
+        "after-paste-buffer", "after-pipe-pane", "after-queue", "after-refresh-client",
+        "after-rename-session", "after-rename-window", "after-resize-pane", "after-resize-window",
+        "after-save-buffer", "after-select-layout", "after-select-pane", "after-select-window",
+        "after-send-keys", "after-set-buffer", "after-set-environment", "after-set-hook",
+        "after-set-option", "after-show-environment", "after-show-messages", "after-show-options",
+        "after-split-window", "after-unbind-key",
+        "alert-activity", "alert-bell", "alert-silence",
+        "client-active", "client-attached", "client-detached", "client-focus-in", "client-focus-out",
+        "client-resized", "client-session-changed", "client-light-theme", "client-dark-theme",
+        "command-error",
+        "pane-died", "pane-exited", "pane-focus-in", "pane-focus-out", "pane-mode-changed",
+        "pane-set-clipboard", "pane-title-changed",
+        "session-closed", "session-created", "session-renamed", "session-window-changed",
+        "window-layout-changed", "window-linked", "window-pane-changed", "window-renamed",
+        "window-resized", "window-unlinked",
+    ]
 
     private static func decision(for name: String, arguments: [String]) -> TmuxEscapeHatchDecision {
         if commandEmbeddingNames.contains(name) {
@@ -93,9 +121,12 @@ enum TmuxEscapeHatchPolicy {
             }
             return .allowed
         case "set-option", "set-window-option":
-            let option = Self.positionals(arguments, valued: "t").first
-            if let option, Self.isProtectedOption(option) {
+            guard let option = Self.positionals(arguments, valued: "t").first else { return .allowed }
+            if option.hasPrefix("@remux") || Self.abbreviates(option, anyOf: layoutOptions) {
                 return .denied(reason: "\(name) can't change `\(option)`: Remux relies on window-size, aggressive-resize and its own @remux options.")
+            }
+            if Self.abbreviates(option, anyOf: commandOptions) {
+                return .denied(reason: "\(name) can't change `\(option)`: its value runs as a command (a hook, alias or shell) that the tmux tool can't check first.")
             }
             return .allowed
         default:
@@ -103,14 +134,12 @@ enum TmuxEscapeHatchPolicy {
         }
     }
 
-    /// Whether the option name `word` (an `[index]` suffix ignored) is one
-    /// Remux relies on: `@remux…`, or `window-size` / `aggressive-resize` or
-    /// any prefix of them, since tmux accepts a unique prefix as the name.
-    private static func isProtectedOption(_ word: String) -> Bool {
-        if word.hasPrefix("@remux") { return true }
+    /// Whether the option name `word` (an `[index]` suffix ignored) is one of
+    /// `names` or a prefix of one, since tmux accepts a unique prefix as the name.
+    private static func abbreviates(_ word: String, anyOf names: [String]) -> Bool {
         let name = String(word.prefix { $0 != "[" })
         guard !name.isEmpty else { return false }
-        return protectedOptions.contains { $0.hasPrefix(name) }
+        return names.contains { $0.hasPrefix(name) }
     }
 
     /// The words after the flags that `flags(_:valued:)` reads.
