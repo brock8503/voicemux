@@ -1,0 +1,8 @@
+{"steps":[
+  {"on":"start","emit":[
+    {"type":"phase","phase":"live"},
+    {"type":"user","text":"Why did the tests fail?"},
+    {"type":"toolCall","id":"t1","name":"read_pane","arguments":{"lines":40}},
+    {"type":"agent","text":"One test failed: DrainTests expected 11 but got 10.","final":true}
+  ]}
+]}

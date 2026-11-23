@@ -56,3 +56,13 @@ func makeSession(script: AgentScript) -> (AgentSession, ScriptedAgentTransport) 
         return arrivals >= count
     }
 }
+
+/// Polls `condition` on the main actor for up to a second.
+@MainActor
+func agentWaitUntil(_ condition: @MainActor () -> Bool) async -> Bool {
+    let deadline = ContinuousClock.now.advanced(by: .seconds(1))
+    while !condition(), ContinuousClock.now < deadline {
+        try? await Task.sleep(for: .milliseconds(2))
+    }
+    return condition()
+}

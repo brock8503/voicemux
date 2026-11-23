@@ -4818,6 +4818,26 @@ final class RemuxRootModelTests: XCTestCase {
         XCTAssertFalse(harness.model.usesSDKWidget)
     }
 
+    func testEnablingWidgetSetsTheFlagBeforeTheConversationEnds() async throws {
+        addTeardownBlock { UserDefaults.standard.removeObject(forKey: RemuxRootModel.useSDKWidgetDefaultsKey) }
+        let harness = makeHarness(servers: [], workspaces: [])
+        await harness.model.load()
+        await harness.model.agent.launch(mode: .text)
+        let transport = try XCTUnwrap(harness.agentTransports.created.first)
+        let gate = AgentTestGate()
+        transport.beforeEnd = { await gate.wait() }
+
+        let enabling = Task { await harness.model.setUsesSDKWidget(true) }
+        let reached = await gate.reached()
+        XCTAssertTrue(reached)
+        // The old conversation is still ending; the flag and its stored default are already on.
+        XCTAssertTrue(harness.model.usesSDKWidget)
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: RemuxRootModel.useSDKWidgetDefaultsKey))
+        gate.open()
+        await enabling.value
+        await harness.model.setUsesSDKWidget(false)
+    }
+
     func testNoRemuxConversationStartsWhileWidgetIsOn() async throws {
         addTeardownBlock { UserDefaults.standard.removeObject(forKey: RemuxRootModel.useSDKWidgetDefaultsKey) }
         let harness = makeHarness(servers: [], workspaces: [])

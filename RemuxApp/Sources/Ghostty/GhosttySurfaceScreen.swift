@@ -468,7 +468,10 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 Color.clear
                     .frame(height: bottomChromeHeight)
                     .overlay(alignment: .bottom) {
-                        Group {
+                        VStack(spacing: 0) {
+                            // The agent's bar sits above the toolbar keys, inside the measured chrome, so the
+                            // terminal gives up its height and the keyboard carries it up with the keys.
+                            AgentDockSlot()
                             if isFindPresented {
                                 TerminalFindBar(query: $findQuery, wantsKeyboard: $findWantsKeyboard,
                                     presentation: model.paneFindPresentation ?? TerminalFindPresentation(),

@@ -43,17 +43,17 @@ struct AgentLaunchButton: View {
     }
 }
 
-/// Stands in for the agent's docked bar until it is built.
-struct AgentDockPlaceholder: View {
+/// The launch button floating over the terminal. While the dock is on screen the dock's orb is the way in, so
+/// this one steps aside; once the dock is swiped away it comes back, with its live dot.
+struct AgentFloatingLaunchButton: View {
     @ObservedObject var agent: AgentSession
 
     var body: some View {
-        if agent.presentation == .docked {
-            Color.clear
-                .frame(height: 0)
-                .accessibilityElement()
-                .accessibilityLabel("Agent")
-                .accessibilityIdentifier("agent.dock")
+        if !AgentDockView.isShown(phase: agent.phase, presentation: agent.presentation) {
+            AgentLaunchButton(agent: agent)
+                .ghosttyChromeGlass(in: Circle(), isInteractive: true)
+                .padding(.top, 8)
+                .padding(.trailing, 12)
         }
     }
 }

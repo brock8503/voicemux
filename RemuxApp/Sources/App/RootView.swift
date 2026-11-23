@@ -731,10 +731,7 @@ private struct RemuxWorkspaceShell: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .topTrailing) {
             if selectedTerminalID != nil, !usesSDKWidget {
-                AgentLaunchButton(agent: model.agent)
-                    .ghosttyChromeGlass(in: Circle(), isInteractive: true)
-                    .padding(.top, 8)
-                    .padding(.trailing, 12)
+                AgentFloatingLaunchButton(agent: model.agent)
             }
         }
         #if DEBUG
@@ -750,11 +747,8 @@ private struct RemuxWorkspaceShell: View {
             }
         }
         #endif
-        .overlay(alignment: .bottom) {
-            if selectedTerminalID != nil {
-                AgentDockPlaceholder(agent: model.agent)
-            }
-        }
+        // The terminal screen shows the agent's dock above its toolbar keys; the SDK widget replaces it.
+        .environment(\.agentDockSession, usesSDKWidget ? nil : model.agent)
     }
 
     @ViewBuilder

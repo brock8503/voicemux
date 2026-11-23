@@ -269,6 +269,51 @@ import XCTest
         XCTAssertEqual(transport.endCount, 1)
     }
 
+    func testFailedPhaseShowsMessageThenHides() async {
+        let transport = ScriptedAgentTransport(script: .failOnText)
+        let gate = AgentTestGate()
+        var requested: [Duration] = []
+        let session = AgentSession(
+            transportFactory: { transport },
+            contextProvider: { [:] },
+            sleep: { duration in
+                requested.append(duration)
+                await gate.wait()
+            })
+        await session.launch(mode: .text)
+        await session.send("boom")
+        XCTAssertEqual(session.phase, .failed(message: "Connection lost"))
+
+        // The dock keeps the error on screen until the clock runs out.
+        let reached = await gate.reached()
+        XCTAssertTrue(reached)
+        XCTAssertEqual(requested, [.seconds(4)])
+        XCTAssertEqual(session.presentation, .docked)
+
+        gate.open()
+        let hidden = await agentWaitUntil { session.presentation == .hidden }
+        XCTAssertTrue(hidden)
+    }
+
+    func testRelaunchBeforeTheEndTimerKeepsTheDock() async {
+        let gate = AgentTestGate()
+        let transport = ScriptedAgentTransport(script: .liveOnStart)
+        let session = AgentSession(
+            transportFactory: { transport },
+            contextProvider: { [:] },
+            sleep: { _ in await gate.wait() })
+        await session.launch(mode: .text)
+        await session.end()
+        let reached = await gate.reached()
+        XCTAssertTrue(reached)
+
+        await session.launch(mode: .text)
+        gate.open()
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(session.phase, .live)
+        XCTAssertEqual(session.presentation, .docked)
+    }
+
     func testPushContextReachesTransport() async {
         let (session, transport) = makeSession(script: .liveOnStart)
         await session.launch(mode: .text)

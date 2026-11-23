@@ -9,7 +9,15 @@ import Foundation
 /// `resolvePendingTool` to answer a call that earlier returned `.pending`. Calls from a
 /// transport that is no longer current are ignored.
 @MainActor final class AgentSession: ObservableObject {
-    @Published private(set) var phase: AgentPhase = .idle
+    @Published private(set) var phase: AgentPhase = .idle {
+        didSet {
+            guard phase != oldValue else { return }
+            switch phase {
+            case .ended, .failed: hideAfterEnding()
+            case .idle, .connecting, .live: break
+            }
+        }
+    }
     @Published private(set) var activity: AgentActivity = .listening
     @Published private(set) var transcript: [AgentTranscriptItem] = []
     @Published private(set) var audioLevel: Float = 0
@@ -28,13 +36,21 @@ import Foundation
     private(set) var conversation = 0
     private var eventsTask: Task<Void, Never>?
     private var localCounter = 0
+    /// Waits out how long an ended or failed conversation stays on screen. Tests inject their own clock.
+    private let sleep: @MainActor (Duration) async -> Void
+    private var hideTask: Task<Void, Never>?
+
+    /// How long the dock shows the end or error line before it goes.
+    static let endedLineDuration: Duration = .seconds(4)
 
     init(
         transportFactory: @escaping @MainActor () throws -> any AgentTransport,
-        contextProvider: @escaping @MainActor () -> [String: String]
+        contextProvider: @escaping @MainActor () -> [String: String],
+        sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         self.transportFactory = transportFactory
         self.contextProvider = contextProvider
+        self.sleep = sleep
     }
 
     func toolRecord(_ id: String) -> AgentToolRecord? {
@@ -50,6 +66,8 @@ import Foundation
         // A newer launch or an end while this one waits on the old transport's end wins.
         conversation += 1
         let launchConversation = conversation
+        hideTask?.cancel()
+        hideTask = nil
         phase = .connecting
         self.mode = mode
         if presentation == .hidden { presentation = .docked }
@@ -132,6 +150,21 @@ import Foundation
             try await transport.sendToolResult(callID: callID, reply: reply)
         } catch {
             setStatus(callID, .failed("Couldn't send the result to the agent."))
+        }
+    }
+
+    /// Keeps the end or error line on screen for `endedLineDuration`, then hides the agent, unless a new
+    /// conversation has started by then. Called whenever the phase becomes ended or failed.
+    func hideAfterEnding() {
+        hideTask?.cancel()
+        let endedConversation = conversation
+        hideTask = Task { [weak self, sleep] in
+            await sleep(Self.endedLineDuration)
+            guard let self, !Task.isCancelled, self.conversation == endedConversation else { return }
+            switch self.phase {
+            case .ended, .failed: self.presentation = .hidden
+            case .idle, .connecting, .live: break
+            }
         }
     }
 

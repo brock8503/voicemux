@@ -1,0 +1,158 @@
+import SwiftUI
+
+/// The slim agent bar above the terminal's toolbar keys: the orb, what the agent is doing or last said, and the
+/// microphone. A tap or a swipe up expands it; a swipe down puts it away without ending the conversation.
+///
+/// Until the expanded drawer exists, `.expanded` keeps showing this bar.
+struct AgentDockView: View {
+    @ObservedObject var session: AgentSession
+
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
+    @Environment(\.displayScale) private var displayScale
+
+    /// The bar's height including its vertical margins.
+    static let height: CGFloat = 52
+    static let verticalMargin: CGFloat = 8
+    static let cornerRadius: CGFloat = 16
+    /// How far a drag must travel up or down before it expands or hides the bar.
+    static let dragThreshold: CGFloat = 24
+
+    init(session: AgentSession) {
+        self.session = session
+    }
+
+    /// Whether the bar is on screen: a conversation is connecting, live, or has just ended, and the agent is
+    /// docked or expanded.
+    static func isShown(phase: AgentPhase, presentation: AgentPresentation) -> Bool {
+        guard phase != .idle else { return false }
+        switch presentation {
+        case .docked, .expanded: return true
+        case .hidden, .voice: return false
+        }
+    }
+
+    private var summary: AgentDockSummary {
+        AgentDockSummary.make(phase: session.phase, activity: session.activity, transcript: session.transcript)
+    }
+
+    var body: some View {
+        let summary = summary
+        let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+        HStack(spacing: 9) {
+            AgentOrb(level: session.audioLevel, activity: session.activity, diameter: 26)
+            VStack(alignment: .leading, spacing: 1) {
+                if let caption = summary.caption {
+                    Text(caption)
+                        .font(RemuxFont.font(.caption2))
+                        .foregroundStyle(RemuxAccent.fill)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .accessibilityIdentifier("agent.dock.caption")
+                }
+                Text(summary.line)
+                    .font(RemuxFont.font(.footnote))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .accessibilityIdentifier("agent.dock.line")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            micButton
+        }
+        .padding(.horizontal, 10)
+        .frame(height: Self.height - Self.verticalMargin * 2)
+        .background(shape.fill(RemuxAppPalette.rowSurface))
+        .overlay(shape.strokeBorder(RemuxAppPalette.separator, lineWidth: 1 / max(displayScale, 1)))
+        .contentShape(shape)
+        .onTapGesture(perform: expand)
+        // Ahead of the terminal chrome's own swipes, which would otherwise take a vertical drag here.
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 8)
+                .onEnded { value in
+                    let dy = value.translation.height
+                    if dy < -Self.dragThreshold {
+                        expand()
+                    } else if dy > Self.dragThreshold {
+                        session.presentation = .hidden
+                    }
+                }
+        )
+        // The bar never grows: its text stays on one line each, sized for a fixed 52 pt.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .padding(.vertical, Self.verticalMargin)
+        .frame(height: Self.height)
+        // VoiceOver hears the bar as one element with actions; without it, the mic stays its own control
+        // for Voice Control and Switch Control.
+        .accessibilityElement(children: isVoiceOverEnabled ? .ignore : .contain)
+        .accessibilityLabel("Agent, \(summary.line)")
+        .accessibilityAction(named: "Expand", expand)
+        .accessibilityAction(named: micActionName) { toggleMic() }
+        .accessibilityAction(named: "End conversation") {
+            Task { await session.end() }
+        }
+        .accessibilityIdentifier("agent.dock")
+    }
+
+    private var micActionName: String {
+        session.isMicMuted ? "Unmute microphone" : "Mute microphone"
+    }
+
+    private var micButton: some View {
+        Button(action: toggleMic) {
+            Image(systemName: session.isMicMuted ? "mic.slash.fill" : "mic.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconForeground) : AnyShapeStyle(RemuxAccent.onFill))
+                .frame(width: 30, height: 30)
+                .background {
+                    Circle().fill(session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconSurface) : AnyShapeStyle(RemuxAccent.fill))
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(micActionName)
+        .accessibilityIdentifier("agent.mic")
+    }
+
+    private func expand() {
+        session.presentation = .expanded
+    }
+
+    private func toggleMic() {
+        Task { await session.toggleMic() }
+    }
+}
+
+/// Shows the dock for the agent session in the environment, when there is one and it is docked. The terminal
+/// screen puts this above its toolbar keys, so the terminal gives up the bar's height instead of being covered.
+struct AgentDockSlot: View {
+    @Environment(\.agentDockSession) private var session
+
+    var body: some View {
+        if let session {
+            AgentDockHost(session: session)
+        }
+    }
+}
+
+private struct AgentDockHost: View {
+    @ObservedObject var session: AgentSession
+
+    // Not animated: the terminal resizes once when the bar comes or goes, not on every frame of a slide.
+    var body: some View {
+        if AgentDockView.isShown(phase: session.phase, presentation: session.presentation) {
+            AgentDockView(session: session)
+        }
+    }
+}
+
+private struct AgentDockSessionKey: EnvironmentKey {
+    static let defaultValue: AgentSession? = nil
+}
+
+extension EnvironmentValues {
+    /// The agent session whose dock the terminal shows; nil hides the dock (as while the SDK widget is on).
+    var agentDockSession: AgentSession? {
+        get { self[AgentDockSessionKey.self] }
+        set { self[AgentDockSessionKey.self] = newValue }
+    }
+}

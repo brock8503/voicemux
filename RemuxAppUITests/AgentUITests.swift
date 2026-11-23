@@ -19,6 +19,96 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [started], timeout: 5), .completed, "transport log: \(transportLog())")
     }
 
+    /// The call goes through the real router and app control. The simulated server never answers tmux's
+    /// capture, so the call stays running until the router's 20 second limit fails it, and only then does the
+    /// script's answer arrive.
+    func testDockShowsToolCaptionThenAnswer() {
+        launchWithAgentScript("read-pane-on-start", recordControl: true)
+        app.buttons["agent.launch"].tap()
+        let caption = app.staticTexts["agent.dock.caption"]
+        XCTAssertTrue(caption.waitForLabel(containing: "read_pane · running", timeout: 3))
+        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "Working", timeout: 3))
+        XCTAssertTrue(waitForRecordedControlCall(prefix: "readPane(", timeout: 3), "calls: \(recordedControlCalls())")
+
+        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "DrainTests", timeout: 30))
+        XCTAssertFalse(caption.exists, "a failed call leaves no caption")
+    }
+
+    func testDockHidesTheFloatingLaunchButtonWhileLive() {
+        launchWithAgentScript("live-on-start")
+        app.buttons["agent.launch"].tap()
+        let dock = app.otherElements["agent.dock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["agent.launch"].waitForNonExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["agent.mic"].exists)
+    }
+
+    func testDockStaysAboveKeyboardToolbar() {
+        launchWithAgentScript("live-on-start")
+        app.buttons["agent.launch"].tap()
+        let dock = app.otherElements["agent.dock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 3))
+        let toolbarKey = app.buttons["terminal.toolbar-key.0"]
+        let terminal = app.otherElements["terminal.screen"]
+
+        terminal.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        // With the simulator's hardware keyboard connected, the software keyboard stays off screen; the dock
+        // must still sit above the toolbar keys, and above the software keyboard whenever that is up.
+        let softwareKeyboardOnScreen = keyboard.frame.height > 100 && keyboard.frame.intersects(app.frame)
+        if softwareKeyboardOnScreen {
+            let settled = NSPredicate { _, _ in toolbarKey.frame.maxY <= keyboard.frame.minY + 1 }
+            XCTAssertEqual(
+                XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 5),
+                .completed,
+                "toolbar \(toolbarKey.frame) keyboard \(keyboard.frame)"
+            )
+            XCTAssertLessThanOrEqual(dock.frame.maxY, keyboard.frame.minY)
+        } else {
+            XCTContext.runActivity(named: "Software keyboard off screen (hardware keyboard connected)") { _ in }
+        }
+        XCTAssertTrue(dock.isHittable)
+        XCTAssertLessThanOrEqual(dock.frame.maxY, toolbarKey.frame.minY, "dock \(dock.frame) toolbar \(toolbarKey.frame)")
+        XCTAssertGreaterThanOrEqual(dock.frame.minY, terminal.frame.minY)
+        XCTAssertLessThanOrEqual(terminal.frame.maxY, dock.frame.minY + 1, "the terminal ends where the dock begins")
+    }
+
+    /// The simulated server has one session, so leaving for Home and coming back stands in for a switch:
+    /// either way the terminal screen goes away and another one comes in front.
+    func testDockPersistsAcrossSessionSwitch() {
+        launchWithAgentScript("live-on-start")
+        app.buttons["agent.launch"].tap()
+        let dock = app.otherElements["agent.dock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 3))
+
+        app.buttons["terminal.home"].tap()
+        let resume = app.descendants(matching: .any)["library.active-session.show"].firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        resume.tap()
+
+        XCTAssertTrue(dock.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["agent.dock.line"].exists)
+        XCTAssertFalse(transportLog().contains("end"), "transport log: \(transportLog())")
+    }
+
+    func testSwipeDownHidesWithoutEnding() {
+        launchWithAgentScript("live-on-start")
+        app.buttons["agent.launch"].tap()
+        let dock = app.otherElements["agent.dock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 3))
+
+        dock.swipeDown()
+
+        XCTAssertTrue(dock.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["agent.launch"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["agent.launch.live-dot"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertFalse(transportLog().contains("end"), "transport log: \(transportLog())")
+
+        app.buttons["agent.launch"].tap()
+        XCTAssertTrue(dock.waitForExistence(timeout: 3))
+    }
+
     func testHarnessRecordsControlCalls() {
         launchWithAgentScript("live-on-start", recordControl: true)
         app.buttons["agent.launch"].tap()

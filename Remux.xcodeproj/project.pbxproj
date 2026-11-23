@@ -52,6 +52,7 @@
 		19C0E0E9C8313BDBB3CB09BF /* HerdrPaneTerminal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 197901DC3C8E1A3755976180 /* HerdrPaneTerminal.swift */; };
 		19D54D3EA504F5B1763D4DC7 /* SSHAuthResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1970DDCD2CEF7C163B953BAC /* SSHAuthResolver.swift */; };
 		19EB422050F7986D7FA3C50C /* AgentSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 389A2D8FCE83DE5281E564D1 /* AgentSession.swift */; };
+		19F05AB73B456C3C64388218 /* AgentDockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5544FDF9D00A7CF4977F3457 /* AgentDockView.swift */; };
 		1A6785BA606FDB321817DB6D /* TerminalPreviewFileLoaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0855398F8D7F1E3C0C58F9B9 /* TerminalPreviewFileLoaderTests.swift */; };
 		1AB873EDA295DF259439A79D /* GhosttyTerminalViewportCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0B4E47DA0DBB84F1301E14C /* GhosttyTerminalViewportCoordinator.swift */; };
 		1B0B1376A686D255CD982880 /* GhosttySurfaceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2788DE85F31E74E9F80A8293 /* GhosttySurfaceScreen.swift */; };
@@ -703,6 +704,7 @@
 		542D6FAA23D669DBE51E5E89 /* HerdrWireTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrWireTests.swift; sourceTree = "<group>"; };
 		549C1F236116B0F5DD5921F1 /* herdr-15-cells-A.s2c.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = "herdr-15-cells-A.s2c.bin"; sourceTree = "<group>"; };
 		54A901C9EDD38BD7A800F09D /* HerdrSessionDiscoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrSessionDiscoveryTests.swift; sourceTree = "<group>"; };
+		5544FDF9D00A7CF4977F3457 /* AgentDockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDockView.swift; sourceTree = "<group>"; };
 		55572B96578CA70561D6F909 /* AgentLaunchButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentLaunchButton.swift; sourceTree = "<group>"; };
 		55ACC373B1F1013D94660C2F /* HerdrOwnedZoomStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrOwnedZoomStore.swift; sourceTree = "<group>"; };
 		55CCA5E86DBC218305F7FCFE /* herdr-13-bell-clipboard-B.expected.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "herdr-13-bell-clipboard-B.expected.json"; sourceTree = "<group>"; };
@@ -1375,6 +1377,7 @@
 			isa = PBXGroup;
 			children = (
 				BEF57755549102729B5DA21F /* AgentDockSummary.swift */,
+				5544FDF9D00A7CF4977F3457 /* AgentDockView.swift */,
 			);
 			path = UI;
 			sourceTree = "<group>";
@@ -2057,6 +2060,7 @@
 				BCCDEAE03956631CB13A871E /* AgentCredentialStore.swift in Sources */,
 				B447509A0053CB89F21BB361 /* AgentDebugProbeView.swift in Sources */,
 				B5EA91ED1F3325A97C1F83BF /* AgentDockSummary.swift in Sources */,
+				19F05AB73B456C3C64388218 /* AgentDockView.swift in Sources */,
 				26CBD4C5BF86282DE8003134 /* AgentKeyParser.swift in Sources */,
 				87E6C16AF741C18CB326A5FB /* AgentLaunchButton.swift in Sources */,
 				C320E74A173E57A287159C32 /* AgentOrb.swift in Sources */,

@@ -2721,14 +2721,15 @@ final class RemuxRootModel: ObservableObject {
     /// Starts from the stored setting, which a `-agent.debug.useSDKWidget YES` launch argument also sets.
     @Published private(set) var usesSDKWidget = UserDefaults.standard.bool(forKey: RemuxRootModel.useSDKWidgetDefaultsKey)
 
-    /// Turning the widget on ends a live Remux conversation first, so two microphones are never open.
+    /// Turning the widget on ends a live Remux conversation, so two microphones are never open. The flag is
+    /// set first: a Remux launch that comes in while the conversation ends is then refused.
     func setUsesSDKWidget(_ enabled: Bool) async {
         guard enabled != usesSDKWidget else { return }
+        UserDefaults.standard.set(enabled, forKey: Self.useSDKWidgetDefaultsKey)
+        usesSDKWidget = enabled
         if enabled {
             await agent.end(reason: "Switched to the SDK widget.")
         }
-        UserDefaults.standard.set(enabled, forKey: Self.useSDKWidgetDefaultsKey)
-        usesSDKWidget = enabled
     }
 
     struct AgentWidgetActiveError: LocalizedError {
