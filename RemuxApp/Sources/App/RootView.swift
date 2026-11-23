@@ -749,6 +749,14 @@ private struct RemuxWorkspaceShell: View {
         #endif
         // The terminal screen shows the agent's dock above its toolbar keys; the SDK widget replaces it.
         .environment(\.agentDockSession, usesSDKWidget ? nil : model.agent)
+        // Expanding the dock opens the drawer over the terminal, which stays usable above its medium detent.
+        .agentDrawer(
+            session: model.agent,
+            context: model.agentContext,
+            theme: shownTerminalTheme,
+            isAvailable: selectedTerminalID != nil && !usesSDKWidget
+                && !isSessionSwitcherPresented && model.connectionSetup == nil
+        )
     }
 
     @ViewBuilder

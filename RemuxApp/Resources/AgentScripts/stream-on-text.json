@@ -1,0 +1,8 @@
+{"steps":[
+  {"on":"start","emit":[{"type":"phase","phase":"live"}]},
+  {"on":"text","emit":[
+    {"type":"agent","text":"Looking","final":false},
+    {"type":"agent","text":"Looking at the pane","final":false},
+    {"type":"agent","text":"Looking at the pane now: DrainTests failed.","final":true}
+  ]}
+]}

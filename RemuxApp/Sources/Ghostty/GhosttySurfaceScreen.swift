@@ -66,6 +66,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.displayScale) private var displayScale
     @ObservedObject private var model: Model
+    /// A field outside this screen using the keyboard, which the terminal then leaves alone.
+    @ObservedObject private var externalTextInput = RemuxExternalTextInput.shared
     private let composer: GhosttyComposerModel
     private let presentation: GhosttySurfaceScreenPresentation
     private let isSelected: Bool
@@ -808,7 +810,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private var isTransientInputOwnerPresented: Bool {
-        isAttachmentInputOwnerPresented
+        externalTextInput.isEditing
+            || isAttachmentInputOwnerPresented
             || isShortcutsSettingsPresented
             || shortcutEditorRequest != nil
             || terminalCoverPhase.ownsTerminalInput
@@ -899,6 +902,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         _ surfaceID: UUID,
         shouldShowKeyboard: Bool
     ) {
+        // A field outside the screen (the agent's composer) gives the keyboard back to the terminal tapped.
+        if externalTextInput.isEditing { externalTextInput.endEditing() }
         if isFindPresented {
             if surfaceID != findSurfaceID { closeFind(); _ = model.focusPane(surfaceID) }
             else { findWantsKeyboard = false }
@@ -1920,6 +1925,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             updatedCoordinator.updateSoftwareKeyboardVisibility(
                 true,
                 isInputCovered: isTerminalInputCovered || isFindPresented || isReadingAfterFind
+                    || externalTextInput.isEditing
             )
             if updatedCoordinator == inputCoordinator {
                 GhosttyRuntimeTrace.perf("kbd.visibility unchanged overlap=\(projection.overlapHeight)")
@@ -1951,6 +1957,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             updatedCoordinator.updateSoftwareKeyboardVisibility(
                 projection.isVisible,
                 isInputCovered: isTerminalInputCovered || isFindPresented || isReadingAfterFind
+                    || externalTextInput.isEditing
             )
             if updatedCoordinator != inputCoordinator {
                 inputCoordinator = updatedCoordinator

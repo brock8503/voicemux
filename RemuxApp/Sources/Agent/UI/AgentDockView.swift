@@ -3,7 +3,8 @@ import SwiftUI
 /// The slim agent bar above the terminal's toolbar keys: the orb, what the agent is doing or last said, and the
 /// microphone. A tap or a swipe up expands it; a swipe down puts it away without ending the conversation.
 ///
-/// Until the expanded drawer exists, `.expanded` keeps showing this bar.
+/// The bar stays while the agent is expanded, under the drawer (`AgentDrawerView`), so the terminal doesn't
+/// resize when the drawer opens or closes.
 ///
 /// Every open terminal has the bar in its own bottom chrome, so each reserves its height and resizes once when
 /// the bar comes or goes, the ones behind the front terminal included.

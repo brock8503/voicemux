@@ -13,6 +13,7 @@ class AgentUITestCase: RemuxUITestCase {
     ///     (for example `["readPane": ["pane": "%0", "text": "...", "truncated": false]]`), for calls the
     ///     simulated server can't answer.
     ///   - controlReplyDelayMs: How long each canned answer is held back.
+    ///   - typeFreely: Lets the agent run act tools (new_window, run_command) without asking for approval.
     func launchWithAgentScript(
         _ name: String,
         seedServer: Bool = true,
@@ -21,8 +22,12 @@ class AgentUITestCase: RemuxUITestCase {
         highlightLingerMs: Int? = nil,
         autoSend: String? = nil,
         controlReplies: [String: Any]? = nil,
-        controlReplyDelayMs: Int? = nil
+        controlReplyDelayMs: Int? = nil,
+        typeFreely: Bool = false
     ) {
+        if typeFreely {
+            app.launchEnvironment["REMUX_UI_TEST_AGENT_TYPE_FREELY"] = "1"
+        }
         app.launchEnvironment["REMUX_UI_TEST_AGENT_SCRIPT"] = name
         if let autoSend {
             app.launchEnvironment["REMUX_UI_TEST_AGENT_AUTOSEND"] = autoSend
@@ -51,8 +56,16 @@ class AgentUITestCase: RemuxUITestCase {
         }
     }
 
-    /// Sends `text` to the agent through the composer. Until the composer exists, pass `autoSend` to
-    /// `launchWithAgentScript` instead.
+    /// Launches the conversation and expands the dock into the drawer.
+    func openAgentDrawer() {
+        app.buttons["agent.launch"].tap()
+        let dock = app.buttons["agent.dock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 3))
+        dock.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["agent.drawer"].firstMatch.waitForExistence(timeout: 3))
+    }
+
+    /// Sends `text` to the agent through the drawer's composer.
     func triggerScriptedText(_ text: String) {
         let field = app.textViews["agent.composer.field"]
         guard field.waitForExistence(timeout: 2) else {

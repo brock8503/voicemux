@@ -143,6 +143,135 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
     }
 
+    // MARK: - Expanded drawer
+
+    /// new_window then an allowlisted run_command, answered from canned replies, each get a card in call order.
+    func testExpandedDrawerShowsToolCardsInOrder() {
+        launchWithAgentScript(
+            "new-window-run-command",
+            recordControl: true,
+            controlReplies: [
+                "newWindow": [String: Any](),
+                "runCommand": ["pane": "%0", "text": "Package.swift\nSources", "truncated": false],
+            ],
+            typeFreely: true
+        )
+        openAgentDrawer()
+        triggerScriptedText("rerun the failing test in a new window")
+
+        let first = app.descendants(matching: .any)["agent.tool.t1"].firstMatch
+        let second = app.descendants(matching: .any)["agent.tool.t2"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 3), "calls: \(recordedControlCalls())")
+        XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "done", timeout: 3))
+        XCTAssertEqual(app.staticTexts["agent.tool.t1.status"].label, "done")
+        XCTAssertTrue(second.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["agent.tool.t2.status"].waitForLabel(containing: "done", timeout: 3))
+        XCTAssertLessThan(first.frame.minY, second.frame.minY, "t1 \(first.frame) t2 \(second.frame)")
+        let calls = recordedControlCalls()
+        let windowCall = calls.firstIndex { $0.hasPrefix("newWindow(name: tests)") }
+        let commandCall = calls.firstIndex { $0.hasPrefix("runCommand(ls") }
+        XCTAssertNotNil(windowCall, "calls: \(calls)")
+        XCTAssertNotNil(commandCall, "calls: \(calls)")
+        if let windowCall, let commandCall { XCTAssertLessThan(windowCall, commandCall) }
+    }
+
+    /// A non-final agent message that grows stays one bubble, updated in place.
+    func testStreamingAgentTextUpdatesSingleBubble() {
+        launchWithAgentScript("stream-on-text")
+        openAgentDrawer()
+        triggerScriptedText("what failed")
+
+        let agentBubbles = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "agent.bubble.script-agent"))
+        let finalText = "Looking at the pane now: DrainTests failed."
+        let bubble = agentBubbles.firstMatch
+        XCTAssertTrue(bubble.waitForLabel(containing: finalText, timeout: 3), "bubble: \(bubble.debugDescription)")
+        XCTAssertEqual(agentBubbles.count, 1)
+        XCTAssertEqual(
+            app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "agent.bubble.local-user")).count,
+            1
+        )
+    }
+
+    /// Once the conversation is no longer live the composer can't be used and says why.
+    func testComposerDisabledWhenNotLive() {
+        launchWithAgentScript("fail-on-text")
+        openAgentDrawer()
+        let field = app.textViews["agent.composer.field"]
+        let send = app.buttons["agent.composer.send"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.isEnabled)
+        triggerScriptedText("boom")
+
+        let placeholder = app.staticTexts["Start the conversation to type"]
+        XCTAssertTrue(placeholder.waitForExistence(timeout: 3))
+        XCTAssertFalse(field.isEnabled)
+        XCTAssertFalse(send.isEnabled)
+        XCTAssertTrue(app.staticTexts["agent.drawer.status"].waitForLabel(containing: "ended", timeout: 2))
+    }
+
+    /// The on-screen keyboard's Return adds a line rather than sending; the send button sends the whole text
+    /// and empties the field. XCUITest can't press a hardware Return on iOS (`typeKey` delivers only the
+    /// modifier), so Return and Shift-Return from a hardware keyboard are covered by `AgentComposerKeyTests`.
+    func testOnScreenReturnAddsLineAndSendButtonSends() {
+        launchWithAgentScript("echo")
+        openAgentDrawer()
+        let field = app.textViews["agent.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        field.typeText("first\nsecond")
+        XCTAssertEqual(field.value as? String, "first\nsecond")
+        XCTAssertFalse(transportLog().contains { $0.hasPrefix("send(") }, "Return sent: \(transportLog())")
+
+        app.buttons["agent.composer.send"].tap()
+        XCTAssertTrue(waitForTransportLog(containing: "send(first\nsecond)", timeout: 3), "log: \(transportLog())")
+        let cleared = NSPredicate { _, _ in (field.value as? String ?? "").isEmpty }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: cleared, object: nil)], timeout: 3),
+            .completed,
+            "field: \(String(describing: field.value))"
+        )
+        XCTAssertTrue(app.descendants(matching: .any)["agent.bubble.local-user-1"].firstMatch.waitForExistence(timeout: 3))
+    }
+
+    /// At the medium detent the terminal above the drawer still takes touches, and the drawer stays open. The
+    /// keyboard then goes back and forth: the composer takes it from the terminal, which leaves it there.
+    func testTerminalStaysInteractiveBehindMediumDetent() {
+        launchWithAgentScript("live-on-start")
+        openAgentDrawer()
+        let drawer = app.descendants(matching: .any)["agent.drawer"].firstMatch
+        let field = app.textViews["agent.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(waitForTerminalFirstResponder(false), "the terminal had the keyboard before the tap")
+
+        let terminal = app.otherElements["terminal.screen"]
+        let tapPoint = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+        XCTAssertLessThan(tapPoint.screenPoint.y, field.frame.minY - 200, "terminal \(terminal.frame) field \(field.frame)")
+        tapPoint.tap()
+
+        XCTAssertTrue(waitForTerminalFirstResponder(true), "the tap above the drawer did not reach the terminal")
+        XCTAssertTrue(drawer.exists, "the tap closed the drawer")
+
+        field.tap()
+        XCTAssertTrue(waitForKeyboardFocus(field, true), "the composer did not take the keyboard")
+        XCTAssertTrue(waitForTerminalFirstResponder(false), "the terminal kept the keyboard")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertEqual(field.value(forKey: "hasKeyboardFocus") as? Bool, true, "the terminal took the keyboard back")
+    }
+
+    private func waitForTerminalFirstResponder(_ expected: Bool, timeout: TimeInterval = 5) -> Bool {
+        let marker = app.otherElements["terminal.keyboard.continuity"]
+        let predicate = NSPredicate { _, _ in
+            (marker.value as? String)?.contains("firstResponder=\(expected);") == true
+        }
+        return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: timeout) == .completed
+    }
+
+    private func waitForKeyboardFocus(_ element: XCUIElement, _ focused: Bool, timeout: TimeInterval = 3) -> Bool {
+        let predicate = NSPredicate { _, _ in (element.value(forKey: "hasKeyboardFocus") as? Bool ?? false) == focused }
+        return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: timeout) == .completed
+    }
+
     func testHarnessRecordsControlCalls() {
         launchWithAgentScript("live-on-start", recordControl: true)
         app.buttons["agent.launch"].tap()

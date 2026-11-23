@@ -5,8 +5,8 @@ import Foundation
 /// read the calls from the `agent.debug.calls` probe.
 ///
 /// `REMUX_UI_TEST_AGENT_CONTROL_REPLIES` holds canned answers as a JSON object keyed by method base name, for
-/// calls the simulated server can't answer; a call with one is recorded but not forwarded. Only `readPane`
-/// takes one so far, as `{"pane": "%0", "text": "...", "truncated": false}`.
+/// calls the simulated server can't answer; a call with one is recorded but not forwarded. `readPane` and
+/// `runCommand` take one as `{"pane": "%0", "text": "...", "truncated": false}`; `newWindow` takes `{}`.
 /// `REMUX_UI_TEST_AGENT_CONTROL_REPLY_DELAY_MS` holds each canned answer back, so a test can see the call run.
 @MainActor
 final class RecordingRemuxAppControl: RemuxAppControlling {
@@ -107,6 +107,14 @@ final class RecordingRemuxAppControl: RemuxAppControlling {
 
     func runCommand(_ command: String, pane: String?, budget: Duration) async throws -> AgentPaneText {
         record("runCommand(\(command), pane: \(pane ?? "nil"))")
+        if let reply = await cannedReply("runCommand") {
+            return AgentPaneText(
+                pane: reply["pane"] as? String ?? pane ?? "%0",
+                text: reply["text"] as? String ?? "",
+                truncated: reply["truncated"] as? Bool ?? false,
+                stillRunning: false
+            )
+        }
         return try await wrapped.runCommand(command, pane: pane, budget: budget)
     }
 
@@ -117,6 +125,8 @@ final class RecordingRemuxAppControl: RemuxAppControlling {
 
     func newWindow(name: String?) throws {
         record("newWindow(name: \(name ?? "nil"))")
+        // Synchronous, so a canned answer is never held back.
+        guard cannedReplies["newWindow"] == nil else { return }
         try wrapped.newWindow(name: name)
     }
 

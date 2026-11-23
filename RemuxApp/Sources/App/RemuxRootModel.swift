@@ -553,10 +553,22 @@ final class RemuxRootModel: ObservableObject {
     /// Runs the agent's tool calls against this model.
     private(set) lazy var router = RemuxToolRouter(
         control: makeAgentControl(),
-        policy: AgentApprovalPolicy(),
+        policy: Self.agentApprovalPolicy(),
         approvals: approvals,
         redactor: AgentSecretRedactor()
     )
+
+    /// The default policy, except that UI tests can let the agent type freely with
+    /// `REMUX_UI_TEST_AGENT_TYPE_FREELY=1`, so act tools run without an approval UI.
+    private static func agentApprovalPolicy() -> AgentApprovalPolicy {
+        var policy = AgentApprovalPolicy()
+#if DEBUG || REMUX_LIVE_UI_TESTING
+        if ProcessInfo.processInfo.environment["REMUX_UI_TEST_AGENT_TYPE_FREELY"] == "1" {
+            policy.typeFreely = true
+        }
+#endif
+        return policy
+    }
 
     private func makeAgentControl() -> any RemuxAppControlling {
         let live = RemuxAppControl(model: self)

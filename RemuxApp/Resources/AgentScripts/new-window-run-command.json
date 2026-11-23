@@ -1,0 +1,8 @@
+{"steps":[
+  {"on":"start","emit":[{"type":"phase","phase":"live"}]},
+  {"on":"text","emit":[
+    {"type":"toolCall","id":"t1","name":"new_window","arguments":{"name":"tests"}},
+    {"type":"toolCall","id":"t2","name":"run_command","arguments":{"command":"ls"}},
+    {"type":"agent","text":"Opened a tests window and ran ls there.","final":true}
+  ]}
+]}
