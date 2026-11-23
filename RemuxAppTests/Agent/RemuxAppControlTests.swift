@@ -425,6 +425,40 @@ final class RemuxAppControlTests: XCTestCase {
         XCTAssertLessThan(ContinuousClock.now - started, .seconds(1), "it fails at once rather than waiting for the surface")
     }
 
+    func testRunCommandStillWorksWhileTheVoiceScreenCoversTheTerminal() async throws {
+        let transport = Self.server(
+            program: { [answers = ScriptedAnswers(["make"], then: "zsh")] in answers.next() },
+            captures: { [answers = ScriptedAnswers(["$ ls -la"], then: Self.capturedText)] in answers.next() }
+        )
+        let (fixture, control) = try await makeControl(transport: transport)
+        try await control.openSession(server: "Build Host", session: "main")
+        let window = try await showPane(of: fixture.model)
+        defer { window.isHidden = true }
+        fixture.model.agent.presentation = .voice
+        pane(of: fixture.model)?.renderer.view.removeFromSuperview()
+
+        let output = try await control.runCommand("ls -la", pane: nil, budget: .seconds(115))
+
+        XCTAssertEqual(output, AgentPaneText(pane: "%0", text: Self.capturedText, truncated: false, stillRunning: false))
+    }
+
+    func testRunCommandWhileTheVoiceScreenCoversAPaneThatCanNotDrawFailsFast() async throws {
+        let (fixture, control) = try await makeControl(
+            waiting: .init(pollInterval: .milliseconds(20), limit: .seconds(5), surfaceWait: .seconds(5), quietPeriod: .milliseconds(20))
+        )
+        try await control.openSession(server: "Build Host", session: "main")
+        fixture.model.agent.presentation = .voice
+        let started = ContinuousClock.now
+
+        do {
+            _ = try await control.runCommand("ls", pane: nil, budget: .seconds(115))
+            XCTFail("expected the run to fail")
+        } catch {
+            XCTAssertEqual(error as? AgentControlError, .failed("Open the terminal to type."))
+        }
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(1), "it fails at once rather than waiting for the surface")
+    }
+
     private func pane(of model: RemuxRootModel) -> TmuxPaneSurface? {
         guard let session = model.activeSessions.first,
               case .tmux(let tmuxModel) = model.terminalRuntime(for: session) else { return nil }
