@@ -2776,8 +2776,8 @@ struct GhosttySoftwareKeyboardVisibility {
 }
 
 extension TerminalTheme {
-    /// Ghostty's built-in default 16-color palette (the `palette` defaults in its `src/config/Config.zig`),
-    /// used for `.ghosttyDefault`, which emits no `palette` config lines.
+    /// An approximation of Ghostty's built-in default 16-color palette (Tomorrow Night Bright-like), not
+    /// verified against GhosttyKit. Used for `.ghosttyDefault`, which emits no `palette` config lines.
     private static let ghosttyDefaultPalette: [UInt32] = [
         0x1D1F21, 0xCC6666, 0xB5BD68, 0xF0C674, 0x81A2BE, 0xB294BB, 0x8ABEB7, 0xC5C8C6,
         0x666666, 0xD54E53, 0xB9CA4A, 0xE7C547, 0x7AA6DA, 0xC397D8, 0x70C0B1, 0xEAEAEA,
@@ -2799,13 +2799,7 @@ extension TerminalTheme {
     }
 
     func paletteUIColor(_ index: Int) -> UIColor {
-        let hex = paletteHex(index)
-        return UIColor(
-            red: CGFloat((hex >> 16) & 0xFF) / 255,
-            green: CGFloat((hex >> 8) & 0xFF) / 255,
-            blue: CGFloat(hex & 0xFF) / 255,
-            alpha: 1
-        )
+        UIColor(remuxHex: paletteHex(index))
     }
 
     func paletteColor(_ index: Int) -> Color {

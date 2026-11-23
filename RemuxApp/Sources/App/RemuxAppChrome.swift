@@ -146,7 +146,8 @@ extension View {
     }
 }
 
-private extension UIColor {
+extension UIColor {
+    /// A color from `0xRRGGBB`, fully opaque.
     convenience init(remuxHex hex: UInt32) {
         self.init(
             red: CGFloat((hex >> 16) & 0xFF) / 255,
@@ -155,7 +156,9 @@ private extension UIColor {
             alpha: 1
         )
     }
+}
 
+private extension UIColor {
     func remuxBlended(with other: UIColor, fraction: CGFloat) -> UIColor {
         var (r1, g1, b1, a1): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
         var (r2, g2, b2, a2): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
