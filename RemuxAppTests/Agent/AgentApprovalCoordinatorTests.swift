@@ -395,14 +395,17 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
                 phase: h.session.phase, activity: h.session.activity, transcript: h.session.transcript,
                 approvals: h.coordinator.dockApprovals
             )
-            return (dock.reviewTargetID, AgentHighlight.approvals(request: h.coordinator.reviewRequest, shownScope: shown).first?.id)
+            return (
+                dock.reviewTargetID.map(AgentHighlight.approvalID),
+                AgentHighlight.approvals(request: h.coordinator.reviewRequest, shownScope: shown).first?.id
+            )
         }
-        XCTAssertEqual(reviewed().dock, "c1")
+        XCTAssertEqual(reviewed().dock, "approval:c1")
         XCTAssertEqual(reviewed().dock, reviewed().highlight)
         XCTAssertEqual(h.coordinator.highlightTarget, .pane("%3"))
 
         await h.deny("c1")
-        XCTAssertEqual(reviewed().dock, "c2")
+        XCTAssertEqual(reviewed().dock, "approval:c2")
         XCTAssertEqual(reviewed().dock, reviewed().highlight)
     }
 

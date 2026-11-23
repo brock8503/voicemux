@@ -98,19 +98,13 @@ private struct RemuxRootContentView: View {
     }
 }
 
-/// Hands the terminal the approval highlight: the target of the request under review
-/// (`AgentApprovalCoordinator.reviewRequest`, the one the dock's "Tap to review" goes to) when it may run in the
-/// session on screen.
-private struct AgentApprovalHighlightSource: ViewModifier {
-    @ObservedObject var coordinator: AgentApprovalCoordinator
-    @ObservedObject var center: AgentApprovalCenter
-    let shownScope: AgentApprovalScope?
+/// Hands the terminal what it outlines for the agent: `AgentHighlightModel.highlights`, the one source of
+/// `\.agentHighlights`, which merges the request under review with the tool calls running or just run.
+private struct AgentHighlightSource: ViewModifier {
+    @ObservedObject var model: AgentHighlightModel
 
     func body(content: Content) -> some View {
-        content.environment(\.agentHighlights, AgentHighlight.approvals(
-            request: coordinator.reviewRequest,
-            shownScope: shownScope
-        ))
+        content.environment(\.agentHighlights, model.highlights)
     }
 }
 
@@ -821,12 +815,9 @@ private struct RemuxWorkspaceShell: View {
         // The terminal screen shows the agent's dock above its toolbar keys; the SDK widget replaces it.
         .environment(\.agentDockSession, usesSDKWidget ? nil : model.agent)
         .environment(\.agentDockApprovals, usesSDKWidget ? nil : model.approvalCoordinator)
-        // The pane or window the first waiting approval acts on is outlined in the terminal behind the drawer.
-        .modifier(AgentApprovalHighlightSource(
-            coordinator: model.approvalCoordinator,
-            center: model.approvals,
-            shownScope: model.agentShownScope
-        ))
+        // The pane or window the request under review, or a running tool, acts on is outlined in the terminal
+        // behind the drawer.
+        .modifier(AgentHighlightSource(model: model.agentHighlights))
         // Expanding the dock opens the drawer over the terminal, which stays usable above its medium detent.
         .agentDrawer(
             session: model.agent,

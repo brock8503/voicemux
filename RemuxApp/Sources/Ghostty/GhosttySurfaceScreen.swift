@@ -1555,7 +1555,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     private var shownAgentHighlightRegions: [String: AgentHighlightRegion] {
         var regions: [String: AgentHighlightRegion] = [:]
         for highlight in shownAgentHighlights {
-            regions[highlight.id] = model.agentHighlightRegion(for: highlight.target)
+            regions[highlight.id] = highlight.target.flatMap { model.agentHighlightRegion(for: $0) }
         }
         return regions
     }

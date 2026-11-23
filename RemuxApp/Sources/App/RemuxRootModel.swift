@@ -567,6 +567,14 @@ final class RemuxRootModel: ObservableObject {
         typeFreelyDefault: Self.agentApprovalPolicy().typeFreely
     )
 
+    /// What the terminal on screen outlines for the agent: the request under review and the tools it runs.
+    private(set) lazy var agentHighlights = AgentHighlightModel(
+        tracker: router.activity,
+        approvals: approvalCoordinator,
+        screen: { [weak self] in self?.router.control.screen ?? .home },
+        linger: AgentHighlightModel.linger()
+    )
+
     /// What the approval cards say, and their answers, for the drawer.
     private(set) lazy var approvalCards = AgentApprovalCardStore(
         center: approvals,
@@ -579,12 +587,6 @@ final class RemuxRootModel: ObservableObject {
     /// pane draws its first frame, and so takes input, only then; one already drawn keeps taking input.
     var terminalIsOnScreen: Bool {
         (currentAppLifecyclePhase ?? .active) == .active && agent.presentation != .voice
-    }
-
-    /// The session on screen as approvals are scoped to it, nil on Home.
-    var agentShownScope: AgentApprovalScope? {
-        guard case .terminal(let state) = router.control.screen else { return nil }
-        return AgentApprovalScope(server: state.server, session: state.session)
     }
 
     /// The default policy, except that UI tests can let the agent type freely with
@@ -700,6 +702,7 @@ final class RemuxRootModel: ObservableObject {
         agent.toolHandler = { await router.handle($0) }
         _ = approvalCoordinator
         _ = approvalCards
+        _ = agentHighlights
         herdrNotifications.sessions = { [weak self] workspaceID in
             self?.herdrNotificationState(of: workspaceID)
         }
@@ -2852,6 +2855,8 @@ final class RemuxRootModel: ObservableObject {
     private func refreshAgentContext() {
         let shown = shownTerminal()
         followAgentContext(of: shown?.runtime)
+        // The highlights follow the session and window on screen, which the context follows too.
+        agentHighlights.screenChanged()
         let snapshot = shown.map { Self.agentContext(session: $0.session, runtime: $0.runtime) } ?? .home
         guard snapshot != agentContext else { return }
         agentContext = snapshot

@@ -14,7 +14,7 @@ import XCTest
     func testTheHighlightFollowsTheRequestUnderReview() {
         XCTAssertEqual(
             AgentHighlight.approvals(request: request("t1", target: .pane("%3")), shownScope: Self.work),
-            [AgentHighlight(id: "t1", target: .pane("%3"), style: .approval, label: "needs approval")]
+            [AgentHighlight(id: "approval:t1", target: .pane("%3"), style: .approval, label: "needs approval")]
         )
     }
 
@@ -34,7 +34,7 @@ import XCTest
         let pending = request("t1", target: .pane("%3"), scope: nil)
         XCTAssertEqual(
             AgentHighlight.approvals(request: pending, shownScope: Self.work).map(\.id),
-            ["t1"]
+            ["approval:t1"]
         )
     }
 

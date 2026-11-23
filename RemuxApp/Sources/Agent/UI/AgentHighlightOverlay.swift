@@ -1,30 +1,72 @@
 import SwiftUI
 
-/// Something the agent is about to act on, outlined in the terminal behind the drawer.
+/// Something the agent is about to act on, or acting on now, outlined in the terminal behind the drawer.
 ///
-/// In this plan the only source is `AgentApprovalCoordinator.reviewRequest` (`approvals(...)`, style
-/// `.approval`). Live actions (`.action`) come later through a second source; either way the overlay is driven
-/// only by an array of these.
+/// Two sources feed these, merged by `AgentHighlightModel`: the request under review in
+/// `AgentApprovalCoordinator` (`approvals(...)`, style `.approval`) and the tool calls running or just run
+/// (`.action`). The overlay is driven only by an array of these. Ids are namespaced by source
+/// (`approval:<call id>`, `action:<call id>`), so an approval and an action for the same call never collide.
 struct AgentHighlight: Equatable, Identifiable {
     enum Style: Equatable { case approval, action }
 
     static let approvalLabel = "needs approval"
 
     let id: String
-    let target: AgentApprovalTarget
+    /// What is outlined. Nil for an action on a session as a whole (`new_window`, `tmux`), which outlines no
+    /// pane or window of its own.
+    let target: AgentApprovalTarget?
     let style: Style
     let label: String
+    /// The word the terminal labels the target with: the action's verb, or `approvalLabel`.
+    let verb: String
+    let animation: AgentHighlightAnimation
+    /// Whether the agent is typing into the target (`type_text`, `send_keys`).
+    let isTyping: Bool
+    /// The session an action acts in. Nil for an approval, which is only ever highlighted in its own session.
+    let session: String?
+
+    init(
+        id: String,
+        target: AgentApprovalTarget?,
+        style: Style,
+        label: String,
+        verb: String? = nil,
+        animation: AgentHighlightAnimation = .none,
+        isTyping: Bool = false,
+        session: String? = nil
+    ) {
+        self.id = id
+        self.target = target
+        self.style = style
+        self.label = label
+        self.verb = verb ?? label
+        self.animation = animation
+        self.isTyping = isTyping
+        self.session = session
+    }
+
+    static func approvalID(_ callID: String) -> String { "approval:\(callID)" }
+    static func actionID(_ callID: String) -> String { "action:\(callID)" }
 
     /// The approval highlight: the target of `request`, the request under review
     /// (`AgentApprovalCoordinator.reviewRequest`), when it may run in the session on screen (`shownScope`, nil
     /// on Home). A request pinned to another session would be refused there, so nothing in this one is
-    /// outlined for it. The highlight's id is the request's id.
+    /// outlined for it. The highlight's id is `approvalID(request.id)`.
     static func approvals(request: AgentApprovalRequest?, shownScope: AgentApprovalScope?) -> [AgentHighlight] {
         guard let request, let target = request.target else { return [] }
         if let scope = request.scope, scope != shownScope { return [] }
         guard shownScope != nil else { return [] }
-        return [AgentHighlight(id: request.id, target: target, style: .approval, label: approvalLabel)]
+        return [AgentHighlight(id: approvalID(request.id), target: target, style: .approval, label: approvalLabel)]
     }
+}
+
+/// How a highlight's target moves when it appears: structural changes animate.
+enum AgentHighlightAnimation: Equatable {
+    case none
+    /// The window's tab pulses: a window focused, made or renamed.
+    case tabPulse
+    /// The pane's outline flashes: a pane split or zoomed.
+    case paneFlash
 }
 
 /// Where the terminal on screen shows a highlight's target.
