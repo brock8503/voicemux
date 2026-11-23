@@ -54,10 +54,10 @@ enum TmuxEscapeHatchPolicy {
         guard let first = words.first else {
             return .denied(reason: "The tmux command is empty.")
         }
-        if first.hasPrefix("#") {
+        if Self.starts(first, with: "#") {
             return .denied(reason: "The tmux command is only a comment.")
         }
-        if let job = words.first(where: { $0.contains("#(") }) {
+        if let job = words.first(where: { Self.holds($0, "#(") }) {
             return .denied(
                 reason: "`\(job)` contains a #() format job, which runs a shell command the tmux tool can't check first."
             )
@@ -70,7 +70,7 @@ enum TmuxEscapeHatchPolicy {
         }
         let arguments = Array(words.dropFirst())
         guard let name = Self.resolve(first) else {
-            if let refused = Self.refusedNames.first(where: { $0.hasPrefix(first) }) {
+            if let refused = Self.refusedNames.first(where: { Self.starts($0, with: first) }) {
                 return .denied(
                     reason: "`\(first)` is not a unique tmux command and could mean `\(refused)`, "
                         + "which the tmux tool can't run. Spell the command out in full."
@@ -89,14 +89,14 @@ enum TmuxEscapeHatchPolicy {
     /// `T`. Every `#{` is checked, so nested formats are checked on their own too.
     /// It errs toward refusing: modifier arguments containing E or T count.
     static func expandsFormatTwice(_ word: String) -> Bool {
-        let characters = Array(word)
+        let characters = Array(word.unicodeScalars)
         var start = 0
         while start + 1 < characters.count {
             defer { start += 1 }
             guard characters[start] == "#", characters[start + 1] == "{" else { continue }
             var index = start + 2
             var depth = 0
-            var modifiers = ""
+            var modifiers: [Unicode.Scalar] = []
             scan: while index < characters.count {
                 let character = characters[index]
                 if character == "#", index + 1 < characters.count {
@@ -206,11 +206,11 @@ enum TmuxEscapeHatchPolicy {
             }
             return .allowed
         case "set-option", "set-window-option":
-            if Self.flagWords(arguments, valued: "t").contains(where: { $0.contains("F") }) {
+            if Self.flagWords(arguments, valued: "t").contains(where: { $0.unicodeScalars.contains("F") }) {
                 return .denied(reason: "\(name) -F expands formats in the value, which could run a hidden #() job, so the tmux tool can't run it.")
             }
             guard let option = Self.positionals(arguments, valued: "t").first else { return .allowed }
-            if option.hasPrefix("@remux") || Self.abbreviates(option, anyOf: layoutOptions) {
+            if Self.starts(option, with: "@remux") || Self.abbreviates(option, anyOf: layoutOptions) {
                 return .denied(reason: "\(name) can't change `\(option)`: Remux relies on window-size, aggressive-resize and its own @remux options.")
             }
             if Self.abbreviates(option, anyOf: commandOptions) {
@@ -222,7 +222,7 @@ enum TmuxEscapeHatchPolicy {
                         + "complete a #() job. Set the whole value at once."
                 )
             }
-            if let value = Self.positionals(arguments, valued: "t").dropFirst().first, value.hasSuffix("#") {
+            if let value = Self.positionals(arguments, valued: "t").dropFirst().first, value.unicodeScalars.last == "#" {
                 return .denied(
                     reason: "\(name) can't set a value ending in `#`: text added after it could make a #() job. "
                         + "End the value with another character."
@@ -244,17 +244,17 @@ enum TmuxEscapeHatchPolicy {
     /// Whether the option `word` names (an `[index]` suffix ignored) may be expanded as a format: a user
     /// `@` option, any `*-format` or `window-status-*` option, or an abbreviation of a `formatOptions` name.
     private static func expandsAsFormat(_ word: String) -> Bool {
-        let name = String(word.prefix { $0 != "[" })
-        return name.hasPrefix("@") || name.hasSuffix("-format") || name.hasPrefix("window-status-")
+        let name = optionName(word)
+        return starts(name, with: "@") || ends(name, with: "-format") || starts(name, with: "window-status-")
             || abbreviates(name, anyOf: formatOptions)
     }
 
     /// Whether the option name `word` (an `[index]` suffix ignored) is one of
     /// `names` or a prefix of one, since tmux accepts a unique prefix as the name.
     private static func abbreviates(_ word: String, anyOf names: [String]) -> Bool {
-        let name = String(word.prefix { $0 != "[" })
+        let name = optionName(word)
         guard !name.isEmpty else { return false }
-        return names.contains { $0.hasPrefix(name) }
+        return names.contains { starts($0, with: name) }
     }
 
     /// The words after the flags that `flags(_:valued:)` reads.
@@ -263,9 +263,10 @@ enum TmuxEscapeHatchPolicy {
         while index < arguments.count {
             let word = arguments[index]
             if word == "--" { return Array(arguments.dropFirst(index + 1)) }
-            guard word.hasPrefix("-"), word.count > 1 else { break }
-            for (offset, letter) in word.dropFirst().enumerated() where valued.contains(letter) {
-                if offset == word.count - 2 { index += 1 }
+            let scalars = Array(word.unicodeScalars)
+            guard scalars.first == "-", scalars.count > 1 else { break }
+            for (offset, letter) in scalars.dropFirst().enumerated() where valued.unicodeScalars.contains(letter) {
+                if offset == scalars.count - 2 { index += 1 }
                 break
             }
             index += 1
@@ -280,10 +281,11 @@ enum TmuxEscapeHatchPolicy {
         var index = 0
         while index < arguments.count {
             let word = arguments[index]
-            guard word.hasPrefix("-"), word.count > 1, word != "--" else { break }
+            let scalars = Array(word.unicodeScalars)
+            guard scalars.first == "-", scalars.count > 1, word != "--" else { break }
             found.append(word)
-            for (offset, letter) in word.dropFirst().enumerated() where valued.contains(letter) {
-                if offset == word.count - 2 { index += 1 }
+            for (offset, letter) in scalars.dropFirst().enumerated() where valued.unicodeScalars.contains(letter) {
+                if offset == scalars.count - 2 { index += 1 }
                 break
             }
             index += 1
@@ -295,16 +297,17 @@ enum TmuxEscapeHatchPolicy {
     /// them: clusters such as `-dP`, stopping at `--` or the first word that
     /// is not a flag. A letter in `valued` takes a value, the rest of its
     /// cluster or the next word.
-    private static func flags(_ arguments: [String], valued: String) -> Set<Character> {
-        var found = Set<Character>()
+    private static func flags(_ arguments: [String], valued: String) -> Set<Unicode.Scalar> {
+        var found = Set<Unicode.Scalar>()
         var index = 0
         while index < arguments.count {
             let word = arguments[index]
-            guard word.hasPrefix("-"), word.count > 1, word != "--" else { break }
-            for (offset, letter) in word.dropFirst().enumerated() {
+            let scalars = Array(word.unicodeScalars)
+            guard scalars.first == "-", scalars.count > 1, word != "--" else { break }
+            for (offset, letter) in scalars.dropFirst().enumerated() {
                 found.insert(letter)
-                if valued.contains(letter) {
-                    if offset == word.count - 2 { index += 1 }
+                if valued.unicodeScalars.contains(letter) {
+                    if offset == scalars.count - 2 { index += 1 }
                     break
                 }
             }
@@ -363,6 +366,8 @@ enum TmuxEscapeHatchPolicy {
     /// alias, else an alias or full name exactly, else the one full name it
     /// prefixes.
     static func resolve(_ word: String) -> String? {
+        // Every name is ASCII; anything else could only match one through Unicode equivalence.
+        guard word.unicodeScalars.allSatisfy(\.isASCII) else { return nil }
         if let aliased = defaultAliases[word] { return aliased }
         if let exact = commands.first(where: { $0.name == word || $0.alias == word }) {
             return exact.name
@@ -388,50 +393,63 @@ enum TmuxEscapeHatchPolicy {
     }
 
     /// Splits `command` as `words(_:)` does and notes the first thing tmux would read differently from
-    /// those words: outside single quotes, a backslash before a letter, digit or nothing (tmux decodes
-    /// `\e`, `\n`, `\u0023`, `\043` and more into other characters), a `$` that starts an environment
-    /// variable, and an unquoted `;`, which ends the command.
+    /// those words: outside single quotes, a backslash before an ASCII letter or digit or before nothing
+    /// (tmux decodes `\e`, `\n`, `\u0023`, `\043` and more into other characters), a `$` that starts an
+    /// environment variable, and a `~` that starts a word (a home directory); and an unquoted `;`, which
+    /// ends the command.
+    ///
+    /// It reads Unicode scalars, as tmux's lexer reads bytes: every character tmux treats specially is
+    /// ASCII, and a Swift `Character` can join one to a scalar before it (a Prepend scalar such as U+0600)
+    /// and hide it.
     private static func parse(_ command: String) -> Parsed {
         enum Quote { case none, single, double }
         var words: [String] = []
-        var current = ""
+        var current = String.UnicodeScalarView()
         var inWord = false
         var quote = Quote.none
         var problem: String?
-        let characters = Array(command)
+        let scalars = Array(command.unicodeScalars)
         var index = 0
         func note(_ text: String) { if problem == nil { problem = text } }
-        while index < characters.count {
-            let character = characters[index]
-            let next = index + 1 < characters.count ? characters[index + 1] : nil
+        while index < scalars.count {
+            let scalar = scalars[index]
+            let previous = index > 0 ? scalars[index - 1] : nil
+            let next = index + 1 < scalars.count ? scalars[index + 1] : nil
             index += 1
-            switch (quote, character) {
+            switch (quote, scalar) {
             case (.single, "'"):
                 quote = .none
             case (.single, _):
-                current.append(character)
+                current.append(scalar)
             case (_, "\\"):
                 inWord = true
                 guard let next else {
                     note("The tmux command ends in a backslash, which tmux reads as joining the next line. Remove it.")
                     continue
                 }
-                if next.isLetter || next.isNumber {
+                if isASCIIAlphanumeric(next) {
                     note("`\\\(next)` is a tmux escape the tmux tool can't check, so it can't run the command. Write the character itself.")
                 }
                 current.append(next)
                 index += 1
-            case (_, "$") where next.map { $0 == "{" || $0 == "_" || $0.isLetter || $0.isNumber } ?? false:
+            case (_, "$") where next.map { $0 == "{" || $0 == "_" || isASCIIAlphanumeric($0) } ?? false:
                 note(
                     "`$` before a name expands an environment variable when tmux reads the command, which the tmux "
                         + "tool can't check. Put the text in single quotes to keep it literal."
                 )
-                current.append(character)
+                current.append(scalar)
+                inWord = true
+            case (_, "~") where previous.map { [" ", "\t", "'", "\""].contains($0) } ?? true:
+                note(
+                    "A `~` that starts a word expands to a home directory when tmux reads the command, which the tmux "
+                        + "tool can't check. Put it in single quotes to keep it literal."
+                )
+                current.append(scalar)
                 inWord = true
             case (.double, "\""):
                 quote = .none
             case (.double, _):
-                current.append(character)
+                current.append(scalar)
             case (.none, "'"):
                 quote = .single
                 inWord = true
@@ -440,20 +458,51 @@ enum TmuxEscapeHatchPolicy {
                 inWord = true
             case (.none, ";"):
                 note("An unquoted `;` starts another tmux command, and the tmux tool runs one command at a time. Send each on its own.")
-                current.append(character)
+                current.append(scalar)
                 inWord = true
-            case (.none, _) where character.isWhitespace:
+            case (.none, " "), (.none, "\t"):
                 if inWord {
-                    words.append(current)
-                    current = ""
+                    words.append(String(current))
+                    current = String.UnicodeScalarView()
                     inWord = false
                 }
             case (.none, _):
-                current.append(character)
+                current.append(scalar)
                 inWord = true
             }
         }
-        if inWord { words.append(current) }
+        if inWord { words.append(String(current)) }
         return Parsed(words: words, problem: problem)
+    }
+
+    // MARK: Scalars
+
+    // tmux reads bytes, so words are compared scalar by scalar, never by Swift's `Character` or its
+    // Unicode-equivalence rules.
+
+    private static func isASCIIAlphanumeric(_ scalar: Unicode.Scalar) -> Bool {
+        ("a"..."z").contains(scalar) || ("A"..."Z").contains(scalar) || ("0"..."9").contains(scalar)
+    }
+
+    private static func starts(_ word: String, with prefix: String) -> Bool {
+        word.unicodeScalars.starts(with: prefix.unicodeScalars)
+    }
+
+    private static func ends(_ word: String, with suffix: String) -> Bool {
+        word.unicodeScalars.reversed().starts(with: suffix.unicodeScalars.reversed())
+    }
+
+    /// Whether `part` occurs in `word`, scalar by scalar.
+    private static func holds(_ word: String, _ part: String) -> Bool {
+        let scalars = Array(word.unicodeScalars), part = Array(part.unicodeScalars)
+        guard scalars.count >= part.count else { return false }
+        return (0...(scalars.count - part.count)).contains { Array(scalars[$0..<($0 + part.count)]) == part }
+    }
+
+    /// The option name `word` holds, without an `[index]` suffix.
+    private static func optionName(_ word: String) -> String {
+        var name = String.UnicodeScalarView()
+        name.append(contentsOf: word.unicodeScalars.prefix { $0 != "[" })
+        return String(name)
     }
 }

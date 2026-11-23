@@ -332,6 +332,46 @@ final class TmuxEscapeHatchPolicyTests: XCTestCase {
         guard case .denied = TmuxEscapeHatchPolicy.check("set -ga @p '(touch x)'") else { return XCTFail("second allowed") }
     }
 
+    func testPrependScalarsCannotHideAConstruct() {
+        for prepend in ["\u{600}", "\u{605}", "\u{110BD}"] {
+            for command in [
+                "display-message \(prepend)#(touch /tmp/x)",
+                "display -p '\(prepend)#(touch /tmp/x)'",
+                "display -p \"\(prepend)\\043(x)\"",
+                "display -p x\(prepend);kill-server",
+                "display -p \(prepend)$HOME",
+                "display -p 'x\(prepend)' ;kill-server",
+                "display -p \"x\(prepend)\" ;kill-server",
+                "display -p '#{\(prepend)E:status-left}'",
+                "set -g @p 'x\(prepend)#'",
+                "set -ga @p\(prepend) x",
+                "\(prepend)#",
+            ] {
+                guard case .denied = TmuxEscapeHatchPolicy.check(command) else {
+                    XCTFail("allowed: \(command.unicodeScalars.map { String($0.value, radix: 16) })")
+                    continue
+                }
+            }
+            XCTAssertEqual(
+                TmuxEscapeHatchPolicy.words("set -g 'a\(prepend)' b \"c\(prepend)\" d"),
+                ["set", "-g", "a\(prepend)", "b", "c\(prepend)", "d"],
+                "quote state stays in step"
+            )
+        }
+    }
+
+    func testLeadingTildeIsDenied() {
+        for command in ["display -p ~", "display -p ~/x", "display -p ~root", #"display -p x "~""#, "display -p ''~"] {
+            guard case .denied = TmuxEscapeHatchPolicy.check(command) else {
+                XCTFail("allowed: \(command)")
+                continue
+            }
+        }
+        for command in ["display -p '~'", "display -p a~b", #"display -p \~"#] {
+            XCTAssertEqual(TmuxEscapeHatchPolicy.check(command), .allowed, command)
+        }
+    }
+
     func testWordsFollowTmuxQuoting() {
         XCTAssertEqual(
             TmuxEscapeHatchPolicy.words(#"  set -g 'a b' "c \"d\"" e\ f ''"#),
