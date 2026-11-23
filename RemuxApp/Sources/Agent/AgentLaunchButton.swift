@@ -1,17 +1,5 @@
 import SwiftUI
 
-private struct AgentSessionKey: EnvironmentKey {
-    static let defaultValue: AgentSession? = nil
-}
-
-extension EnvironmentValues {
-    /// The app's agent conversation, for the terminal's launch button. Without one there is no button.
-    var agentSession: AgentSession? {
-        get { self[AgentSessionKey.self] }
-        set { self[AgentSessionKey.self] = newValue }
-    }
-}
-
 /// Starts a text conversation with the agent. While one is live and out of sight, a small dot says so.
 struct AgentLaunchButton: View {
     @ObservedObject var agent: AgentSession

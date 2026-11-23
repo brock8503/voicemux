@@ -4646,23 +4646,59 @@ final class RemuxRootModelTests: XCTestCase {
     func testSaveAgentConfigurationPersistsAndReloads() async throws {
         let harness = makeHarness(agentConfiguration: nil)
         await harness.model.load()
-        let secretBefore = await harness.model.storedAgentAppSecret()
-        XCTAssertNil(secretBefore)
+        let hadSecretBefore = await harness.model.hasStoredAgentSecret()
+        XCTAssertFalse(hadSecretBefore)
         let saved = AgentConfiguration(
             agentID: "settings-agent",
             tokenEndpoint: URL(string: "https://example.test/token"),
             voiceEnabled: true
         )
 
-        try await harness.model.saveAgentConfiguration(saved, appSecret: "s3cret")
+        try await harness.model.saveAgentConfiguration(saved, secret: .set("s3cret"))
 
         XCTAssertEqual(harness.model.agentConfiguration, saved)
         let stored = try await harness.agentCredentialStore.loadConfiguration()
         XCTAssertEqual(stored, saved)
         let storedSecret = try await harness.agentCredentialStore.appSecret()
         XCTAssertEqual(storedSecret, "s3cret")
-        let secretAfter = await harness.model.storedAgentAppSecret()
-        XCTAssertEqual(secretAfter, "s3cret")
+        let hasSecretAfter = await harness.model.hasStoredAgentSecret()
+        XCTAssertTrue(hasSecretAfter)
+    }
+
+    func testAgentSecretEditKeepSetAndClear() async throws {
+        let harness = makeHarness(agentConfiguration: nil)
+        await harness.model.load()
+        let saved = AgentConfiguration(agentID: "a", tokenEndpoint: nil, voiceEnabled: true)
+        try await harness.model.saveAgentConfiguration(saved, secret: .set("first"))
+
+        var edited = saved
+        edited.voiceEnabled = false
+        try await harness.model.saveAgentConfiguration(edited, secret: .keep)
+        let kept = try await harness.agentCredentialStore.appSecret()
+        XCTAssertEqual(kept, "first")
+        XCTAssertEqual(harness.model.agentConfiguration, edited)
+
+        try await harness.model.saveAgentConfiguration(edited, secret: .set("second"))
+        let replaced = try await harness.agentCredentialStore.appSecret()
+        XCTAssertEqual(replaced, "second")
+
+        try await harness.model.saveAgentConfiguration(edited, secret: .clear)
+        let cleared = try await harness.agentCredentialStore.appSecret()
+        XCTAssertNil(cleared)
+        let hasSecret = await harness.model.hasStoredAgentSecret()
+        XCTAssertFalse(hasSecret)
+    }
+
+    func testAgentEndpointInputRequiresHTTPS() {
+        XCTAssertEqual(AgentEndpointInput(text: ""), .none)
+        XCTAssertEqual(AgentEndpointInput(text: "   "), .none)
+        XCTAssertEqual(AgentEndpointInput(text: "http://example.test/t"), .invalid)
+        XCTAssertEqual(AgentEndpointInput(text: "example.test/t"), .invalid)
+        XCTAssertEqual(AgentEndpointInput(text: "https://"), .invalid)
+        XCTAssertEqual(
+            AgentEndpointInput(text: " HTTPS://example.test/t "),
+            .valid(URL(string: "HTTPS://example.test/t")!)
+        )
     }
 
     func testAgentContextStartsOnHomeAndPassesDynamicVariables() async throws {

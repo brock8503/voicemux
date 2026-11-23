@@ -655,9 +655,9 @@ private struct RemuxWorkspaceShell: View {
     private var agentSettingsActions: AgentSettingsActions {
         AgentSettingsActions(
             configuration: { model.agentConfiguration },
-            storedSecret: { await model.storedAgentAppSecret() },
+            hasStoredSecret: { await model.hasStoredAgentSecret() },
             save: { configuration, secret in
-                try await model.saveAgentConfiguration(configuration, appSecret: secret)
+                try await model.saveAgentConfiguration(configuration, secret: secret)
             }
         )
     }

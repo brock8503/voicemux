@@ -3,8 +3,8 @@ import SwiftUI
 /// What Settings needs from the app to read and save the agent's configuration.
 struct AgentSettingsActions: Sendable {
     var configuration: @MainActor @Sendable () -> AgentConfiguration?
-    var storedSecret: @MainActor @Sendable () async -> String?
-    var save: @MainActor @Sendable (AgentConfiguration, String?) async throws -> Void
+    var hasStoredSecret: @MainActor @Sendable () async -> Bool
+    var save: @MainActor @Sendable (AgentConfiguration, AgentSecretEdit) async throws -> Void
 }
 
 private struct AgentSettingsActionsKey: EnvironmentKey {
@@ -27,38 +27,25 @@ struct AgentSettingsSection: View {
     @State private var appSecret = ""
     @State private var voiceEnabled = true
     @State private var hasStoredSecret = false
-    @State private var storedSecret: String?
     @State private var hasLoaded = false
     @State private var saveError: String?
     @State private var didSave = false
 
-    /// The token provider rejects anything but https, so Settings does too.
-    private var endpointURL: URL? {
-        let trimmed = tokenEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        return URL(string: trimmed)
-    }
+    private var endpoint: AgentEndpointInput { AgentEndpointInput(text: tokenEndpoint) }
 
-    private var endpointIsInvalid: Bool {
-        let trimmed = tokenEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        guard let url = endpointURL, url.scheme?.lowercased() == "https", url.host?.isEmpty == false else {
-            return true
-        }
-        return false
-    }
+    private var endpointIsInvalid: Bool { endpoint == .invalid }
 
     var body: some View {
         if let actions {
             Section {
-                TextField("Agent ID", text: $agentID)
+                TextField("Agent ID", text: edited($agentID))
                     .font(RemuxFont.body)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("agent.settings.agent-id")
 
                 VStack(alignment: .leading, spacing: 6) {
-                    TextField("Token endpoint", text: $tokenEndpoint)
+                    TextField("Token endpoint", text: edited($tokenEndpoint))
                         .font(RemuxFont.body)
                         .keyboardType(.URL)
                         .textContentType(.URL)
@@ -73,18 +60,28 @@ struct AgentSettingsSection: View {
                     }
                 }
 
-                SecureField(hasStoredSecret ? "Saved" : "App secret", text: $appSecret)
+                SecureField(hasStoredSecret ? "Saved" : "App secret", text: edited($appSecret))
                     .font(RemuxFont.body)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("agent.settings.app-secret")
 
-                Toggle("Voice", isOn: $voiceEnabled)
+                Toggle("Voice", isOn: edited($voiceEnabled))
                     .font(RemuxFont.body)
                     .tint(.accentColor)
                     .accessibilityIdentifier("agent.settings.voice")
 
-                Button("Save") { save(using: actions) }
+                if hasStoredSecret {
+                    Button("Remove secret", role: .destructive) {
+                        save(using: actions, secret: .clear)
+                    }
+                    .font(RemuxFont.body)
+                    .accessibilityIdentifier("agent.settings.remove-secret")
+                }
+
+                Button("Save") {
+                    save(using: actions, secret: appSecret.isEmpty ? .keep : .set(appSecret))
+                }
                     .font(RemuxFont.body)
                     .disabled(endpointIsInvalid)
                     .accessibilityIdentifier("agent.settings.save")
@@ -117,27 +114,38 @@ struct AgentSettingsSection: View {
                     tokenEndpoint = configuration.tokenEndpoint?.absoluteString ?? ""
                     voiceEnabled = configuration.voiceEnabled
                 }
-                storedSecret = await actions.storedSecret()
-                hasStoredSecret = storedSecret != nil
+                hasStoredSecret = await actions.hasStoredSecret()
             }
         }
     }
 
-    private func save(using actions: AgentSettingsActions) {
+    /// A binding that also clears the "Saved" confirmation, since the field no longer matches what was saved.
+    private func edited<Value>(_ binding: Binding<Value>) -> Binding<Value> {
+        Binding(
+            get: { binding.wrappedValue },
+            set: {
+                binding.wrappedValue = $0
+                didSave = false
+            }
+        )
+    }
+
+    private func save(using actions: AgentSettingsActions, secret: AgentSecretEdit) {
         let configuration = AgentConfiguration(
             agentID: agentID.trimmingCharacters(in: .whitespacesAndNewlines),
-            tokenEndpoint: endpointURL,
+            tokenEndpoint: endpoint.url,
             voiceEnabled: voiceEnabled
         )
-        // An empty field keeps the stored secret; saving a nil secret would delete it.
-        let secret = appSecret.isEmpty ? storedSecret : appSecret
         saveError = nil
         didSave = false
         Task {
             do {
                 try await actions.save(configuration, secret)
-                storedSecret = secret
-                hasStoredSecret = secret != nil
+                switch secret {
+                case .set: hasStoredSecret = true
+                case .clear: hasStoredSecret = false
+                case .keep: break
+                }
                 appSecret = ""
                 didSave = true
             } catch {

@@ -2670,15 +2670,22 @@ final class RemuxRootModel: ObservableObject {
     }
 
     /// Saves the agent's settings from Settings, then reads them back so the next conversation uses them.
-    func saveAgentConfiguration(_ configuration: AgentConfiguration, appSecret: String?) async throws {
+    /// `.keep` re-saves the stored secret as it is; a failed read of it fails the save rather than dropping it.
+    func saveAgentConfiguration(_ configuration: AgentConfiguration, secret: AgentSecretEdit) async throws {
+        let appSecret: String?
+        switch secret {
+        case .keep: appSecret = try await dependencies.agentCredentialStore.appSecret()
+        case .set(let text): appSecret = text
+        case .clear: appSecret = nil
+        }
         try await dependencies.agentCredentialStore.save(configuration, appSecret: appSecret)
         await reloadAgentConfiguration()
     }
 
-    /// The stored app secret, so Settings can keep it when the field is left empty. It is never displayed.
-    func storedAgentAppSecret() async -> String? {
+    /// Whether an app secret is stored. Settings shows only that, never the secret.
+    func hasStoredAgentSecret() async -> Bool {
         let secret = try? await dependencies.agentCredentialStore.appSecret()
-        return (secret ?? "").isEmpty ? nil : secret
+        return !(secret ?? "").isEmpty
     }
 
     fileprivate func makeAgentTransport() throws -> any AgentTransport {

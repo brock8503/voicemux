@@ -11,13 +11,12 @@ final class AgentUITests: AgentUITestCase {
         launchWithAgentScript("live-on-start")
         app.buttons["agent.launch"].tap()
         XCTAssertTrue(app.otherElements["agent.dock"].waitForExistence(timeout: 3))
-        let deadline = Date().addingTimeInterval(5)
-        var log = transportLog()
-        while !log.contains(where: { $0.contains("start(text)") }), Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.2)
-            log = transportLog()
-        }
-        XCTAssertTrue(log.contains(where: { $0.contains("start(text)") }), "transport log: \(log)")
+        let probe = app.descendants(matching: .any)["agent.debug.transport"].firstMatch
+        let started = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value CONTAINS %@", "start(text)"),
+            object: probe
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [started], timeout: 5), .completed, "transport log: \(transportLog())")
     }
 
     func testAgentSettingsFieldsExist() {
