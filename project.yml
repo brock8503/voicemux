@@ -98,6 +98,10 @@ targets:
       # The host server's send-keys key names, shared so the approval card shows keys as the server sends them.
       - path: tools/remux-mcp/test/key-name-vectors.json
         buildPhase: resources
+      # The UI test sources, read as text so the unit tests can check their fixtures and waits.
+      - path: RemuxAppUITests
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: Remux
       - framework: ../ghostty-remux-upstream-rebuild/macos/GhosttyKit.xcframework

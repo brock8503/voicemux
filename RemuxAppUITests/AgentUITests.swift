@@ -835,9 +835,8 @@ final class AgentUITests: AgentUITestCase {
         let indicator = element("agent.typing-indicator")
         XCTAssertTrue(indicator.waitForExistence(timeout: 3), "calls: \(recordedControlCalls())")
         XCTAssertEqual(element("agent.highlight.pane.%0").value as? String, "typing")
-        // Well past the 0.6 s a highlight is shown at least, the paste still runs.
-        Thread.sleep(forTimeInterval: 2)
-        XCTAssertTrue(indicator.exists, "the indicator went before the paste finished")
+        // Well past the 0.6 s a highlight is shown at least, the paste still runs: the indicator holds for 2 s.
+        XCTAssertFalse(indicator.waitForNonExistence(timeout: 2), "the indicator went before the paste finished")
         XCTAssertFalse(app.staticTexts["agent.dock.line"].label.contains("Typed make test"), "the paste finished early")
         XCTAssertTrue(indicator.waitForNonExistence(timeout: 8), "the indicator outlived the paste")
     }
