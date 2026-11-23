@@ -652,6 +652,7 @@ final class RemuxRootModel: ObservableObject {
     init(
         dependencies: RemuxAppDependencies,
         terminalScreenModelFactory: TerminalScreenModelFactory? = nil,
+        composer: GhosttyComposerModel = GhosttyComposerModel(),
         makeNetworkPathObserver: (
             @escaping @Sendable () -> Void
         ) -> any RemuxNetworkPathObserving = { RemuxNetworkPathObserver(onUsablePathChange: $0) }
@@ -681,7 +682,6 @@ final class RemuxRootModel: ObservableObject {
             contextProvider: { agentSource.dynamicVariables() }
         )
         self.agent = agent
-        let composer = GhosttyComposerModel()
         self.composer = composer
         self.agentAudio = AgentAudioCoordinator(
             session: agent,
@@ -2040,6 +2040,8 @@ final class RemuxRootModel: ObservableObject {
             hasBeenInBackground = true
             cancelAllSessionRefreshes()
             endTextAgentConversation(reason: "App went to the background")
+            // The audio background mode keeps the app running for voice, so dictation would keep recording.
+            Task { [composer] in await composer.finishDictation() }
         }
         // A connection can die silently while the app is suspended (the network changed, a router dropped it), and
         // a tmux session would otherwise find out only when TCP gives up, minutes later. Offline, the check waits

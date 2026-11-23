@@ -7,8 +7,9 @@ import Foundation
     var isDictating: Bool { get }
     /// While set, starting dictation does nothing.
     var isDictationBlocked: Bool { get set }
-    /// Stops dictation, leaving the draft as it was before dictation began.
-    func cancelDictation()
+    /// Stops dictation, committing what was heard to the draft, and returns only once the capture session
+    /// has torn down and deactivated the audio session, so the microphone is free for the agent.
+    func finishDictation() async
 }
 
 extension GhosttyComposerModel: AgentDictationControlling {}
@@ -32,7 +33,7 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
 }
 
 /// Hands the microphone between the composer's dictation and the agent's voice conversation, so two are
-/// never open: starting voice cancels dictation first, and dictation is blocked while voice is live. It also
+/// never open: starting voice finishes dictation first, and dictation is blocked while voice is live. It also
 /// pauses the conversation's microphone when another app (a phone call, Siri) interrupts the audio, until the
 /// user resumes it. A route change (AirPods connecting or leaving) is left to the SDK and ends nothing.
 @MainActor final class AgentAudioCoordinator: ObservableObject {
@@ -42,45 +43,67 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     static let interruptedBanner = "Paused for a call. Tap to resume."
     static let microphoneDeniedBanner = "Remux can't use the microphone. Allow it in Settings."
 
+    /// What an interruption notification says.
+    private struct Interruption: Sendable {
+        let type: AVAudioSession.InterruptionType
+        /// The app was suspended through the interruption and is told of it only now; nothing is interrupting.
+        let wasSuspended: Bool
+    }
+
     private let session: AgentSession
     private let dictation: any AgentDictationControlling
     private let permission: any AgentMicrophonePermission
+    private let activateAudioSession: @MainActor () -> Void
     /// Whether the interruption muted the microphone, so resuming unmutes only what it muted.
     private var mutedByInterruption = false
+    /// The latest change to the microphone. Each waits for the one before, so a resume never overtakes the
+    /// interruption's mute.
+    private var microphoneChange: Task<Void, Never>?
     private var observations: Set<AnyCancellable> = []
 
+    /// `activateAudioSession` reactivates the audio session on resume; tests replace it.
     init(
         session: AgentSession,
         dictation: any AgentDictationControlling,
         permission: any AgentMicrophonePermission,
-        notificationCenter: NotificationCenter = .default
+        notificationCenter: NotificationCenter = .default,
+        activateAudioSession: @escaping @MainActor () -> Void = {
+            try? AVAudioSession.sharedInstance().setActive(true)
+        }
     ) {
         self.session = session
         self.dictation = dictation
         self.permission = permission
+        self.activateAudioSession = activateAudioSession
         session.$phase
             .sink { [weak self] phase in self?.phaseWillChange(to: phase) }
             .store(in: &observations)
         notificationCenter.publisher(for: AVAudioSession.interruptionNotification)
-            .compactMap { notification -> AVAudioSession.InterruptionType? in
-                (notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
-                    .flatMap(AVAudioSession.InterruptionType.init(rawValue:))
+            .compactMap { notification -> Interruption? in
+                let info = notification.userInfo
+                guard let type = (info?[AVAudioSessionInterruptionTypeKey] as? UInt)
+                    .flatMap(AVAudioSession.InterruptionType.init(rawValue:)) else { return nil }
+                return Interruption(
+                    type: type,
+                    wasSuspended: info?[AVAudioSessionInterruptionWasSuspendedKey] as? Bool ?? false
+                )
             }
             // iOS posts interruptions on a thread of its own.
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] type in
-                MainActor.assumeIsolated { self?.handleInterruption(type) }
+            .sink { [weak self] interruption in
+                MainActor.assumeIsolated { self?.handle(interruption) }
             }
             .store(in: &observations)
     }
 
-    /// Starts a voice conversation. Dictation that is running is cancelled first, keeping the draft. Without
-    /// the microphone, a text conversation starts instead and `banner` says how to allow it.
+    /// Starts a voice conversation. Dictation that is running is finished first, its words kept in the draft,
+    /// and the conversation starts only once dictation has let go of the microphone. Without the microphone,
+    /// a text conversation starts instead and `banner` says how to allow it.
     func startVoice() async {
-        if dictation.isDictating { dictation.cancelDictation() }
-        // Blocked from here, so dictation can't take the microphone while the permission prompt is up.
+        // Blocked from here, so dictation can't take the microphone back while it is handed over.
         dictation.isDictationBlocked = true
-        banner = nil
+        if dictation.isDictating { await dictation.finishDictation() }
+        if banner == Self.microphoneDeniedBanner { banner = nil }
         guard await permission.request() else {
             dictation.isDictationBlocked = false
             banner = Self.microphoneDeniedBanner
@@ -90,12 +113,29 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
         await session.launch(mode: .voice)
     }
 
-    /// Unmutes the microphone an interruption muted and clears its banner. The banner's tap calls it.
+    /// Reactivates the audio session the interruption took, unmutes the microphone it muted, and clears its
+    /// banner. The banner's tap calls it.
     func resume() async {
         if banner == Self.interruptedBanner { banner = nil }
-        guard mutedByInterruption else { return }
+        let unmute = mutedByInterruption
         mutedByInterruption = false
-        await session.setMicMuted(false)
+        await changeMicrophone { [session, activateAudioSession] in
+            // iOS deactivates the session for the call, and LiveKit doesn't reactivate it on unmute. Whether
+            // this brings the microphone back after a real call needs a check on a device.
+            activateAudioSession()
+            if unmute { await session.setMicMuted(false) }
+        }.value
+    }
+
+    @discardableResult
+    private func changeMicrophone(_ change: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let previous = microphoneChange
+        let task = Task { @MainActor in
+            await previous?.value
+            await change()
+        }
+        microphoneChange = task
+        return task
     }
 
     private var isVoiceConversation: Bool {
@@ -117,14 +157,14 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
         }
     }
 
-    private func handleInterruption(_ type: AVAudioSession.InterruptionType) {
-        switch type {
+    private func handle(_ interruption: Interruption) {
+        switch interruption.type {
         case .began:
-            guard isVoiceConversation else { return }
+            guard !interruption.wasSuspended, isVoiceConversation else { return }
             banner = Self.interruptedBanner
             guard !session.isMicMuted, !mutedByInterruption else { return }
             mutedByInterruption = true
-            Task { await session.setMicMuted(true) }
+            changeMicrophone { [session] in await session.setMicMuted(true) }
         case .ended:
             // Never unmuted on its own: the user may still be on the call. `resume()` unmutes.
             break

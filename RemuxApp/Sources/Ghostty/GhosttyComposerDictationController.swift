@@ -638,6 +638,8 @@ final class GhosttyComposerDictationController: ObservableObject {
     private var onTranscript: ((String) -> Void)?
     private var onFailure: ((String) -> Void)?
     private var afterTranscription: (() -> Void)?
+    /// Run once the session ends and the backend has let go of the microphone (`finishReleasingMicrophone`).
+    private var microphoneReleased: [@MainActor @Sendable () -> Void] = []
 
     static func makeDefault() -> GhosttyComposerDictationController {
 #if DEBUG
@@ -727,6 +729,24 @@ final class GhosttyComposerDictationController: ObservableObject {
         GhosttyRuntimeTrace.perf("composer.dictation.finishRequested id=\(sessionID)")
 
         backend.finish(id: sessionID)
+    }
+
+    /// Stops listening and keeps what was heard, as `finish` does, then runs `completion` once the backend has
+    /// torn its capture down and deactivated the audio session, so another user of the microphone can start.
+    /// A session still starting has heard nothing and is cancelled; without one, `completion` runs at once.
+    func finishReleasingMicrophone(_ completion: @escaping @MainActor @Sendable () -> Void) {
+        switch phase {
+        case .idle:
+            completion()
+        case .recording:
+            microphoneReleased.append(completion)
+            finish()
+        case .transcribing:
+            microphoneReleased.append(completion)
+        case .preparing, .starting:
+            microphoneReleased.append(completion)
+            cancel()
+        }
     }
 
     func cancel() {
@@ -917,8 +937,17 @@ final class GhosttyComposerDictationController: ObservableObject {
         onTranscript = nil
         onFailure = nil
         afterTranscription = nil
-        guard shouldCancelBackend else { return }
-        backend.cancel(id: invalidatedSessionID) {}
+        let released = microphoneReleased
+        microphoneReleased = []
+        guard shouldCancelBackend else {
+            released.forEach { $0() }
+            return
+        }
+        // The backend calls back once its capture session is torn down, the audio session deactivated with it.
+        backend.cancel(id: invalidatedSessionID) {
+            guard !released.isEmpty else { return }
+            Task { @MainActor in released.forEach { $0() } }
+        }
     }
 
     private func isCurrentStartingSession(_ requestedSessionID: UInt64) -> Bool {

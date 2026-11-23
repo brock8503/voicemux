@@ -94,8 +94,10 @@ import Foundation
     var beforeStart: (@MainActor () async -> Void)?
     var beforeEnd: (@MainActor () async -> Void)?
     var beforeUpdateContext: (@MainActor () async -> Void)?
+    var beforeSetMicMuted: (@MainActor (Bool) async -> Void)?
 
     func setMicMuted(_ muted: Bool) async throws {
+        await beforeSetMicMuted?(muted)
         if failSetMicMuted { throw ScriptedFailure() }
         micMutedStates.append(muted)
         log.append("mic(\(muted))")

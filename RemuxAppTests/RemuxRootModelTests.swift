@@ -4617,6 +4617,31 @@ final class RemuxRootModelTests: XCTestCase {
         XCTAssertEqual(harness.agentTransports.created.first?.endCount, 0)
     }
 
+#if DEBUG
+    func testScenePhaseBackgroundFinishesDictation() async throws {
+        let composer = GhosttyComposerModel(
+            dictationController: GhosttyComposerDictationController(
+                backend: GhosttyDebugComposerDictationBackend(
+                    configuration: GhosttyDebugComposerDictationConfiguration(transcript: "list the panes")
+                ),
+                authorizationClient: .debugAuthorized
+            )
+        )
+        let harness = makeHarness(composer: composer)
+        await harness.model.load()
+        composer.draft = "Please"
+        composer.startDictation()
+        let recording = await waitUntil { composer.dictationController.phase == .recording }
+        XCTAssertTrue(recording)
+
+        harness.model.handleAppLifecyclePhase(.background)
+
+        let finished = await waitUntil { !composer.isDictating }
+        XCTAssertTrue(finished, "dictation keeps recording in the background")
+        XCTAssertEqual(composer.draft, "Please list the panes", "what was heard stays in the draft")
+    }
+#endif
+
     func testAgentLaunchFailsWithoutConfiguredAgent() async throws {
         let harness = makeHarness(agentConfiguration: nil)
         await harness.model.load()
@@ -5728,7 +5753,8 @@ extension XCTestCase {
             tokenEndpoint: nil,
             voiceEnabled: true
         ),
-        agentScript: AgentScript = .liveOnStart
+        agentScript: AgentScript = .liveOnStart,
+        composer: GhosttyComposerModel? = nil
     ) -> RemuxRootModelHarness {
         let profileRepository = TestConnectionProfileRepository(
             servers: servers,
@@ -5796,6 +5822,7 @@ extension XCTestCase {
             model: RemuxRootModel(
                 dependencies: dependencies,
                 terminalScreenModelFactory: resolvedTerminalScreenModelFactory,
+                composer: composer ?? GhosttyComposerModel(),
                 makeNetworkPathObserver: { onUsablePathChange in
                     networkPath.attach(onUsablePathChange)
                     return networkPath

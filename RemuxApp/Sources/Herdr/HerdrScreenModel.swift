@@ -921,6 +921,9 @@ final class HerdrScreenModel {
         return pane
     }
 
+    /// Whether the frame on screen draws `paneID`, as input to it needs. The agent's tools ask it.
+    func drawsPane(_ paneID: String) -> Bool { isDrawn(paneID) }
+
     /// Whether the frame on screen draws `paneID` with its text, and no newer frame waits off screen.
     private func isDrawn(_ paneID: String) -> Bool {
         pendingFrame == nil && layout?.panes.contains { $0.paneID == paneID && $0.hasTextArea } == true

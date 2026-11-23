@@ -10,6 +10,14 @@ import Foundation
 @MainActor struct HerdrAgentControl {
     let model: HerdrScreenModel
     var waiting: RemuxAppControl.Waiting = .standard
+    /// Whether the terminal is on screen (`RemuxRootModel.terminalIsOnScreen`). Off screen, a pane that isn't
+    /// drawn can't be drawn, so input to it fails at once.
+    var isTerminalOnScreen: @MainActor () -> Bool = { true }
+
+    /// Throws "Open the terminal to type." when the terminal is off screen and `paneID` isn't drawn.
+    private func requireDrawable(_ paneID: String) throws {
+        guard isTerminalOnScreen() || model.drawsPane(paneID) else { throw RemuxAppControl.openTheTerminal }
+    }
 
     // MARK: State
 
@@ -144,6 +152,7 @@ import Foundation
 
     func typeText(_ text: String, submit: Bool, pane: String?) async throws {
         let paneID = try resolvePane(pane)
+        try requireDrawable(paneID)
         if !text.isEmpty, !(await model.sendPasteAwaitingDelivery(text, toPane: paneID)) {
             throw AgentControlError.failed("Herdr didn't take the text for pane \(paneID).")
         }
@@ -154,6 +163,7 @@ import Foundation
 
     func sendKeys(_ inputs: [RemuxAppControl.KeyInput], pane: String?) throws {
         let paneID = try resolvePane(pane)
+        try requireDrawable(paneID)
         for input in inputs {
             switch input {
             case .text(let text):
@@ -169,6 +179,7 @@ import Foundation
 
     func shortcutExecutor(pane: String?) throws -> ShortcutExecutor {
         let paneID = try resolvePane(pane)
+        try requireDrawable(paneID)
         guard paneID == model.inputPaneID else {
             throw AgentControlError.failed("Herdr runs shortcuts only in the focused pane. Call focus_pane first.")
         }
@@ -188,10 +199,13 @@ import Foundation
         let start = ContinuousClock.now
         let limit = waiting.commandWait(budget: budget)
         let paneID = try resolvePane(pane)
+        // Checked before the reveal, so a pane on another tab isn't brought up only to fail.
+        try requireDrawable(paneID)
         if paneID != model.inputPaneID {
             try check(model.reveal(.pane(paneID), bootID: bootID), "focus pane \(paneID)")
             let deadline = ContinuousClock.now + waiting.surfaceWait
             while model.inputPaneID != paneID {
+                try requireDrawable(paneID)
                 guard ContinuousClock.now < deadline else {
                     throw AgentControlError.failed("Pane \(paneID) isn't ready for input yet. Try again in a moment.")
                 }

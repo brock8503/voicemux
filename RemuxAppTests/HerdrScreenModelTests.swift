@@ -7496,6 +7496,47 @@ extension HerdrScreenModelTests {
         XCTAssertEqual(text, AgentPaneText(pane: "w1:p1", text: "a\nb", truncated: false))
     }
 
+    func testAgentControlOffScreenSaysToOpenTheTerminalForAPaneThatIsNotDrawn() async throws {
+        let harness = await makeHarness()
+        _ = try await shownWorkspaces(harness, zoomingOnShow: false)
+        var control = HerdrAgentControl(model: harness.model)
+        control.isTerminalOnScreen = { false }
+        let enter = try RemuxAppControl.input(for: AgentKeyParser.parse("Enter"))
+
+        // w1:p3 is on tab t2, which isn't drawn; under the voice screen it never can be.
+        do {
+            try await control.typeText("ls", submit: true, pane: "w1:p3")
+            XCTFail("expected typing to fail")
+        } catch {
+            XCTAssertEqual(error as? AgentControlError, .failed("Open the terminal to type."))
+        }
+        XCTAssertThrowsError(try control.sendKeys([enter], pane: "w1:p3")) { error in
+            XCTAssertEqual(error as? AgentControlError, .failed("Open the terminal to type."))
+        }
+        let started = ContinuousClock.now
+        do {
+            _ = try await control.runCommand("ls", pane: "w1:p3", budget: .seconds(115))
+            XCTFail("expected the run to fail")
+        } catch {
+            XCTAssertEqual(error as? AgentControlError, .failed("Open the terminal to type."))
+        }
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(1), "it fails at once rather than waiting for the pane")
+    }
+
+    func testAgentControlOffScreenStillSendsKeysToADrawnPane() async throws {
+        let harness = await makeHarness()
+        let session = try await shownWorkspaces(harness, zoomingOnShow: false)
+        var index = session.next
+        var control = HerdrAgentControl(model: harness.model)
+        control.isTerminalOnScreen = { false }
+        let enter = try RemuxAppControl.input(for: AgentKeyParser.parse("Enter"))
+
+        try control.sendKeys([enter], pane: "w1:p2")
+
+        let keyed = try await nextWrite(session.bridge, from: &index, paneInput)
+        XCTAssertEqual(keyed, frame("w1:p2", [HerdrInputTranslator.event(for: RemuxAppControl.enterPress)!]))
+    }
+
     func testAgentControlSendsKeysToAPaneAndCharactersOnlyToTheFocusedOne() async throws {
         let harness = await makeHarness()
         let session = try await shownWorkspaces(harness, zoomingOnShow: false)

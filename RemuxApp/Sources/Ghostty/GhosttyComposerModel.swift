@@ -182,6 +182,13 @@ final class GhosttyComposerModel: ObservableObject {
         dictationController.finish()
     }
 
+    /// Finishes dictation, keeping what was heard in the draft, and returns once the microphone is let go.
+    func finishDictation() async {
+        await withCheckedContinuation { continuation in
+            dictationController.finishReleasingMicrophone { continuation.resume() }
+        }
+    }
+
     func stopDictationImmediately() {
         dictationController.stopImmediately()
     }

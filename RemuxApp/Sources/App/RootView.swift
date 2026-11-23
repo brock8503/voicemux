@@ -180,17 +180,11 @@ private struct RemuxWorkspaceShell: View {
             model.handleAppLifecyclePhase(
                 RemuxAppLifecycleProjection(scenePhase: scenePhase).appLifecyclePhase
             )
-            if scenePhase == .background {
-                composer.stopDictationImmediately()
-            }
         }
         .onChange(of: scenePhase) { _, newPhase in
             model.handleAppLifecyclePhase(
                 RemuxAppLifecycleProjection(scenePhase: newPhase).appLifecyclePhase
             )
-            if newPhase == .background {
-                composer.stopDictationImmediately()
-            }
         }
         .onChange(of: selectedTerminalID) { _, newValue in
             guard let newValue else { return }

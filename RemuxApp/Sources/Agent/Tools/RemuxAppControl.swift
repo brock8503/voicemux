@@ -683,7 +683,9 @@ import GhosttyKit
             let terminal = TmuxTerminal(server: shown.session.target.server.id, model: tmuxModel, session: session, topology: topology)
             return ShownTerminal(session: shown.session, backend: .tmux(terminal))
         case .herdr(let herdr)?:
-            return ShownTerminal(session: shown.session, backend: .herdr(HerdrAgentControl(model: herdr, waiting: waiting)))
+            return ShownTerminal(session: shown.session, backend: .herdr(HerdrAgentControl(
+                model: herdr, waiting: waiting, isTerminalOnScreen: { [weak model] in model?.terminalIsOnScreen ?? true }
+            )))
         case nil:
             throw AgentControlError.failed("The session is still connecting. Try again in a moment.")
         }

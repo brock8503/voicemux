@@ -19,9 +19,16 @@ import XCTest
             self.log = log
         }
 
-        func cancelDictation() {
-            log.append("cancelDictation")
+        /// Holds the teardown until opened, as a capture session that takes a while to deactivate.
+        var teardownGate: AgentTestGate?
+        /// What dictation has put in the draft; finishing keeps it.
+        var draft = ""
+
+        func finishDictation() async {
+            log.append("finishDictation")
+            await teardownGate?.wait()
             isDictating = false
+            log.append("teardown")
         }
     }
 
@@ -59,7 +66,8 @@ import XCTest
             session: session,
             dictation: dictation,
             permission: FakePermission(granted: granted, log: log),
-            notificationCenter: notifications
+            notificationCenter: notifications,
+            activateAudioSession: { log.append("activateAudioSession") }
         )
         return Harness(
             coordinator: coordinator, session: session, transport: transport,
@@ -67,32 +75,82 @@ import XCTest
         )
     }
 
-    private func postInterruption(_ type: AVAudioSession.InterruptionType, on center: NotificationCenter) {
-        center.post(
-            name: AVAudioSession.interruptionNotification,
-            object: nil,
-            userInfo: [AVAudioSessionInterruptionTypeKey: type.rawValue]
-        )
+    private func postInterruption(
+        _ type: AVAudioSession.InterruptionType,
+        wasSuspended: Bool? = nil,
+        on center: NotificationCenter
+    ) {
+        var userInfo: [AnyHashable: Any] = [AVAudioSessionInterruptionTypeKey: type.rawValue]
+        if let wasSuspended { userInfo[AVAudioSessionInterruptionWasSuspendedKey] = wasSuspended }
+        center.post(name: AVAudioSession.interruptionNotification, object: nil, userInfo: userInfo)
     }
 
-    func testVoiceStartCancelsDictationFirst() async {
+    func testVoiceStartFinishesDictationFirst() async {
         let harness = makeHarness(isDictating: true)
 
         await harness.coordinator.startVoice()
 
-        XCTAssertEqual(harness.log.entries, ["cancelDictation", "permission", "start"])
+        XCTAssertEqual(harness.log.entries, ["finishDictation", "teardown", "permission", "start"])
         XCTAssertEqual(harness.transport.log.first, "start(voice)")
         XCTAssertEqual(harness.session.mode, .voice)
         XCTAssertEqual(harness.session.phase, .live)
     }
 
-    func testVoiceStartWithoutDictationDoesNotCancelIt() async {
+    func testVoiceStartWithoutDictationDoesNotFinishIt() async {
         let harness = makeHarness(isDictating: false)
 
         await harness.coordinator.startVoice()
 
         XCTAssertEqual(harness.log.entries, ["permission", "start"])
     }
+
+    func testVoiceStartWaitsForTheDictationTeardown() async {
+        let harness = makeHarness(isDictating: true)
+        let gate = AgentTestGate()
+        harness.dictation.teardownGate = gate
+
+        let start = Task { await harness.coordinator.startVoice() }
+        let reached = await gate.reached()
+        XCTAssertTrue(reached)
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(harness.log.entries, ["finishDictation"], "nothing starts before the microphone is let go")
+        XCTAssertEqual(harness.transport.startCount, 0)
+
+        gate.open()
+        await start.value
+
+        XCTAssertEqual(harness.log.entries, ["finishDictation", "teardown", "permission", "start"])
+        XCTAssertEqual(harness.session.mode, .voice)
+    }
+
+#if DEBUG
+    func testVoiceStartKeepsTheDictatedWordsInTheDraft() async {
+        let composer = GhosttyComposerModel(
+            dictationController: GhosttyComposerDictationController(
+                backend: GhosttyDebugComposerDictationBackend(
+                    configuration: GhosttyDebugComposerDictationConfiguration(transcript: "list the panes")
+                ),
+                authorizationClient: .debugAuthorized
+            )
+        )
+        composer.draft = "Please"
+        composer.startDictation()
+        let recording = await agentWaitUntil { composer.dictationController.phase == .recording }
+        XCTAssertTrue(recording)
+        let (session, transport) = makeSession(script: .liveOnStart)
+        let coordinator = AgentAudioCoordinator(
+            session: session, dictation: composer,
+            permission: FixedAgentMicrophonePermission(granted: true), notificationCenter: NotificationCenter()
+        )
+
+        await coordinator.startVoice()
+
+        XCTAssertFalse(composer.isDictating)
+        XCTAssertEqual(composer.draft, "Please list the panes")
+        XCTAssertEqual(transport.log.first, "start(voice)")
+        XCTAssertTrue(composer.isDictationBlocked)
+    }
+#endif
 
     func testDictationBlockedWhileVoiceLiveAndUnblockedAfter() async {
         let harness = makeHarness()
@@ -155,6 +213,87 @@ import XCTest
         XCTAssertFalse(harness.session.isMicMuted)
         XCTAssertNil(harness.coordinator.banner)
         XCTAssertEqual(harness.transport.micMutedStates, [true, false])
+    }
+
+    func testResumeReactivatesTheAudioSessionBeforeUnmuting() async {
+        let log = CallLog()
+        let (session, transport) = makeSession(script: .liveOnStart)
+        let notifications = NotificationCenter()
+        let coordinator = AgentAudioCoordinator(
+            session: session, dictation: FakeDictation(log: log),
+            permission: FakePermission(granted: true, log: log), notificationCenter: notifications,
+            activateAudioSession: { log.append("activateAudioSession, mic \(transport.micMutedStates)") }
+        )
+        await coordinator.startVoice()
+        postInterruption(.began, on: notifications)
+        _ = await agentWaitUntil { session.isMicMuted }
+
+        await coordinator.resume()
+
+        XCTAssertEqual(log.entries.last, "activateAudioSession, mic [true]")
+        XCTAssertEqual(transport.micMutedStates, [true, false])
+    }
+
+    func testResumeWaitsForTheInterruptionsMute() async {
+        let harness = makeHarness()
+        await harness.coordinator.startVoice()
+        let gate = AgentTestGate()
+        harness.transport.beforeSetMicMuted = { muted in if muted { await gate.wait() } }
+
+        postInterruption(.began, on: harness.notifications)
+        let reached = await gate.reached()
+        XCTAssertTrue(reached)
+        let resume = Task { await harness.coordinator.resume() }
+        try? await Task.sleep(for: .milliseconds(30))
+        gate.open()
+        await resume.value
+
+        XCTAssertEqual(harness.transport.micMutedStates, [true, false])
+        XCTAssertFalse(harness.session.isMicMuted)
+        XCTAssertNil(harness.coordinator.banner)
+    }
+
+    func testInterruptionThatOnlyReportsASuspensionIsIgnored() async {
+        let harness = makeHarness()
+        await harness.coordinator.startVoice()
+
+        postInterruption(.began, wasSuspended: true, on: harness.notifications)
+        try? await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertNil(harness.coordinator.banner)
+        XCTAssertEqual(harness.transport.micMutedStates, [])
+    }
+
+    func testStartingVoiceAgainKeepsTheInterruptionBanner() async {
+        let harness = makeHarness()
+        await harness.coordinator.startVoice()
+        postInterruption(.began, on: harness.notifications)
+        _ = await agentWaitUntil { harness.session.isMicMuted }
+
+        await harness.coordinator.startVoice()
+
+        XCTAssertEqual(harness.coordinator.banner, "Paused for a call. Tap to resume.")
+        XCTAssertTrue(harness.session.isMicMuted)
+    }
+
+    func testStartingVoiceClearsTheMicrophoneDeniedBanner() async {
+        let log = CallLog()
+        let (session, _) = makeSession(script: .liveOnStart)
+        final class Answers: AgentMicrophonePermission {
+            var granted = [false, true]
+            func request() async -> Bool { granted.removeFirst() }
+        }
+        let coordinator = AgentAudioCoordinator(
+            session: session, dictation: FakeDictation(log: log),
+            permission: Answers(), notificationCenter: NotificationCenter()
+        )
+        await coordinator.startVoice()
+        XCTAssertEqual(coordinator.banner, "Remux can't use the microphone. Allow it in Settings.")
+
+        await coordinator.startVoice()
+
+        XCTAssertNil(coordinator.banner)
+        XCTAssertEqual(session.mode, .voice)
     }
 
     func testInterruptionOutsideAVoiceConversationIsIgnored() async {
