@@ -14,7 +14,10 @@ import Foundation
 /// When the conversation ends or fails, or a new one starts connecting, every waiting request is cancelled
 /// (`cancelled`): nothing runs and nothing is sent, and the tool records are failed locally. A call that
 /// lands in the queue after the end, because the router was still deciding, is swept the same way. The
-/// router's `typeFreely` goes back to `typeFreelyDefault` at the same time.
+/// router's `typeFreely` goes back to `typeFreelyDefault` at the same time. The coordinator points the
+/// router's `currentConversation` at the session, so the router stamps each request with its conversation
+/// and refuses one that would be queued or run after it; a request stamped with an earlier conversation
+/// that still reaches the queue is cancelled.
 @MainActor final class AgentApprovalCoordinator: ObservableObject {
     /// How long a request may wait for the user. Under the 120 seconds the agent waits for the reply.
     static let expiry: Duration = .seconds(110)
@@ -62,6 +65,8 @@ import Foundation
         self.sleepUntil = { try await clock.sleep(until: $0, tolerance: nil) }
         self.isOver = !Self.isActive(session.phase)
         self.conversation = session.conversation
+        // The router stamps each request with the conversation it came from and refuses stale ones.
+        router.currentConversation = { [weak session] in session?.conversation ?? -1 }
         // `@Published` announces a value before it lands; each handler works from the announced value.
         observations = [
             center.objectWillChange.sink { [weak self] in self?.objectWillChange.send() },
@@ -94,9 +99,9 @@ import Foundation
     private func expire(_ id: String) async {
         expiryTasks[id] = nil
         guard !isOver, center.pending.contains(where: { $0.id == id }) else { return }
-        expired.insert(id)
         let asked = conversation
         guard await router.resolveApproval(id: id, approved: false) != nil else { return }
+        expired.insert(id)
         await deliver(id, .failure(message: Self.timedOutMessage, userRejected: false), in: asked)
     }
 
@@ -157,14 +162,25 @@ import Foundation
         }
     }
 
-    /// Sweeps once the change being announced has landed, while the conversation is over.
-    private func scheduleSweep() {
-        guard isOver, !sweepScheduled else { return }
+    /// Cancels the waiting requests stamped with an earlier conversation than the current one.
+    private func sweepStale() {
+        for request in center.pending where request.conversation != session.conversation {
+            guard center.resolve(id: request.id, approved: false) != nil else { continue }
+            stopExpiry(request.id)
+            cancelled.insert(request.id)
+            session.abandonPendingTool(callID: request.id)
+        }
+    }
+
+    /// Sweeps once the change being announced has landed: everything while the conversation is over,
+    /// else the requests left from an earlier conversation.
+    private func scheduleSweep(stale: Bool = false) {
+        guard isOver || stale, !sweepScheduled else { return }
         sweepScheduled = true
         Task { @MainActor [weak self] in
             guard let self else { return }
             self.sweepScheduled = false
-            if self.isOver { self.sweep() }
+            if self.isOver { self.sweep() } else { self.sweepStale() }
         }
     }
 
@@ -177,7 +193,8 @@ import Foundation
         }
         let ids = Set(pending.map(\.id))
         for id in expiryTasks.keys where !ids.contains(id) { stopExpiry(id) }
-        for request in pending where expiryTasks[request.id] == nil {
+        if pending.contains(where: { $0.conversation != session.conversation }) { scheduleSweep(stale: true) }
+        for request in pending where expiryTasks[request.id] == nil && request.conversation == session.conversation {
             let id = request.id
             let deadline = request.enqueuedAt + Self.expiry
             let sleepUntil = self.sleepUntil

@@ -33,6 +33,9 @@ struct AgentApprovalRequest: Identifiable, Equatable, Sendable {
     /// When the call reached the router. The agent stops waiting a fixed time after that, so an
     /// approved call gets only what is left of that time.
     var enqueuedAt: ContinuousClock.Instant = .now
+    /// The conversation the call came from (`AgentSession.conversation` when it reached the router). It
+    /// runs only while that conversation is current.
+    var conversation: Int = 0
 }
 
 /// The queue of tool calls waiting for approval, oldest first.

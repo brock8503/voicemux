@@ -57,6 +57,9 @@ struct AgentApprovalCancellation: Equatable, Sendable {
     let approvals: AgentApprovalCenter
     private let redactor: any AgentOutputRedacting
     private let timeouts: AgentToolTimeouts
+    /// The conversation now current, read when a call arrives and again before it is queued or run.
+    /// `AgentApprovalCoordinator` points it at `AgentSession.conversation`.
+    var currentConversation: @MainActor () -> Int = { 0 }
 
     /// Act tools that work on the focused pane unless given one.
     static let focusedPaneTools: Set<String> = ["type_text", "send_keys", "run_command", "split_pane", "run_shortcut"]
@@ -86,13 +89,13 @@ struct AgentApprovalCancellation: Equatable, Sendable {
     }
 
     func handle(_ call: AgentToolCall) async -> AgentToolReply {
-        await route(call, approved: nil, arrival: .now)
+        await route(call, approved: nil, arrival: .now, conversation: currentConversation())
     }
 
     /// Runs an approved request without consulting the approval policy, in
     /// the pane or window it was approved for, with the time left since it arrived.
     func execute(_ request: AgentApprovalRequest) async -> AgentToolReply {
-        await route(request.call, approved: request, arrival: request.enqueuedAt)
+        await route(request.call, approved: request, arrival: request.enqueuedAt, conversation: request.conversation)
     }
 
     /// Dequeues the request with `id` and returns the reply for it: the tool's
@@ -116,7 +119,16 @@ struct AgentApprovalCancellation: Equatable, Sendable {
 
     // MARK: Routing
 
-    private func route(_ call: AgentToolCall, approved: AgentApprovalRequest?, arrival: ContinuousClock.Instant) async -> AgentToolReply {
+    static let conversationEndedMessage = "The conversation has ended."
+
+    /// `conversation` is the one the call came from; once another is current the call is refused
+    /// before it is queued or run.
+    private func route(
+        _ call: AgentToolCall,
+        approved: AgentApprovalRequest?,
+        arrival: ContinuousClock.Instant,
+        conversation: Int
+    ) async -> AgentToolReply {
         let tools = RemuxToolCatalog.all(fullControl: policy.fullControlEnabled)
         guard let tool = tools.first(where: { $0.name == call.name }) else {
             if call.name == "tmux" {
@@ -161,21 +173,35 @@ struct AgentApprovalCancellation: Equatable, Sendable {
                 break
             }
         } else if policy.requiresApproval(tool: tool, arguments: arguments, paneCommand: paneCommand) {
-            return enqueue(call, arguments: arguments, arrival: arrival)
+            return enqueue(call, arguments: arguments, arrival: arrival, conversation: conversation)
         } else if tool.name == "run_command", !policy.typeFreely {
             // Allowlisted: the screen said the pane runs a shell. Ask again, live, and type only into
             // the pane that was asked about.
             let pane = try? targetPane(arguments)
             if let pane { arguments = arguments.setting("pane", to: .string(pane)) }
-            guard AgentApprovalPolicy.isShell(await liveForegroundCommand(pane)) else {
-                return enqueue(call, arguments: arguments, arrival: arrival)
+            guard case .answered(let live) = await liveForegroundCommand(pane) else {
+                return Self.failure("\(tool.name) was cancelled.")
             }
+            guard AgentApprovalPolicy.isShell(live) else {
+                return enqueue(call, arguments: arguments, arrival: arrival, conversation: conversation)
+            }
+        }
+        guard conversation == currentConversation() else {
+            return Self.failure(Self.conversationEndedMessage)
         }
         return await run(tool, arguments: arguments, approved: approved != nil, arrival: arrival)
     }
 
     /// Queues `call` for the user and returns `.pending`, or a failure when its prompt can't be built.
-    private func enqueue(_ call: AgentToolCall, arguments: AgentToolArguments, arrival: ContinuousClock.Instant) -> AgentToolReply {
+    private func enqueue(
+        _ call: AgentToolCall,
+        arguments: AgentToolArguments,
+        arrival: ContinuousClock.Instant,
+        conversation: Int
+    ) -> AgentToolReply {
+        guard conversation == currentConversation() else {
+            return Self.failure(Self.conversationEndedMessage)
+        }
         var request: AgentApprovalRequest
         do {
             request = try approvalRequest(for: call, arguments: arguments)
@@ -183,6 +209,7 @@ struct AgentApprovalCancellation: Equatable, Sendable {
             return Self.failure(redactor.scrub(Self.message(for: error)))
         }
         request.enqueuedAt = arrival
+        request.conversation = conversation
         // A duplicate id only refuses this call; the earlier request stays
         // pending and must be answered through resolveApproval as usual.
         guard approvals.enqueue(request) else {
@@ -220,13 +247,22 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         return state.panes.first { $0.id == pane }?.command
     }
 
-    /// The foreground program tmux reports for `pane` now, or nil when it doesn't answer within
-    /// `timeouts.foregroundCheck`.
-    private func liveForegroundCommand(_ pane: String?) async -> String? {
+    private enum LiveCheck {
+        /// The program tmux reports, nil when it doesn't answer within `timeouts.foregroundCheck`.
+        case answered(String?)
+        /// The caller was cancelled while waiting.
+        case cancelled
+    }
+
+    /// The foreground program tmux reports for `pane` now.
+    private func liveForegroundCommand(_ pane: String?) async -> LiveCheck {
         let control = self.control
         let outcome = await Self.race(timeout: timeouts.foregroundCheck) { await control.paneForegroundCommand(pane) }
-        guard case .finished(let command) = outcome else { return nil }
-        return command
+        switch outcome {
+        case .finished(let command): return .answered(command)
+        case .timedOut: return .answered(nil)
+        case .cancelled: return .cancelled
+        }
     }
 
     private func paneExists(_ pane: String) -> Bool {

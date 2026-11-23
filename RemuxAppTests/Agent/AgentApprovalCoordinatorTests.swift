@@ -213,6 +213,74 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         XCTAssertEqual(h.transport.sentToolResults, ["c1"])
     }
 
+    func testApproveTappedAsExpiryFiresRunsOnce() async {
+        let clock = ManualClock()
+        let h = makeHarness([Self.typeLs], clock: clock)
+        await start(h)
+
+        clock.advance(by: .seconds(111))
+        await h.coordinator.approve("c1")
+        try? await Task.sleep(for: .milliseconds(30))
+
+        XCTAssertEqual(h.control.calls, ["typeText(ls, submit: true, pane: %3)"])
+        XCTAssertTrue(h.coordinator.expired.isEmpty, "only a request the router dequeued for expiry counts as expired")
+        XCTAssertEqual(h.transport.sentToolResults, ["c1"])
+        XCTAssertEqual(h.transport.toolReplies["c1"], .result(#"{"ok":true}"#))
+    }
+
+    func testDenyAfterExpiryDoesNothing() async {
+        let clock = ManualClock()
+        let h = makeHarness([Self.typeLs], clock: clock)
+        await start(h)
+        clock.advance(by: .seconds(111))
+        let expired = await agentWaitUntil { h.transport.toolReplies["c1"] != nil }
+        XCTAssertTrue(expired)
+
+        await h.coordinator.deny("c1")
+
+        XCTAssertEqual(h.transport.sentToolResults, ["c1"])
+        XCTAssertEqual(h.transport.toolReplies["c1"], .failure(message: "The approval timed out.", userRejected: false))
+        XCTAssertEqual(h.session.toolRecord("c1")?.status, .failed("The approval timed out."))
+    }
+
+    func testCallStillDecidingWhenTheNextConversationStartsIsRefused() async {
+        for answer in ["zsh", "vim"] {
+            let h = makeHarness([("c1", "run_command", .object(["command": .string("ls")]))])
+            let gate = AgentTestGate()
+            h.control.foregroundAnswer = { await gate.wait(); return answer }
+            await h.session.launch(mode: .text)
+            let sending = Task { await h.session.send("go") }
+            let reached = await gate.reached()
+            XCTAssertTrue(reached)
+
+            await h.session.end()
+            await h.session.launch(mode: .text)
+            XCTAssertEqual(h.session.phase, .live)
+            gate.open()
+            await sending.value
+
+            XCTAssertEqual(h.transport.toolReplies["c1"], .failure(message: "The conversation has ended.", userRejected: false), answer)
+            XCTAssertTrue(h.center.pending.isEmpty, answer)
+            XCTAssertTrue(h.control.calls.isEmpty, answer)
+        }
+    }
+
+    func testRequestFromAnEarlierConversationIsCancelled() async {
+        let h = makeHarness([])
+        await h.session.launch(mode: .text)
+        var stale = AgentApprovalRequest(
+            id: "old", toolName: "close_pane", title: "Close pane", detail: "%3", target: .pane("%3"), scope: nil,
+            isMCP: false, call: AgentToolCall(id: "old", name: "close_pane", arguments: Data(#"{"pane":"%3"}"#.utf8), expectsResponse: true)
+        )
+        stale.conversation = h.session.conversation - 1
+        h.center.enqueue(stale)
+
+        let swept = await agentWaitUntil { h.center.pending.isEmpty }
+        XCTAssertTrue(swept)
+        XCTAssertEqual(h.coordinator.cancelled, ["old"])
+        XCTAssertTrue(h.control.calls.isEmpty)
+    }
+
     func testTypeFreelyResetsOnEnd() async {
         let h = makeHarness([])
         h.router.policy.typeFreely = true

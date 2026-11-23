@@ -44,6 +44,10 @@ final class FakeRemuxAppControl: RemuxAppControlling {
     var openSessionShown = true
     var liveCommands: [String: String?] = [:]
     private(set) var runCommandBudgets: [Duration] = []
+    /// When set, `paneForegroundCommand` answers with it, so a test can hold the answer.
+    var foregroundAnswer: (@MainActor () async -> String?)?
+    /// How many hanging `paneForegroundCommand` calls were cancelled.
+    private(set) var foregroundCancellations = 0
 
     var screen: AgentScreenState { screenValue }
 
@@ -113,8 +117,10 @@ final class FakeRemuxAppControl: RemuxAppControlling {
     }
 
     func paneForegroundCommand(_ pane: String?) async -> String? {
+        if let foregroundAnswer { return await foregroundAnswer() }
         if hangingMethods.contains("paneForegroundCommand") {
             while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)) }
+            foregroundCancellations += 1
             return "zsh"
         }
         guard case .terminal(let state) = screenValue, state.backend == .tmux,

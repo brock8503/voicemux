@@ -741,6 +741,52 @@ final class RemuxToolRouterTests: XCTestCase {
         XCTAssertLessThan(elapsed, .seconds(1))
         XCTAssertTrue(control.calls.isEmpty)
         XCTAssertEqual(AgentToolTimeouts().foregroundCheck, .seconds(2))
+        let stopped = await agentWaitUntil { control.foregroundCancellations == 1 }
+        XCTAssertTrue(stopped, "the losing check is cancelled, not left running")
+    }
+
+    func testCancelledForegroundCheckFailsInsteadOfAsking() async {
+        let (router, control, approvals) = makeRouter()
+        control.hangingMethods = ["paneForegroundCommand"]
+        let task = Task { await router.handle(self.call("run_command", #"{"command":"ls"}"#)) }
+        try? await Task.sleep(for: .milliseconds(20))
+        task.cancel()
+        let reply = await task.value
+        XCTAssertEqual(reply, failure("run_command was cancelled."))
+        XCTAssertTrue(approvals.pending.isEmpty)
+        XCTAssertTrue(control.calls.isEmpty)
+    }
+
+    func testCallFromAnEndedConversationIsRefused() async {
+        for answer in ["zsh", "vim"] {
+            let (router, control, approvals) = makeRouter()
+            var conversation = 1
+            router.currentConversation = { conversation }
+            let gate = AgentTestGate()
+            control.foregroundAnswer = { await gate.wait(); return answer }
+            let task = Task { await router.handle(self.call("run_command", #"{"command":"ls"}"#)) }
+            let reached = await gate.reached()
+            XCTAssertTrue(reached)
+            conversation = 2
+            gate.open()
+            let reply = await task.value
+            XCTAssertEqual(reply, failure("The conversation has ended."), answer)
+            XCTAssertTrue(approvals.pending.isEmpty, answer)
+            XCTAssertTrue(control.calls.isEmpty, answer)
+        }
+    }
+
+    func testRequestsCarryTheirConversation() async throws {
+        let (router, control, approvals) = makeRouter()
+        var conversation = 7
+        router.currentConversation = { conversation }
+        _ = await router.handle(call("close_pane", #"{"pane":"%3"}"#, id: "p"))
+        let request = try XCTUnwrap(approvals.resolve(id: "p", approved: true))
+        XCTAssertEqual(request.conversation, 7)
+        conversation = 8
+        let reply = await router.execute(request)
+        XCTAssertEqual(reply, failure("The conversation has ended."))
+        XCTAssertTrue(control.calls.isEmpty)
     }
 
     func testWrongTypePaneArgumentIsAnArgumentError() async {
