@@ -133,6 +133,7 @@ enum RemuxToolCatalog {
              .act,
              needsTerminal: true,
              ["text": .string(description: "Text to type literally."),
+              "pane": .string(description: "Pane id such as %3. Defaults to the focused pane."),
               "submit": .boolean(description: "Press Enter after typing. Default false.")],
              required: ["text"]) { args, control in
             try control.typeText(try typedText(args), submit: try args.bool("submit", default: false), pane: try args.stringIfPresent("pane"))
@@ -142,7 +143,8 @@ enum RemuxToolCatalog {
              "Sends tmux key names (for example C-c, Enter, Escape, Up) to the focused pane; returns ok. Use for control keys that type_text cannot express.",
              .act,
              needsTerminal: true,
-             ["keys": .array(items: .string(description: "A tmux key name."), description: "Key names in order.")],
+             ["keys": .array(items: .string(description: "A tmux key name."), description: "Key names in order."),
+              "pane": .string(description: "Pane id such as %3. Defaults to the focused pane.")],
              required: ["keys"]) { args, control in
             try control.sendKeys(try keys(args), pane: try args.stringIfPresent("pane"))
             return ok
@@ -172,7 +174,8 @@ enum RemuxToolCatalog {
              "Splits the focused pane and focuses the new one; returns the screen state. Use when the user wants a second shell side by side or stacked.",
              .act,
              needsTerminal: true,
-             ["direction": .string(description: "right for side by side, down for stacked.", enumValues: ["right", "down"])],
+             ["direction": .string(description: "right for side by side, down for stacked.", enumValues: ["right", "down"]),
+              "pane": .string(description: "Pane id such as %3. Defaults to the focused pane.")],
              required: ["direction"]) { args, control in
             try control.splitPane(try direction(args), pane: try args.stringIfPresent("pane"))
             return try screenOutput(control)
@@ -192,7 +195,8 @@ enum RemuxToolCatalog {
              "Runs a saved shortcut by name (a stored key sequence or command); returns ok. Use when the user names one of their shortcuts.",
              .act,
              needsTerminal: true,
-             ["name": .string(description: "Shortcut name as saved in Remux.")],
+             ["name": .string(description: "Shortcut name as saved in Remux."),
+              "pane": .string(description: "Pane id such as %3. Defaults to the focused pane.")],
              required: ["name"]) { args, control in
             try await control.runShortcut(named: try args.string("name"), pane: try args.stringIfPresent("pane"))
             return ok

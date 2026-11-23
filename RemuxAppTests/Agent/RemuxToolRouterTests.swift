@@ -108,12 +108,27 @@ final class RemuxToolRouterTests: XCTestCase {
     func testAllowlistedCommandRunsWithoutApproval() async {
         let (router, control, approvals) = makeRouter()
         control.commandResult = AgentPaneText(pane: "%3", text: "clean", truncated: false)
-        for command in ["git status", "  git status --short", "ls", "ls -la", "pwd", "cat README.md", "git log --oneline -5", "git diff --stat", "ls -la src"] {
+        for command in ["ls", "  ls -la", "pwd", "pwd -P", "ls -la src"] {
             let reply = await router.handle(call("run_command", #"{"command":"\#(command)"}"#))
             XCTAssertEqual(reply, .result(#"{"ok":true,"pane":"%3","text":"clean","truncated":false}"#), command)
         }
         XCTAssertTrue(approvals.pending.isEmpty)
-        XCTAssertEqual(control.calls.first, "runCommand(git status, pane: nil)")
+        XCTAssertEqual(control.calls.first, "runCommand(ls, pane: nil)")
+        let explicit = await router.handle(call("run_command", #"{"command":"ls","pane":"%3"}"#))
+        guard case .result = explicit else { return XCTFail("\(explicit)") }
+    }
+
+    func testAllowlistNeedsAShellInTheTargetPane() async {
+        let (router, control, approvals) = makeRouter()
+        let vim = await router.handle(call("run_command", #"{"command":"ls","pane":"%4"}"#, id: "v"))
+        XCTAssertEqual(vim, .pending, "%4 runs vim")
+        refocus(control, to: "%4")
+        let focusedVim = await router.handle(call("run_command", #"{"command":"pwd"}"#, id: "w"))
+        XCTAssertEqual(focusedVim, .pending)
+        let unknown = await router.handle(call("run_command", #"{"command":"ls","pane":"%9"}"#, id: "u"))
+        XCTAssertEqual(unknown, .pending, "a pane the screen doesn't list")
+        XCTAssertEqual(approvals.pending.count, 3)
+        XCTAssertTrue(control.calls.isEmpty)
     }
 
     func testAllowlistPrefixDoesNotMatchChainedCommands() async {
@@ -132,6 +147,8 @@ final class RemuxToolRouterTests: XCTestCase {
             "cat ~/.ssh/id_rsa", "cat .ssh/id_rsa", "cat id_ed25519", "cat .env", "cat ~/.aws/credentials",
             "cat", "cat .s''sh/id_rsa", "cat server.pem", "ls *", "ls ?", "ls [a]", "ls {a,b}", #"ls \x"#, "ls #x",
             "xcodebuild test", "xcodebuild test -scheme Remux", "ls\tx",
+            // git and cat are never allowlisted: repo config and file contents can run programs or leak
+            "git status", "git diff", "git log --oneline", "git diff --no-index /etc/passwd x", "cat README.md",
         ]
         for (index, command) in commands.enumerated() {
             let reply = await router.handle(call("run_command", json(["command": command]), id: "c\(index)"))
@@ -282,7 +299,7 @@ final class RemuxToolRouterTests: XCTestCase {
             redactor: MarkingRedactor()
         )
         control.commandResult = AgentPaneText(pane: "%3", text: "token SECRET", truncated: false)
-        let run = await router.handle(call("run_command", #"{"command":"git log"}"#))
+        let run = await router.handle(call("run_command", #"{"command":"ls"}"#))
         XCTAssertEqual(run, .result(#"{"ok":true,"pane":"%3","text":"token [redacted]","truncated":false}"#))
 
         control.paneText = AgentPaneText(pane: "%3", text: "SECRET", truncated: true)
@@ -463,7 +480,7 @@ final class RemuxToolRouterTests: XCTestCase {
     func testSideEffectTimeoutSaysItMayStillBeRunning() async {
         let (router, control, _) = makeRouter(timeouts: AgentToolTimeouts(standard: .milliseconds(50), long: .milliseconds(50)))
         control.hangingMethods = ["runCommand"]
-        let reply = await router.handle(call("run_command", #"{"command":"git status"}"#))
+        let reply = await router.handle(call("run_command", #"{"command":"ls"}"#))
         XCTAssertEqual(reply, failure("run_command didn't finish within 0.05 seconds. It may still be running. Call read_pane to check before retrying."))
         XCTAssertEqual(RemuxToolRouter.timeoutMessage(tool: "open_session", tier: .navigate, limit: .seconds(120)),
                        "open_session didn't finish within 120 seconds. It may still be running. Call read_pane to check before retrying.")
@@ -514,5 +531,66 @@ final class RemuxToolRouterTests: XCTestCase {
         XCTAssertTrue(message.contains("after-new-window"), message)
         XCTAssertTrue(approvals.pending.isEmpty, "refused commands never reach the user")
         XCTAssertTrue(control.calls.isEmpty)
+    }
+
+    // MARK: Fix round 2
+
+    private func switchSession(_ control: FakeRemuxAppControl, to session: String, server: String = "mac-mini") {
+        guard case .terminal(var state) = control.screenValue else { return XCTFail("no terminal") }
+        state.session = session
+        state.server = server
+        control.screenValue = .terminal(state)
+    }
+
+    func testApprovalIsRefusedAfterSwitchingSessions() async {
+        let (router, control, approvals) = makeRouter()
+        _ = await router.handle(call("type_text", #"{"text":"yes"}"#, id: "t"))
+        XCTAssertEqual(approvals.pending.first?.scope, AgentApprovalScope(server: "mac-mini", session: "work"))
+        switchSession(control, to: "logs")
+        let reply = await router.resolveApproval(id: "t", approved: true)
+        XCTAssertEqual(reply, failure("You switched sessions after approving this. Ask again."))
+        XCTAssertTrue(control.calls.isEmpty)
+    }
+
+    func testWindowAndSessionToolsArePinnedToTheirSession() async {
+        let (router, control, approvals) = makeRouter()
+        for (id, name, args) in [
+            ("w", "close_window", #"{"window":"2"}"#), ("r", "rename_window", #"{"window":"2","name":"x"}"#),
+            ("n", "new_window", "{}"), ("d", "disconnect", "{}"), ("k", "kill_session", #"{"session":"old"}"#),
+            ("p", "close_pane", #"{"pane":"%3"}"#),
+        ] {
+            _ = await router.handle(call(name, args, id: id))
+        }
+        XCTAssertEqual(Set(approvals.pending.map(\.scope)), [AgentApprovalScope(server: "mac-mini", session: "work")])
+        switchSession(control, to: "work", server: "other-mac")
+        for id in ["w", "r", "n", "d", "k", "p"] {
+            let reply = await router.resolveApproval(id: id, approved: true)
+            XCTAssertEqual(reply, failure("You switched sessions after approving this. Ask again."), id)
+        }
+        XCTAssertTrue(control.calls.isEmpty)
+    }
+
+    func testApprovedInTheSameSessionStillRuns() async {
+        let (router, control, _) = makeRouter()
+        _ = await router.handle(call("close_window", #"{"window":"2"}"#, id: "w"))
+        let reply = await router.resolveApproval(id: "w", approved: true)
+        XCTAssertEqual(reply, .result(#"{"ok":true}"#))
+        XCTAssertEqual(control.calls, ["closeWindow(2)"])
+    }
+
+    func testApprovalTitleEscapesNonPrintables() async {
+        let (router, _, approvals) = makeRouter()
+        _ = await router.handle(call("rename_window", json(["window": "a\u{1b}]0;x\u{7}", "name": "n"]), id: "r"))
+        XCTAssertEqual(approvals.pending.first?.title, #"Rename window a\u{1B}]0;x\u{7}"#)
+    }
+
+    func testCancelledSideEffectToolWarnsItMayHaveHappened() async {
+        let (router, control, _) = makeRouter()
+        control.hangingMethods = ["runCommand"]
+        let task = Task { await router.handle(self.call("run_command", #"{"command":"ls"}"#)) }
+        try? await Task.sleep(for: .milliseconds(20))
+        task.cancel()
+        let reply = await task.value
+        XCTAssertEqual(reply, failure("run_command was cancelled. It may already have happened. Call read_pane to check before retrying."))
     }
 }

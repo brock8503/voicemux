@@ -45,6 +45,11 @@ struct AgentApprovalCancellation: Equatable, Sendable {
     /// Act tools that work on the focused pane unless given one.
     static let focusedPaneTools: Set<String> = ["type_text", "send_keys", "run_command", "split_pane", "run_shortcut"]
 
+    /// Tools whose approval holds only in the session it was given in.
+    static let sessionPinnedTools: Set<String> = focusedPaneTools.union([
+        "close_pane", "close_window", "rename_window", "new_window", "disconnect", "kill_session", "tmux",
+    ])
+
     init(
         control: any RemuxAppControlling,
         policy: AgentApprovalPolicy,
@@ -108,6 +113,9 @@ struct AgentApprovalCancellation: Equatable, Sendable {
             return Self.failure(problem.errorDescription ?? "")
         }
         if let approved {
+            if Self.sessionPinnedTools.contains(tool.name), currentScope != approved.scope {
+                return Self.failure("You switched sessions after approving this. Ask again.")
+            }
             if case .pane(let pane)? = approved.target {
                 guard paneExists(pane) else {
                     return Self.failure("The pane this was approved for no longer exists.")
@@ -116,13 +124,15 @@ struct AgentApprovalCancellation: Equatable, Sendable {
                     arguments = arguments.setting("pane", to: .string(pane))
                 }
             }
-        } else if policy.requiresApproval(tool: tool, arguments: arguments) {
+        } else if policy.requiresApproval(tool: tool, arguments: arguments, paneCommand: targetPaneCommand(arguments)) {
             let request: AgentApprovalRequest
             do {
                 request = try approvalRequest(for: call, arguments: arguments)
             } catch {
                 return Self.failure(scrubbed(Self.message(for: error), for: tool))
             }
+            // A duplicate id only refuses this call; the earlier request stays
+            // pending and must be answered through resolveApproval as usual.
             guard approvals.enqueue(request) else {
                 return Self.failure("A tool call with id \(call.id) is already waiting for approval.")
             }
@@ -138,6 +148,20 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         case .terminal(let state):
             return tool.tmuxOnly && state.backend != .tmux ? .tmuxOnly : nil
         }
+    }
+
+    /// The session on screen, nil on Home.
+    private var currentScope: AgentApprovalScope? {
+        guard case .terminal(let state) = control.screen else { return nil }
+        return AgentApprovalScope(server: state.server, session: state.session)
+    }
+
+    /// The foreground program of the pane `arguments` target (its `pane`, or
+    /// the focused pane), nil when the screen doesn't list it.
+    private func targetPaneCommand(_ arguments: AgentToolArguments) -> String? {
+        guard case .terminal(let state) = control.screen,
+              let pane = (try? arguments.stringIfPresent("pane")) ?? state.focusedPane else { return nil }
+        return state.panes.first { $0.id == pane }?.command
     }
 
     private func paneExists(_ pane: String) -> Bool {
@@ -160,7 +184,10 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         case .timedOut:
             return Self.failure(Self.timeoutMessage(tool: tool.name, tier: tool.tier, limit: limit))
         case .cancelled:
-            return Self.failure("\(tool.name) was cancelled.")
+            guard Self.isSideEffecting(tool: tool.name, tier: tool.tier) else {
+                return Self.failure("\(tool.name) was cancelled.")
+            }
+            return Self.failure("\(tool.name) was cancelled. It may already have happened. Call read_pane to check before retrying.")
         case .finished(.success(let output)):
             let sent = tool.scrubsOutput ? output.mapStrings(redactor.scrub) : output
             guard let json = try? sent.jsonString() else {
@@ -178,9 +205,12 @@ struct AgentApprovalCancellation: Equatable, Sendable {
 
     /// Read tools were simply stopped. Anything that changes state may have
     /// done so already, so the model is told to look before retrying.
+    static func isSideEffecting(tool: String, tier: AgentToolTier) -> Bool {
+        tier == .act || tier == .destructive || tool == "open_session"
+    }
+
     static func timeoutMessage(tool: String, tier: AgentToolTier, limit: Duration) -> String {
-        let sideEffecting = tier == .act || tier == .destructive || tool == "open_session"
-        guard sideEffecting else { return "\(tool) took too long and was stopped." }
+        guard isSideEffecting(tool: tool, tier: tier) else { return "\(tool) took too long and was stopped." }
         let (seconds, attoseconds) = limit.components
         let shown = attoseconds == 0
             ? "\(seconds)"
@@ -334,8 +364,9 @@ struct AgentApprovalCancellation: Equatable, Sendable {
             target = .pane(focused)
         }
         return AgentApprovalRequest(
-            id: call.id, toolName: call.name, title: title, detail: Self.escapingNonPrintables(detail),
-            target: target, isMCP: false, call: call
+            id: call.id, toolName: call.name, title: Self.escapingNonPrintables(title),
+            detail: Self.escapingNonPrintables(detail), target: target,
+            scope: Self.sessionPinnedTools.contains(call.name) ? currentScope : nil, isMCP: false, call: call
         )
     }
 

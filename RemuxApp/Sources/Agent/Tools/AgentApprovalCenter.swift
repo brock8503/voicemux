@@ -7,6 +7,12 @@ enum AgentApprovalTarget: Equatable, Sendable {
     case pane(String)
 }
 
+/// The server and session an approval was granted in.
+struct AgentApprovalScope: Hashable, Sendable {
+    let server: String
+    let session: String
+}
+
 /// A tool call waiting for the user. `id` is the tool call id.
 struct AgentApprovalRequest: Identifiable, Equatable, Sendable {
     let id: String
@@ -15,8 +21,13 @@ struct AgentApprovalRequest: Identifiable, Equatable, Sendable {
     /// The exact text, keys or command the tool would send.
     let detail: String
     let target: AgentApprovalTarget?
+    /// For pane, window and session tools, the session on screen when the
+    /// call was queued (nil on Home). Execution is refused anywhere else.
+    let scope: AgentApprovalScope?
     let isMCP: Bool
-    /// The original call, run with `RemuxToolRouter.execute(_:)` once approved.
+    /// The call as the agent sent it. Run it by passing this whole request to
+    /// `RemuxToolRouter.execute(_:)`, which applies the pinned pane and scope;
+    /// never run `call` on its own.
     let call: AgentToolCall
 }
 
@@ -32,7 +43,9 @@ struct AgentApprovalRequest: Identifiable, Equatable, Sendable {
     @Published private(set) var lastCancellationReason: String?
 
     /// Adds `request` and returns true, or returns false without changing
-    /// anything when a request with the same id is already waiting.
+    /// anything when a request with the same id is already waiting. A false
+    /// return only refuses the newcomer: callers must not treat it as an
+    /// answer to the earlier request, which stays pending until resolved.
     @discardableResult
     func enqueue(_ request: AgentApprovalRequest) -> Bool {
         guard !pending.contains(where: { $0.id == request.id }) else { return false }

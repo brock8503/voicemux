@@ -157,4 +157,13 @@ final class RemuxToolCatalogTests: XCTestCase {
             "close_window", "tmux",
         ])
     }
+
+    func testFocusedPaneToolsAcceptAnOptionalPane() {
+        for name in ["type_text", "send_keys", "split_pane", "run_shortcut", "run_command"] {
+            guard let tool = RemuxToolCatalog.all(fullControl: false).first(where: { $0.name == name }),
+                  case .object(let properties, let required, _) = tool.parameters,
+                  case .string? = properties["pane"] else { return XCTFail("\(name) has no pane parameter") }
+            XCTAssertFalse(required.contains("pane"), name)
+        }
+    }
 }
