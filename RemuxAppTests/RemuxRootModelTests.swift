@@ -4943,9 +4943,8 @@ final class RemuxRootModelTests: XCTestCase {
 
         await harness.model.connect(to: main.id)
 
-        let followed = await waitUntil(timeout: 5) { harness.model.agentContext.pane != nil }
-        XCTAssertTrue(followed, "context is \(harness.model.agentContext)")
-        XCTAssertEqual(harness.model.agentContext, AgentContextSnapshot(
+        // The pane shows up before its command and path do, so wait for the whole context.
+        let expected = AgentContextSnapshot(
             screen: "terminal",
             server: "Build Host",
             session: "main",
@@ -4953,7 +4952,10 @@ final class RemuxRootModelTests: XCTestCase {
             pane: "%0",
             paneCommand: "zsh",
             panePath: "/home/demo"
-        ))
+        )
+        let followed = await waitUntil(timeout: 5) { harness.model.agentContext == expected }
+        XCTAssertTrue(followed, "context is \(harness.model.agentContext)")
+        XCTAssertEqual(harness.model.agentContext, expected)
     }
 
     /// Focusing another tmux window, and nothing else, moves the agent's highlights with it.
