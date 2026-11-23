@@ -11,3 +11,5 @@ build/
 *.xcodeproj/xcuserdata/
 *.xcodeproj/project.xcworkspace/xcuserdata/
 scripts/__pycache__/
+tools/remux-mcp/node_modules/
+tools/remux-mcp/dist/
