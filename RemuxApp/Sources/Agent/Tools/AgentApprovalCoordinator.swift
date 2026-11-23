@@ -19,7 +19,33 @@ import Foundation
 /// `currentConversation` at the session while it is connecting or live (`RemuxToolRouter.noConversation`
 /// otherwise), so the router stamps each request with its conversation and refuses one that would be queued
 /// or run after it; a request stamped with an earlier conversation that still reaches the queue is cancelled.
+///
+/// `approve` and `deny` take the request the card showed (`Expected`) and act only while that exact request
+/// is the one waiting, so a call id the agent reused can't be answered by a tap on the old copy.
 @MainActor final class AgentApprovalCoordinator: ObservableObject {
+    /// A request as a card showed it: what an answer is for.
+    struct Expected: Equatable {
+        let id: String
+        let conversation: Int
+        let call: AgentToolCall
+        let detail: String
+
+        init(id: String, conversation: Int, call: AgentToolCall, detail: String) {
+            self.id = id
+            self.conversation = conversation
+            self.call = call
+            self.detail = detail
+        }
+
+        init(_ request: AgentApprovalRequest) {
+            self.init(id: request.id, conversation: request.conversation, call: request.call, detail: request.detail)
+        }
+
+        func matches(_ request: AgentApprovalRequest) -> Bool {
+            request.id == id && request.conversation == conversation && request.call == call && request.detail == detail
+        }
+    }
+
     /// A call id within the conversation it was asked in.
     struct Mark: Hashable {
         let conversation: Int
@@ -96,20 +122,23 @@ import Foundation
         ]
     }
 
-    /// Runs the request with `id` and sends its result to the agent. Does nothing when it isn't waiting.
-    func approve(_ id: String) async {
-        await answer(id, approved: true)
+    /// Runs `expected` and sends its result to the agent. Does nothing unless it is the request waiting under its id.
+    func approve(_ expected: Expected) async {
+        await answer(expected, approved: true)
     }
 
-    /// Tells the agent the user denied the request with `id`. Does nothing when it isn't waiting.
-    func deny(_ id: String) async {
-        await answer(id, approved: false)
+    /// Tells the agent the user denied `expected`. Does nothing unless it is the request waiting under its id.
+    func deny(_ expected: Expected) async {
+        await answer(expected, approved: false)
     }
 
     // MARK: Answers
 
-    private func answer(_ id: String, approved: Bool) async {
-        guard !isOver, center.pending.contains(where: { $0.id == id }) else { return }
+    private func answer(_ expected: Expected, approved: Bool) async {
+        let id = expected.id
+        guard !isOver, expected.conversation == conversation,
+              let waiting = center.pending.first(where: { $0.id == id }), expected.matches(waiting)
+        else { return }
         stopExpiry(id)
         let asked = conversation
         guard let reply = await router.resolveApproval(id: id, approved: approved) else { return }

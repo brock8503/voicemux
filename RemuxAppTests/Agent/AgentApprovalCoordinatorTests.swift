@@ -17,13 +17,23 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         panes: [AgentPaneSummary(id: "%3", window: "@1", command: "zsh", path: "/tmp", active: true)]
     ))
 
-    private struct Harness {
+    @MainActor private struct Harness {
         let coordinator: AgentApprovalCoordinator
         let session: AgentSession
         let transport: ScriptedAgentTransport
         let control: FakeRemuxAppControl
         let center: AgentApprovalCenter
         let router: RemuxToolRouter
+
+        /// The request waiting under `id` as its card would show it, or one that matches nothing.
+        func expected(_ id: String) -> AgentApprovalCoordinator.Expected {
+            if let waiting = center.pending.first(where: { $0.id == id }) { return AgentApprovalCoordinator.Expected(waiting) }
+            let call = AgentToolCall(id: id, name: "none", arguments: Data("{}".utf8), expectsResponse: true)
+            return AgentApprovalCoordinator.Expected(id: id, conversation: -2, call: call, detail: "")
+        }
+
+        func approve(_ id: String) async { await coordinator.approve(expected(id)) }
+        func deny(_ id: String) async { await coordinator.deny(expected(id)) }
     }
 
     /// A conversation that goes live on start and, on the text "go", makes `calls` in order.
@@ -66,7 +76,7 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         XCTAssertEqual(h.center.pending.map(\.id), ["c1"])
         XCTAssertEqual(h.session.toolRecord("c1")?.status, .awaitingApproval)
 
-        await h.coordinator.approve("c1")
+        await h.approve("c1")
 
         XCTAssertEqual(h.control.calls, ["typeText(ls, submit: true, pane: %3)"])
         XCTAssertEqual(h.transport.toolReplies["c1"], .result(#"{"ok":true}"#))
@@ -79,7 +89,7 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         let h = makeHarness([Self.typeLs])
         await start(h)
 
-        await h.coordinator.deny("c1")
+        await h.deny("c1")
 
         XCTAssertEqual(h.transport.toolReplies["c1"], .failure(message: "The user denied this action.", userRejected: true))
         XCTAssertEqual(h.session.toolRecord("c1")?.status, .denied)
@@ -91,10 +101,10 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         let h = makeHarness([Self.typeLs])
         await start(h)
 
-        async let first: Void = h.coordinator.approve("c1")
-        async let second: Void = h.coordinator.approve("c1")
+        async let first: Void = h.approve("c1")
+        async let second: Void = h.approve("c1")
         _ = await (first, second)
-        await h.coordinator.approve("c1")
+        await h.approve("c1")
 
         XCTAssertEqual(h.control.calls, ["typeText(ls, submit: true, pane: %3)"])
         XCTAssertEqual(h.transport.sentToolResults, ["c1"])
@@ -108,7 +118,7 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         state.windows.removeAll { $0.id == "@3" }
         h.control.screenValue = .terminal(state)
 
-        await h.coordinator.approve("c2")
+        await h.approve("c2")
 
         let message = "The window this was approved for no longer exists."
         XCTAssertEqual(h.transport.toolReplies["c2"], .failure(message: message, userRejected: false))
@@ -130,8 +140,8 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
                 return XCTFail("\(id): \(String(describing: h.session.toolRecord(id)?.status))")
             }
         }
-        await h.coordinator.approve("c1")
-        await h.coordinator.deny("c2")
+        await h.approve("c1")
+        await h.deny("c2")
         XCTAssertTrue(h.control.calls.isEmpty, "the tool never runs")
         XCTAssertEqual(h.transport.sentToolResults, [], "nothing is sent to a dead session")
     }
@@ -146,7 +156,7 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         guard case .failed? = h.session.toolRecord("c1")?.status else {
             return XCTFail(String(describing: h.session.toolRecord("c1")?.status))
         }
-        await h.coordinator.approve("c1")
+        await h.approve("c1")
         XCTAssertTrue(h.control.calls.isEmpty)
         XCTAssertEqual(h.transport.sentToolResults, [])
     }
@@ -211,10 +221,10 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         await start(h)
         XCTAssertEqual(h.coordinator.highlightTarget, .pane("%3"))
 
-        await h.coordinator.deny("c1")
+        await h.deny("c1")
         XCTAssertEqual(h.coordinator.highlightTarget, .window("@3"))
 
-        await h.coordinator.deny("c2")
+        await h.deny("c2")
         XCTAssertNil(h.coordinator.highlightTarget)
     }
 
@@ -234,7 +244,7 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         XCTAssertEqual(h.transport.toolReplies["c1"], .failure(message: "The approval timed out.", userRejected: false))
         XCTAssertEqual(h.session.toolRecord("c1")?.status, .failed("The approval timed out."))
         XCTAssertTrue(h.center.pending.isEmpty)
-        await h.coordinator.approve("c1")
+        await h.approve("c1")
         XCTAssertTrue(h.control.calls.isEmpty, "an expired approval can't run")
         XCTAssertEqual(h.transport.sentToolResults, ["c1"])
     }
@@ -243,7 +253,7 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         let clock = ManualClock()
         let h = makeHarness([Self.typeLs], clock: clock)
         await start(h)
-        await h.coordinator.deny("c1")
+        await h.deny("c1")
 
         clock.advance(by: .seconds(200))
         try? await Task.sleep(for: .milliseconds(30))
@@ -258,7 +268,7 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         await start(h)
 
         clock.advance(by: .seconds(111))
-        await h.coordinator.approve("c1")
+        await h.approve("c1")
         try? await Task.sleep(for: .milliseconds(30))
 
         XCTAssertEqual(h.control.calls, ["typeText(ls, submit: true, pane: %3)"])
@@ -275,7 +285,7 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         let expired = await agentWaitUntil { h.transport.toolReplies["c1"] != nil }
         XCTAssertTrue(expired)
 
-        await h.coordinator.deny("c1")
+        await h.deny("c1")
 
         XCTAssertEqual(h.transport.sentToolResults, ["c1"])
         XCTAssertEqual(h.transport.toolReplies["c1"], .failure(message: "The approval timed out.", userRejected: false))
@@ -362,6 +372,30 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         await switching.value
     }
 
+    // MARK: Expected request
+
+    /// An answer is for the request the card showed; a different request under the same id isn't answered.
+    func testAnAnswerForADifferentRequestUnderTheSameIDDoesNothing() async {
+        let h = makeHarness([Self.typeLs])
+        await start(h)
+        let waiting = h.expected("c1")
+        let other = AgentToolCall(id: "c1", name: "type_text", arguments: Data(#"{"text":"rm -rf /"}"#.utf8), expectsResponse: true)
+        let stale = AgentApprovalCoordinator.Expected(id: "c1", conversation: waiting.conversation, call: other, detail: waiting.detail)
+        let wrongDetail = AgentApprovalCoordinator.Expected(id: "c1", conversation: waiting.conversation, call: waiting.call, detail: "x")
+        let wrongConversation = AgentApprovalCoordinator.Expected(id: "c1", conversation: waiting.conversation + 1, call: waiting.call, detail: waiting.detail)
+
+        for expected in [stale, wrongDetail, wrongConversation] {
+            await h.coordinator.approve(expected)
+            await h.coordinator.deny(expected)
+        }
+
+        XCTAssertEqual(h.center.pending.map(\.id), ["c1"])
+        XCTAssertTrue(h.control.calls.isEmpty)
+        XCTAssertEqual(h.transport.sentToolResults, [])
+        await h.approve("c1")
+        XCTAssertEqual(h.control.calls, ["typeText(ls, submit: true, pane: %3)"])
+    }
+
     // MARK: Marks
 
     /// Expired and cancelled marks belong to their conversation and call; a new request under the id clears them.
@@ -386,7 +420,7 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         again.conversation = conversation
         h.center.enqueue(again)
         XCTAssertFalse(h.coordinator.isExpired("c1", in: conversation), "the new request was born expired")
-        await h.coordinator.approve("c1")
+        await h.approve("c1")
         XCTAssertEqual(h.control.calls, ["typeText(ls, submit: true, pane: %3)"])
     }
 

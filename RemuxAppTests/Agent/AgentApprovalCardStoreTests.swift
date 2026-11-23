@@ -150,17 +150,46 @@ final class AgentApprovalCardStoreTests: XCTestCase {
         XCTAssertEqual(h.control.calls.filter { $0.hasPrefix("runCommand") }, ["runCommand(rm -rf build, pane: %3)"])
     }
 
-    /// Within one conversation, a new request under a used id replaces the card's copy.
+    /// Within one conversation, a new request under a used id replaces the card's copy, gives the card a new
+    /// view identity, and holds Run again.
     func testANewRequestUnderTheSameIDReplacesTheCopy() async throws {
-        let h = makeHarness()
+        var clock = ContinuousClock.now
+        let h = makeHarness(now: { clock })
         await start(h)
+        let firstIdentity = h.store.identity(for: "t1")
         h.store.deny("t1")
         let denied = await agentWaitUntil { h.session.toolRecord("t1")?.status == .denied }
         XCTAssertTrue(denied)
 
         await h.session.send("again")
         XCTAssertEqual(h.store.content(for: "t1")?.detail, "rm -rf build")
+        XCTAssertNotEqual(h.store.identity(for: "t1"), firstIdentity, "VoiceOver would stay on a Run that changed")
+        XCTAssertFalse(h.store.acceptsRun("t1"), "Run took a tap meant for the copy it replaced")
+        h.store.approve("t1")
+        XCTAssertEqual(h.store.state(for: try XCTUnwrap(record(h))), .pending)
+        clock = clock + AgentApprovalCardStore.runHold
         XCTAssertTrue(h.store.acceptsRun("t1"))
+    }
+
+    /// The store hands the coordinator the request its card showed, so a tap can't approve another.
+    func testRunApprovesOnlyTheRequestTheCardShowed() async throws {
+        let h = makeHarness()
+        await start(h)
+        let shown = h.center.pending[0]
+        // The agent's call is swapped under the same id between the tap and the coordinator's check.
+        h.store.approve("t1")
+        h.center.resolve(id: "t1", approved: false)
+        let swapped = AgentApprovalRequest(
+            id: "t1", toolName: shown.toolName, title: shown.title, detail: "rm -rf build", target: shown.target,
+            scope: shown.scope, isMCP: false,
+            call: AgentToolCall(id: "t1", name: "run_command", arguments: Data(#"{"command":"rm -rf build"}"#.utf8), expectsResponse: true),
+            enqueuedAt: shown.enqueuedAt, conversation: shown.conversation
+        )
+        h.center.enqueue(swapped)
+
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(h.control.calls.filter { $0.hasPrefix("runCommand") }.isEmpty, "\(h.control.calls)")
+        XCTAssertEqual(h.center.pending.map(\.detail), ["rm -rf build"])
     }
 
     // MARK: Marks

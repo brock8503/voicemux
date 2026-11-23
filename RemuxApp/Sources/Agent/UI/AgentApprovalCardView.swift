@@ -9,11 +9,14 @@ import SwiftUI
 /// conversation and call id, taken again whenever a waiting request under that key differs from the one it was
 /// taken from (an agent may reuse a call id), and dropped when a new conversation starts, so a card always
 /// shows the request that its Run would approve. Run and Deny act only while the request they were shown for
-/// is the one waiting.
+/// is the one waiting, and pass that request to the coordinator, which checks it again before it acts. Copy
+/// taken again in place gives the card a new `identity`, so the view (and VoiceOver's focus on it) starts over,
+/// and holds Run again.
 ///
 /// A tap takes the card's buttons away at once and asks the coordinator, which acts once whatever else is
-/// tapped meanwhile. Run ignores taps for `runHold` after a card first shows and after the dock's "Tap to
-/// review" scrolls to it, so a tap meant for what was there before can't approve it.
+/// tapped meanwhile. Run ignores taps for `runHold`
+/// after a card first shows, after its copy is replaced, and after the dock's "Tap to review" scrolls to it, so a
+/// tap meant for what was there before can't approve it.
 ///
 /// MCP requests (`isMCP`) would get the same card and go through the coordinator the same way, but nothing
 /// creates one yet: the router always queues `isMCP: false`, so this path is unexercised until plan 11. A call
@@ -54,6 +57,8 @@ import SwiftUI
         let content: Content
         let call: AgentToolCall
         let detail: String
+        /// Counts the times copy was taken under this key, for the card's view identity.
+        let generation: Int
     }
 
     @Published private var entries: [Key: Entry] = [:]
@@ -98,6 +103,12 @@ import SwiftUI
         entries[key(id)]?.content
     }
 
+    /// The card's view identity: it changes whenever the card's copy is taken again for a new request.
+    func identity(for id: String) -> String {
+        let key = key(id)
+        return "\(key.conversation).\(entries[key]?.generation ?? 0).\(id)"
+    }
+
     /// How the card for `record` stands, or nil when `record` is drawn as a plain tool card: answered, or never
     /// a request in the queue.
     func state(for record: AgentToolRecord) -> State? {
@@ -125,11 +136,11 @@ import SwiftUI
 
     func approve(_ id: String) {
         guard acceptsRun(id) else { return }
-        answer(key(id)) { await $0.approve(id) }
+        answer(key(id)) { await $0.approve($1) }
     }
 
     func deny(_ id: String) {
-        answer(key(id)) { await $0.deny(id) }
+        answer(key(id)) { await $0.deny($1) }
     }
 
     // MARK: Private
@@ -148,12 +159,19 @@ import SwiftUI
         return true
     }
 
-    private func answer(_ key: Key, _ act: @escaping @MainActor (AgentApprovalCoordinator) async -> Void) {
-        guard canAnswer(key) else { return }
+    /// Hands the coordinator the request the card shows, so it acts only if that is still the one waiting.
+    private func answer(
+        _ key: Key,
+        _ act: @escaping @MainActor (AgentApprovalCoordinator, AgentApprovalCoordinator.Expected) async -> Void
+    ) {
+        guard canAnswer(key), let entry = entries[key] else { return }
         answering.insert(key)
         let coordinator = self.coordinator
+        let expected = AgentApprovalCoordinator.Expected(
+            id: key.id, conversation: key.conversation, call: entry.call, detail: entry.detail
+        )
         Task { @MainActor [weak self] in
-            await act(coordinator)
+            await act(coordinator, expected)
             self?.answering.remove(key)
         }
     }
@@ -162,7 +180,8 @@ import SwiftUI
         let screen = self.screen()
         for request in pending {
             let key = Key(conversation: request.conversation, id: request.id)
-            if let entry = entries[key], entry.call == request.call, entry.detail == request.detail { continue }
+            let previous = entries[key]
+            if let previous, previous.call == request.call, previous.detail == request.detail { continue }
             entries[key] = Entry(
                 content: Content(
                     toolName: request.toolName,
@@ -173,10 +192,12 @@ import SwiftUI
                     isMCP: request.isMCP
                 ),
                 call: request.call,
-                detail: request.detail
+                detail: request.detail,
+                generation: (previous?.generation ?? 0) + 1
             )
             answering.remove(key)
-            runHeldUntil[key] = nil
+            // A card whose copy changed under the user's finger holds Run again; a new card holds it when it shows.
+            runHeldUntil[key] = previous == nil ? nil : now() + Self.runHold
         }
     }
 
@@ -209,7 +230,9 @@ struct AgentApprovalCardSlot: View {
 
     var body: some View {
         if store.state(for: record) != nil {
+            // A new identity when the copy is replaced, so VoiceOver doesn't stay on a Run that changed.
             AgentApprovalCardView(record: record, store: store)
+                .id(store.identity(for: record.id))
         } else {
             AgentToolCardView(record: record)
         }
