@@ -216,8 +216,8 @@
   },
   {
     "name": "code-colon-kept",
-    "input": "private var token: String?\nlet secretName: foo\nforeign_key: id",
-    "expected": "private var token: String?\nlet secretName: foo\nforeign_key: id"
+    "input": "private var token: String?\nlet secretName: foo\nlet foreign_key: id",
+    "expected": "private var token: String?\nlet secretName: foo\nlet foreign_key: id"
   },
   {
     "name": "code-prefix-word-kept",
@@ -248,5 +248,60 @@
     "name": "ordinary-uuid",
     "input": "1A31EC11-CEF5-4238-8055-49E855536CB9",
     "expected": "1A31EC11-CEF5-4238-8055-49E855536CB9"
+  },
+  {
+    "name": "yaml-password",
+    "input": "password: hunter2",
+    "expected": "password: [redacted]"
+  },
+  {
+    "name": "yaml-indented-api-key",
+    "input": "  api_key: abc",
+    "expected": "  api_key: [redacted]"
+  },
+  {
+    "name": "yaml-list-token",
+    "input": "- token: abc",
+    "expected": "- token: [redacted]"
+  },
+  {
+    "name": "yaml-nested-list",
+    "input": "services:\n  - secret: abc\n    name: web",
+    "expected": "services:\n  - secret: [redacted]\n    name: web"
+  },
+  {
+    "name": "camel-access-key",
+    "input": "accessKey=abc123",
+    "expected": "accessKey=[redacted]"
+  },
+  {
+    "name": "camel-private-key",
+    "input": "privateKey=abc123",
+    "expected": "privateKey=[redacted]"
+  },
+  {
+    "name": "camel-secret-key",
+    "input": "secretKey=abc123",
+    "expected": "secretKey=[redacted]"
+  },
+  {
+    "name": "camel-aws-secret-access-key",
+    "input": "awsSecretAccessKey=abc123",
+    "expected": "awsSecretAccessKey=[redacted]"
+  },
+  {
+    "name": "json-numeric-password",
+    "input": "{\"password\": 12345, \"n\": 1}",
+    "expected": "{\"password\": [redacted], \"n\": 1}"
+  },
+  {
+    "name": "json-pin",
+    "input": "{\"pin\": 1234}",
+    "expected": "{\"pin\": [redacted]}"
+  },
+  {
+    "name": "pin-assignment-kept",
+    "input": "pin=1234",
+    "expected": "pin=1234"
   }
 ]

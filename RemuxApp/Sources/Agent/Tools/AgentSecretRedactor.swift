@@ -55,9 +55,9 @@ struct AgentSecretRedactor: AgentOutputRedacting {
         ]
     }()
 
-    /// `"name": "value"` where the value may contain escaped quotes.
+    /// `"name": "value"` (value may contain escaped quotes) or `"name": 123` / `true`.
     private static let jsonAssignment = try! NSRegularExpression(
-        pattern: "(\"([^\"\\\\\\n]{1,64})\"\\s*:\\s*\")((?:[^\"\\\\\\n]|\\\\.)*)(\")"
+        pattern: "(\"([^\"\\\\\\n]{1,64})\"\\s*:\\s*)(?:\"((?:[^\"\\\\\\n]|\\\\.)*)\"|([^\\s,}\\]\"]+))"
     )
 
     /// `name=value` or `name: value`. The name must start a word, so matching never restarts mid-word.
@@ -66,15 +66,16 @@ struct AgentSecretRedactor: AgentOutputRedacting {
     )
 
     /// Words that need no separator before them (`dbpassword`, `clientSecret`, `authToken`).
-    private static let fusedWords = ["password", "passwd", "passphrase", "secret", "token", "apikey"]
+    private static let fusedWords = ["password", "passwd", "passphrase", "secret", "token", "apikey", "accesskey", "privatekey", "secretkey"]
     /// Short words that count only as a whole name or after `_` or `-` (`DB_PASS`, `x-key`).
     private static let separatedWords = ["pass", "pwd", "key"]
     /// Shell variables that are paths, not passwords.
     private static let exemptNames: Set<String> = ["PWD", "OLDPWD"]
 
-    private static func isSecretName(_ name: String) -> Bool {
+    private static func isSecretName(_ name: String, quoted: Bool = false) -> Bool {
         if exemptNames.contains(name) { return false }
         let lower = name.lowercased()
+        if quoted && lower == "pin" { return true }
         if fusedWords.contains(where: { lower.hasSuffix($0) }) { return true }
         return separatedWords.contains { word in
             lower == word || lower.hasSuffix("_" + word) || lower.hasSuffix("-" + word)
@@ -86,6 +87,20 @@ struct AgentSecretRedactor: AgentOutputRedacting {
         name.contains { $0.isLetter } && !name.contains { $0.isLowercase }
     }
 
+    /// True when only indentation and an optional `- ` list dash precede `index` on its line.
+    private static func startsLine(_ source: NSString, at index: Int) -> Bool {
+        var i = index
+        func skipBlanks() {
+            while i > 0, [0x20, 0x09].contains(source.character(at: i - 1)) { i -= 1 }
+        }
+        skipBlanks()
+        if i < index, i > 0, source.character(at: i - 1) == 0x2D {
+            i -= 1
+            skipBlanks()
+        }
+        return i == 0 || source.character(at: i - 1) == 0x0A
+    }
+
     func scrub(_ text: String) -> String {
         var result = text
         for rule in Self.rules {
@@ -94,15 +109,21 @@ struct AgentSecretRedactor: AgentOutputRedacting {
         }
         result = Self.replace(Self.jsonAssignment, in: result) { match, source in
             let name = source.substring(with: match.range(at: 2))
-            guard Self.isSecretName(name) else { return nil }
-            let value = source.substring(with: match.range(at: 3))
-            guard !value.hasPrefix(Self.replacement) else { return nil }
-            return source.substring(with: match.range(at: 1)) + Self.replacement + "\""
+            guard Self.isSecretName(name, quoted: true) else { return nil }
+            let prefix = source.substring(with: match.range(at: 1))
+            if match.range(at: 3).location != NSNotFound {
+                guard !source.substring(with: match.range(at: 3)).hasPrefix(Self.replacement) else { return nil }
+                return prefix + "\"" + Self.replacement + "\""
+            }
+            return prefix + Self.replacement
         }
         result = Self.replace(Self.assignment, in: result) { match, source in
             let name = source.substring(with: match.range(at: 1))
             let separator = source.substring(with: match.range(at: 3))
-            guard Self.isSecretName(name), separator == "=" || Self.isEnvStyle(name) else { return nil }
+            guard Self.isSecretName(name) else { return nil }
+            guard separator == "=" || Self.isEnvStyle(name) || Self.startsLine(source, at: match.range(at: 1).location) else {
+                return nil
+            }
             var value = source.substring(with: match.range(at: 5))
             var quote = ""
             if let first = value.first, first == "\"" || first == "'", value.count >= 2 {
