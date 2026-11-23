@@ -18,9 +18,8 @@ struct AgentTranscriptView: View {
     @State private var isNearBottom = true
     @State private var isDragging = false
     @State private var hasUnseenItems = false
-    /// The transcript's length and last item as last seen, to tell a new item from other changes.
-    @State private var seenCount = 0
-    @State private var seenLastID: String?
+    /// The items on screen as last seen, to tell a new one from other changes.
+    @State private var seenIDs: Set<String> = []
     @State private var width: CGFloat = 0
     /// The pill's arrow, growing with its label.
     @ScaledMetric(relativeTo: .caption) private var pillArrowSize: CGFloat = 10
@@ -76,13 +75,9 @@ struct AgentTranscriptView: View {
                 if isFollowing { scrollToBottom(proxy, animated: false) }
             }
             .onAppear {
-                seenCount = session.transcript.count
-                seenLastID = session.transcript.last?.id
+                seenIDs = Set(AgentAutoScrollPolicy.shownIDs(session.transcript))
             }
-            .onChange(of: session.transcript.count) { _, _ in
-                transcriptChanged(proxy: proxy)
-            }
-            .onChange(of: session.transcript.last?.id) { _, _ in
+            .onChange(of: AgentAutoScrollPolicy.shownIDs(session.transcript)) { _, _ in
                 transcriptChanged(proxy: proxy)
             }
             .overlay(alignment: .bottom) {
@@ -123,26 +118,24 @@ struct AgentTranscriptView: View {
         return contentBottom - visibleBottom <= AgentAutoScrollPolicy.nearBottomThreshold
     }
 
-    /// A new last item: follows when the policy says to, otherwise flags it as unseen.
+    /// A new item on screen: follows when the policy says to, otherwise flags it as unseen.
     private func transcriptChanged(proxy: ScrollViewProxy) {
         let transcript = session.transcript
-        let last = transcript.last
-        let isNewItem = transcript.count > seenCount && last?.id != seenLastID
-        seenCount = transcript.count
-        seenLastID = last?.id
-        guard let last else {
+        let arrival = AgentAutoScrollPolicy.arrival(in: transcript, seen: seenIDs, isFollowing: isFollowing)
+        seenIDs = Set(AgentAutoScrollPolicy.shownIDs(transcript))
+        guard !seenIDs.isEmpty else {
             hasUnseenItems = false
             return
         }
-        guard isNewItem else { return }
-        let isFromUser: Bool
-        if case .user = last { isFromUser = true } else { isFromUser = false }
-        if AgentAutoScrollPolicy.shouldFollow(isNearBottom: isFollowing, newItemIsFromUser: isFromUser) {
+        switch arrival {
+        case .nothingNew:
+            break
+        case .follow:
             isFollowing = true
             hasUnseenItems = false
             // After this update lays the new item out.
             Task { @MainActor in scrollToBottom(proxy, animated: false) }
-        } else {
+        case .unseen:
             hasUnseenItems = true
         }
     }
