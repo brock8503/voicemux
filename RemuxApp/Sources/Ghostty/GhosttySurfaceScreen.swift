@@ -537,11 +537,18 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             }
             .onChange(of: isComposerChromeHeightTransient) { _, isTransient in
                 guard !isTransient else { return }
-                let previousHeight = bottomChromeReservation.settledHeight
-                guard bottomChromeReservation.settleAfterTransient() else { return }
-                GhosttyRuntimeTrace.tmuxViewport(
-                    "viewport.bottomChrome afterTransient old=\(previousHeight.traceLabel) new=\(bottomChromeReservation.settledHeight.traceLabel)"
-                )
+                bottomChromeReservation.endTransient()
+                // The layout after the transient can report its height after this change runs; wait a turn
+                // so that fresh height wins over the one rendered during the transient.
+                Task { @MainActor in
+                    await Task.yield()
+                    guard !isComposerChromeHeightTransient else { return }
+                    let previousHeight = bottomChromeReservation.settledHeight
+                    guard bottomChromeReservation.settleAfterTransient() else { return }
+                    GhosttyRuntimeTrace.tmuxViewport(
+                        "viewport.bottomChrome afterTransient old=\(previousHeight.traceLabel) new=\(bottomChromeReservation.settledHeight.traceLabel)"
+                    )
+                }
             }
             .onChange(of: presentation.toolbarKeys) { _, toolbarKeys in
                 terminalInputController.reconcileToolbarKeys(toolbarKeys)

@@ -141,9 +141,31 @@ final class GhosttyPhoneChromeLayoutTests: XCTestCase {
         reservation.observe(renderedHeight: 92, isTransient: false)
         XCTAssertFalse(reservation.observe(renderedHeight: 144, isTransient: true))
 
+        reservation.endTransient()
         XCTAssertTrue(reservation.settleAfterTransient())
         XCTAssertEqual(reservation.settledHeight, 144)
         XCTAssertFalse(reservation.settleAfterTransient())
+    }
+
+    func testBottomChromeReservationPrefersRenderAfterTransientOverOneDuringIt() {
+        // Dictation renders a taller chrome, then the chrome comes back to the reserved height as it ends.
+        var reservation = GhosttyBottomChromeReservation()
+        reservation.observe(renderedHeight: 92, isTransient: false)
+        XCTAssertFalse(reservation.observe(renderedHeight: 132, isTransient: true))
+
+        reservation.endTransient()
+        XCTAssertFalse(reservation.observe(renderedHeight: 92, isTransient: false), "No resize: same height as before")
+        XCTAssertFalse(reservation.settleAfterTransient(), "The fresh render wins over the transient one")
+        XCTAssertEqual(reservation.settledHeight, 92)
+    }
+
+    func testBottomChromeReservationSettlesOnlyAfterTransientEnds() {
+        var reservation = GhosttyBottomChromeReservation()
+        reservation.observe(renderedHeight: 92, isTransient: false)
+        reservation.observe(renderedHeight: 144, isTransient: true)
+
+        XCTAssertFalse(reservation.settleAfterTransient())
+        XCTAssertEqual(reservation.settledHeight, 92)
     }
 
     func testDictationMeterUsesMaximumWidthOnWideCenterLane() {

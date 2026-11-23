@@ -66,6 +66,9 @@ struct GhosttyBottomChromeReservation: Equatable {
     private(set) var settledHeight: CGFloat = 0
     /// The last height rendered, transient or not.
     private(set) var lastRenderedHeight: CGFloat = 0
+    /// Set when a transient phase ends and cleared by the next settled render, so `settleAfterTransient`
+    /// adopts the last height only when nothing has rendered since.
+    private(set) var isAwaitingRenderAfterTransient = false
 
     func layoutHeight(fallback: CGFloat) -> CGFloat {
         settledHeight > 0 ? settledHeight : fallback
@@ -78,17 +81,27 @@ struct GhosttyBottomChromeReservation: Equatable {
               renderedHeight.isFinite,
               renderedHeight > 0 else { return false }
 
+        isAwaitingRenderAfterTransient = false
         let normalizedHeight = ceil(renderedHeight)
         guard settledHeight != normalizedHeight else { return false }
         settledHeight = normalizedHeight
         return true
     }
 
-    /// Adopts the last rendered height once a transient phase ends, for a change (such as the agent's dock
-    /// coming or going) that rendered while the height was held and won't render again.
+    /// Marks the end of a transient phase. The caller then waits a main-actor turn and calls
+    /// `settleAfterTransient`: the layout after the transient reports after the change that ended it, and that
+    /// fresh height must win over one rendered during the transient.
+    mutating func endTransient() {
+        isAwaitingRenderAfterTransient = true
+    }
+
+    /// Adopts the last rendered height after `endTransient`, for a change (such as the agent's dock coming or
+    /// going) that rendered while the height was held and won't render again. Does nothing once a settled
+    /// render has come in since the transient ended.
     @discardableResult
     mutating func settleAfterTransient() -> Bool {
-        observe(renderedHeight: lastRenderedHeight, isTransient: false)
+        guard isAwaitingRenderAfterTransient else { return false }
+        return observe(renderedHeight: lastRenderedHeight, isTransient: false)
     }
 }
 
