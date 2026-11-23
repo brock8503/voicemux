@@ -23,11 +23,11 @@ struct AgentToolOutput: Encodable, Equatable, Sendable {
     }
 
     /// The output as a JSON object string with sorted keys, as sent to the agent.
-    var jsonString: String {
+    /// Throws when a value can't be encoded (a non-finite number).
+    func jsonString() throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        guard let data = try? encoder.encode(self) else { return "{}" }
-        return String(decoding: data, as: UTF8.self)
+        return String(decoding: try encoder.encode(self), as: UTF8.self)
     }
 
     /// Every string value, at any depth, passed through `transform`. Keys are kept.
@@ -83,6 +83,15 @@ struct AgentToolArguments: Sendable {
             throw AgentToolArgumentError.wrongType("arguments", expected: "JSON object")
         }
         values = object
+    }
+
+    private init(values: [String: JSONValue]) { self.values = values }
+
+    /// A copy with `key` set to `value`.
+    func setting(_ key: String, to value: JSONValue) -> AgentToolArguments {
+        var copy = values
+        copy[key] = value
+        return AgentToolArguments(values: copy)
     }
 
     private func present(_ key: String) -> JSONValue? {

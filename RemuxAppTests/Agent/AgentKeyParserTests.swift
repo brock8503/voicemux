@@ -22,6 +22,8 @@ final class AgentKeyParserTests: XCTestCase {
             "PageUp": .pageUp, "PageDown": .pageDown, "PgUp": .pageUp, "PgDn": .pageDown,
             "PPage": .pageUp, "NPage": .pageDown, "enter": .enter, "Space": .character(" "),
             "a": .character("a"), "-": .character("-"), "/": .character("/"),
+            "DC": .delete, "Delete": .delete, "IC": .insert, "Insert": .insert,
+            "F1": .function(1), "F12": .function(12), "f5": .function(5),
         ]
         for (name, base) in expected {
             XCTAssertEqual(try AgentKeyParser.parse(name), key(base), name)
@@ -29,7 +31,7 @@ final class AgentKeyParserTests: XCTestCase {
     }
 
     func testRejectsUnknownKeyWithMessage() {
-        for name in ["Foo", "", "C-", "ab", "\n"] {
+        for name in ["Foo", "", "C-", "ab", "\n", "F0", "F13", "F+5", "Fx"] {
             XCTAssertThrowsError(try AgentKeyParser.parse(name), name) { error in
                 XCTAssertTrue(error is AgentToolArgumentError, name)
                 XCTAssertTrue(error.localizedDescription.contains("keys"), error.localizedDescription)

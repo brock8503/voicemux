@@ -135,7 +135,7 @@ enum RemuxToolCatalog {
              ["text": .string(description: "Text to type literally."),
               "submit": .boolean(description: "Press Enter after typing. Default false.")],
              required: ["text"]) { args, control in
-            try control.typeText(try args.string("text"), submit: try args.bool("submit", default: false))
+            try control.typeText(try typedText(args), submit: try args.bool("submit", default: false), pane: try args.stringIfPresent("pane"))
             return ok
         },
         tool("send_keys",
@@ -144,7 +144,7 @@ enum RemuxToolCatalog {
              needsTerminal: true,
              ["keys": .array(items: .string(description: "A tmux key name."), description: "Key names in order.")],
              required: ["keys"]) { args, control in
-            try control.sendKeys(try keys(args))
+            try control.sendKeys(try keys(args), pane: try args.stringIfPresent("pane"))
             return ok
         },
         tool("run_command",
@@ -155,7 +155,7 @@ enum RemuxToolCatalog {
              ["command": .string(description: "The shell command line."),
               "pane": .string(description: "Pane id such as %3. Defaults to the focused pane.")],
              required: ["command"]) { args, control in
-            let command = try args.string("command")
+            let command = try commandLine(args)
             let pane = try args.stringIfPresent("pane")
             let output = try await control.runCommand(command, pane: pane)
             return try object(output, adding: ["ok": .bool(true)])
@@ -174,7 +174,7 @@ enum RemuxToolCatalog {
              needsTerminal: true,
              ["direction": .string(description: "right for side by side, down for stacked.", enumValues: ["right", "down"])],
              required: ["direction"]) { args, control in
-            try control.splitPane(try direction(args))
+            try control.splitPane(try direction(args), pane: try args.stringIfPresent("pane"))
             return try screenOutput(control)
         },
         tool("rename_window",
@@ -194,7 +194,7 @@ enum RemuxToolCatalog {
              needsTerminal: true,
              ["name": .string(description: "Shortcut name as saved in Remux.")],
              required: ["name"]) { args, control in
-            try await control.runShortcut(named: try args.string("name"))
+            try await control.runShortcut(named: try args.string("name"), pane: try args.stringIfPresent("pane"))
             return ok
         },
         tool("update_settings",
@@ -283,13 +283,13 @@ enum RemuxToolCatalog {
         ])
     }
 
-    private static func keys(_ args: AgentToolArguments) throws -> [AgentKey] {
+    static func keys(_ args: AgentToolArguments) throws -> [AgentKey] {
         let names = try args.strings("keys")
         guard !names.isEmpty else { throw AgentToolArgumentError.invalid("keys", message: "keys must not be empty.") }
         return try names.map(AgentKeyParser.parse)
     }
 
-    private static func direction(_ args: AgentToolArguments) throws -> AgentSplitDirection {
+    static func direction(_ args: AgentToolArguments) throws -> AgentSplitDirection {
         guard let direction = AgentSplitDirection(rawValue: try args.string("direction")) else {
             throw AgentToolArgumentError.invalid("direction", message: "direction must be right or down.")
         }
@@ -317,6 +317,34 @@ enum RemuxToolCatalog {
         return (theme, fontSize.map(Float32.init))
     }
 
+    /// `text` for type_text: anything but control characters other than tab.
+    static func typedText(_ args: AgentToolArguments) throws -> String {
+        let text = try args.string("text")
+        guard !containsControl(text) else {
+            throw AgentToolArgumentError.invalid(
+                "text",
+                message: "text can't contain control characters other than tab. Use submit to press Enter, or send_keys for control keys."
+            )
+        }
+        return text
+    }
+
+    /// `command` for run_command: one line with no control characters other than tab.
+    static func commandLine(_ args: AgentToolArguments) throws -> String {
+        let command = try args.string("command")
+        guard !containsControl(command) else {
+            throw AgentToolArgumentError.invalid(
+                "command",
+                message: "command can't contain control characters other than tab. Pass one command line; Enter is pressed for you."
+            )
+        }
+        return command
+    }
+
+    private static func containsControl(_ text: String) -> Bool {
+        text.unicodeScalars.contains { $0 != "\t" && $0.properties.generalCategory == .control }
+    }
+
     /// Characters a tmux argument can carry bare; anything else is single-quoted.
     private static let bareTmuxCharacters = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_%.:/=@,+")
 
@@ -326,7 +354,10 @@ enum RemuxToolCatalog {
     /// because control mode would read them as the end of the command.
     static func tmuxCommand(_ args: AgentToolArguments) throws -> String {
         let words = try args.strings("args")
-        guard !words.isEmpty else { throw AgentToolArgumentError.invalid("args", message: "args must not be empty.") }
+        guard let first = words.first else { throw AgentToolArgumentError.invalid("args", message: "args must not be empty.") }
+        guard !first.contains(" ") else {
+            throw AgentToolArgumentError.invalid("args", message: "Pass each tmux argument as its own array element.")
+        }
         let hasControl = words.contains { word in
             word.unicodeScalars.contains { $0.properties.generalCategory == .control }
         }

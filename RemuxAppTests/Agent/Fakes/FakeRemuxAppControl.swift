@@ -15,7 +15,9 @@ import Foundation
 /// `sendKeys` records each key as one token, tokens separated by a space:
 /// modifiers in the fixed order `C-`, `M-`, `S-`, then the base key, which is
 /// the character itself or one of Enter, Escape, Tab, BackTab, Backspace, Up,
-/// Down, Left, Right, Home, End, PageUp, PageDown. Example: `sendKeys(C-M-S-Up C-c)`.
+/// Down, Left, Right, Home, End, PageUp, PageDown, Delete, Insert, F1 to F12.
+/// The target pane follows as `pane: %id` or `pane: nil`. Example:
+/// `sendKeys(C-M-S-Up C-c, pane: nil)`.
 ///
 /// Set `errors["methodName"]` to make that method throw after recording, and
 /// add a method name to `hangingMethods` to make that async method wait until
@@ -85,11 +87,13 @@ final class FakeRemuxAppControl: RemuxAppControlling {
         return paneText
     }
 
-    func typeText(_ text: String, submit: Bool) throws {
-        try record("typeText(\(text), submit: \(submit))")
+    func typeText(_ text: String, submit: Bool, pane: String?) throws {
+        try record("typeText(\(text), submit: \(submit), pane: \(pane ?? "nil"))")
     }
 
-    func sendKeys(_ keys: [AgentKey]) throws { try record("sendKeys(\(keys.map(Self.describe).joined(separator: " ")))") }
+    func sendKeys(_ keys: [AgentKey], pane: String?) throws {
+        try record("sendKeys(\(keys.map(Self.describe).joined(separator: " ")), pane: \(pane ?? "nil"))")
+    }
 
     func runCommand(_ command: String, pane: String?) async throws -> AgentPaneText {
         try record("runCommand(\(command), pane: \(pane ?? "nil"))")
@@ -99,13 +103,15 @@ final class FakeRemuxAppControl: RemuxAppControlling {
 
     func newWindow(name: String?) throws { try record("newWindow(name: \(name ?? "nil"))") }
 
-    func splitPane(_ direction: AgentSplitDirection) throws { try record("splitPane(\(direction.rawValue))") }
+    func splitPane(_ direction: AgentSplitDirection, pane: String?) throws {
+        try record("splitPane(\(direction.rawValue), pane: \(pane ?? "nil"))")
+    }
 
     func renameWindow(_ window: String, to name: String) throws {
         try record("renameWindow(\(window), to: \(name))")
     }
 
-    func runShortcut(named: String) async throws { try record("runShortcut(\(named))") }
+    func runShortcut(named: String, pane: String?) async throws { try record("runShortcut(\(named), pane: \(pane ?? "nil"))") }
 
     func settings() -> TerminalSettings {
         log("settings()")
@@ -155,6 +161,9 @@ final class FakeRemuxAppControl: RemuxAppControlling {
         case .end: base = "End"
         case .pageUp: base = "PageUp"
         case .pageDown: base = "PageDown"
+        case .delete: base = "Delete"
+        case .insert: base = "Insert"
+        case .function(let number): base = "F\(number)"
         }
         return prefix + base
     }

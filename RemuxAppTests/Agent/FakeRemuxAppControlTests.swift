@@ -5,9 +5,9 @@ import XCTest
 final class FakeRemuxAppControlTests: XCTestCase {
     func testRecordsCallsAndThrowsConfiguredError() async throws {
         let fake = FakeRemuxAppControl()
-        try fake.typeText("ls -la", submit: true)
+        try fake.typeText("ls -la", submit: true, pane: "%2")
         _ = try await fake.readPane(nil, lines: 40)
-        XCTAssertEqual(fake.calls, ["typeText(ls -la, submit: true)", "readPane(nil, lines: 40)"])
+        XCTAssertEqual(fake.calls, ["typeText(ls -la, submit: true, pane: %2)", "readPane(nil, lines: 40)"])
 
         fake.errors["openSession"] = AgentControlError.noTerminal
         do {
@@ -21,13 +21,13 @@ final class FakeRemuxAppControlTests: XCTestCase {
 
     func testRecordedCallsStayOnOneLine() throws {
         let fake = FakeRemuxAppControl()
-        try fake.typeText("a\nb\rc", submit: false)
-        XCTAssertEqual(fake.calls, [#"typeText(a\nb\rc, submit: false)"#])
+        try fake.typeText("a\nb\rc", submit: false, pane: nil)
+        XCTAssertEqual(fake.calls, [#"typeText(a\nb\rc, submit: false, pane: nil)"#])
     }
 
     func testRecordsSendKeysInModifierOrder() throws {
         let fake = FakeRemuxAppControl()
-        try fake.sendKeys([AgentKey(base: .up, control: true, meta: true, shift: true), AgentKey(base: .character("c"), control: true, meta: false, shift: false)])
-        XCTAssertEqual(fake.calls, ["sendKeys(C-M-S-Up C-c)"])
+        try fake.sendKeys([AgentKey(base: .up, control: true, meta: true, shift: true), AgentKey(base: .character("c"), control: true, meta: false, shift: false), AgentKey(base: .function(5), control: false, meta: false, shift: false), AgentKey(base: .delete, control: false, meta: false, shift: false), AgentKey(base: .insert, control: false, meta: false, shift: false)], pane: nil)
+        XCTAssertEqual(fake.calls, ["sendKeys(C-M-S-Up C-c F5 Delete Insert, pane: nil)"])
     }
 }

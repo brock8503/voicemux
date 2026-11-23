@@ -18,6 +18,12 @@ struct AgentToolTimeouts: Equatable, Sendable {
     }
 }
 
+/// A pending call the router failed because its approvals were cancelled.
+struct AgentApprovalCancellation: Equatable, Sendable {
+    let callID: String
+    let reply: AgentToolReply
+}
+
 /// Runs the agent's tool calls against the app.
 ///
 /// `handle` resolves the tool, checks its arguments and preconditions, then
@@ -25,12 +31,19 @@ struct AgentToolTimeouts: Equatable, Sendable {
 /// `AgentApprovalRequest` and returns `.pending`. Once the user answers,
 /// `resolveApproval(id:approved:)` (or `approvals.resolve` then `execute`)
 /// produces the reply for `AgentSession.resolvePendingTool`.
+///
+/// Tools that act on the focused pane are pinned when they are queued: the
+/// request's target is the pane focused at that moment, and `execute` runs
+/// the call against that pane even if focus moved while the user decided.
 @MainActor final class RemuxToolRouter {
     let control: any RemuxAppControlling
     var policy: AgentApprovalPolicy
     let approvals: AgentApprovalCenter
     private let redactor: any AgentOutputRedacting
     private let timeouts: AgentToolTimeouts
+
+    /// Act tools that work on the focused pane unless given one.
+    static let focusedPaneTools: Set<String> = ["type_text", "send_keys", "run_command", "split_pane", "run_shortcut"]
 
     init(
         control: any RemuxAppControlling,
@@ -47,12 +60,13 @@ struct AgentToolTimeouts: Equatable, Sendable {
     }
 
     func handle(_ call: AgentToolCall) async -> AgentToolReply {
-        await route(call, checkingPolicy: true)
+        await route(call, approved: nil)
     }
 
-    /// Runs `call` without consulting the approval policy, for calls the user approved.
-    func execute(_ call: AgentToolCall) async -> AgentToolReply {
-        await route(call, checkingPolicy: false)
+    /// Runs an approved request without consulting the approval policy, in
+    /// the pane it was approved for.
+    func execute(_ request: AgentApprovalRequest) async -> AgentToolReply {
+        await route(request.call, approved: request)
     }
 
     /// Dequeues the request with `id` and returns the reply for it: the tool's
@@ -63,12 +77,20 @@ struct AgentToolTimeouts: Equatable, Sendable {
         guard approved else {
             return .failure(message: "The user declined \(request.toolName).", userRejected: true)
         }
-        return await execute(request.call)
+        return await execute(request)
+    }
+
+    /// Clears every waiting approval and returns a user-rejected failure for
+    /// each call, for the owner to deliver. Call when the conversation ends.
+    func cancelAllApprovals(reason: String) -> [AgentApprovalCancellation] {
+        approvals.cancelAll(reason: reason).map {
+            AgentApprovalCancellation(callID: $0.id, reply: .failure(message: reason, userRejected: true))
+        }
     }
 
     // MARK: Routing
 
-    private func route(_ call: AgentToolCall, checkingPolicy: Bool) async -> AgentToolReply {
+    private func route(_ call: AgentToolCall, approved: AgentApprovalRequest?) async -> AgentToolReply {
         let tools = RemuxToolCatalog.all(fullControl: policy.fullControlEnabled)
         guard let tool = tools.first(where: { $0.name == call.name }) else {
             if call.name == "tmux" {
@@ -76,7 +98,7 @@ struct AgentToolTimeouts: Equatable, Sendable {
             }
             return Self.failure(Self.unknownToolMessage(call.name, known: tools.map(\.name)))
         }
-        let arguments: AgentToolArguments
+        var arguments: AgentToolArguments
         do {
             arguments = try AgentToolArguments(call.arguments)
         } catch {
@@ -85,11 +107,24 @@ struct AgentToolTimeouts: Equatable, Sendable {
         if let problem = blocker(for: tool) {
             return Self.failure(problem.errorDescription ?? "")
         }
-        if checkingPolicy, policy.requiresApproval(tool: tool, arguments: arguments) {
+        if let approved {
+            if case .pane(let pane)? = approved.target {
+                guard paneExists(pane) else {
+                    return Self.failure("The pane this was approved for no longer exists.")
+                }
+                if Self.focusedPaneTools.contains(tool.name) {
+                    arguments = arguments.setting("pane", to: .string(pane))
+                }
+            }
+        } else if policy.requiresApproval(tool: tool, arguments: arguments) {
+            let request: AgentApprovalRequest
             do {
-                approvals.enqueue(try Self.approvalRequest(for: call, arguments: arguments))
+                request = try approvalRequest(for: call, arguments: arguments)
             } catch {
                 return Self.failure(scrubbed(Self.message(for: error), for: tool))
+            }
+            guard approvals.enqueue(request) else {
+                return Self.failure("A tool call with id \(call.id) is already waiting for approval.")
             }
             return .pending
         }
@@ -105,10 +140,16 @@ struct AgentToolTimeouts: Equatable, Sendable {
         }
     }
 
+    private func paneExists(_ pane: String) -> Bool {
+        guard case .terminal(let state) = control.screen else { return false }
+        return state.panes.contains { $0.id == pane }
+    }
+
     private func run(_ tool: RemuxToolDefinition, arguments: AgentToolArguments) async -> AgentToolReply {
         let control = self.control
         let handler = tool.handler
-        let outcome = await Self.race(timeout: timeouts.limit(for: tool.name)) { () async -> Result<AgentToolOutput, Error> in
+        let limit = timeouts.limit(for: tool.name)
+        let outcome = await Self.race(timeout: limit) { () async -> Result<AgentToolOutput, Error> in
             do {
                 return .success(try await handler(arguments, control))
             } catch {
@@ -116,12 +157,17 @@ struct AgentToolTimeouts: Equatable, Sendable {
             }
         }
         switch outcome {
-        case nil:
-            return Self.failure("\(tool.name) took too long and was stopped.")
-        case .success(let output)?:
+        case .timedOut:
+            return Self.failure(Self.timeoutMessage(tool: tool.name, tier: tool.tier, limit: limit))
+        case .cancelled:
+            return Self.failure("\(tool.name) was cancelled.")
+        case .finished(.success(let output)):
             let sent = tool.scrubsOutput ? output.mapStrings(redactor.scrub) : output
-            return .result(sent.jsonString)
-        case .failure(let error)?:
+            guard let json = try? sent.jsonString() else {
+                return Self.failure("\(tool.name) produced a result that couldn't be encoded.")
+            }
+            return .result(json)
+        case .finished(.failure(let error)):
             return Self.failure(scrubbed(Self.message(for: error), for: tool))
         }
     }
@@ -130,72 +176,116 @@ struct AgentToolTimeouts: Equatable, Sendable {
         tool.scrubsOutput ? redactor.scrub(text) : text
     }
 
+    /// Read tools were simply stopped. Anything that changes state may have
+    /// done so already, so the model is told to look before retrying.
+    static func timeoutMessage(tool: String, tier: AgentToolTier, limit: Duration) -> String {
+        let sideEffecting = tier == .act || tier == .destructive || tool == "open_session"
+        guard sideEffecting else { return "\(tool) took too long and was stopped." }
+        let (seconds, attoseconds) = limit.components
+        let shown = attoseconds == 0
+            ? "\(seconds)"
+            : String(format: "%g", Double(seconds) + Double(attoseconds) / 1e18)
+        return "\(tool) didn't finish within \(shown) seconds. It may still be running. Call read_pane to check before retrying."
+    }
+
     // MARK: Timeout
 
-    /// Settles a race between an operation and a timer exactly once.
+    private enum RaceOutcome<Value: Sendable>: Sendable {
+        case finished(Value)
+        case timedOut
+        case cancelled
+    }
+
+    /// Settles a race between an operation, a timer and the caller's
+    /// cancellation exactly once.
     @MainActor private final class Race<Value: Sendable> {
-        private var continuation: CheckedContinuation<Value?, Never>?
-        var work: Task<Void, Never>?
-        var timer: Task<Void, Never>?
+        private var continuation: CheckedContinuation<RaceOutcome<Value>, Never>?
+        private var early: RaceOutcome<Value>?
+        private var isSettled = false
+        private var work: Task<Void, Never>?
+        private var timer: Task<Void, Never>?
 
-        init(_ continuation: CheckedContinuation<Value?, Never>) { self.continuation = continuation }
+        func start(
+            _ continuation: CheckedContinuation<RaceOutcome<Value>, Never>,
+            timeout: Duration,
+            operation: @escaping @MainActor () async -> Value
+        ) {
+            if let early {
+                continuation.resume(returning: early)
+                return
+            }
+            self.continuation = continuation
+            work = Task { @MainActor in
+                let value = await operation()
+                self.settle(.finished(value))
+            }
+            timer = Task { @MainActor in
+                try? await Task.sleep(for: timeout)
+                guard !Task.isCancelled else { return }
+                self.settle(.timedOut)
+            }
+        }
 
-        func settle(_ value: Value?) {
-            guard let continuation else { return }
+        func settle(_ outcome: RaceOutcome<Value>) {
+            guard !isSettled else { return }
+            isSettled = true
+            guard let continuation else {
+                early = outcome
+                return
+            }
             self.continuation = nil
-            continuation.resume(returning: value)
-            if value == nil { work?.cancel() } else { timer?.cancel() }
+            continuation.resume(returning: outcome)
+            timer?.cancel()
+            if case .finished = outcome { return }
+            work?.cancel()
         }
     }
 
-    /// `operation`'s value, or nil when `timeout` passes first. On timeout the
+    /// `operation`'s value, or `.timedOut` when `timeout` passes first, or
+    /// `.cancelled` when the caller's task is cancelled. Either way the
     /// operation's task is cancelled and its eventual value ignored, so a
     /// handler that ignores cancellation can't hold the reply.
     private static func race<Value: Sendable>(
         timeout: Duration,
         _ operation: @escaping @MainActor () async -> Value
-    ) async -> Value? {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Value?, Never>) in
-            let race = Race(continuation)
-            race.work = Task { @MainActor in
-                let value = await operation()
-                race.settle(value)
+    ) async -> RaceOutcome<Value> {
+        let race = Race<Value>()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<RaceOutcome<Value>, Never>) in
+                race.start(continuation, timeout: timeout, operation: operation)
             }
-            race.timer = Task { @MainActor in
-                try? await Task.sleep(for: timeout)
-                guard !Task.isCancelled else { return }
-                race.settle(nil)
-            }
+        } onCancel: {
+            Task { @MainActor in race.settle(.cancelled) }
         }
     }
 
     // MARK: Approval requests
 
     /// The prompt for `call`. Reads the fields it shows with the same
-    /// accessors the handler uses, so bad arguments fail before the user is asked.
-    private static func approvalRequest(for call: AgentToolCall, arguments args: AgentToolArguments) throws -> AgentApprovalRequest {
+    /// validators the handler uses, so bad arguments fail before the user is
+    /// asked. Focused-pane tools without a `pane` argument are pinned to the
+    /// pane focused now.
+    private func approvalRequest(for call: AgentToolCall, arguments args: AgentToolArguments) throws -> AgentApprovalRequest {
         let title: String
         let detail: String
-        var target: AgentApprovalTarget?
+        var target = try args.stringIfPresent("pane").map(AgentApprovalTarget.pane)
         switch call.name {
         case "type_text":
             title = try args.bool("submit", default: false) ? "Type text and press Enter" : "Type text"
-            detail = try args.string("text")
+            detail = try RemuxToolCatalog.typedText(args)
         case "send_keys":
-            let names = try args.strings("keys")
-            _ = try names.map(AgentKeyParser.parse)
+            _ = try RemuxToolCatalog.keys(args)
             title = "Send keys"
-            detail = names.joined(separator: " ")
+            detail = try args.strings("keys").joined(separator: " ")
         case "run_command":
             title = "Run command"
-            detail = try args.string("command")
-            target = try args.stringIfPresent("pane").map(AgentApprovalTarget.pane)
+            detail = try RemuxToolCatalog.commandLine(args)
         case "new_window":
             title = "Create a window"
             detail = try args.stringIfPresent("name") ?? ""
         case "split_pane":
             title = "Split the pane"
-            detail = try args.string("direction")
+            detail = try RemuxToolCatalog.direction(args).rawValue
         case "rename_window":
             let window = try args.string("window")
             title = "Rename window \(window)"
@@ -215,7 +305,6 @@ struct AgentToolTimeouts: Equatable, Sendable {
             let pane = try args.string("pane")
             title = "Close pane"
             detail = pane
-            target = .pane(pane)
         case "close_window":
             let window = try args.string("window")
             title = "Close window"
@@ -228,16 +317,49 @@ struct AgentToolTimeouts: Equatable, Sendable {
             title = "Disconnect"
             detail = try args.stringIfPresent("session") ?? "The session on screen"
         case "tmux":
+            let command = try RemuxToolCatalog.tmuxCommand(args)
+            if case .denied(let reason) = TmuxEscapeHatchPolicy.check(command) {
+                throw AgentControlError.failed(reason)
+            }
             title = "Run tmux command"
-            detail = try RemuxToolCatalog.tmuxCommand(args)
+            detail = command
         default:
             title = call.name
             detail = String(decoding: call.arguments, as: UTF8.self)
         }
+        if target == nil, Self.focusedPaneTools.contains(call.name) {
+            guard case .terminal(let state) = control.screen, let focused = state.focusedPane else {
+                throw AgentControlError.failed("No pane is focused. Call focus_pane first.")
+            }
+            target = .pane(focused)
+        }
         return AgentApprovalRequest(
-            id: call.id, toolName: call.name, title: title, detail: detail,
+            id: call.id, toolName: call.name, title: title, detail: Self.escapingNonPrintables(detail),
             target: target, isMCP: false, call: call
         )
+    }
+
+    /// `text` with backslashes doubled and every control or format character
+    /// written as an escape (`\n`, `\r`, `\t`, `\u{1B}`), so a prompt shows
+    /// exactly what will be sent and nothing can hide in it.
+    static func escapingNonPrintables(_ text: String) -> String {
+        var out = ""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\\": out += "\\\\"
+            case "\n": out += "\\n"
+            case "\r": out += "\\r"
+            case "\t": out += "\\t"
+            default:
+                switch scalar.properties.generalCategory {
+                case .control, .format, .lineSeparator, .paragraphSeparator:
+                    out += "\\u{" + String(scalar.value, radix: 16, uppercase: true) + "}"
+                default:
+                    out.unicodeScalars.append(scalar)
+                }
+            }
+        }
+        return out
     }
 
     // MARK: Messages

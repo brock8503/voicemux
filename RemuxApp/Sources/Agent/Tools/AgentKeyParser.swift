@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Accepts modifier prefixes `C-`, `M-` and `S-` in any order and case (and
 /// `^x` for `C-x`), then a named key (case-insensitive, as tmux matches them)
-/// or a single printable character.
+/// (DC/Delete, IC/Insert and F1 to F12 included) or a single printable character.
 enum AgentKeyParser {
     private static let named: [String: AgentKey.Base] = [
         "enter": .enter, "escape": .escape, "tab": .tab, "btab": .backTab, "bspace": .backspace,
@@ -12,6 +12,7 @@ enum AgentKeyParser {
         "pageup": .pageUp, "pgup": .pageUp, "ppage": .pageUp,
         "pagedown": .pageDown, "pgdn": .pageDown, "npage": .pageDown,
         "space": .character(" "),
+        "dc": .delete, "delete": .delete, "ic": .insert, "insert": .insert,
     ]
 
     static func parse(_ name: String) throws -> AgentKey {
@@ -33,6 +34,10 @@ enum AgentKeyParser {
         }
         if let base = named[rest.lowercased()] {
             key.base = base
+            return key
+        }
+        if rest.count >= 2, rest.first?.uppercased() == "F", rest.dropFirst().allSatisfy({ $0.isASCII && $0.isNumber }), let number = Int(rest.dropFirst()), (1...12).contains(number) {
+            key.base = .function(number)
             return key
         }
         if rest.count == 1, let character = rest.first, !character.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) {

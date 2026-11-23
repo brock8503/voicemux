@@ -20,7 +20,10 @@ final class RemuxToolRouterTests: XCTestCase {
         server: "mac-mini", session: "work", backend: .tmux,
         windows: [AgentWindowSummary(id: "@1", index: 0, name: "shell", active: true)],
         focusedWindow: "@1", focusedPane: "%3",
-        panes: [AgentPaneSummary(id: "%3", window: "@1", command: "zsh", path: "/tmp", active: true)]
+        panes: [
+            AgentPaneSummary(id: "%3", window: "@1", command: "zsh", path: "/tmp", active: true),
+            AgentPaneSummary(id: "%4", window: "@1", command: "vim", path: "/tmp", active: false),
+        ]
     ))
 
     private func makeRouter(
@@ -40,6 +43,17 @@ final class RemuxToolRouterTests: XCTestCase {
     }
 
     private func failure(_ message: String) -> AgentToolReply { .failure(message: message, userRejected: false) }
+
+    /// Sends `call` through `handle`; when it waits for approval, approves it.
+    private func approveAndRun(_ router: RemuxToolRouter, _ call: AgentToolCall) async -> AgentToolReply {
+        let reply = await router.handle(call)
+        guard reply == .pending else { return reply }
+        return await router.resolveApproval(id: call.id, approved: true) ?? failure("no request")
+    }
+
+    private func json(_ object: [String: Any]) -> String {
+        String(data: try! JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), encoding: .utf8)!
+    }
 
     // MARK: Tiers
 
@@ -74,7 +88,7 @@ final class RemuxToolRouterTests: XCTestCase {
         XCTAssertEqual(approvals.pending.first?.title, "Type text and press Enter")
         XCTAssertEqual(approvals.pending.first?.call, typed)
         XCTAssertEqual(approvals.pending.first?.isMCP, false)
-        XCTAssertNil(approvals.pending.first?.target)
+        XCTAssertEqual(approvals.pending.first?.target, .pane("%3"), "the focused pane is pinned")
         XCTAssertTrue(control.calls.isEmpty)
     }
 
@@ -82,19 +96,19 @@ final class RemuxToolRouterTests: XCTestCase {
         let (router, control, approvals) = makeRouter(policy: AgentApprovalPolicy(typeFreely: true))
         let typed = await router.handle(call("type_text", #"{"text":"hi"}"#))
         XCTAssertEqual(typed, .result(#"{"ok":true}"#))
-        XCTAssertEqual(control.calls, ["typeText(hi, submit: false)"])
+        XCTAssertEqual(control.calls, ["typeText(hi, submit: false, pane: nil)"])
 
         let closed = await router.handle(call("close_pane", #"{"pane":"%3"}"#, id: "c2"))
         XCTAssertEqual(closed, .pending)
         XCTAssertEqual(approvals.pending.map(\.id), ["c2"])
         XCTAssertEqual(approvals.pending.first?.target, .pane("%3"))
-        XCTAssertEqual(control.calls, ["typeText(hi, submit: false)"])
+        XCTAssertEqual(control.calls, ["typeText(hi, submit: false, pane: nil)"])
     }
 
     func testAllowlistedCommandRunsWithoutApproval() async {
         let (router, control, approvals) = makeRouter()
         control.commandResult = AgentPaneText(pane: "%3", text: "clean", truncated: false)
-        for command in ["git status", "  git status --short", "ls", "ls -la", "pwd", "cat README.md", "xcodebuild test -scheme Remux"] {
+        for command in ["git status", "  git status --short", "ls", "ls -la", "pwd", "cat README.md", "git log --oneline -5", "git diff --stat", "ls -la src"] {
             let reply = await router.handle(call("run_command", #"{"command":"\#(command)"}"#))
             XCTAssertEqual(reply, .result(#"{"ok":true,"pane":"%3","text":"clean","truncated":false}"#), command)
         }
@@ -107,15 +121,30 @@ final class RemuxToolRouterTests: XCTestCase {
         let commands = [
             "git status; rm -rf ~", "git status && rm -rf ~", "git status || rm -rf ~",
             "git status | sh", "ls `rm -rf ~`", "ls $(rm -rf ~)", "cat x > ~/.zshrc", "cat < /etc/passwd",
-            "ls & rm -rf ~", "ls\nrm -rf ~", "lsof", "git statusx", "catalog", "rm -rf ~",
+            "ls & rm -rf ~", "lsof", "git statusx", "catalog", "rm -rf ~",
+            // zsh glob qualifiers, line-editing control characters, history expansion
+            #"ls a(e:"rm -rf ~":)"#, "ls !foo",
+            // git options that write files or run programs
+            "git log --output=$HOME/.zshrc", "git log --output=/tmp/x", "git log --outp=/tmp/x",
+            "git diff --ext-diff", "git diff --textconv", "git -c core.pager=sh status",
+            "git -C /tmp status", "git -p log", "git --paginate log", "git push", "git status -c x",
+            // secrets and globs
+            "cat ~/.ssh/id_rsa", "cat .ssh/id_rsa", "cat id_ed25519", "cat .env", "cat ~/.aws/credentials",
+            "cat", "cat .s''sh/id_rsa", "cat server.pem", "ls *", "ls ?", "ls [a]", "ls {a,b}", #"ls \x"#, "ls #x",
+            "xcodebuild test", "xcodebuild test -scheme Remux", "ls\tx",
         ]
         for (index, command) in commands.enumerated() {
-            let json = String(data: try! JSONSerialization.data(withJSONObject: ["command": command]), encoding: .utf8)!
-            let reply = await router.handle(call("run_command", json, id: "c\(index)"))
+            let reply = await router.handle(call("run_command", json(["command": command]), id: "c\(index)"))
             XCTAssertEqual(reply, .pending, command)
         }
         XCTAssertEqual(approvals.pending.count, commands.count)
         XCTAssertEqual(approvals.pending.first?.detail, "git status; rm -rf ~")
+        // Line-editing control characters are refused before anyone is asked.
+        for command in ["ls\nrm -rf ~", "ls \u{15}rm -rf ~", "ls\u{7f}\u{7f}rm -rf ~", "ls \u{1b}d"] {
+            let reply = await router.handle(call("run_command", json(["command": command]), id: "ctl"))
+            XCTAssertEqual(reply, failure("command can't contain control characters other than tab. Pass one command line; Enter is pressed for you."), command)
+        }
+        XCTAssertEqual(approvals.pending.count, commands.count)
         XCTAssertTrue(control.calls.isEmpty)
     }
 
@@ -125,7 +154,7 @@ final class RemuxToolRouterTests: XCTestCase {
         _ = await router.handle(call("close_window", #"{"window":"logs"}"#, id: "b"))
         _ = await router.handle(call("rename_window", #"{"window":"2","name":"api"}"#, id: "c"))
         _ = await router.handle(call("send_keys", #"{"keys":["C-c","Enter"]}"#, id: "d"))
-        XCTAssertEqual(approvals.pending.map(\.target), [.pane("%9"), .window("logs"), .window("2"), nil])
+        XCTAssertEqual(approvals.pending.map(\.target), [.pane("%9"), .window("logs"), .window("2"), .pane("%3")])
         XCTAssertEqual(approvals.pending.map(\.detail), ["make", "logs", "api", "C-c Enter"])
     }
 
@@ -142,7 +171,7 @@ final class RemuxToolRouterTests: XCTestCase {
         _ = await router.handle(call("close_pane", #"{"pane":"%3"}"#, id: "x"))
         let request = try! XCTUnwrap(approvals.resolve(id: "x", approved: true))
         XCTAssertTrue(approvals.pending.isEmpty)
-        let reply = await router.execute(request.call)
+        let reply = await router.execute(request)
         XCTAssertEqual(reply, .result(#"{"ok":true}"#))
         XCTAssertEqual(control.calls, ["closePane(%3)"])
     }
@@ -175,9 +204,7 @@ final class RemuxToolRouterTests: XCTestCase {
         let notObject = await router.handle(call("read_pane", "[1]"))
         XCTAssertEqual(notObject, failure("arguments must be a JSON object."))
         let direction = await router.handle(call("split_pane", #"{"direction":"left"}"#))
-        XCTAssertEqual(direction, .pending, "act tools ask first; the handler validates on execute")
-        let executed = await router.execute(call("split_pane", #"{"direction":"left"}"#))
-        XCTAssertEqual(executed, failure("direction must be right or down."))
+        XCTAssertEqual(direction, failure("direction must be right or down."), "validated before asking")
     }
 
     func testTerminalToolOnHomeFails() async {
@@ -263,11 +290,11 @@ final class RemuxToolRouterTests: XCTestCase {
         XCTAssertEqual(read, .result(#"{"pane":"%3","text":"[redacted]","truncated":true}"#))
 
         control.tmuxOutput = "SECRET=1"
-        let tmux = await router.execute(call("tmux", #"{"args":["show-environment"]}"#))
+        let tmux = await approveAndRun(router, call("tmux", #"{"args":["show-environment"]}"#))
         XCTAssertEqual(tmux, .result(#"{"output":"[redacted]=1"}"#))
 
         control.errors["tmux"] = AgentControlError.failed("bad SECRET")
-        let tmuxError = await router.execute(call("tmux", #"{"args":["show-environment"]}"#))
+        let tmuxError = await approveAndRun(router, call("tmux", #"{"args":["show-environment"]}"#))
         XCTAssertEqual(tmuxError, failure("bad [redacted]"))
     }
 
@@ -289,7 +316,7 @@ final class RemuxToolRouterTests: XCTestCase {
 
     func testTmuxToolChecksEscapeHatchPolicyFirst() async {
         let (router, control, _) = makeRouter(policy: AgentApprovalPolicy(fullControlEnabled: true))
-        let reply = await router.execute(call("tmux", #"{"args":["kill-server"]}"#))
+        let reply = await approveAndRun(router, call("tmux", #"{"args":["kill-server"]}"#))
         guard case .failure(let message, false) = reply else { return XCTFail("\(reply)") }
         XCTAssertTrue(message.contains("kill-server"), message)
         XCTAssertTrue(control.calls.isEmpty)
@@ -297,17 +324,17 @@ final class RemuxToolRouterTests: XCTestCase {
 
     func testTmuxToolQuotesArgumentsSoTheyCannotChain() async {
         let (router, control, _) = makeRouter(policy: AgentApprovalPolicy(fullControlEnabled: true))
-        _ = await router.execute(call("tmux", #"{"args":["list-sessions",";","kill-server"]}"#))
-        _ = await router.execute(call("tmux", #"{"args":["display-message","it's $HOME ~"]}"#))
+        _ = await approveAndRun(router, call("tmux", #"{"args":["list-sessions",";","kill-server"]}"#))
+        _ = await approveAndRun(router, call("tmux", #"{"args":["display-message","it's $HOME ~"]}"#))
         XCTAssertEqual(control.calls, [
             "tmux(list-sessions ';' kill-server)",
             #"tmux(display-message 'it'\''s $HOME ~')"#,
         ])
         XCTAssertEqual(TmuxEscapeHatchPolicy.words(#"display-message 'it'\''s $HOME ~'"#), ["display-message", "it's $HOME ~"])
 
-        let newline = await router.execute(call("tmux", #"{"args":["display-message","x\nkill-server"]}"#))
+        let newline = await approveAndRun(router, call("tmux", #"{"args":["display-message","x\nkill-server"]}"#))
         XCTAssertEqual(newline, failure("args can't contain line breaks or control characters."))
-        let empty = await router.execute(call("tmux", #"{"args":[]}"#))
+        let empty = await approveAndRun(router, call("tmux", #"{"args":[]}"#))
         XCTAssertEqual(empty, failure("args must not be empty."))
         XCTAssertEqual(control.calls.count, 2)
     }
@@ -339,7 +366,7 @@ final class RemuxToolRouterTests: XCTestCase {
         let (router, control, _) = makeRouter(policy: AgentApprovalPolicy(typeFreely: true))
         let reply = await router.handle(call("send_keys", #"{"keys":["C-c","Up","Enter"]}"#))
         XCTAssertEqual(reply, .result(#"{"ok":true}"#))
-        XCTAssertEqual(control.calls, ["sendKeys(C-c Up Enter)"])
+        XCTAssertEqual(control.calls, ["sendKeys(C-c Up Enter, pane: nil)"])
     }
 
     func testReadToolsReturnLists() async {
@@ -359,8 +386,133 @@ final class RemuxToolRouterTests: XCTestCase {
         let (router, control, approvals) = makeRouter()
         _ = await router.handle(call("disconnect", "{}", id: "d"))
         XCTAssertEqual(approvals.pending.first?.detail, "The session on screen")
-        let reply = await router.execute(call("disconnect"))
+        let reply = await approveAndRun(router, call("disconnect"))
         XCTAssertEqual(reply, .result(#"{"ok":true}"#))
         XCTAssertEqual(control.calls, ["disconnect(nil)"])
+    }
+
+    // MARK: Fix round 1
+
+    private func refocus(_ control: FakeRemuxAppControl, to pane: String, keeping panes: [String] = ["%3", "%4"]) {
+        guard case .terminal(var state) = control.screenValue else { return XCTFail("no terminal") }
+        state.focusedPane = pane
+        state.panes = state.panes.filter { panes.contains($0.id) }
+        control.screenValue = .terminal(state)
+    }
+
+    func testApprovedTypeTextRunsInThePinnedPane() async {
+        let (router, control, approvals) = makeRouter()
+        let reply = await router.handle(call("type_text", #"{"text":"yes","submit":true}"#, id: "t"))
+        XCTAssertEqual(reply, .pending)
+        XCTAssertEqual(approvals.pending.first?.target, .pane("%3"))
+        let focused = await router.handle(call("focus_pane", #"{"pane":"%4"}"#, id: "f"))
+        guard case .result = focused else { return XCTFail("\(focused)") }
+        refocus(control, to: "%4")
+        let approved = await router.resolveApproval(id: "t", approved: true)
+        XCTAssertEqual(approved, .result(#"{"ok":true}"#))
+        XCTAssertEqual(control.calls, ["focusPane(%4)", "typeText(yes, submit: true, pane: %3)"])
+    }
+
+    func testEveryFocusedPaneActToolIsPinned() async {
+        let (router, control, _) = makeRouter()
+        for (name, args) in [("send_keys", #"{"keys":["C-c"]}"#), ("run_command", #"{"command":"make"}"#),
+                             ("split_pane", #"{"direction":"down"}"#), ("run_shortcut", #"{"name":"build"}"#)] {
+            _ = await router.handle(call(name, args, id: name))
+        }
+        refocus(control, to: "%4")
+        for name in ["send_keys", "run_command", "split_pane", "run_shortcut"] {
+            _ = await router.resolveApproval(id: name, approved: true)
+        }
+        XCTAssertEqual(control.calls, [
+            "sendKeys(C-c, pane: %3)", "runCommand(make, pane: %3)", "splitPane(down, pane: %3)", "runShortcut(build, pane: %3)",
+        ])
+    }
+
+    func testApprovedPaneThatClosedIsRefused() async {
+        let (router, control, _) = makeRouter()
+        _ = await router.handle(call("type_text", #"{"text":"yes"}"#, id: "t"))
+        refocus(control, to: "%4", keeping: ["%4"])
+        let reply = await router.resolveApproval(id: "t", approved: true)
+        XCTAssertEqual(reply, failure("The pane this was approved for no longer exists."))
+        _ = await router.handle(call("close_pane", #"{"pane":"%9"}"#, id: "c"))
+        let closed = await router.resolveApproval(id: "c", approved: true)
+        XCTAssertEqual(closed, failure("The pane this was approved for no longer exists."))
+        XCTAssertTrue(control.calls.isEmpty)
+    }
+
+    func testDuplicatePendingCallIdIsRefused() async {
+        let (router, _, approvals) = makeRouter()
+        _ = await router.handle(call("type_text", #"{"text":"one"}"#, id: "dup"))
+        let second = await router.handle(call("type_text", #"{"text":"two"}"#, id: "dup"))
+        XCTAssertEqual(second, failure("A tool call with id dup is already waiting for approval."))
+        XCTAssertEqual(approvals.pending.map(\.detail), ["one"])
+    }
+
+    func testCancelAllApprovalsFailsEveryPendingCall() async {
+        let (router, _, approvals) = makeRouter()
+        _ = await router.handle(call("type_text", #"{"text":"one"}"#, id: "a"))
+        _ = await router.handle(call("close_pane", #"{"pane":"%3"}"#, id: "b"))
+        let cancelled = router.cancelAllApprovals(reason: "The conversation ended.")
+        XCTAssertEqual(cancelled.map(\.callID), ["a", "b"])
+        XCTAssertEqual(cancelled.map(\.reply), Array(repeating: .failure(message: "The conversation ended.", userRejected: true), count: 2))
+        XCTAssertTrue(approvals.pending.isEmpty)
+        let late = await router.resolveApproval(id: "a", approved: true)
+        XCTAssertNil(late)
+    }
+
+    func testSideEffectTimeoutSaysItMayStillBeRunning() async {
+        let (router, control, _) = makeRouter(timeouts: AgentToolTimeouts(standard: .milliseconds(50), long: .milliseconds(50)))
+        control.hangingMethods = ["runCommand"]
+        let reply = await router.handle(call("run_command", #"{"command":"git status"}"#))
+        XCTAssertEqual(reply, failure("run_command didn't finish within 0.05 seconds. It may still be running. Call read_pane to check before retrying."))
+        XCTAssertEqual(RemuxToolRouter.timeoutMessage(tool: "open_session", tier: .navigate, limit: .seconds(120)),
+                       "open_session didn't finish within 120 seconds. It may still be running. Call read_pane to check before retrying.")
+        XCTAssertEqual(RemuxToolRouter.timeoutMessage(tool: "close_pane", tier: .destructive, limit: .seconds(20)),
+                       "close_pane didn't finish within 20 seconds. It may still be running. Call read_pane to check before retrying.")
+        XCTAssertEqual(RemuxToolRouter.timeoutMessage(tool: "list_sessions", tier: .read, limit: .seconds(20)),
+                       "list_sessions took too long and was stopped.")
+    }
+
+    func testCallerCancellationStopsWaiting() async {
+        let (router, control, _) = makeRouter()
+        control.hangingMethods = ["readPane"]
+        let task = Task { await router.handle(self.call("read_pane")) }
+        try? await Task.sleep(for: .milliseconds(20))
+        task.cancel()
+        let reply = await task.value
+        XCTAssertEqual(reply, failure("read_pane was cancelled."))
+    }
+
+    func testApprovalDetailEscapesNonPrintables() async {
+        let (router, _, approvals) = makeRouter()
+        _ = await router.handle(call("rename_window", json(["window": "1", "name": "a\u{1b}[31mb\nc\rd\te\\f\u{202e}"]), id: "r"))
+        XCTAssertEqual(approvals.pending.first?.detail, #"a\u{1B}[31mb\nc\rd\te\\f\u{202E}"#)
+        _ = await router.handle(call("type_text", json(["text": "col1\tcol2"]), id: "t"))
+        XCTAssertEqual(approvals.pending.last?.detail, #"col1\tcol2"#)
+    }
+
+    func testTypeTextAndRunCommandRefuseControlCharacters() async {
+        let (router, control, approvals) = makeRouter(policy: AgentApprovalPolicy(typeFreely: true))
+        for text in ["a\nb", "x\u{15}", "\u{1b}:q!\r", "z\u{7f}"] {
+            let typed = await router.handle(call("type_text", json(["text": text])))
+            XCTAssertEqual(typed, failure("text can't contain control characters other than tab. Use submit to press Enter, or send_keys for control keys."), text)
+            let run = await router.handle(call("run_command", json(["command": text])))
+            XCTAssertEqual(run, failure("command can't contain control characters other than tab. Pass one command line; Enter is pressed for you."), text)
+        }
+        let tab = await router.handle(call("type_text", json(["text": "a\tb"])))
+        XCTAssertEqual(tab, .result(#"{"ok":true}"#))
+        XCTAssertEqual(control.calls, ["typeText(a\tb, submit: false, pane: nil)"])
+        XCTAssertTrue(approvals.pending.isEmpty)
+    }
+
+    func testTmuxToolWantsOneArgumentPerElement() async {
+        let (router, control, approvals) = makeRouter(policy: AgentApprovalPolicy(fullControlEnabled: true))
+        let reply = await router.handle(call("tmux", #"{"args":["list-windows -a"]}"#))
+        XCTAssertEqual(reply, failure("Pass each tmux argument as its own array element."))
+        let denied = await router.handle(call("tmux", #"{"args":["set","-g","after-new-window","kill-server"]}"#))
+        guard case .failure(let message, false) = denied else { return XCTFail("\(denied)") }
+        XCTAssertTrue(message.contains("after-new-window"), message)
+        XCTAssertTrue(approvals.pending.isEmpty, "refused commands never reach the user")
+        XCTAssertTrue(control.calls.isEmpty)
     }
 }

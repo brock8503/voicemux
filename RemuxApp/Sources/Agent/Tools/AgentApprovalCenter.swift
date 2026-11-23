@@ -21,13 +21,23 @@ struct AgentApprovalRequest: Identifiable, Equatable, Sendable {
 }
 
 /// The queue of tool calls waiting for approval, oldest first.
+///
+/// The owner must call `cancelAll(reason:)` (or `RemuxToolRouter.cancelAllApprovals(reason:)`)
+/// whenever the conversation that issued these calls ends, fails or is torn
+/// down, and fail each returned call as user-rejected, so no approval can run
+/// a call for a conversation that is gone. Task 5 wires this to `AgentSession` ending.
 @MainActor final class AgentApprovalCenter: ObservableObject {
     @Published private(set) var pending: [AgentApprovalRequest] = []
+    /// Why the queue was last cleared by `cancelAll(reason:)`, for the UI.
+    @Published private(set) var lastCancellationReason: String?
 
-    /// Adds `request`, replacing any earlier request with the same id.
-    func enqueue(_ request: AgentApprovalRequest) {
-        pending.removeAll { $0.id == request.id }
+    /// Adds `request` and returns true, or returns false without changing
+    /// anything when a request with the same id is already waiting.
+    @discardableResult
+    func enqueue(_ request: AgentApprovalRequest) -> Bool {
+        guard !pending.contains(where: { $0.id == request.id }) else { return false }
         pending.append(request)
+        return true
     }
 
     /// Removes and returns the request with `id`, or nil when none is waiting.
@@ -36,5 +46,14 @@ struct AgentApprovalRequest: Identifiable, Equatable, Sendable {
     func resolve(id: String, approved: Bool) -> AgentApprovalRequest? {
         guard let index = pending.firstIndex(where: { $0.id == id }) else { return nil }
         return pending.remove(at: index)
+    }
+
+    /// Removes every waiting request and returns them, oldest first.
+    @discardableResult
+    func cancelAll(reason: String) -> [AgentApprovalRequest] {
+        let cancelled = pending
+        pending = []
+        lastCancellationReason = reason
+        return cancelled
     }
 }

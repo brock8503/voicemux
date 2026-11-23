@@ -3,6 +3,12 @@ import Foundation
 /// The app surface agent tools drive. Windows and panes are addressed by tmux
 /// index or name ("2", "server") and `%id` respectively; resolution lives in
 /// the live implementation.
+///
+/// Methods that take `pane: String?` act on that pane when it is given and on
+/// the focused pane when it is nil. The router passes the pane an approval
+/// was granted for, so focus changes while the user decides can't redirect it.
+/// `screen`'s terminal `panes` must list every pane in the session: the
+/// router refuses an approved call whose pane is no longer listed.
 @MainActor protocol RemuxAppControlling: AnyObject {
     var screen: AgentScreenState { get }
     func servers() -> [AgentServerSummary]
@@ -15,13 +21,13 @@ import Foundation
     func setPaneZoomed(_ zoomed: Bool) throws
     func openHerdrWorkspace(_ workspace: String) throws
     func readPane(_ pane: String?, lines: Int) async throws -> AgentPaneText
-    func typeText(_ text: String, submit: Bool) throws
-    func sendKeys(_ keys: [AgentKey]) throws
+    func typeText(_ text: String, submit: Bool, pane: String?) throws
+    func sendKeys(_ keys: [AgentKey], pane: String?) throws
     func runCommand(_ command: String, pane: String?) async throws -> AgentPaneText
     func newWindow(name: String?) throws
-    func splitPane(_ direction: AgentSplitDirection) throws
+    func splitPane(_ direction: AgentSplitDirection, pane: String?) throws
     func renameWindow(_ window: String, to name: String) throws
-    func runShortcut(named: String) async throws
+    func runShortcut(named: String, pane: String?) async throws
     func settings() -> TerminalSettings
     func updateSettings(theme: TerminalTheme?, fontSize: Float32?) async
     func closePane(_ pane: String) throws
@@ -40,6 +46,9 @@ struct AgentKey: Equatable, Sendable {
         case enter, escape, tab, backTab, backspace
         case up, down, left, right
         case home, end, pageUp, pageDown
+        case delete, insert
+        /// F1 through F12.
+        case function(Int)
     }
 
     var base: Base
