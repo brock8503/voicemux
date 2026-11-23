@@ -46,8 +46,13 @@ ElevenLabs MCP server settings.**
 - `host_run` only types into a pane whose shell is idle at a drawn prompt:
   the pane's command is a shell (`sh`, `bash`, `zsh`, `fish`, `dash`, `ksh`),
   the pane is not in copy mode, the pane's own process is a shell started
-  interactive (not `sh -c '...'` or `bash script.sh`, whose prompts belong to
-  the script), the terminal's foreground process group is the shell's own
+  interactive (not `sh -c '...'`, `bash -ic '...'` or `bash script.sh`, whose
+  prompts belong to the script; any `-c`, even with `-i`, is a command
+  string, and each shell's value-taking options are read from its own table,
+  so `sh -C script` is a script while `fish -C 'set x 1'` is not), the
+  shell's standard input is the pane's terminal (not `sh < script` or a shell
+  fed from a pipe, which draw prompts on the terminal but read commands
+  elsewhere), the terminal's foreground process group is the shell's own
   pid, and no other process on the pane's terminal is in that group. One
   `ps -A -o pid=,pgid=,tpgid=,tty=,args=`, filtered by `#{pane_tty}`, shows
   all three. tmux names a pane after its foreground group's leader, so a job
@@ -88,6 +93,11 @@ Limits of `host_run`, which judges a prompt only from tmux formats and `ps`:
   immediately rather than waited for.
 - A root process that forks the shell (a wrapper that starts it without
   `exec`) is always refused, because the pane's pid never owns the terminal.
+- The standard input check reads `/proc/<pid>/fd/0` on Linux and runs
+  `lsof -a -p <pid> -d 0` elsewhere (macOS ships `lsof`). Where neither works
+  (no `/proc`, no `lsof`), every pane is refused. It is checked once, after
+  the prompt settles and just before typing, so a shell that later runs
+  `exec < file` is not caught until the next `host_run`.
 - A command that only changes the screen back to exactly the same prompt line
   and position, without starting a job, is only detected at the 60 second
   timeout.

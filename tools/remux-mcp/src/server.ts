@@ -27,11 +27,13 @@ import {
   PROCESS_LIST_ARGS,
   type ProcessExec,
   programName,
+  readStdin,
   resolveSession,
   resolveTarget,
   sendKeyArgs,
   sendTextArgs,
   shellName,
+  type StdinReader,
   terminalState,
   TMUX_NOT_FOUND,
   trimCapture,
@@ -54,6 +56,8 @@ export interface CreateServerOptions {
   allowedOrigins?: string[];
   /** Runs `ps`, used to see which processes own a pane's terminal. Tests pass a fake. */
   ps?: ProcessExec;
+  /** Names a process's standard input, so `host_run` types only to a shell reading its terminal. Tests pass a fake. */
+  stdinOf?: StdinReader;
   /** How `host_run` waits for its command to finish. Tests shorten it; production uses the defaults. */
   runWait?: RunWait;
 }
@@ -92,6 +96,7 @@ export const BUSY_MESSAGE = "The host server is busy. Try again shortly.";
 interface HostState {
   tmux: TmuxExec;
   ps: ProcessExec;
+  stdinOf: StdinReader;
   runWait: RunWait;
   locks: PaneLocks;
   activeRuns: number;
@@ -112,6 +117,7 @@ export function createServer(opts: CreateServerOptions): http.Server {
   const host: HostState = {
     tmux: opts.tmux,
     ps: opts.ps ?? execPs,
+    stdinOf: opts.stdinOf ?? readStdin,
     runWait: opts.runWait ?? DEFAULT_RUN_WAIT,
     locks: new PaneLocks(),
     activeRuns: 0,
@@ -501,6 +507,12 @@ async function runCommand(
   const ready = await waitForSettledPrompt(host, resolved.id, target, signal);
   if ("error" in ready) return failure(ready.error);
   const id = ready.ok.pane.id;
+  // A shell whose standard input is a file or pipe (`sh < script`) draws prompts on the terminal
+  // but reads its commands elsewhere; typing there would reach whatever reads the terminal next.
+  const stdin = await host.stdinOf(ready.ok.pane.pid);
+  if (stdin !== `/dev/${ready.ok.pane.tty}`) {
+    return failure(`Pane ${target}'s shell is not reading commands from its terminal; not typing into it.`);
+  }
 
   // C-u clears anything half typed at the prompt. The command is typed literally, even when it
   // spells a key name.

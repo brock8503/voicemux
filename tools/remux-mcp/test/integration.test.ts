@@ -1,9 +1,14 @@
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   execPs,
   execTmux,
   parseProcesses,
   PROCESS_LIST_ARGS,
+  readStdin,
   shellName,
   terminalState,
   type TmuxExec,
@@ -23,6 +28,10 @@ import { connect, start, structured, type Running } from "./helpers.js";
  * Two panes whose own process is a shell running a script (`sh -c '...'`), where tmux names the pane
  * `sh` even while a program runs: `py` runs python3 (or cat, without python3), `readx` waits on
  * `read`. And a session `production` with a window `b`, for exact target matching.
+ *
+ * `redirected` is an interactive bash (`-i`) whose standard input is a FIFO: it draws its prompt on
+ * the terminal and owns it, but reads its commands from the FIFO, which a writer outside tmux holds
+ * open.
  */
 const SOCKET = "remux-mcp-test";
 const SLOW_PROMPT = "$(sleep 1)$ ";
@@ -46,6 +55,9 @@ const lines = (text: string) => text.split("\n").map((line) => line.trim());
 
 describe.skipIf(process.env.REMUX_MCP_INTEGRATION !== "1")("integration with a real tmux", () => {
   let running: Running | undefined;
+  const fifoDir = mkdtempSync(join(tmpdir(), "remux-mcp-fifo-"));
+  const fifo = join(fifoDir, "commands");
+  let fifoWriter: ChildProcess | undefined;
 
   async function run(target: string, command: string) {
     const client = await connect(running!);
@@ -75,13 +87,23 @@ describe.skipIf(process.env.REMUX_MCP_INTEGRATION !== "1")("integration with a r
     expect((await testTmux(["new-session", "-d", "-s", "readx", "sh", "-c", prompt])).code).toBe(0);
     expect((await testTmux(["new-session", "-d", "-s", "production", "-e", "PS1=$ ", "bash", "--norc", "--noprofile"])).code).toBe(0);
     expect((await testTmux(["new-window", "-d", "-t", "production", "-n", "b", "bash", "--norc", "--noprofile"])).code).toBe(0);
-    for (const target of ["it", "plain", "nojc", "production", "production:b"]) expect(await waitForPrompt(target)).toBe(true);
+    execFileSync("mkfifo", [fifo]);
+    // The shell's open of the FIFO waits for this writer, which lives outside the pane's terminal.
+    fifoWriter = spawn("sh", ["-c", 'exec sleep 600 > "$1"', "sh", fifo], { stdio: "ignore" });
+    const redirected = `exec bash --norc --noprofile -i < '${fifo}'`;
+    const redirectedArgs = ["new-session", "-d", "-s", "redirected", "-e", "PS1=$ ", "bash", "--norc", "--noprofile", "-c", redirected];
+    expect((await testTmux(redirectedArgs)).code).toBe(0);
+    for (const target of ["it", "plain", "nojc", "production", "production:b", "redirected"]) {
+      expect(await waitForPrompt(target), target).toBe(true);
+    }
     running = await start(testTmux);
   });
 
   afterAll(async () => {
     await running?.close();
     await testTmux(["kill-server"]);
+    fifoWriter?.kill();
+    rmSync(fifoDir, { recursive: true, force: true });
   });
 
   it("runs a command in a pane and captures its output", async () => {
@@ -217,6 +239,25 @@ describe.skipIf(process.env.REMUX_MCP_INTEGRATION !== "1")("integration with a r
       expect(JSON.stringify(result.content), target).toContain("busy");
       expect(await screenOf(target), target).not.toContain("INJECTED");
     }
+  }, 70_000);
+
+  it("reads an ordinary pane's shell as reading its terminal", async () => {
+    const { stdout } = await testTmux(["display-message", "-p", "-t", "plain", "#{pane_pid}\t#{pane_tty}"]);
+    const [pid = "", tty = ""] = stdout.trim().split("\t");
+    expect(await readStdin(Number(pid))).toBe(tty);
+  }, 70_000);
+
+  it("refuses an interactive shell at its prompt whose standard input is not the terminal", async () => {
+    const { stdout } = await testTmux(["display-message", "-p", "-t", "redirected", "#{pane_pid}\t#{pane_current_command}"]);
+    const [pid = "", command = ""] = stdout.trim().split("\t");
+    expect(shellName(command)).toBe("bash");
+    expect(await readStdin(Number(pid))).not.toMatch(/^\/dev\/(tty|pts)/);
+
+    const { result } = await run("redirected", "echo typed-into-fifo-shell");
+
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain("not reading commands from its terminal");
+    expect(await screenOf("redirected")).not.toContain("typed-into-fifo-shell");
   }, 70_000);
 
   it("runs only in exactly named targets, never a session prefix or another session's window", async () => {

@@ -55,6 +55,8 @@ interface PaneSpec {
   /** The pane process's command line as ps shows it; `-zsh` (an interactive login shell) by default. */
   args?: string;
   inMode?: boolean;
+  /** What the pane's process has open as standard input; its terminal (`/dev/ttys<id>`) by default. */
+  stdin?: string;
   /** Screens before the command is typed, one per pane read; the last repeats. */
   before?: Screen[];
   /** The screen once the command is typed; by default the prompt with the command after it. */
@@ -175,10 +177,16 @@ function fakeHost(panes: Record<string, PaneSpec>, opts: { capture?: string; lat
     return { stdout: rows.map((row) => `${row}\n`).join(""), code: 0 };
   };
 
+  /** Names each pane process's standard input, by pid. */
+  const stdinOf = async (pid: number) => {
+    const pane = [...byId.values()].find((candidate) => candidate.pid === pid);
+    return pane && (pane.stdin ?? `/dev/${tty(pane)}`);
+  };
+
   /** The send-keys calls made to pane `id`, as their last argument. */
   const sent = (id: string) => calls.filter((call) => call[0] === "send-keys" && call[2] === id).map((call) => call.at(-1));
 
-  return { tmux, ps, calls, psCalls, spans, sent };
+  return { tmux, ps, stdinOf, calls, psCalls, spans, sent };
 }
 
 const display = (target: string) => paneInfoArgs(target);
@@ -275,7 +283,7 @@ describe("host_send_keys", () => {
 
   it("resolves the pane, then sends each item to it in order", async () => {
     const host = fakeHost({ "main:1": { id: "%1", pid: 100 } });
-    running = await start(host.tmux, { ps: host.ps });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf });
     const client = await connect(running);
 
     const result = await client.callTool({
@@ -297,7 +305,7 @@ describe("host_send_keys", () => {
 
   it("rejects hostile targets, unsafe text and oversized input without running tmux", async () => {
     const host = fakeHost({ main: { id: "%1", pid: 100 } });
-    running = await start(host.tmux, { ps: host.ps });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf });
     const client = await connect(running);
 
     const cases: Record<string, unknown>[] = [
@@ -318,7 +326,7 @@ describe("host_send_keys", () => {
 
   it("accepts the bounds exactly", async () => {
     const host = fakeHost({ main: { id: "%1", pid: 100 } });
-    running = await start(host.tmux, { ps: host.ps });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf });
     const client = await connect(running);
 
     const many = await client.callTool({
@@ -335,7 +343,7 @@ describe("host_send_keys", () => {
 
   it("reports an error for a pane that does not exist", async () => {
     const host = fakeHost({});
-    running = await start(host.tmux, { ps: host.ps });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_send_keys", arguments: { target: "gone", keys: ["a", "Enter"] } });
@@ -348,7 +356,7 @@ describe("host_send_keys", () => {
 
   it("refuses a pane in copy mode, where keys would go to copy-mode bindings", async () => {
     const host = fakeHost({ copy: { id: "%1", pid: 100, inMode: true } });
-    running = await start(host.tmux, { ps: host.ps });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_send_keys", arguments: { target: "copy", keys: ["q", "Enter"] } });
@@ -369,7 +377,7 @@ describe("host_run", () => {
       { "main:1.0": { id: "%2", pid: 200, afterEnter: [{ fg: 201 }, { fg: 201 }, { y: 2, x: 0 }, { y: 2 }] } },
       { capture: "$ make\nbuilt\n$\n" },
     );
-    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_run", arguments: { target: "main:1.0", command: "make" } });
@@ -389,7 +397,7 @@ describe("host_run", () => {
     // A shell expanding PS1 (a git prompt, say) owns the terminal with the cursor at column 0.
     const drawing = { x: 0, line: "" };
     const host = fakeHost({ main: { id: "%1", pid: 100, before: [drawing, drawing, drawing, drawing, {}] } });
-    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_run", arguments: { target: "main", command: "ls" } });
@@ -407,7 +415,7 @@ describe("host_run", () => {
       drawing: { id: "%1", pid: 100, before: [{ x: 0, line: "" }] },
       ticking: { id: "%2", pid: 200, before: Array.from({ length: 1000 }, () => ({ line: `$ ${tick++}` })) },
     });
-    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
     const client = await connect(running);
 
     for (const target of ["drawing", "ticking"]) {
@@ -423,7 +431,7 @@ describe("host_run", () => {
     const host = fakeHost({
       main: { id: "%1", pid: 100, afterEnter: [{ x: 0, y: 1, line: "" }, { x: 0, y: 1, line: "" }, { y: 1 }] },
     });
-    running = await start(host.tmux, { ps: host.ps, runWait: { ...fastWait, timeoutMs: 5_000 } });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: { ...fastWait, timeoutMs: 5_000 } });
     const client = await connect(running);
 
     const started = Date.now();
@@ -441,7 +449,7 @@ describe("host_run", () => {
     const host = fakeHost({
       main: { id: "%1", pid: 100, before: [bottom], typed: { ...bottom, x: 9, line: "$ cd /tmp" }, afterEnter: [bottom] },
     });
-    running = await start(host.tmux, { ps: host.ps, runWait: { ...fastWait, timeoutMs: 5_000 } });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: { ...fastWait, timeoutMs: 5_000 } });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_run", arguments: { target: "main", command: "cd /tmp" } });
@@ -460,7 +468,7 @@ describe("host_run", () => {
         afterEnter: [typed, typed, typed, { x: 0, y: 1, line: "" }, { x: 0, y: 1, line: "" }, { y: 1 }],
       },
     });
-    running = await start(host.tmux, { ps: host.ps, runWait: { ...fastWait, timeoutMs: 5_000 } });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: { ...fastWait, timeoutMs: 5_000 } });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_run", arguments: { target: "main", command: "sleep" } });
@@ -475,7 +483,7 @@ describe("host_run", () => {
 
   it("refuses a pane whose shell is running a script, even though tmux names the command bash", async () => {
     const host = fakeHost({ main: { id: "%1", pid: 100, command: "bash", before: [{ fg: 150 }] } });
-    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_run", arguments: { target: "main", command: "ls" } });
@@ -488,7 +496,7 @@ describe("host_run", () => {
 
   it("refuses a pane running a program that is not a shell, or in copy mode", async () => {
     const host = fakeHost({ vim: { id: "%1", pid: 100, command: "vim" }, copy: { id: "%2", pid: 200, inMode: true } });
-    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
     const client = await connect(running);
 
     const vim = await client.callTool({ name: "host_run", arguments: { target: "vim", command: "ls" } });
@@ -504,7 +512,7 @@ describe("host_run", () => {
 
   it("treats a login shell name as a shell", async () => {
     const host = fakeHost({ main: { id: "%1", pid: 100, command: "-bash" } }, { capture: "$ echo hi\nhi\n" });
-    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_run", arguments: { target: "main", command: "echo hi" } });
@@ -515,7 +523,7 @@ describe("host_run", () => {
 
   it("reports timedOut and still captures when the command outlives the wait", async () => {
     const host = fakeHost({ main: { id: "%1", pid: 100, afterEnter: [{ fg: 101 }] } }, { capture: "$ sleep 999\n" });
-    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_run", arguments: { target: "main", command: "sleep 999" } });
@@ -527,7 +535,7 @@ describe("host_run", () => {
 
   it("reports an error when the shell exits while the command runs", async () => {
     const host = fakeHost({ main: { id: "%1", pid: 100, afterEnter: [{ fg: 101 }, { fg: -1 }] } });
-    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_run", arguments: { target: "main", command: "exit" } });
@@ -539,7 +547,7 @@ describe("host_run", () => {
 
   it("redacts the capture", async () => {
     const host = fakeHost({ main: { id: "%1", pid: 100 } }, { capture: "$ env\nGITHUB_TOKEN=abc123xyz\n" });
-    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_run", arguments: { target: "main", command: "env" } });
@@ -550,7 +558,7 @@ describe("host_run", () => {
 
   it("reports an error when the pane does not exist", async () => {
     const host = fakeHost({});
-    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_run", arguments: { target: "nope", command: "ls" } });
@@ -563,7 +571,7 @@ describe("host_run", () => {
 
   it("rejects hostile targets, unsafe text and oversized commands without running tmux", async () => {
     const host = fakeHost({ main: { id: "%1", pid: 100 } });
-    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
     const client = await connect(running);
 
     const cases = [
@@ -590,7 +598,7 @@ describe("pane locking and cancellation", () => {
 
   it("runs two calls on one pane one after the other, even through different targets", async () => {
     const host = fakeHost({ main: { id: "%1", pid: 100 }, "main:0.0": { id: "%1", pid: 100 } }, { latencyMs: 15 });
-    running = await start(host.tmux, { ps: host.ps });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf });
     const client = await connect(running);
 
     await Promise.all([
@@ -605,7 +613,7 @@ describe("pane locking and cancellation", () => {
 
   it("runs calls on two panes in parallel", async () => {
     const host = fakeHost({ one: { id: "%1", pid: 100 }, two: { id: "%2", pid: 200 } }, { latencyMs: 15 });
-    running = await start(host.tmux, { ps: host.ps });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf });
     const client = await connect(running);
 
     await Promise.all([
@@ -623,7 +631,7 @@ describe("pane locking and cancellation", () => {
 
   it("holds the pane through host_run, so keys sent meanwhile wait for it", async () => {
     const host = fakeHost({ main: { id: "%1", pid: 100, afterEnter: [{ fg: 101 }, { fg: 101 }, { fg: 101 }, { y: 1 }] } });
-    running = await start(host.tmux, { ps: host.ps, runWait: { ...fastWait, timeoutMs: 5_000, pollMs: 10 } });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: { ...fastWait, timeoutMs: 5_000, pollMs: 10 } });
     const client = await connect(running);
 
     const run = client.callTool({ name: "host_run", arguments: { target: "main", command: "make" } });
@@ -640,7 +648,7 @@ describe("pane locking and cancellation", () => {
 
   it("stops polling and releases the pane when the client disconnects", async () => {
     const host = fakeHost({ main: { id: "%1", pid: 100, afterEnter: [{ fg: 101 }] } });
-    running = await start(host.tmux, { ps: host.ps, runWait: { ...fastWait, timeoutMs: 30_000, pollMs: 10 } });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: { ...fastWait, timeoutMs: 30_000, pollMs: 10 } });
     const client = await connect(running);
     // A disconnect closes the HTTP request; the SDK's own cancel notification would not reach a
     // stateless server's handler, so the test drops the connection the way a timed-out client does.
@@ -667,7 +675,7 @@ describe("pane locking and cancellation", () => {
       Array.from({ length: 6 }, (_, i) => [`p${i}`, { id: `%${i}`, pid: 100 + i, afterEnter: [{ fg: 1 }] as Screen[] }]),
     );
     const host = fakeHost(panes);
-    running = await start(host.tmux, { ps: host.ps, runWait: { ...fastWait, timeoutMs: 30_000, pollMs: 10 } });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: { ...fastWait, timeoutMs: 30_000, pollMs: 10 } });
     const client = await connect(running);
     const leaving = await Promise.all(Array.from({ length: MAX_CONCURRENT_RUNS }, () => connect(running)));
 
@@ -696,7 +704,7 @@ describe("host_new_window", () => {
 
   it("creates a window and returns it as session:index", async () => {
     const host = fakeHost({ main: { id: "%1", pid: 100 } });
-    running = await start(host.tmux, { ps: host.ps });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf });
     const client = await connect(running);
 
     const unnamed = await client.callTool({ name: "host_new_window", arguments: { session: "main" } });
@@ -711,7 +719,7 @@ describe("host_new_window", () => {
 
   it("rejects hostile sessions and names, tmux formats included, without running tmux", async () => {
     const host = fakeHost({ main: { id: "%1", pid: 100 } });
-    running = await start(host.tmux, { ps: host.ps });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf });
     const client = await connect(running);
 
     const cases: Record<string, unknown>[] = [
@@ -732,7 +740,7 @@ describe("host_new_window", () => {
 
   it("reports an error for a session that does not exist", async () => {
     const host = fakeHost({});
-    running = await start(host.tmux, { ps: host.ps });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_new_window", arguments: { session: "nope" } });
@@ -862,7 +870,7 @@ describe("process listing", () => {
   });
 
   it("tells interactive shells from shells running a script", () => {
-    for (const args of ["-zsh", "zsh", "/bin/sh", "bash --norc --noprofile", "bash -l", "bash -i -c ls", "zsh -o vi",
+    for (const args of ["-zsh", "zsh", "/bin/sh", "bash --norc --noprofile", "bash -l", "zsh -o vi",
       "bash --rcfile ~/.myrc", "bash -s", "bash -s arg", "fish --init-command x", "bash --norc --noprofile -i"]) {
       expect(isInteractiveShell(args), args).toBe(true);
     }
@@ -870,6 +878,53 @@ describe("process listing", () => {
       "bash -- deploy.sh", "fish --command ls", "sh -e script", "bash --norc script.sh"]) {
       expect(isInteractiveShell(args), args).toBe(false);
     }
+  });
+
+  it("never counts a command string as an interactive shell, -i or not", () => {
+    for (const args of ["bash -i -c ls", "bash -ic make", "bash -ci make", "zsh -lic make", "sh -xc make", "-zsh -ic make",
+      "fish -i -c ls", "fish -ic ls", "fish --interactive --command=ls", "bash --command ls", "bash -i deploy.sh",
+      "zsh -i -- deploy.sh"]) {
+      expect(isInteractiveShell(args), args).toBe(false);
+    }
+  });
+
+  it("reads -C as a flag for sh, bash, dash, zsh and ksh, so the next word is a script", () => {
+    for (const args of ["sh -C script", "bash -C script", "dash -C script", "zsh -C script", "ksh -C script",
+      "sh -eC script", "bash -Ci script"]) {
+      expect(isInteractiveShell(args), args).toBe(false);
+    }
+    for (const args of ["sh -C", "bash -C -i", "zsh -C"]) expect(isInteractiveShell(args), args).toBe(true);
+  });
+
+  it("reads fish's -C, -d, -o, -p and -f as taking a value, attached or as the next word", () => {
+    for (const args of ["fish -C x", "fish -Cx", "fish -d iothread", "fish -o /tmp/log",
+      "fish -p /tmp/prof", "fish -f qmark-noglob", "fish --debug iothread", "fish --debug=iothread",
+      "fish --profile-startup /tmp/p", "fish -iC x", "fish -Cc"]) {
+      expect(isInteractiveShell(args), args).toBe(true);
+    }
+    for (const args of ["fish -C x script.fish", "fish -Cx script.fish", "fish -d cat script.fish", "fish --features f run.fish",
+      "fish -C x -c ls"]) {
+      expect(isInteractiveShell(args), args).toBe(false);
+    }
+  });
+
+  it("takes -o and -O values the way each shell does", () => {
+    // bash and dash read the next word as -o's value even when letters follow it; zsh and ksh take them attached.
+    expect(isInteractiveShell("bash -o vi"), "bash -o vi").toBe(true);
+    expect(isInteractiveShell("bash -O extglob"), "bash -O extglob").toBe(true);
+    expect(isInteractiveShell("bash -O extglob script.sh"), "bash -O extglob script.sh").toBe(false);
+    expect(isInteractiveShell("sh -o vi script"), "sh -o vi script").toBe(false);
+    expect(isInteractiveShell("dash -ovi script"), "dash -ovi script").toBe(true);
+    expect(isInteractiveShell("zsh -ovi script"), "zsh -ovi script").toBe(false);
+    expect(isInteractiveShell("zsh -ovi"), "zsh -ovi").toBe(true);
+    expect(isInteractiveShell("zsh --emulate sh"), "zsh --emulate sh").toBe(true);
+    expect(isInteractiveShell("zsh --emulate sh script"), "zsh --emulate sh script").toBe(false);
+    expect(isInteractiveShell("ksh -R xref"), "ksh -R xref").toBe(true);
+    expect(isInteractiveShell("ksh -R xref script"), "ksh -R xref script").toBe(false);
+  });
+
+  it("never counts a program that is not a known shell", () => {
+    for (const args of ["tcsh", "python3 -i", "script -q /dev/null zsh", ""]) expect(isInteractiveShell(args), args).toBe(false);
   });
 });
 
@@ -879,7 +934,7 @@ describe("host_run with programs sharing the shell's process group", () => {
 
   it("refuses a pane whose shell, without job control, runs a program in its own group", async () => {
     const host = fakeHost({ py: { id: "%1", pid: 100, command: "bash", before: [{ others: ["/usr/bin/python3 -q"], line: ">>> ", x: 4 }] } });
-    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_run", arguments: { target: "py", command: "print(6*7)" } });
@@ -892,7 +947,7 @@ describe("host_run with programs sharing the shell's process group", () => {
 
   it("refuses a pane whose own process is a shell running a script, even waiting on read", async () => {
     const host = fakeHost({ script: { id: "%1", pid: 100, command: "sh", args: "sh -c printf 'Continue? '; read x", before: [{ x: 10 }] } });
-    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_run", arguments: { target: "script", command: "echo INJECTED" } });
@@ -903,11 +958,42 @@ describe("host_run with programs sharing the shell's process group", () => {
     await client.close();
   });
 
+  for (const args of ["bash -ic printf '$ '; read x", "sh -C script.sh", "zsh -i -c make"]) {
+    it(`refuses a pane whose own process is \`${args}\``, async () => {
+      const host = fakeHost({ script: { id: "%1", pid: 100, command: args.split(" ")[0], args, before: [{ x: 2 }] } });
+      running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
+      const client = await connect(running);
+
+      const result = await client.callTool({ name: "host_run", arguments: { target: "script", command: "echo INJECTED" } });
+
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain("busy running a script in");
+      expect(host.calls.filter((call) => call[0] === "send-keys")).toEqual([]);
+      await client.close();
+    });
+  }
+
+  for (const stdin of ["/tmp/script.sh", "pipe:[4026]", "->0xf33a6a0e06441eb8", "/dev/ttys009", undefined]) {
+    it(`refuses a shell at a prompt whose standard input is ${stdin ?? "unknown"}, not its terminal`, async () => {
+      const host = fakeHost({ redirected: { id: "%1", pid: 100, command: "sh", args: "sh", before: [{ x: 2 }] } });
+      const stdinOf = async (pid: number) => (pid === 100 ? stdin : host.stdinOf(pid));
+      running = await start(host.tmux, { ps: host.ps, stdinOf, runWait: fastWait });
+      const client = await connect(running);
+
+      const result = await client.callTool({ name: "host_run", arguments: { target: "redirected", command: "echo INJECTED" } });
+
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain("not reading commands from its terminal");
+      expect(host.calls.filter((call) => call[0] === "send-keys")).toEqual([]);
+      await client.close();
+    });
+  }
+
   it("waits out a prompt's own command substitution, then types", async () => {
     // bash runs PS1's $(...) in its own group while it draws the prompt.
     const drawing = { others: ["git status"], x: 0, line: "" };
     const host = fakeHost({ main: { id: "%1", pid: 100, before: [drawing, drawing, {}] } });
-    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_run", arguments: { target: "main", command: "ls" } });
@@ -920,7 +1006,7 @@ describe("host_run with programs sharing the shell's process group", () => {
   it("does not report done while a program runs in the shell's group, even with a still screen", async () => {
     const running1 = { others: ["make"], y: 1 };
     const host = fakeHost({ main: { id: "%1", pid: 100, afterEnter: [running1, running1, running1, running1, { y: 1 }] } });
-    running = await start(host.tmux, { ps: host.ps, runWait: { ...fastWait, timeoutMs: 5_000 } });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: { ...fastWait, timeoutMs: 5_000 } });
     const client = await connect(running);
 
     const result = await client.callTool({ name: "host_run", arguments: { target: "main", command: "make" } });
@@ -946,7 +1032,7 @@ describe("tools resolve targets exactly", () => {
   for (const target of ["prod", "b", "bash", "product*"]) {
     it(`refuses ${target}, which tmux would match fuzzily, in every tool`, async () => {
       const host = fakeHost(panes());
-      running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+      running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
       const client = await connect(running);
 
       const calls = [
@@ -967,7 +1053,7 @@ describe("tools resolve targets exactly", () => {
 
   it("acts on exactly named targets by pane id", async () => {
     const host = fakeHost(panes(), { capture: "$ ls\n" });
-    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    running = await start(host.tmux, { ps: host.ps, stdinOf: host.stdinOf, runWait: fastWait });
     const client = await connect(running);
 
     expect((await client.callTool({ name: "host_send_keys", arguments: { target: "c:bash", keys: ["q"] } })).isError).toBeFalsy();

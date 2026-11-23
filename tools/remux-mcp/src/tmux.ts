@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { readlink } from "node:fs/promises";
 
 /** Runs tmux with `args` (never through a shell) and reports its stdout and exit code. */
 export type TmuxExec = (args: string[]) => Promise<{ stdout: string; code: number }>;
@@ -33,6 +34,31 @@ export const execTmux: TmuxExec = execCapture("tmux");
 /** Runs `ps` with `args`, the same way. */
 export type ProcessExec = TmuxExec;
 export const execPs: ProcessExec = execCapture("ps");
+
+/** Names what process `pid` has open as standard input (`/dev/ttys004`), or undefined when unknown. */
+export type StdinReader = (pid: number) => Promise<string | undefined>;
+
+const execLsof = execCapture("lsof");
+
+/**
+ * The production `StdinReader`. Linux reads the `/proc/<pid>/fd/0` link; elsewhere (macOS) it asks
+ * `lsof -a -p <pid> -d 0 -Fn`, whose `n` field names the file. Both see only processes of the same
+ * user, which the pane's shell is. Anything it cannot read is undefined, and `host_run` refuses then.
+ */
+export const readStdin: StdinReader = async (pid) => {
+  if (!Number.isInteger(pid) || pid <= 0) return undefined;
+  if (process.platform === "linux") {
+    try {
+      return await readlink(`/proc/${pid}/fd/0`);
+    } catch {
+      return undefined;
+    }
+  }
+  const { stdout, code } = await execLsof(["-a", "-p", String(pid), "-d", "0", "-Fn", "-w", "-n", "-P"]);
+  if (code !== 0) return undefined;
+  const name = stdout.split("\n").find((line) => line.startsWith("n"));
+  return name === undefined || name.length < 2 ? undefined : name.slice(1);
+};
 
 export interface Session {
   name: string;
@@ -226,18 +252,57 @@ export function programName(args: string): string {
   return args.trim().split(/\s+/)[0]?.split("/").at(-1)?.replace(/^-/, "") ?? "";
 }
 
-/** Long options that take a value as the next word (bash `--rcfile`, fish `--init-command`). */
-const LONG_OPTIONS_WITH_VALUE = new Set(["rcfile", "init-file", "init-command"]);
+/**
+ * How each shell's options take values. `short` lists the single-letter options that take one (with
+ * `-` or `+`); `attached` says whether a value may follow the letter in the same word (`zsh -ovi`),
+ * as getopt allows, or always takes the next word (bash and dash read `-ovi -c x` as `-o` with the
+ * value `-c`). `long` lists the long options that take a value, as `--name value` or `--name=value`.
+ * The `-c` of every shell (fish's included) marks a command string either way. `sh` is bash on macOS
+ * and dash on Linux, so it takes the union of the two.
+ */
+interface ShellOptions {
+  short: string;
+  attached: boolean;
+  long: ReadonlySet<string>;
+}
+
+const SHELL_OPTIONS: Readonly<Record<string, ShellOptions>> = {
+  // bash: -o option, -O shopt; --rcfile/--init-file file. -C is noclobber, a flag.
+  bash: { short: "oO", attached: false, long: new Set(["rcfile", "init-file"]) },
+  // dash: -o option. -C is noclobber, a flag.
+  dash: { short: "o", attached: false, long: new Set() },
+  sh: { short: "oO", attached: false, long: new Set(["rcfile", "init-file"]) },
+  // zsh: -o option; --emulate mode. -C is noclobber, a flag.
+  zsh: { short: "o", attached: true, long: new Set(["emulate"]) },
+  // ksh: -o option, -R file (cross reference). -C is noclobber, a flag.
+  ksh: { short: "oR", attached: true, long: new Set() },
+  // fish: -C init command, -d debug categories, -o debug file, -p profile file, -f features.
+  fish: {
+    short: "Cdopf",
+    attached: true,
+    long: new Set(["init-command", "debug", "debug-output", "profile", "profile-startup", "features"]),
+  },
+};
+
+/** The shells `shellName` and `host_run` know. */
+const SHELLS = new Set(Object.keys(SHELL_OPTIONS));
 
 /**
- * Whether a shell's command line `args` starts it interactive, by bash's rule: with `-i`, or with
- * neither `-c` nor a script operand (`-s` reads commands from the terminal, so its operands do not
- * count). `sh -c 'read x'` and `bash deploy.sh` are scripts: their prompt is the script's, not the
- * shell's. The words are split on spaces, which is enough to see the options.
+ * Whether a shell's command line `args` starts it as a shell reading commands from the terminal:
+ * with neither a command string nor a script operand (`-s` reads commands from standard input, so
+ * its operands do not count). `-i` changes neither: `bash -i script.sh` still reads the script, and
+ * `bash -i` with no operand counts anyway. A `-c` or `--command` anywhere, also inside combined
+ * flags (`bash -ic '...'`), means a command string, never an interactive shell. `sh -c 'read x'`
+ * and `bash deploy.sh` are scripts: their prompt is the script's, not the shell's. Value-taking
+ * options follow `SHELL_OPTIONS`, so `sh -C script` is a script while `fish -C 'set x 1'` is not.
+ * A program that is not a known shell never counts. The words are split on spaces, which is enough
+ * to see the options. Whether standard input is the terminal (`sh < script`) is not visible here;
+ * `host_run` checks that separately with `readStdin`.
  */
 export function isInteractiveShell(args: string): boolean {
+  const options = SHELL_OPTIONS[programName(args)];
+  if (options === undefined) return false;
   const words = args.trim().split(/\s+/).slice(1);
-  let interactive = false;
   let command = false;
   let stdin = false;
   let operand = false;
@@ -249,26 +314,29 @@ export function isInteractiveShell(args: string): boolean {
     }
     if (word.startsWith("--")) {
       const name = word.slice(2).split("=")[0]!;
-      if (name === "interactive") interactive = true;
       if (name === "command") command = true;
-      if (LONG_OPTIONS_WITH_VALUE.has(name) && !word.includes("=")) i += 1;
+      if (options.long.has(name) && !word.includes("=")) i += 1;
       continue;
     }
-    if (/^[-+][A-Za-z]+$/.test(word)) {
+    if (word.length > 1 && (word.startsWith("-") || word.startsWith("+"))) {
+      const minus = word.startsWith("-");
       const flags = word.slice(1);
-      if (word.startsWith("-")) {
-        if (flags.includes("i")) interactive = true;
-        if (flags.includes("c")) command = true;
-        if (flags.includes("s")) stdin = true;
+      for (let j = 0; j < flags.length; j += 1) {
+        const flag = flags[j]!;
+        if (minus && flag === "c") command = true;
+        if (minus && flag === "s") stdin = true;
+        if (options.short.includes(flag)) {
+          // The rest of the word is the value where the shell allows it; otherwise the next word.
+          if (options.attached && j + 1 < flags.length) break;
+          i += 1;
+        }
       }
-      // -o/+o option, -O/+O shopt and fish's -C take a value.
-      if (/[oOC]/.test(flags)) i += 1;
       continue;
     }
     operand = true;
     break;
   }
-  return interactive || (!command && (stdin || !operand));
+  return !command && (stdin || !operand);
 }
 
 /** Constant format for `list-panes -a`: every pane with where it sits. tmux escapes tabs in names. */
@@ -389,8 +457,6 @@ export function resolveTarget(rows: PaneRow[], target: string): Resolved {
   const session = sessionRows(rows, target.slice(0, colon));
   return session && resolveInSession(session, target.slice(colon + 1));
 }
-
-const SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh"]);
 
 /** The shell `command` names (`-zsh` and `/bin/zsh` are `zsh`), or undefined when it is not a shell. */
 export function shellName(command: string): string | undefined {
