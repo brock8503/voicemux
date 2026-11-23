@@ -6,8 +6,11 @@ import SwiftUI
     static let shared = AgentDebugProbeModel()
 
     /// The probe exists only when a UI test replays an agent script.
-    static var isActive: Bool {
-        ProcessInfo.processInfo.environment["REMUX_UI_TEST_AGENT_SCRIPT"]?.isEmpty == false
+    static var isActive: Bool { isActive(in: ProcessInfo.processInfo.environment) }
+
+    /// Whether `environment` turns the probe on.
+    nonisolated static func isActive(in environment: [String: String]) -> Bool {
+        environment["REMUX_UI_TEST_AGENT_SCRIPT"]?.isEmpty == false
     }
 
     @Published private(set) var transportLog: [String] = []

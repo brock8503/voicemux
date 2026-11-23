@@ -1,12 +1,30 @@
+#if DEBUG
 import XCTest
 @testable import Remux
 
 @MainActor
 final class RecordingRemuxAppControlTests: XCTestCase {
+    /// The environment a UI test that replays an agent script launches with, which turns the probe on.
+    private static let probeOn = ["REMUX_UI_TEST_AGENT_SCRIPT": "live-on-start"]
+
+    func testRecordsNothingWhenTheProbeIsOff() async throws {
+        let fake = FakeRemuxAppControl()
+        fake.paneText = AgentPaneText(pane: "%2", text: "hello", truncated: false)
+        let recorder = RecordingRemuxAppControl(wrapping: fake, environment: [:])
+
+        let text = try await recorder.readPane("%2", lines: 5)
+        try await recorder.typeText("secret", submit: true, pane: nil)
+
+        XCTAssertFalse(recorder.isRecording)
+        XCTAssertEqual(text.text, "hello")
+        XCTAssertEqual(recorder.calls, [], "nothing is recorded while the probe is off")
+        XCTAssertEqual(fake.calls.count, 2, "calls still forward")
+    }
+
     func testRecordsThenForwards() async throws {
         let fake = FakeRemuxAppControl()
         fake.paneText = AgentPaneText(pane: "%2", text: "hello", truncated: false)
-        let recorder = RecordingRemuxAppControl(wrapping: fake)
+        let recorder = RecordingRemuxAppControl(wrapping: fake, environment: Self.probeOn)
 
         let text = try await recorder.readPane("%2", lines: 5)
         try await recorder.typeText("ls\n", submit: true, pane: nil)
@@ -18,9 +36,9 @@ final class RecordingRemuxAppControlTests: XCTestCase {
 
     func testCannedReplyAnswersWithoutForwarding() async throws {
         let fake = FakeRemuxAppControl()
-        let recorder = RecordingRemuxAppControl(wrapping: fake, environment: [
+        let recorder = RecordingRemuxAppControl(wrapping: fake, environment: Self.probeOn.merging([
             "REMUX_UI_TEST_AGENT_CONTROL_REPLIES": #"{"readPane":{"pane":"%0","text":"DrainTests failed","truncated":true}}"#,
-        ])
+        ]) { $1 })
 
         let text = try await recorder.readPane(nil, lines: 40)
 
@@ -32,9 +50,9 @@ final class RecordingRemuxAppControlTests: XCTestCase {
     func testMethodsWithoutCannedRepliesStillForward() async throws {
         let fake = FakeRemuxAppControl()
         fake.paneText = AgentPaneText(pane: "%2", text: "live", truncated: false)
-        let recorder = RecordingRemuxAppControl(wrapping: fake, environment: [
+        let recorder = RecordingRemuxAppControl(wrapping: fake, environment: Self.probeOn.merging([
             "REMUX_UI_TEST_AGENT_CONTROL_REPLIES": #"{"sessions":[]}"#,
-        ])
+        ]) { $1 })
         let text = try await recorder.readPane("%2", lines: 5)
         XCTAssertEqual(text.text, "live")
         XCTAssertEqual(fake.calls, ["readPane(%2, lines: 5)"])
@@ -43,7 +61,7 @@ final class RecordingRemuxAppControlTests: XCTestCase {
     func testRecordsThrowingCallBeforeForwarding() async {
         let fake = FakeRemuxAppControl()
         fake.errors["openSession"] = AgentControlError.noTerminal
-        let recorder = RecordingRemuxAppControl(wrapping: fake)
+        let recorder = RecordingRemuxAppControl(wrapping: fake, environment: Self.probeOn)
         do {
             try await recorder.openSession(server: "a", session: "b")
             XCTFail("expected throw")
@@ -55,7 +73,7 @@ final class RecordingRemuxAppControlTests: XCTestCase {
 
     func testFormatMatchesFake() async throws {
         let fake = FakeRemuxAppControl()
-        let recorder = RecordingRemuxAppControl(wrapping: fake)
+        let recorder = RecordingRemuxAppControl(wrapping: fake, environment: Self.probeOn)
         let keys = [
             AgentKey(base: .up, control: true, meta: true, shift: true),
             AgentKey(base: .character("c"), control: true, meta: false, shift: false),
@@ -91,3 +109,4 @@ final class RecordingRemuxAppControlTests: XCTestCase {
         XCTAssertEqual(recorder.calls, fake.calls)
     }
 }
+#endif

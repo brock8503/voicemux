@@ -4,6 +4,10 @@ import Foundation
 /// Wraps an app control, writes each call down in `FakeRemuxAppControl`'s format, then forwards it. UI tests
 /// read the calls from the `agent.debug.calls` probe.
 ///
+/// Test only. The calls are recorded raw: typed text, commands and pane names go in unredacted, so this never
+/// runs outside a UI test. It records only while the debug probe is active (a UI test replays an agent
+/// script); otherwise it just forwards.
+///
 /// `REMUX_UI_TEST_AGENT_CONTROL_REPLIES` holds canned answers as a JSON object keyed by method base name, for
 /// calls the simulated server can't answer; a call with one is recorded but not forwarded. `readPane` and
 /// `runCommand` take one as `{"pane": "%0", "text": "...", "truncated": false}`; `newWindow` and `typeText`
@@ -13,12 +17,15 @@ import Foundation
 final class RecordingRemuxAppControl: RemuxAppControlling {
     private let wrapped: any RemuxAppControlling
     private(set) var calls: [String] = []
+    /// Whether calls are recorded: only while the debug probe is active.
+    let isRecording: Bool
 
     private let cannedReplies: [String: Any]
     private let cannedReplyDelay: Duration
 
     init(wrapping wrapped: any RemuxAppControlling, environment: [String: String] = ProcessInfo.processInfo.environment) {
         self.wrapped = wrapped
+        isRecording = AgentDebugProbeModel.isActive(in: environment)
         let json = environment["REMUX_UI_TEST_AGENT_CONTROL_REPLIES"].map { Data($0.utf8) }
         cannedReplies = json.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         cannedReplyDelay = .milliseconds(Int(environment["REMUX_UI_TEST_AGENT_CONTROL_REPLY_DELAY_MS"] ?? "") ?? 0)
@@ -32,6 +39,7 @@ final class RecordingRemuxAppControl: RemuxAppControlling {
     }
 
     private func record(_ call: String) {
+        guard isRecording else { return }
         calls.append(AgentControlCallFormat.line(call))
         AgentDebugProbeModel.shared.setControlCalls(calls)
     }
