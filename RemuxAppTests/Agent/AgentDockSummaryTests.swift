@@ -47,6 +47,20 @@ final class AgentDockSummaryTests: XCTestCase {
         let s = make(.live, .thinking, [agent("Sending"), tool("send_keys", .awaitingApproval)])
         XCTAssertEqual(s.caption, "send_keys · needs approval")
         XCTAssertEqual(s.line, "Tap to review")
+        XCTAssertEqual(s.reviewTargetID, "t-send_keys", "tapping the bar goes to the card")
+    }
+
+    func testACallAwaitingApprovalOutranksWhatTheAgentSaidAfterIt() {
+        let s = make(.live, .speaking, [tool("run_command", .awaitingApproval), agent("I need you to approve that.")])
+        XCTAssertEqual(s.caption, "run_command · needs approval")
+        XCTAssertEqual(s.line, "Tap to review")
+        XCTAssertEqual(s.reviewTargetID, "t-run_command")
+    }
+
+    func testOnlyACallAwaitingApprovalIsAReviewTarget() {
+        XCTAssertNil(make(.live, .thinking, [tool("read_pane", .running)]).reviewTargetID)
+        XCTAssertNil(make(.live, .listening, [tool("send_keys", .denied)]).reviewTargetID)
+        XCTAssertNil(make(.ended(reason: nil), .listening, [tool("send_keys", .awaitingApproval)]).reviewTargetID)
     }
 
     func testDoneToolWithinLastThreeItemsShowsSummary() {

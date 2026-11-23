@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// The expanded agent: a header with the orb and connection state, chips for what the agent can see, the full
@@ -6,15 +7,23 @@ struct AgentDrawerView: View {
     @ObservedObject var session: AgentSession
     let context: AgentContextSnapshot
     let approvalCard: (AgentToolRecord) -> AnyView?
+    /// Whether the agent may type and run commands without asking, for this conversation; nil hides the switch.
+    let typeFreely: Binding<Bool>?
+
+    static let typeFreelyTitle = "Let the agent type freely"
+    static let typeFreelyHelp =
+        "The agent can type and run commands in the terminal without asking. It still asks before closing or ending anything."
 
     init(
         session: AgentSession,
         context: AgentContextSnapshot,
-        approvalCard: @escaping (AgentToolRecord) -> AnyView? = { _ in nil }
+        approvalCard: @escaping (AgentToolRecord) -> AnyView? = { _ in nil },
+        typeFreely: Binding<Bool>? = nil
     ) {
         self.session = session
         self.context = context
         self.approvalCard = approvalCard
+        self.typeFreely = typeFreely
     }
 
     var body: some View {
@@ -52,8 +61,44 @@ struct AgentDrawerView: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             statusPill
+            menu
         }
         .padding(.horizontal, 12)
+    }
+
+    /// Redraws the menu after its switch flips the router's policy, which nothing here observes.
+    @State private var typeFreelyRevision = 0
+    @ScaledMetric(relativeTo: .footnote) private var menuGlyphSize: CGFloat = 15
+
+    @ViewBuilder
+    private var menu: some View {
+        if let typeFreely {
+            Menu {
+                // Only for the conversation on: the switch resets when it ends, so it can't carry into the next.
+                Toggle(isOn: Binding(
+                    get: { _ = typeFreelyRevision; return typeFreely.wrappedValue },
+                    set: { typeFreely.wrappedValue = $0; typeFreelyRevision += 1 }
+                )) {
+                    Text(Self.typeFreelyTitle)
+                    Text(Self.typeFreelyHelp)
+                }
+                .disabled(!isConversationOpen)
+                .accessibilityHint(Self.typeFreelyHelp)
+                .accessibilityIdentifier("agent.drawer.type-freely")
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.system(size: menuGlyphSize, weight: .regular))
+                    .foregroundStyle(RemuxAppPalette.sectionHeader)
+                    .frame(minWidth: 32, minHeight: 32)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Agent options")
+            .accessibilityIdentifier("agent.drawer.menu")
+        }
+    }
+
+    private var isConversationOpen: Bool {
+        session.phase == .live || session.phase == .connecting
     }
 
     @Environment(\.remuxAppTheme) private var theme
@@ -112,10 +157,11 @@ struct AgentDrawerPresenter: ViewModifier {
     let isAvailable: Bool
     let docking: AgentDrawerDocking
     let approvalCard: (AgentToolRecord) -> AnyView?
+    let typeFreely: Binding<Bool>?
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: isPresented, onDismiss: docking.drawerDismissed) {
-            AgentDrawerView(session: session, context: context, approvalCard: approvalCard)
+            AgentDrawerView(session: session, context: context, approvalCard: approvalCard, typeFreely: typeFreely)
                 .remuxAppTheme(theme)
                 .presentationDetents([.medium, .large])
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
@@ -192,6 +238,9 @@ struct AgentDrawerPresenter: ViewModifier {
         }
     }
 
+    /// How many presentations wait for the drawer to go.
+    var queuedCount: Int { pending.count }
+
     func drawerAppeared() {
         isDrawerPresented = true
     }
@@ -208,6 +257,46 @@ struct AgentDrawerPresenter: ViewModifier {
         let actions = pending
         pending = []
         actions.forEach { $0() }
+    }
+}
+
+/// Presentations of the shell's own (alerts it shows from far out, past the drawer's sheet) held back while
+/// the agent drawer is up.
+///
+/// SwiftUI can't present from the shell while the drawer's sheet, presented further in, is up. `hold` docks the
+/// drawer and holds the presentation until the drawer's sheet has gone (or `docking`'s timeout passes), and
+/// `isClear` gates the presentation: not held, and the drawer's sheet not on screen. Whether the drawer is up is
+/// read when `hold` is called. Observing the holds observes `docking` too.
+@MainActor final class AgentDrawerHeldPresentations<Presentation: Hashable>: ObservableObject {
+    @Published private(set) var held: Set<Presentation> = []
+    let docking: AgentDrawerDocking
+    private var dockingObservation: AnyCancellable?
+
+    init(docking: AgentDrawerDocking) {
+        self.docking = docking
+        dockingObservation = docking.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+    }
+
+    func isHeld(_ presentation: Presentation) -> Bool {
+        held.contains(presentation)
+    }
+
+    /// Holds `presentation` back until the drawer docks and goes; does nothing while the drawer isn't up or
+    /// `presentation` is already held.
+    func hold(_ presentation: Presentation) {
+        guard docking.isDrawerUp, !held.contains(presentation) else { return }
+        held.insert(presentation)
+        docking.presentAfterDocking { [weak self] in self?.held.remove(presentation) }
+    }
+
+    /// Lets go of `presentation`, whose reason to show went away while it was held.
+    func withdraw(_ presentation: Presentation) {
+        held.remove(presentation)
+    }
+
+    /// Whether `presentation` may show: not held, and the drawer's sheet not on screen.
+    func isClear(_ presentation: Presentation) -> Bool {
+        !held.contains(presentation) && !docking.isDrawerPresented
     }
 }
 
@@ -230,7 +319,8 @@ extension View {
         theme: TerminalTheme,
         isAvailable: Bool,
         docking: AgentDrawerDocking,
-        approvalCard: @escaping (AgentToolRecord) -> AnyView? = { _ in nil }
+        approvalCard: @escaping (AgentToolRecord) -> AnyView? = { _ in nil },
+        typeFreely: Binding<Bool>? = nil
     ) -> some View {
         modifier(AgentDrawerPresenter(
             session: session,
@@ -238,7 +328,8 @@ extension View {
             theme: theme,
             isAvailable: isAvailable,
             docking: docking,
-            approvalCard: approvalCard
+            approvalCard: approvalCard,
+            typeFreely: typeFreely
         ))
         .environment(\.agentDrawerDocking, docking)
     }

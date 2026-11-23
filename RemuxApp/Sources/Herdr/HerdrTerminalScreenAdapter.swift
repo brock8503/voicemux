@@ -882,3 +882,22 @@ extension HerdrCloseConfirmation {
         )
     }
 }
+
+// MARK: Agent highlights
+
+extension HerdrTerminalScreenAdapter {
+    /// A listed pane of the tab on screen by its surface; a tab as `.shownWindow` when it is the one on screen,
+    /// `.otherWindow` otherwise. A pane of another tab isn't known here.
+    func agentHighlightRegion(for target: AgentApprovalTarget) -> AgentHighlightRegion? {
+        guard let layout = model?.layout else { return nil }
+        switch target {
+        case .pane(let paneID):
+            guard listedPanes.contains(where: { $0.paneID == paneID }), let surface = paneSurfaceIDs[paneID],
+                  viewportProjection.panes.contains(where: { $0.id == surface && $0.visibleFrame != nil })
+            else { return nil }
+            return .pane(surface)
+        case .window(let tabID):
+            return layout.tab?.tabID == tabID ? .shownWindow : .otherWindow
+        }
+    }
+}

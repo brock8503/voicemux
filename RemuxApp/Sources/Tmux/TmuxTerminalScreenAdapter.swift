@@ -995,3 +995,34 @@ private extension TmuxSessionController.SplitDirection {
         }
     }
 }
+
+// MARK: Agent highlights
+
+extension TmuxTerminalScreenAdapter {
+    /// A pane on screen by its surface; a pane or window elsewhere in the session as `.otherWindow`.
+    func agentHighlightRegion(for target: AgentApprovalTarget) -> AgentHighlightRegion? {
+        guard let topology = latestTopology else { return nil }
+        switch target {
+        case .pane(let id):
+            guard let raw = Self.agentID(id, prefix: "%"),
+                  let pane = topology.panes.first(where: { $0.id == TmuxPaneID(raw) })
+            else { return nil }
+            if pane.windowID == topology.activeWindowID, let surface = surfaceID(forPane: pane.id),
+               terminalViewportPresentationProjection.panes.contains(where: { $0.id == surface && $0.visibleFrame != nil }) {
+                return .pane(surface)
+            }
+            return .otherWindow
+        case .window(let id):
+            guard let raw = Self.agentID(id, prefix: "@"),
+                  topology.windows.contains(where: { $0.id == TmuxWindowID(raw) })
+            else { return nil }
+            return TmuxWindowID(raw) == topology.activeWindowID ? .shownWindow : .otherWindow
+        }
+    }
+
+    /// The number in an agent's `%3` or `@3`.
+    private static func agentID(_ id: String, prefix: Character) -> UInt64? {
+        guard id.first == prefix else { return nil }
+        return UInt64(id.dropFirst())
+    }
+}

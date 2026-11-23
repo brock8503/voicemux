@@ -4,6 +4,8 @@ import Foundation
 struct AgentDockSummary: Equatable {
     let caption: String?
     let line: String
+    /// The call waiting for approval that tapping the bar goes to ("Tap to review"), nil otherwise.
+    var reviewTargetID: String? = nil
 
     private static let summaryLimit = 60
     private static let recentWindow = 3
@@ -20,12 +22,17 @@ struct AgentDockSummary: Equatable {
             break
         }
 
+        // A call waiting for approval outranks everything said after it: nothing goes on until it is answered.
+        for case .tool(let record) in transcript.reversed() where record.status == .awaitingApproval {
+            return AgentDockSummary(caption: "\(record.name) · needs approval", line: "Tap to review", reviewTargetID: record.id)
+        }
+
         if case .tool(let record)? = transcript.last {
             switch record.status {
             case .running:
                 return AgentDockSummary(caption: "\(record.name) · running", line: lastAgentLine(transcript) ?? "Working…")
             case .awaitingApproval:
-                return AgentDockSummary(caption: "\(record.name) · needs approval", line: "Tap to review")
+                break
             case .failed:
                 return AgentDockSummary(caption: "\(record.name) · failed", line: generalLine(activity, transcript))
             case .denied:

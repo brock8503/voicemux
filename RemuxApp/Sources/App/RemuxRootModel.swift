@@ -563,6 +563,26 @@ final class RemuxRootModel: ObservableObject {
         typeFreelyDefault: Self.agentApprovalPolicy().typeFreely
     )
 
+    /// What the approval cards say, and their answers, for the drawer.
+    private(set) lazy var approvalCards = AgentApprovalCardStore(
+        center: approvals,
+        coordinator: approvalCoordinator,
+        screen: { [weak self] in self?.router.control.screen ?? .home }
+    )
+
+    /// The session on screen as approvals are scoped to it, nil on Home.
+    var agentShownScope: AgentApprovalScope? {
+        guard case .terminal(let state) = router.control.screen else { return nil }
+        return AgentApprovalScope(server: state.server, session: state.session)
+    }
+
+    /// Whether the agent may type and run commands without asking, for the conversation on now. The approval
+    /// coordinator turns it off again when the conversation ends.
+    var agentTypesFreely: Bool {
+        get { router.policy.typeFreely }
+        set { router.policy.typeFreely = newValue }
+    }
+
     /// The default policy, except that UI tests can let the agent type freely with
     /// `REMUX_UI_TEST_AGENT_TYPE_FREELY=1`, so act tools run without an approval UI.
     private static func agentApprovalPolicy() -> AgentApprovalPolicy {
@@ -667,6 +687,7 @@ final class RemuxRootModel: ObservableObject {
         let router = self.router
         agent.toolHandler = { await router.handle($0) }
         _ = approvalCoordinator
+        _ = approvalCards
         herdrNotifications.sessions = { [weak self] workspaceID in
             self?.herdrNotificationState(of: workspaceID)
         }

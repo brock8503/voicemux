@@ -7,8 +7,11 @@ import SwiftUI
 /// follows (a streaming reply, a tool's status) stays in view without animating; something the user sent
 /// always brings it back to the end (`AgentAutoScrollPolicy`).
 ///
-/// A call waiting for approval is drawn by `approvalCard` when it returns a view, and as a plain tool card
-/// otherwise.
+/// Every tool call is offered to `approvalCard` first, and drawn as a plain tool card when it returns nil: the
+/// approval card takes the calls waiting for approval and those whose approval expired or was cancelled.
+///
+/// When the dock's "Tap to review" opened the drawer, the transcript goes to that card once it is on screen
+/// (`AgentSession.reviewTargetID`) and stops following, so the card stays put until the reader moves on.
 struct AgentTranscriptView: View {
     @ObservedObject var session: AgentSession
     let approvalCard: (AgentToolRecord) -> AnyView?
@@ -77,6 +80,11 @@ struct AgentTranscriptView: View {
             .onAppear {
                 seenIDs = Set(AgentAutoScrollPolicy.shownIDs(session.transcript))
             }
+            .onChange(of: session.reviewTargetID, initial: true) { _, id in
+                guard id != nil else { return }
+                // After this update lays the transcript out.
+                Task { @MainActor in review(proxy) }
+            }
             .onChange(of: AgentAutoScrollPolicy.shownIDs(session.transcript)) { _, _ in
                 transcriptChanged(proxy: proxy)
             }
@@ -104,10 +112,10 @@ struct AgentTranscriptView: View {
                 AgentBubbleView(id: id, text: text, isUser: false, maxWidth: bubbleWidth)
             }
         case .tool(let record):
-            if record.status == .awaitingApproval, let card = approvalCard(record) {
-                card
+            if let card = approvalCard(record) {
+                card.id(record.id)
             } else {
-                AgentToolCardView(record: record)
+                AgentToolCardView(record: record).id(record.id)
             }
         }
     }
@@ -138,6 +146,15 @@ struct AgentTranscriptView: View {
         case .unseen:
             hasUnseenItems = true
         }
+    }
+
+    /// Goes to the card the dock asked for, stops following so it stays there, and clears the request.
+    private func review(_ proxy: ScrollViewProxy) {
+        guard let id = session.reviewTargetID else { return }
+        session.reviewTargetID = nil
+        guard session.transcript.contains(where: { $0.id == id }) else { return }
+        isFollowing = false
+        proxy.scrollTo(id, anchor: .center)
     }
 
     private func resumeFollowing() {

@@ -34,6 +34,15 @@ final class AgentCaptionInkTests: XCTestCase {
         }
     }
 
+    /// The approval card's confirm button and the highlight's tag set text on a fill of palette 3.
+    func testTextOnAPaletteFillIsLegibleInEveryTheme() {
+        for theme in TerminalTheme.allCases {
+            let ink = AgentCaptionInk.inkOnPalette(3, theme: theme)
+            let ratio = AgentCaptionInk.contrastRatio(ink, theme.paletteUIColor(3))
+            XCTAssertGreaterThanOrEqual(ratio, AgentCaptionInk.minimumContrast, "\(theme): \(String(format: "%.2f", ratio)):1")
+        }
+    }
+
     /// Latte's own green and secondary text fall short on the drawer, so they are the ones darkened.
     func testLatteStatusAndChipTextIsDarkenedToReachAA() {
         let theme = TerminalTheme.remuxLight

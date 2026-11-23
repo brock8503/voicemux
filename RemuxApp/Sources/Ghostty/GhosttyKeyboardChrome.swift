@@ -226,6 +226,8 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
                     isEnabled: navigation.isTabsEnabled,
                     action: onShowWindows
                 )
+                // The tab of a window not on screen, for the agent's highlight.
+                .agentHighlightAnchor(AgentHighlightAnchorKey.windowsButton)
 
                 GhosttyKeyboardChromeDockButton(
                     systemName: "square.split.2x1",

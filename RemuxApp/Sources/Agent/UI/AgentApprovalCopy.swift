@@ -1,0 +1,138 @@
+import Foundation
+
+/// The words an approval card uses: what the call will do, in plain words, the verb on its confirm button, and
+/// where it will happen.
+///
+/// Every name taken from the call or the screen is escaped with `RemuxToolRouter.escapingNonPrintables`, so a
+/// line break or terminal escape in a window or session name can't change what the card appears to say. The
+/// exact text or command is the request's `detail`, which the router has already escaped.
+@MainActor enum AgentApprovalCopy {
+    /// The confirm verb for a tool without copy of its own.
+    static let fallbackVerb = "Allow"
+
+    /// The action in plain words, as "Run a command" or "Close window 2:server". Windows are named from
+    /// `screen` by the id the request was pinned to, so the card names the window that will close.
+    static func title(for request: AgentApprovalRequest, screen: AgentScreenState = .home) -> String {
+        let args = try? AgentToolArguments(request.call.arguments)
+        func string(_ key: String) -> String? {
+            (try? args?.stringIfPresent(key)).flatMap { $0 }.map(RemuxToolRouter.escapingNonPrintables)
+        }
+        switch request.toolName {
+        case "type_text":
+            let submits = (try? args?.bool("submit", default: false)) ?? false
+            return submits ? "Type into the terminal and press Return" : "Type into the terminal"
+        case "send_keys":
+            return "Send keys to the terminal"
+        case "run_command":
+            return "Run a command"
+        case "new_window":
+            return string("name").map { "Create window \($0)" } ?? "Create a window"
+        case "split_pane":
+            return "Split the pane"
+        case "rename_window":
+            return "Rename window \(windowLabel(request, screen: screen) ?? "")".trimmed
+        case "run_shortcut":
+            return string("name").map { "Run shortcut \($0)" } ?? "Run a shortcut"
+        case "update_settings":
+            return "Change terminal settings"
+        case "close_pane":
+            return string("pane").map { "Close pane \($0)" } ?? "Close the pane"
+        case "close_window":
+            return "Close window \(windowLabel(request, screen: screen) ?? "")".trimmed
+        case "kill_session":
+            return string("session").map { "Kill session \($0)" } ?? "Kill a session"
+        case "disconnect":
+            return string("session").map { "Disconnect from \($0)" } ?? "Disconnect from this session"
+        case "tmux":
+            return "Run a tmux command"
+        default:
+            return request.title
+        }
+    }
+
+    /// The confirm button's verb: "Run", or for a destructive tool the verb of its action ("Close", "Kill").
+    static func confirmVerb(for request: AgentApprovalRequest) -> String {
+        switch request.toolName {
+        case "type_text": "Type"
+        case "send_keys": "Send"
+        case "run_command", "run_shortcut", "tmux": "Run"
+        case "new_window": "Create"
+        case "split_pane": "Split"
+        case "rename_window": "Rename"
+        case "update_settings": "Change"
+        case "close_pane", "close_window": "Close"
+        case "kill_session": "Kill"
+        case "disconnect": "Disconnect"
+        default: fallbackVerb
+        }
+    }
+
+    /// Where the call will act, as "in 2:server · ~/svc/api" for a pane, "in work on mac-mini" for a window,
+    /// "on mac-mini" for a session tool, and "on mac-mini via host server" for one asked for by an MCP server.
+    /// Nil when there is nothing on screen to name.
+    static func location(for request: AgentApprovalRequest, screen: AgentScreenState) -> String? {
+        let state: AgentTerminalState?
+        if case .terminal(let terminal) = screen { state = terminal } else { state = nil }
+        let server = state.map { RemuxToolRouter.escapingNonPrintables($0.server) }
+        if request.isMCP {
+            return server.map { "on \($0) via host server" } ?? "via host server"
+        }
+        guard let state, let server else { return nil }
+        switch request.target {
+        case .pane(let paneID)?:
+            guard let pane = state.panes.first(where: { $0.id == paneID }) else {
+                return "in pane \(RemuxToolRouter.escapingNonPrintables(paneID))"
+            }
+            let window = state.windows.first { $0.id == pane.window }.map(label(of:))
+            let path = pane.path.map { RemuxToolRouter.escapingNonPrintables(abbreviatingHome($0)) }
+            let place = window.map { "in \($0)" } ?? "in pane \(RemuxToolRouter.escapingNonPrintables(paneID))"
+            return [place, path].compactMap { $0 }.joined(separator: " · ")
+        case .window?:
+            return "in \(RemuxToolRouter.escapingNonPrintables(state.session)) on \(server)"
+        case nil:
+            return "on \(server)"
+        }
+    }
+
+    /// `path` with a home directory (`/Users/<name>`, `/home/<name>` or `/root`) written as `~`.
+    static func abbreviatingHome(_ path: String) -> String {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        // "/Users/kim/x" splits into "", "Users", "kim", "x".
+        let homeLength: Int
+        if parts.count >= 3, parts[0].isEmpty, parts[1] == "Users" || parts[1] == "home", !parts[2].isEmpty {
+            homeLength = 3
+        } else if parts.count >= 2, parts[0].isEmpty, parts[1] == "root" {
+            homeLength = 2
+        } else {
+            return path
+        }
+        let rest = parts.dropFirst(homeLength)
+        return rest.isEmpty ? "~" : "~/" + rest.joined(separator: "/")
+    }
+
+    // MARK: Windows
+
+    /// The window the request acts on, as "2:server": the window it was pinned to, else the one its
+    /// `window` argument names on screen, else that argument itself.
+    private static func windowLabel(_ request: AgentApprovalRequest, screen: AgentScreenState) -> String? {
+        let windows: [AgentWindowSummary]
+        if case .terminal(let state) = screen { windows = state.windows } else { windows = [] }
+        if case .window(let id)? = request.target, let window = windows.first(where: { $0.id == id }) {
+            return label(of: window)
+        }
+        let argument = (try? AgentToolArguments(request.call.arguments).stringIfPresent("window")).flatMap { $0 }
+        guard let argument else { return nil }
+        if let window = try? RemuxAppControl.resolveWindow(argument, in: windows) { return label(of: window) }
+        return RemuxToolRouter.escapingNonPrintables(argument)
+    }
+
+    /// "2:server", or the name alone when the index isn't known.
+    private static func label(of window: AgentWindowSummary) -> String {
+        let name = RemuxToolRouter.escapingNonPrintables(window.name)
+        return window.index.map { "\($0):\(name)" } ?? name
+    }
+}
+
+private extension String {
+    var trimmed: String { trimmingCharacters(in: .whitespaces) }
+}

@@ -100,6 +100,22 @@ private struct RemuxRootContentView: View {
     }
 }
 
+/// Hands the terminal the approval highlight: the first waiting request's target
+/// (`AgentApprovalCoordinator.highlightTarget`) when it may run in the session on screen.
+private struct AgentApprovalHighlightSource: ViewModifier {
+    @ObservedObject var coordinator: AgentApprovalCoordinator
+    let center: AgentApprovalCenter
+    let shownScope: AgentApprovalScope?
+
+    func body(content: Content) -> some View {
+        content.environment(\.agentHighlights, AgentHighlight.approvals(
+            pending: center.pending,
+            highlightTarget: coordinator.highlightTarget,
+            shownScope: shownScope
+        ))
+    }
+}
+
 /// A presentation of the shell's own that waits for the agent drawer to dock and go.
 private enum DrawerHeldPresentation: Hashable {
     case tailscaleSSHCheck
@@ -128,11 +144,11 @@ private struct RemuxWorkspaceShell: View {
     @Binding var tailscaleSSHCheckRequest: TailscaleSSHCheckRequest?
     @State private var retainedTerminalID: SavedWorkspace.ID?
     @State private var isSessionSwitcherPresented = false
-    /// Docks the agent drawer before the terminal or the shell presents anything of its own. Observed, so the
-    /// shell's own presentations wait for the drawer's sheet to go.
-    @StateObject private var agentDrawerDocking = AgentDrawerDocking()
-    /// The shell's presentations waiting for the agent drawer to dock and go.
-    @State private var presentationsHeldForDrawer: Set<DrawerHeldPresentation> = []
+    /// The shell's presentations waiting for the agent drawer to dock and go, and the docking they wait on, which
+    /// docks the drawer before the terminal or the shell presents anything of its own. Observed, so the shell's
+    /// own presentations wait for the drawer's sheet to go.
+    @StateObject private var drawerHolds = AgentDrawerHeldPresentations<DrawerHeldPresentation>(docking: AgentDrawerDocking())
+    private var agentDrawerDocking: AgentDrawerDocking { drawerHolds.docking }
     @State private var presentedServerID: SavedServer.ID?
     @State private var connectionSetupSheetShowsServerSummary = true
     @State private var isConnectionSetupSheetPresented = false
@@ -212,7 +228,7 @@ private struct RemuxWorkspaceShell: View {
         )
         // An agent's tool can start a connection that needs the check while the drawer is up.
         .onChange(of: tailscaleSSHCheckRequest?.id, initial: true) { _, id in
-            if id != nil { holdUntilDrawerDocks(.tailscaleSSHCheck) }
+            if id != nil { drawerHolds.hold(.tailscaleSSHCheck) } else { drawerHolds.withdraw(.tailscaleSSHCheck) }
         }
         .sheet(
             isPresented: $isSessionSwitcherPresented,
@@ -320,7 +336,7 @@ private struct RemuxWorkspaceShell: View {
         }
         // An agent's tool can change the settings while the drawer is up.
         .onChange(of: model.terminalSettingsSaveFailed, initial: true) { _, failed in
-            if failed { holdUntilDrawerDocks(.settingsSaveFailure) }
+            if failed { drawerHolds.hold(.settingsSaveFailure) } else { drawerHolds.withdraw(.settingsSaveFailure) }
         }
         .alert(
             "Settings Couldn’t Be Saved",
@@ -334,16 +350,9 @@ private struct RemuxWorkspaceShell: View {
         }
     }
 
-    /// Holds `presentation` back while the agent drawer is up, docking the drawer, until its sheet has gone.
-    /// SwiftUI can't present from the shell while the drawer's sheet, presented further in, is up.
-    private func holdUntilDrawerDocks(_ presentation: DrawerHeldPresentation) {
-        guard agentDrawerDocking.isDrawerUp, !presentationsHeldForDrawer.contains(presentation) else { return }
-        presentationsHeldForDrawer.insert(presentation)
-        agentDrawerDocking.presentAfterDocking { presentationsHeldForDrawer.remove(presentation) }
-    }
-
+    /// Whether `presentation` may show: not held for the agent drawer, and the drawer's sheet not on screen.
     private func isClearOfDrawer(_ presentation: DrawerHeldPresentation) -> Bool {
-        !presentationsHeldForDrawer.contains(presentation) && !agentDrawerDocking.isDrawerPresented
+        drawerHolds.isClear(presentation)
     }
 
     private var terminalSettingsSaveFailureIsPresented: Binding<Bool> {
@@ -819,6 +828,12 @@ private struct RemuxWorkspaceShell: View {
         #endif
         // The terminal screen shows the agent's dock above its toolbar keys; the SDK widget replaces it.
         .environment(\.agentDockSession, usesSDKWidget ? nil : model.agent)
+        // The pane or window the first waiting approval acts on is outlined in the terminal behind the drawer.
+        .modifier(AgentApprovalHighlightSource(
+            coordinator: model.approvalCoordinator,
+            center: model.approvals,
+            shownScope: model.agentShownScope
+        ))
         // Expanding the dock opens the drawer over the terminal, which stays usable above its medium detent.
         .agentDrawer(
             session: model.agent,
@@ -826,7 +841,11 @@ private struct RemuxWorkspaceShell: View {
             theme: shownTerminalTheme,
             isAvailable: selectedTerminalID != nil && !usesSDKWidget
                 && !isSessionSwitcherPresented && model.connectionSetup == nil,
-            docking: agentDrawerDocking
+            docking: agentDrawerDocking,
+            approvalCard: { [cards = model.approvalCards] record in
+                cards.state(for: record) == nil ? nil : AnyView(AgentApprovalCardView(record: record, store: cards))
+            },
+            typeFreely: Binding(get: { model.agentTypesFreely }, set: { model.agentTypesFreely = $0 })
         )
     }
 

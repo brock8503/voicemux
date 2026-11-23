@@ -455,4 +455,96 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(app.staticTexts["Set up the agent in Settings first."].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["Open agent widget"].exists)
     }
+
+    // MARK: - Approvals
+
+    private static var runCommandReply: [String: Any] { [
+        "runCommand": ["pane": "%0", "text": "[api] listening on :8080", "truncated": false],
+    ] }
+
+    private func element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any)[identifier].firstMatch
+    }
+
+    /// Nothing runs until Run is tapped; the pane it runs in is outlined behind the drawer meanwhile.
+    func testApproveRunsTheCommand() {
+        launchWithAgentScript("run-command-needs-approval", recordControl: true, controlReplies: Self.runCommandReply)
+        app.buttons["agent.launch"].tap()
+        let dock = app.buttons["agent.dock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "Tap to review", timeout: 3))
+        dock.tap()
+
+        XCTAssertTrue(element("agent.approval.t1").waitForExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts["agent.approval.t1.title"].label, "Run a command")
+        XCTAssertEqual(app.staticTexts["agent.approval.t1.detail"].label, "make serve ENV=staging")
+        XCTAssertEqual(app.staticTexts["agent.approval.t1.location"].label, "in window-0 · ~")
+        XCTAssertTrue(element("agent.highlight").waitForExistence(timeout: 2), "the pane isn't outlined")
+        XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("runCommand") }, "ran before approval")
+
+        app.buttons["agent.approval.t1.run"].tap()
+        XCTAssertTrue(
+            waitForRecordedControlCall(prefix: "runCommand(make serve ENV=staging", timeout: 3),
+            "calls: \(recordedControlCalls())"
+        )
+        XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "done", timeout: 3))
+        XCTAssertTrue(element("agent.highlight").waitForNonExistence(timeout: 2), "the outline outlived the approval")
+        XCTAssertEqual(recordedControlCalls().filter { $0.hasPrefix("runCommand") }.count, 1)
+    }
+
+    /// Deny never runs the tool and tells the agent the user denied it.
+    func testDenyNeverRunsAndAgentIsTold() {
+        launchWithAgentScript("close-window-approval", recordControl: true)
+        openAgentDrawer()
+
+        XCTAssertTrue(element("agent.approval.t1").waitForExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts["agent.approval.t1.title"].label, "Close window window-0")
+        XCTAssertEqual(app.buttons["agent.approval.t1.run"].label, "Close")
+        XCTAssertTrue(element("agent.highlight").waitForExistence(timeout: 2), "the window isn't outlined")
+
+        app.buttons["agent.approval.t1.deny"].tap()
+        XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "denied", timeout: 3))
+        XCTAssertTrue(waitForTransportLog(containing: "toolResult(t1)", timeout: 3), "transport log: \(transportLog())")
+        XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("closeWindow") }, "calls: \(recordedControlCalls())")
+        XCTAssertFalse(element("agent.approval.t1").exists)
+    }
+
+    /// With the switch on, a command the agent types runs without a card.
+    func testTypeFreelySwitchSkipsCardForTyping() {
+        launchWithAgentScript("run-command-needs-approval", recordControl: true, controlReplies: Self.runCommandReply)
+        openAgentDrawer()
+        XCTAssertTrue(element("agent.approval.t1").waitForExistence(timeout: 3))
+
+        app.buttons["agent.drawer.menu"].tap()
+        let toggle = element("agent.drawer.type-freely")
+        XCTAssertTrue(toggle.waitForExistence(timeout: 2))
+        toggle.tap()
+
+        triggerScriptedText("again")
+        XCTAssertTrue(waitForRecordedControlCall(prefix: "runCommand(make test", timeout: 3), "calls: \(recordedControlCalls())")
+        XCTAssertTrue(app.staticTexts["agent.tool.t2.status"].waitForLabel(containing: "done", timeout: 3))
+        XCTAssertFalse(element("agent.approval.t2").exists, "a card came up for a call that types freely")
+        XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("runCommand(make serve") }, "the earlier call ran unapproved")
+    }
+
+    /// "Tap to review" opens the drawer at the card even when the agent kept talking after it.
+    func testTapToReviewScrollsToTheCard() {
+        launchWithAgentScript("review-approval-after-messages", recordControl: true)
+        app.buttons["agent.launch"].tap()
+        let dock = app.buttons["agent.dock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "Tap to review", timeout: 5))
+        dock.tap()
+
+        let run = app.buttons["agent.approval.t1.run"]
+        let shown = NSPredicate { _, _ in run.exists && run.isHittable }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: shown, object: nil)], timeout: 4),
+            .completed,
+            "run \(run.exists) \(run.frame)"
+        )
+        let last = element("agent.transcript").staticTexts["While that waits, here is part 12 of 12 of what I found in the server log."]
+        XCTAssertFalse(last.exists && last.isHittable, "the drawer opened at the end, not at the card")
+    }
 }
+

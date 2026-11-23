@@ -125,4 +125,98 @@ import XCTest
         docking.presentAfterDocking { presented += 1 }
         XCTAssertEqual(presented, 1)
     }
+
+    // MARK: Held presentations
+
+    private enum Held: Hashable { case alert, other }
+
+    func testAHeldPresentationIsReleasedOnceTheDrawerHasGone() async {
+        let session = await expandedSession()
+        let docking = AgentDrawerDocking()
+        docking.session = session
+        docking.drawerAppeared()
+        let holds = AgentDrawerHeldPresentations<Held>(docking: docking)
+
+        holds.hold(.alert)
+        XCTAssertEqual(session.presentation, .docked)
+        XCTAssertFalse(holds.isClear(.alert))
+        XCTAssertTrue(holds.isHeld(.alert))
+
+        docking.drawerDismissed()
+        let released = await agentWaitUntil { holds.isClear(.alert) }
+        XCTAssertTrue(released)
+        XCTAssertFalse(holds.isHeld(.alert))
+    }
+
+    func testAHoldTimesOutWhileTheSheetIsStillUpAndTheAlertStaysBlocked() async {
+        let session = await expandedSession()
+        let docking = AgentDrawerDocking(dismissalTimeout: .milliseconds(100))
+        docking.session = session
+        docking.drawerAppeared()
+        let holds = AgentDrawerHeldPresentations<Held>(docking: docking)
+
+        holds.hold(.alert)
+        let timedOut = await agentWaitUntil { !holds.isHeld(.alert) }
+        XCTAssertTrue(timedOut, "the hold outlived the timeout")
+        XCTAssertFalse(holds.isClear(.alert), "presented while the drawer's sheet is still up")
+
+        docking.drawerDismissed()
+        XCTAssertTrue(holds.isClear(.alert))
+    }
+
+    func testNothingIsHeldWhileTheDrawerIsDown() async {
+        let session = await expandedSession()
+        session.presentation = .docked
+        let docking = AgentDrawerDocking()
+        docking.session = session
+        docking.isAvailable = true
+        let holds = AgentDrawerHeldPresentations<Held>(docking: docking)
+
+        holds.hold(.alert)
+        XCTAssertFalse(holds.isHeld(.alert))
+        XCTAssertTrue(holds.isClear(.alert))
+    }
+
+    /// Whether the drawer is up is read when the hold is asked for, not when the holds were made.
+    func testTheDrawerIsCheckedWhenTheHoldIsAskedFor() async {
+        let session = await expandedSession()
+        let docking = AgentDrawerDocking()
+        docking.session = session
+        let holds = AgentDrawerHeldPresentations<Held>(docking: docking)
+        docking.drawerAppeared()
+
+        holds.hold(.alert)
+        XCTAssertTrue(holds.isHeld(.alert))
+    }
+
+    func testAPresentationWithdrawnWhileQueuedIsReleasedAndOthersStayHeld() async {
+        let session = await expandedSession()
+        let docking = AgentDrawerDocking(dismissalTimeout: .seconds(5))
+        docking.session = session
+        docking.drawerAppeared()
+        let holds = AgentDrawerHeldPresentations<Held>(docking: docking)
+
+        holds.hold(.alert)
+        holds.hold(.other)
+        holds.withdraw(.alert)
+        XCTAssertFalse(holds.isHeld(.alert))
+        XCTAssertTrue(holds.isHeld(.other))
+
+        docking.drawerDismissed()
+        let released = await agentWaitUntil { holds.isClear(.other) }
+        XCTAssertTrue(released)
+        XCTAssertTrue(holds.isClear(.alert))
+    }
+
+    func testHoldingTwiceQueuesOnce() async {
+        let session = await expandedSession()
+        let docking = AgentDrawerDocking(dismissalTimeout: .seconds(5))
+        docking.session = session
+        docking.drawerAppeared()
+        let holds = AgentDrawerHeldPresentations<Held>(docking: docking)
+
+        holds.hold(.alert)
+        holds.hold(.alert)
+        XCTAssertEqual(docking.queuedCount, 1)
+    }
 }

@@ -72,14 +72,14 @@ struct AgentDockView: View {
         .background(shape.fill(RemuxAppPalette.rowSurface))
         .overlay(shape.strokeBorder(RemuxAppPalette.separator, lineWidth: 1 / max(displayScale, 1)))
         .contentShape(shape)
-        .onTapGesture(perform: expand)
+        .onTapGesture { expand(reviewing: summary.reviewTargetID) }
         // Ahead of the terminal chrome's own swipes, which would otherwise take a vertical drag here.
         .highPriorityGesture(
             DragGesture(minimumDistance: 8)
                 .onEnded { value in
                     let dy = value.translation.height
                     if dy < -Self.dragThreshold {
-                        expand()
+                        expand(reviewing: summary.reviewTargetID)
                     } else if dy > Self.dragThreshold {
                         session.presentation = .hidden
                     }
@@ -94,12 +94,13 @@ struct AgentDockView: View {
     /// VoiceOver hears the bar as one element with actions; without it, the mic stays its own control for
     /// Voice Control and Switch Control.
     private func accessible(_ bar: some View, line: String) -> some View {
-        bar
+        let summary = summary
+        return bar
             .accessibilityElement(children: isVoiceOverEnabled ? .ignore : .contain)
             .accessibilityLabel(Text("Agent, \(line)"))
             .accessibilityAddTraits(isVoiceOverEnabled ? .isButton : [])
-            .accessibilityAction { expand() }
-            .accessibilityAction(named: "Expand", expand)
+            .accessibilityAction { expand(reviewing: summary.reviewTargetID) }
+            .accessibilityAction(named: "Expand") { expand(reviewing: summary.reviewTargetID) }
             .accessibilityAction(named: micActionName) { toggleMic() }
             .accessibilityActions {
                 if isConversationOpen {
@@ -134,7 +135,10 @@ struct AgentDockView: View {
         .accessibilityIdentifier("agent.mic")
     }
 
-    private func expand() {
+    /// Expands the bar; while it reads "Tap to review", the drawer opens at the card for `reviewing`. When the
+    /// drawer can't be shown yet, it opens there once it can.
+    private func expand(reviewing: String? = nil) {
+        if let reviewing { session.reviewTargetID = reviewing }
         session.presentation = .expanded
     }
 

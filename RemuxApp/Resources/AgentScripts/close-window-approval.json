@@ -1,0 +1,6 @@
+{"steps":[
+  {"on":"start","emit":[
+    {"type":"phase","phase":"live"},
+    {"type":"toolCall","id":"t1","name":"close_window","arguments":{"window":"window-0"}}
+  ]}
+]}

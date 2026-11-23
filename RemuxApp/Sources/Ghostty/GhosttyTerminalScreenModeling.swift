@@ -107,9 +107,15 @@ protocol GhosttyTerminalRenderingModeling: ObservableObject {
     /// changing the layout. Engines use it to decide which reported
     /// viewport is safe to carry into a reconnect.
     func setViewportStabilityHint(stable: Bool)
+
+    /// Where this terminal shows `target` (an agent's tmux or Herdr pane or window id), for the agent's
+    /// highlight; nil when it isn't in this session.
+    func agentHighlightRegion(for target: AgentApprovalTarget) -> AgentHighlightRegion?
 }
 
 extension GhosttyTerminalRenderingModeling {
+    func agentHighlightRegion(for target: AgentApprovalTarget) -> AgentHighlightRegion? { nil }
+
     func prepareInitialViewport(size: CGSize, scale: CGFloat) {
         prepareInitialViewport(
             size: size,

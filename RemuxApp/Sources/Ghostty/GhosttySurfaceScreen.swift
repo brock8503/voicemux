@@ -71,6 +71,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var isExternalTextInputEditing = false
     /// Docks the agent drawer before this screen presents anything of its own.
     @Environment(\.agentDrawerDocking) private var agentDrawerDocking
+    /// What the agent asks to have outlined; only the terminal in front shows it.
+    @Environment(\.agentHighlights) private var agentHighlights
     /// The agent drawer's presentation as last seen, to act once when it comes up.
     @State private var isAgentDrawerPresented = false
     private let composer: GhosttyComposerModel
@@ -314,6 +316,21 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             )
                             .background(presentation.terminalTheme.terminalSurfaceBackground)
 
+                        // The frames of the panes or window the agent's highlights outline, laid out on the
+                        // viewport's own grid as the panes are.
+                        AgentHighlightViewportAnchors(
+                            regions: shownAgentHighlightRegions,
+                            projection: screenProjection.viewport,
+                            size: terminalViewportSize
+                        )
+                        .frame(
+                            width: terminalViewportSize.width,
+                            height: terminalViewportSize.height,
+                            alignment: .topLeading
+                        )
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+
                         GhosttyTerminalResponderRepresentable(
                             isEnabled: terminalResponderFocusPolicy.isResponderEnabled,
                             wantsFirstResponder: terminalResponderFocusPolicy.wantsFirstResponder,
@@ -535,6 +552,16 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .bottom)
+            }
+            .overlayPreferenceValue(AgentHighlightAnchorKey.self) { anchors in
+                AgentHighlightOverlay(
+                    highlights: shownAgentHighlights,
+                    anchors: AgentHighlightViewportAnchors.anchors(
+                        for: shownAgentHighlights,
+                        regions: shownAgentHighlightRegions,
+                        offered: anchors
+                    )
+                )
             }
             .onPreferenceChange(GhosttyRenderedBottomChromeHeightPreferenceKey.self) { renderedHeight in
                 let previousHeight = bottomChromeReservation.settledHeight
@@ -1510,6 +1537,20 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
 
     private func openAttachmentFilePicker() {
         presentAfterDockingAgent { isAttachmentFileImporterPresented = true }
+    }
+
+    /// The agent's highlights, on the terminal in front only.
+    private var shownAgentHighlights: [AgentHighlight] {
+        isSelected ? agentHighlights : []
+    }
+
+    /// Where each shown highlight's target is on this terminal, by highlight id.
+    private var shownAgentHighlightRegions: [String: AgentHighlightRegion] {
+        var regions: [String: AgentHighlightRegion] = [:]
+        for highlight in shownAgentHighlights {
+            regions[highlight.id] = model.agentHighlightRegion(for: highlight.target)
+        }
+        return regions
     }
 
     private var agentDrawerPresentedPublisher: AnyPublisher<Bool, Never> {

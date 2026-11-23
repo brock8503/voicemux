@@ -42,6 +42,10 @@ import Foundation
         }
     }
 
+    /// The transcript item the drawer should open at, set by tapping the dock's "Tap to review". The transcript
+    /// scrolls to it once the drawer is up and clears it.
+    @Published var reviewTargetID: String?
+
     var toolHandler: (@MainActor (AgentToolCall) async -> AgentToolReply)?
 
     private let transportFactory: @MainActor () throws -> any AgentTransport
