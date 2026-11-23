@@ -126,13 +126,14 @@ final class RemuxAppControlTests: XCTestCase {
 
     // MARK: Opening a session that needs the connection setup
 
-    /// A control over a server whose saved session `main` discovery listed before its password went missing,
+    /// A control over a server whose session `main` discovery listed before its password went missing,
     /// so opening it brings up the connection setup. `clock` moves the control's time on.
-    private func makeControlNeedingPassword(clock: TestClock) async throws -> (RootModelFixture, RemuxAppControl) {
+    /// With `saved` false, `main` is only discovered, not saved.
+    private func makeControlNeedingPassword(clock: TestClock, saved: Bool = true) async throws -> (RootModelFixture, RemuxAppControl) {
         let main = SavedWorkspace(serverID: server.id, sessionName: "main")
         let fixture = makeRootModelFixture(
             servers: [server],
-            workspaces: [main],
+            workspaces: saved ? [main] : [],
             tmuxTransport: { name in ScriptedTmuxServerTransport(sessionName: name, respond: RemuxAppControlTests.reply) },
             tmuxSessions: ["main"]
         )
@@ -167,6 +168,36 @@ final class RemuxAppControlTests: XCTestCase {
         let opened = try await open.value
         XCTAssertTrue(opened)
         XCTAssertEqual(try terminalState(control).session, "main")
+    }
+
+    func testOpenSessionOfADiscoveredOnlySessionWaitsForTheConnectionSetupThenSucceeds() async throws {
+        let clock = TestClock()
+        let (fixture, control) = try await makeControlNeedingPassword(clock: clock, saved: false)
+
+        let open = Task { @MainActor in try await control.openSession(server: "Build Host", session: "main") }
+        await waitForSetup(fixture.model)
+        fixture.model.updateDraft { $0.password = "new-password" }
+        await fixture.model.saveAndConnect()
+
+        let opened = try await open.value
+        XCTAssertTrue(opened)
+        XCTAssertEqual(try terminalState(control).session, "main")
+    }
+
+    func testOpenSessionOfADiscoveredOnlySessionFailsWhenTheConnectionSetupIsClosed() async throws {
+        let clock = TestClock()
+        let (fixture, control) = try await makeControlNeedingPassword(clock: clock, saved: false)
+
+        let open = Task { @MainActor in try await control.openSession(server: "Build Host", session: "main") }
+        await waitForSetup(fixture.model)
+        fixture.model.cancelSetup()
+
+        do {
+            _ = try await open.value
+            XCTFail("open_session succeeded after the setup was closed")
+        } catch let error as AgentControlError {
+            XCTAssertEqual(error, RemuxAppControl.setupClosed)
+        }
     }
 
     func testOpenSessionFailsWhenTheConnectionSetupIsClosed() async throws {

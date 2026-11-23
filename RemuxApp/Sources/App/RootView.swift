@@ -3211,7 +3211,7 @@ struct ConnectionSetupView: View {
             }
             return false
 
-        case .editServer(let serverID, _):
+        case .editServer(let serverID, _, _):
             if case .valid = TmuxConnectionDraftValidator.validateServer(
                 draft,
                 existingServerID: serverID
@@ -3238,7 +3238,7 @@ struct ConnectionSetupView: View {
             return nil
         case .newWorkspace(let id):
             return id
-        case .editServer(let id, _):
+        case .editServer(let id, _, _):
             return id
         case .editWorkspace(let id, _):
             return id
@@ -3249,7 +3249,7 @@ struct ConnectionSetupView: View {
         switch mode {
         case .newServer, .newWorkspace:
             return nil
-        case .editServer(_, let reconnectWorkspaceID):
+        case .editServer(_, let reconnectWorkspaceID, _):
             return reconnectWorkspaceID
         case .editWorkspace(_, let id):
             return id
@@ -4079,8 +4079,8 @@ private extension ConnectionSetupView {
             "Add"
         case .newWorkspace:
             "Start"
-        case .editServer(_, let reconnectWorkspaceID):
-            reconnectWorkspaceID == nil ? "Save" : "Connect"
+        case .editServer(_, let reconnectWorkspaceID, let unsavedReconnect):
+            reconnectWorkspaceID == nil && unsavedReconnect == nil ? "Save" : "Connect"
         case .editWorkspace:
             "Save"
         }

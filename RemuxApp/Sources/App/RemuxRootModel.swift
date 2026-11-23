@@ -450,14 +450,20 @@ final class RemuxRootModel: ObservableObject {
     enum SetupMode: Equatable {
         case newServer
         case newWorkspace(SavedServer.ID)
-        case editServer(SavedServer.ID, reconnectWorkspaceID: SavedWorkspace.ID?)
+        /// Fixing a server's sign-in, then connecting to the saved session `reconnectWorkspaceID`, or to
+        /// `unsavedReconnect`, a session discovery found that isn't saved (and isn't saved by this either).
+        case editServer(
+            SavedServer.ID,
+            reconnectWorkspaceID: SavedWorkspace.ID?,
+            unsavedReconnect: SavedWorkspace? = nil
+        )
         case editWorkspace(SavedServer.ID, SavedWorkspace.ID)
 
         var existingServerID: SavedServer.ID? {
             switch self {
             case .newServer:
                 nil
-            case .newWorkspace(let serverID), .editServer(let serverID, _), .editWorkspace(let serverID, _):
+            case .newWorkspace(let serverID), .editServer(let serverID, _, _), .editWorkspace(let serverID, _):
                 serverID
             }
         }
@@ -872,7 +878,8 @@ final class RemuxRootModel: ObservableObject {
 
     private func beginEditServer(
         serverID: SavedServer.ID,
-        reconnectWorkspaceID: SavedWorkspace.ID?
+        reconnectWorkspaceID: SavedWorkspace.ID?,
+        unsavedReconnect: SavedWorkspace? = nil
     ) async {
         guard activeSetupAction == nil, currentSetupID == nil else { return }
         guard let server = library.server(id: serverID) else { return }
@@ -892,6 +899,7 @@ final class RemuxRootModel: ObservableObject {
         }
         guard activeSetupAction == nil, currentSetupID == setupID else { return }
         let workspace = reconnectWorkspaceID.flatMap { library.workspace(id: $0) }
+            ?? unsavedReconnect
             ?? library.workspaces(for: serverID).first
             ?? SavedWorkspace(serverID: serverID, sessionName: "")
         do {
@@ -913,7 +921,7 @@ final class RemuxRootModel: ObservableObject {
                 identity: identity,
                 credential: credential
             ),
-            mode: .editServer(serverID, reconnectWorkspaceID: reconnectWorkspaceID)
+            mode: .editServer(serverID, reconnectWorkspaceID: reconnectWorkspaceID, unsavedReconnect: unsavedReconnect)
         )
     }
 
@@ -1077,7 +1085,7 @@ final class RemuxRootModel: ObservableObject {
                     String(describing: error)
                 )
             }
-        case .editServer(let serverID, _):
+        case .editServer(let serverID, _, _):
             do {
                 try restoreEditServerTrustSnapshot(
                     for: serverID,
@@ -1105,11 +1113,12 @@ final class RemuxRootModel: ObservableObject {
         defer { finishSetupAction(action) }
 
         switch setup.mode {
-        case .editServer(let serverID, let reconnectWorkspaceID):
+        case .editServer(let serverID, let reconnectWorkspaceID, let unsavedReconnect):
             await saveServer(
                 setup,
                 serverID: serverID,
                 reconnectWorkspaceID: reconnectWorkspaceID,
+                unsavedReconnect: unsavedReconnect,
                 action: action
             )
             return nil
@@ -1256,6 +1265,7 @@ final class RemuxRootModel: ObservableObject {
         _ setup: ConnectionSetupState,
         serverID: SavedServer.ID,
         reconnectWorkspaceID: SavedWorkspace.ID?,
+        unsavedReconnect: SavedWorkspace?,
         action: SetupAction
     ) async {
         guard isCurrentSetupAction(action) else { return }
@@ -1370,7 +1380,13 @@ final class RemuxRootModel: ObservableObject {
 
                 guard let reconnectWorkspaceID else {
                     finishSetupSession(action.setupID)
-                    scheduleLibrarySSHPrewarm(snapshot: library)
+                    if var workspace = unsavedReconnect {
+                        // A discovered session, connected to as the saved one is but left unsaved.
+                        workspace.lastOpenedAt = Date()
+                        activate(server: server, workspace: workspace, sshAuth: updatedSSHAuth)
+                    } else {
+                        scheduleLibrarySSHPrewarm(snapshot: library)
+                    }
                     return
                 }
 
@@ -1627,9 +1643,13 @@ final class RemuxRootModel: ObservableObject {
         do {
             sshAuth = try await resolveSSHAuth(for: server)
         } catch SSHAuthResolverError.missingCredential {
-            // Without its saved key the server needs another one, which Edit Server takes.
-            let savedWorkspaceID = library.workspace(id: workspaceID) == nil ? nil : workspaceID
-            await beginEditServer(serverID: server.id, reconnectWorkspaceID: savedWorkspaceID)
+            // Without its saved key the server needs another one, which Edit Server takes, then connects.
+            let isSaved = library.workspace(id: workspaceID) != nil
+            await beginEditServer(
+                serverID: server.id,
+                reconnectWorkspaceID: isSaved ? workspaceID : nil,
+                unsavedReconnect: isSaved ? nil : workspace
+            )
             return
         } catch {
             GhosttyRuntimeTrace.flowEnd(

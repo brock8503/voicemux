@@ -2108,7 +2108,7 @@ final class RemuxRootModelTests: XCTestCase {
         await harness.model.connect(to: workspace.id)
 
         XCTAssertEqual(harness.model.state, .library)
-        guard case .editServer(let serverID, let reconnectWorkspaceID)? = harness.model.connectionSetup?.mode else {
+        guard case .editServer(let serverID, let reconnectWorkspaceID, _)? = harness.model.connectionSetup?.mode else {
             return XCTFail("expected Edit Server, got \(String(describing: harness.model.connectionSetup?.mode))")
         }
         XCTAssertEqual(serverID, server.id)
@@ -2116,6 +2116,59 @@ final class RemuxRootModelTests: XCTestCase {
         XCTAssertEqual(harness.model.connectionSetup?.draft.authenticationKind, .privateKey)
         XCTAssertNil(harness.model.connectionSetup?.draft.secureEnclaveKey)
         XCTAssertEqual(harness.model.connectionSetup?.draft.privateKeyPEM, "")
+    }
+
+    /// A session discovery found but that isn't saved, whose server's password went missing: Edit Server takes
+    /// the password, then connects to that session without saving it.
+    func testADiscoveredSessionNeedingThePasswordConnectsOnceTheSetupIsSaved() async throws {
+        let server = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
+        let fixture = makeRootModelFixture(
+            servers: [server],
+            tmuxTransport: { _ in DeterministicTmuxControlTransport(chunks: [RemuxAppDependencies.uiTestingTmuxTranscript()]) },
+            tmuxSessions: ["main"]
+        )
+        try await fixture.savePassword("demo-password", server.id)
+        await fixture.model.load()
+        await fixture.model.refreshSessionsAndWait(for: server.id)
+        try await fixture.deletePassword(server.id)
+        let locator = SessionLocator(backend: .tmux, name: "main")
+
+        await fixture.model.connectToDiscoveredSession(locator, on: server.id)
+
+        guard case .editServer(server.id, nil, let unsaved?)? = fixture.model.connectionSetup?.mode else {
+            return XCTFail("expected Edit Server for the unsaved session, got \(String(describing: fixture.model.connectionSetup?.mode))")
+        }
+        XCTAssertEqual(unsaved.locator, locator)
+        XCTAssertTrue(fixture.model.activeSessions.isEmpty)
+
+        fixture.model.updateDraft { $0.password = "new-password" }
+        await fixture.model.saveAndConnect()
+
+        XCTAssertNil(fixture.model.connectionSetup)
+        XCTAssertEqual(
+            fixture.model.activeSessions.map { [$0.target.server.id.uuidString, $0.target.locator.name] },
+            [[server.id.uuidString, "main"]]
+        )
+        XCTAssertEqual(fixture.model.state, .terminal(unsaved.id))
+        XCTAssertTrue(fixture.model.library.workspaces.isEmpty, "the setup saved the discovered session")
+    }
+
+    /// Closing that setup connects nothing.
+    func testADiscoveredSessionNeedingThePasswordStaysClosedWhenTheSetupIsCancelled() async throws {
+        let server = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
+        let fixture = makeRootModelFixture(servers: [server], tmuxSessions: ["main"])
+        try await fixture.savePassword("demo-password", server.id)
+        await fixture.model.load()
+        await fixture.model.refreshSessionsAndWait(for: server.id)
+        try await fixture.deletePassword(server.id)
+
+        await fixture.model.connectToDiscoveredSession(SessionLocator(backend: .tmux, name: "main"), on: server.id)
+        XCTAssertNotNil(fixture.model.connectionSetup)
+        fixture.model.cancelSetup()
+
+        XCTAssertNil(fixture.model.connectionSetup)
+        XCTAssertTrue(fixture.model.activeSessions.isEmpty)
+        XCTAssertEqual(fixture.model.state, .library)
     }
 
     func testLoadWithSavedProfileShowsLibraryInsteadOfAutoOpeningTerminal() async throws {
