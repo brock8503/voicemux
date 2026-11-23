@@ -181,6 +181,7 @@
 		5C3EEA2035D610A4C44C9EC2 /* RemuxLibrarySSHPrewarmPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F165D54E7110056429A070F7 /* RemuxLibrarySSHPrewarmPlannerTests.swift */; };
 		5C4ACC25834E0B2B68A9EA00 /* SSHPrivateKeyInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 820136FA2586D2054D312C3D /* SSHPrivateKeyInspector.swift */; };
 		5DE5C6D2008EA128479374F3 /* GhosttySurfaceKeyEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6958616F9B9DFD9E0E38E6B /* GhosttySurfaceKeyEvent.swift */; };
+		5E93F47244EA22BF6FB97F23 /* RemuxToolSchemaExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D998BD99279C27F58B8A477 /* RemuxToolSchemaExport.swift */; };
 		5EBD84AB190B678AB840E111 /* AgentConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C815E43654551B1DBC48F9 /* AgentConfiguration.swift */; };
 		60654992F98AC9036143DB98 /* herdr-14-input-A.c2s.bin in Resources */ = {isa = PBXBuildFile; fileRef = A1557B6E2FDC1C0BDFD550E2 /* herdr-14-input-A.c2s.bin */; };
 		617F465A745990995E23034B /* RemuxPreparedTransportCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6051890D165AEFC762DD5DF4 /* RemuxPreparedTransportCache.swift */; };
@@ -264,6 +265,7 @@
 		8B1B766701C8B598CD3A5480 /* TmuxScreenModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B19046A43739DE9328A3612 /* TmuxScreenModel.swift */; };
 		8B983E5B229CC7819AD723A1 /* AgentUITestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 282E958D2B1DA4EE5EEE22E6 /* AgentUITestCase.swift */; };
 		8C7188E826A84B1906558E9A /* HerdrNoticePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 791B1612B4B4B5078AC383CD /* HerdrNoticePolicyTests.swift */; };
+		8C84832B4563F80492D65DFA /* RemuxToolSchemaExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52F6954016AFB8A8D2004050 /* RemuxToolSchemaExportTests.swift */; };
 		8DA8EA188C64085E4A6236E9 /* RemuxToolRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E33F34A338AB1CFC39A1B407 /* RemuxToolRouterTests.swift */; };
 		8E312AEB02A4AD0A312DD610 /* SSHTmuxControlInboundStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = D74058D995BF7376879755FE /* SSHTmuxControlInboundStream.swift */; };
 		8E7597434F30289D0A907FC8 /* GhosttyManagedSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B1C511196E36EC63A430EB9 /* GhosttyManagedSurface.swift */; };
@@ -678,6 +680,7 @@
 		5099D1F3EAAC367F90D68066 /* herdr-11-health-A.s2c.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = "herdr-11-health-A.s2c.bin"; sourceTree = "<group>"; };
 		5141D36EC16218B028CBA970 /* AgentApprovalCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentApprovalCenter.swift; sourceTree = "<group>"; };
 		52808B7474A485FC39547066 /* AgentSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSettingsSection.swift; sourceTree = "<group>"; };
+		52F6954016AFB8A8D2004050 /* RemuxToolSchemaExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemuxToolSchemaExportTests.swift; sourceTree = "<group>"; };
 		532E9E62CF3E74FEE31F5C05 /* GhosttyTopLevelSurfaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyTopLevelSurfaceTests.swift; sourceTree = "<group>"; };
 		542D6FAA23D669DBE51E5E89 /* HerdrWireTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrWireTests.swift; sourceTree = "<group>"; };
 		549C1F236116B0F5DD5921F1 /* herdr-15-cells-A.s2c.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = "herdr-15-cells-A.s2c.bin"; sourceTree = "<group>"; };
@@ -761,6 +764,7 @@
 		7C826602D9C963622FB26A40 /* TerminalThemePreviewRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalThemePreviewRenderer.swift; sourceTree = "<group>"; };
 		7CA0CB5980CAD8233A6D22B7 /* herdr-12-notification-B.c2s.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = "herdr-12-notification-B.c2s.bin"; sourceTree = "<group>"; };
 		7D2048A517191904B72E85A6 /* HerdrConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrConnection.swift; sourceTree = "<group>"; };
+		7D998BD99279C27F58B8A477 /* RemuxToolSchemaExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemuxToolSchemaExport.swift; sourceTree = "<group>"; };
 		7ED99F26F506744B5B0E33ED /* ManualClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualClock.swift; sourceTree = "<group>"; };
 		7F2B5D499C55528C6EDC89FC /* HerdrInputTranslatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrInputTranslatorTests.swift; sourceTree = "<group>"; };
 		810D178FA878A5BEA4265D7E /* RemuxSSHExecSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemuxSSHExecSession.swift; sourceTree = "<group>"; };
@@ -1552,6 +1556,7 @@
 				3210F3716A643DF44B9AEAAE /* RemuxToolCatalog.swift */,
 				D0D8DEC2045722B607B2E70A /* RemuxToolDefinition.swift */,
 				579CD143A344E070F44514B3 /* RemuxToolRouter.swift */,
+				7D998BD99279C27F58B8A477 /* RemuxToolSchemaExport.swift */,
 			);
 			path = Tools;
 			sourceTree = "<group>";
@@ -1576,6 +1581,7 @@
 				EC653E17513D3EC8813C0C02 /* RemuxAppControlTests.swift */,
 				A4FE03505038606F4B9403A3 /* RemuxToolCatalogTests.swift */,
 				E33F34A338AB1CFC39A1B407 /* RemuxToolRouterTests.swift */,
+				52F6954016AFB8A8D2004050 /* RemuxToolSchemaExportTests.swift */,
 				D8A212ED20DFED927CC958FD /* ScriptedAgentTransportTests.swift */,
 				0FF38F262CAEA07E20E6D979 /* Fakes */,
 				20F66939FED1766D8A295046 /* Fixtures */,
@@ -2142,6 +2148,7 @@
 				A0A5190DC2804E393DC915D8 /* RemuxToolCatalog.swift in Sources */,
 				A783F1D2A4519C95507C1149 /* RemuxToolDefinition.swift in Sources */,
 				29BBC432E08F17D47AA6EA4E /* RemuxToolRouter.swift in Sources */,
+				5E93F47244EA22BF6FB97F23 /* RemuxToolSchemaExport.swift in Sources */,
 				CD12942E9BEC15344DADB7BC /* RootView.swift in Sources */,
 				19D54D3EA504F5B1763D4DC7 /* SSHAuthResolver.swift in Sources */,
 				8F8D2F699717C9A7E23CF696 /* SSHAuthenticationMethodFactory.swift in Sources */,
@@ -2330,6 +2337,7 @@
 				44CA2BB4387DB7CC530AC84C /* RemuxSmokeTests.swift in Sources */,
 				010E05FB50B966C1ED28E0D3 /* RemuxToolCatalogTests.swift in Sources */,
 				8DA8EA188C64085E4A6236E9 /* RemuxToolRouterTests.swift in Sources */,
+				8C84832B4563F80492D65DFA /* RemuxToolSchemaExportTests.swift in Sources */,
 				79A19615F9E5D2D657B93A37 /* SFTPTransferLiveTests.swift in Sources */,
 				4953C981ECFD7B6C78A6CF6D /* SSHAuthResolverTests.swift in Sources */,
 				6FBE9FBDD0C172917B4009F8 /* SSHAuthenticationMethodFactoryTests.swift in Sources */,
