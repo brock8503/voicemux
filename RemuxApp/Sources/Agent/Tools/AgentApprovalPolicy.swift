@@ -57,12 +57,16 @@ struct AgentApprovalPolicy: Equatable, Sendable {
 
     /// Whether `command` is allowlisted: every character printable ASCII with
     /// no shell syntax, its words starting with an allowlisted prefix, and
-    /// its program not `git` or `cat`.
+    /// its program (by basename) not `git` or `cat`.
     func isAllowlisted(_ command: String) -> Bool {
         let printable = command.unicodeScalars.allSatisfy { (0x20...0x7E).contains($0.value) }
         guard printable, !command.contains(where: Self.shellSyntax.contains) else { return false }
         let words = command.split(separator: " ").map(String.init)
-        guard let program = words.first, !Self.neverAllowlisted.contains(program) else { return false }
+        // The program's basename, so `/usr/bin/git` is refused like `git`.
+        guard let program = words.first,
+              let name = program.split(separator: "/", omittingEmptySubsequences: false).last,
+              !Self.neverAllowlisted.contains(String(name))
+        else { return false }
         return allowlistedCommandPrefixes.contains { prefix in
             let prefixWords = prefix.split(separator: " ").map(String.init)
             return !prefixWords.isEmpty && words.starts(with: prefixWords)

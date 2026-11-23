@@ -33,6 +33,14 @@ final class AgentApprovalPolicyTests: XCTestCase {
         XCTAssertFalse(custom.isAllowlisted("cat README.md"))
     }
 
+    func testGitAndCatAreRefusedByBasename() {
+        var custom = AgentApprovalPolicy()
+        custom.allowlistedCommandPrefixes = ["/usr/bin/git status", "/bin/cat", "./git"]
+        XCTAssertFalse(custom.isAllowlisted("/usr/bin/git status"))
+        XCTAssertFalse(custom.isAllowlisted("/bin/cat x"))
+        XCTAssertFalse(custom.isAllowlisted("./git"))
+    }
+
     func testRecognizesShells() {
         for command in ["zsh", "-zsh", "bash", "/bin/bash", "-/usr/local/bin/fish", "sh", "dash", "ksh", "tcsh", "nu", "pwsh"] {
             XCTAssertTrue(AgentApprovalPolicy.isShell(command), command)

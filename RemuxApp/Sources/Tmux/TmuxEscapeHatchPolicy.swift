@@ -16,17 +16,22 @@ enum TmuxEscapeHatchDecision: Equatable, Sendable {
 /// prompts, menus, popups, choose modes), set an option whose value runs as
 /// a command (hooks, command-alias, default-command, default-shell,
 /// lock-command, copy-command, editor), or carry a `#()` format job, since
-/// that command would run unchecked.
+/// that command would run unchecked. Formats that expand their result a
+/// second time (the `E` and `T` modifiers) and `set -F` are refused too: a
+/// value tmux reads from elsewhere, such as a pane title, could carry a job.
+/// So are commands that reach outside the session: server-access, and
+/// save-buffer and load-buffer, which write and read files.
 ///
 /// Commands that visibly run a shell command given in their own arguments,
 /// such as `new-window '<cmd>'`, `pipe-pane '<cmd>'` and
 /// `send-keys -X copy-pipe '<cmd>'`, stay allowed: the tmux tool always asks
 /// the user first and shows the full command line. It does not run anything itself.
 ///
-/// The command name is resolved as tmux resolves it: an exact name or alias,
-/// else a unique prefix of a full name. A word that is ambiguous or unknown
-/// here but is a prefix of a refused command is refused too, so a newer tmux
-/// with more commands can't make a prefix resolve to one of them unseen.
+/// The command name is resolved as tmux resolves it: one of tmux's default
+/// command aliases (`split-pane`, `info`, `choose-window`...), an exact name or
+/// alias, else a unique prefix of a full name. Anything else is refused: an
+/// ambiguous or unknown word, a `NAME=value` assignment, a `%hidden` or other
+/// parser directive, so a newer tmux with more commands can't run one unseen.
 enum TmuxEscapeHatchPolicy {
     static func check(_ command: String) -> TmuxEscapeHatchDecision {
         let words = Self.words(command)
@@ -41,6 +46,12 @@ enum TmuxEscapeHatchPolicy {
                 reason: "`\(job)` contains a #() format job, which runs a shell command the tmux tool can't check first."
             )
         }
+        if let twice = words.first(where: Self.expandsFormatTwice) {
+            return .denied(
+                reason: "`\(twice)` uses the E or T format modifier, which expands text a second time and could run "
+                    + "a #() job hidden in it. Use the format without that modifier."
+            )
+        }
         let arguments = Array(words.dropFirst())
         guard let name = Self.resolve(first) else {
             if let refused = Self.refusedNames.first(where: { $0.hasPrefix(first) }) {
@@ -49,9 +60,52 @@ enum TmuxEscapeHatchPolicy {
                         + "which the tmux tool can't run. Spell the command out in full."
                 )
             }
-            return .allowed
+            return .denied(
+                reason: "`\(first)` isn't a tmux command the tmux tool knows, so it can't run it. "
+                    + "Start with a full tmux command name such as list-windows."
+            )
         }
         return Self.decision(for: name, arguments: arguments)
+    }
+
+    /// Whether `word` holds a `#{...}` whose modifier list (the text before its
+    /// `:`, with any `;`-separated modifiers and nested formats) contains `E` or
+    /// `T`. Every `#{` is checked, so nested formats are checked on their own too.
+    /// It errs toward refusing: modifier arguments containing E or T count.
+    static func expandsFormatTwice(_ word: String) -> Bool {
+        let characters = Array(word)
+        var start = 0
+        while start + 1 < characters.count {
+            defer { start += 1 }
+            guard characters[start] == "#", characters[start + 1] == "{" else { continue }
+            var index = start + 2
+            var depth = 0
+            var modifiers = ""
+            scan: while index < characters.count {
+                let character = characters[index]
+                if character == "#", index + 1 < characters.count {
+                    let next = characters[index + 1]
+                    if next == "{" { depth += 1 }
+                    modifiers.append(character)
+                    modifiers.append(next)
+                    index += 2
+                    continue
+                }
+                switch character {
+                case "}":
+                    if depth == 0 { break scan }
+                    depth -= 1
+                case ":" where depth == 0:
+                    if modifiers.contains("E") || modifiers.contains("T") { return true }
+                    break scan
+                default:
+                    break
+                }
+                modifiers.append(character)
+                index += 1
+            }
+        }
+        return false
     }
 
     // MARK: Rules
@@ -59,7 +113,7 @@ enum TmuxEscapeHatchPolicy {
     private static let refusedNames = [
         "refresh-client", "resize-pane", "resize-window", "detach-client", "kill-server",
         "switch-client", "attach-session", "new-session", "wait-for", "source-file",
-        "set-option", "set-window-option",
+        "set-option", "set-window-option", "server-access", "save-buffer", "load-buffer",
     ] + commandEmbeddingNames + layoutNames
 
     /// Commands that take another tmux or shell command and run it later or
@@ -126,12 +180,19 @@ enum TmuxEscapeHatchPolicy {
             return .denied(reason: "wait-for would block Remux's tmux command queue, so the tmux tool can't run it.")
         case "source-file":
             return .denied(reason: "source-file runs a file of arbitrary tmux commands, so the tmux tool can't run it.")
+        case "server-access":
+            return .denied(reason: "server-access changes which users can reach the tmux server, so the tmux tool can't run it.")
+        case "save-buffer", "load-buffer":
+            return .denied(reason: "\(name) writes or reads files on the server, so the tmux tool can't run it.")
         case "new-session":
             guard Self.flags(arguments, valued: "cefFnstxy").contains("d") else {
                 return .denied(reason: "new-session would attach Remux's own client to the new session. Add -d to create it detached.")
             }
             return .allowed
         case "set-option", "set-window-option":
+            if Self.flagWords(arguments, valued: "t").contains(where: { $0.contains("F") }) {
+                return .denied(reason: "\(name) -F expands formats in the value, which could run a hidden #() job, so the tmux tool can't run it.")
+            }
             guard let option = Self.positionals(arguments, valued: "t").first else { return .allowed }
             if option.hasPrefix("@remux") || Self.abbreviates(option, anyOf: layoutOptions) {
                 return .denied(reason: "\(name) can't change `\(option)`: Remux relies on window-size, aggressive-resize and its own @remux options.")
@@ -167,6 +228,24 @@ enum TmuxEscapeHatchPolicy {
             index += 1
         }
         return Array(arguments.dropFirst(index))
+    }
+
+    /// The flag clusters at the start of `arguments` (such as `-gF`), read as
+    /// `flags(_:valued:)` reads them, each whole.
+    private static func flagWords(_ arguments: [String], valued: String) -> [String] {
+        var found: [String] = []
+        var index = 0
+        while index < arguments.count {
+            let word = arguments[index]
+            guard word.hasPrefix("-"), word.count > 1, word != "--" else { break }
+            found.append(word)
+            for (offset, letter) in word.dropFirst().enumerated() where valued.contains(letter) {
+                if offset == word.count - 2 { index += 1 }
+                break
+            }
+            index += 1
+        }
+        return found
     }
 
     /// The single-letter flags in `arguments`, read as tmux's getopt reads
@@ -228,9 +307,20 @@ enum TmuxEscapeHatchPolicy {
         ("wait-for", "wait"),
     ]
 
-    /// The full command `word` names, as tmux's `cmd_find` resolves it: an
-    /// alias or full name exactly, else the one full name it prefixes.
+    /// tmux's default `command-alias` entries (options-table.c), which tmux
+    /// expands before it looks the command up. Setting command-alias is refused,
+    /// so these are the only ones.
+    private static let defaultAliases: [String: String] = [
+        "split-pane": "split-window", "splitp": "split-window",
+        "server-info": "show-messages", "info": "show-messages",
+        "choose-window": "choose-tree", "choose-session": "choose-tree",
+    ]
+
+    /// The full command `word` names, as tmux resolves it: a default command
+    /// alias, else an alias or full name exactly, else the one full name it
+    /// prefixes.
     static func resolve(_ word: String) -> String? {
+        if let aliased = defaultAliases[word] { return aliased }
         if let exact = commands.first(where: { $0.name == word || $0.alias == word }) {
             return exact.name
         }

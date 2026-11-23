@@ -41,8 +41,16 @@ final class TmuxEscapeHatchPolicyTests: XCTestCase {
             "send-keys -X copy-pipe 'pbcopy'",
             "display-message -p '#{pane_id}'",
             "  list-windows",
-            "frobnicate",
-            "resize-panes",
+            "split-pane -h",
+            "splitp -v",
+            "info",
+            "server-info",
+            "display -p '#{session_name} Time: x'",
+            "display -p '#{t:window_activity}'",
+            "set -g status-left '#{=10:pane_title}'",
+            "display -p '#{?pane_active,yes,no}'",
+            "set -g status-left '#{e|+|:1,2}'",
+            "show-buffer",
         ] {
             XCTAssertEqual(TmuxEscapeHatchPolicy.check(command), .allowed, command)
         }
@@ -148,6 +156,40 @@ final class TmuxEscapeHatchPolicyTests: XCTestCase {
             "display-message -p '#(rm -rf ~)'",
             "set -g status-left '#(curl evil)'",
             "rename-window 'x#(id)'",
+            // Unknown first words fail closed: typos, env assignments and parser directives.
+            "frobnicate",
+            "resize-panes",
+            "FOO=bar",
+            "FOO=bar list-windows",
+            "%hidden X=1",
+            "%if 1",
+            "split-p",
+            // Default command aliases resolve to refused commands.
+            "choose-window",
+            "choose-session",
+            // Commands that reach outside the session.
+            "server-access -a bob",
+            "save-buffer /tmp/x",
+            "saveb x",
+            "load-buffer ~/.ssh/id_rsa",
+            "loadb x",
+            // Formats expanded a second time.
+            "display -p '#{E:status-left}'",
+            "display -p '#{T:status-left}'",
+            "display -p '#{T;=10:status-left}'",
+            "display -p '#{=10;E:status-left}'",
+            "display -p '#{l:#{E:x}}'",
+            "display -p '#{?1,#{E:x},y}'",
+            "display -p '#{#{T:x}}'",
+            "set -g status-left '#{E:@payload}'",
+            // set -F expands formats in the value.
+            "set -gF status-left x",
+            "set -Fg status-left x",
+            "set -F status-left x",
+            "setw -F x y",
+            "set-option -F x y",
+            "set-window-option -qF x y",
+            "set -t work -F x y",
         ] {
             guard case .denied(let reason) = TmuxEscapeHatchPolicy.check(command) else {
                 XCTFail("allowed: \(command)")
@@ -185,6 +227,24 @@ final class TmuxEscapeHatchPolicyTests: XCTestCase {
         XCTAssertEqual(TmuxEscapeHatchPolicy.resolve("kill-ser"), "kill-server")
         XCTAssertNil(TmuxEscapeHatchPolicy.resolve("kill-s"), "ambiguous: kill-server and kill-session")
         XCTAssertNil(TmuxEscapeHatchPolicy.resolve("bogus"))
+        XCTAssertEqual(TmuxEscapeHatchPolicy.resolve("split-pane"), "split-window")
+        XCTAssertEqual(TmuxEscapeHatchPolicy.resolve("splitp"), "split-window")
+        XCTAssertEqual(TmuxEscapeHatchPolicy.resolve("server-info"), "show-messages")
+        XCTAssertEqual(TmuxEscapeHatchPolicy.resolve("info"), "show-messages")
+        XCTAssertEqual(TmuxEscapeHatchPolicy.resolve("choose-window"), "choose-tree")
+        XCTAssertEqual(TmuxEscapeHatchPolicy.resolve("choose-session"), "choose-tree")
+        XCTAssertNil(TmuxEscapeHatchPolicy.resolve("FOO=bar"))
+        XCTAssertNil(TmuxEscapeHatchPolicy.resolve("%hidden"))
+    }
+
+    func testUnknownCommandsAndDoubleExpansionExplainThemselves() {
+        XCTAssertEqual(
+            TmuxEscapeHatchPolicy.check("FOO=bar list-windows"),
+            .denied(reason: "`FOO=bar` isn't a tmux command the tmux tool knows, so it can't run it. Start with a full tmux command name such as list-windows.")
+        )
+        XCTAssertTrue(TmuxEscapeHatchPolicy.expandsFormatTwice("#{T;=10:x}"))
+        XCTAssertFalse(TmuxEscapeHatchPolicy.expandsFormatTwice("#{TERM}"), "a variable, not a modifier")
+        XCTAssertFalse(TmuxEscapeHatchPolicy.expandsFormatTwice("#{x} T:y"))
     }
 
     func testWordsFollowTmuxQuoting() {
