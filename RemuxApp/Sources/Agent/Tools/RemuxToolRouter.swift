@@ -106,13 +106,22 @@ struct AgentApprovalCancellation: Equatable, Sendable {
     }
 
     func handle(_ call: AgentToolCall) async -> AgentToolReply {
-        await route(call, approved: nil, arrival: .now, conversation: currentConversation())
+        await handle(call, conversation: currentConversation)
+    }
+
+    /// Handles `call` from a conversation other than the one `currentConversation` follows, such as the DEBUG
+    /// SDK widget's session: `conversation` stamps the call when it arrives and is read again before the call
+    /// is queued or run, refusing it once it says another or `noConversation`.
+    func handle(_ call: AgentToolCall, conversation: @escaping @MainActor () -> Int) async -> AgentToolReply {
+        await route(call, approved: nil, arrival: .now, conversation: conversation(), source: conversation)
     }
 
     /// Runs an approved request without consulting the approval policy, in
     /// the pane or window it was approved for, with the time left since it arrived.
     func execute(_ request: AgentApprovalRequest) async -> AgentToolReply {
-        await route(request.call, approved: request, arrival: request.enqueuedAt, conversation: request.conversation)
+        await route(
+            request.call, approved: request, arrival: request.enqueuedAt, conversation: request.conversation,
+            source: currentConversation)
     }
 
     /// Dequeues the request with `id` and returns the reply for it: the tool's
@@ -138,13 +147,14 @@ struct AgentApprovalCancellation: Equatable, Sendable {
 
     static let conversationEndedMessage = "The conversation has ended."
 
-    /// `conversation` is the one the call came from; once another is current the call is refused
-    /// before it is queued or run.
+    /// `conversation` is the one the call came from; once `source` says another is current the call is
+    /// refused before it is queued or run.
     private func route(
         _ call: AgentToolCall,
         approved: AgentApprovalRequest?,
         arrival: ContinuousClock.Instant,
-        conversation: Int
+        conversation: Int,
+        source: @MainActor () -> Int
     ) async -> AgentToolReply {
         let tools = RemuxToolCatalog.all(fullControl: policy.fullControlEnabled)
         guard let tool = tools.first(where: { $0.name == call.name }) else {
@@ -190,7 +200,7 @@ struct AgentApprovalCancellation: Equatable, Sendable {
                 break
             }
         } else if policy.requiresApproval(tool: tool, arguments: arguments, paneCommand: paneCommand) {
-            return enqueue(call, arguments: arguments, arrival: arrival, conversation: conversation)
+            return enqueue(call, arguments: arguments, arrival: arrival, conversation: conversation, source: source)
         } else if tool.name == "run_command", !policy.typeFreely {
             // Allowlisted: the screen said the pane runs a shell. Ask again, live, and type only into
             // the pane that was asked about.
@@ -205,10 +215,10 @@ struct AgentApprovalCancellation: Equatable, Sendable {
                 return Self.failure(Self.sessionSwitchedMessage)
             }
             guard AgentApprovalPolicy.isShell(live) else {
-                return enqueue(call, arguments: arguments, arrival: arrival, conversation: conversation)
+                return enqueue(call, arguments: arguments, arrival: arrival, conversation: conversation, source: source)
             }
         }
-        guard isCurrent(conversation) else {
+        guard isCurrent(conversation, source: source) else {
             return Self.failure(Self.conversationEndedMessage)
         }
         return await run(tool, callID: call.id, arguments: arguments, approved: approved != nil, arrival: arrival)
@@ -219,9 +229,10 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         _ call: AgentToolCall,
         arguments: AgentToolArguments,
         arrival: ContinuousClock.Instant,
-        conversation: Int
+        conversation: Int,
+        source: @MainActor () -> Int
     ) -> AgentToolReply {
-        guard isCurrent(conversation) else {
+        guard isCurrent(conversation, source: source) else {
             return Self.failure(Self.conversationEndedMessage)
         }
         var request: AgentApprovalRequest
@@ -240,9 +251,9 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         return .pending
     }
 
-    /// Whether `conversation`, the one a call came from, is still the one connecting or live.
-    private func isCurrent(_ conversation: Int) -> Bool {
-        conversation != Self.noConversation && conversation == currentConversation()
+    /// Whether `conversation`, the one a call came from, is still the one `source` says is connecting or live.
+    private func isCurrent(_ conversation: Int, source: @MainActor () -> Int) -> Bool {
+        conversation != Self.noConversation && conversation == source()
     }
 
     private func blocker(for tool: RemuxToolDefinition) -> AgentControlError? {

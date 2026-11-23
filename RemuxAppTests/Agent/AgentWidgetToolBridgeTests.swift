@@ -16,7 +16,7 @@ final class AgentWidgetToolBridgeTests: XCTestCase {
         let approvals = AgentApprovalCenter()
         let router = RemuxToolRouter(
             control: control, policy: AgentApprovalPolicy(), approvals: approvals, redactor: AgentSecretRedactor())
-        return (AgentWidgetToolBridge(router: router), control, approvals)
+        return (AgentWidgetToolBridge(router: router, conversation: { 1 }), control, approvals)
     }
 
     private func event(
@@ -61,6 +61,51 @@ final class AgentWidgetToolBridgeTests: XCTestCase {
         XCTAssertFalse(result.isError)
         XCTAssertEqual(result.toolCallId, "call-1")
         XCTAssertEqual(control.calls, ["readPane(nil, lines: 10)"])
+    }
+
+    // MARK: Root model
+
+    /// No Remux conversation runs while the widget is on, so the router's own conversation source says none
+    /// is current; the widget's calls go under the widget's session instead.
+    func testWidgetCallsRunThroughTheRootModelsRouterWithNoRemuxConversation() async throws {
+        addTeardownBlock { UserDefaults.standard.removeObject(forKey: RemuxRootModel.useSDKWidgetDefaultsKey) }
+        let fixture = makeRootModelFixture(servers: [
+            SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder"),
+        ])
+        await fixture.model.load()
+        await fixture.model.setUsesSDKWidget(true)
+        XCTAssertNotEqual(fixture.model.agent.phase, .live)
+
+        let result = await fixture.model.agentWidgetToolBridge.handle(event("list_servers"))
+
+        XCTAssertFalse(result.isError, result.result)
+        XCTAssertTrue(result.result.contains("Build Host"), result.result)
+    }
+
+    func testWidgetCallsAreRefusedOnceTheWidgetIsOff() async throws {
+        addTeardownBlock { UserDefaults.standard.removeObject(forKey: RemuxRootModel.useSDKWidgetDefaultsKey) }
+        let fixture = makeRootModelFixture(servers: [])
+        await fixture.model.load()
+        await fixture.model.setUsesSDKWidget(false)
+
+        let result = await fixture.model.agentWidgetToolBridge.handle(event("list_servers"))
+
+        XCTAssertTrue(result.isError)
+        XCTAssertEqual(result.result, RemuxToolRouter.conversationEndedMessage)
+    }
+
+    func testEachTimeTheWidgetIsTurnedOnIsANewSession() async throws {
+        addTeardownBlock { UserDefaults.standard.removeObject(forKey: RemuxRootModel.useSDKWidgetDefaultsKey) }
+        let fixture = makeRootModelFixture(servers: [])
+        await fixture.model.load()
+        await fixture.model.setUsesSDKWidget(true)
+        let first = fixture.model.agentWidgetSession
+        await fixture.model.setUsesSDKWidget(false)
+        XCTAssertEqual(fixture.model.agentWidgetSession, RemuxToolRouter.noConversation)
+        await fixture.model.setUsesSDKWidget(true)
+        XCTAssertNotEqual(fixture.model.agentWidgetSession, first)
+        XCTAssertNotEqual(fixture.model.agentWidgetSession, RemuxToolRouter.noConversation)
+        await fixture.model.setUsesSDKWidget(false)
     }
 
     func testUserRejectedFailureKeepsUserRejectedErrorType() {

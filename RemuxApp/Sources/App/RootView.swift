@@ -810,7 +810,7 @@ private struct RemuxWorkspaceShell: View {
             if selectedTerminalID != nil, model.usesSDKWidget {
                 AgentWidgetReferenceOverlay(
                     configuration: model.agentConfiguration,
-                    router: model.router,
+                    tools: model.agentWidgetToolBridge,
                     appSecret: { await model.agentAppSecretForWidget() }
                 )
                 // The terminal's bottom toolbar sits at the foot of the screen; keep the widget's launcher above it.

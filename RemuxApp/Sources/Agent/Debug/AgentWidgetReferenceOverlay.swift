@@ -7,7 +7,7 @@ import SwiftUI
 /// the reference UI with Remux's agent UI. Removing it tears down the widget's client.
 struct AgentWidgetReferenceOverlay: View {
     let configuration: AgentConfiguration?
-    let router: RemuxToolRouter
+    let tools: AgentWidgetToolBridge
     let appSecret: @MainActor @Sendable () async -> String?
 
     @Environment(\.remuxAppTheme) private var theme
@@ -19,7 +19,7 @@ struct AgentWidgetReferenceOverlay: View {
                     voice: voiceAuth(configuration),
                     textOnly: textAuth(configuration)),
                 widgetConfig: widgetConfig,
-                onClientToolCall: { await AgentWidgetToolBridge(router: router).handle($0) }
+                onClientToolCall: { [tools] in await tools.handle($0) }
             )
             .id(configuration.agentID)
         } else {

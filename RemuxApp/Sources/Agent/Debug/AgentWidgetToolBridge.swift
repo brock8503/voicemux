@@ -7,11 +7,16 @@ import ElevenLabs
 ///
 /// The widget has no approval UI, so a call that needs approval is denied at once
 /// and no approval card is left queued.
+///
+/// No Remux conversation runs while the widget is on, so the router's own conversation source would refuse
+/// every call. The widget's calls are stamped with `conversation` instead, the widget's session
+/// (`RemuxRootModel.agentWidgetSession`), and refused once it ends.
 @MainActor
 struct AgentWidgetToolBridge {
     static let approvalsUnavailable = "Approvals are not available in the reference widget."
 
     let router: RemuxToolRouter
+    let conversation: @MainActor () -> Int
 
     func handle(_ event: ClientToolCallEvent) async -> ClientToolResultEvent {
         let call = AgentToolCall(
@@ -19,7 +24,7 @@ struct AgentWidgetToolBridge {
             name: event.toolName,
             arguments: event.parametersData,
             expectsResponse: event.expectsResponse)
-        let reply = await router.handle(call)
+        let reply = await router.handle(call, conversation: conversation)
         if reply == .pending {
             _ = await router.resolveApproval(id: call.id, approved: false)
         }

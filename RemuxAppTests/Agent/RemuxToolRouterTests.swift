@@ -967,4 +967,14 @@ final class RemuxToolRouterTests: XCTestCase {
         _ = await router.resolveApproval(id: "d1", approved: false)
         XCTAssertEqual(router.activity.actions, [])
     }
+
+    func testCallsInTheConversationSourceTheyArriveWithAreRouted() async {
+        let (router, control, _) = makeRouter()
+        router.currentConversation = { RemuxToolRouter.noConversation }
+        control.paneText = AgentPaneText(pane: "%3", text: "ok", truncated: false)
+        let reply = await router.handle(call("read_pane", #"{"lines":4}"#), conversation: { 3 })
+        XCTAssertEqual(reply, .result(#"{"pane":"%3","text":"ok","truncated":false}"#))
+        let refused = await router.handle(call("read_pane"), conversation: { RemuxToolRouter.noConversation })
+        XCTAssertEqual(refused, failure("The conversation has ended."))
+    }
 }

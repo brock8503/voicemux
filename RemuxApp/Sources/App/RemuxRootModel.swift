@@ -2780,8 +2780,25 @@ final class RemuxRootModel: ObservableObject {
         UserDefaults.standard.set(enabled, forKey: Self.useSDKWidgetDefaultsKey)
         usesSDKWidget = enabled
         if enabled {
+            widgetSessionCount += 1
             await agent.end(reason: "Switched to the SDK widget.")
         }
+    }
+
+    /// How many times the widget has been turned on; each time starts a new widget session.
+    private var widgetSessionCount = 0
+
+    /// The widget's session while it is on, `RemuxToolRouter.noConversation` while it is off. A widget tool call
+    /// is stamped with it on arrival and refused if the widget is turned off, or off and on again, before it runs.
+    var agentWidgetSession: Int {
+        usesSDKWidget ? widgetSessionCount : RemuxToolRouter.noConversation
+    }
+
+    /// Routes the widget's tool calls through `router` under the widget's session.
+    var agentWidgetToolBridge: AgentWidgetToolBridge {
+        AgentWidgetToolBridge(router: router, conversation: { [weak self] in
+            self?.agentWidgetSession ?? RemuxToolRouter.noConversation
+        })
     }
 
     struct AgentWidgetActiveError: LocalizedError {
