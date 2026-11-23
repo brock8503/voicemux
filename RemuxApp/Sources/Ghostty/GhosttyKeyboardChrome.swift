@@ -88,9 +88,10 @@ struct GhosttyBottomChromeReservation: Equatable {
         return true
     }
 
-    /// Marks the end of a transient phase. The caller then waits a main-actor turn and calls
-    /// `settleAfterTransient`: the layout after the transient reports after the change that ended it, and that
-    /// fresh height must win over one rendered during the transient.
+    /// Marks the end of a transient phase. The caller then waits for the chrome's next render, which clears
+    /// this through `observe`, and calls `settleAfterTransient` only if none comes
+    /// (`GhosttyBottomChromeSettleFallback`): the layout after the transient reports after the change that
+    /// ended it, and that fresh height must win over one rendered during the transient.
     mutating func endTransient() {
         isAwaitingRenderAfterTransient = true
     }
@@ -102,6 +103,39 @@ struct GhosttyBottomChromeReservation: Equatable {
     mutating func settleAfterTransient() -> Bool {
         guard isAwaitingRenderAfterTransient else { return false }
         return observe(renderedHeight: lastRenderedHeight, isTransient: false)
+    }
+}
+
+/// Waits after a transient phase of the bottom chrome (dictation, the agent's dock or voice screen coming or
+/// going while it lasts) for the chrome's next render, which `cancel` reports. A layout that renders the same
+/// height as during the transient reports nothing, so if no render has come within `fallbackDelay` the
+/// fallback settles on the last height by itself.
+@MainActor final class GhosttyBottomChromeSettleFallback {
+    /// Long enough for the layout after the transient to report, short enough not to show the held height.
+    static let fallbackDelay: Duration = .milliseconds(120)
+
+    private let sleep: @MainActor (Duration) async -> Void
+    private var pending: Task<Void, Never>?
+
+    init(sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+        self.sleep = sleep
+    }
+
+    /// Runs `settle` after `fallbackDelay` unless `cancel` or another `arm` comes first.
+    func arm(_ settle: @escaping @MainActor () -> Void) {
+        pending?.cancel()
+        pending = Task { @MainActor [weak self, sleep] in
+            await sleep(Self.fallbackDelay)
+            guard !Task.isCancelled else { return }
+            self?.pending = nil
+            settle()
+        }
+    }
+
+    /// Drops the pending settle: the next render came, or a new transient began.
+    func cancel() {
+        pending?.cancel()
+        pending = nil
     }
 }
 

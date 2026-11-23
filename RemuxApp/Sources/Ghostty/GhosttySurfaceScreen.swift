@@ -95,6 +95,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     /// screen.
     @State private var shownWindowGroupID: UUID?
     @State private var bottomChromeReservation = GhosttyBottomChromeReservation()
+    @State private var bottomChromeSettleFallback = GhosttyBottomChromeSettleFallback()
     @State private var softwareKeyboardOverlapHeight: CGFloat = 0
     @State private var lastSoftwareKeyboardOverlapHeight: CGFloat = 0
     @State private var terminalViewportCoordinator = GhosttyTerminalViewportCoordinator()
@@ -565,21 +566,27 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             }
             .onPreferenceChange(GhosttyRenderedBottomChromeHeightPreferenceKey.self) { renderedHeight in
                 let previousHeight = bottomChromeReservation.settledHeight
-                guard bottomChromeReservation.observe(
+                let changed = bottomChromeReservation.observe(
                     renderedHeight: renderedHeight,
                     isTransient: isComposerChromeHeightTransient
-                ) else { return }
+                )
+                // The render after a transient came: it wins, and the fallback has nothing to settle.
+                if !bottomChromeReservation.isAwaitingRenderAfterTransient { bottomChromeSettleFallback.cancel() }
+                guard changed else { return }
                 GhosttyRuntimeTrace.tmuxViewport(
                     "viewport.bottomChrome old=\(previousHeight.traceLabel) new=\(bottomChromeReservation.settledHeight.traceLabel) rendered=\(renderedHeight.traceLabel) keyboardMode=\(inputCoordinator.keyboardMode.traceLabel) renderedMode=\(renderedKeyboardMode.traceLabel) softwareKeyboardVisible=\(inputCoordinator.isSoftwareKeyboardVisible) overlap=\(softwareKeyboardOverlapHeight.traceLabel)"
                 )
             }
             .onChange(of: isComposerChromeHeightTransient) { _, isTransient in
-                guard !isTransient else { return }
+                guard !isTransient else {
+                    bottomChromeSettleFallback.cancel()
+                    return
+                }
                 bottomChromeReservation.endTransient()
-                // The layout after the transient can report its height after this change runs; wait a turn
-                // so that fresh height wins over the one rendered during the transient.
-                Task { @MainActor in
-                    await Task.yield()
+                // The layout after the transient reports its height after this change runs, and that fresh
+                // height wins over the one rendered during the transient. A layout of the same height reports
+                // nothing, so without a render by the fallback's delay the last height is adopted.
+                bottomChromeSettleFallback.arm {
                     guard !isComposerChromeHeightTransient else { return }
                     let previousHeight = bottomChromeReservation.settledHeight
                     guard bottomChromeReservation.settleAfterTransient() else { return }

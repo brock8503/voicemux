@@ -213,3 +213,58 @@ final class GhosttyPhoneChromeLayoutTests: XCTestCase {
         )
     }
 }
+
+/// The wait after a transient phase for the chrome's next render, with its fallback.
+@MainActor final class GhosttyBottomChromeSettleFallbackTests: XCTestCase {
+    func testSettlesAfterTheFallbackDelayWhenNoRenderComes() async {
+        let clock = AgentManualSleep()
+        var delays: [Duration] = []
+        let fallback = GhosttyBottomChromeSettleFallback(sleep: { delay in
+            delays.append(delay)
+            await clock.sleep(delay)
+        })
+        var settles = 0
+
+        fallback.arm { settles += 1 }
+        let armed = await clock.reached(1)
+        XCTAssertTrue(armed)
+        XCTAssertEqual(settles, 0, "settled before the fallback delay")
+
+        clock.fireAll()
+        let settled = await agentWaitUntil { settles == 1 }
+        XCTAssertTrue(settled)
+        XCTAssertEqual(delays, [GhosttyBottomChromeSettleFallback.fallbackDelay])
+        XCTAssertGreaterThanOrEqual(GhosttyBottomChromeSettleFallback.fallbackDelay, .milliseconds(100))
+        XCTAssertLessThanOrEqual(GhosttyBottomChromeSettleFallback.fallbackDelay, .milliseconds(150))
+    }
+
+    func testARenderBeforeTheDelayCancelsTheFallback() async {
+        let clock = AgentManualSleep()
+        let fallback = GhosttyBottomChromeSettleFallback(sleep: clock.sleep)
+        var settles = 0
+        fallback.arm { settles += 1 }
+        _ = await clock.reached(1)
+
+        fallback.cancel()
+        clock.fireAll()
+        for _ in 0..<20 { await Task.yield() }
+
+        XCTAssertEqual(settles, 0)
+    }
+
+    func testArmingAgainReplacesTheEarlierFallback() async {
+        let clock = AgentManualSleep()
+        let fallback = GhosttyBottomChromeSettleFallback(sleep: clock.sleep)
+        var settled: [String] = []
+        fallback.arm { settled.append("first") }
+        fallback.arm { settled.append("second") }
+        _ = await clock.reached(2)
+
+        clock.fireAll()
+        let done = await agentWaitUntil { !settled.isEmpty }
+        XCTAssertTrue(done)
+        for _ in 0..<20 { await Task.yield() }
+
+        XCTAssertEqual(settled, ["second"])
+    }
+}
