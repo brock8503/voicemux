@@ -100,6 +100,77 @@ import XCTest
         XCTAssertEqual(transport.sentToolResults, [])
     }
 
+    // MARK: MCP approvals
+
+    /// A conversation that goes live and, on "go", has the host server hold `host_run` call t9 and the app
+    /// receive client call t9.
+    private static let mcpAndClientT9 = AgentScript(steps: [
+        .init(on: .start, emit: [.phase(.live)]),
+        .init(on: .text, match: "go", emit: [
+            .mcpApproval(id: "t9", name: "host_run", arguments: .object(["command": .string("make deploy")]), server: "mac-mini"),
+            .toolCall(id: "t9", name: "close_window", arguments: .object(["window": .string("2")])),
+        ]),
+    ])
+
+    func testMCPApprovalIsRecordedAndHandedOverUnderItsOwnID() async {
+        let (session, _) = makeSession(script: Self.mcpAndClientT9)
+        session.toolHandler = { _ in .pending }
+        var handed: [AgentApprovalRequest] = []
+        session.mcpApprovalHandler = { handed.append($0) }
+        await session.launch(mode: .text)
+        await session.send("go")
+
+        XCTAssertEqual(session.toolRecord("mcp:t9")?.status, .awaitingApproval)
+        XCTAssertEqual(session.toolRecord("mcp:t9")?.name, "host_run")
+        XCTAssertEqual(session.toolRecord("t9")?.name, "close_window", "the client call keeps its own record")
+        XCTAssertEqual(handed.map(\.id), ["mcp:t9"])
+        XCTAssertEqual(handed.first?.call.id, "t9")
+        XCTAssertEqual(handed.first?.isMCP, true)
+        XCTAssertEqual(handed.first?.conversation, session.conversation)
+        XCTAssertEqual(handed.first?.hostServer, "mac-mini")
+    }
+
+    func testAnswerMCPApprovalForwardsToTransport() async {
+        let (session, transport) = makeSession(script: Self.mcpAndClientT9)
+        session.toolHandler = { _ in .pending }
+        await session.launch(mode: .text)
+        await session.send("go")
+
+        await session.answerMCPApproval(callID: "t9", approved: true)
+
+        XCTAssertEqual(transport.mcpApprovals, ["t9": true])
+        XCTAssertEqual(session.toolRecord("mcp:t9")?.status, .running)
+        XCTAssertEqual(session.toolRecord("t9")?.status, .awaitingApproval, "the client call is still waiting")
+        await session.answerMCPApproval(callID: "t9", approved: false)
+        XCTAssertEqual(transport.log.filter { $0.hasPrefix("mcpApproval") }, ["mcpApproval(t9,true)"], "answered once")
+    }
+
+    func testResolvePendingToolIgnoresMCPRecords() async {
+        let (session, transport) = makeSession(script: Self.mcpAndClientT9)
+        session.toolHandler = { _ in .pending }
+        await session.launch(mode: .text)
+        await session.send("go")
+
+        await session.resolvePendingTool(callID: "mcp:t9", reply: .result("ran"))
+
+        XCTAssertEqual(session.toolRecord("mcp:t9")?.status, .awaitingApproval)
+        XCTAssertTrue(transport.sentToolResults.isEmpty)
+        XCTAssertTrue(transport.mcpApprovals.isEmpty)
+    }
+
+    func testEndFailsMCPApprovalsWithoutAnswering() async {
+        let (session, transport) = makeSession(script: Self.mcpAndClientT9)
+        session.toolHandler = { _ in .pending }
+        await session.launch(mode: .text)
+        await session.send("go")
+
+        await session.end()
+        await session.answerMCPApproval(callID: "t9", approved: true)
+
+        XCTAssertEqual(session.toolRecord("mcp:t9")?.status, .failed("The conversation has ended."))
+        XCTAssertTrue(transport.mcpApprovals.isEmpty)
+    }
+
     func testResolveAfterConversationEndedMarksFailed() async {
         let (session, transport) = makeSession(script: .toolOnText(name: "close_window"))
         // The conversation ends while the approval is being asked for; the call is left pending.

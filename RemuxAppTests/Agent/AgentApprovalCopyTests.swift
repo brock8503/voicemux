@@ -205,10 +205,52 @@ import XCTest
         XCTAssertEqual(AgentApprovalCopy.location(for: closePinned, screen: Self.screen), "in build on mac-mini")
     }
 
+    private func hostRequest(_ tool: String, _ arguments: JSONValue, server: String = "mac-mini") -> AgentApprovalRequest {
+        let call = AgentToolCall(id: "t9", name: tool, arguments: arguments.jsonData, expectsResponse: true)
+        return .hostServer(AgentMCPApproval(call: call, server: server), conversation: 3)
+    }
+
+    /// The host server, not the screen, names where an MCP call acts.
     func testLocationOfAnMCPRequestSaysItComesThroughTheHostServer() {
-        let mcp = request("mystery", isMCP: true)
-        XCTAssertEqual(AgentApprovalCopy.location(for: mcp, screen: Self.screen), "on mac-mini via host server")
-        XCTAssertEqual(AgentApprovalCopy.location(for: mcp, screen: .home), "via host server")
+        let mcp = hostRequest("host_run", .object(["command": .string("ls")]), server: "studio")
+        XCTAssertEqual(AgentApprovalCopy.location(for: mcp, screen: Self.screen), "on studio via host server")
+        XCTAssertEqual(AgentApprovalCopy.location(for: mcp, screen: .home), "on studio via host server")
+        XCTAssertEqual(AgentApprovalCopy.location(for: request("mystery", isMCP: true), screen: Self.screen), "via host server")
+        let spoof = hostRequest("host_run", .object(["command": .string("ls")]), server: "a\nb")
+        XCTAssertEqual(AgentApprovalCopy.location(for: spoof, screen: Self.screen), "on a\\nb via host server")
+    }
+
+    func testHostToolsAreTitledInPlainWords() {
+        let run = hostRequest("host_run", .object(["target": .string("work:1"), "command": .string("make deploy")]))
+        assertCopy(run, title: "Run a command on the host", verb: "Run")
+        XCTAssertEqual(run.detail, "make deploy")
+        let keys = hostRequest("host_send_keys", .object(["target": .string("%1"), "keys": .array([.string("q"), .string("Enter")])]))
+        assertCopy(keys, title: "Type into a host pane", verb: "Send")
+        XCTAssertEqual(keys.detail, "q Enter")
+        let window = hostRequest("host_new_window", .object(["session": .string("work"), "name": .string("logs")]))
+        assertCopy(window, title: "Open a host window", verb: "Open")
+        XCTAssertEqual(window.detail, "logs")
+        XCTAssertEqual(hostRequest("host_new_window", .object(["session": .string("work")])).detail, "")
+        assertCopy(hostRequest("host_other", .object([:])), title: "Use host_other on the host", verb: "Allow")
+    }
+
+    func testHostRequestIsNamespacedAndUntargeted() {
+        let run = hostRequest("host_run", .object(["command": .string("ls")]))
+        XCTAssertEqual(run.id, "mcp:t9")
+        XCTAssertEqual(run.call.id, "t9")
+        XCTAssertTrue(run.isMCP)
+        XCTAssertNil(run.target, "nothing to outline")
+        XCTAssertNil(run.scope)
+        XCTAssertEqual(run.conversation, 3)
+    }
+
+    func testHostRequestDetailIsRedactedAndEscaped() {
+        let run = hostRequest("host_run", .object(["command": .string("aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY")]))
+        XCTAssertEqual(run.detail, "aws_secret_access_key = [redacted]")
+        let keys = hostRequest("host_send_keys", .object(["keys": .array([.string("token ghp_abcdefghijklmnopqrstuvwxyz0123456789")])]))
+        XCTAssertEqual(keys.detail, "token [redacted]")
+        let escaped = hostRequest("host_run", .object(["command": .string("printf x\u{202E}y")]))
+        XCTAssertEqual(escaped.detail, "printf x\\u{202E}y")
     }
 
     func testHomeDirectoriesAreShortened() {

@@ -2,6 +2,12 @@ import ElevenLabs
 import XCTest
 @testable import Remux
 
+private actor NoCredentials: AgentCredentialStore {
+    func loadConfiguration() async throws -> AgentConfiguration? { nil }
+    func save(_ configuration: AgentConfiguration, appSecret: String?) async throws {}
+    func appSecret() async throws -> String? { nil }
+}
+
 /// `.connected` is not covered: the SDK's `CallInfo` has no public initializer.
 @MainActor final class ElevenLabsAgentTransportMappingTests: XCTestCase {
     func testIdleMapsToIdle() {
@@ -69,5 +75,30 @@ import XCTest
         XCTAssertTrue(failed.isError)
         XCTAssertNil(failed.errorType)
         XCTAssertEqual(failed.result, "boom")
+    }
+
+    // MARK: MCP calls
+
+    /// An MCP call awaiting approval is announced once, with its arguments and server; every later record of it
+    /// goes by its record id, apart from any client call t9.
+    func testMCPCallsMapUnderTheirRecordID() async throws {
+        let transport = ElevenLabsAgentTransport(
+            configuration: AgentConfiguration(agentID: "agent", tokenEndpoint: nil, voiceEnabled: false),
+            credentials: NoCredentials(),
+            tokenProvider: AgentTokenProvider(session: URLSession(configuration: .ephemeral)))
+        var iterator = transport.events.makeAsyncIterator()
+        let args = Data(#"{"command":"ls"}"#.utf8)
+        func call(_ state: MCPToolCallEvent.State) -> ElevenLabsAgentTransport.MCPCall {
+            .init(id: "t9", name: "host_run", arguments: args, server: "remux-host", state: state)
+        }
+        transport.apply([call(.awaitingApproval)])
+        transport.apply([call(.awaitingApproval)])
+        transport.apply([call(.success)])
+
+        guard case .mcpApprovalRequested(let approval)? = await iterator.next() else { return XCTFail("no approval") }
+        XCTAssertEqual(approval, AgentMCPApproval(
+            call: AgentToolCall(id: "t9", name: "host_run", arguments: args, expectsResponse: true), server: "remux-host"))
+        guard case .transcript(let items)? = await iterator.next() else { return XCTFail("no transcript") }
+        XCTAssertEqual(items, [.tool(AgentToolRecord(id: "mcp:t9", name: "host_run", summary: #"command: "ls""#, status: .done))])
     }
 }

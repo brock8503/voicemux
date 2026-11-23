@@ -92,6 +92,9 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - path: RemuxAppTests
+      # The redaction vectors the host MCP server tests against, shared so both redactors stay in step.
+      - path: tools/remux-mcp/test/redaction-vectors.json
+        buildPhase: resources
     dependencies:
       - target: Remux
       - framework: ../ghostty-remux-upstream-rebuild/macos/GhosttyKit.xcframework

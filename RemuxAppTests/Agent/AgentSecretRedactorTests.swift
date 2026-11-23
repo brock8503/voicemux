@@ -97,10 +97,11 @@ final class AgentSecretRedactorTests: XCTestCase {
         let expected: String
     }
 
-    func testSharedVectors() throws {
+    /// The vectors in `tools/remux-mcp/test/redaction-vectors.json`, which the host MCP server's redactor passes too.
+    func testRedactorPassesSharedVectors() throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "redaction-vectors", withExtension: "json"))
         let vectors = try JSONDecoder().decode([Vector].self, from: Data(contentsOf: url))
-        XCTAssertFalse(vectors.isEmpty)
+        XCTAssertGreaterThanOrEqual(vectors.count, 71, "the bundle holds the host server's vectors")
         for vector in vectors {
             XCTAssertEqual(redactor.scrub(vector.input), vector.expected, vector.name)
         }

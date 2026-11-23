@@ -510,6 +510,30 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(element("agent.approval.t1").exists)
     }
 
+    /// A call the host server (MCP) holds gets a card from "Tap to review"; Run answers the host server, runs
+    /// nothing in the app, and outlines nothing in the terminal.
+    func testMCPApprovalRunAnswersTheHostServer() {
+        launchWithAgentScript("mcp-approval", recordControl: true)
+        app.buttons["agent.launch"].tap()
+        let dock = app.buttons["agent.dock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "Tap to review", timeout: 3))
+        dock.tap()
+
+        XCTAssertTrue(element("agent.approval.mcp:t9").waitForExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts["agent.approval.mcp:t9.title"].label, "Run a command on the host")
+        XCTAssertEqual(app.staticTexts["agent.approval.mcp:t9.detail"].label, "make deploy")
+        XCTAssertEqual(app.staticTexts["agent.approval.mcp:t9.location"].label, "on mac-mini via host server")
+        XCTAssertEqual(app.buttons["agent.approval.mcp:t9.run"].label, "Run: make deploy")
+        XCTAssertFalse(element("agent.highlight").exists, "an MCP call has no pane to outline")
+
+        app.buttons["agent.approval.mcp:t9.run"].tap()
+        XCTAssertTrue(waitForTransportLog(containing: "mcpApproval(t9,true)", timeout: 3), "transport log: \(transportLog())")
+        XCTAssertTrue(app.staticTexts["agent.tool.mcp:t9.status"].waitForLabel(containing: "running", timeout: 3))
+        XCTAssertFalse(transportLog().contains { $0.hasPrefix("toolResult") }, "transport log: \(transportLog())")
+        XCTAssertTrue(recordedControlCalls().isEmpty, "calls: \(recordedControlCalls())")
+    }
+
     /// With the switch on, a command the agent types runs without a card.
     func testTypeFreelySwitchSkipsCardForTyping() {
         launchWithAgentScript("run-command-needs-approval", recordControl: true, controlReplies: Self.runCommandReply)

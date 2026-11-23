@@ -485,6 +485,87 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         XCTAssertEqual(h.control.calls, ["typeText(ls, submit: true, pane: %3)"])
     }
 
+    // MARK: MCP approvals
+
+    private static let hostRun = AgentScript.Emission.mcpApproval(
+        id: "t9", name: "host_run",
+        arguments: .object(["target": .string("work:1"), "command": .string("make deploy")]), server: "mac-mini"
+    )
+
+    func testMCPApprovalApproveCallsTransport() async {
+        let h = makeHarness([], after: [Self.hostRun])
+        await start(h)
+        XCTAssertEqual(h.center.pending.map(\.id), ["mcp:t9"])
+        XCTAssertEqual(h.center.pending.first?.isMCP, true)
+        XCTAssertEqual(h.coordinator.reviewRequest?.id, "mcp:t9", "Tap to review goes to the MCP card")
+        XCTAssertNil(h.coordinator.highlightTarget, "an MCP call has no pane to outline")
+
+        await h.approve("mcp:t9")
+
+        XCTAssertEqual(h.transport.mcpApprovals, ["t9": true])
+        XCTAssertEqual(h.session.toolRecord("mcp:t9")?.status, .running)
+        XCTAssertTrue(h.transport.sentToolResults.isEmpty, "the router never ran it")
+        XCTAssertTrue(h.control.calls.isEmpty)
+        XCTAssertTrue(h.router.activity.actions.isEmpty, "no activity begins for a host server call")
+        XCTAssertTrue(h.center.pending.isEmpty)
+        await h.approve("mcp:t9")
+        XCTAssertEqual(h.transport.log.filter { $0.hasPrefix("mcpApproval") }, ["mcpApproval(t9,true)"])
+    }
+
+    func testMCPApprovalDenyCallsTransport() async {
+        let h = makeHarness([], after: [Self.hostRun])
+        await start(h)
+
+        await h.deny("mcp:t9")
+
+        XCTAssertEqual(h.transport.mcpApprovals, ["t9": false])
+        XCTAssertEqual(h.session.toolRecord("mcp:t9")?.status, .denied)
+        XCTAssertTrue(h.transport.sentToolResults.isEmpty)
+        XCTAssertTrue(h.center.pending.isEmpty)
+    }
+
+    func testMCPApprovalExpiryAnswersNotApproved() async {
+        let clock = ManualClock()
+        let h = makeHarness([], after: [Self.hostRun], clock: clock)
+        await start(h)
+
+        clock.advance(by: AgentApprovalCoordinator.expiry + .seconds(1))
+        let expired = await agentWaitUntil { h.transport.mcpApprovals["t9"] != nil }
+        XCTAssertTrue(expired)
+        XCTAssertEqual(h.transport.mcpApprovals, ["t9": false])
+        XCTAssertEqual(ids(h.coordinator.expired), ["mcp:t9"])
+        XCTAssertTrue(h.transport.sentToolResults.isEmpty)
+        XCTAssertTrue(h.center.pending.isEmpty)
+    }
+
+    func testEndingConversationCancelsMCPApprovalsWithoutAnswering() async {
+        let h = makeHarness([], after: [Self.hostRun])
+        await start(h)
+
+        await h.session.end()
+
+        XCTAssertEqual(ids(h.coordinator.cancelled), ["mcp:t9"])
+        XCTAssertEqual(h.session.toolRecord("mcp:t9")?.status, .failed("The conversation has ended."))
+        XCTAssertTrue(h.transport.mcpApprovals.isEmpty)
+    }
+
+    /// A client t9 and an MCP t9 in one conversation are two requests; answering one leaves the other waiting.
+    func testClientAndMCPCallsUnderOneIDStayApart() async {
+        let h = makeHarness([("t9", "type_text", .object(["text": .string("ls")]))], after: [Self.hostRun])
+        await start(h)
+        XCTAssertEqual(h.center.pending.map(\.id), ["t9", "mcp:t9"])
+
+        await h.approve("mcp:t9")
+        XCTAssertEqual(h.transport.mcpApprovals, ["t9": true])
+        XCTAssertEqual(h.session.toolRecord("t9")?.status, .awaitingApproval)
+        XCTAssertTrue(h.control.calls.isEmpty, "approving the MCP call ran the client call")
+
+        await h.approve("t9")
+        XCTAssertEqual(h.control.calls, ["typeText(ls, submit: false, pane: %3)"])
+        XCTAssertEqual(h.transport.sentToolResults, ["t9"])
+        XCTAssertEqual(h.session.toolRecord("mcp:t9")?.status, .running)
+    }
+
     func testApprovalToolsWaitLongerThanTheCardIsOpen() {
         XCTAssertEqual(RemuxToolSchemaExport.approvalTimeoutSecs, 120)
         XCTAssertLessThan(AgentApprovalCoordinator.expiry, .seconds(RemuxToolSchemaExport.approvalTimeoutSecs))

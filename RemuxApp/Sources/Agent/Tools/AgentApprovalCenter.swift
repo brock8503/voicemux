@@ -14,7 +14,7 @@ struct AgentApprovalScope: Hashable, Sendable {
     let session: String
 }
 
-/// A tool call waiting for the user. `id` is the tool call id.
+/// A tool call waiting for the user. `id` is the tool call id, or for an MCP call `AgentMCP.recordID` of it.
 struct AgentApprovalRequest: Identifiable, Equatable, Sendable {
     let id: String
     let toolName: String
@@ -25,10 +25,12 @@ struct AgentApprovalRequest: Identifiable, Equatable, Sendable {
     /// For pane, window and session tools, the session on screen when the
     /// call was queued (nil on Home). Execution is refused anywhere else.
     let scope: AgentApprovalScope?
+    /// An MCP call held by the agent's host server: it has no target or scope, and approving it answers the
+    /// agent (`AgentSession.answerMCPApproval`) instead of running anything in the app.
     let isMCP: Bool
-    /// The call as the agent sent it. Run it by passing this whole request to
+    /// The call as the agent sent it. Run a client call by passing this whole request to
     /// `RemuxToolRouter.execute(_:)`, which applies the pinned pane and scope;
-    /// never run `call` on its own.
+    /// never run `call` on its own. An MCP call's `call.id` is the agent's call id.
     let call: AgentToolCall
     /// When the call reached the router. The agent stops waiting a fixed time after that, so an
     /// approved call gets only what is left of that time.
@@ -36,6 +38,42 @@ struct AgentApprovalRequest: Identifiable, Equatable, Sendable {
     /// The conversation the call came from (`AgentSession.conversation` when it reached the router). It
     /// runs only while that conversation is current.
     var conversation: Int = 0
+    /// For an MCP call, the MCP server that asked (`AgentMCPApproval.server`); nil otherwise.
+    var hostServer: String? = nil
+}
+
+extension AgentApprovalRequest {
+    /// The request for an MCP call the host server holds: titled in plain words, its detail the exact command,
+    /// keys or window name, with secrets scrubbed by `redactor` and escaped, as the router escapes a client
+    /// call's. No target, so nothing is outlined in the terminal, and no scope.
+    @MainActor static func hostServer(
+        _ approval: AgentMCPApproval,
+        conversation: Int,
+        redactor: any AgentOutputRedacting = AgentSecretRedactor()
+    ) -> AgentApprovalRequest {
+        let call = approval.call
+        let args = try? AgentToolArguments(call.arguments)
+        // A call whose arguments don't parse, or a tool without copy of its own, shows its arguments as sent.
+        let detail: String? = switch call.name {
+        case "host_run": try? args?.string("command")
+        case "host_send_keys": (try? args?.strings("keys"))?.joined(separator: " ")
+        case "host_new_window": args == nil ? nil : (try? args?.stringIfPresent("name")) ?? ""
+        default: nil
+        }
+        let shown = detail ?? String(decoding: call.arguments, as: UTF8.self)
+        return AgentApprovalRequest(
+            id: AgentMCP.recordID(call.id),
+            toolName: RemuxToolRouter.escapingNonPrintables(call.name),
+            title: AgentApprovalCopy.hostTitle(call.name),
+            detail: RemuxToolRouter.escapingNonPrintables(redactor.scrub(shown)),
+            target: nil,
+            scope: nil,
+            isMCP: true,
+            call: call,
+            conversation: conversation,
+            hostServer: approval.server
+        )
+    }
 }
 
 /// The queue of tool calls waiting for approval, oldest first.

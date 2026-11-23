@@ -4,8 +4,9 @@ import Foundation
 ///
 /// Keys stay visible so the model knows what was hidden, for example
 /// `GITHUB_TOKEN=[redacted]`. The test vectors in
-/// `RemuxAppTests/Agent/Fixtures/redaction-vectors.json` are shared with the
-/// host MCP server, so change patterns and vectors together.
+/// `tools/remux-mcp/test/redaction-vectors.json` are shared with the host MCP
+/// server (`tools/remux-mcp/src/redact.ts`), whose tests and this app's both
+/// run them, so change patterns and vectors together.
 ///
 /// Limits: this is best effort pattern matching. A secret split across lines by
 /// pane wrapping, or broken up by ANSI escape sequences, can evade the scrub.

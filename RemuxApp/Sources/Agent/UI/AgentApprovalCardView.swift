@@ -18,10 +18,12 @@ import SwiftUI
 /// after a card first shows, after its copy is replaced, and after the dock's "Tap to review" scrolls to it, so a
 /// tap meant for what was there before can't approve it.
 ///
-/// MCP requests (`isMCP`) would get the same card and go through the coordinator the same way, but nothing
-/// creates one yet: the router always queues `isMCP: false`, so this path is unexercised until plan 11. A call
-/// the agent's host server asks about without a request in the queue (`AgentSession`'s MCP records) has
-/// nothing here to approve, so it stays a plain tool card until plan 11 gives it an answer path.
+/// MCP requests (`isMCP`), which `AgentSession` queues for each call the agent's host server holds, get the same
+/// card, Run and Deny included, and go through the coordinator the same way, which answers the host server
+/// instead of running anything. Their ids are `AgentMCP.recordID` of the call id ("mcp:t9"), as their transcript
+/// records' are, so an MCP call and a client call the agent gave the same id keep apart cards. Their location
+/// line names the host server ("on mac-mini via host server"). A record awaiting approval with no request in
+/// the queue has nothing here to approve, so it stays a plain tool card.
 @MainActor final class AgentApprovalCardStore: ObservableObject {
     struct Content: Equatable {
         let toolName: String

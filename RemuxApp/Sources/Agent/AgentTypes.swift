@@ -56,9 +56,29 @@ enum AgentTranscriptItem: Equatable, Identifiable, Sendable {
     }
 }
 
+/// An MCP tool call that the agent's MCP server (the host server) holds until the user answers it.
+struct AgentMCPApproval: Equatable, Sendable {
+    /// The call as the agent sent it. `call.id` is the agent's own call id, the one the answer goes back under.
+    let call: AgentToolCall
+    /// The MCP server that asked, as the backend names it. The ElevenLabs SDK gives only the server's id
+    /// (`MCPToolCallEvent.serviceId`, the MCP server's id in the agent's settings), so that is what cards name.
+    let server: String
+}
+
+/// MCP calls in the transcript and the approval queue.
+enum AgentMCP {
+    static let idPrefix = "mcp:"
+
+    /// The id the transcript record and the approval request of MCP call `callID` go by, as "mcp:t9", so an MCP
+    /// call never collides with a client tool call the agent gave the same id.
+    static func recordID(_ callID: String) -> String { idPrefix + callID }
+}
+
 enum AgentTransportEvent: Sendable {
     case phase(AgentPhase), activity(AgentActivity), transcript([AgentTranscriptItem]), audioLevel(Float)
-    case mcpApprovalRequested(AgentToolRecord)
+    /// An MCP call waits for the user. Every transcript item a transport sends for an MCP call goes by
+    /// `AgentMCP.recordID` of its call id.
+    case mcpApprovalRequested(AgentMCPApproval)
 }
 
 /// A conversation backend.
@@ -77,6 +97,7 @@ enum AgentTransportEvent: Sendable {
     func updateContext(_ text: String) async throws
     func setMicMuted(_ muted: Bool) async throws
     func sendToolResult(callID: String, reply: AgentToolReply) async throws
+    /// Answers an MCP call that waits for approval; `callID` is the agent's call id, not the record id.
     func answerMCPApproval(callID: String, approved: Bool) async throws
 }
 

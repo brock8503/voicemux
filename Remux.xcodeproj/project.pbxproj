@@ -234,7 +234,6 @@
 		6C2F6DFF638C1F781272C2CB /* HerdrBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6D30DE404D325352E695C4D /* HerdrBridge.swift */; };
 		6C98483A13A2C39F0CF6B6AD /* HerdrScreenModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40CAAF55C105BB7370137E89 /* HerdrScreenModelTests.swift */; };
 		6F061AC432364E9A5B96A670 /* AgentActivityChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 454DC04E4BFA62F1C4045994 /* AgentActivityChip.swift */; };
-		6F117AD551E8E1D09D961D86 /* redaction-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = AD327D81FEF151EC13EB839A /* redaction-vectors.json */; };
 		6F269039AC5E6201767ADD30 /* direct-terminal-0.9.5-01-shell.expected.json in Resources */ = {isa = PBXBuildFile; fileRef = 0C0887B60B1186D67E889005 /* direct-terminal-0.9.5-01-shell.expected.json */; };
 		6F2E0492E5E3FB8DB27D9BB2 /* BackendProblem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 051484DA858797AD8DE686B9 /* BackendProblem.swift */; };
 		6FBE9FBDD0C172917B4009F8 /* SSHAuthenticationMethodFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9E3B3B2885A4913A2C32539 /* SSHAuthenticationMethodFactoryTests.swift */; };
@@ -304,6 +303,7 @@
 		8C7188E826A84B1906558E9A /* HerdrNoticePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 791B1612B4B4B5078AC383CD /* HerdrNoticePolicyTests.swift */; };
 		8C84832B4563F80492D65DFA /* RemuxToolSchemaExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52F6954016AFB8A8D2004050 /* RemuxToolSchemaExportTests.swift */; };
 		8DA8EA188C64085E4A6236E9 /* RemuxToolRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E33F34A338AB1CFC39A1B407 /* RemuxToolRouterTests.swift */; };
+		8DDC87F6E7B6DC15B47E977A /* redaction-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = 1B0C190D83149C255E641208 /* redaction-vectors.json */; };
 		8E312AEB02A4AD0A312DD610 /* SSHTmuxControlInboundStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = D74058D995BF7376879755FE /* SSHTmuxControlInboundStream.swift */; };
 		8E7597434F30289D0A907FC8 /* GhosttyManagedSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B1C511196E36EC63A430EB9 /* GhosttyManagedSurface.swift */; };
 		8E787177A7A3A043317795F0 /* TmuxTerminalSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB8184BF6C8C3A418E9BD893 /* TmuxTerminalSession.swift */; };
@@ -632,6 +632,7 @@
 		1A97B9148DE55F10322BE8BD /* SessionTarget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionTarget.swift; sourceTree = "<group>"; };
 		1AC4EDB08B6BCFCE6C493585 /* TmuxEscapeHatchPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxEscapeHatchPolicy.swift; sourceTree = "<group>"; };
 		1AE08F62BD5FADB0594EF3D1 /* SessionAgentsList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionAgentsList.swift; sourceTree = "<group>"; };
+		1B0C190D83149C255E641208 /* redaction-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "redaction-vectors.json"; sourceTree = "<group>"; };
 		1C1E14053BB59257E3ADE068 /* herdr-03-handshake-rejections-nocodec.expected.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "herdr-03-handshake-rejections-nocodec.expected.json"; sourceTree = "<group>"; };
 		1C213354AFF78BDFCF71F3A2 /* HerdrServerMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrServerMessage.swift; sourceTree = "<group>"; };
 		1C3D3D2146E3A6E543AE91AB /* GhosttyRepairPanelContentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyRepairPanelContentTests.swift; sourceTree = "<group>"; };
@@ -939,7 +940,6 @@
 		AC541A83C730575C24D45CEC /* ElevenLabsAgentTransportMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElevenLabsAgentTransportMappingTests.swift; sourceTree = "<group>"; };
 		AC550DCE031B69C4EDD3C6F5 /* GhosttyAttachmentImageMarkupEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyAttachmentImageMarkupEditor.swift; sourceTree = "<group>"; };
 		ACD5F886DEAFBF2C51B30B38 /* HerdrPipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrPipelineTests.swift; sourceTree = "<group>"; };
-		AD327D81FEF151EC13EB839A /* redaction-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "redaction-vectors.json"; sourceTree = "<group>"; };
 		AD50E6815BED6CB2E3B793C9 /* SSHCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHCredentialStore.swift; sourceTree = "<group>"; };
 		ADE2AFF174C91D6149757D8B /* TerminalProgramMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalProgramMark.swift; sourceTree = "<group>"; };
 		ADF6CDC9FFF8D7FE6207A01F /* AgentAudioLevelMeter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentAudioLevelMeter.swift; sourceTree = "<group>"; };
@@ -1197,7 +1197,6 @@
 				CF62E844982C42D27DCD97D1 /* agent-tools.full-control.snapshot.json */,
 				2660FE9F1362AF341AA1C015 /* agent-tools.names.json */,
 				DA8A9317BCF4A5D447697372 /* agent-tools.snapshot.json */,
-				AD327D81FEF151EC13EB839A /* redaction-vectors.json */,
 			);
 			path = Fixtures;
 			sourceTree = "<group>";
@@ -1515,6 +1514,15 @@
 			path = Persistence;
 			sourceTree = "<group>";
 		};
+		5CCF75FCA5C5302E387FA234 /* test */ = {
+			isa = PBXGroup;
+			children = (
+				1B0C190D83149C255E641208 /* redaction-vectors.json */,
+			);
+			name = test;
+			path = "tools/remux-mcp/test";
+			sourceTree = "<group>";
+		};
 		73BF364905736D7FED814FF8 /* RemuxApp */ = {
 			isa = PBXGroup;
 			children = (
@@ -1802,6 +1810,7 @@
 				8940332584E6E630AC566417 /* RemuxAppUITests */,
 				371DF73562C052ECF89FC0EC /* Resources */,
 				C4E0C65BA27966F9CD06AA26 /* Sources */,
+				5CCF75FCA5C5302E387FA234 /* test */,
 				3AB596FFF4943E6A358B8717 /* Frameworks */,
 				F94500072A3763A6590AF480 /* Products */,
 			);
@@ -2141,7 +2150,7 @@
 				78DC157B3AEF177969D4E80A /* herdr-wide-cells-patch-A.c2s.bin in Resources */,
 				A393FED842B15C5533B6C7AD /* herdr-wide-cells-patch-A.expected.json in Resources */,
 				49DFC5CE97B43E7843476199 /* herdr-wide-cells-patch-A.s2c.bin in Resources */,
-				6F117AD551E8E1D09D961D86 /* redaction-vectors.json in Resources */,
+				8DDC87F6E7B6DC15B47E977A /* redaction-vectors.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

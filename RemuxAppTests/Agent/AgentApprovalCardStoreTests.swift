@@ -33,6 +33,15 @@ final class AgentApprovalCardStoreTests: XCTestCase {
         .toolCall(id: id, name: "run_command", arguments: .object(["command": .string(command)]))
     }
 
+    /// The host server holds `host_run` call t9, whose command carries a token.
+    private static let hostRun = AgentScript.Emission.mcpApproval(
+        id: "t9", name: "host_run",
+        arguments: .object([
+            "target": .string("work:2"), "command": .string("echo ghp_abcdefghijklmnopqrstuvwxyz0123456789"),
+        ]),
+        server: "mac-mini"
+    )
+
     private func makeHarness(
         clock: ManualClock = ManualClock(),
         now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }
@@ -41,6 +50,8 @@ final class AgentApprovalCardStoreTests: XCTestCase {
             .init(on: .start, emit: [.phase(.live)]),
             .init(on: .text, match: "go", emit: [Self.runCommand("make serve ENV=staging")]),
             .init(on: .text, match: "again", emit: [Self.runCommand("rm -rf build")]),
+            .init(on: .text, match: "host", emit: [Self.hostRun]),
+            .init(on: .text, match: "both", emit: [Self.runCommand("make test", id: "t9"), Self.hostRun]),
         ])
         let (session, transport) = makeSession(script: script)
         let control = FakeRemuxAppControl()
@@ -140,6 +151,82 @@ final class AgentApprovalCardStoreTests: XCTestCase {
         let h = makeHarness()
         let mcp = AgentToolRecord(id: "m1", name: "github.create_issue", summary: "", status: .awaitingApproval)
         XCTAssertNil(h.store.state(for: mcp))
+    }
+
+    // MARK: MCP approvals
+
+    private func startHost(_ h: Harness, _ text: String = "host") async {
+        await h.session.launch(mode: .text)
+        let live = await agentWaitUntil { h.session.phase == .live }
+        XCTAssertTrue(live, "the conversation went live")
+        await h.session.send(text)
+    }
+
+    /// The app and the host server can both reach the tmux session on screen; each card names its path.
+    func testMCPApprovalCardNamesHostServer() async throws {
+        let h = makeHarness()
+        await startHost(h, "both")
+        XCTAssertEqual(h.store.content(for: "mcp:t9"), AgentApprovalCardStore.Content(
+            toolName: "host_run",
+            title: "Run a command on the host",
+            detail: "echo [redacted]",
+            location: "on mac-mini via host server",
+            confirmVerb: "Run",
+            isMCP: true
+        ))
+        XCTAssertEqual(h.store.content(for: "t9")?.location, "in 2:server · ~/svc/api", "the client card names the app's pane")
+        XCTAssertEqual(h.store.state(for: try XCTUnwrap(h.session.toolRecord("mcp:t9"))), .pending)
+        XCTAssertEqual(h.store.state(for: try XCTUnwrap(h.session.toolRecord("t9"))), .pending)
+        XCTAssertTrue(h.announcements.posted.contains("Approval needed: Run a command on the host"))
+    }
+
+    /// The same call id from both paths keeps apart cards: answering the MCP card leaves the client card waiting.
+    func testClientAndMCPCardsUnderOneIDStayApart() async throws {
+        let h = makeHarness()
+        await startHost(h, "both")
+        XCTAssertNotEqual(h.store.identity(for: "t9"), h.store.identity(for: "mcp:t9"))
+        XCTAssertEqual(h.store.content(for: "t9")?.detail, "make test")
+
+        h.store.deny("mcp:t9")
+        let denied = await agentWaitUntil { h.transport.mcpApprovals["t9"] == false }
+        XCTAssertTrue(denied)
+        XCTAssertNil(h.store.state(for: try XCTUnwrap(h.session.toolRecord("mcp:t9"))), "an answered MCP call is a tool card")
+        XCTAssertEqual(h.store.state(for: try XCTUnwrap(h.session.toolRecord("t9"))), .pending)
+        XCTAssertTrue(h.transport.sentToolResults.isEmpty)
+    }
+
+    /// An MCP approval that arrives while the app is in the background waits; back in the foreground, its card
+    /// is up and answers the host server while the conversation is live. Nothing in the app pauses the
+    /// conversation's events in the background, so the request is queued as it arrives and only the card's
+    /// view is missing until the drawer shows again.
+    func testMCPApprovalShownAfterReturningToForeground() async throws {
+        var now = ContinuousClock.now
+        let clock = ManualClock()
+        let h = makeHarness(clock: clock, now: { now })
+        await startHost(h)
+        // Away for a minute, under the expiry: no card view has appeared.
+        clock.advance(by: .seconds(60))
+        now += .seconds(60)
+        try? await Task.sleep(for: .milliseconds(30))
+
+        let record = try XCTUnwrap(h.session.toolRecord("mcp:t9"))
+        XCTAssertEqual(h.session.phase, .live)
+        XCTAssertEqual(h.store.state(for: record), .pending)
+        XCTAssertEqual(h.coordinator.reviewRequest?.id, "mcp:t9", "the dock offers it for review")
+        h.store.cardAppeared("mcp:t9")
+        XCTAssertFalse(h.store.acceptsRun("mcp:t9"), "Run is held when the card first shows")
+        now += AgentApprovalCardStore.runHold
+        h.store.approve("mcp:t9")
+        let answered = await agentWaitUntil { h.transport.mcpApprovals["t9"] == true }
+        XCTAssertTrue(answered)
+
+        // A conversation that ended while the app was away leaves the card cancelled, with nothing sent.
+        let g = makeHarness()
+        await startHost(g)
+        await g.session.end()
+        XCTAssertEqual(g.store.state(for: try XCTUnwrap(g.session.toolRecord("mcp:t9"))), .cancelled)
+        XCTAssertFalse(g.store.acceptsRun("mcp:t9"))
+        XCTAssertTrue(g.transport.mcpApprovals.isEmpty)
     }
 
     // MARK: Reused call ids

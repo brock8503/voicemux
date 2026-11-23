@@ -15,7 +15,10 @@ import Synchronization
 /// `AgentToolSummary.format`, as the session's own records do, and the transport keeps
 /// each call's status in step with the replies it delivers, so the session's upsert
 /// replaces a record with an equal one. User messages typed through `send(text:)` are
-/// left out because the session already shows them as local items.
+/// left out because the session already shows them as local items. Every record of an MCP
+/// call, its history item included, goes by `AgentMCP.recordID` of the call id, so it never
+/// collides with a client tool call of the same id; statuses and summaries of MCP calls are
+/// kept under that record id too.
 @MainActor final class ElevenLabsAgentTransport: AgentTransport {
     var toolHandler: (@MainActor (AgentToolCall) async -> AgentToolReply)?
 
@@ -38,6 +41,10 @@ import Synchronization
     private var toolSummaries: [String: String] = [:]
     private var toolExpectsResponse: [String: Bool] = [:]
     private var announcedApprovals: Set<String> = []
+    /// The agent's call ids of the MCP calls seen so far.
+    private var mcpCallIDs: Set<String> = []
+    /// The tool name of each MCP call, by record id.
+    private var mcpToolNames: [String: String] = [:]
 
     /// `makeClient` is a test seam; production uses the default.
     init(
@@ -128,7 +135,7 @@ import Synchronization
 
     func answerMCPApproval(callID: String, approved: Bool) async throws {
         try await requireClient().sendMCPToolApproval(toolCallId: callID, isApproved: approved)
-        setToolStatus(callID, approved ? .running : .denied)
+        setToolStatus(AgentMCP.recordID(callID), approved ? .running : .denied)
     }
 
     // MARK: - Client tools
@@ -270,7 +277,7 @@ import Synchronization
             }
         }.store(in: &subscriptions)
         client.$mcpToolCalls.sink { [weak self] calls in
-            MainActor.assumeIsolated { self?.apply(calls) }
+            MainActor.assumeIsolated { self?.apply(calls.map(MCPCall.init)) }
         }.store(in: &subscriptions)
     }
 
@@ -297,7 +304,11 @@ import Synchronization
 
     private func emitTranscript() {
         guard !history.isEmpty else { return }
-        yield(.transcript(AgentTranscriptMapper.map(history, toolStatuses: toolStatuses, toolSummaries: toolSummaries)))
+        let entries = history.map { entry in
+            guard case .tool(let callID, let name) = entry.kind, mcpCallIDs.contains(callID) else { return entry }
+            return AgentHistoryEntry(id: entry.id, kind: .tool(callID: AgentMCP.recordID(callID), name: name))
+        }
+        yield(.transcript(AgentTranscriptMapper.map(entries, toolStatuses: toolStatuses, toolSummaries: toolSummaries)))
     }
 
     private func setToolStatus(_ callID: String, _ status: AgentToolStatus) {
@@ -305,12 +316,13 @@ import Synchronization
         if let record = toolRecord(callID) { yield(.transcript([.tool(record)])) }
     }
 
-    /// A record for a call the session already shows: one in the history, or an MCP call.
+    /// A record for a call the session already shows: a client call in the history (by call id), or an MCP
+    /// call (by record id).
     private func toolRecord(_ callID: String) -> AgentToolRecord? {
-        let name: String? = history.lazy.compactMap { entry -> String? in
-            if case .tool(callID, let name) = entry.kind { return name }
+        let name: String? = mcpToolNames[callID] ?? history.lazy.compactMap { entry -> String? in
+            if case .tool(callID, let name) = entry.kind, !self.mcpCallIDs.contains(callID) { return name }
             return nil
-        }.first ?? client?.mcpToolCalls.first(where: { $0.toolCallId == callID })?.toolName
+        }.first
         guard let name else { return nil }
         return AgentToolRecord(
             id: callID,
@@ -321,27 +333,56 @@ import Synchronization
 
     /// A response for a tool that never reached the client handler (a server or system tool).
     private func recordToolResponse(callID: String, isError: Bool) {
-        guard toolStatuses[callID] == nil else { return }
-        toolStatuses[callID] = isError ? .failed("The tool failed.") : .done
+        let key = mcpCallIDs.contains(callID) ? AgentMCP.recordID(callID) : callID
+        guard toolStatuses[key] == nil else { return }
+        toolStatuses[key] = isError ? .failed("The tool failed.") : .done
         emitTranscript()
     }
 
-    private func apply(_ calls: [MCPToolCallEvent]) {
+    /// What the transport reads of an SDK `MCPToolCallEvent`, whose initializer is internal to the SDK.
+    struct MCPCall: Equatable {
+        let id: String
+        let name: String
+        let arguments: Data
+        /// `MCPToolCallEvent.serviceId`: the MCP server's id, which approval cards name.
+        let server: String
+        let state: MCPToolCallEvent.State
+        let errorMessage: String?
+
+        init(id: String, name: String, arguments: Data, server: String, state: MCPToolCallEvent.State, errorMessage: String? = nil) {
+            self.id = id
+            self.name = name
+            self.arguments = arguments
+            self.server = server
+            self.state = state
+            self.errorMessage = errorMessage
+        }
+
+        init(_ event: MCPToolCallEvent) {
+            self.init(
+                id: event.toolCallId, name: event.toolName, arguments: event.parametersData, server: event.serviceId,
+                state: event.state, errorMessage: event.errorMessage)
+        }
+    }
+
+    /// Mirrors the SDK's MCP calls: a call newly awaiting approval as `.mcpApprovalRequested`, every other
+    /// change of status as a transcript record under the call's record id.
+    func apply(_ calls: [MCPCall]) {
         var updates: [AgentTranscriptItem] = []
         for call in calls {
-            let id = call.toolCallId
-            toolSummaries[id] = AgentToolSummary.format(name: call.toolName, arguments: call.parametersData)
+            let id = AgentMCP.recordID(call.id)
+            mcpCallIDs.insert(call.id)
+            mcpToolNames[id] = call.name
+            toolSummaries[id] = AgentToolSummary.format(name: call.name, arguments: call.arguments)
             let current = toolStatuses[id]
             switch call.state {
             case .awaitingApproval:
                 guard !announcedApprovals.contains(id) else { continue }
                 announcedApprovals.insert(id)
                 toolStatuses[id] = .awaitingApproval
-                yield(.mcpApprovalRequested(AgentToolRecord(
-                    id: id,
-                    name: call.toolName,
-                    summary: toolSummaries[id] ?? "",
-                    status: .awaitingApproval)))
+                yield(.mcpApprovalRequested(AgentMCPApproval(
+                    call: AgentToolCall(id: call.id, name: call.name, arguments: call.arguments, expectsResponse: true),
+                    server: call.server)))
                 continue
             case .loading:
                 if current == nil { toolStatuses[id] = .running }
@@ -353,7 +394,7 @@ import Synchronization
             guard toolStatuses[id] != current || current == nil else { continue }
             updates.append(.tool(AgentToolRecord(
                 id: id,
-                name: call.toolName,
+                name: call.name,
                 summary: toolSummaries[id] ?? "",
                 status: toolStatuses[id] ?? .running)))
         }

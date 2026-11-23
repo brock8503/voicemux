@@ -29,7 +29,8 @@ struct AgentScript: Codable, Equatable, Sendable {
         case user(text: String)
         case toolCall(id: String, name: String, arguments: JSONValue)
         case audioLevel(Float)
-        case mcpApproval(id: String, name: String, summary: String)
+        /// An MCP call the host server `server` holds for approval, as the ElevenLabs transport reports one.
+        case mcpApproval(id: String, name: String, arguments: JSONValue, server: String)
         /// Waits before the next emission, as a late reply would.
         case delay(milliseconds: Int)
         /// Posts the start of an audio interruption (an incoming call), as iOS does, for UI tests.
@@ -87,7 +88,7 @@ enum JSONValue: Codable, Equatable, Sendable {
 
 extension AgentScript.Emission: Codable {
     private enum Key: String, CodingKey {
-        case type, phase, message, activity, text, final, id, name, arguments, level, summary, ms
+        case type, phase, message, activity, text, final, id, name, arguments, level, server, ms
     }
 
     init(from decoder: Decoder) throws {
@@ -128,7 +129,8 @@ extension AgentScript.Emission: Codable {
             self = .mcpApproval(
                 id: try c.decode(String.self, forKey: .id),
                 name: try c.decode(String.self, forKey: .name),
-                summary: try c.decode(String.self, forKey: .summary))
+                arguments: try c.decodeIfPresent(JSONValue.self, forKey: .arguments) ?? .object([:]),
+                server: try c.decode(String.self, forKey: .server))
         case "delay":
             self = .delay(milliseconds: try c.decode(Int.self, forKey: .ms))
         case "interruption":
@@ -172,11 +174,12 @@ extension AgentScript.Emission: Codable {
         case .audioLevel(let level):
             try c.encode("audioLevel", forKey: .type)
             try c.encode(level, forKey: .level)
-        case .mcpApproval(let id, let name, let summary):
+        case .mcpApproval(let id, let name, let arguments, let server):
             try c.encode("mcpApproval", forKey: .type)
             try c.encode(id, forKey: .id)
             try c.encode(name, forKey: .name)
-            try c.encode(summary, forKey: .summary)
+            try c.encode(arguments, forKey: .arguments)
+            try c.encode(server, forKey: .server)
         case .delay(let milliseconds):
             try c.encode("delay", forKey: .type)
             try c.encode(milliseconds, forKey: .ms)

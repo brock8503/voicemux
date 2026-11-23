@@ -22,6 +22,11 @@ import Foundation
 ///
 /// `approve` and `deny` take the request the card showed (`Expected`) and act only while that exact request
 /// is the one waiting, so a call id the agent reused can't be answered by a tap on the old copy.
+///
+/// MCP requests (`isMCP`), which the session queues here through `AgentSession.mcpApprovalHandler`, never reach
+/// the router, which knows no host tool: approving, denying or expiring one dequeues it and answers the agent
+/// with `AgentSession.answerMCPApproval` (expiry as not approved). The host server runs the call, so nothing
+/// runs in the app and nothing is outlined in the terminal.
 @MainActor final class AgentApprovalCoordinator: ObservableObject {
     /// A request as a card showed it: what an answer is for.
     struct Expected: Equatable {
@@ -126,6 +131,7 @@ import Foundation
         self.conversation = session.conversation
         // The router stamps each request with the conversation it came from and refuses stale ones.
         // Once the conversation has ended or failed, even before `end` counts a new one, nothing is current.
+        session.mcpApprovalHandler = { [weak center] in center?.enqueue($0) }
         router.currentConversation = { [weak session] in
             guard let session, Self.isActive(session.phase) else { return RemuxToolRouter.noConversation }
             return session.conversation
@@ -162,6 +168,11 @@ import Foundation
         else { return }
         stopExpiry(id)
         let asked = conversation
+        if waiting.isMCP {
+            guard center.resolve(id: id, approved: approved) != nil else { return }
+            await answerHostServer(waiting, approved: approved, in: asked)
+            return
+        }
         let mark = Mark(conversation: waiting.conversation, id: id)
         if approved { running.insert(mark) }
         defer { if approved { running.remove(mark) } }
@@ -173,9 +184,25 @@ import Foundation
         expiryTasks[id] = nil
         guard !isOver, let waiting = center.pending.first(where: { $0.id == id }) else { return }
         let asked = conversation
+        if waiting.isMCP {
+            guard center.resolve(id: id, approved: false) != nil else { return }
+            expired.insert(Mark(conversation: waiting.conversation, id: id))
+            await answerHostServer(waiting, approved: false, in: asked)
+            return
+        }
         guard await router.resolveApproval(id: id, approved: false) != nil else { return }
         expired.insert(Mark(conversation: waiting.conversation, id: id))
         await deliver(id, .failure(message: Self.timedOutMessage, userRejected: false), in: asked)
+    }
+
+    /// Answers the MCP call of `request`, already dequeued, unless the conversation it was asked in is over, in
+    /// which case its record is only failed locally.
+    private func answerHostServer(_ request: AgentApprovalRequest, approved: Bool, in asked: Int) async {
+        guard !isOver, conversation == asked else {
+            session.abandonPendingTool(callID: request.id)
+            return
+        }
+        await session.answerMCPApproval(callID: request.call.id, approved: approved)
     }
 
     /// Sends `reply` for `id` unless the conversation it was asked in is over, in which case the record is

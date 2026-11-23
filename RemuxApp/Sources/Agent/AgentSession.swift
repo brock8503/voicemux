@@ -8,6 +8,10 @@ import Foundation
 /// the reply to the transport, which delivers it. `sendToolResult` is used only by
 /// `resolvePendingTool` to answer a call that earlier returned `.pending`. Calls from a
 /// transport that is no longer current are ignored.
+///
+/// MCP calls the agent's host server holds for approval come as `.mcpApprovalRequested`. The session adds an
+/// awaiting record under `AgentMCP.recordID` of the call id, hands `mcpApprovalHandler` the request for it, and
+/// answers it through `answerMCPApproval`; `resolvePendingTool` never answers one.
 @MainActor final class AgentSession: ObservableObject {
     @Published private(set) var phase: AgentPhase = .idle {
         didSet {
@@ -58,6 +62,9 @@ import Foundation
     @Published var reviewTargetID: String?
 
     var toolHandler: (@MainActor (AgentToolCall) async -> AgentToolReply)?
+    /// Takes the approval request for each MCP call the host server holds, stamped with its conversation.
+    /// `AgentApprovalCoordinator` sets it to queue the request in its `AgentApprovalCenter`.
+    var mcpApprovalHandler: (@MainActor (AgentApprovalRequest) -> Void)?
 
     private let transportFactory: @MainActor () throws -> any AgentTransport
     private let contextProvider: @MainActor () -> [String: String]
@@ -74,6 +81,8 @@ import Foundation
     private var hideTask: Task<Void, Never>?
     /// What the new conversation is told of the text one it carries on, once it is live; nil when nothing.
     private var carriedContext: String?
+    /// The record ids of this conversation's MCP calls.
+    private var mcpRecordIDs: Set<String> = []
 
     /// How long the dock shows the end or error line before it goes.
     static let endedLineDuration: Duration = .seconds(4)
@@ -132,6 +141,7 @@ import Foundation
             composerDraft = ""
             carriedContext = nil
         }
+        mcpRecordIDs = []
         activity = .listening
         meter.level = 0
         isMicMuted = false
@@ -203,7 +213,9 @@ import Foundation
         try? await transport.updateContext(text)
     }
 
+    /// Answers a client tool call that returned `.pending`. An MCP call's record is never answered here.
     func resolvePendingTool(callID: String, reply: AgentToolReply) async {
+        guard !mcpRecordIDs.contains(callID) else { return }
         guard let record = toolRecord(callID), record.status == .awaitingApproval else { return }
         guard let transport else {
             setStatus(callID, .failed(Self.endedMessage))
@@ -214,6 +226,24 @@ import Foundation
             try await transport.sendToolResult(callID: callID, reply: reply)
         } catch {
             setStatus(callID, .failed("Couldn't send the result to the agent."))
+        }
+    }
+
+    /// Tells the agent whether the user approved the MCP call `callID` (the agent's call id) and marks its record
+    /// running or denied. Does nothing unless that call's record awaits approval; with no conversation left
+    /// the record is failed instead.
+    func answerMCPApproval(callID: String, approved: Bool) async {
+        let id = AgentMCP.recordID(callID)
+        guard mcpRecordIDs.contains(id), toolRecord(id)?.status == .awaitingApproval else { return }
+        guard let transport else {
+            setStatus(id, .failed(Self.endedMessage))
+            return
+        }
+        setStatus(id, approved ? .running : .denied)
+        do {
+            try await transport.answerMCPApproval(callID: callID, approved: approved)
+        } catch {
+            setStatus(id, .failed("Couldn't send the answer to the agent."))
         }
     }
 
@@ -342,9 +372,15 @@ import Foundation
         case .activity(let activity): self.activity = activity
         case .transcript(let items): items.forEach(upsert)
         case .audioLevel(let level): meter.level = level
-        case .mcpApprovalRequested(var record):
-            record.status = .awaitingApproval
-            upsert(.tool(record))
+        case .mcpApprovalRequested(let approval):
+            let request = AgentApprovalRequest.hostServer(approval, conversation: conversation)
+            mcpRecordIDs.insert(request.id)
+            upsert(.tool(AgentToolRecord(
+                id: request.id,
+                name: approval.call.name,
+                summary: AgentToolSummary.format(name: approval.call.name, arguments: approval.call.arguments),
+                status: .awaitingApproval)))
+            mcpApprovalHandler?(request)
         }
     }
 }

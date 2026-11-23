@@ -13,6 +13,7 @@ import Foundation
     /// The action in plain words, as "Run a command" or "Close window 2:server". Windows are named from
     /// `screen` by the id the request was pinned to, so the card names the window that will close.
     static func title(for request: AgentApprovalRequest, screen: AgentScreenState) -> String {
+        if request.isMCP { return hostTitle(request.call.name) }
         let args = try? AgentToolArguments(request.call.arguments)
         func string(_ key: String) -> String? {
             (try? args?.stringIfPresent(key)).flatMap { $0 }.map(RemuxToolRouter.escapingNonPrintables)
@@ -50,9 +51,27 @@ import Foundation
         }
     }
 
+    /// The action of a host server (MCP) tool in plain words: "Run a command on the host".
+    static func hostTitle(_ toolName: String) -> String {
+        switch toolName {
+        case "host_run": "Run a command on the host"
+        case "host_send_keys": "Type into a host pane"
+        case "host_new_window": "Open a host window"
+        default: "Use \(RemuxToolRouter.escapingNonPrintables(toolName)) on the host"
+        }
+    }
+
     /// The confirm button's verb: "Run", or for a destructive tool the verb of its action ("Close", "Kill").
     static func confirmVerb(for request: AgentApprovalRequest) -> String {
-        switch request.toolName {
+        if request.isMCP {
+            switch request.call.name {
+            case "host_run": return "Run"
+            case "host_send_keys": return "Send"
+            case "host_new_window": return "Open"
+            default: return fallbackVerb
+            }
+        }
+        return switch request.toolName {
         case "type_text": "Type"
         case "send_keys": "Send"
         case "run_command", "run_shortcut", "tmux": "Run"
@@ -69,16 +88,17 @@ import Foundation
 
     /// Where the call will act, as "in 2:server · ~/svc/api" for a pane, "in work on mac-mini" for a window or a
     /// session tool (the session it was pinned to; "on mac-mini" when it wasn't pinned), and "on mac-mini via host
-    /// server" for one asked for by an MCP server. A tool that names the session it acts on, kill_session or
+    /// server" for one asked for by an MCP server, named by the server the request came from (`hostServer`), never
+    /// by the screen: the host server may reach the same tmux session the app shows, or another. A tool that names the session it acts on, kill_session or
     /// disconnect with a `session`, or any tool whose `session` is not the pinned or shown one, names that
     /// session instead: "session logs on mac-mini". Nil when there is nothing on screen to name.
     static func location(for request: AgentApprovalRequest, screen: AgentScreenState) -> String? {
+        if request.isMCP {
+            return request.hostServer.map { "on \(RemuxToolRouter.escapingNonPrintables($0)) via host server" } ?? "via host server"
+        }
         let state: AgentTerminalState?
         if case .terminal(let terminal) = screen { state = terminal } else { state = nil }
         let server = state.map { RemuxToolRouter.escapingNonPrintables($0.server) }
-        if request.isMCP {
-            return server.map { "on \($0) via host server" } ?? "via host server"
-        }
         guard let state, let server else { return nil }
         if let session = targetSession(request, shown: state.session) {
             return "session \(RemuxToolRouter.escapingNonPrintables(session)) on \(pinnedServer(request) ?? server)"
