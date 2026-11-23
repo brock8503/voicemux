@@ -28,15 +28,20 @@ struct AgentSecretRedactor: AgentOutputRedacting {
         }
     }
 
-    /// Applied in order: whole-block and prefix patterns first, assignments last.
+    /// A private key from its BEGIN line to its END line, or to the end of the text when cut off.
+    private static let privateKeyBlock = Rule(
+        "-----BEGIN [A-Z ]{0,20}PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z ]{0,20}PRIVATE KEY(?: BLOCK)?-----|\\z)",
+        privateKeyReplacement,
+        options: [.dotMatchesLineSeparators]
+    ).regex
+
+    /// A private key's END line (`-----END RSA PRIVATE KEY-----`, `-----END PGP PRIVATE KEY BLOCK-----`).
+    private static let privateKeyEnd = Rule("-----END [A-Z ]{0,20}PRIVATE KEY(?: BLOCK)?-----", privateKeyReplacement).regex
+
+    /// Applied in order after private keys: prefix patterns first, assignments last.
     private static let rules: [Rule] = {
         let redacted = replacement
         return [
-            Rule(
-                "-----BEGIN [A-Z ]{0,20}PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z ]{0,20}PRIVATE KEY(?: BLOCK)?-----|\\z)",
-                privateKeyReplacement,
-                options: [.dotMatchesLineSeparators]
-            ),
             // Greedy up to the last "@" of the authority, so passwords may contain "@".
             Rule("(://[^\\s/:@]+:)[^\\s/]+@", "$1\(redacted)@"),
             Rule("(authorization[ \\t]*:[ \\t]*(?:bearer|basic|token)[ \\t]+)(?!\\[redacted\\])[^\\s\"']+", "$1\(redacted)", options: [.caseInsensitive]),
@@ -55,9 +60,10 @@ struct AgentSecretRedactor: AgentOutputRedacting {
         ]
     }()
 
-    /// `"name": "value"` (value may contain escaped quotes) or `"name": 123` / `true`.
+    /// `"name": "value"` (value may contain escaped quotes) or `"name": 123` / `true`. A bare value never
+    /// starts or contains `{` or `[`, so nested objects and arrays are left for their own keys.
     private static let jsonAssignment = try! NSRegularExpression(
-        pattern: "(\"([^\"\\\\\\n]{1,64})\"\\s*:\\s*)(?:\"((?:[^\"\\\\\\n]|\\\\.)*)\"|([^\\s,}\\]\"]+))"
+        pattern: "(\"([^\"\\\\\\n]{1,64})\"\\s*:\\s*)(?:\"((?:[^\"\\\\\\n]|\\\\.)*)\"|([^\\s,{}\\[\\]\"]+))"
     )
 
     /// `name=value` or `name: value`. The name must start a word, so matching never restarts mid-word.
@@ -102,7 +108,7 @@ struct AgentSecretRedactor: AgentOutputRedacting {
     }
 
     func scrub(_ text: String) -> String {
-        var result = text
+        var result = Self.scrubPrivateKeys(text)
         for rule in Self.rules {
             let range = NSRange(result.startIndex..., in: result)
             result = rule.regex.stringByReplacingMatches(in: result, range: range, withTemplate: rule.template)
@@ -135,6 +141,42 @@ struct AgentSecretRedactor: AgentOutputRedacting {
                 + source.substring(with: match.range(at: 4)) + quote + Self.replacement + quote
         }
         return result
+    }
+
+    /// Replaces every private key with `privateKeyReplacement`: a whole BEGIN to END block, a block cut
+    /// off at the end of the text, and an END line whose BEGIN is gone (scrolled off or cut from the
+    /// head of the capture), which takes everything from the start of the text, or the end of the
+    /// previous key redaction, up to and including that END line. One pass over each list of matches.
+    static func scrubPrivateKeys(_ text: String) -> String {
+        let source = text as NSString
+        let whole = NSRange(location: 0, length: source.length)
+        let blocks = privateKeyBlock.matches(in: text, range: whole).map(\.range)
+        let ends = privateKeyEnd.matches(in: text, range: whole).map(\.range)
+        guard !blocks.isEmpty || !ends.isEmpty else { return text }
+        var redactions: [NSRange] = []
+        var cursor = 0
+        var nextBlock = 0
+        for end in ends {
+            while nextBlock < blocks.count, blocks[nextBlock].location <= end.location {
+                redactions.append(blocks[nextBlock])
+                cursor = NSMaxRange(blocks[nextBlock])
+                nextBlock += 1
+            }
+            // An END inside the last block closed it.
+            guard end.location >= cursor else { continue }
+            redactions.append(NSRange(location: cursor, length: NSMaxRange(end) - cursor))
+            cursor = NSMaxRange(end)
+        }
+        redactions += blocks[nextBlock...]
+        let output = NSMutableString()
+        var copied = 0
+        for range in redactions {
+            output.append(source.substring(with: NSRange(location: copied, length: range.location - copied)))
+            output.append(privateKeyReplacement)
+            copied = NSMaxRange(range)
+        }
+        output.append(source.substring(from: copied))
+        return output as String
     }
 
     /// Replaces each match with the closure's result; nil keeps the match as is.

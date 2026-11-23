@@ -303,5 +303,35 @@
     "name": "pin-assignment-kept",
     "input": "pin=1234",
     "expected": "pin=1234"
+  },
+  {
+    "name": "private-key-truncated-head",
+    "input": "MIIEowIBAAKCAQEAu1SU1LfVLPHCozMxH2Mo4lgOEePzNm0tRgeLezV6ffAt0gun\nVTLw7onLRnrq0/IzW7yWR7QkrmBL7jTKEn5u+qKhbwKfBstIs+bMY2Zkp18gnTxK\n-----END RSA PRIVATE KEY-----\n$ ls",
+    "expected": "[redacted private key]\n$ ls"
+  },
+  {
+    "name": "private-key-end-only",
+    "input": "-----END PRIVATE KEY-----",
+    "expected": "[redacted private key]"
+  },
+  {
+    "name": "pgp-private-key-end-only",
+    "input": "lQOYBF0000000\n=abcd\n-----END PGP PRIVATE KEY BLOCK-----\nok",
+    "expected": "[redacted private key]\nok"
+  },
+  {
+    "name": "private-key-orphan-end-after-block",
+    "input": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----\nAAAAB3NzaC1yc2E\n-----END OPENSSH PRIVATE KEY-----\ntail",
+    "expected": "[redacted private key][redacted private key]\ntail"
+  },
+  {
+    "name": "public-key-end-unchanged",
+    "input": "-----END PUBLIC KEY-----\n-----END CERTIFICATE-----",
+    "expected": "-----END PUBLIC KEY-----\n-----END CERTIFICATE-----"
+  },
+  {
+    "name": "json-nested-object-not-redacted-as-bare-value",
+    "input": "{\"token\": {\"kind\": \"bearer\"}, \"secret\": [1, 2]}",
+    "expected": "{\"token\": {\"kind\": \"bearer\"}, \"secret\": [1, 2]}"
   }
 ]

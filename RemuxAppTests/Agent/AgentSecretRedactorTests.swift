@@ -79,6 +79,10 @@ final class AgentSecretRedactorTests: XCTestCase {
             "json repeats": String(repeating: "\"password\": \"", count: 315),
             "url repeats": String(repeating: "://a:", count: 820),
             "escape runs": "\"password\": \"" + String(repeating: "\\", count: 2000),
+            "private key end repeats": String(repeating: "-----END RSA PRIVATE KEY-----", count: 141),
+            "private key begin and end": String(repeating: "-----BEGIN PRIVATE KEY-----x-----END PRIVATE KEY-----", count: 77),
+            "orphan end after long body": String(repeating: "A", count: 4000) + "-----END PRIVATE KEY-----",
+            "near-miss end lines": String(repeating: "-----END RSA PRIVATE KE", count: 178),
         ]
         let clock = ContinuousClock()
         for (name, input) in inputs {
