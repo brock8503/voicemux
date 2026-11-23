@@ -7,6 +7,7 @@ import { AbortedError, delay, PaneLocks } from "./paneLock.js";
 import { scrub } from "./redact.js";
 import {
   capturePaneArgs,
+  cursorLineArgs,
   DEFAULT_CAPTURE_LINES,
   execPs,
   foregroundGroupArgs,
@@ -50,15 +51,28 @@ export interface CreateServerOptions {
 }
 
 export interface RunWait {
-  /** Give up waiting (and report `timedOut`) after this long. */
+  /** Give up waiting for the command (and report `timedOut`) after this long. */
   timeoutMs: number;
-  /** Time between `pane_current_command` checks. */
+  /** Time between checks while the command runs. */
   pollMs: number;
-  /** Pause after Enter before the first check, so the shell has started the command. */
+  /** Pause after Enter before the first check. */
   settleMs: number;
+  /** How long to wait for the pane to settle at a drawn prompt before refusing. */
+  promptWaitMs: number;
+  /** Gap between the two matching reads that show the prompt has settled. */
+  promptGapMs: number;
+  /** How long to wait for the typed command to appear on screen before pressing Enter. */
+  typedWaitMs: number;
 }
 
-export const DEFAULT_RUN_WAIT: RunWait = { timeoutMs: 60_000, pollMs: 250, settleMs: 250 };
+export const DEFAULT_RUN_WAIT: RunWait = {
+  timeoutMs: 60_000,
+  pollMs: 250,
+  settleMs: 100,
+  promptWaitMs: 5_000,
+  promptGapMs: 150,
+  typedWaitMs: 1_000,
+};
 export const MAX_KEYS = 64;
 export const MAX_KEY_LENGTH = 4096;
 export const MAX_COMMAND_LENGTH = 4096;
@@ -328,12 +342,75 @@ async function withPane(
   }
 }
 
-/** True when the pane's shell is at its prompt: no job owns the terminal's foreground. */
-async function isAtPrompt(ps: ProcessExec, pane: PaneInfo): Promise<boolean | undefined> {
-  const { stdout, code } = await ps(foregroundGroupArgs(pane.pid));
-  if (code !== 0) return undefined;
-  const group = parseForegroundGroup(stdout);
-  return group === undefined ? undefined : group === pane.pid;
+/**
+ * What the pane looks like at one moment: its cursor and history (in `pane`), the text of the
+ * cursor's line, and the terminal's foreground process group.
+ */
+interface PaneSnapshot {
+  pane: PaneInfo;
+  foreground: number;
+  line: string;
+}
+
+/** Reads a snapshot of pane `id`, or undefined when the pane or its shell is gone. */
+async function readSnapshot(host: HostState, id: string): Promise<PaneSnapshot | undefined> {
+  const pane = await readPane(host.tmux, id);
+  if (pane === undefined) return undefined;
+  const ps = await host.ps(foregroundGroupArgs(pane.pid));
+  const foreground = ps.code === 0 ? parseForegroundGroup(ps.stdout) : undefined;
+  if (foreground === undefined) return undefined;
+  const capture = await host.tmux(cursorLineArgs(id, pane.cursorY));
+  const line = capture.code === 0 ? capture.stdout.replace(/\r?\n$/, "") : "";
+  return { pane, foreground, line };
+}
+
+/** The shell, not a job, owns the terminal. */
+const shellOwnsTerminal = (snap: PaneSnapshot) => snap.foreground === snap.pane.pid;
+
+function sameScreen(a: PaneSnapshot, b: PaneSnapshot): boolean {
+  return (
+    a.foreground === b.foreground &&
+    a.pane.cursorX === b.pane.cursorX &&
+    a.pane.cursorY === b.pane.cursorY &&
+    a.pane.historySize === b.pane.historySize &&
+    a.line === b.line
+  );
+}
+
+/**
+ * The shell has drawn its prompt and is waiting: it owns the terminal, the cursor sits after some
+ * prompt text (a shell still expanding PS1, say for a git prompt, leaves it at column 0), and two
+ * reads in a row match.
+ */
+function isSettledPrompt(previous: PaneSnapshot | undefined, snap: PaneSnapshot): boolean {
+  return shellOwnsTerminal(snap) && snap.pane.cursorX > 0 && previous !== undefined && sameScreen(previous, snap);
+}
+
+type Outcome<T> = { ok: T } | { error: string };
+
+/** Waits until pane `id` shows a settled prompt, or explains why it will not. */
+async function waitForSettledPrompt(
+  host: HostState,
+  id: string,
+  target: string,
+  signal: AbortSignal | undefined,
+): Promise<Outcome<PaneSnapshot>> {
+  const deadline = Date.now() + host.runWait.promptWaitMs;
+  let previous: PaneSnapshot | undefined;
+  for (;;) {
+    const snap = await readSnapshot(host, id);
+    if (snap === undefined) return { error: `Could not find pane ${target}; it may have closed.` };
+    if (snap.pane.inMode) return { error: `Pane ${target} is in copy mode; not typing into it.` };
+    if (shellName(snap.pane.command) === undefined || !shellOwnsTerminal(snap)) {
+      return { error: `Pane ${target} is busy running ${scrub(snap.pane.command) || "something"}; not typing into it.` };
+    }
+    if (isSettledPrompt(previous, snap)) return { ok: snap };
+    if (Date.now() >= deadline) {
+      return { error: `Pane ${target} has not settled at a shell prompt; not typing into it.` };
+    }
+    previous = snap;
+    await delay(host.runWait.promptGapMs, signal);
+  }
 }
 
 async function runCommand(
@@ -343,28 +420,80 @@ async function runCommand(
   command: string,
   signal: AbortSignal | undefined,
 ): Promise<CallToolResult> {
-  const { tmux, ps, runWait } = host;
-  // Read the pane again under its lock: a call that held it may have changed what is running.
-  const pane = await readPane(tmux, resolved.id);
-  if (pane === undefined) return failure(`Could not find pane ${target}; it may have closed.`);
-  if (pane.inMode) return failure(`Pane ${target} is in copy mode; not typing into it.`);
-  const atPrompt = shellName(pane.command) !== undefined && (await isAtPrompt(ps, pane)) === true;
-  if (!atPrompt) {
-    return failure(`Pane ${target} is busy running ${scrub(pane.command) || "something"}; not typing into it.`);
-  }
+  const { tmux, runWait } = host;
+  // Check the pane under its lock: a call that held it may have changed what is running.
+  const ready = await waitForSettledPrompt(host, resolved.id, target, signal);
+  if ("error" in ready) return failure(ready.error);
+  const id = ready.ok.pane.id;
 
-  // The command is typed literally even when it spells a key name, then Enter runs it.
-  for (const args of [sendTextArgs(pane.id, command), sendKeyArgs(pane.id, "Enter")]) {
+  // C-u clears anything half typed at the prompt. The command is typed literally, even when it
+  // spells a key name.
+  for (const args of [sendKeyArgs(id, "C-u"), sendTextArgs(id, command)]) {
     const { code } = await tmux(args);
     if (code !== 0) return failure(`Could not send the command to pane ${target}.`);
   }
+  const typed = await waitForTyped(host, ready.ok, runWait.typedWaitMs, signal);
+  if (typed === undefined) return failure(`Pane ${target} closed while the command was typed.`);
+  const enter = await tmux(sendKeyArgs(id, "Enter"));
+  if (enter.code !== 0) return failure(`Could not send the command to pane ${target}.`);
 
-  const finished = await waitForPrompt(ps, pane, runWait, signal);
+  const finished = await waitForCommand(host, typed, signal);
   if (finished === undefined) return failure(`Pane ${target} closed while the command ran.`);
 
-  const capture = await capturePane(tmux, pane.id, DEFAULT_CAPTURE_LINES);
+  const capture = await capturePane(tmux, id, DEFAULT_CAPTURE_LINES);
   if (capture === undefined) return failure(`Could not capture pane ${target} after running the command.`);
   return result({ target, ...capture, timedOut: !finished });
+}
+
+/**
+ * Waits (briefly) for the typed command to show, so the screen before Enter is known; returns that
+ * snapshot, the last one read if the screen never changed, or undefined when the pane closed.
+ */
+async function waitForTyped(
+  host: HostState,
+  prompt: PaneSnapshot,
+  waitMs: number,
+  signal: AbortSignal | undefined,
+): Promise<PaneSnapshot | undefined> {
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    const snap = await readSnapshot(host, prompt.pane.id);
+    if (snap === undefined) return undefined;
+    if (!sameScreen(prompt, snap) || Date.now() >= deadline) return snap;
+    await delay(Math.min(host.runWait.pollMs, 20), signal);
+  }
+}
+
+/**
+ * Polls until the command has finished: the shell owns the terminal and shows a settled prompt,
+ * and either a job was seen owning the terminal meanwhile or the screen has moved on from the typed
+ * line (a builtin such as `cd` never hands the terminal over). Resolves true when finished, false
+ * at the timeout, and undefined when the pane closed. Rejects with `AbortedError` on abort.
+ */
+async function waitForCommand(
+  host: HostState,
+  typed: PaneSnapshot,
+  signal: AbortSignal | undefined,
+): Promise<boolean | undefined> {
+  const wait = host.runWait;
+  const deadline = Date.now() + wait.timeoutMs;
+  await delay(wait.settleMs, signal);
+  let jobRan = false;
+  let previous: PaneSnapshot | undefined;
+  for (;;) {
+    if (signal?.aborted) throw new AbortedError();
+    const snap = await readSnapshot(host, typed.pane.id);
+    if (snap === undefined) return undefined;
+    if (!shellOwnsTerminal(snap)) {
+      jobRan = true;
+      previous = undefined;
+    } else {
+      if (isSettledPrompt(previous, snap) && (jobRan || !sameScreen(typed, snap))) return true;
+      previous = snap;
+    }
+    if (Date.now() >= deadline) return false;
+    await delay(wait.pollMs, signal);
+  }
 }
 
 /** The pane's last `lines` lines, capped and redacted, or undefined when tmux cannot capture it. */
@@ -379,29 +508,6 @@ async function capturePane(
   const capped = trimCapture(stdout, lines, MAX_CAPTURE_BYTES);
   const scrubbed = trimCapture(scrub(capped.text), lines, MAX_CAPTURE_BYTES);
   return { text: scrubbed.text, truncated: capped.truncated || scrubbed.truncated };
-}
-
-/**
- * Polls until the pane's shell owns the terminal's foreground again. Resolves true when it does,
- * false at the timeout, and undefined when the shell is gone (the pane closed). Rejects with
- * `AbortedError` when `signal` aborts.
- */
-async function waitForPrompt(
-  ps: ProcessExec,
-  pane: PaneInfo,
-  wait: RunWait,
-  signal: AbortSignal | undefined,
-): Promise<boolean | undefined> {
-  const deadline = Date.now() + wait.timeoutMs;
-  await delay(wait.settleMs, signal);
-  for (;;) {
-    if (signal?.aborted) throw new AbortedError();
-    const atPrompt = await isAtPrompt(ps, pane);
-    if (atPrompt === undefined) return undefined;
-    if (atPrompt) return true;
-    if (Date.now() >= deadline) return false;
-    await delay(wait.pollMs, signal);
-  }
 }
 
 /** The request's path, or undefined when the target cannot be parsed (`//[`). */

@@ -29,26 +29,38 @@ ElevenLabs MCP server settings.**
   else is typed literally with `-l`. Literal text may not contain control
   characters (tabs and newlines included) or invisible formatting characters;
   send `Enter` or `Tab` items instead.
-- `host_run` only types into a pane whose shell is at its prompt: the pane's
-  command is a shell (`sh`, `bash`, `zsh`, `fish`, `dash`, `ksh`), the pane is
-  not in copy mode, and the terminal's foreground process group is the
-  shell's own pid (`ps -o tpgid= -p <pane_pid>`), so a running script is
-  refused even though tmux names it `bash`. It types the command literally,
-  presses Enter, waits until the shell owns the foreground again (at most 60
-  seconds, then `timedOut` is true), and returns the last 60 lines, capped and
-  redacted like `host_capture_pane`. At most 4 `host_run` calls run at once;
-  more get "The host server is busy. Try again shortly." A client that
-  disconnects cancels its wait.
+- `host_run` only types into a pane whose shell is idle at a drawn prompt:
+  the pane's command is a shell (`sh`, `bash`, `zsh`, `fish`, `dash`, `ksh`),
+  the pane is not in copy mode, the terminal's foreground process group is
+  the shell's own pid (`ps -o tpgid= -p <pane_pid>`, so a running script is
+  refused even though tmux names it `bash`), the cursor is past column 0, and
+  two reads 150 ms apart show the same cursor, history size and cursor line.
+  It waits up to 5 seconds for that, then refuses. It sends `C-u` (clearing
+  anything half typed), types the command literally and presses Enter. The
+  command counts as finished once the shell again owns the terminal at a
+  settled prompt and either a job owned the terminal meanwhile or the screen
+  has moved on from the typed line (builtins such as `cd` never hand the
+  terminal over). It waits at most 60 seconds (then `timedOut` is true) and
+  returns the last 60 lines, capped and redacted like `host_capture_pane`. At
+  most 4 `host_run` calls run at once; more get "The host server is busy. Try
+  again shortly." A client that disconnects cancels its wait.
 - `host_new_window` runs `new-window -d -P -F '#{session_name}:#{window_index}'`;
   `-d` leaves attached clients on the window they are viewing.
 - Each write tool resolves its target to a pane id first and holds that
   pane's lock for its whole run, so calls on one pane never interleave; calls
   on different panes run in parallel.
 
-Limit: `host_run` cannot tell a shell that is idle at its prompt from one that
-is still drawing a slow prompt (for example one that runs `git` before showing
-it). If it starts a command in that moment, it may report the command finished
-before the shell has read it. Check the returned text.
+Limits of `host_run`, which judges a prompt only from tmux formats and `ps`:
+
+- A pane whose own process is a wrapper (for example `script` or
+  `reattach-to-user-namespace` running the shell) is refused, because the
+  shell is not the pane's process and never matches the foreground group.
+- A prompt that never settles is refused after 5 seconds: one that redraws
+  itself (a clock, a spinner, an async git status), or one that leaves the
+  cursor in column 0 (an empty last prompt line).
+- A command that only changes the screen back to exactly the same prompt line
+  and position, without starting a job, is only detected at the 60 second
+  timeout.
 
 ## Security
 

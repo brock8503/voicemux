@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BUSY_MESSAGE, MAX_CONCURRENT_RUNS } from "../src/server.js";
 import {
   capturePaneArgs,
+  cursorLineArgs,
   foregroundGroupArgs,
   isKeyName,
   NEW_WINDOW_FORMAT,
@@ -21,32 +22,64 @@ type Run = { target: string; text: string; truncated: boolean; timedOut: boolean
 /** Targets that must never reach tmux, including tmux format and `#()` job syntax. */
 const hostileTargets = ["foo; rm -rf ~", "$(whoami)", "`id`", "a b", "a\nb", "", "x".repeat(65), "#{host}", "#(id)", "main#{host}"];
 const unsafeText = ["a\nb", "a\tb", "a\rb", "\u001b[A", "\u0000", "\u007f", "\u0085", "\u009b", "‮", "⁦", "​", "‍", "﻿", " ", " "];
-const fastWait = { timeoutMs: 200, pollMs: 5, settleMs: 0 };
+const fastWait = { timeoutMs: 200, pollMs: 5, settleMs: 0, promptWaitMs: 100, promptGapMs: 1, typedWaitMs: 50 };
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** What one read of a pane shows. Unset fields default to a drawn `$ ` prompt on row 0 owned by the shell. */
+interface Screen {
+  /** The terminal's foreground process group; the shell's pid by default, negative when ps fails. */
+  fg?: number;
+  x?: number;
+  y?: number;
+  hist?: number;
+  line?: string;
+}
 
 interface PaneSpec {
   id: string;
   pid: number;
   command?: string;
   inMode?: boolean;
-  /** The terminal's foreground group before Enter; defaults to the shell's pid (at the prompt). */
-  foreground?: number;
-  /** Foreground groups reported per poll after Enter; the last repeats. Defaults to the prompt. */
-  afterEnter?: number[];
+  /** Screens before the command is typed, one per pane read; the last repeats. */
+  before?: Screen[];
+  /** The screen once the command is typed; by default the prompt with the command after it. */
+  typed?: Screen;
+  /** Screens after Enter, one per pane read; the last repeats. By default a new prompt on row 1. */
+  afterEnter?: Screen[];
 }
 
 /**
- * A fake tmux and ps for panes addressed by target or pane id. Every call is recorded with the time
- * it started and ended, so tests can tell sequential calls from overlapping ones.
+ * A fake tmux and ps for panes addressed by target or pane id. Each `display-message` read moves
+ * the pane on to its next screen; ps and the cursor-line capture answer from the current screen.
+ * Every tmux call is recorded with the time it started and ended, so tests can tell sequential
+ * calls from overlapping ones.
  */
 function fakeHost(panes: Record<string, PaneSpec>, opts: { capture?: string; latencyMs?: number } = {}) {
   const calls: string[][] = [];
   const psCalls: string[][] = [];
   const spans: { args: string[]; start: number; end: number }[] = [];
-  const state = new Map<number, { entered: boolean; polls: number }>();
+  type Phase = { name: "before" | "typed" | "after"; reads: number; text: string; screen: Screen };
+  const phases = new Map<string, Phase>();
   const byId = new Map(Object.values(panes).map((pane) => [pane.id, pane]));
   const find = (target: string) => panes[target] ?? byId.get(target);
   const paneOf = (pid: number) => Object.values(panes).find((pane) => pane.pid === pid);
+  const phaseOf = (pane: PaneSpec) => {
+    let phase = phases.get(pane.id);
+    if (!phase) {
+      phase = { name: "before", reads: 0, text: "", screen: {} };
+      phases.set(pane.id, phase);
+    }
+    return phase;
+  };
+  const pick = (screens: Screen[], index: number) => screens[Math.min(index, screens.length - 1)]!;
+  const nextScreen = (pane: PaneSpec): Screen => {
+    const phase = phaseOf(pane);
+    const index = phase.reads;
+    phase.reads += 1;
+    if (phase.name === "before") return pick(pane.before ?? [{}], index);
+    if (phase.name === "typed") return pane.typed ?? { x: 2 + phase.text.length, line: `$ ${phase.text}` };
+    return pick(pane.afterEnter ?? [{ y: 1 }], index);
+  };
 
   const tmux: TmuxExec = async (args) => {
     calls.push(args);
@@ -56,17 +89,26 @@ function fakeHost(panes: Record<string, PaneSpec>, opts: { capture?: string; lat
     const target = args[args.indexOf("-t") + 1] ?? "";
     const pane = find(target);
     switch (args[0]) {
-      case "display-message":
+      case "display-message": {
         if (!pane) return { stdout: "", code: 1 };
-        return { stdout: `${pane.id}\t${pane.pid}\t${pane.inMode ? 1 : 0}\t${pane.command ?? "zsh"}\n`, code: 0 };
-      case "send-keys":
+        const screen = nextScreen(pane);
+        phaseOf(pane).screen = screen;
+        const fields = [pane.id, pane.pid, pane.inMode ? 1 : 0, screen.x ?? 2, screen.y ?? 0, screen.hist ?? 0];
+        return { stdout: `${fields.join("\t")}\t${pane.command ?? "zsh"}\n`, code: 0 };
+      }
+      case "send-keys": {
         if (!pane) return { stdout: "", code: 1 };
-        if (args.at(-1) === "Enter") state.set(pane.pid, { entered: true, polls: 0 });
+        const phase = phaseOf(pane);
+        if (args.includes("-l") && phase.name === "before") Object.assign(phase, { name: "typed", reads: 0, text: args.at(-1) });
+        if (args.at(-1) === "Enter" && phase.name === "typed") Object.assign(phase, { name: "after", reads: 0 });
         return { stdout: "", code: 0 };
+      }
       case "capture-pane":
-        return pane ? { stdout: opts.capture ?? "$\n", code: 0 } : { stdout: "", code: 1 };
+        if (!pane) return { stdout: "", code: 1 };
+        if (args.includes("-E")) return { stdout: `${phaseOf(pane).screen.line ?? "$ "}\n`, code: 0 };
+        return { stdout: opts.capture ?? "$\n", code: 0 };
       case "new-window":
-        return pane || panes[target] ? { stdout: "main:4\n", code: 0 } : { stdout: "", code: 1 };
+        return pane ? { stdout: "main:4\n", code: 0 } : { stdout: "", code: 1 };
       default:
         return { stdout: "", code: 1 };
     }
@@ -74,19 +116,17 @@ function fakeHost(panes: Record<string, PaneSpec>, opts: { capture?: string; lat
 
   const ps: TmuxExec = async (args) => {
     psCalls.push(args);
-    const pid = Number(args.at(-1));
-    const pane = paneOf(pid);
+    const pane = paneOf(Number(args.at(-1)));
     if (!pane) return { stdout: "", code: 1 };
-    const run = state.get(pid);
-    if (!run?.entered) return { stdout: `${pane.foreground ?? pane.pid}\n`, code: 0 };
-    const sequence = pane.afterEnter ?? [pane.pid];
-    const group = sequence[Math.min(run.polls, sequence.length - 1)]!;
-    run.polls += 1;
+    const group = phaseOf(pane).screen.fg ?? pane.pid;
     if (group < 0) return { stdout: "", code: 1 };
     return { stdout: `  ${group}\n`, code: 0 };
   };
 
-  return { tmux, ps, calls, psCalls, spans };
+  /** The send-keys calls made to pane `id`, as their last argument. */
+  const sent = (id: string) => calls.filter((call) => call[0] === "send-keys" && call[2] === id).map((call) => call.at(-1));
+
+  return { tmux, ps, calls, psCalls, spans, sent };
 }
 
 const display = (target: string) => paneInfoArgs(target);
@@ -117,7 +157,10 @@ describe("argument building", () => {
 
   it("uses constant -F formats and a numeric capture range", () => {
     expect(paneInfoArgs("main")).toEqual(["display-message", "-p", "-t", "main", PANE_FORMAT]);
-    expect(PANE_FORMAT).toBe("#{pane_id}\t#{pane_pid}\t#{pane_in_mode}\t#{pane_current_command}");
+    expect(PANE_FORMAT).toBe(
+      "#{pane_id}\t#{pane_pid}\t#{pane_in_mode}\t#{cursor_x}\t#{cursor_y}\t#{history_size}\t#{pane_current_command}",
+    );
+    expect(cursorLineArgs("%1", 7)).toEqual(["capture-pane", "-p", "-t", "%1", "-S", "7", "-E", "7"]);
     expect(NEW_WINDOW_FORMAT).toBe("#{session_name}:#{window_index}");
     expect(capturePaneArgs("%1", 60)).toEqual(["capture-pane", "-p", "-J", "-t", "%1", "-S", "-60"]);
     expect(foregroundGroupArgs(123)).toEqual(["-o", "tpgid=", "-p", "123"]);
@@ -152,10 +195,14 @@ describe("text validation", () => {
 
 describe("pane parsing", () => {
   it("parses pane info and normalizes shell names", () => {
-    expect(parsePaneInfo("%3\t123\t0\t-zsh\n")).toEqual({ id: "%3", pid: 123, inMode: false, command: "-zsh" });
-    expect(parsePaneInfo("%3\t123\t1\tbash\n")?.inMode).toBe(true);
+    expect(parsePaneInfo("%3\t123\t0\t2\t5\t40\t-zsh\n")).toEqual({
+      id: "%3", pid: 123, inMode: false, cursorX: 2, cursorY: 5, historySize: 40, command: "-zsh",
+    });
+    expect(parsePaneInfo("%3\t123\t1\t0\t0\t0\tbash\n")?.inMode).toBe(true);
+    expect(parsePaneInfo("%3\t123\t0\t0\t0\t0\ta\tb")?.command).toBe("a\tb");
     expect(parsePaneInfo("")).toBeUndefined();
-    expect(parsePaneInfo("x\t1\t0\tzsh")).toBeUndefined();
+    expect(parsePaneInfo("x\t1\t0\t0\t0\t0\tzsh")).toBeUndefined();
+    expect(parsePaneInfo("%3\t123\t0\tzsh")).toBeUndefined();
     expect(shellName("-zsh")).toBe("zsh");
     expect(shellName("/bin/bash")).toBe("bash");
     expect(shellName("vim")).toBeUndefined();
@@ -244,8 +291,11 @@ describe("host_run", () => {
   let running: Running;
   afterEach(() => running.close());
 
-  it("types the command, presses Enter, waits for the shell to own the terminal again, then captures", async () => {
-    const host = fakeHost({ "main:1.0": { id: "%2", pid: 200, afterEnter: [201, 201, 200] } }, { capture: "$ make\nbuilt\n$\n" });
+  it("clears the line, types the command, presses Enter, waits for the job and the next prompt, then captures", async () => {
+    const host = fakeHost(
+      { "main:1.0": { id: "%2", pid: 200, afterEnter: [{ fg: 201 }, { fg: 201 }, { y: 2, x: 0 }, { y: 2 }] } },
+      { capture: "$ make\nbuilt\n$\n" },
+    );
     running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
     const client = await connect(running);
 
@@ -253,20 +303,104 @@ describe("host_run", () => {
 
     expect(result.isError).toBeFalsy();
     expect(structured<Run>(result)).toEqual({ target: "main:1.0", text: "$ make\nbuilt\n$", truncated: false, timedOut: false });
-    expect(host.calls).toEqual([
-      display("main:1.0"),
-      display("%2"),
-      ["send-keys", "-t", "%2", "-l", "--", "make"],
-      ["send-keys", "-t", "%2", "--", "Enter"],
-      ["capture-pane", "-p", "-J", "-t", "%2", "-S", "-60"],
-    ]);
-    // One check before typing, then polls until the foreground group is the shell's pid again.
-    expect(host.psCalls).toEqual(Array.from({ length: 4 }, () => ["-o", "tpgid=", "-p", "200"]));
+    expect(host.calls[0]).toEqual(display("main:1.0"));
+    expect(host.sent("%2")).toEqual(["C-u", "make", "Enter"]);
+    expect(host.calls.filter((call) => call[0] === "send-keys")[1]).toEqual(["send-keys", "-t", "%2", "-l", "--", "make"]);
+    expect(host.calls.at(-1)).toEqual(["capture-pane", "-p", "-J", "-t", "%2", "-S", "-60"]);
+    expect(host.psCalls.every((call) => call.join(" ") === "-o tpgid= -p 200")).toBe(true);
+    await client.close();
+  });
+
+  it("waits for a prompt that is still being drawn before typing", async () => {
+    // A shell expanding PS1 (a git prompt, say) owns the terminal with the cursor at column 0.
+    const drawing = { x: 0, line: "" };
+    const host = fakeHost({ main: { id: "%1", pid: 100, before: [drawing, drawing, drawing, drawing, {}] } });
+    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    const client = await connect(running);
+
+    const result = await client.callTool({ name: "host_run", arguments: { target: "main", command: "ls" } });
+
+    expect(result.isError).toBeFalsy();
+    const firstSend = host.calls.findIndex((call) => call[0] === "send-keys");
+    const readsBefore = host.calls.slice(0, firstSend).filter((call) => call[0] === "display-message").length;
+    expect(readsBefore).toBeGreaterThanOrEqual(6);
+    await client.close();
+  });
+
+  it("refuses a pane whose prompt never settles", async () => {
+    let tick = 0;
+    const host = fakeHost({
+      drawing: { id: "%1", pid: 100, before: [{ x: 0, line: "" }] },
+      ticking: { id: "%2", pid: 200, before: Array.from({ length: 1000 }, () => ({ line: `$ ${tick++}` })) },
+    });
+    running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
+    const client = await connect(running);
+
+    for (const target of ["drawing", "ticking"]) {
+      const result = await client.callTool({ name: "host_run", arguments: { target, command: "ls" } });
+      expect(result.isError, target).toBe(true);
+      expect(JSON.stringify(result.content)).toContain("has not settled");
+    }
+    expect(host.calls.filter((call) => call[0] === "send-keys")).toEqual([]);
+    await client.close();
+  });
+
+  it("finishes a builtin once the screen moves on to a settled prompt, without any job", async () => {
+    const host = fakeHost({
+      main: { id: "%1", pid: 100, afterEnter: [{ x: 0, y: 1, line: "" }, { x: 0, y: 1, line: "" }, { y: 1 }] },
+    });
+    running = await start(host.tmux, { ps: host.ps, runWait: { ...fastWait, timeoutMs: 5_000 } });
+    const client = await connect(running);
+
+    const started = Date.now();
+    const result = await client.callTool({ name: "host_run", arguments: { target: "main", command: "cd /tmp" } });
+
+    expect(structured<Run>(result).timedOut).toBe(false);
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(host.psCalls.length).toBeGreaterThan(0);
+    await client.close();
+  });
+
+  it("finishes a builtin in a full scrollback, where only the cursor line changes", async () => {
+    // Bottom row, history at its limit: row and history stay put; the line goes from "$ cd /tmp" to "$ ".
+    const bottom = { y: 23, hist: 2000 };
+    const host = fakeHost({
+      main: { id: "%1", pid: 100, before: [bottom], typed: { ...bottom, x: 9, line: "$ cd /tmp" }, afterEnter: [bottom] },
+    });
+    running = await start(host.tmux, { ps: host.ps, runWait: { ...fastWait, timeoutMs: 5_000 } });
+    const client = await connect(running);
+
+    const result = await client.callTool({ name: "host_run", arguments: { target: "main", command: "cd /tmp" } });
+
+    expect(structured<Run>(result).timedOut).toBe(false);
+    await client.close();
+  });
+
+  it("does not finish while the screen still shows the typed line or the next prompt is being drawn", async () => {
+    const typed = { x: 7, line: "$ sleep" };
+    const host = fakeHost({
+      main: {
+        id: "%1",
+        pid: 100,
+        typed,
+        afterEnter: [typed, typed, typed, { x: 0, y: 1, line: "" }, { x: 0, y: 1, line: "" }, { y: 1 }],
+      },
+    });
+    running = await start(host.tmux, { ps: host.ps, runWait: { ...fastWait, timeoutMs: 5_000 } });
+    const client = await connect(running);
+
+    const result = await client.callTool({ name: "host_run", arguments: { target: "main", command: "sleep" } });
+
+    expect(structured<Run>(result).timedOut).toBe(false);
+    const enter = host.calls.findIndex((call) => call.at(-1) === "Enter");
+    const readsAfter = host.calls.slice(enter).filter((call) => call[0] === "display-message").length;
+    // Three typed-line reads, two drawing reads, then two matching prompt reads.
+    expect(readsAfter).toBeGreaterThanOrEqual(7);
     await client.close();
   });
 
   it("refuses a pane whose shell is running a script, even though tmux names the command bash", async () => {
-    const host = fakeHost({ main: { id: "%1", pid: 100, command: "bash", foreground: 150 } });
+    const host = fakeHost({ main: { id: "%1", pid: 100, command: "bash", before: [{ fg: 150 }] } });
     running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
     const client = await connect(running);
 
@@ -306,7 +440,7 @@ describe("host_run", () => {
   });
 
   it("reports timedOut and still captures when the command outlives the wait", async () => {
-    const host = fakeHost({ main: { id: "%1", pid: 100, afterEnter: [101] } }, { capture: "$ sleep 999\n" });
+    const host = fakeHost({ main: { id: "%1", pid: 100, afterEnter: [{ fg: 101 }] } }, { capture: "$ sleep 999\n" });
     running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
     const client = await connect(running);
 
@@ -318,7 +452,7 @@ describe("host_run", () => {
   });
 
   it("reports an error when the shell exits while the command runs", async () => {
-    const host = fakeHost({ main: { id: "%1", pid: 100, afterEnter: [101, -1] } });
+    const host = fakeHost({ main: { id: "%1", pid: 100, afterEnter: [{ fg: 101 }, { fg: -1 }] } });
     running = await start(host.tmux, { ps: host.ps, runWait: fastWait });
     const client = await connect(running);
 
@@ -413,8 +547,8 @@ describe("pane locking and cancellation", () => {
   });
 
   it("holds the pane through host_run, so keys sent meanwhile wait for it", async () => {
-    const host = fakeHost({ main: { id: "%1", pid: 100, afterEnter: [101, 101, 101, 101, 100] } });
-    running = await start(host.tmux, { ps: host.ps, runWait: { timeoutMs: 5_000, pollMs: 10, settleMs: 0 } });
+    const host = fakeHost({ main: { id: "%1", pid: 100, afterEnter: [{ fg: 101 }, { fg: 101 }, { fg: 101 }, { y: 1 }] } });
+    running = await start(host.tmux, { ps: host.ps, runWait: { ...fastWait, timeoutMs: 5_000, pollMs: 10 } });
     const client = await connect(running);
 
     const run = client.callTool({ name: "host_run", arguments: { target: "main", command: "make" } });
@@ -422,7 +556,7 @@ describe("pane locking and cancellation", () => {
     const keys = client.callTool({ name: "host_send_keys", arguments: { target: "main", keys: ["later"] } });
     await Promise.all([run, keys]);
 
-    const capture = host.calls.findIndex((call) => call[0] === "capture-pane");
+    const capture = host.calls.findIndex((call) => call[0] === "capture-pane" && !call.includes("-E"));
     const later = host.calls.findIndex((call) => call.at(-1) === "later");
     expect(capture).toBeGreaterThan(-1);
     expect(later).toBeGreaterThan(capture);
@@ -430,22 +564,22 @@ describe("pane locking and cancellation", () => {
   });
 
   it("stops polling and releases the pane when the client disconnects", async () => {
-    const host = fakeHost({ main: { id: "%1", pid: 100, afterEnter: [101] } });
-    running = await start(host.tmux, { ps: host.ps, runWait: { timeoutMs: 30_000, pollMs: 10, settleMs: 0 } });
+    const host = fakeHost({ main: { id: "%1", pid: 100, afterEnter: [{ fg: 101 }] } });
+    running = await start(host.tmux, { ps: host.ps, runWait: { ...fastWait, timeoutMs: 30_000, pollMs: 10 } });
     const client = await connect(running);
     // A disconnect closes the HTTP request; the SDK's own cancel notification would not reach a
     // stateless server's handler, so the test drops the connection the way a timed-out client does.
     const leaving = await connect(running);
 
     const run = leaving.callTool({ name: "host_run", arguments: { target: "main", command: "sleep 999" } });
-    while (host.psCalls.length < 3) await sleep(2);
+    while (!host.calls.some((call) => call.at(-1) === "Enter") || host.psCalls.length < 6) await sleep(2);
     await leaving.close();
     await expect(run).rejects.toThrow();
     await sleep(50);
     const pollsAfterAbort = host.psCalls.length;
     await sleep(100);
     expect(host.psCalls.length).toBe(pollsAfterAbort);
-    expect(host.calls.some((call) => call[0] === "capture-pane")).toBe(false);
+    expect(host.calls.some((call) => call[0] === "capture-pane" && !call.includes("-E"))).toBe(false);
 
     // The lock is free again, so a new call on the pane goes straight through.
     const keys = await client.callTool({ name: "host_send_keys", arguments: { target: "main", keys: ["q"] } });
@@ -455,10 +589,10 @@ describe("pane locking and cancellation", () => {
 
   it(`refuses more than ${MAX_CONCURRENT_RUNS} host_run calls at once, and frees the slots afterwards`, async () => {
     const panes = Object.fromEntries(
-      Array.from({ length: 6 }, (_, i) => [`p${i}`, { id: `%${i}`, pid: 100 + i, afterEnter: [1] }]),
+      Array.from({ length: 6 }, (_, i) => [`p${i}`, { id: `%${i}`, pid: 100 + i, afterEnter: [{ fg: 1 }] as Screen[] }]),
     );
     const host = fakeHost(panes);
-    running = await start(host.tmux, { ps: host.ps, runWait: { timeoutMs: 30_000, pollMs: 10, settleMs: 0 } });
+    running = await start(host.tmux, { ps: host.ps, runWait: { ...fastWait, timeoutMs: 30_000, pollMs: 10 } });
     const client = await connect(running);
     const leaving = await Promise.all(Array.from({ length: MAX_CONCURRENT_RUNS }, () => connect(running)));
 
@@ -474,7 +608,7 @@ describe("pane locking and cancellation", () => {
     await Promise.all(leaving.map((other) => other.close()));
     await Promise.allSettled(runs);
     await sleep(50);
-    panes.p5!.afterEnter = [105];
+    panes.p5!.afterEnter = [{ y: 1 }];
     const after = await client.callTool({ name: "host_run", arguments: { target: "p5", command: "ls" } });
     expect(after.isError).toBeFalsy();
     await client.close();
@@ -496,6 +630,7 @@ describe("host_new_window", () => {
     expect(structured(unnamed)).toEqual({ window: "main:4" });
     expect(structured(named)).toEqual({ window: "main:4" });
     expect(host.calls).toEqual([display("main"), newWindowArgs("main"), display("main"), newWindowArgs("main", "logs")]);
+    expect(newWindowArgs("main")).toContain("-d");
     await client.close();
   });
 

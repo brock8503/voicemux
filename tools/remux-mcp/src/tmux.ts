@@ -121,8 +121,9 @@ export function sendTextArgs(target: string, text: string): string[] {
   return ["send-keys", "-t", target, "-l", "--", text];
 }
 
-/** Constant format: tab-separated so a pane's command name cannot shift the fields. */
-export const PANE_FORMAT = "#{pane_id}\t#{pane_pid}\t#{pane_in_mode}\t#{pane_current_command}";
+/** Constant format: tab-separated, with the command last so a name holding a tab cannot shift fields. */
+export const PANE_FORMAT =
+  "#{pane_id}\t#{pane_pid}\t#{pane_in_mode}\t#{cursor_x}\t#{cursor_y}\t#{history_size}\t#{pane_current_command}";
 
 export function paneInfoArgs(target: string): string[] {
   return ["display-message", "-p", "-t", target, PANE_FORMAT];
@@ -135,16 +136,28 @@ export interface PaneInfo {
   pid: number;
   /** True in copy mode or another mode, where keys go to the mode rather than the program. */
   inMode: boolean;
+  cursorX: number;
+  /** The cursor's row on the visible screen (0 is the top). */
+  cursorY: number;
+  /** Lines scrolled off into history; with `cursorY`, how far output has advanced. */
+  historySize: number;
   /** The foreground process's name. */
   command: string;
 }
 
 export function parsePaneInfo(stdout: string): PaneInfo | undefined {
   const fields = stdout.replace(/\r?\n$/, "").split("\t");
-  if (fields.length < 4) return undefined;
-  const [id, pid, inMode] = fields as [string, string, string];
-  if (!/^%\d+$/.test(id) || !/^\d+$/.test(pid) || !/^\d+$/.test(inMode)) return undefined;
-  return { id, pid: Number(pid), inMode: inMode !== "0", command: fields.slice(3).join("\t") };
+  if (fields.length < 7) return undefined;
+  const [id, ...rest] = fields as [string, ...string[]];
+  const numbers = rest.slice(0, 5);
+  if (!/^%\d+$/.test(id) || !numbers.every((value) => /^\d+$/.test(value))) return undefined;
+  const [pid, inMode, cursorX, cursorY, historySize] = numbers.map(Number) as [number, number, number, number, number];
+  return { id, pid, inMode: inMode !== 0, cursorX, cursorY, historySize, command: fields.slice(6).join("\t") };
+}
+
+/** Captures just the visible row `row`, the line the cursor is on. */
+export function cursorLineArgs(target: string, row: number): string[] {
+  return ["capture-pane", "-p", "-t", target, "-S", String(row), "-E", String(row)];
 }
 
 /** `ps` arguments for the foreground process group of the terminal `pid` is attached to. */
