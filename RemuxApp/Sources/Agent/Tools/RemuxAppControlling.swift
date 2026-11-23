@@ -32,7 +32,7 @@ import Foundation
     func agents() -> [AgentHerdrAgentSummary]
 }
 
-enum AgentSplitDirection: String, Equatable, Sendable { case right, down }
+enum AgentSplitDirection: String, Equatable, Sendable, Encodable { case right, down }
 
 struct AgentKey: Equatable, Sendable {
     enum Base: Equatable, Sendable {
@@ -59,6 +59,8 @@ enum AgentScreenState: Equatable, Sendable {
     case terminal(AgentTerminalState)
 }
 
+/// Encodes as an object whose `screen` key is `home` or `terminal`; a
+/// terminal adds the flat `AgentTerminalState` fields beside it.
 extension AgentScreenState: Encodable {
     private enum CodingKeys: String, CodingKey { case screen }
 
@@ -69,6 +71,8 @@ extension AgentScreenState: Encodable {
             try container.encode("home", forKey: .screen)
         case .terminal(let state):
             try state.encode(to: encoder)
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode("terminal", forKey: .screen)
         }
     }
 }

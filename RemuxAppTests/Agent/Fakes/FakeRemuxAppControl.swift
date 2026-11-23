@@ -9,11 +9,22 @@ import Foundation
 /// `typeText(ls -la, submit: true)`, `readPane(nil, lines: 40)`,
 /// `openSession(mac-mini, logs)`.
 ///
-/// Set `errors["methodName"]` to make that method throw after recording.
+/// Newlines and carriage returns in arguments are recorded as the two-character
+/// sequences `\n` and `\r`, so each call stays on one line.
+///
+/// `sendKeys` records each key as one token, tokens separated by a space:
+/// modifiers in the fixed order `C-`, `M-`, `S-`, then the base key, which is
+/// the character itself or one of Enter, Escape, Tab, BackTab, Backspace, Up,
+/// Down, Left, Right, Home, End, PageUp, PageDown. Example: `sendKeys(C-M-S-Up C-c)`.
+///
+/// Set `errors["methodName"]` to make that method throw after recording, and
+/// add a method name to `hangingMethods` to make that async method wait until
+/// its task is cancelled (supported by `readPane` and `runCommand`).
 @MainActor
 final class FakeRemuxAppControl: RemuxAppControlling {
     var calls: [String] = []
     var errors: [String: Error] = [:]
+    var hangingMethods: Set<String> = []
 
     var screenValue: AgentScreenState = .home
     var serversValue: [AgentServerSummary] = []
@@ -26,14 +37,24 @@ final class FakeRemuxAppControl: RemuxAppControlling {
 
     var screen: AgentScreenState { screenValue }
 
+    private func log(_ call: String) {
+        calls.append(call.replacingOccurrences(of: "\n", with: "\\n").replacingOccurrences(of: "\r", with: "\\r"))
+    }
+
     private func record(_ call: String, _ method: String = #function) throws {
-        calls.append(call)
+        log(call)
         let name = String(method.prefix { $0 != "(" })
         if let error = errors[name] { throw error }
     }
 
+    private func hangIfAsked(_ method: String = #function) async throws {
+        let name = String(method.prefix { $0 != "(" })
+        guard hangingMethods.contains(name) else { return }
+        while true { try await Task.sleep(for: .seconds(60)) }
+    }
+
     func servers() -> [AgentServerSummary] {
-        calls.append("servers()")
+        log("servers()")
         return serversValue
     }
 
@@ -48,7 +69,7 @@ final class FakeRemuxAppControl: RemuxAppControlling {
 
     func switchSession(_ session: String) throws { try record("switchSession(\(session))") }
 
-    func goHome() async { calls.append("goHome()") }
+    func goHome() async { log("goHome()") }
 
     func focusWindow(_ window: String) throws { try record("focusWindow(\(window))") }
 
@@ -60,6 +81,7 @@ final class FakeRemuxAppControl: RemuxAppControlling {
 
     func readPane(_ pane: String?, lines: Int) async throws -> AgentPaneText {
         try record("readPane(\(pane ?? "nil"), lines: \(lines))")
+        try await hangIfAsked()
         return paneText
     }
 
@@ -71,6 +93,7 @@ final class FakeRemuxAppControl: RemuxAppControlling {
 
     func runCommand(_ command: String, pane: String?) async throws -> AgentPaneText {
         try record("runCommand(\(command), pane: \(pane ?? "nil"))")
+        try await hangIfAsked()
         return commandResult
     }
 
@@ -85,12 +108,12 @@ final class FakeRemuxAppControl: RemuxAppControlling {
     func runShortcut(named: String) async throws { try record("runShortcut(\(named))") }
 
     func settings() -> TerminalSettings {
-        calls.append("settings()")
+        log("settings()")
         return settingsValue
     }
 
     func updateSettings(theme: TerminalTheme?, fontSize: Float32?) async {
-        calls.append("updateSettings(theme: \(theme?.rawValue ?? "nil"), fontSize: \(fontSize.map { "\($0)" } ?? "nil"))")
+        log("updateSettings(theme: \(theme?.rawValue ?? "nil"), fontSize: \(fontSize.map { "\($0)" } ?? "nil"))")
     }
 
     func closePane(_ pane: String) throws { try record("closePane(\(pane))") }
@@ -107,7 +130,7 @@ final class FakeRemuxAppControl: RemuxAppControlling {
     }
 
     func agents() -> [AgentHerdrAgentSummary] {
-        calls.append("agents()")
+        log("agents()")
         return agentsValue
     }
 

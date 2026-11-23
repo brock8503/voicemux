@@ -90,4 +90,71 @@ final class RemuxToolCatalogTests: XCTestCase {
         XCTAssertEqual(n["minimum"] as? Int, 1)
         XCTAssertEqual(n["maximum"] as? Int, 5)
     }
+
+    func testEveryToolSchemaEncodesAsObjectWithExistingRequiredKeys() throws {
+        for tool in RemuxToolCatalog.all(fullControl: true) {
+            let data = try JSONEncoder().encode(tool.parameters)
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any], tool.name)
+            XCTAssertEqual(json["type"] as? String, "object", tool.name)
+            let properties = try XCTUnwrap(json["properties"] as? [String: Any], tool.name)
+            let required = try XCTUnwrap(json["required"] as? [String], tool.name)
+            for key in required { XCTAssertNotNil(properties[key], "\(tool.name).\(key)") }
+        }
+    }
+
+    func testIntRejectsFractionalNumber() throws {
+        let args = try AgentToolArguments(Data(#"{"lines":40.5}"#.utf8))
+        XCTAssertThrowsError(try args.int("lines", default: 60)) {
+            XCTAssertEqual($0 as? AgentToolArgumentError, .wrongType("lines", expected: "integer"))
+        }
+    }
+
+    func testBoolAndStringsRejectWrongTypes() throws {
+        let args = try AgentToolArguments(Data(#"{"flag":"yes","keys":"Enter","mixed":["a",1]}"#.utf8))
+        XCTAssertThrowsError(try args.bool("flag", default: false)) {
+            XCTAssertEqual($0.localizedDescription, "flag must be a boolean.")
+        }
+        XCTAssertThrowsError(try args.strings("keys")) {
+            XCTAssertEqual($0.localizedDescription, "keys must be an array of strings.")
+        }
+        XCTAssertThrowsError(try args.strings("mixed")) {
+            XCTAssertEqual($0 as? AgentToolArgumentError, .wrongType("mixed", expected: "array of strings"))
+        }
+    }
+
+    func testExplicitNullIsTreatedAsMissing() throws {
+        let args = try AgentToolArguments(Data(#"{"text":null,"lines":null,"flag":null,"keys":null,"pane":null}"#.utf8))
+        XCTAssertThrowsError(try args.string("text")) { XCTAssertEqual($0 as? AgentToolArgumentError, .missing("text")) }
+        XCTAssertEqual(try args.int("lines", default: 60), 60)
+        XCTAssertEqual(try args.bool("flag", default: true), true)
+        XCTAssertThrowsError(try args.strings("keys")) { XCTAssertEqual($0 as? AgentToolArgumentError, .missing("keys")) }
+        XCTAssertNil(args.optionalString("pane"))
+        XCTAssertNil(try args.stringIfPresent("pane"))
+        XCTAssertNil(try args.intIfPresent("lines"))
+    }
+
+    func testOptionalAccessorsRejectWrongTypes() throws {
+        let args = try AgentToolArguments(Data(#"{"pane":3,"font_size":"big","lines":0}"#.utf8))
+        XCTAssertThrowsError(try args.stringIfPresent("pane")) { XCTAssertEqual($0.localizedDescription, "pane must be a string.") }
+        XCTAssertThrowsError(try args.intIfPresent("font_size")) { XCTAssertEqual($0.localizedDescription, "font_size must be an integer.") }
+        XCTAssertThrowsError(try args.int("lines", default: 60, in: 1...500)) {
+            XCTAssertEqual($0 as? AgentToolArgumentError, .outOfRange("lines", 1...500))
+            XCTAssertEqual($0.localizedDescription, "lines must be between 1 and 500.")
+        }
+    }
+
+    func testDisconnectDescriptionNamesTheSession() throws {
+        let tool = try XCTUnwrap(RemuxToolCatalog.all(fullControl: false).first { $0.name == "disconnect" })
+        XCTAssertTrue(tool.description.hasPrefix("Disconnects the named session (default: the one on screen)"), tool.description)
+    }
+
+    func testOutputFlagsMatchTheToolsThatNeedThem() {
+        let tools = RemuxToolCatalog.all(fullControl: true)
+        XCTAssertEqual(Set(tools.filter(\.scrubsOutput).map(\.name)), ["read_pane", "run_command", "tmux"])
+        XCTAssertEqual(Set(tools.filter(\.needsTerminal).map(\.name)), [
+            "switch_session", "read_pane", "focus_window", "focus_pane", "zoom_pane", "type_text", "send_keys",
+            "run_command", "new_window", "split_pane", "rename_window", "run_shortcut", "close_pane",
+            "close_window", "tmux",
+        ])
+    }
 }

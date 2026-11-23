@@ -6,6 +6,10 @@ struct RemuxToolDefinition: Sendable {
     let tier: AgentToolTier
     let parameters: JSONSchema
     let tmuxOnly: Bool
+    /// The tool acts on the open terminal, so it fails on Home before asking for approval.
+    let needsTerminal: Bool
+    /// Every string in the tool's output and error leaves through `AgentOutputRedacting.scrub`.
+    let scrubsOutput: Bool
     let handler: @MainActor @Sendable (AgentToolArguments, any RemuxAppControlling) async throws -> AgentToolOutput
 }
 
@@ -17,15 +21,50 @@ struct AgentToolOutput: Encodable, Equatable, Sendable {
     func encode(to encoder: Encoder) throws {
         try object.encode(to: encoder)
     }
+
+    /// The output as a JSON object string with sorted keys, as sent to the agent.
+    var jsonString: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(self) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// Every string value, at any depth, passed through `transform`. Keys are kept.
+    func mapStrings(_ transform: (String) -> String) -> AgentToolOutput {
+        AgentToolOutput(object.mapValues { $0.mapStrings(transform) })
+    }
+}
+
+extension JSONValue {
+    /// `value` encoded to JSON and read back, so tool outputs can embed model types.
+    init(encoding value: some Encodable) throws {
+        let data = try JSONEncoder().encode(value)
+        self = try JSONDecoder().decode(JSONValue.self, from: data)
+    }
+
+    func mapStrings(_ transform: (String) -> String) -> JSONValue {
+        switch self {
+        case .string(let text): return .string(transform(text))
+        case .array(let items): return .array(items.map { $0.mapStrings(transform) })
+        case .object(let fields): return .object(fields.mapValues { $0.mapStrings(transform) })
+        case .null, .bool, .number: return self
+        }
+    }
 }
 
 enum AgentToolArgumentError: LocalizedError, Equatable {
     case missing(String)
     case wrongType(String, expected: String)
+    case outOfRange(String, ClosedRange<Int>)
+    /// A value of the right type that is still unusable; `message` names the field.
+    case invalid(String, message: String)
 
     var errorDescription: String? {
         switch self {
         case .missing(let key): return "\(key) is required."
+        case .outOfRange(let key, let range): return "\(key) must be between \(range.lowerBound) and \(range.upperBound)."
+        case .invalid(_, let message): return message
         case .wrongType(let key, let expected): let article = "aeiou".contains(expected.first ?? "x") ? "an" : "a"
             return "\(key) must be \(article) \(expected)."
         }
@@ -71,6 +110,30 @@ struct AgentToolArguments: Sendable {
             throw AgentToolArgumentError.wrongType(key, expected: "integer")
         }
         return Int(number)
+    }
+
+    func int(_ key: String, default fallback: Int?, in range: ClosedRange<Int>) throws -> Int {
+        let value = try int(key, default: fallback)
+        guard range.contains(value) else { throw AgentToolArgumentError.outOfRange(key, range) }
+        return value
+    }
+
+    /// The string at `key`, or nil when absent or null; throws when it is another type.
+    func stringIfPresent(_ key: String) throws -> String? {
+        guard present(key) != nil else { return nil }
+        return try string(key)
+    }
+
+    /// The integer at `key`, or nil when absent or null; throws when it is another type.
+    func intIfPresent(_ key: String) throws -> Int? {
+        guard present(key) != nil else { return nil }
+        return try int(key, default: nil)
+    }
+
+    /// A required boolean.
+    func bool(_ key: String) throws -> Bool {
+        guard present(key) != nil else { throw AgentToolArgumentError.missing(key) }
+        return try bool(key, default: false)
     }
 
     func bool(_ key: String, default fallback: Bool) throws -> Bool {

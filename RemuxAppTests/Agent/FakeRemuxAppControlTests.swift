@@ -18,4 +18,16 @@ final class FakeRemuxAppControlTests: XCTestCase {
         }
         XCTAssertEqual(fake.calls.last, "openSession(mac-mini, logs)")
     }
+
+    func testRecordedCallsStayOnOneLine() throws {
+        let fake = FakeRemuxAppControl()
+        try fake.typeText("a\nb\rc", submit: false)
+        XCTAssertEqual(fake.calls, [#"typeText(a\nb\rc, submit: false)"#])
+    }
+
+    func testRecordsSendKeysInModifierOrder() throws {
+        let fake = FakeRemuxAppControl()
+        try fake.sendKeys([AgentKey(base: .up, control: true, meta: true, shift: true), AgentKey(base: .character("c"), control: true, meta: false, shift: false)])
+        XCTAssertEqual(fake.calls, ["sendKeys(C-M-S-Up C-c)"])
+    }
 }
