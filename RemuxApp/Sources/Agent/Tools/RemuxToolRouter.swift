@@ -58,9 +58,13 @@ struct AgentApprovalCancellation: Equatable, Sendable {
     let approvals: AgentApprovalCenter
     private let redactor: any AgentOutputRedacting
     private let timeouts: AgentToolTimeouts
-    /// The conversation now current, read when a call arrives and again before it is queued or run.
+    /// The conversation now current, read when a call arrives and again before it is queued or run, or
+    /// `noConversation` when none is connecting or live; a call is refused while that is so.
     /// `AgentApprovalCoordinator` points it at `AgentSession.conversation`.
     var currentConversation: @MainActor () -> Int = { 0 }
+
+    /// What `currentConversation` returns once a conversation has ended or failed.
+    static let noConversation = -1
 
     /// Act tools that work on the focused pane unless given one.
     static let focusedPaneTools: Set<String> = ["type_text", "send_keys", "run_command", "split_pane", "run_shortcut"]
@@ -187,7 +191,7 @@ struct AgentApprovalCancellation: Equatable, Sendable {
                 return enqueue(call, arguments: arguments, arrival: arrival, conversation: conversation)
             }
         }
-        guard conversation == currentConversation() else {
+        guard isCurrent(conversation) else {
             return Self.failure(Self.conversationEndedMessage)
         }
         return await run(tool, arguments: arguments, approved: approved != nil, arrival: arrival)
@@ -200,7 +204,7 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         arrival: ContinuousClock.Instant,
         conversation: Int
     ) -> AgentToolReply {
-        guard conversation == currentConversation() else {
+        guard isCurrent(conversation) else {
             return Self.failure(Self.conversationEndedMessage)
         }
         var request: AgentApprovalRequest
@@ -217,6 +221,11 @@ struct AgentApprovalCancellation: Equatable, Sendable {
             return Self.failure("A tool call with id \(call.id) is already waiting for approval.")
         }
         return .pending
+    }
+
+    /// Whether `conversation`, the one a call came from, is still the one connecting or live.
+    private func isCurrent(_ conversation: Int) -> Bool {
+        conversation != Self.noConversation && conversation == currentConversation()
     }
 
     private func blocker(for tool: RemuxToolDefinition) -> AgentControlError? {

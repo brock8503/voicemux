@@ -776,6 +776,17 @@ final class RemuxToolRouterTests: XCTestCase {
         }
     }
 
+    func testNoConversationRefusesEveryCall() async {
+        let (router, control, approvals) = makeRouter()
+        router.currentConversation = { RemuxToolRouter.noConversation }
+        let read = await router.handle(call("get_screen_state"))
+        XCTAssertEqual(read, failure("The conversation has ended."))
+        let act = await router.handle(call("close_pane", #"{"pane":"%3"}"#, id: "p"))
+        XCTAssertEqual(act, failure("The conversation has ended."))
+        XCTAssertTrue(approvals.pending.isEmpty)
+        XCTAssertTrue(control.calls.isEmpty)
+    }
+
     func testRequestsCarryTheirConversation() async throws {
         let (router, control, approvals) = makeRouter()
         var conversation = 7

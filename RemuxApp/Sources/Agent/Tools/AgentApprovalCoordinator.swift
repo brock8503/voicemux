@@ -14,10 +14,11 @@ import Foundation
 /// When the conversation ends or fails, or a new one starts connecting, every waiting request is cancelled
 /// (`cancelled`): nothing runs and nothing is sent, and the tool records are failed locally. A call that
 /// lands in the queue after the end, because the router was still deciding, is swept the same way. The
-/// router's `typeFreely` goes back to `typeFreelyDefault` at the same time. The coordinator points the
-/// router's `currentConversation` at the session, so the router stamps each request with its conversation
-/// and refuses one that would be queued or run after it; a request stamped with an earlier conversation
-/// that still reaches the queue is cancelled.
+/// router's `typeFreely` goes back to `typeFreelyDefault` when a conversation ends and whenever a new one
+/// starts, a mode switch that goes straight to connecting included. The coordinator points the router's
+/// `currentConversation` at the session while it is connecting or live (`RemuxToolRouter.noConversation`
+/// otherwise), so the router stamps each request with its conversation and refuses one that would be queued
+/// or run after it; a request stamped with an earlier conversation that still reaches the queue is cancelled.
 @MainActor final class AgentApprovalCoordinator: ObservableObject {
     /// How long a request may wait for the user. Under the 120 seconds the agent waits for the reply.
     static let expiry: Duration = .seconds(110)
@@ -66,12 +67,17 @@ import Foundation
         self.isOver = !Self.isActive(session.phase)
         self.conversation = session.conversation
         // The router stamps each request with the conversation it came from and refuses stale ones.
-        router.currentConversation = { [weak session] in session?.conversation ?? -1 }
-        // `@Published` announces a value before it lands; each handler works from the announced value.
+        // Once the conversation has ended or failed, even before `end` counts a new one, nothing is current.
+        router.currentConversation = { [weak session] in
+            guard let session, Self.isActive(session.phase) else { return RemuxToolRouter.noConversation }
+            return session.conversation
+        }
+        // `@Published` announces a value before it lands; each handler works from the announced value. The
+        // phase isn't deduplicated: a launch from `.connecting` announces `.connecting` again for a new conversation.
         observations = [
             center.objectWillChange.sink { [weak self] in self?.objectWillChange.send() },
             center.$pending.sink { [weak self] in self?.pendingChanged($0) },
-            session.$phase.dropFirst().removeDuplicates().sink { [weak self] in self?.phaseChanged($0) },
+            session.$phase.dropFirst().sink { [weak self] in self?.phaseChanged($0) },
             session.$transcript.sink { [weak self] _ in self?.scheduleSweep() },
         ]
     }
@@ -128,12 +134,14 @@ import Foundation
         // A launch counts its conversation before it announces `.connecting`.
         let isNewConversation = session.conversation != conversation
         conversation = session.conversation
+        // Typing freely lasts one conversation, even when a mode switch starts the next without an end.
+        if isNewConversation { router.policy.typeFreely = typeFreelyDefault }
         switch phase {
         case .live:
             isOver = false
         case .connecting:
             if isNewConversation {
-                // Requests left from the previous conversation; typeFreely was reset when it ended.
+                // Requests left from the previous conversation.
                 sweep()
                 expired = []
                 cancelled = []

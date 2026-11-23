@@ -150,20 +150,55 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
     func testApprovalQueuedAfterTheEndIsCancelled() async {
         let h = makeHarness([Self.typeLs])
         let router = h.router
-        // The conversation ends while the router is still deciding; the call lands in the queue afterwards.
+        // The conversation ends before the router sees the call; it is refused instead of queued.
         h.session.toolHandler = { [weak session = h.session] call in
             await session?.end()
             return await router.handle(call)
         }
         await start(h)
 
-        let swept = await agentWaitUntil {
-            h.center.pending.isEmpty && h.session.toolRecord("c1")?.status != .awaitingApproval
-        }
-        XCTAssertTrue(swept, "\(h.center.pending.map(\.id)) \(String(describing: h.session.toolRecord("c1")?.status))")
-        XCTAssertEqual(h.coordinator.cancelled, ["c1"])
+        XCTAssertTrue(h.center.pending.isEmpty)
+        XCTAssertEqual(h.transport.toolReplies["c1"], .failure(message: RemuxToolRouter.conversationEndedMessage, userRejected: false))
+        XCTAssertNotEqual(h.session.toolRecord("c1")?.status, .awaitingApproval)
         XCTAssertTrue(h.control.calls.isEmpty)
         XCTAssertEqual(h.transport.sentToolResults, [])
+    }
+
+    /// A call stamped while its conversation was current that reaches the queue only after it ended is swept.
+    func testApprovalStampedBeforeTheEndThatLandsAfterIsCancelled() async {
+        let h = makeHarness([])
+        await h.session.launch(mode: .text)
+        var late = AgentApprovalRequest(
+            id: "late", toolName: "close_pane", title: "Close pane", detail: "%3", target: .pane("%3"), scope: nil,
+            isMCP: false, call: AgentToolCall(id: "late", name: "close_pane", arguments: Data(#"{"pane":"%3"}"#.utf8), expectsResponse: true)
+        )
+        late.conversation = h.session.conversation
+        await h.session.end()
+        h.center.enqueue(late)
+
+        let swept = await agentWaitUntil { h.center.pending.isEmpty }
+        XCTAssertTrue(swept)
+        XCTAssertEqual(h.coordinator.cancelled, ["late"])
+        XCTAssertTrue(h.control.calls.isEmpty)
+    }
+
+    /// A read or navigate call that lands after the transport reports the end, before `end` runs, is refused.
+    func testACallAfterTheTransportReportsTheEndIsRefused() async {
+        for ending in [AgentPhase.ended(reason: nil), .failed(message: "The connection dropped.")] {
+            let h = makeHarness(
+                [],
+                after: [.phase(ending), .delay(milliseconds: 50), .toolCall(id: "r1", name: "get_screen_state", arguments: .object([:]))]
+            )
+            await start(h)
+            XCTAssertEqual(h.session.phase, ending)
+
+            XCTAssertEqual(
+                h.transport.toolReplies["r1"],
+                .failure(message: RemuxToolRouter.conversationEndedMessage, userRejected: false),
+                "\(ending)"
+            )
+            XCTAssertTrue(h.control.calls.isEmpty, "\(ending)")
+        }
     }
 
     func testHighlightFollowsFirstPending() async {
@@ -283,13 +318,44 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
 
     func testTypeFreelyResetsOnEnd() async {
         let h = makeHarness([])
-        h.router.policy.typeFreely = true
         await h.session.launch(mode: .text)
-        XCTAssertTrue(h.router.policy.typeFreely)
+        h.router.policy.typeFreely = true
 
         await h.session.end()
 
         XCTAssertFalse(h.router.policy.typeFreely)
+    }
+
+    /// A mode switch starts the next conversation straight from live, with no end in between.
+    func testTypeFreelyResetsWhenAModeSwitchStartsANewConversation() async {
+        let h = makeHarness([])
+        await h.session.launch(mode: .text)
+        XCTAssertEqual(h.session.phase, .live)
+        h.router.policy.typeFreely = true
+
+        await h.session.launch(mode: .voice)
+
+        XCTAssertEqual(h.session.phase, .live)
+        XCTAssertFalse(h.router.policy.typeFreely)
+    }
+
+    func testTypeFreelyResetsWhenALaunchReplacesOneStillConnecting() async {
+        let h = makeHarness([])
+        let gate = AgentTestGate()
+        h.transport.beforeStart = { await gate.wait() }
+        let connecting = Task { await h.session.launch(mode: .text) }
+        let reachedFirst = await gate.reached()
+        XCTAssertTrue(reachedFirst)
+        XCTAssertEqual(h.session.phase, .connecting)
+        h.router.policy.typeFreely = true
+
+        let switching = Task { await h.session.launch(mode: .voice) }
+        let reachedSecond = await gate.reached(2)
+        XCTAssertTrue(reachedSecond)
+        XCTAssertFalse(h.router.policy.typeFreely)
+        gate.open()
+        await connecting.value
+        await switching.value
     }
 
     func testApprovalToolsWaitLongerThanTheCardIsOpen() {

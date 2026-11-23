@@ -539,6 +539,9 @@ final class RemuxAppControlTests: XCTestCase {
     func testListServersThroughTheRootModelsRouter() async throws {
         let (fixture, _) = try await makeControl()
         let call = AgentToolCall(id: "call-1", name: "list_servers", arguments: Data("{}".utf8), expectsResponse: true)
+        // The router answers only while a conversation is connecting or live; stand in for one.
+        let conversation = fixture.model.agent.conversation
+        fixture.model.router.currentConversation = { conversation }
 
         let reply = await fixture.model.router.handle(call)
 
