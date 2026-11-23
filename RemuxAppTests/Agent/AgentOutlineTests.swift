@@ -100,6 +100,36 @@ import XCTest
         XCTAssertEqual(text("ending session", session: "logs", window: nil, pane: nil), "Agent is ending session logs")
     }
 
+    /// A window in a session not on screen is named from what the action knew of it, else the pane or the
+    /// session say where: never its tmux id.
+    func testChipNeverShowsARawWindowID() {
+        func text(_ verb: String, session: String, window: String?, pane: String?, index: Int? = nil, name: String? = nil) -> String {
+            AgentOffscreenActivity.text(
+                verb: verb,
+                target: AgentActionTarget(
+                    server: "mac-mini", session: session, window: window, pane: pane, paneCommand: nil, panePath: nil,
+                    windowIndex: index, windowName: name
+                ),
+                shown: Self.shown
+            )
+        }
+        XCTAssertEqual(text("renamed", session: "logs", window: "@9", pane: nil, index: 2, name: "api"), "Agent renamed window 2:api in session logs")
+        XCTAssertEqual(text("renamed", session: "logs", window: "@9", pane: nil, name: "api"), "Agent renamed window api in session logs")
+        XCTAssertEqual(text("renamed", session: "logs", window: "@9", pane: nil, index: 2), "Agent renamed window 2 in session logs")
+        XCTAssertEqual(text("renamed", session: "logs", window: "@9", pane: nil), "Agent renamed in session logs")
+        XCTAssertEqual(text("typing", session: "logs", window: "@9", pane: "%4"), "Agent is typing in pane %4 in session logs")
+        // In the session on screen, a window it doesn't list.
+        XCTAssertEqual(text("renamed", session: "init", window: "@9", pane: nil), "Agent renamed in session init")
+        XCTAssertEqual(text("renamed", session: "init", window: "@9", pane: nil, index: 7, name: "new"), "Agent renamed window 7:new")
+        for result in [
+            text("renamed", session: "logs", window: "@9", pane: nil),
+            text("renamed", session: "init", window: "@9", pane: nil),
+            text("reading", session: "init", window: "@9", pane: "%4"),
+        ] {
+            XCTAssertFalse(result.contains("@"), result)
+        }
+    }
+
     // MARK: Jumping from the chip
 
     private func activity(

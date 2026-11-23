@@ -58,13 +58,11 @@ struct AgentOffscreenActivity: Equatable {
 
     static func text(verb: String, target: AgentActionTarget, shown: AgentTerminalState) -> String {
         let isShownSession = target.server == shown.server && target.session == shown.session
-        // A window of the session on screen is named as tmux's status line does, `3:logs`.
-        let windowName = target.window.map { id in
-            guard isShownSession, let window = shown.windows.first(where: { $0.id == id }) else { return id }
-            return window.index.map { "\($0):\(window.name)" } ?? window.name
-        }
+        let windowName = Self.windowName(target, shown: isShownSession ? shown : nil)
         let onServer = target.server.flatMap { $0 != shown.server ? " on \($0)" : nil } ?? ""
-        let elsewhere = isShownSession ? "" : " in session \(target.session)\(onServer)"
+        // A window known only by its tmux id isn't named, so the session says where instead.
+        let elsewhere = isShownSession && (windowName != nil || target.pane != nil || target.window == nil)
+            ? "" : " in session \(target.session)\(onServer)"
         if verb == "ending session" { return "Agent is ending session \(target.session)\(onServer)" }
         let subject = if verb.hasSuffix("ing") {
             "Agent is \(verb)"
@@ -83,6 +81,23 @@ struct AgentOffscreenActivity: Equatable {
             return "\(subject)\(into) window \(windowName)\(elsewhere)"
         }
         return subject + elsewhere
+    }
+
+    /// The window as tmux's status line names it, `3:logs`: from the windows of `shown` (the session on screen)
+    /// when it lists it, else from what the action knew of it. Nil without a window or a name for it: the raw
+    /// tmux id (`@9`) is never shown.
+    private static func windowName(_ target: AgentActionTarget, shown: AgentTerminalState?) -> String? {
+        guard let id = target.window else { return nil }
+        if let window = shown?.windows.first(where: { $0.id == id }) {
+            return window.index.map { "\($0):\(window.name)" } ?? window.name
+        }
+        let name = target.windowName.flatMap { $0.isEmpty ? nil : $0 }
+        switch (target.windowIndex, name) {
+        case (let index?, let name?): return "\(index):\(name)"
+        case (let index?, nil): return "\(index)"
+        case (nil, let name?): return name
+        case (nil, nil): return nil
+        }
     }
 }
 
