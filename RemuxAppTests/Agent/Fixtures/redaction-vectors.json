@@ -55,6 +55,11 @@
     "expected": "[redacted]"
   },
   {
+    "name": "npmrc-auth-token",
+    "input": "//registry.npmjs.org/:_authToken=abc123def456",
+    "expected": "//registry.npmjs.org/:_authToken=[redacted]"
+  },
+  {
     "name": "openai-sk",
     "input": "OPENAI sk-proj-abcdefghijklmnopqrstuvwxyz012345",
     "expected": "OPENAI [redacted]"
@@ -75,6 +80,21 @@
     "expected": "Authorization: Bearer [redacted]"
   },
   {
+    "name": "bearer-keeps-closing-quote",
+    "input": "curl -H \"Authorization: Bearer abc123\" https://x",
+    "expected": "curl -H \"Authorization: Bearer [redacted]\" https://x"
+  },
+  {
+    "name": "cookie",
+    "input": "Cookie: sid=abc; theme=dark\nHost: x",
+    "expected": "Cookie: [redacted]\nHost: x"
+  },
+  {
+    "name": "set-cookie",
+    "input": "Set-Cookie: sid=abc; HttpOnly",
+    "expected": "Set-Cookie: [redacted]"
+  },
+  {
     "name": "jwt",
     "input": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
     "expected": "[redacted]"
@@ -90,14 +110,39 @@
     "expected": "x\n[redacted private key]"
   },
   {
+    "name": "pgp-private-key-block",
+    "input": "a\n-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQdG\n-----END PGP PRIVATE KEY BLOCK-----\nb",
+    "expected": "a\n[redacted private key]\nb"
+  },
+  {
     "name": "password-equals",
     "input": "password=hunter2 next",
     "expected": "password=[redacted] next"
   },
   {
-    "name": "passwd-colon",
-    "input": "passwd: s3cret!",
-    "expected": "passwd: [redacted]"
+    "name": "password-equals-spaces",
+    "input": "db_password = hunter2",
+    "expected": "db_password = [redacted]"
+  },
+  {
+    "name": "password-quoted",
+    "input": "password=\"two words\"",
+    "expected": "password=\"[redacted]\""
+  },
+  {
+    "name": "passphrase",
+    "input": "passphrase=correct-horse",
+    "expected": "passphrase=[redacted]"
+  },
+  {
+    "name": "env-pass",
+    "input": "DB_PASS=abc123",
+    "expected": "DB_PASS=[redacted]"
+  },
+  {
+    "name": "env-passwd-colon",
+    "input": "DB_PASSWD: s3cret",
+    "expected": "DB_PASSWD: [redacted]"
   },
   {
     "name": "env-token",
@@ -115,14 +160,79 @@
     "expected": "STRIPE_KEY=[redacted]"
   },
   {
+    "name": "export-api-key",
+    "input": "export OPENAI_API_KEY=abc123xyz",
+    "expected": "export OPENAI_API_KEY=[redacted]"
+  },
+  {
+    "name": "lowercase-api-key",
+    "input": "api_key=abc123",
+    "expected": "api_key=[redacted]"
+  },
+  {
+    "name": "env-pwd-suffix",
+    "input": "DB_PWD=abc123",
+    "expected": "DB_PWD=[redacted]"
+  },
+  {
+    "name": "mixed-case-pwd",
+    "input": "Pwd=abc123",
+    "expected": "Pwd=[redacted]"
+  },
+  {
+    "name": "env-pwd-path-kept",
+    "input": "PWD=/Users/me/work\nOLDPWD=/tmp",
+    "expected": "PWD=/Users/me/work\nOLDPWD=/tmp"
+  },
+  {
     "name": "json-string",
     "input": "{\"api_key\": \"abc123\", \"name\": \"x\"}",
     "expected": "{\"api_key\": \"[redacted]\", \"name\": \"x\"}"
   },
   {
+    "name": "json-compact",
+    "input": "{\"password\":\"p\"}",
+    "expected": "{\"password\":\"[redacted]\"}"
+  },
+  {
+    "name": "json-escaped-quote",
+    "input": "{\"password\": \"ab\\\"cd\", \"n\": 1}",
+    "expected": "{\"password\": \"[redacted]\", \"n\": 1}"
+  },
+  {
+    "name": "json-multiline",
+    "input": "{\n  \"user\": \"me\",\n  \"password\": \"hunter2\"\n}",
+    "expected": "{\n  \"user\": \"me\",\n  \"password\": \"[redacted]\"\n}"
+  },
+  {
     "name": "url-credentials",
     "input": "git clone https://user:pass123@github.com/o/r.git",
     "expected": "git clone https://user:[redacted]@github.com/o/r.git"
+  },
+  {
+    "name": "url-password-with-at",
+    "input": "https://user:p@ss@host.example/path",
+    "expected": "https://user:[redacted]@host.example/path"
+  },
+  {
+    "name": "code-colon-kept",
+    "input": "private var token: String?\nlet secretName: foo\nforeign_key: id",
+    "expected": "private var token: String?\nlet secretName: foo\nforeign_key: id"
+  },
+  {
+    "name": "code-prefix-word-kept",
+    "input": "tokenCount = 5\nsecretName=foo\npasswordField = x",
+    "expected": "tokenCount = 5\nsecretName=foo\npasswordField = x"
+  },
+  {
+    "name": "separator-does-not-span-newline",
+    "input": "token=\nnext line",
+    "expected": "token=\nnext line"
+  },
+  {
+    "name": "comparison-kept",
+    "input": "if token == other {",
+    "expected": "if token == other {"
   },
   {
     "name": "ordinary-sha256-fingerprint",

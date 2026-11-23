@@ -8,62 +8,6 @@ final class AgentSecretRedactorTests: XCTestCase {
         XCTAssertEqual(redactor.scrub(input), expected, file: file, line: line)
     }
 
-    func testAWSAccessKey() { assertScrub("id AKIAIOSFODNN7EXAMPLE ok", "id [redacted] ok") }
-    func testAWSSecretAssignment() {
-        assertScrub("aws_secret_access_key = wJalrXUtnFEMI/K7MDENG", "aws_secret_access_key = [redacted]")
-    }
-    func testGitHubTokens() {
-        assertScrub("ghp_abcdefghijklmnopqrstuvwxyz0123456789", "[redacted]")
-        assertScrub("gho_abcdefghijklmnopqrstuvwxyz0123456789", "[redacted]")
-        assertScrub("github_pat_11ABCDEFG0abcdefghij_klmnopqrstuvwxyz", "[redacted]")
-    }
-    func testGitLabToken() { assertScrub("glpat-abcdefghij0123456789", "[redacted]") }
-    func testSlackToken() { assertScrub("xoxb-123456789012-abcdefghijkl", "[redacted]") }
-    func testStripeKeys() {
-        assertScrub("sk_live_abcdefghijklmnop", "[redacted]")
-        assertScrub("rk_live_abcdefghijklmnop", "[redacted]")
-    }
-    func testGoogleAPIKey() { assertScrub("AIzaSyA-abcdefghijklmnopqrstuvwxyz01234", "[redacted]") }
-    func testNpmToken() { assertScrub("npm_abcdefghijklmnopqrstuvwxyz0123456789", "[redacted]") }
-    func testOpenAIAndAnthropicKeys() {
-        assertScrub("sk-proj-abcdefghijklmnopqrstuvwxyz012345", "[redacted]")
-        assertScrub("sk-ant-api03-abcdefghijklmnopqrstuvwxyz_0123-AA", "[redacted]")
-    }
-    func testElevenLabsHeader() { assertScrub("xi-api-key: abcdef0123456789", "xi-api-key: [redacted]") }
-    func testBearerAuthorization() {
-        assertScrub("Authorization: Bearer abc.def-ghi_123", "Authorization: Bearer [redacted]")
-    }
-    func testJWT() {
-        assertScrub("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fw", "[redacted]")
-    }
-    func testPrivateKeyBlock() {
-        assertScrub(
-            "a\n-----BEGIN RSA PRIVATE KEY-----\nMIIE\nxyz\n-----END RSA PRIVATE KEY-----\nb",
-            "a\n[redacted private key]\nb"
-        )
-    }
-    func testUnterminatedPrivateKeyRedactsToEnd() {
-        assertScrub("a\n-----BEGIN OPENSSH PRIVATE KEY-----\nMIIE\nmore", "a\n[redacted private key]")
-    }
-    func testPasswordAssignments() {
-        assertScrub("password=hunter2 next", "password=[redacted] next")
-        assertScrub("passwd: s3cret!", "passwd: [redacted]")
-        assertScrub("pwd = abc", "pwd = [redacted]")
-    }
-    func testEnvStyleAssignments() {
-        assertScrub("GITHUB_TOKEN=abc123", "GITHUB_TOKEN=[redacted]")
-        assertScrub("APP_SECRET=abc123", "APP_SECRET=[redacted]")
-        assertScrub("STRIPE_KEY=abc123", "STRIPE_KEY=[redacted]")
-        assertScrub("export GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789", "export GITHUB_TOKEN=[redacted]")
-    }
-    func testJSONAssignment() {
-        assertScrub("{\"api_key\": \"abc123\", \"name\": \"x\"}", "{\"api_key\": \"[redacted]\", \"name\": \"x\"}")
-        assertScrub("{\"password\":\"p\"}", "{\"password\":\"[redacted]\"}")
-    }
-    func testURLCredentials() {
-        assertScrub("https://user:pass123@github.com/o/r.git", "https://user:[redacted]@github.com/o/r.git")
-    }
-
     // MARK: No false positives
 
     func testGitStatusUnchanged() {
@@ -119,6 +63,28 @@ final class AgentSecretRedactorTests: XCTestCase {
         let clock = ContinuousClock()
         let elapsed = clock.measure { _ = redactor.scrub(text) }
         XCTAssertLessThan(elapsed, .milliseconds(50))
+    }
+
+    func testAdversarialInputsScrubQuickly() {
+        let inputs: [String: String] = [
+            "hyphen runs": String(repeating: "a-", count: 2048),
+            "dot runs": String(repeating: "a.", count: 2048),
+            "key repeats": String(repeating: "-key", count: 1024),
+            "token repeats": String(repeating: "token-", count: 683),
+            "begin repeats": String(repeating: "-----BEGIN ", count: 373),
+            "private key begin repeats": String(repeating: "-----BEGIN RSA PRIVATE KEY-----", count: 132),
+            "jwt prefix repeats": String(repeating: "eyJ-", count: 1024),
+            "sk repeats": String(repeating: "sk-", count: 1365),
+            "assignment repeats": String(repeating: "password=", count: 455),
+            "json repeats": String(repeating: "\"password\": \"", count: 315),
+            "url repeats": String(repeating: "://a:", count: 820),
+            "escape runs": "\"password\": \"" + String(repeating: "\\", count: 2000),
+        ]
+        let clock = ContinuousClock()
+        for (name, input) in inputs {
+            let elapsed = clock.measure { _ = redactor.scrub(input) }
+            XCTAssertLessThan(elapsed, .milliseconds(50), name)
+        }
     }
 
     private struct Vector: Decodable {

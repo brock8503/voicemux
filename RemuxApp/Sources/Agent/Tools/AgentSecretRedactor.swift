@@ -6,6 +6,12 @@ import Foundation
 /// `GITHUB_TOKEN=[redacted]`. The test vectors in
 /// `RemuxAppTests/Agent/Fixtures/redaction-vectors.json` are shared with the
 /// host MCP server, so change patterns and vectors together.
+///
+/// Limits: this is best effort pattern matching. A secret split across lines by
+/// pane wrapping, or broken up by ANSI escape sequences, can evade the scrub.
+///
+/// Every regex avoids unbounded nested quantifiers so hostile output cannot
+/// make scrubbing slow; assignment names are capped and classified in code.
 struct AgentSecretRedactor: AgentOutputRedacting {
     static let replacement = "[redacted]"
     static let privateKeyReplacement = "[redacted private key]"
@@ -22,21 +28,20 @@ struct AgentSecretRedactor: AgentOutputRedacting {
         }
     }
 
-    /// Words that mark an assignment's value as secret.
-    private static let secretWords = "password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|[_-]key"
-
-    /// Applied in order: whole-block and prefix patterns first, generic assignments last.
+    /// Applied in order: whole-block and prefix patterns first, assignments last.
     private static let rules: [Rule] = {
         let redacted = replacement
         return [
             Rule(
-                "-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\\z)",
+                "-----BEGIN [A-Z ]{0,20}PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z ]{0,20}PRIVATE KEY(?: BLOCK)?-----|\\z)",
                 privateKeyReplacement,
                 options: [.dotMatchesLineSeparators]
             ),
-            Rule("(://[^\\s/:@]+:)[^\\s/@]+@", "$1\(redacted)@"),
-            Rule("(authorization\\s*:\\s*(?:bearer|basic|token)\\s+)(?!\\[redacted\\])\\S+", "$1\(redacted)", options: [.caseInsensitive]),
-            Rule("(xi-api-key\\s*[:=]\\s*)(?!\\[redacted\\])[^\\s\"']+", "$1\(redacted)", options: [.caseInsensitive]),
+            // Greedy up to the last "@" of the authority, so passwords may contain "@".
+            Rule("(://[^\\s/:@]+:)[^\\s/]+@", "$1\(redacted)@"),
+            Rule("(authorization[ \\t]*:[ \\t]*(?:bearer|basic|token)[ \\t]+)(?!\\[redacted\\])[^\\s\"']+", "$1\(redacted)", options: [.caseInsensitive]),
+            Rule("\\b((?:set-)?cookie[ \\t]*:[ \\t]*)(?!\\[redacted\\])[^\\r\\n]+", "$1\(redacted)", options: [.caseInsensitive]),
+            Rule("(xi-api-key[ \\t]*[:=][ \\t]*)(?!\\[redacted\\])[^\\s\"']+", "$1\(redacted)", options: [.caseInsensitive]),
             Rule("\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b", redacted),
             Rule("\\bgh[pousr]_[A-Za-z0-9]{20,}", redacted),
             Rule("\\bgithub_pat_[A-Za-z0-9_]{20,}", redacted),
@@ -46,21 +51,40 @@ struct AgentSecretRedactor: AgentOutputRedacting {
             Rule("\\bAIza[0-9A-Za-z_-]{35}", redacted),
             Rule("\\bnpm_[A-Za-z0-9]{30,}", redacted),
             Rule("\\bsk-[A-Za-z0-9_-]{20,}", redacted),
-            Rule("\\beyJ[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]*", redacted),
-            // JSON: "api_key": "value"
-            Rule(
-                "(\"[A-Za-z0-9_.-]*(?:\(secretWords))[A-Za-z0-9_.-]*\"\\s*:\\s*\")(?!\\[redacted\\])[^\"]*(\")",
-                "$1\(redacted)$2",
-                options: [.caseInsensitive]
-            ),
-            // key=value and key: value
-            Rule(
-                "\\b([A-Za-z0-9_.-]*(?:\(secretWords))[A-Za-z0-9_.-]*\\s*[:=]\\s*)(?![\"']?\\[redacted\\])(\"[^\"\\n]*\"|'[^'\\n]*'|[^\\s\"',;]+)",
-                "$1\(redacted)",
-                options: [.caseInsensitive]
-            ),
+            Rule("\\beyJ[A-Za-z0-9_-]{5,}+\\.[A-Za-z0-9_-]{5,}+\\.[A-Za-z0-9_-]*+", redacted),
         ]
     }()
+
+    /// `"name": "value"` where the value may contain escaped quotes.
+    private static let jsonAssignment = try! NSRegularExpression(
+        pattern: "(\"([^\"\\\\\\n]{1,64})\"\\s*:\\s*\")((?:[^\"\\\\\\n]|\\\\.)*)(\")"
+    )
+
+    /// `name=value` or `name: value`. The name must start a word, so matching never restarts mid-word.
+    private static let assignment = try! NSRegularExpression(
+        pattern: "(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{1,64})([ \\t]*)([:=])([ \\t]*)(\"[^\"\\n]*\"|'[^'\\n]*'|[^\\s\"',;=][^\\s\"',;]*)"
+    )
+
+    /// Words that need no separator before them (`dbpassword`, `clientSecret`, `authToken`).
+    private static let fusedWords = ["password", "passwd", "passphrase", "secret", "token", "apikey"]
+    /// Short words that count only as a whole name or after `_` or `-` (`DB_PASS`, `x-key`).
+    private static let separatedWords = ["pass", "pwd", "key"]
+    /// Shell variables that are paths, not passwords.
+    private static let exemptNames: Set<String> = ["PWD", "OLDPWD"]
+
+    private static func isSecretName(_ name: String) -> Bool {
+        if exemptNames.contains(name) { return false }
+        let lower = name.lowercased()
+        if fusedWords.contains(where: { lower.hasSuffix($0) }) { return true }
+        return separatedWords.contains { word in
+            lower == word || lower.hasSuffix("_" + word) || lower.hasSuffix("-" + word)
+        }
+    }
+
+    /// Env-style names (no lowercase letters), the only unquoted names that may use a colon.
+    private static func isEnvStyle(_ name: String) -> Bool {
+        name.contains { $0.isLetter } && !name.contains { $0.isLowercase }
+    }
 
     func scrub(_ text: String) -> String {
         var result = text
@@ -68,6 +92,45 @@ struct AgentSecretRedactor: AgentOutputRedacting {
             let range = NSRange(result.startIndex..., in: result)
             result = rule.regex.stringByReplacingMatches(in: result, range: range, withTemplate: rule.template)
         }
+        result = Self.replace(Self.jsonAssignment, in: result) { match, source in
+            let name = source.substring(with: match.range(at: 2))
+            guard Self.isSecretName(name) else { return nil }
+            let value = source.substring(with: match.range(at: 3))
+            guard !value.hasPrefix(Self.replacement) else { return nil }
+            return source.substring(with: match.range(at: 1)) + Self.replacement + "\""
+        }
+        result = Self.replace(Self.assignment, in: result) { match, source in
+            let name = source.substring(with: match.range(at: 1))
+            let separator = source.substring(with: match.range(at: 3))
+            guard Self.isSecretName(name), separator == "=" || Self.isEnvStyle(name) else { return nil }
+            var value = source.substring(with: match.range(at: 5))
+            var quote = ""
+            if let first = value.first, first == "\"" || first == "'", value.count >= 2 {
+                quote = String(first)
+                value = String(value.dropFirst().dropLast())
+            }
+            guard !value.hasPrefix(Self.replacement) else { return nil }
+            return name + source.substring(with: match.range(at: 2)) + separator
+                + source.substring(with: match.range(at: 4)) + quote + Self.replacement + quote
+        }
         return result
+    }
+
+    /// Replaces each match with the closure's result; nil keeps the match as is.
+    private static func replace(
+        _ regex: NSRegularExpression,
+        in text: String,
+        _ transform: (NSTextCheckingResult, NSString) -> String?
+    ) -> String {
+        let source = text as NSString
+        let matches = regex.matches(in: text, range: NSRange(location: 0, length: source.length))
+        guard !matches.isEmpty else { return text }
+        let output = NSMutableString(string: text)
+        for match in matches.reversed() {
+            if let replacement = transform(match, source) {
+                output.replaceCharacters(in: match.range, with: replacement)
+            }
+        }
+        return output as String
     }
 }
