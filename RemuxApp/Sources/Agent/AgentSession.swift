@@ -11,7 +11,9 @@ import Foundation
 ///
 /// MCP calls the agent's host server holds for approval come as `.mcpApprovalRequested`. The session adds an
 /// awaiting record under `AgentMCP.recordID` of the call id, hands `mcpApprovalHandler` the request for it, and
-/// answers it through `answerMCPApproval`; `resolvePendingTool` never answers one.
+/// answers it through `answerMCPApproval`; `resolvePendingTool` never answers one. Nothing pauses these
+/// events in the background: a voice conversation, which keeps going there, queues an MCP approval as it
+/// arrives and its card is up on return; a text one ends on background (`RemuxRootModel`), cancelling it.
 @MainActor final class AgentSession: ObservableObject {
     @Published private(set) var phase: AgentPhase = .idle {
         didSet {
@@ -65,6 +67,9 @@ import Foundation
     /// Takes the approval request for each MCP call the host server holds, stamped with its conversation.
     /// `AgentApprovalCoordinator` sets it to queue the request in its `AgentApprovalCenter`.
     var mcpApprovalHandler: (@MainActor (AgentApprovalRequest) -> Void)?
+    /// The host MCP server's name for approval cards (`AgentConfiguration.hostServerName`), read as each MCP
+    /// call arrives; nil or unset when none is configured.
+    var hostServerName: (@MainActor () -> String?)?
 
     private let transportFactory: @MainActor () throws -> any AgentTransport
     private let contextProvider: @MainActor () -> [String: String]
@@ -373,7 +378,8 @@ import Foundation
         case .transcript(let items): items.forEach(upsert)
         case .audioLevel(let level): meter.level = level
         case .mcpApprovalRequested(let approval):
-            let request = AgentApprovalRequest.hostServer(approval, conversation: conversation)
+            let request = AgentApprovalRequest.hostServer(
+                approval, conversation: conversation, serverName: hostServerName?().flatMap(AgentConfiguration.hostServerName))
             mcpRecordIDs.insert(request.id)
             upsert(.tool(AgentToolRecord(
                 id: request.id,

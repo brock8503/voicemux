@@ -205,19 +205,35 @@ import XCTest
         XCTAssertEqual(AgentApprovalCopy.location(for: closePinned, screen: Self.screen), "in build on mac-mini")
     }
 
-    private func hostRequest(_ tool: String, _ arguments: JSONValue, server: String = "mac-mini") -> AgentApprovalRequest {
+    private func hostRequest(_ tool: String, _ arguments: JSONValue, server: String? = "mac-mini") -> AgentApprovalRequest {
         let call = AgentToolCall(id: "t9", name: tool, arguments: arguments.jsonData, expectsResponse: true)
-        return .hostServer(AgentMCPApproval(call: call, server: server), conversation: 3)
+        return .hostServer(AgentMCPApproval(call: call), conversation: 3, serverName: server)
     }
 
-    /// The host server, not the screen, names where an MCP call acts.
-    func testLocationOfAnMCPRequestSaysItComesThroughTheHostServer() {
-        let mcp = hostRequest("host_run", .object(["command": .string("ls")]), server: "studio")
-        XCTAssertEqual(AgentApprovalCopy.location(for: mcp, screen: Self.screen), "on studio via host server")
-        XCTAssertEqual(AgentApprovalCopy.location(for: mcp, screen: .home), "on studio via host server")
+    /// The tmux target the call names and the host server's name from Settings, not the screen, say where an
+    /// MCP call acts.
+    func testLocationOfAnMCPRequestNamesItsTargetAndTheHostServer() {
+        let run = hostRequest("host_run", .object(["target": .string("work:1"), "command": .string("ls")]))
+        XCTAssertEqual(AgentApprovalCopy.location(for: run, screen: Self.screen), "in work:1 on mac-mini via host server")
+        XCTAssertEqual(AgentApprovalCopy.location(for: run, screen: .home), "in work:1 on mac-mini via host server")
+        let keys = hostRequest("host_send_keys", .object(["target": .string("%4"), "keys": .array([.string("q")])]))
+        XCTAssertEqual(AgentApprovalCopy.location(for: keys, screen: Self.screen), "in %4 on mac-mini via host server")
+        let window = hostRequest("host_new_window", .object(["session": .string("build")]))
+        XCTAssertEqual(AgentApprovalCopy.location(for: window, screen: Self.screen), "in build on mac-mini via host server")
+    }
+
+    /// With no host server name in Settings the card says only "via host server".
+    func testLocationOfAnMCPRequestWithoutAServerName() {
+        let run = hostRequest("host_run", .object(["target": .string("work:1"), "command": .string("ls")]), server: nil)
+        XCTAssertEqual(AgentApprovalCopy.location(for: run, screen: Self.screen), "in work:1 via host server")
+        let untargeted = hostRequest("host_run", .object(["command": .string("ls")]), server: nil)
+        XCTAssertEqual(AgentApprovalCopy.location(for: untargeted, screen: Self.screen), "via host server")
         XCTAssertEqual(AgentApprovalCopy.location(for: request("mystery", isMCP: true), screen: Self.screen), "via host server")
-        let spoof = hostRequest("host_run", .object(["command": .string("ls")]), server: "a\nb")
-        XCTAssertEqual(AgentApprovalCopy.location(for: spoof, screen: Self.screen), "on a\\nb via host server")
+    }
+
+    func testLocationOfAnMCPRequestEscapesTargetAndServer() {
+        let spoof = hostRequest("host_run", .object(["target": .string("w\u{202E}1"), "command": .string("ls")]), server: "a\nb")
+        XCTAssertEqual(AgentApprovalCopy.location(for: spoof, screen: Self.screen), "in w\\u{202E}1 on a\\nb via host server")
     }
 
     func testHostToolsAreTitledInPlainWords() {
@@ -230,7 +246,7 @@ import XCTest
         let window = hostRequest("host_new_window", .object(["session": .string("work"), "name": .string("logs")]))
         assertCopy(window, title: "Open a host window", verb: "Open")
         XCTAssertEqual(window.detail, "logs")
-        XCTAssertEqual(hostRequest("host_new_window", .object(["session": .string("work")])).detail, "")
+        XCTAssertEqual(hostRequest("host_new_window", .object(["session": .string("work")])).detail, "New window")
         assertCopy(hostRequest("host_other", .object([:])), title: "Use host_other on the host", verb: "Allow")
     }
 

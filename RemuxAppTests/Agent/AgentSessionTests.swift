@@ -107,7 +107,7 @@ import XCTest
     private static let mcpAndClientT9 = AgentScript(steps: [
         .init(on: .start, emit: [.phase(.live)]),
         .init(on: .text, match: "go", emit: [
-            .mcpApproval(id: "t9", name: "host_run", arguments: .object(["command": .string("make deploy")]), server: "mac-mini"),
+            .mcpApproval(id: "t9", name: "host_run", arguments: .object(["target": .string("work:1"), "command": .string("make deploy")])),
             .toolCall(id: "t9", name: "close_window", arguments: .object(["window": .string("2")])),
         ]),
     ])
@@ -117,6 +117,7 @@ import XCTest
         session.toolHandler = { _ in .pending }
         var handed: [AgentApprovalRequest] = []
         session.mcpApprovalHandler = { handed.append($0) }
+        session.hostServerName = { " mac-mini " }
         await session.launch(mode: .text)
         await session.send("go")
 
@@ -127,7 +128,21 @@ import XCTest
         XCTAssertEqual(handed.first?.call.id, "t9")
         XCTAssertEqual(handed.first?.isMCP, true)
         XCTAssertEqual(handed.first?.conversation, session.conversation)
-        XCTAssertEqual(handed.first?.hostServer, "mac-mini")
+        XCTAssertEqual(handed.first?.hostServer, "mac-mini", "the name from Settings, trimmed")
+        XCTAssertEqual(handed.first?.hostTarget, "work:1")
+    }
+
+    func testMCPApprovalWithoutAHostServerNameNamesNoServer() async {
+        let (session, _) = makeSession(script: Self.mcpAndClientT9)
+        session.toolHandler = { _ in .pending }
+        var handed: [AgentApprovalRequest] = []
+        session.mcpApprovalHandler = { handed.append($0) }
+        session.hostServerName = { "  " }
+        await session.launch(mode: .text)
+        await session.send("go")
+
+        XCTAssertEqual(handed.count, 1)
+        XCTAssertNil(handed.first?.hostServer)
     }
 
     func testAnswerMCPApprovalForwardsToTransport() async {

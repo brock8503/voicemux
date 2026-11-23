@@ -9,6 +9,20 @@ final class AgentCredentialStoreTests: XCTestCase {
         voiceEnabled: true
     )
 
+    func testConfigurationSavedBeforeTheHostServerNameDecodesWithoutOne() throws {
+        let json = Data(#"{"agentID":"a","voiceEnabled":true}"#.utf8)
+        let configuration = try JSONDecoder().decode(AgentConfiguration.self, from: json)
+        XCTAssertNil(configuration.hostServerName)
+        var named = configuration
+        named.hostServerName = "mac-mini"
+        XCTAssertEqual(try JSONDecoder().decode(AgentConfiguration.self, from: JSONEncoder().encode(named)), named)
+    }
+
+    func testHostServerNameIsTrimmedAndEmptyIsUnset() {
+        XCTAssertEqual(AgentConfiguration.hostServerName("  mac-mini \n"), "mac-mini")
+        XCTAssertNil(AgentConfiguration.hostServerName("   "))
+    }
+
     func testInMemoryStoreStartsEmpty() async throws {
         let store = InMemoryAgentCredentialStore()
         let loaded = try await store.loadConfiguration()

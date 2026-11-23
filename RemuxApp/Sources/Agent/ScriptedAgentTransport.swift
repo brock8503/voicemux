@@ -146,9 +146,9 @@ import Foundation
             let call = AgentToolCall(id: id, name: name, arguments: arguments.jsonData, expectsResponse: true)
             if let reply = await toolHandler?(call), reply != .pending { toolReplies[id] = reply }
         case .audioLevel(let level): yield(.audioLevel(level))
-        case .mcpApproval(let id, let name, let arguments, let server):
+        case .mcpApproval(let id, let name, let arguments):
             let call = AgentToolCall(id: id, name: name, arguments: arguments.jsonData, expectsResponse: true)
-            yield(.mcpApprovalRequested(AgentMCPApproval(call: call, server: server)))
+            yield(.mcpApprovalRequested(AgentMCPApproval(call: call)))
         case .delay(let milliseconds):
             await settle()
             try? await Task.sleep(for: .milliseconds(milliseconds))

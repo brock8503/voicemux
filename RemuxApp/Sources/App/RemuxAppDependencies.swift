@@ -828,7 +828,8 @@ struct RemuxAppDependencies: Sendable {
     }
 
     /// With `REMUX_UI_TEST_AGENT_SCRIPT=<fixture name>`, the agent replays that bundled script and its
-    /// configuration is a stand-in, so the agent can be launched without Settings.
+    /// configuration is a stand-in, so the agent can be launched without Settings. Its host server name is
+    /// `REMUX_UI_TEST_AGENT_HOST_SERVER_NAME`, unset without it.
     private static func uiTestingScriptedAgent() -> (
         store: any AgentCredentialStore,
         factory: @MainActor @Sendable (AgentConfiguration) -> any AgentTransport
@@ -837,7 +838,10 @@ struct RemuxAppDependencies: Sendable {
             return nil
         }
         let store = InMemoryAgentCredentialStore(
-            configuration: AgentConfiguration(agentID: "ui-test", tokenEndpoint: nil, voiceEnabled: true)
+            configuration: AgentConfiguration(
+                agentID: "ui-test", tokenEndpoint: nil, voiceEnabled: true,
+                hostServerName: ProcessInfo.processInfo.environment["REMUX_UI_TEST_AGENT_HOST_SERVER_NAME"]
+            )
         )
         return (store, { _ in
             let script: AgentScript

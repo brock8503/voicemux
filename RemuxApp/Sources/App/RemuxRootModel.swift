@@ -715,6 +715,7 @@ final class RemuxRootModel: ObservableObject {
             }
         let router = self.router
         agent.toolHandler = { await router.handle($0) }
+        agent.hostServerName = { [weak self] in self?.agentConfiguration?.hostServerName }
         _ = approvalCoordinator
         _ = approvalCards
         _ = agentHighlights

@@ -38,17 +38,23 @@ struct AgentApprovalRequest: Identifiable, Equatable, Sendable {
     /// The conversation the call came from (`AgentSession.conversation` when it reached the router). It
     /// runs only while that conversation is current.
     var conversation: Int = 0
-    /// For an MCP call, the MCP server that asked (`AgentMCPApproval.server`); nil otherwise.
+    /// For an MCP call, the host server's name as Settings has it (`AgentConfiguration.hostServerName`); nil
+    /// otherwise, or when none is set. Not escaped.
     var hostServer: String? = nil
+    /// For an MCP call, the tmux target the host server acts on as the call names it: the pane `target` of
+    /// host_run and host_send_keys, the `session` of host_new_window. Nil otherwise. Not escaped.
+    var hostTarget: String? = nil
 }
 
 extension AgentApprovalRequest {
     /// The request for an MCP call the host server holds: titled in plain words, its detail the exact command,
-    /// keys or window name, with secrets scrubbed by `redactor` and escaped, as the router escapes a client
-    /// call's. No target, so nothing is outlined in the terminal, and no scope.
+    /// keys or window name ("New window" when it has none), with secrets scrubbed by `redactor` and escaped, as
+    /// the router escapes a client call's. It names the host server `serverName` and the tmux target the call
+    /// acts on. No `target`, so nothing is outlined in the app's terminal, and no scope.
     @MainActor static func hostServer(
         _ approval: AgentMCPApproval,
         conversation: Int,
+        serverName: String?,
         redactor: any AgentOutputRedacting = AgentSecretRedactor()
     ) -> AgentApprovalRequest {
         let call = approval.call
@@ -57,7 +63,12 @@ extension AgentApprovalRequest {
         let detail: String? = switch call.name {
         case "host_run": try? args?.string("command")
         case "host_send_keys": (try? args?.strings("keys"))?.joined(separator: " ")
-        case "host_new_window": args == nil ? nil : (try? args?.stringIfPresent("name")) ?? ""
+        case "host_new_window": args == nil ? nil : (try? args?.stringIfPresent("name")) ?? newWindowDetail
+        default: nil
+        }
+        let hostTarget: String? = switch call.name {
+        case "host_run", "host_send_keys": try? args?.stringIfPresent("target")
+        case "host_new_window": try? args?.stringIfPresent("session")
         default: nil
         }
         let shown = detail ?? String(decoding: call.arguments, as: UTF8.self)
@@ -71,9 +82,13 @@ extension AgentApprovalRequest {
             isMCP: true,
             call: call,
             conversation: conversation,
-            hostServer: approval.server
+            hostServer: serverName,
+            hostTarget: hostTarget
         )
     }
+
+    /// The detail of a host_new_window call that names no window.
+    static let newWindowDetail = "New window"
 }
 
 /// The queue of tool calls waiting for approval, oldest first.

@@ -344,24 +344,21 @@ import Synchronization
         let id: String
         let name: String
         let arguments: Data
-        /// `MCPToolCallEvent.serviceId`: the MCP server's id, which approval cards name.
-        let server: String
         let state: MCPToolCallEvent.State
         let errorMessage: String?
 
-        init(id: String, name: String, arguments: Data, server: String, state: MCPToolCallEvent.State, errorMessage: String? = nil) {
+        init(id: String, name: String, arguments: Data, state: MCPToolCallEvent.State, errorMessage: String? = nil) {
             self.id = id
             self.name = name
             self.arguments = arguments
-            self.server = server
             self.state = state
             self.errorMessage = errorMessage
         }
 
         init(_ event: MCPToolCallEvent) {
             self.init(
-                id: event.toolCallId, name: event.toolName, arguments: event.parametersData, server: event.serviceId,
-                state: event.state, errorMessage: event.errorMessage)
+                id: event.toolCallId, name: event.toolName, arguments: event.parametersData, state: event.state,
+                errorMessage: event.errorMessage)
         }
     }
 
@@ -381,8 +378,7 @@ import Synchronization
                 announcedApprovals.insert(id)
                 toolStatuses[id] = .awaitingApproval
                 yield(.mcpApprovalRequested(AgentMCPApproval(
-                    call: AgentToolCall(id: call.id, name: call.name, arguments: call.arguments, expectsResponse: true),
-                    server: call.server)))
+                    call: AgentToolCall(id: call.id, name: call.name, arguments: call.arguments, expectsResponse: true))))
                 continue
             case .loading:
                 if current == nil { toolStatuses[id] = .running }

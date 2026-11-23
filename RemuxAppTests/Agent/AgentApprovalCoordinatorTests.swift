@@ -489,7 +489,7 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
 
     private static let hostRun = AgentScript.Emission.mcpApproval(
         id: "t9", name: "host_run",
-        arguments: .object(["target": .string("work:1"), "command": .string("make deploy")]), server: "mac-mini"
+        arguments: .object(["target": .string("work:1"), "command": .string("make deploy")])
     )
 
     func testMCPApprovalApproveCallsTransport() async {

@@ -87,14 +87,17 @@ import Foundation
     }
 
     /// Where the call will act, as "in 2:server · ~/svc/api" for a pane, "in work on mac-mini" for a window or a
-    /// session tool (the session it was pinned to; "on mac-mini" when it wasn't pinned), and "on mac-mini via host
-    /// server" for one asked for by an MCP server, named by the server the request came from (`hostServer`), never
-    /// by the screen: the host server may reach the same tmux session the app shows, or another. A tool that names the session it acts on, kill_session or
+    /// session tool (the session it was pinned to; "on mac-mini" when it wasn't pinned), and "in work:1 on mac-mini
+    /// via host server" for one asked for by the host MCP server: the tmux target the call names (`hostTarget`) and
+    /// the host server's name from Settings (`hostServer`), each left out when unknown, never anything from the
+    /// screen, since the host server may reach the same tmux session the app shows, or another. A tool that names the session it acts on, kill_session or
     /// disconnect with a `session`, or any tool whose `session` is not the pinned or shown one, names that
     /// session instead: "session logs on mac-mini". Nil when there is nothing on screen to name.
     static func location(for request: AgentApprovalRequest, screen: AgentScreenState) -> String? {
         if request.isMCP {
-            return request.hostServer.map { "on \(RemuxToolRouter.escapingNonPrintables($0)) via host server" } ?? "via host server"
+            let place = request.hostTarget.map { "in \(RemuxToolRouter.escapingNonPrintables($0))" }
+            let host = request.hostServer.map { "on \(RemuxToolRouter.escapingNonPrintables($0))" }
+            return ([place, host].compactMap { $0 } + ["via host server"]).joined(separator: " ")
         }
         let state: AgentTerminalState?
         if case .terminal(let terminal) = screen { state = terminal } else { state = nil }

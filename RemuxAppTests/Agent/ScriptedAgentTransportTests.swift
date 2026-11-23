@@ -58,7 +58,7 @@ import XCTest
     func testScriptRoundTripsThroughJSON() throws {
         let script = AgentScript(steps: [.init(on: .start, emit: [
             .phase(.ended(reason: "done")), .activity(.thinking), .toolCall(id: "t", name: "n", arguments: .object(["a": .number(1)])),
-            .audioLevel(0.5), .mcpApproval(id: "m", name: "n", arguments: .object(["a": .string("b")]), server: "mac-mini"), .user(text: "u"), .delay(milliseconds: 20),
+            .audioLevel(0.5), .mcpApproval(id: "m", name: "n", arguments: .object(["a": .string("b")])), .user(text: "u"), .delay(milliseconds: 20),
             .interruption
         ])])
         let decoded = try JSONDecoder().decode(AgentScript.self, from: JSONEncoder().encode(script))

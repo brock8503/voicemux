@@ -513,7 +513,7 @@ final class AgentUITests: AgentUITestCase {
     /// A call the host server (MCP) holds gets a card from "Tap to review"; Run answers the host server, runs
     /// nothing in the app, and outlines nothing in the terminal.
     func testMCPApprovalRunAnswersTheHostServer() {
-        launchWithAgentScript("mcp-approval", recordControl: true)
+        launchWithAgentScript("mcp-approval", recordControl: true, hostServerName: "mac-mini")
         app.buttons["agent.launch"].tap()
         let dock = app.buttons["agent.dock"]
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
@@ -523,7 +523,7 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(element("agent.approval.mcp:t9").waitForExistence(timeout: 3))
         XCTAssertEqual(app.staticTexts["agent.approval.mcp:t9.title"].label, "Run a command on the host")
         XCTAssertEqual(app.staticTexts["agent.approval.mcp:t9.detail"].label, "make deploy")
-        XCTAssertEqual(app.staticTexts["agent.approval.mcp:t9.location"].label, "on mac-mini via host server")
+        XCTAssertEqual(app.staticTexts["agent.approval.mcp:t9.location"].label, "in work:1 on mac-mini via host server")
         XCTAssertEqual(app.buttons["agent.approval.mcp:t9.run"].label, "Run: make deploy")
         XCTAssertFalse(element("agent.highlight").exists, "an MCP call has no pane to outline")
 

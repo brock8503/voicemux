@@ -4684,6 +4684,65 @@ final class RemuxRootModelTests: XCTestCase {
         XCTAssertEqual(harness.agentTransports.created.first?.endCount, 0)
     }
 
+    /// Goes live on start; on "host" the host server holds `host_run` call t9 for approval.
+    private static let mcpApprovalScript = AgentScript(steps: [
+        .init(on: .start, emit: [.phase(.live)]),
+        .init(on: .text, match: "host", emit: [
+            .mcpApproval(id: "t9", name: "host_run", arguments: .object([
+                "target": .string("work:1"), "command": .string("make deploy"),
+            ])),
+        ]),
+    ])
+
+    private static let hostServerConfiguration = AgentConfiguration(
+        agentID: "test-agent", tokenEndpoint: nil, voiceEnabled: true, hostServerName: "mac-mini"
+    )
+
+    /// Voice: nothing in the app pauses or ends a voice conversation in the background (only a text one ends, the
+    /// plan 02 rule), so an MCP approval that arrives meanwhile is queued as it arrives and its card is up,
+    /// waiting, when the app returns; Run then answers the host server.
+    func testMCPApprovalShownAfterReturningToForeground() async throws {
+        let harness = makeHarness(agentConfiguration: Self.hostServerConfiguration, agentScript: Self.mcpApprovalScript)
+        await harness.model.load()
+        await harness.model.agent.launch(mode: .voice)
+        XCTAssertEqual(harness.model.agent.phase, .live)
+
+        harness.model.handleAppLifecyclePhase(.background)
+        await harness.model.agent.send("host")
+        harness.model.handleAppLifecyclePhase(.active)
+
+        XCTAssertEqual(harness.model.agent.phase, .live)
+        let record = try XCTUnwrap(harness.model.agent.toolRecord("mcp:t9"))
+        let cards = harness.model.approvalCards
+        XCTAssertEqual(cards.state(for: record), .pending)
+        XCTAssertEqual(cards.content(for: "mcp:t9")?.location, "in work:1 on mac-mini via host server")
+        XCTAssertEqual(harness.model.approvalCoordinator.reviewRequest?.id, "mcp:t9")
+
+        await harness.model.approvalCoordinator.approve(AgentApprovalCoordinator.Expected(
+            try XCTUnwrap(harness.model.approvals.pending.first)))
+        XCTAssertEqual(harness.agentTransports.created.first?.mcpApprovals, ["t9": true])
+    }
+
+    /// Text: a text conversation ends when the app goes to the background (plan 02), so an MCP approval waiting
+    /// in it shows cancelled on return and the host server is never answered.
+    func testMCPApprovalInATextConversationIsCancelledByTheBackground() async throws {
+        let harness = makeHarness(agentConfiguration: Self.hostServerConfiguration, agentScript: Self.mcpApprovalScript)
+        await harness.model.load()
+        await harness.model.agent.launch(mode: .text)
+        await harness.model.agent.send("host")
+        XCTAssertEqual(harness.model.approvals.pending.map(\.id), ["mcp:t9"])
+
+        harness.model.handleAppLifecyclePhase(.background)
+        let ended = await waitUntil { harness.model.agent.phase == .ended(reason: "App went to the background") }
+        XCTAssertTrue(ended)
+        harness.model.handleAppLifecyclePhase(.active)
+
+        let record = try XCTUnwrap(harness.model.agent.toolRecord("mcp:t9"))
+        XCTAssertEqual(harness.model.approvalCards.state(for: record), .cancelled)
+        XCTAssertTrue(harness.model.approvals.pending.isEmpty)
+        XCTAssertEqual(harness.agentTransports.created.first?.mcpApprovals, [:])
+    }
+
 #if DEBUG
     func testScenePhaseBackgroundFinishesDictation() async throws {
         let composer = GhosttyComposerModel(

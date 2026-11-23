@@ -22,7 +22,7 @@ import SwiftUI
 /// card, Run and Deny included, and go through the coordinator the same way, which answers the host server
 /// instead of running anything. Their ids are `AgentMCP.recordID` of the call id ("mcp:t9"), as their transcript
 /// records' are, so an MCP call and a client call the agent gave the same id keep apart cards. Their location
-/// line names the host server ("on mac-mini via host server"). A record awaiting approval with no request in
+/// line names the tmux target and the host server from Settings ("in work:1 on mac-mini via host server"). A record awaiting approval with no request in
 /// the queue has nothing here to approve, so it stays a plain tool card.
 @MainActor final class AgentApprovalCardStore: ObservableObject {
     struct Content: Equatable {

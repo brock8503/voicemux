@@ -28,6 +28,7 @@ struct AgentSettingsSection: View {
     @State private var tokenEndpoint = ""
     @State private var appSecret = ""
     @State private var voiceEnabled = true
+    @State private var hostServerName = ""
     @State private var hasStoredSecret = false
     @State private var hasLoaded = false
     @State private var saveError: String?
@@ -72,6 +73,15 @@ struct AgentSettingsSection: View {
                         .autocorrectionDisabled()
                         .accessibilityLabel("App secret")
                         .accessibilityIdentifier("agent.settings.app-secret")
+                }
+
+                labeled("Host server name") {
+                    TextField("mac-mini", text: edited($hostServerName))
+                        .font(RemuxFont.body)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityLabel("Host server name")
+                        .accessibilityIdentifier("agent.settings.host-server-name")
                 }
 
                 Toggle("Voice", isOn: edited($voiceEnabled))
@@ -121,6 +131,7 @@ struct AgentSettingsSection: View {
                     agentID = configuration.agentID
                     tokenEndpoint = configuration.tokenEndpoint?.absoluteString ?? ""
                     voiceEnabled = configuration.voiceEnabled
+                    hostServerName = configuration.hostServerName ?? ""
                 }
                 hasStoredSecret = await actions.hasStoredSecret()
             }
@@ -153,7 +164,8 @@ struct AgentSettingsSection: View {
         let configuration = AgentConfiguration(
             agentID: agentID.trimmingCharacters(in: .whitespacesAndNewlines),
             tokenEndpoint: endpoint.url,
-            voiceEnabled: voiceEnabled
+            voiceEnabled: voiceEnabled,
+            hostServerName: AgentConfiguration.hostServerName(hostServerName)
         )
         saveError = nil
         didSave = false

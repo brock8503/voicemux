@@ -1,6 +1,6 @@
 {"steps":[
   {"on":"start","emit":[
     {"type":"phase","phase":"live"},
-    {"type":"mcpApproval","id":"t9","name":"host_run","arguments":{"target":"work:1","command":"make deploy"},"server":"mac-mini"}
+    {"type":"mcpApproval","id":"t9","name":"host_run","arguments":{"target":"work:1","command":"make deploy"}}
   ]}
 ]}

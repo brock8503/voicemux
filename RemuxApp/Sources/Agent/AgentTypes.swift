@@ -59,10 +59,9 @@ enum AgentTranscriptItem: Equatable, Identifiable, Sendable {
 /// An MCP tool call that the agent's MCP server (the host server) holds until the user answers it.
 struct AgentMCPApproval: Equatable, Sendable {
     /// The call as the agent sent it. `call.id` is the agent's own call id, the one the answer goes back under.
+    /// The server is not part of it: the ElevenLabs SDK names an MCP server only by an opaque id
+    /// (`MCPToolCallEvent.serviceId`), which is never shown; cards use `AgentConfiguration.hostServerName`.
     let call: AgentToolCall
-    /// The MCP server that asked, as the backend names it. The ElevenLabs SDK gives only the server's id
-    /// (`MCPToolCallEvent.serviceId`, the MCP server's id in the agent's settings), so that is what cards name.
-    let server: String
 }
 
 /// MCP calls in the transcript and the approval queue.

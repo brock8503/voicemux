@@ -79,7 +79,7 @@ private actor NoCredentials: AgentCredentialStore {
 
     // MARK: MCP calls
 
-    /// An MCP call awaiting approval is announced once, with its arguments and server; every later record of it
+    /// An MCP call awaiting approval is announced once, with its arguments (never the SDK's server id); every later record of it
     /// goes by its record id, apart from any client call t9.
     func testMCPCallsMapUnderTheirRecordID() async throws {
         let transport = ElevenLabsAgentTransport(
@@ -89,7 +89,7 @@ private actor NoCredentials: AgentCredentialStore {
         var iterator = transport.events.makeAsyncIterator()
         let args = Data(#"{"command":"ls"}"#.utf8)
         func call(_ state: MCPToolCallEvent.State) -> ElevenLabsAgentTransport.MCPCall {
-            .init(id: "t9", name: "host_run", arguments: args, server: "remux-host", state: state)
+            .init(id: "t9", name: "host_run", arguments: args, state: state)
         }
         transport.apply([call(.awaitingApproval)])
         transport.apply([call(.awaitingApproval)])
@@ -97,7 +97,7 @@ private actor NoCredentials: AgentCredentialStore {
 
         guard case .mcpApprovalRequested(let approval)? = await iterator.next() else { return XCTFail("no approval") }
         XCTAssertEqual(approval, AgentMCPApproval(
-            call: AgentToolCall(id: "t9", name: "host_run", arguments: args, expectsResponse: true), server: "remux-host"))
+            call: AgentToolCall(id: "t9", name: "host_run", arguments: args, expectsResponse: true)))
         guard case .transcript(let items)? = await iterator.next() else { return XCTFail("no transcript") }
         XCTAssertEqual(items, [.tool(AgentToolRecord(id: "mcp:t9", name: "host_run", summary: #"command: "ls""#, status: .done))])
     }

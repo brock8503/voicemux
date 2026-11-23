@@ -27,8 +27,12 @@ class AgentUITestCase: RemuxUITestCase {
         controlReplies: [String: Any]? = nil,
         controlReplyDelayMs: Int? = nil,
         typeFreely: Bool = false,
-        tmuxWindows: String? = nil
+        tmuxWindows: String? = nil,
+        hostServerName: String? = nil
     ) {
+        if let hostServerName {
+            app.launchEnvironment["REMUX_UI_TEST_AGENT_HOST_SERVER_NAME"] = hostServerName
+        }
         if let tmuxWindows {
             app.launchEnvironment["REMUX_UI_TEST_TMUX_WINDOWS"] = tmuxWindows
         }
