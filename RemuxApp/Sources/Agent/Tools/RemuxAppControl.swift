@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import GhosttyKit
 
@@ -12,46 +13,47 @@ import GhosttyKit
 /// first; `run_command`, which can wait, focuses it itself. Focus is not moved back afterwards: the user
 /// sees where the command ran.
 ///
-/// Herdr sessions take the shared tools where Herdr has an equivalent; the router refuses tmux-only ones.
-/// A Herdr session's windows are its tabs, named `workspace/tab`.
+/// Herdr sessions go through `HerdrAgentControl`; the router refuses tmux-only tools there.
 @MainActor final class RemuxAppControl: RemuxAppControlling {
-    /// How `run_command` waits for a command's output to settle before reading it.
-    struct Settling: Equatable, Sendable {
-        /// The wait before the first look.
-        var firstLook: Duration
-        /// The wait between looks; output that is the same twice running has settled.
-        var interval: Duration
-        /// The longest it waits; then it returns what the pane shows.
+    /// How `run_command` waits.
+    struct Waiting: Equatable, Sendable {
+        /// Between looks at the pane's foreground program (tmux) or output (Herdr).
+        var pollInterval: Duration
+        /// The longest it waits before reading the pane and saying the command may still be running;
+        /// under the router's limit for run_command.
         var limit: Duration
-        /// How long a pane in another window may take to get a surface after its window is focused.
+        /// How long a pane in another window may take to take input once its window is focused.
         var surfaceWait: Duration
 
-        static let standard = Settling(
-            firstLook: .milliseconds(300), interval: .milliseconds(500), limit: .seconds(30), surfaceWait: .seconds(5)
-        )
+        static let standard = Waiting(pollInterval: .milliseconds(500), limit: .seconds(110), surfaceWait: .seconds(5))
     }
+
+    static let stillRunningNote = "The command may still be running. Call read_pane to check."
+    static let sessionClosed = AgentControlError.failed("The session closed while the command was running.")
 
     private weak var model: RemuxRootModel?
-    private let settling: Settling
+    private let waiting: Waiting
     private let loadShortcuts: @MainActor () async throws -> [Shortcut]
 
-    /// tmux's real window indexes for a session's windows, refreshed when its windows change.
-    private struct WindowIndexes {
-        let session: ObjectIdentifier
+    /// The tmux session a window index cache belongs to, and its windows when it was read.
+    private struct WindowIndexKey: Equatable {
+        let server: SavedServer.ID
+        let session: String
         let windowIDs: [TmuxWindowID]
-        /// Nil when tmux couldn't be asked.
-        let indexes: [TmuxWindowID: Int]?
     }
-    private var windowIndexes: WindowIndexes?
-    private var windowIndexRefresh: (key: [TmuxWindowID], task: Task<Void, Never>)?
+    /// tmux's real window indexes, nil when tmux couldn't be asked.
+    private var windowIndexes: (key: WindowIndexKey, indexes: [TmuxWindowID: Int]?)?
+    private var windowIndexRefresh: (key: WindowIndexKey, task: Task<Void, Never>)?
+    /// Follows the shown tmux session's topology, so its indexes are read again when its windows change.
+    private var topologyObservation: (session: ObjectIdentifier, cancellable: AnyCancellable)?
 
     init(
         model: RemuxRootModel,
-        settling: Settling = .standard,
+        waiting: Waiting = .standard,
         loadShortcuts: (@MainActor () async throws -> [Shortcut])? = nil
     ) {
         self.model = model
-        self.settling = settling
+        self.waiting = waiting
         self.loadShortcuts = loadShortcuts ?? { [weak model] in
             try await model?.loadShortcuts() ?? []
         }
@@ -61,14 +63,16 @@ import GhosttyKit
 
     var screen: AgentScreenState {
         guard let shown = shownTerminal() else { return .home }
+        let server = shown.session.target.server
         switch shown.runtime {
         case .tmux(let tmuxModel)?:
             return .terminal(tmuxState(shown.session, tmuxModel))
         case .herdr(let herdrModel)?:
-            return .terminal(herdrState(shown.session, herdrModel))
+            return .terminal(HerdrAgentControl(model: herdrModel, waiting: waiting)
+                .state(server: server.displayName, session: shown.session.target.workspace.sessionName))
         case nil:
             return .terminal(AgentTerminalState(
-                server: shown.session.target.server.displayName,
+                server: server.displayName,
                 session: shown.session.target.workspace.sessionName,
                 backend: shown.session.target.workspace.backend == .herdr ? .herdr : .tmux,
                 windows: [], focusedWindow: nil, focusedPane: nil, panes: []
@@ -77,25 +81,20 @@ import GhosttyKit
     }
 
     private func tmuxState(_ session: ActiveTerminalSession, _ tmuxModel: TmuxScreenModel) -> AgentTerminalState {
-        let server = session.target.server.displayName
+        let server = session.target.server
         guard let tmux = tmuxModel.session, let topology = tmux.topology else {
             return AgentTerminalState(
-                server: server, session: session.target.workspace.sessionName, backend: .tmux,
+                server: server.displayName, session: session.target.workspace.sessionName, backend: .tmux,
                 windows: [], focusedWindow: nil, focusedPane: nil, panes: []
             )
         }
-        let indexes = cachedWindowIndexes(for: tmux, topology: topology)
+        let terminal = TmuxTerminal(server: server.id, model: tmuxModel, session: tmux, topology: topology)
         let activeWindow = topology.windows.first { $0.id == topology.activeWindowID }
         return AgentTerminalState(
-            server: server,
+            server: server.displayName,
             session: topology.sessionName,
             backend: .tmux,
-            windows: topology.windows.map {
-                AgentWindowSummary(
-                    id: Self.windowID($0.id), index: indexes?[$0.id], name: $0.name,
-                    active: $0.id == topology.activeWindowID
-                )
-            },
+            windows: tmuxWindows(terminal),
             focusedWindow: activeWindow.map { Self.windowID($0.id) },
             focusedPane: activeWindow?.activePaneID.map(Self.paneID),
             panes: topology.panes.map { pane in
@@ -108,39 +107,6 @@ import GhosttyKit
                 )
             }
         )
-    }
-
-    private func herdrState(_ session: ActiveTerminalSession, _ herdr: HerdrScreenModel) -> AgentTerminalState {
-        let tabs = Self.herdrTabs(herdr)
-        let shownTab = herdr.layout?.tab?.tabID
-        let paths = Dictionary(
-            (herdr.layout?.panes ?? []).map { ($0.paneID, $0.path) }, uniquingKeysWith: { first, _ in first }
-        )
-        return AgentTerminalState(
-            server: session.target.server.displayName,
-            session: session.target.workspace.sessionName,
-            backend: .herdr,
-            windows: tabs.map { AgentWindowSummary(id: $0.tab.id, index: nil, name: $0.name, active: $0.tab.id == shownTab) },
-            focusedWindow: shownTab,
-            focusedPane: herdr.focusedPaneID,
-            panes: tabs.flatMap { entry in
-                entry.tab.paneIDs.map { paneID in
-                    // Herdr doesn't say what runs in a pane, so the approval policy treats it as no shell.
-                    AgentPaneSummary(
-                        id: paneID, window: entry.tab.id, command: nil,
-                        path: paths[paneID].flatMap { $0.isEmpty ? nil : $0 },
-                        active: paneID == herdr.focusedPaneID
-                    )
-                }
-            }
-        )
-    }
-
-    /// Every tab of the session, named after its workspace and itself.
-    private static func herdrTabs(_ herdr: HerdrScreenModel) -> [(tab: HerdrSessionOutline.Tab, name: String)] {
-        (herdr.places.outline?.workspaces ?? []).flatMap { workspace in
-            workspace.tabs.map { ($0, "\(workspace.label)/\($0.label)") }
-        }
     }
 
     // MARK: Servers and sessions
@@ -220,7 +186,7 @@ import GhosttyKit
                 switch shown.runtime {
                 case .tmux(let tmuxModel)?:
                     if let tmux = tmuxModel.session, let topology = tmux.topology {
-                        await refreshWindowIndexes(for: tmux, topology: topology)
+                        await refreshWindowIndexes(TmuxTerminal(server: server.id, model: tmuxModel, session: tmux, topology: topology))
                         return
                     }
                 case .herdr(let herdr)?:
@@ -260,19 +226,16 @@ import GhosttyKit
             let windowID = try resolveTmuxWindow(window, tmux)
             try check(tmux.adapter.topLevelID(forWindow: windowID).map(tmux.adapter.focusTopLevel), "focus window \(window)")
         case .herdr(let herdr):
-            let tab = try Self.resolveWindow(window, in: herdrWindows(herdr))
-            try check(herdr.reveal(.tab(tab.id), bootID: herdr.places.outline?.bootID), "focus window \(window)")
+            try herdr.focusWindow(window)
         }
     }
 
     func focusPane(_ pane: String) throws {
         switch try requireTerminal().backend {
         case .tmux(let tmux):
-            let paneID = try resolveTmuxPane(pane, tmux)
-            try focusTmuxPane(paneID, tmux)
+            try focusTmuxPane(try resolveTmuxPane(pane, tmux), tmux)
         case .herdr(let herdr):
-            let paneID = try resolveHerdrPane(pane, herdr)
-            try check(herdr.reveal(.pane(paneID), bootID: herdr.places.outline?.bootID), "focus pane \(pane)")
+            try herdr.focusPane(pane)
         }
     }
 
@@ -291,43 +254,25 @@ import GhosttyKit
         case .tmux(let tmux):
             try check(tmux.adapter.setFocusedPaneZoomed(zoomed), zoomed ? "zoom the pane" : "unzoom the pane")
         case .herdr(let herdr):
-            try check(herdr.setFocusedPaneZoomed(zoomed), zoomed ? "zoom the pane" : "unzoom the pane")
+            try herdr.setPaneZoomed(zoomed)
         }
     }
 
     func openHerdrWorkspace(_ workspace: String) throws {
-        let model = try requireModel()
-        let shown = try requireTerminal()
-        guard case .herdr(let herdr) = shown.backend else {
+        guard case .herdr(let herdr) = try requireTerminal().backend else {
             throw AgentControlError.failed("open_herdr_workspace works in a herdr session. Call open_session for tmux sessions.")
         }
-        let workspaces = herdr.places.outline?.workspaces ?? []
-        let summaries = workspaces.map { AgentWindowSummary(id: $0.id, index: nil, name: $0.label, active: false) }
-        let found: AgentWindowSummary
-        do {
-            found = try Self.resolveWindow(workspace, in: summaries)
-        } catch {
-            throw AgentControlError.notFound(
-                kind: "workspace", name: workspace,
-                hint: "Workspaces: \(workspaces.map(\.label).joined(separator: ", "))."
-            )
-        }
-        guard let bootID = herdr.places.outline?.bootID else { throw AgentControlError.failed("The session is still connecting.") }
-        model.openHerdrWorkspace(found.id, bootID: bootID, in: shown.session.id)
+        try herdr.openWorkspace(workspace)
     }
 
     func newWindow(name: String?) throws {
         switch try requireTerminal().backend {
         case .tmux(let tmux):
-            if let name, name.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) {
-                throw AgentControlError.failed("A window name can't contain control characters.")
+            guard tmux.adapter.createTopLevel(named: name).isHandled else {
+                throw AgentControlError.failed("Couldn't create a window. A name must be one line without control characters.")
             }
-            try check(tmux.adapter.createTopLevel(named: name), "create a window")
         case .herdr(let herdr):
-            guard let workspaceID = herdr.places.outline?.focusedWorkspaceID else {
-                throw AgentControlError.failed("The session is still connecting.")
-            }
-            try check(herdr.create(.tab(workspaceID: workspaceID), bootID: herdr.places.outline?.bootID), "create a tab")
+            try herdr.newWindow()
         }
     }
 
@@ -343,13 +288,7 @@ import GhosttyKit
             let split = direction == .right ? GHOSTTY_SPLIT_DIRECTION_RIGHT : GHOSTTY_SPLIT_DIRECTION_DOWN
             try check(tmux.adapter.splitFocusedPane(split), "split the pane")
         case .herdr(let herdr):
-            let paneID = try pane.map { try resolveHerdrPane($0, herdr) } ?? focusedHerdrPane(herdr)
-            let creation = HerdrCreation.split(
-                pane: paneID,
-                workspaceID: herdr.places.outline?.workspace(containingPane: paneID)?.id,
-                direction: direction == .right ? .right : .down
-            )
-            try check(herdr.create(creation, bootID: herdr.places.outline?.bootID), "split the pane")
+            try herdr.splitPane(direction, pane: pane)
         }
     }
 
@@ -361,8 +300,7 @@ import GhosttyKit
                 throw AgentControlError.failed("Couldn't rename window \(window). A name must be one line without control characters.")
             }
         case .herdr(let herdr):
-            let tab = try Self.resolveWindow(window, in: herdrWindows(herdr))
-            try check(herdr.ask(.rename(.tab(tab.id), name: name), bootID: herdr.places.outline?.bootID), "rename window \(window)")
+            try herdr.renameWindow(window, to: name)
         }
     }
 
@@ -373,8 +311,7 @@ import GhosttyKit
             guard let surfaceID = tmux.adapter.surfaceID(forPane: paneID) else { throw paneNotFound(pane, tmux) }
             try check(tmux.adapter.closePane(surfaceID), "close pane \(pane)")
         case .herdr(let herdr):
-            let paneID = try resolveHerdrPane(pane, herdr)
-            try check(herdr.ask(.close(.pane(paneID), group: false), bootID: herdr.places.outline?.bootID), "close pane \(pane)")
+            try herdr.closePane(pane)
         }
     }
 
@@ -384,8 +321,7 @@ import GhosttyKit
             let windowID = try resolveTmuxWindow(window, tmux)
             try check(tmux.adapter.topLevelID(forWindow: windowID).map(tmux.adapter.closeTopLevel), "close window \(window)")
         case .herdr(let herdr):
-            let tab = try Self.resolveWindow(window, in: herdrWindows(herdr))
-            try check(herdr.ask(.close(.tab(tab.id), group: false), bootID: herdr.places.outline?.bootID), "close window \(window)")
+            try herdr.closeWindow(window)
         }
     }
 
@@ -395,43 +331,48 @@ import GhosttyKit
         switch try requireTerminal().backend {
         case .tmux(let tmux):
             let paneID = try pane.map { try resolveTmuxPane($0, tmux) } ?? focusedTmuxPane(tmux)
-            do {
-                let capture = try await tmux.session.capturePane(paneID, lines: lines)
-                return AgentPaneText(pane: Self.paneID(capture.paneID), text: capture.text, truncated: capture.truncated)
-            } catch TmuxCommandError.paneUnavailable {
-                throw paneNotFound(Self.paneID(paneID), tmux)
-            } catch let error as TmuxCommandError {
-                throw AgentControlError.failed(error.errorDescription ?? "Couldn't read the pane.")
-            }
+            return try await capture(paneID, lines: lines, in: tmux.session, whileRunning: false)
         case .herdr(let herdr):
-            let paneID = try pane.map { try resolveHerdrPane($0, herdr) } ?? focusedHerdrPane(herdr)
-            do {
-                let capture = try await herdr.readPaneText(paneID, lines: lines)
-                return AgentPaneText(pane: paneID, text: capture.text, truncated: capture.truncated)
-            } catch {
-                throw AgentControlError.failed("Couldn't read pane \(paneID): \(error.localizedDescription)")
-            }
+            return try await herdr.readPane(pane, lines: lines)
         }
     }
 
-    func typeText(_ text: String, submit: Bool, pane: String?) throws {
+    /// The last `lines` lines of `paneID`, read from `session` itself. `whileRunning` says a command
+    /// is running there, so a session that went away is reported as closing under it.
+    private func capture(
+        _ paneID: TmuxPaneID,
+        lines: Int,
+        in session: TmuxTerminalSession,
+        whileRunning: Bool
+    ) async throws -> AgentPaneText {
+        do {
+            let capture = try await session.capturePane(paneID, lines: lines)
+            return AgentPaneText(pane: Self.paneID(capture.paneID), text: capture.text, truncated: capture.truncated)
+        } catch TmuxCommandError.sessionUnavailable where whileRunning {
+            throw Self.sessionClosed
+        } catch TmuxCommandError.paneUnavailable {
+            throw AgentControlError.failed("Pane \(Self.paneID(paneID)) is no longer in the session.")
+        } catch let error as TmuxCommandError {
+            throw AgentControlError.failed(error.errorDescription ?? "Couldn't read the pane.")
+        }
+    }
+
+    func typeText(_ text: String, submit: Bool, pane: String?) async throws {
         switch try requireTerminal().backend {
         case .tmux(let tmux):
             let surfaceID = try tmuxInputSurface(pane, tmux)
-            if !text.isEmpty {
-                try check(tmux.adapter.sendPaste(text, to: surfaceID), "type into the pane")
+            let adapter = tmux.adapter
+            if !text.isEmpty, !(await adapter.sendPasteAwaitingCommandCompletion(text, to: surfaceID)) {
+                throw AgentControlError.failed("tmux didn't take the text.")
             }
             if submit {
-                try check(tmux.adapter.sendKeyEvent(Self.enterPress, to: surfaceID), "press Enter")
-                tmux.adapter.sendKeyEvent(Self.enterRelease, to: surfaceID)
+                guard await adapter.sendKeyEventAwaitingCommandCompletion(Self.enterPress, to: surfaceID) else {
+                    throw AgentControlError.failed("tmux didn't take Enter.")
+                }
+                adapter.sendKeyEvent(Self.enterRelease, to: surfaceID)
             }
         case .herdr(let herdr):
-            let paneID = try pane.map { try resolveHerdrPane($0, herdr) } ?? focusedHerdrPane(herdr)
-            // Herdr delivers to a pane that isn't focused only through its awaiting calls.
-            Task { @MainActor in
-                if !text.isEmpty, !(await herdr.sendPasteAwaitingDelivery(text, toPane: paneID)) { return }
-                if submit { _ = await herdr.sendKeyAwaitingDelivery(Self.enterPress, toPane: paneID) }
-            }
+            try await herdr.typeText(text, submit: submit, pane: pane)
         }
     }
 
@@ -450,58 +391,57 @@ import GhosttyKit
                 }
             }
         case .herdr(let herdr):
-            let paneID = try pane.map { try resolveHerdrPane($0, herdr) } ?? focusedHerdrPane(herdr)
-            for input in inputs {
-                switch input {
-                case .text(let text):
-                    guard paneID == herdr.inputPaneID else {
-                        throw AgentControlError.failed("Herdr takes typed characters only in the focused pane. Call focus_pane first.")
-                    }
-                    try check(herdr.sendText(text), "send keys")
-                case .key(let event):
-                    try check(herdr.sendKey(event, toPane: paneID), "send keys")
-                }
-            }
+            try herdr.sendKeys(inputs, pane: pane)
         }
     }
 
+    /// Clears the prompt with C-u (never Escape, which would leave modes such as vi's), types the command
+    /// and Enter, then waits for the pane's foreground program to be a shell again before reading its
+    /// last 60 lines. The session and pane are bound here: switching sessions meanwhile doesn't move the
+    /// reads, and the session going away fails the call.
     func runCommand(_ command: String, pane: String?) async throws -> AgentPaneText {
         switch try requireTerminal().backend {
         case .tmux(let tmux):
             let paneID = try pane.map { try resolveTmuxPane($0, tmux) } ?? focusedTmuxPane(tmux)
+            let session = tmux.session
+            let adapter = tmux.adapter
             let surfaceID = try await tmuxSurfaceShowing(paneID, tmux)
-            // C-u clears what the prompt holds. Escape isn't sent: it would leave modes such as vi's.
-            try check(tmux.adapter.sendInput(Self.clearLine, to: surfaceID), "clear the prompt")
-            guard await tmux.adapter.sendPasteAwaitingCommandCompletion(command, to: surfaceID) else {
+            try check(adapter.sendInput(Self.clearLine, to: surfaceID), "clear the prompt")
+            guard await adapter.sendPasteAwaitingCommandCompletion(command, to: surfaceID) else {
                 throw AgentControlError.failed("Couldn't type the command into \(Self.paneID(paneID)).")
             }
-            guard await tmux.adapter.sendKeyEventAwaitingCommandCompletion(Self.enterPress, to: surfaceID) else {
+            guard await adapter.sendKeyEventAwaitingCommandCompletion(Self.enterPress, to: surfaceID) else {
                 throw AgentControlError.failed("Couldn't press Enter in \(Self.paneID(paneID)).")
             }
-            tmux.adapter.sendKeyEvent(Self.enterRelease, to: surfaceID)
-            return try await settledText(of: Self.paneID(paneID))
+            adapter.sendKeyEvent(Self.enterRelease, to: surfaceID)
+            let finished = try await waitForShell(paneID, in: session)
+            var output = try await capture(paneID, lines: 60, in: session, whileRunning: true)
+            output.stillRunning = !finished
+            output.note = finished ? nil : Self.stillRunningNote
+            return output
         case .herdr(let herdr):
-            let paneID = try pane.map { try resolveHerdrPane($0, herdr) } ?? focusedHerdrPane(herdr)
-            if paneID == herdr.inputPaneID { _ = herdr.sendText(Self.clearLine) }
-            guard await herdr.sendPasteAwaitingDelivery(command, toPane: paneID),
-                  await herdr.sendKeyAwaitingDelivery(Self.enterPress, toPane: paneID)
-            else { throw AgentControlError.failed("Couldn't type the command into \(paneID).") }
-            return try await settledText(of: paneID)
+            return try await herdr.runCommand(command, pane: pane)
         }
     }
 
-    /// The pane's last 60 lines once two looks in a row agree, or at the limit.
-    private func settledText(of pane: String) async throws -> AgentPaneText {
-        try await Task.sleep(for: settling.firstLook)
-        var last = try await readPane(pane, lines: 60)
-        let deadline = ContinuousClock.now + settling.limit
-        while ContinuousClock.now < deadline {
-            try await Task.sleep(for: settling.interval)
-            let next = try await readPane(pane, lines: 60)
-            if next == last { return next }
-            last = next
+    /// Whether `paneID`'s foreground program became a shell again within the limit.
+    private func waitForShell(_ paneID: TmuxPaneID, in session: TmuxTerminalSession) async throws -> Bool {
+        let start = ContinuousClock.now
+        while ContinuousClock.now - start < waiting.limit {
+            try await Task.sleep(for: waiting.pollInterval)
+            let program: String
+            do {
+                program = try await session.paneCurrentCommand(for: paneID)
+            } catch TmuxSessionController.PaneCurrentDirectoryError.paneUnavailable {
+                throw AgentControlError.failed("Pane \(Self.paneID(paneID)) closed while the command was running.")
+            } catch TmuxSessionController.PaneCurrentDirectoryError.sessionUnavailable {
+                throw Self.sessionClosed
+            } catch {
+                continue
+            }
+            if AgentApprovalPolicy.isShell(program) { return true }
         }
-        return last
+        return false
     }
 
     func runShortcut(named name: String, pane: String?) async throws {
@@ -522,14 +462,7 @@ import GhosttyKit
                 sendKey: { adapter.sendKeyEvent($0, to: surfaceID).isAccepted }
             )
         case .herdr(let herdr):
-            let paneID = try pane.map { try resolveHerdrPane($0, herdr) } ?? focusedHerdrPane(herdr)
-            guard paneID == herdr.inputPaneID else {
-                throw AgentControlError.failed("Herdr runs shortcuts only in the focused pane. Call focus_pane first.")
-            }
-            executor = ShortcutExecutor(
-                sendText: { herdr.sendText($0).isAccepted },
-                sendKey: { herdr.sendKey($0, toPane: paneID).isAccepted }
-            )
+            executor = try herdr.shortcutExecutor(pane: pane)
         }
         guard await executor.execute(shortcut) else {
             throw AgentControlError.failed("Couldn't run the shortcut \(shortcut.title).")
@@ -555,15 +488,28 @@ import GhosttyKit
         let model = try requireModel()
         let shown = try requireTerminal()
         guard case .tmux(let tmux) = shown.backend else { throw AgentControlError.tmuxOnly }
-        let isShown = session == tmux.topology.sessionName
+        let argument = session.trimmingCharacters(in: .whitespaces)
+        var name = argument
+        var isShown = argument.caseInsensitiveCompare(tmux.topology.sessionName) == .orderedSame
+        if argument.hasPrefix("$") {
+            // A session id: only the session on screen's own is known here.
+            guard (try? await tmux.session.currentSessionID()) == argument else {
+                throw AgentControlError.notFound(
+                    kind: "session", name: argument,
+                    hint: "\(argument) isn't the session on screen. Use the session's name from list_sessions."
+                )
+            }
+            isShown = true
+        }
+        if isShown { name = tmux.topology.sessionName }
         do {
-            try await tmux.session.killSession(named: session)
+            try await tmux.session.killSession(named: name)
         } catch TmuxCommandError.sessionUnavailable where isShown {
             // tmux ends this client's attachment before it answers a kill of its own session.
         } catch TmuxCommandError.commandFailed(let message) {
-            throw AgentControlError.failed(message.isEmpty ? "tmux couldn't kill \(session)." : message)
+            throw AgentControlError.failed(message.isEmpty ? "tmux couldn't kill \(argument)." : message)
         } catch let error as TmuxCommandError {
-            throw AgentControlError.failed(error.errorDescription ?? "tmux couldn't kill \(session).")
+            throw AgentControlError.failed(error.errorDescription ?? "tmux couldn't kill \(argument).")
         }
         if isShown, model.activeSessions.contains(where: { $0.id == shown.session.id }) {
             model.disconnectActiveSession(shown.session.id)
@@ -593,6 +539,11 @@ import GhosttyKit
 
     func tmux(_ args: String) async throws -> String {
         guard case .tmux(let tmux) = try requireTerminal().backend else { throw AgentControlError.tmuxOnly }
+        // The command may have moved or renumbered windows; their indexes are read again after it.
+        defer {
+            windowIndexes = nil
+            startWindowIndexRefresh(tmux)
+        }
         do {
             return try await tmux.session.runTmuxCommand(args)
         } catch let error as TmuxCommandError {
@@ -622,6 +573,7 @@ import GhosttyKit
     // MARK: The terminal on screen
 
     private struct TmuxTerminal {
+        let server: SavedServer.ID
         let model: TmuxScreenModel
         let session: TmuxTerminalSession
         let topology: TmuxSessionController.TopologySnapshot
@@ -631,6 +583,10 @@ import GhosttyKit
             topology.windows.first { $0.id == topology.activeWindowID }?.activePaneID
         }
 
+        var indexKey: WindowIndexKey {
+            WindowIndexKey(server: server, session: topology.sessionName, windowIDs: topology.windows.map(\.id))
+        }
+
         func isInActiveWindow(_ paneID: TmuxPaneID) -> Bool {
             topology.panes.contains { $0.id == paneID && $0.windowID == topology.activeWindowID }
         }
@@ -638,7 +594,7 @@ import GhosttyKit
 
     private enum Backend {
         case tmux(TmuxTerminal)
-        case herdr(HerdrScreenModel)
+        case herdr(HerdrAgentControl)
     }
 
     private struct ShownTerminal {
@@ -665,52 +621,68 @@ import GhosttyKit
             guard let session = tmuxModel.session, let topology = session.topology else {
                 throw AgentControlError.failed("The session is still connecting. Try again in a moment.")
             }
-            return ShownTerminal(session: shown.session, backend: .tmux(TmuxTerminal(model: tmuxModel, session: session, topology: topology)))
+            let terminal = TmuxTerminal(server: shown.session.target.server.id, model: tmuxModel, session: session, topology: topology)
+            return ShownTerminal(session: shown.session, backend: .tmux(terminal))
         case .herdr(let herdr)?:
-            return ShownTerminal(session: shown.session, backend: .herdr(herdr))
+            return ShownTerminal(session: shown.session, backend: .herdr(HerdrAgentControl(model: herdr, waiting: waiting)))
         case nil:
             throw AgentControlError.failed("The session is still connecting. Try again in a moment.")
         }
     }
 
-    // MARK: tmux windows and panes
+    // MARK: tmux window indexes
 
-    /// The windows' real indexes as last read for `topology`'s windows; a read is started when they changed.
-    private func cachedWindowIndexes(
-        for session: TmuxTerminalSession,
-        topology: TmuxSessionController.TopologySnapshot
-    ) -> [TmuxWindowID: Int]? {
-        let key = topology.windows.map(\.id)
-        if let cached = windowIndexes, cached.session == ObjectIdentifier(session) {
-            if cached.windowIDs != key, windowIndexRefresh?.key != key {
-                startWindowIndexRefresh(for: session, key: key)
-            }
-            return cached.indexes
-        }
-        if windowIndexRefresh?.key != key { startWindowIndexRefresh(for: session, key: key) }
+    /// The windows' real indexes when they were read for exactly these windows; otherwise nil while
+    /// they are read again.
+    private func cachedWindowIndexes(_ tmux: TmuxTerminal) -> [TmuxWindowID: Int]? {
+        observeTopology(tmux)
+        let key = tmux.indexKey
+        if let cached = windowIndexes, cached.key == key { return cached.indexes }
+        if windowIndexRefresh?.key != key { startWindowIndexRefresh(tmux) }
         return nil
     }
 
-    private func startWindowIndexRefresh(for session: TmuxTerminalSession, key: [TmuxWindowID]) {
-        let task = Task { @MainActor [weak self, weak session] in
+    private func startWindowIndexRefresh(_ tmux: TmuxTerminal) {
+        let key = tmux.indexKey
+        let task = Task { @MainActor [weak self, weak session = tmux.session] in
             guard let session else { return }
             let indexes = try? await session.windowIndexes()
-            guard let self else { return }
-            self.windowIndexes = WindowIndexes(session: ObjectIdentifier(session), windowIDs: key, indexes: indexes)
-            if self.windowIndexRefresh?.key == key { self.windowIndexRefresh = nil }
+            guard let self, self.windowIndexRefresh?.key == key else { return }
+            self.windowIndexes = (key, indexes)
+            self.windowIndexRefresh = nil
         }
         windowIndexRefresh = (key, task)
     }
 
-    private func refreshWindowIndexes(for session: TmuxTerminalSession, topology: TmuxSessionController.TopologySnapshot) async {
-        let key = topology.windows.map(\.id)
-        if let cached = windowIndexes, cached.session == ObjectIdentifier(session), cached.windowIDs == key { return }
-        if windowIndexRefresh?.key != key { startWindowIndexRefresh(for: session, key: key) }
+    private func refreshWindowIndexes(_ tmux: TmuxTerminal) async {
+        observeTopology(tmux)
+        let key = tmux.indexKey
+        if let cached = windowIndexes, cached.key == key { return }
+        if windowIndexRefresh?.key != key { startWindowIndexRefresh(tmux) }
         await windowIndexRefresh?.task.value
     }
 
+    /// Reads the indexes again whenever the shown session's windows change.
+    private func observeTopology(_ tmux: TmuxTerminal) {
+        let identity = ObjectIdentifier(tmux.session)
+        guard topologyObservation?.session != identity else { return }
+        let server = tmux.server
+        let model = tmux.model
+        let cancellable = tmux.session.$topology
+            .compactMap { $0 }
+            .sink { [weak self, weak session = tmux.session] topology in
+                guard let self, let session else { return }
+                let terminal = TmuxTerminal(server: server, model: model, session: session, topology: topology)
+                guard self.windowIndexes?.key != terminal.indexKey, self.windowIndexRefresh?.key != terminal.indexKey else { return }
+                self.startWindowIndexRefresh(terminal)
+            }
+        topologyObservation = (identity, cancellable)
+    }
+
+    // MARK: tmux windows and panes
+
     private func tmuxWindows(_ tmux: TmuxTerminal) -> [AgentWindowSummary] {
-        let indexes = cachedWindowIndexes(for: tmux.session, topology: tmux.topology)
+        let indexes = cachedWindowIndexes(tmux)
         return tmux.topology.windows.map {
             AgentWindowSummary(id: Self.windowID($0.id), index: indexes?[$0.id], name: $0.name, active: $0.id == tmux.topology.activeWindowID)
         }
@@ -761,7 +733,7 @@ import GhosttyKit
         if !tmux.isInActiveWindow(paneID), let pane = tmux.topology.panes.first(where: { $0.id == paneID }) {
             try check(tmux.adapter.topLevelID(forWindow: pane.windowID).map(tmux.adapter.focusTopLevel), "focus the pane's window")
         }
-        let deadline = ContinuousClock.now + settling.surfaceWait
+        let deadline = ContinuousClock.now + waiting.surfaceWait
         while true {
             if let surfaceID = tmux.adapter.inputSurfaceID(forPane: paneID) { return surfaceID }
             guard ContinuousClock.now < deadline else {
@@ -769,25 +741,6 @@ import GhosttyKit
             }
             try await Task.sleep(for: .milliseconds(50))
         }
-    }
-
-    // MARK: Herdr windows and panes
-
-    private func herdrWindows(_ herdr: HerdrScreenModel) -> [AgentWindowSummary] {
-        Self.herdrTabs(herdr).map { AgentWindowSummary(id: $0.tab.id, index: nil, name: $0.name, active: $0.tab.id == herdr.layout?.tab?.tabID) }
-    }
-
-    private func resolveHerdrPane(_ argument: String, _ herdr: HerdrScreenModel) throws -> String {
-        let panes = Self.herdrTabs(herdr).flatMap(\.tab.paneIDs)
-        guard panes.contains(argument) else {
-            throw AgentControlError.notFound(kind: "pane", name: argument, hint: "Panes: \(panes.joined(separator: ", ")).")
-        }
-        return argument
-    }
-
-    private func focusedHerdrPane(_ herdr: HerdrScreenModel) throws -> String {
-        guard let pane = herdr.focusedPaneID else { throw AgentControlError.failed("No pane is focused. Call focus_pane first.") }
-        return pane
     }
 
     // MARK: Resolution
@@ -844,10 +797,6 @@ import GhosttyKit
 
     private func check(_ outcome: GhosttyTerminalActionOutcome?, _ action: String) throws {
         guard outcome?.isHandled == true else { throw AgentControlError.failed("Couldn't \(action).") }
-    }
-
-    private func check(_ handled: Bool, _ action: String) throws {
-        guard handled else { throw AgentControlError.failed("Couldn't \(action).") }
     }
 
     private func check(_ result: FocusedTerminalInputSubmissionResult, _ action: String) throws {

@@ -87,7 +87,7 @@ final class FakeRemuxAppControl: RemuxAppControlling {
         return paneText
     }
 
-    func typeText(_ text: String, submit: Bool, pane: String?) throws {
+    func typeText(_ text: String, submit: Bool, pane: String?) async throws {
         try record("typeText(\(text), submit: \(submit), pane: \(pane ?? "nil"))")
     }
 

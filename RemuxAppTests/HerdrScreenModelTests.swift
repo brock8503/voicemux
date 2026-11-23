@@ -7393,3 +7393,130 @@ extension HerdrScreenModelTests {
     }
 }
 
+
+// MARK: - Agent control
+
+/// The agent's tools on a Herdr session (`HerdrAgentControl`), over the two scripted workspaces: `alpha`
+/// with tabs `t1` (`w1:p1`, `w1:p2`) and `t2`, and `beta` with `t3` and `t4`, shown on `t1` at `w1:p1`.
+extension HerdrScreenModelTests {
+    func testAgentControlListsEveryTabAsAWindowAndEveryPane() async throws {
+        let harness = await makeHarness()
+        _ = try await shownWorkspaces(harness, zoomingOnShow: false)
+
+        let state = HerdrAgentControl(model: harness.model).state(server: "Build Host", session: "agents")
+
+        XCTAssertEqual(state.backend, .herdr)
+        XCTAssertEqual(state.windows.map(\.name), ["alpha/t1", "alpha/t2", "beta/t3", "beta/t4"])
+        XCTAssertEqual(state.windows.filter(\.active).map(\.id), ["t1"])
+        XCTAssertEqual(state.focusedPane, "w1:p1")
+        XCTAssertEqual(state.panes.map(\.id), ["w1:p1", "w1:p2", "w1:p3", "w1:p4", "w2:p5", "w2:p6", "w2:p7"])
+        XCTAssertTrue(state.panes.allSatisfy { $0.command == nil }, "Herdr doesn't say what runs in a pane")
+    }
+
+    func testAgentControlFocusesATabByItsWindowName() async throws {
+        let harness = await makeHarness()
+        let session = try await shownWorkspaces(harness, zoomingOnShow: false)
+        var index = session.next
+
+        try HerdrAgentControl(model: harness.model).focusWindow("alpha/t2")
+
+        let sent = try await nextWrite(session.bridge, from: &index) { write -> [String: String]? in
+            guard case .command(_, "tab.focus", let params) = write else { return nil }
+            return params
+        }
+        XCTAssertEqual(sent["tab_id"], "t2")
+    }
+
+    func testAgentControlFocusesAPane() async throws {
+        let harness = await makeHarness()
+        let session = try await shownWorkspaces(harness, zoomingOnShow: false)
+        var index = session.next
+
+        try HerdrAgentControl(model: harness.model).focusPane("w1:p2")
+
+        let focus = try await nextWrite(session.bridge, from: &index, paneFocus)
+        XCTAssertEqual(focus.paneID, "w1:p2")
+        XCTAssertThrowsError(try HerdrAgentControl(model: harness.model).focusPane("w9:p9")) { error in
+            guard case .notFound(kind: "pane", name: "w9:p9", _)? = error as? AgentControlError else {
+                return XCTFail("\(error)")
+            }
+        }
+    }
+
+    func testAgentControlRenamesAndClosesThroughHerdrsCommands() async throws {
+        let harness = await makeHarness()
+        let session = try await shownWorkspaces(harness, zoomingOnShow: false)
+        var index = session.next
+        let control = HerdrAgentControl(model: harness.model)
+
+        try control.renameWindow("alpha/t2", to: "build")
+        let rename = try await nextWrite(session.bridge, from: &index, command)
+        XCTAssertEqual(rename.method, "tab.rename")
+        XCTAssertEqual(rename.params, ["tab_id": "t2", "label": "build"])
+        await session.bridge.serve(HerdrConnectionTests.reply(id: rename.id, json: #"{"type":"ok"}"#))
+
+        try control.closePane("w1:p2")
+        let close = try await nextWrite(session.bridge, from: &index) { write -> (String, [String: String])? in
+            guard case .command(_, let method, let params) = write, method.hasSuffix(".close") else { return nil }
+            return (method, params)
+        }
+        XCTAssertEqual(close.0, "pane.close")
+        XCTAssertEqual(close.1["pane_id"], "w1:p2")
+    }
+
+    func testAgentControlOpensAWorkspaceByLabel() async throws {
+        let harness = await makeHarness()
+        let session = try await shownWorkspaces(harness, zoomingOnShow: false)
+        var index = session.next
+
+        try HerdrAgentControl(model: harness.model).openWorkspace("BETA")
+
+        let sent = try await nextWrite(session.bridge, from: &index) { write -> [String: String]? in
+            guard case .command(_, "workspace.focus", let params) = write else { return nil }
+            return params
+        }
+        XCTAssertEqual(sent["workspace_id"], "w2")
+        XCTAssertThrowsError(try HerdrAgentControl(model: harness.model).openWorkspace("gamma")) { error in
+            XCTAssertEqual(error as? AgentControlError, .notFound(kind: "workspace", name: "gamma", hint: "Workspaces: alpha, beta."))
+        }
+    }
+
+    func testAgentControlReadsThePaneText() async throws {
+        let harness = await makeHarness()
+        let session = try await shownScrolledPane(harness)
+        var index = session.next
+
+        let read = Task { try await HerdrAgentControl(model: harness.model).readPane(nil, lines: 3) }
+        let sent = try await nextWrite(session.bridge, from: &index, command)
+        await session.bridge.serve(HerdrConnectionTests.reply(
+            id: sent.id, json: #"{"type":"pane_selection","pane_id":"w1:p1","text":"a\nb\n"}"#
+        ))
+
+        let text = try await read.value
+        XCTAssertEqual(text, AgentPaneText(pane: "w1:p1", text: "a\nb", truncated: false))
+    }
+
+    func testAgentControlSendsKeysToAPaneAndCharactersOnlyToTheFocusedOne() async throws {
+        let harness = await makeHarness()
+        let session = try await shownWorkspaces(harness, zoomingOnShow: false)
+        var index = session.next
+        let control = HerdrAgentControl(model: harness.model)
+        let enter = try RemuxAppControl.input(for: AgentKeyParser.parse("Enter"))
+        let ctrlC = try RemuxAppControl.input(for: AgentKeyParser.parse("C-c"))
+
+        try control.sendKeys([enter], pane: "w1:p2")
+        let keyed = try await nextWrite(session.bridge, from: &index, paneInput)
+        XCTAssertEqual(keyed, frame("w1:p2", [HerdrInputTranslator.event(for: RemuxAppControl.enterPress)!]))
+
+        try control.sendKeys([ctrlC], pane: nil)
+        let typed = try await nextWrite(session.bridge, from: &index, paneInput)
+        XCTAssertEqual(typed, frame("w1:p1", HerdrInputTranslator.events(forText: "\u{03}", reportsAllKeys: false)))
+
+        XCTAssertThrowsError(try control.sendKeys([ctrlC], pane: "w1:p2")) { error in
+            XCTAssertEqual(
+                error as? AgentControlError,
+                .failed("Herdr takes typed characters only in the focused pane. Call focus_pane first.")
+            )
+        }
+    }
+}

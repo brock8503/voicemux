@@ -21,7 +21,7 @@ import Foundation
     func setPaneZoomed(_ zoomed: Bool) throws
     func openHerdrWorkspace(_ workspace: String) throws
     func readPane(_ pane: String?, lines: Int) async throws -> AgentPaneText
-    func typeText(_ text: String, submit: Bool, pane: String?) throws
+    func typeText(_ text: String, submit: Bool, pane: String?) async throws
     func sendKeys(_ keys: [AgentKey], pane: String?) throws
     func runCommand(_ command: String, pane: String?) async throws -> AgentPaneText
     func newWindow(name: String?) throws
@@ -61,6 +61,17 @@ struct AgentPaneText: Equatable, Sendable, Encodable {
     var pane: String
     var text: String
     var truncated: Bool
+    /// For run_command: whether the pane's program hadn't returned to a shell when the text was read.
+    /// Nil, and left out, for a plain read.
+    var stillRunning: Bool? = nil
+    /// For run_command: what the model should do when the command may still be running.
+    var note: String? = nil
+
+    private enum CodingKeys: String, CodingKey {
+        case pane, text, truncated
+        case stillRunning = "still_running"
+        case note
+    }
 }
 
 enum AgentScreenState: Equatable, Sendable {

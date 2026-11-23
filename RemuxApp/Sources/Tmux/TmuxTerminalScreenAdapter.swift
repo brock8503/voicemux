@@ -743,8 +743,7 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
     /// A new window called `name`, or tmux's automatic name when nil.
     @discardableResult
     func createTopLevel(named name: String?) -> GhosttyTerminalActionOutcome {
-        guard let controller else { return .missingTarget(.host) }
-        controller.requestNewWindow(name: name)
+        guard let controller, controller.requestNewWindow(name: name) else { return .missingTarget(.host) }
         return .queued
     }
 

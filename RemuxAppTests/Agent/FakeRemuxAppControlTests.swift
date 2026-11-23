@@ -5,7 +5,7 @@ import XCTest
 final class FakeRemuxAppControlTests: XCTestCase {
     func testRecordsCallsAndThrowsConfiguredError() async throws {
         let fake = FakeRemuxAppControl()
-        try fake.typeText("ls -la", submit: true, pane: "%2")
+        try await fake.typeText("ls -la", submit: true, pane: "%2")
         _ = try await fake.readPane(nil, lines: 40)
         XCTAssertEqual(fake.calls, ["typeText(ls -la, submit: true, pane: %2)", "readPane(nil, lines: 40)"])
 
@@ -19,9 +19,9 @@ final class FakeRemuxAppControlTests: XCTestCase {
         XCTAssertEqual(fake.calls.last, "openSession(mac-mini, logs)")
     }
 
-    func testRecordedCallsStayOnOneLine() throws {
+    func testRecordedCallsStayOnOneLine() async throws {
         let fake = FakeRemuxAppControl()
-        try fake.typeText("a\nb\rc", submit: false, pane: nil)
+        try await fake.typeText("a\nb\rc", submit: false, pane: nil)
         XCTAssertEqual(fake.calls, [#"typeText(a\nb\rc, submit: false, pane: nil)"#])
     }
 

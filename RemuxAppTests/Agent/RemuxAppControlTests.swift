@@ -7,37 +7,47 @@ final class RemuxAppControlTests: XCTestCase {
     private let server = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
     private let other = SavedServer(displayName: "Mac Mini", host: "mini.example.test", username: "me")
 
-    /// The scripted server's pane after a command: what capture-pane returns.
     /// The control holds its model weakly; the test keeps it.
     private var fixtures: [RootModelFixture] = []
 
+    /// The scripted server's pane after a command: what capture-pane returns.
     private nonisolated static let capturedText = "$ ls -la\ntotal 0\n$"
+    private nonisolated static let currentCommandQuery = "display-message -p -t %0 '#{pane_current_command}'"
 
+    /// The scripted server: real window index 1, the pane at a zsh prompt showing `capturedText`.
     private nonisolated static func reply(_ line: String) -> ScriptedTmuxServerTransport.Reply {
         if line.hasPrefix("list-windows -F '#{window_id} #{window_index}'") { return .body("@0 1") }
         if line.hasPrefix("capture-pane") { return .body(capturedText) }
+        if line == currentCommandQuery { return .body("zsh") }
         if line.hasPrefix("kill-session") { return .exit }
         return .body("")
     }
 
+    private static let fastWaiting = RemuxAppControl.Waiting(
+        pollInterval: .milliseconds(20), limit: .seconds(5), surfaceWait: .seconds(5)
+    )
+
+    /// `transports` serve the tmux sessions they're named for; any other gets the default server.
     private func makeControl(
         servers: [SavedServer]? = nil,
-        transport: ScriptedTmuxServerTransport = ScriptedTmuxServerTransport(respond: RemuxAppControlTests.reply)
+        transport: ScriptedTmuxServerTransport? = nil,
+        transports: [String: ScriptedTmuxServerTransport] = [:],
+        waiting: RemuxAppControl.Waiting = RemuxAppControlTests.fastWaiting
     ) async throws -> (RootModelFixture, RemuxAppControl) {
         let servers = servers ?? [server]
+        var transports = transports
+        if let transport { transports["main"] = transport }
         let fixture = makeRootModelFixture(
             servers: servers,
-            tmuxTransport: { transport },
+            tmuxTransport: { [transports] name in
+                transports[name] ?? ScriptedTmuxServerTransport(sessionName: name, respond: RemuxAppControlTests.reply)
+            },
             tmuxSessions: ["main", "logs"]
         )
         for server in servers { try await fixture.savePassword("demo-password", server.id) }
         await fixture.model.load()
         fixtures.append(fixture)
-        let control = RemuxAppControl(
-            model: fixture.model,
-            settling: .init(firstLook: .milliseconds(10), interval: .milliseconds(20), limit: .seconds(2), surfaceWait: .seconds(5)),
-            loadShortcuts: { [] }
-        )
+        let control = RemuxAppControl(model: fixture.model, waiting: waiting, loadShortcuts: { [] })
         return (fixture, control)
     }
 
@@ -174,7 +184,10 @@ final class RemuxAppControlTests: XCTestCase {
     // MARK: Commands
 
     func testRunCommandWaitsForCompletionThenCaptures() async throws {
-        let transport = ScriptedTmuxServerTransport(respond: Self.reply)
+        let program = ScriptedAnswers(["make", "make", "make"], then: "zsh")
+        let transport = ScriptedTmuxServerTransport { line in
+            line == Self.currentCommandQuery ? .body(program.next()) : Self.reply(line)
+        }
         let (fixture, control) = try await makeControl(transport: transport)
         try await control.openSession(server: "Build Host", session: "main")
         let window = try await showPane(of: fixture.model)
@@ -183,17 +196,111 @@ final class RemuxAppControlTests: XCTestCase {
 
         let output = try await control.runCommand("ls -la", pane: nil)
 
-        XCTAssertEqual(output, AgentPaneText(pane: "%0", text: Self.capturedText, truncated: false))
+        XCTAssertEqual(output, AgentPaneText(pane: "%0", text: Self.capturedText, truncated: false, stillRunning: false))
         let sent = await Array(transport.lines.dropFirst(sentBefore))
-        let clear = try XCTUnwrap(sent.firstIndex { $0.contains("-t %0") && $0.contains("15") }, "\(sent)")
+        let clear = try XCTUnwrap(sent.firstIndex { $0 == "send-keys -H -t %0 15" }, "\(sent)")
         let paste = try XCTUnwrap(sent.firstIndex { $0.contains("ls -la") }, "\(sent)")
-        let enter = try XCTUnwrap(sent.lastIndex { $0.contains("-t %0") && $0.contains("0d") }, "\(sent)")
+        let enter = try XCTUnwrap(sent.lastIndex { $0 == "send-keys -H -t %0 0d" }, "\(sent)")
+        let polls = sent.indices.filter { sent[$0] == Self.currentCommandQuery }
         let capture = try XCTUnwrap(sent.firstIndex { $0.hasPrefix("capture-pane") }, "\(sent)")
         XCTAssertLessThan(clear, paste, "\(sent)")
         XCTAssertLessThan(paste, enter, "\(sent)")
-        XCTAssertLessThan(enter, capture, "\(sent)")
+        XCTAssertEqual(polls.count, 4, "make three times, then zsh: \(sent)")
+        XCTAssertLessThan(enter, polls[0], "\(sent)")
+        XCTAssertLessThan(polls[3], capture, "captured once the shell is back: \(sent)")
         XCTAssertTrue(sent[capture].contains("-t %0 -S -60"), sent[capture])
-        XCTAssertFalse(sent.contains { $0.contains("1b") && $0.contains("send-keys") }, "no Escape: \(sent)")
+        XCTAssertFalse(sent.contains { $0.hasPrefix("send-keys") && $0.contains(" 1b") }, "no Escape: \(sent)")
+    }
+
+    func testRunCommandThatOutlastsTheLimitSaysItMayStillBeRunning() async throws {
+        let transport = ScriptedTmuxServerTransport { line in
+            line == Self.currentCommandQuery ? .body("make") : Self.reply(line)
+        }
+        let (fixture, control) = try await makeControl(
+            transport: transport,
+            waiting: .init(pollInterval: .milliseconds(20), limit: .milliseconds(200), surfaceWait: .seconds(5))
+        )
+        try await control.openSession(server: "Build Host", session: "main")
+        let window = try await showPane(of: fixture.model)
+        defer { window.isHidden = true }
+
+        let output = try await control.runCommand("make", pane: nil)
+
+        XCTAssertEqual(output, AgentPaneText(
+            pane: "%0", text: Self.capturedText, truncated: false,
+            stillRunning: true, note: "The command may still be running. Call read_pane to check."
+        ))
+        let json = try XCTUnwrap(String(data: JSONEncoder.sorted.encode(output), encoding: .utf8))
+        XCTAssertTrue(json.contains(#""still_running":true"#), json)
+        let sent = await transport.lines
+        XCTAssertTrue(sent.contains { $0.hasPrefix("capture-pane") }, "the pane is read at the limit: \(sent)")
+    }
+
+    func testRunCommandKeepsReadingItsOwnPaneWhenTheScreenSwitchesSessions() async throws {
+        let program = ScriptedAnswers([], then: "make")
+        let main = ScriptedTmuxServerTransport { line in
+            if line == Self.currentCommandQuery { return .body(program.next()) }
+            if line.hasPrefix("capture-pane") { return .body("from main") }
+            return Self.reply(line)
+        }
+        let logs = ScriptedTmuxServerTransport(sessionName: "logs", respond: Self.reply)
+        let (fixture, control) = try await makeControl(transports: ["main": main, "logs": logs])
+        try await control.openSession(server: "Build Host", session: "main")
+        let window = try await showPane(of: fixture.model)
+        defer { window.isHidden = true }
+
+        let run = Task { try await control.runCommand("make", pane: nil) }
+        let polling = await eventually { await main.lines.contains(Self.currentCommandQuery) }
+        XCTAssertTrue(polling)
+        try await control.openSession(server: "Build Host", session: "logs")
+        XCTAssertEqual(try terminalState(control).session, "logs")
+        let logsSentBefore = await logs.lines.count
+        program.finish(with: "zsh")
+
+        let output = try await run.value
+
+        XCTAssertEqual(output.text, "from main")
+        XCTAssertEqual(output.stillRunning, false)
+        let logsSent = await Array(logs.lines.dropFirst(logsSentBefore))
+        XCTAssertFalse(logsSent.contains { $0.hasPrefix("capture-pane") || $0 == Self.currentCommandQuery }, "\(logsSent)")
+    }
+
+    func testRunCommandFailsWhenItsSessionCloses() async throws {
+        let transport = ScriptedTmuxServerTransport { line in
+            line == Self.currentCommandQuery ? .body("make") : Self.reply(line)
+        }
+        let (fixture, control) = try await makeControl(transport: transport)
+        try await control.openSession(server: "Build Host", session: "main")
+        let window = try await showPane(of: fixture.model)
+        defer { window.isHidden = true }
+
+        let run = Task { try await control.runCommand("make", pane: nil) }
+        let polling = await eventually { await transport.lines.contains(Self.currentCommandQuery) }
+        XCTAssertTrue(polling)
+        fixture.model.disconnectActiveSession(try XCTUnwrap(fixture.model.activeSessions.first).id)
+
+        do {
+            _ = try await run.value
+            XCTFail("expected the run to fail")
+        } catch {
+            XCTAssertEqual(error as? AgentControlError, .failed("The session closed while the command was running."))
+        }
+    }
+
+    func testTypeTextPastesThenPressesEnterInThePane() async throws {
+        let transport = ScriptedTmuxServerTransport(respond: Self.reply)
+        let (fixture, control) = try await makeControl(transport: transport)
+        try await control.openSession(server: "Build Host", session: "main")
+        let window = try await showPane(of: fixture.model)
+        defer { window.isHidden = true }
+        let sentBefore = await transport.lines.count
+
+        try await control.typeText("yes", submit: true, pane: "%0")
+
+        let sent = await Array(transport.lines.dropFirst(sentBefore))
+        let paste = try XCTUnwrap(sent.firstIndex { $0.contains("yes") }, "\(sent)")
+        let enter = try XCTUnwrap(sent.firstIndex { $0 == "send-keys -H -t %0 0d" }, "\(sent)")
+        XCTAssertLessThan(paste, enter, "\(sent)")
     }
 
     func testReadPaneCapturesTheFocusedPane() async throws {
@@ -203,6 +310,32 @@ final class RemuxAppControlTests: XCTestCase {
         let text = try await control.readPane(nil, lines: 40)
 
         XCTAssertEqual(text, AgentPaneText(pane: "%0", text: Self.capturedText, truncated: false))
+    }
+
+    func testKillingTheShownSessionByItsIDKillsItByName() async throws {
+        let transport = ScriptedTmuxServerTransport { line in
+            line == "display-message -p '#{session_id}'" ? .body("$42") : Self.reply(line)
+        }
+        let (fixture, control) = try await makeControl(transport: transport)
+        try await control.openSession(server: "Build Host", session: "main")
+
+        try await control.killSession("$42")
+
+        let sent = await transport.lines
+        XCTAssertTrue(sent.contains("kill-session -t '=main'"), "\(sent)")
+        XCTAssertTrue(fixture.model.activeSessions.isEmpty)
+    }
+
+    func testKillingTheShownSessionInAnotherCaseKillsItByItsName() async throws {
+        let transport = ScriptedTmuxServerTransport(respond: Self.reply)
+        let (fixture, control) = try await makeControl(transport: transport)
+        try await control.openSession(server: "Build Host", session: "main")
+
+        try await control.killSession("MAIN")
+
+        let sent = await transport.lines
+        XCTAssertTrue(sent.contains("kill-session -t '=main'"), "\(sent)")
+        XCTAssertTrue(fixture.model.activeSessions.isEmpty)
     }
 
     func testKillingTheShownSessionSucceedsWhenTmuxExitsBeforeAnswering() async throws {
@@ -269,7 +402,33 @@ final class RemuxAppControlTests: XCTestCase {
         XCTAssertTrue(json.contains("Build Host"), json)
     }
 
+    func testWindowIndexesAreReadAgainAfterTheTmuxTool() async throws {
+        let transport = ScriptedTmuxServerTransport(respond: Self.reply)
+        let (_, control) = try await makeControl(transport: transport)
+        try await control.openSession(server: "Build Host", session: "main")
+        let before = await transport.lines.filter { $0.hasPrefix("list-windows -F '#{window_id}") }.count
+
+        _ = try await control.tmux("display-message -p hi")
+
+        XCTAssertEqual(try terminalState(control).windows.first?.index, nil, "the cache was dropped")
+        let reread = await eventually {
+            await transport.lines.filter { $0.hasPrefix("list-windows -F '#{window_id}") }.count > before
+        }
+        XCTAssertTrue(reread)
+        let indexed = await eventually { (try? self.terminalState(control).windows.first?.index) == 1 }
+        XCTAssertTrue(indexed)
+    }
+
     // MARK: Helpers
+
+    private func eventually(timeout: Duration = .seconds(3), _ condition: () async -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if await condition() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return await condition()
+    }
 
     /// Sizes the shown tmux session and puts its pane's renderer in a window, so the pane takes input.
     private func showPane(of model: RemuxRootModel) async throws -> UIWindow {
@@ -293,5 +452,33 @@ final class RemuxAppControlTests: XCTestCase {
         }
         XCTAssertNotNil(tmuxModel.terminalScreenAdapter.inputSurfaceID(forPane: 0))
         return window
+    }
+}
+
+/// Answers given in order, then `then` for every later ask; `finish(with:)` changes `then`.
+private final class ScriptedAnswers: @unchecked Sendable {
+    private let lock = NSLock()
+    private var answers: [String]
+    private var then: String
+
+    init(_ answers: [String], then: String) {
+        self.answers = answers
+        self.then = then
+    }
+
+    func next() -> String {
+        lock.withLock { answers.isEmpty ? then : answers.removeFirst() }
+    }
+
+    func finish(with answer: String) {
+        lock.withLock { then = answer }
+    }
+}
+
+private extension JSONEncoder {
+    static var sorted: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return encoder
     }
 }

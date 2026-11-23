@@ -16,6 +16,30 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
         XCTAssertEqual(body, "init\nlogs")
     }
 
+    func testPaneCurrentCommandAsksForThePanesForegroundProgram() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        var n = h.nextCommandNumber
+        let reply = Task { try await h.controller.paneCurrentCommand(for: 1) }
+        try await waitUntil("not written") { h.recorder.hasWrites }
+        XCTAssertEqual(h.recorder.takeStrings(), ["display-message -p -t %1 '#{pane_current_command}'\n"])
+        h.controller.pump(Data(responseBlock(commandNumber: &n, body: "zsh\n").utf8))
+        let program = try await withTimeout { try await reply.value }
+        XCTAssertEqual(program, "zsh")
+    }
+
+    func testWindowNamesWithControlCharactersAreRefusedUnsent() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        XCTAssertFalse(h.controller.requestNewWindow(name: "a\nkill-server"))
+        XCTAssertFalse(h.controller.requestNewWindow(name: ""))
+        XCTAssertFalse(h.controller.requestRenameWindow(windowID: 0, name: "x\u{1B}"))
+        await drain(h.controller)
+        XCTAssertFalse(h.recorder.hasWrites)
+
+        XCTAssertTrue(h.controller.requestRenameWindow(windowID: 0, name: "it's #(rm)"))
+        try await waitUntil("not written") { h.recorder.hasWrites }
+        XCTAssertEqual(h.recorder.takeStrings(), [#"rename-window -t @0 'it'\''s ##(rm)'"# + "\n"])
+    }
+
     func testRunRejectsNewlines() async throws {
         let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
         await XCTAssertThrowsErrorAsync(try await h.controller.run("ls\nkill-server")) {

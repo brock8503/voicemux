@@ -221,6 +221,7 @@ final class TmuxSessionController: @unchecked Sendable {
         case unsettledAction(Request)
         case viewportClaim
         case paneCurrentDirectory(
+            PaneQuery,
             @Sendable (Result<String, PaneCurrentDirectoryError>) -> Void
         )
         case trackedInput(@Sendable (Bool) -> Void)
@@ -721,8 +722,8 @@ final class TmuxSessionController: @unchecked Sendable {
             }
             completionHandler(succeeded)
             return
-        case .paneCurrentDirectory(let completionHandler):
-            completionHandler(paneCurrentDirectoryResult(for: completion))
+        case .paneCurrentDirectory(let query, let completionHandler):
+            completionHandler(paneQueryResult(query, for: completion))
             return
         case .commandReply(let completionHandler):
             completionHandler(commandReplyResult(for: completion))
@@ -991,21 +992,28 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    /// A new window, called `name` when given.
-    func requestNewWindow(name: String? = nil) {
+    /// A new window, called `name` when given. False, with nothing sent, for a name that isn't a
+    /// valid window name (`isValidWindowName`).
+    @discardableResult
+    func requestNewWindow(name: String? = nil) -> Bool {
+        if let name, !Self.isValidWindowName(name) { return false }
         let command = name.map { "new-window -n \(Self.literalName($0))" } ?? "new-window"
         queue.async { [self] in
             _ = admitActiveViewportClaimIfNeeded()
             enqueueOnWriter(command: command, request: .newWindow)
         }
+        return true
+    }
+
+    /// A window name tmux takes as one line: not empty, no control characters.
+    static func isValidWindowName(_ name: String) -> Bool {
+        !name.isEmpty && !name.unicodeScalars.contains { $0.properties.generalCategory == .control }
     }
 
     /// Renames `windowID`. False, with nothing sent, for a name that can't be one tmux word on one line.
     @discardableResult
     func requestRenameWindow(windowID: TmuxWindowID, name: String) -> Bool {
-        guard !name.isEmpty, !name.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else {
-            return false
-        }
+        guard Self.isValidWindowName(name) else { return false }
         let command = "rename-window -t @\(windowID.rawValue) \(Self.literalName(name))"
         queue.async { [self] in
             enqueueOnWriter(command: command, request: .renameWindow)
@@ -1188,9 +1196,33 @@ final class TmuxSessionController: @unchecked Sendable {
     }
 
     func paneCurrentDirectory(for paneID: TmuxPaneID) async throws -> String {
+        try await paneQuery(.currentDirectory, for: paneID)
+    }
+
+    /// The program in the foreground of `paneID`, as tmux's `pane_current_command` names it: a shell
+    /// while the pane is at its prompt.
+    func paneCurrentCommand(for paneID: TmuxPaneID) async throws -> String {
+        try await paneQuery(.currentCommand, for: paneID)
+    }
+
+    /// What tmux says of one pane, asked as the current-directory query is asked.
+    enum PaneQuery: Sendable {
+        case currentDirectory
+        case currentCommand
+
+        var format: String {
+            switch self {
+            case .currentDirectory: "#{pane_current_path}"
+            case .currentCommand: "#{pane_current_command}"
+            }
+        }
+    }
+
+    private func paneQuery(_ query: PaneQuery, for paneID: TmuxPaneID) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             queue.async { [self] in
-                submitPaneCurrentDirectoryQueryOnWriter(
+                submitPaneQueryOnWriter(
+                    query,
                     paneID: paneID,
                     completion: { continuation.resume(with: $0) }
                 )
@@ -1251,6 +1283,11 @@ final class TmuxSessionController: @unchecked Sendable {
             throw TmuxCommandError.invalidCommand
         }
         _ = try await run("kill-session -t '=\(name)'")
+    }
+
+    /// The id (`$N`) of the session this client is attached to.
+    func currentSessionID() async throws -> String {
+        try await run("display-message -p '#{session_id}'").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// tmux's own window numbers, by window ID.
@@ -1740,7 +1777,8 @@ final class TmuxSessionController: @unchecked Sendable {
         return true
     }
 
-    private func submitPaneCurrentDirectoryQueryOnWriter(
+    private func submitPaneQueryOnWriter(
+        _ query: PaneQuery,
         paneID: TmuxPaneID,
         completion: @escaping @Sendable (
             Result<String, PaneCurrentDirectoryError>
@@ -1756,7 +1794,7 @@ final class TmuxSessionController: @unchecked Sendable {
             return
         }
 
-        let command = "display-message -p -t %\(paneID.rawValue) '#{pane_current_path}'"
+        let command = "display-message -p -t %\(paneID.rawValue) '\(query.format)'"
         let (result, token) = enqueueCommandTokenOnWriter(command, client: client)
         guard result == GHOSTTY_TMUX_RESULT_OK else {
             completion(.failure(.commandFailed(String(describing: result))))
@@ -1766,7 +1804,7 @@ final class TmuxSessionController: @unchecked Sendable {
             }
             return
         }
-        requestsByToken[token] = .paneCurrentDirectory(completion)
+        requestsByToken[token] = .paneCurrentDirectory(query, completion)
         _ = drainOutbound()
     }
 
@@ -1966,19 +2004,22 @@ final class TmuxSessionController: @unchecked Sendable {
         DispatchQueue.main.async { self.callbacks.onRequestFailed(request) }
     }
 
-    private func paneCurrentDirectoryResult(
+    private func paneQueryResult(
+        _ query: PaneQuery,
         for completion: ghostty_tmux_command_completion_s
     ) -> Result<String, PaneCurrentDirectoryError> {
         switch completion.status {
         case GHOSTTY_TMUX_COMMAND_SUCCESS:
-            let path = decodeTmuxString(completion.body)
+            let value = decodeTmuxString(completion.body)
                 .trimmingCharacters(in: .newlines)
-            guard path.hasPrefix("/"),
-                  !path.contains("\0"),
-                  !path.contains("\n"),
-                  !path.contains("\r")
+            let isValid = switch query {
+            case .currentDirectory: value.hasPrefix("/")
+            case .currentCommand: !value.isEmpty
+            }
+            guard isValid,
+                  !value.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
             else { return .failure(.invalidResponse) }
-            return .success(path)
+            return .success(value)
         case GHOSTTY_TMUX_COMMAND_SKIPPED:
             return .failure(.commandSkipped)
         case GHOSTTY_TMUX_COMMAND_ERROR_BLOCK:
@@ -1994,7 +2035,7 @@ final class TmuxSessionController: @unchecked Sendable {
         @Sendable (Result<String, PaneCurrentDirectoryError>) -> Void
     ] {
         requestsByToken.values.compactMap {
-            guard case .paneCurrentDirectory(let completion) = $0 else { return nil }
+            guard case .paneCurrentDirectory(_, let completion) = $0 else { return nil }
             return completion
         }
     }

@@ -23,7 +23,11 @@ actor ScriptedTmuxServerTransport: TmuxControlTransport {
     private var pending = ""
     private(set) var lines: [String] = []
 
-    init(respond: @escaping @Sendable (String) -> Reply = { _ in .body("") }) {
+    private let sessionName: String
+
+    /// The transcript attaches to `sessionName`.
+    init(sessionName: String = "main", respond: @escaping @Sendable (String) -> Reply = { _ in .body("") }) {
+        self.sessionName = sessionName
         self.respond = respond
         var captured: AsyncThrowingStream<Data, Error>.Continuation?
         receivedBytes = AsyncThrowingStream { captured = $0 }
@@ -33,7 +37,9 @@ actor ScriptedTmuxServerTransport: TmuxControlTransport {
     func start(initialViewport: TmuxControlViewport?) async throws {
         guard !started else { return }
         started = true
-        continuation.yield(RemuxAppDependencies.uiTestingTmuxTranscript())
+        let transcript = String(decoding: RemuxAppDependencies.uiTestingTmuxTranscript(), as: UTF8.self)
+            .replacingOccurrences(of: "%session-changed $42 main\n", with: "%session-changed $42 \(sessionName)\n")
+        continuation.yield(Data(transcript.utf8))
     }
 
     func send(_ data: Data) async throws {

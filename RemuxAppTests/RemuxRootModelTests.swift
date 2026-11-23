@@ -5066,7 +5066,6 @@ final class RemuxRootModelTests: XCTestCase {
         )
     }
 
-
     // MARK: - Herdr sessions
 
     /// A Herdr session opens its bridge through the app's dependencies and gets no tmux transport.
@@ -5619,8 +5618,8 @@ final class RemuxRootModelTests: XCTestCase {
     }
 }
 
-/// The harness is an extension of every test case so tests in other files can reach it through
-/// `makeAgentControlFixture`.
+/// The harness builder lives on every test case so `makeRootModelFixture` can offer it to tests in
+/// other files.
 @MainActor
 extension XCTestCase {
     fileprivate func makeHarness(
@@ -5779,30 +5778,38 @@ extension XCTestCase {
 struct RootModelFixture {
     let model: RemuxRootModel
     let savePassword: @MainActor (String, SavedServer.ID) async throws -> Void
+    /// The Herdr bridge opened `index`th, waiting up to two seconds for it.
+    let herdrBridge: (Int) async throws -> FakeBridgeTransport
 }
 
 @MainActor
 extension XCTestCase {
-    /// `tmuxTransport` makes each tmux session's transport; discovery finds `tmuxSessions` and
-    /// `herdrSessions` on every server.
+    /// A root model over the root-model tests' dependencies with `servers` and `workspaces` saved.
+    /// `tmuxTransport` makes the transport of each tmux session it opens, given the session's name;
+    /// each Herdr session opens a `FakeBridgeTransport`, which `herdrBridge` hands out. Discovery
+    /// finds `tmuxSessions` and `herdrSessions` on every server.
     func makeRootModelFixture(
         servers: [SavedServer],
         workspaces: [SavedWorkspace] = [],
-        tmuxTransport: @escaping @Sendable () -> any TmuxControlTransport = { DeterministicTmuxControlTransport(chunks: []) },
+        tmuxTransport: @escaping @Sendable (String) -> any TmuxControlTransport = { _ in DeterministicTmuxControlTransport(chunks: []) },
         tmuxSessions: [String] = [],
         herdrSessions: [DiscoveredSession] = []
     ) -> RootModelFixture {
+        let opener = RecordingHerdrBridgeOpener()
         let harness = makeHarness(
             servers: servers,
             workspaces: workspaces,
-            transportFactory: { _, _, _ in tmuxTransport() },
+            transportFactory: { target, _, _ in tmuxTransport(target.workspace.sessionName) },
             tmuxSessionDiscoverer: { _, _, _ in tmuxSessions },
+            herdrBridgeOpener: { target, _, _, _ in await opener.open(target) },
             herdrSessionDiscoverer: { _, _, _ in herdrSessions }
         )
         let credentials = harness.credentialHelper
-        return RootModelFixture(model: harness.model) { password, serverID in
-            try await credentials.savePassword(password, for: serverID)
-        }
+        return RootModelFixture(
+            model: harness.model,
+            savePassword: { password, serverID in try await credentials.savePassword(password, for: serverID) },
+            herdrBridge: { try await opener.bridge($0) }
+        )
     }
 }
 

@@ -136,7 +136,7 @@ enum RemuxToolCatalog {
               "pane": .string(description: "Pane id such as %3. Defaults to the focused pane."),
               "submit": .boolean(description: "Press Enter after typing. Default false.")],
              required: ["text"]) { args, control in
-            try control.typeText(try typedText(args), submit: try args.bool("submit", default: false), pane: try args.stringIfPresent("pane"))
+            try await control.typeText(try typedText(args), submit: try args.bool("submit", default: false), pane: try args.stringIfPresent("pane"))
             return ok
         },
         tool("send_keys",
