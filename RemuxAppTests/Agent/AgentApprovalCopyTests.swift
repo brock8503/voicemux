@@ -157,9 +157,36 @@ import XCTest
         XCTAssertEqual(AgentApprovalCopy.location(for: close, screen: Self.screen), "in work on mac-mini")
     }
 
-    func testLocationOfASessionToolNamesTheServer() {
-        XCTAssertEqual(AgentApprovalCopy.location(for: request("kill_session", ["session": "logs"]), screen: Self.screen), "on mac-mini")
+    func testLocationOfASessionToolNamesItsTargetSession() {
+        XCTAssertEqual(AgentApprovalCopy.location(for: request("kill_session", ["session": "logs"]), screen: Self.screen), "session logs on mac-mini")
+        XCTAssertEqual(AgentApprovalCopy.location(for: request("disconnect", ["session": "logs"]), screen: Self.screen), "session logs on mac-mini")
+        XCTAssertEqual(
+            AgentApprovalCopy.location(for: request("kill_session", ["session": "work"]), screen: Self.screen), "session work on mac-mini",
+            "kill_session names its target even when it is the session on screen")
         XCTAssertNil(AgentApprovalCopy.location(for: request("kill_session", ["session": "logs"]), screen: .home))
+    }
+
+    func testLocationOfADisconnectWithoutASessionNamesThePinnedSession() {
+        let disconnect = request("disconnect")
+        XCTAssertEqual(AgentApprovalCopy.location(for: disconnect, screen: Self.screen), "on mac-mini")
+        let pinned = AgentApprovalRequest(
+            id: disconnect.id, toolName: disconnect.toolName, title: disconnect.title, detail: disconnect.detail, target: nil,
+            scope: AgentApprovalScope(server: "mac-mini", session: "work"), isMCP: false, call: disconnect.call
+        )
+        XCTAssertEqual(AgentApprovalCopy.location(for: pinned, screen: Self.screen), "in work on mac-mini")
+    }
+
+    func testLocationOfAToolWhoseSessionArgumentDiffersNamesThatSession() {
+        let other = request("mystery", ["session": "logs"])
+        XCTAssertEqual(AgentApprovalCopy.location(for: other, screen: Self.screen), "session logs on mac-mini")
+        let same = request("mystery", ["session": "work"])
+        XCTAssertEqual(AgentApprovalCopy.location(for: same, screen: Self.screen), "on mac-mini", "the shown session is not named twice")
+    }
+
+    func testTargetSessionInTheLocationIsEscaped() {
+        XCTAssertEqual(
+            AgentApprovalCopy.location(for: request("kill_session", ["session": "lo\ngs"]), screen: Self.screen),
+            "session lo\\ngs on mac-mini")
     }
 
     func testLocationOfAPinnedRequestNamesItsSession() {
@@ -169,7 +196,7 @@ import XCTest
             id: kill.id, toolName: kill.toolName, title: kill.title, detail: kill.detail, target: nil, scope: pinned,
             isMCP: false, call: kill.call
         )
-        XCTAssertEqual(AgentApprovalCopy.location(for: killPinned, screen: Self.screen), "in work on mac-mini")
+        XCTAssertEqual(AgentApprovalCopy.location(for: killPinned, screen: Self.screen), "session logs on mac-mini", "the target, not the pinned session")
         let close = request("close_window", ["window": "2"], target: .window("@3"))
         let closePinned = AgentApprovalRequest(
             id: close.id, toolName: close.toolName, title: close.title, detail: close.detail, target: close.target,

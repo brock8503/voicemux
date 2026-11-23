@@ -69,7 +69,9 @@ import Foundation
 
     /// Where the call will act, as "in 2:server · ~/svc/api" for a pane, "in work on mac-mini" for a window or a
     /// session tool (the session it was pinned to; "on mac-mini" when it wasn't pinned), and "on mac-mini via host
-    /// server" for one asked for by an MCP server. Nil when there is nothing on screen to name.
+    /// server" for one asked for by an MCP server. A tool that names the session it acts on, kill_session or
+    /// disconnect with a `session`, or any tool whose `session` is not the pinned or shown one, names that
+    /// session instead: "session logs on mac-mini". Nil when there is nothing on screen to name.
     static func location(for request: AgentApprovalRequest, screen: AgentScreenState) -> String? {
         let state: AgentTerminalState?
         if case .terminal(let terminal) = screen { state = terminal } else { state = nil }
@@ -78,6 +80,9 @@ import Foundation
             return server.map { "on \($0) via host server" } ?? "via host server"
         }
         guard let state, let server else { return nil }
+        if let session = targetSession(request, shown: state.session) {
+            return "session \(RemuxToolRouter.escapingNonPrintables(session)) on \(pinnedServer(request) ?? server)"
+        }
         switch request.target {
         case .pane(let paneID)?:
             guard let pane = state.panes.first(where: { $0.id == paneID }) else {
@@ -110,6 +115,15 @@ import Foundation
         }
         let rest = parts.dropFirst(homeLength)
         return rest.isEmpty ? "~" : "~/" + rest.joined(separator: "/")
+    }
+
+    /// The session the request acts on when the card must name it: the `session` argument of kill_session or
+    /// disconnect, or of any other tool when it differs from the session pinned or shown. Not escaped.
+    private static func targetSession(_ request: AgentApprovalRequest, shown: String) -> String? {
+        let args = try? AgentToolArguments(request.call.arguments)
+        guard let session = (try? args?.stringIfPresent("session")).flatMap({ $0 }) else { return nil }
+        if ["kill_session", "disconnect"].contains(request.toolName) { return session }
+        return session == (request.scope?.session ?? shown) ? nil : session
     }
 
     /// The server the request was pinned to, escaped.
