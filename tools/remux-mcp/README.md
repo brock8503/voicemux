@@ -58,6 +58,14 @@ Limits of `host_run`, which judges a prompt only from tmux formats and `ps`:
 - A prompt that never settles is refused after 5 seconds: one that redraws
   itself (a clock, a spinner, an async git status), or one that leaves the
   cursor in column 0 (an empty last prompt line).
+- Blocking builtins that leave the cursor past column 0 (`read -p`, `select`)
+  look like a finished command, so `host_run` reports them done while the
+  shell is still waiting for input.
+- A slow `PROMPT_COMMAND` that runs an external program makes the shell the
+  terminal's foreground group only intermittently, so the pane is refused
+  immediately rather than waited for.
+- A root process that forks the shell (a wrapper that starts it without
+  `exec`) is always refused, because the pane's pid never owns the terminal.
 - A command that only changes the screen back to exactly the same prompt line
   and position, without starting a job, is only detected at the 60 second
   timeout.
@@ -97,6 +105,181 @@ Limits of `host_run`, which judges a prompt only from tmux formats and `ps`:
 | `REMUX_MCP_TOKEN` | required | Bearer token, at least 32 characters |
 | `REMUX_MCP_PORT` | `7311` | Port on 127.0.0.1 |
 | `REMUX_MCP_ALLOWED_ORIGINS` | empty | Comma-separated browser origins to accept |
+
+## Deploy
+
+Replace `USERNAME`, `<node>` (absolute path of the `node` binary, from
+`command -v node`), `<repo>` (this checkout) and `<token>` with your own values.
+
+### Install
+
+```sh
+cd <repo>/tools/remux-mcp
+npm ci && npm run build
+```
+
+`package-lock.json` targets `registry.npmjs.org`. A registry override in your
+shell, such as `NPM_CONFIG_REGISTRY`, takes precedence over `.npmrc` and
+redirects npm to another mirror; unset it (or set it to
+`https://registry.npmjs.org/`) for `npm ci`, and make sure no other hostname
+ends up in the lockfile.
+
+### Token
+
+```sh
+openssl rand -base64 48
+```
+
+Any random string of 32 or more characters works. Keep it out of the plist,
+the unit file and shell history; the sections below read it from the macOS
+login keychain or from a `0600` file.
+
+### macOS (launchd)
+
+Store the token in the login keychain once:
+
+```sh
+security add-generic-password -a "$USER" -s remux-mcp -w
+```
+
+(`-w` last, with no value, prompts for it.) Then a small wrapper reads it and
+`exec`s node, so launchd supervises node itself. Save it as
+`~/bin/remux-mcp-run` and `chmod 700` it:
+
+```sh
+#!/bin/sh
+REMUX_MCP_TOKEN=$(security find-generic-password -a "$USER" -s remux-mcp -w) || exit 1
+export REMUX_MCP_TOKEN
+exec <node> <repo>/tools/remux-mcp/dist/main.js
+```
+
+A LaunchAgent runs in the login session, which has the keychain unlocked and
+the user's tmux socket in its environment. Save it as
+`~/Library/LaunchAgents/dev.remux.mcp.plist`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>dev.remux.mcp</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/USERNAME/bin/remux-mcp-run</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/USERNAME/Library/Logs/remux-mcp.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/USERNAME/Library/Logs/remux-mcp.log</string>
+</dict>
+</plist>
+```
+
+`PATH` must include the directory holding `tmux`. Load and check it:
+
+```sh
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.remux.mcp.plist
+launchctl print gui/$(id -u)/dev.remux.mcp | head
+tail ~/Library/Logs/remux-mcp.log
+```
+
+To avoid the keychain, replace the first two wrapper lines with
+`set -a; . ~/.config/remux-mcp/env; set +a`, where that file contains
+`REMUX_MCP_TOKEN=<token>` and is mode `0600`.
+
+### Linux (systemd --user)
+
+Create `~/.config/remux-mcp/env` with `chmod 600`, containing one line:
+
+```
+REMUX_MCP_TOKEN=<token>
+```
+
+Save `~/.config/systemd/user/remux-mcp.service`:
+
+```ini
+[Unit]
+Description=remux-mcp host MCP server
+After=network.target
+
+[Service]
+EnvironmentFile=%h/.config/remux-mcp/env
+ExecStart=<node> <repo>/tools/remux-mcp/dist/main.js
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+```
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now remux-mcp.service
+loginctl enable-linger "$USER"   # keep it running while logged out
+journalctl --user -u remux-mcp.service -e
+```
+
+The service must run as the user who owns the tmux server, with the same
+`TMUX_TMPDIR` (if you set one) as your tmux sessions.
+
+### Expose it with Tailscale Funnel
+
+```sh
+tailscale funnel 7311
+tailscale funnel status    # shows the public https://<host>.<tailnet>.ts.net URL
+```
+
+**Funnel makes the server reachable from the whole internet.** The bearer
+token is the only gate, and the tools type into your terminals, so treat the
+token like an SSH key. ElevenLabs calls from its cloud and needs a public URL,
+so Funnel is required for the voice agent. If the caller can reach your
+tailnet (your own scripts or a client on a tailnet device), prefer
+`tailscale serve 7311`, which keeps the server private to the tailnet.
+
+Check from outside the tailnet (for example a phone on cellular):
+
+```sh
+curl -i https://<host>.<tailnet>.ts.net/mcp                      # expect 401
+curl -i -H "Authorization: Bearer <token>" https://<host>.<tailnet>.ts.net/mcp
+```
+
+### Register with the ElevenLabs agent
+
+In the agent's tools, add a custom MCP server:
+
+- Server URL: `https://<host>.<tailnet>.ts.net/mcp` (it must end in `/mcp`).
+- Secret header: name `Authorization`, value `Bearer <token>`, stored as a
+  secret.
+- Tool approval mode: **require approval** for `host_send_keys`, `host_run`
+  and `host_new_window`; no approval for `host_list_sessions` and
+  `host_capture_pane`.
+- Tool response timeout: set it above 60 seconds (for example 90), because
+  `host_run` can wait up to 60 seconds for a command to finish.
+
+In the Remux app, open Settings and fill in "Host server name" with the name
+the agent shows for this server (for example `mac-mini`), so approval cards
+read "on mac-mini via host server".
+
+### Rotate the token
+
+1. Generate a new token (`openssl rand -base64 48`).
+2. Update the keychain item (`security add-generic-password -U -a "$USER" -s
+   remux-mcp -w`) or the `0600` env file.
+3. Restart: `launchctl kickstart -k gui/$(id -u)/dev.remux.mcp`, or
+   `systemctl --user restart remux-mcp.service`.
+4. Update the ElevenLabs secret header to `Bearer <new token>`.
+5. Confirm the old token now gets 401 and the new one works. If the old token
+   leaked, run `tailscale funnel reset` until step 4 is done.
 
 ## Develop
 
