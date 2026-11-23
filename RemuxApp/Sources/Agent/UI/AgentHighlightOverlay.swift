@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Something the agent is about to act on, outlined in the terminal behind the drawer.
 ///
-/// In this plan the only source is `AgentApprovalCoordinator.highlightTarget` (`approvals(...)`, style
+/// In this plan the only source is `AgentApprovalCoordinator.reviewRequest` (`approvals(...)`, style
 /// `.approval`). Live actions (`.action`) come later through a second source; either way the overlay is driven
 /// only by an array of these.
 struct AgentHighlight: Equatable, Identifiable {
@@ -15,18 +15,15 @@ struct AgentHighlight: Equatable, Identifiable {
     let style: Style
     let label: String
 
-    /// The approval highlight: the first waiting request's target, `highlightTarget`, when that request may
-    /// run in the session on screen (`shownScope`, nil on Home). A request pinned to another session would be
-    /// refused there, so nothing in this one is outlined for it.
-    static func approvals(
-        pending: [AgentApprovalRequest],
-        highlightTarget: AgentApprovalTarget?,
-        shownScope: AgentApprovalScope?
-    ) -> [AgentHighlight] {
-        guard let highlightTarget, let first = pending.first, first.target == highlightTarget else { return [] }
-        if let scope = first.scope, scope != shownScope { return [] }
+    /// The approval highlight: the target of `request`, the request under review
+    /// (`AgentApprovalCoordinator.reviewRequest`), when it may run in the session on screen (`shownScope`, nil
+    /// on Home). A request pinned to another session would be refused there, so nothing in this one is
+    /// outlined for it. The highlight's id is the request's id.
+    static func approvals(request: AgentApprovalRequest?, shownScope: AgentApprovalScope?) -> [AgentHighlight] {
+        guard let request, let target = request.target else { return [] }
+        if let scope = request.scope, scope != shownScope { return [] }
         guard shownScope != nil else { return [] }
-        return [AgentHighlight(id: first.id, target: highlightTarget, style: .approval, label: approvalLabel)]
+        return [AgentHighlight(id: request.id, target: target, style: .approval, label: approvalLabel)]
     }
 }
 

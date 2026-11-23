@@ -98,8 +98,9 @@ private struct RemuxRootContentView: View {
     }
 }
 
-/// Hands the terminal the approval highlight: the first waiting request's target
-/// (`AgentApprovalCoordinator.highlightTarget`) when it may run in the session on screen.
+/// Hands the terminal the approval highlight: the target of the request under review
+/// (`AgentApprovalCoordinator.reviewRequest`, the one the dock's "Tap to review" goes to) when it may run in the
+/// session on screen.
 private struct AgentApprovalHighlightSource: ViewModifier {
     @ObservedObject var coordinator: AgentApprovalCoordinator
     @ObservedObject var center: AgentApprovalCenter
@@ -107,8 +108,7 @@ private struct AgentApprovalHighlightSource: ViewModifier {
 
     func body(content: Content) -> some View {
         content.environment(\.agentHighlights, AgentHighlight.approvals(
-            pending: center.pending,
-            highlightTarget: coordinator.highlightTarget,
+            request: coordinator.reviewRequest,
             shownScope: shownScope
         ))
     }
@@ -826,6 +826,7 @@ private struct RemuxWorkspaceShell: View {
         #endif
         // The terminal screen shows the agent's dock above its toolbar keys; the SDK widget replaces it.
         .environment(\.agentDockSession, usesSDKWidget ? nil : model.agent)
+        .environment(\.agentDockApprovals, usesSDKWidget ? nil : model.approvalCoordinator)
         // The pane or window the first waiting approval acts on is outlined in the terminal behind the drawer.
         .modifier(AgentApprovalHighlightSource(
             coordinator: model.approvalCoordinator,

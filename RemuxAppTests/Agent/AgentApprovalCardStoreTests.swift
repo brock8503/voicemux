@@ -192,6 +192,19 @@ final class AgentApprovalCardStoreTests: XCTestCase {
         XCTAssertEqual(h.center.pending.map(\.detail), ["rm -rf build"])
     }
 
+    // MARK: Running
+
+    func testAnApprovedCallReadsRunningUntilItIsAnswered() async throws {
+        let h = makeHarness()
+        h.control.hangingMethods = ["runCommand"]
+        await start(h)
+        h.store.approve("t1")
+        let running = await agentWaitUntil { h.store.state(for: h.session.toolRecord("t1")!) == .running }
+        XCTAssertTrue(running)
+        XCTAssertFalse(h.store.acceptsRun("t1"))
+        XCTAssertEqual(AgentApprovalCardView.runningLabel, "running…")
+    }
+
     // MARK: Marks
 
     /// The last conversation's cancelled `t1` doesn't mark the next conversation's `t1`.

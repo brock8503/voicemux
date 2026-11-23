@@ -372,6 +372,61 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         await switching.value
     }
 
+    // MARK: Review target
+
+    /// The dock's "Tap to review" and the terminal's highlight point at the same request: the oldest waiting.
+    func testTheDockAndTheHighlightReviewTheSameRequest() async {
+        let h = makeHarness([
+            ("c1", "type_text", .object(["text": .string("ls"), "pane": .string("%3")])),
+            ("c2", "type_text", .object(["text": .string("pwd"), "pane": .string("%4")])),
+        ])
+        guard case .terminal(var state) = h.control.screenValue else { return XCTFail("no terminal") }
+        state.panes.append(AgentPaneSummary(id: "%4", window: "@3", command: "zsh", path: "/tmp", active: false))
+        h.control.screenValue = .terminal(state)
+        await start(h)
+        XCTAssertEqual(h.center.pending.map(\.target), [.pane("%3"), .pane("%4")])
+
+        let shown = AgentApprovalScope(server: "mac-mini", session: "work")
+        func reviewed() -> (dock: String?, highlight: String?) {
+            let dock = AgentDockSummary.make(
+                phase: h.session.phase, activity: h.session.activity, transcript: h.session.transcript,
+                approvals: h.coordinator.dockApprovals
+            )
+            return (dock.reviewTargetID, AgentHighlight.approvals(request: h.coordinator.reviewRequest, shownScope: shown).first?.id)
+        }
+        XCTAssertEqual(reviewed().dock, "c1")
+        XCTAssertEqual(reviewed().dock, reviewed().highlight)
+        XCTAssertEqual(h.coordinator.highlightTarget, .pane("%3"))
+
+        await h.deny("c1")
+        XCTAssertEqual(reviewed().dock, "c2")
+        XCTAssertEqual(reviewed().dock, reviewed().highlight)
+    }
+
+    /// While an approved call runs, the dock says it is running, not that it needs approval.
+    func testTheDockSaysAnApprovedCallIsRunning() async {
+        let h = makeHarness([("c3", "run_command", .object(["command": .string("make serve")]))])
+        h.control.hangingMethods = ["runCommand"]
+        await start(h)
+        XCTAssertEqual(h.center.pending.map(\.id), ["c3"])
+
+        let approving = Task { await h.approve("c3") }
+        let reached = await agentWaitUntil { h.control.calls.contains { $0.hasPrefix("runCommand") } }
+        XCTAssertTrue(reached)
+        XCTAssertEqual(h.session.toolRecord("c3")?.status, .awaitingApproval)
+        let dock = AgentDockSummary.make(
+            phase: h.session.phase, activity: h.session.activity, transcript: h.session.transcript,
+            approvals: h.coordinator.dockApprovals
+        )
+        XCTAssertEqual(dock.caption, "run_command · running")
+        XCTAssertNil(dock.reviewTargetID)
+        XCTAssertNotEqual(dock.line, "Tap to review")
+
+        approving.cancel()
+        await approving.value
+        XCTAssertTrue(h.coordinator.running.isEmpty)
+    }
+
     // MARK: Expected request
 
     /// An answer is for the request the card showed; a different request under the same id isn't answered.

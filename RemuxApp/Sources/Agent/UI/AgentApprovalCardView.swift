@@ -14,7 +14,7 @@ import SwiftUI
 /// and holds Run again.
 ///
 /// A tap takes the card's buttons away at once and asks the coordinator, which acts once whatever else is
-/// tapped meanwhile. Run ignores taps for `runHold`
+/// tapped meanwhile; an approved call reads "running…" until it is answered. Run ignores taps for `runHold`
 /// after a card first shows, after its copy is replaced, and after the dock's "Tap to review" scrolls to it, so a
 /// tap meant for what was there before can't approve it.
 ///
@@ -38,6 +38,8 @@ import SwiftUI
         case pending
         /// Tapped, waiting for the coordinator: the buttons are off.
         case answering
+        /// Approved, its call running: the buttons are off.
+        case running
         /// Not answered in time; the agent was told.
         case expired
         /// Its conversation ended first; nothing ran or was sent.
@@ -117,6 +119,7 @@ import SwiftUI
         if coordinator.isExpired(record.id, in: key.conversation) { return .expired }
         if coordinator.isCancelled(record.id, in: key.conversation) { return .cancelled }
         guard record.status == .awaitingApproval else { return nil }
+        if coordinator.isRunning(record.id, in: key.conversation) { return .running }
         return answering.contains(key) ? .answering : .pending
     }
 
@@ -295,7 +298,7 @@ struct AgentApprovalCardView: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(shape.fill(RemuxAppPalette.rowIconSurface))
-        .overlay(shape.strokeBorder(theme.paletteColor(3).opacity(state == .pending || state == .answering ? 1 : 0.5), lineWidth: 1.5))
+        .overlay(shape.strokeBorder(theme.paletteColor(3).opacity(state == .expired || state == .cancelled ? 0.5 : 1), lineWidth: 1.5))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(id)
         .onAppear { store.cardAppeared(record.id) }
@@ -341,6 +344,7 @@ struct AgentApprovalCardView: View {
     private func statusPill(_ state: AgentApprovalCardStore.State) -> some View {
         let (label, tone): (String, AgentCaptionInk.Tone) = switch state {
         case .pending, .answering: (AgentHighlight.approvalLabel, .palette(3))
+        case .running: (Self.runningLabel, .palette(3))
         case .expired: ("Expired", .secondary)
         case .cancelled: ("Cancelled", .secondary)
         }
@@ -356,6 +360,8 @@ struct AgentApprovalCardView: View {
             )
             .accessibilityIdentifier("agent.approval.\(record.id).status")
     }
+
+    static let runningLabel = "running…"
 
     /// The theme's own text colour, for what the card says will happen.
     private var foreground: Color { Color(uiColor: UIColor(remuxHex: theme.terminalForegroundHex)) }

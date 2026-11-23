@@ -62,9 +62,23 @@ import Foundation
     @Published private(set) var expired: Set<Mark> = []
     /// Requests cancelled because their conversation ended. A new request queued under the same id clears its mark.
     @Published private(set) var cancelled: Set<Mark> = []
+    /// Approved requests whose call is running now, out of the queue but not yet answered.
+    @Published private(set) var running: Set<Mark> = []
+    /// The request the user is asked about first: the oldest waiting request of the current conversation whose
+    /// tool record awaits approval. The terminal highlights its target and the dock's "Tap to review" goes to it.
+    @Published private(set) var reviewRequest: AgentApprovalRequest?
 
-    /// What the first waiting request acts on, for the terminal to highlight.
-    var highlightTarget: AgentApprovalTarget? { center.pending.first?.target }
+    /// What the request under review acts on, for the terminal to highlight.
+    var highlightTarget: AgentApprovalTarget? { reviewRequest?.target }
+
+    /// What the dock shows of the queue: the request under review and the approved calls running now.
+    var dockApprovals: AgentDockSummary.Approvals {
+        let current = session.conversation
+        return AgentDockSummary.Approvals(
+            reviewTargetID: reviewRequest?.id,
+            running: Set(running.filter { $0.conversation == current }.map(\.id))
+        )
+    }
 
     func isExpired(_ id: String, in conversation: Int) -> Bool {
         expired.contains(Mark(conversation: conversation, id: id))
@@ -72,6 +86,10 @@ import Foundation
 
     func isCancelled(_ id: String, in conversation: Int) -> Bool {
         cancelled.contains(Mark(conversation: conversation, id: id))
+    }
+
+    func isRunning(_ id: String, in conversation: Int) -> Bool {
+        running.contains(Mark(conversation: conversation, id: id))
     }
 
     private let center: AgentApprovalCenter
@@ -118,7 +136,10 @@ import Foundation
             center.objectWillChange.sink { [weak self] in self?.objectWillChange.send() },
             center.$pending.sink { [weak self] in self?.pendingChanged($0) },
             session.$phase.dropFirst().sink { [weak self] in self?.phaseChanged($0) },
-            session.$transcript.sink { [weak self] _ in self?.scheduleSweep() },
+            session.$transcript.sink { [weak self] transcript in
+                self?.updateReview(transcript: transcript)
+                self?.scheduleSweep()
+            },
         ]
     }
 
@@ -141,6 +162,9 @@ import Foundation
         else { return }
         stopExpiry(id)
         let asked = conversation
+        let mark = Mark(conversation: waiting.conversation, id: id)
+        if approved { running.insert(mark) }
+        defer { if approved { running.remove(mark) } }
         guard let reply = await router.resolveApproval(id: id, approved: approved) else { return }
         await deliver(id, approved ? reply : .failure(message: Self.deniedMessage, userRejected: true), in: asked)
     }
@@ -179,6 +203,7 @@ import Foundation
         conversation = session.conversation
         // Typing freely lasts one conversation, even when a mode switch starts the next without an end.
         if isNewConversation { router.policy.typeFreely = typeFreelyDefault }
+        defer { updateReview() }
         switch phase {
         case .live:
             isOver = false
@@ -224,6 +249,19 @@ import Foundation
         }
     }
 
+    // MARK: Review
+
+    /// Recomputes `reviewRequest` from the announced queue or transcript, publishing only a change.
+    private func updateReview(pending: [AgentApprovalRequest]? = nil, transcript: [AgentTranscriptItem]? = nil) {
+        let pending = pending ?? center.pending
+        let transcript = transcript ?? session.transcript
+        var awaiting: Set<String> = []
+        for case .tool(let record) in transcript where record.status == .awaitingApproval { awaiting.insert(record.id) }
+        let current = session.conversation
+        let next = pending.first { $0.conversation == current && awaiting.contains($0.id) }
+        if next != reviewRequest { reviewRequest = next }
+    }
+
     /// Sweeps once the change being announced has landed: everything while the conversation is over,
     /// else the requests left from an earlier conversation.
     private func scheduleSweep(stale: Bool = false) {
@@ -239,6 +277,7 @@ import Foundation
     // MARK: Expiry
 
     private func pendingChanged(_ pending: [AgentApprovalRequest]) {
+        updateReview(pending: pending)
         // A request newly queued under an id that timed out or was cancelled before is a new request.
         for request in pending {
             let mark = Mark(conversation: request.conversation, id: request.id)

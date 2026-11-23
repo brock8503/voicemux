@@ -11,33 +11,29 @@ import XCTest
         )
     }
 
-    func testTheHighlightFollowsTheFirstWaitingRequest() {
-        let pending = [request("t1", target: .pane("%3")), request("t2", target: .window("@2"))]
+    func testTheHighlightFollowsTheRequestUnderReview() {
         XCTAssertEqual(
-            AgentHighlight.approvals(pending: pending, highlightTarget: .pane("%3"), shownScope: Self.work),
+            AgentHighlight.approvals(request: request("t1", target: .pane("%3")), shownScope: Self.work),
             [AgentHighlight(id: "t1", target: .pane("%3"), style: .approval, label: "needs approval")]
         )
     }
 
     func testNoHighlightWithoutATarget() {
-        XCTAssertEqual(AgentHighlight.approvals(pending: [], highlightTarget: nil, shownScope: Self.work), [])
-        XCTAssertEqual(
-            AgentHighlight.approvals(pending: [request("t1", target: nil)], highlightTarget: nil, shownScope: Self.work),
-            []
-        )
+        XCTAssertEqual(AgentHighlight.approvals(request: nil, shownScope: Self.work), [])
+        XCTAssertEqual(AgentHighlight.approvals(request: request("t1", target: nil), shownScope: Self.work), [])
     }
 
     func testNoHighlightInAnotherSession() {
-        let pending = [request("t1", target: .pane("%3"))]
+        let pending = request("t1", target: .pane("%3"))
         let other = AgentApprovalScope(server: "mac-mini", session: "logs")
-        XCTAssertEqual(AgentHighlight.approvals(pending: pending, highlightTarget: .pane("%3"), shownScope: other), [])
-        XCTAssertEqual(AgentHighlight.approvals(pending: pending, highlightTarget: .pane("%3"), shownScope: nil), [])
+        XCTAssertEqual(AgentHighlight.approvals(request: pending, shownScope: other), [])
+        XCTAssertEqual(AgentHighlight.approvals(request: pending, shownScope: nil), [])
     }
 
     func testAnUnscopedRequestHighlightsWhereverItsTargetIs() {
-        let pending = [request("t1", target: .pane("%3"), scope: nil)]
+        let pending = request("t1", target: .pane("%3"), scope: nil)
         XCTAssertEqual(
-            AgentHighlight.approvals(pending: pending, highlightTarget: .pane("%3"), shownScope: Self.work).map(\.id),
+            AgentHighlight.approvals(request: pending, shownScope: Self.work).map(\.id),
             ["t1"]
         )
     }

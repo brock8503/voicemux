@@ -13,9 +13,14 @@ final class AgentDockSummaryTests: XCTestCase {
     private func make(
         _ phase: AgentPhase = .live,
         _ activity: AgentActivity = .listening,
-        _ transcript: [AgentTranscriptItem] = []
+        _ transcript: [AgentTranscriptItem] = [],
+        reviewing: String? = nil,
+        running: Set<String> = []
     ) -> AgentDockSummary {
-        AgentDockSummary.make(phase: phase, activity: activity, transcript: transcript)
+        AgentDockSummary.make(
+            phase: phase, activity: activity, transcript: transcript,
+            approvals: AgentDockSummary.Approvals(reviewTargetID: reviewing, running: running)
+        )
     }
 
     func testConnecting() {
@@ -44,14 +49,17 @@ final class AgentDockSummaryTests: XCTestCase {
     }
 
     func testToolAwaitingApproval() {
-        let s = make(.live, .thinking, [agent("Sending"), tool("send_keys", .awaitingApproval)])
+        let s = make(.live, .thinking, [agent("Sending"), tool("send_keys", .awaitingApproval)], reviewing: "t-send_keys")
         XCTAssertEqual(s.caption, "send_keys · needs approval")
         XCTAssertEqual(s.line, "Tap to review")
         XCTAssertEqual(s.reviewTargetID, "t-send_keys", "tapping the bar goes to the card")
     }
 
     func testACallAwaitingApprovalOutranksWhatTheAgentSaidAfterIt() {
-        let s = make(.live, .speaking, [tool("run_command", .awaitingApproval), agent("I need you to approve that.")])
+        let s = make(
+            .live, .speaking, [tool("run_command", .awaitingApproval), agent("I need you to approve that.")],
+            reviewing: "t-run_command"
+        )
         XCTAssertEqual(s.caption, "run_command · needs approval")
         XCTAssertEqual(s.line, "Tap to review")
         XCTAssertEqual(s.reviewTargetID, "t-run_command")
@@ -60,7 +68,25 @@ final class AgentDockSummaryTests: XCTestCase {
     func testOnlyACallAwaitingApprovalIsAReviewTarget() {
         XCTAssertNil(make(.live, .thinking, [tool("read_pane", .running)]).reviewTargetID)
         XCTAssertNil(make(.live, .listening, [tool("send_keys", .denied)]).reviewTargetID)
-        XCTAssertNil(make(.ended(reason: nil), .listening, [tool("send_keys", .awaitingApproval)]).reviewTargetID)
+        XCTAssertNil(
+            make(.ended(reason: nil), .listening, [tool("send_keys", .awaitingApproval)], reviewing: "t-send_keys").reviewTargetID
+        )
+        XCTAssertNil(make(.live, .listening, [tool("send_keys", .done)], reviewing: "t-send_keys").reviewTargetID)
+    }
+
+    /// "Tap to review" goes to the request under review, the one the terminal highlights, not the newest.
+    func testTheReviewTargetIsTheRequestUnderReview() {
+        let transcript = [tool("send_keys", .awaitingApproval), tool("run_command", .awaitingApproval)]
+        XCTAssertEqual(make(.live, .listening, transcript, reviewing: "t-send_keys").reviewTargetID, "t-send_keys")
+        XCTAssertEqual(make(.live, .listening, transcript, reviewing: "t-send_keys").caption, "send_keys · needs approval")
+        XCTAssertNil(make(.live, .listening, transcript).reviewTargetID, "a record without a request has nothing to review")
+    }
+
+    func testAnApprovedCallThatIsRunningDoesNotNeedApproval() {
+        let s = make(.live, .thinking, [agent("Running it"), tool("run_command", .awaitingApproval)], running: ["t-run_command"])
+        XCTAssertEqual(s.caption, "run_command · running")
+        XCTAssertEqual(s.line, "Running it")
+        XCTAssertNil(s.reviewTargetID)
     }
 
     func testDoneToolWithinLastThreeItemsShowsSummary() {

@@ -10,6 +10,7 @@ import SwiftUI
 /// the bar comes or goes, the ones behind the front terminal included.
 struct AgentDockView: View {
     @ObservedObject var session: AgentSession
+    let approvals: AgentDockSummary.Approvals
 
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
     @Environment(\.displayScale) private var displayScale
@@ -21,8 +22,9 @@ struct AgentDockView: View {
     /// How far a drag must travel up or down before it expands or hides the bar.
     static let dragThreshold: CGFloat = 24
 
-    init(session: AgentSession) {
+    init(session: AgentSession, approvals: AgentDockSummary.Approvals = AgentDockSummary.Approvals()) {
         self.session = session
+        self.approvals = approvals
     }
 
     /// Whether the bar is on screen: a conversation is connecting, live, or has just ended, and the agent is
@@ -36,7 +38,9 @@ struct AgentDockView: View {
     }
 
     private var summary: AgentDockSummary {
-        AgentDockSummary.make(phase: session.phase, activity: session.activity, transcript: session.transcript)
+        AgentDockSummary.make(
+            phase: session.phase, activity: session.activity, transcript: session.transcript, approvals: approvals
+        )
     }
 
     var body: some View {
@@ -151,22 +155,38 @@ struct AgentDockView: View {
 /// screen puts this above its toolbar keys, so the terminal gives up the bar's height instead of being covered.
 struct AgentDockSlot: View {
     @Environment(\.agentDockSession) private var session
+    @Environment(\.agentDockApprovals) private var approvals
 
     var body: some View {
         if let session {
-            AgentDockHost(session: session)
+            if let approvals {
+                AgentApprovalDockHost(session: session, approvals: approvals)
+            } else {
+                AgentDockHost(session: session)
+            }
         }
     }
 }
 
 private struct AgentDockHost: View {
     @ObservedObject var session: AgentSession
+    var approvals = AgentDockSummary.Approvals()
 
     // Not animated: the terminal resizes once when the bar comes or goes, not on every frame of a slide.
     var body: some View {
         if AgentDockView.isShown(phase: session.phase, presentation: session.presentation) {
-            AgentDockView(session: session)
+            AgentDockView(session: session, approvals: approvals)
         }
+    }
+}
+
+/// The dock host that follows the approval queue, so "Tap to review" goes to the request the terminal highlights.
+private struct AgentApprovalDockHost: View {
+    @ObservedObject var session: AgentSession
+    @ObservedObject var approvals: AgentApprovalCoordinator
+
+    var body: some View {
+        AgentDockHost(session: session, approvals: approvals.dockApprovals)
     }
 }
 
@@ -174,10 +194,20 @@ private struct AgentDockSessionKey: EnvironmentKey {
     static let defaultValue: AgentSession? = nil
 }
 
+private struct AgentDockApprovalsKey: EnvironmentKey {
+    static let defaultValue: AgentApprovalCoordinator? = nil
+}
+
 extension EnvironmentValues {
     /// The agent session whose dock the terminal shows; nil hides the dock (as while the SDK widget is on).
     var agentDockSession: AgentSession? {
         get { self[AgentDockSessionKey.self] }
         set { self[AgentDockSessionKey.self] = newValue }
+    }
+
+    /// The approvals the dock follows for "Tap to review"; nil leaves the dock without one.
+    var agentDockApprovals: AgentApprovalCoordinator? {
+        get { self[AgentDockApprovalsKey.self] }
+        set { self[AgentDockApprovalsKey.self] = newValue }
     }
 }
