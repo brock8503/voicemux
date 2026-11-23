@@ -45,6 +45,7 @@ import Foundation
     }
 
     func start(mode: AgentMode, dynamicVariables: [String: String]) async throws {
+        await beforeStart?()
         startCount += 1
         log.append("start(\(mode == .voice ? "voice" : "text"))")
         startedDynamicVariables = dynamicVariables
@@ -57,6 +58,7 @@ import Foundation
     }
 
     func end() async {
+        await beforeEnd?()
         endCount += 1
         log.append("end")
         continuation?.finish()
@@ -71,6 +73,7 @@ import Foundation
     }
 
     func updateContext(_ text: String) async throws {
+        await beforeUpdateContext?()
         contextUpdates.append(text)
         log.append("context:\(text)")
         await run(.context, text: text)
@@ -81,6 +84,11 @@ import Foundation
     /// Test hooks: make the matching transport call throw.
     var failSetMicMuted = false
     var failSendToolResult = false
+
+    /// Test hooks: awaited at the top of the matching call, so a test can hold it mid-flight.
+    var beforeStart: (@MainActor () async -> Void)?
+    var beforeEnd: (@MainActor () async -> Void)?
+    var beforeUpdateContext: (@MainActor () async -> Void)?
 
     func setMicMuted(_ muted: Bool) async throws {
         if failSetMicMuted { throw ScriptedFailure() }

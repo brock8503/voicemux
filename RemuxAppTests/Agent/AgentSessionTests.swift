@@ -12,10 +12,120 @@ import XCTest
 
     func testDoubleLaunchStartsOnce() async {
         let (session, transport) = makeSession(script: .liveOnStart)
-        async let a: Void = session.launch(mode: .text)
-        async let b: Void = session.launch(mode: .text)
-        _ = await (a, b)
+        let gate = AgentTestGate()
+        transport.beforeStart = { await gate.wait() }
+        let first = Task { await session.launch(mode: .text) }
+        let reached = await gate.reached()
+        XCTAssertTrue(reached)
+        // The first launch is mid-start; the second must join it rather than start again.
+        await session.launch(mode: .text)
+        XCTAssertEqual(session.phase, .connecting)
+        gate.open()
+        await first.value
         XCTAssertEqual(transport.startCount, 1)
+        XCTAssertEqual(session.phase, .live)
+    }
+
+    func testEndWhileLaunchAwaitsOldTransportEndCancelsLaunch() async {
+        let old = ScriptedAgentTransport(script: .liveOnStart)
+        let new = ScriptedAgentTransport(script: .liveOnStart)
+        var transports = [old, new]
+        let session = AgentSession(transportFactory: { transports.removeFirst() }, contextProvider: { [:] })
+        await session.launch(mode: .text)
+        let gate = AgentTestGate()
+        old.beforeEnd = { await gate.wait() }
+
+        let relaunch = Task { await session.launch(mode: .voice) }
+        let reached = await gate.reached()
+        XCTAssertTrue(reached)
+        await session.end(reason: "Stopped")
+        XCTAssertEqual(session.phase, .ended(reason: "Stopped"))
+        gate.open()
+        await relaunch.value
+
+        XCTAssertEqual(new.startCount, 0)
+        XCTAssertEqual(transports.count, 1, "the cancelled launch made no transport")
+        XCTAssertEqual(session.phase, .ended(reason: "Stopped"))
+        XCTAssertNil(session.mode)
+    }
+
+    func testOverlappingLaunchesLeaveOneLiveTransport() async {
+        let old = ScriptedAgentTransport(script: .liveOnStart)
+        let second = ScriptedAgentTransport(script: .liveOnStart)
+        let third = ScriptedAgentTransport(script: .liveOnStart)
+        var created: [ScriptedAgentTransport] = []
+        var transports = [old, second, third]
+        let session = AgentSession(
+            transportFactory: {
+                let transport = transports.removeFirst()
+                created.append(transport)
+                return transport
+            },
+            contextProvider: { [:] })
+        await session.launch(mode: .text)
+        let gate = AgentTestGate()
+        old.beforeEnd = { await gate.wait() }
+
+        let voice = Task { await session.launch(mode: .voice) }
+        let reached = await gate.reached()
+        XCTAssertTrue(reached)
+        await session.launch(mode: .text)
+        gate.open()
+        await voice.value
+
+        XCTAssertTrue(created.map(ObjectIdentifier.init) == [ObjectIdentifier(old), ObjectIdentifier(second)])
+        XCTAssertEqual(old.endCount, 1)
+        XCTAssertEqual(second.startCount, 1)
+        XCTAssertEqual(second.endCount, 0)
+        XCTAssertEqual(third.startCount, 0)
+        XCTAssertEqual(session.phase, .live)
+        XCTAssertEqual(session.mode, .text)
+        await session.end()
+        XCTAssertEqual(second.endCount, 1)
+    }
+
+    func testEndFailsToolsAwaitingApproval() async {
+        let (session, transport) = makeSession(script: .toolOnText(name: "close_window"))
+        session.toolHandler = { _ in .pending }
+        await session.launch(mode: .text)
+        await session.send("go")
+        XCTAssertEqual(session.toolRecord("t1")?.status, .awaitingApproval)
+
+        await session.end()
+
+        XCTAssertEqual(session.toolRecord("t1")?.status, .failed("The conversation has ended."))
+        await session.resolvePendingTool(callID: "t1", reply: .result("closed"))
+        XCTAssertEqual(session.toolRecord("t1")?.status, .failed("The conversation has ended."))
+        XCTAssertEqual(transport.sentToolResults, [])
+    }
+
+    func testResolveAfterConversationEndedMarksFailed() async {
+        let (session, transport) = makeSession(script: .toolOnText(name: "close_window"))
+        // The conversation ends while the approval is being asked for; the call is left pending.
+        session.toolHandler = { [weak session] _ in
+            await session?.end()
+            return .pending
+        }
+        await session.launch(mode: .text)
+        await session.send("go")
+        XCTAssertEqual(session.toolRecord("t1")?.status, .awaitingApproval)
+
+        await session.resolvePendingTool(callID: "t1", reply: .result("closed"))
+
+        XCTAssertEqual(session.toolRecord("t1")?.status, .failed("The conversation has ended."))
+        XCTAssertEqual(transport.sentToolResults, [])
+    }
+
+    func testConversationChangesOnLaunchAndEnd() async {
+        let (session, _) = makeSession(script: .liveOnStart)
+        let initial = session.conversation
+        await session.launch(mode: .text)
+        let first = session.conversation
+        XCTAssertNotEqual(first, initial)
+        await session.launch(mode: .text)
+        XCTAssertEqual(session.conversation, first, "rejoining a live conversation keeps it")
+        await session.end()
+        XCTAssertNotEqual(session.conversation, first)
     }
 
     func testSendAppendsUserAndAgentItems() async {

@@ -23,6 +23,9 @@ import Foundation
     private var transport: (any AgentTransport)?
     /// The mode of the conversation that is connecting or live; nil once it ends.
     private(set) var mode: AgentMode?
+    /// Identifies the current conversation. Bumped by each `launch` that starts one and by `end`, so
+    /// work begun for one conversation can tell it is stale.
+    private(set) var conversation = 0
     private var eventsTask: Task<Void, Never>?
     private var localCounter = 0
 
@@ -40,17 +43,18 @@ import Foundation
     }
 
     func launch(mode: AgentMode) async {
-        if phase == .connecting || phase == .live {
-            if self.mode == mode {
-                if presentation == .hidden { presentation = .docked }
-                return
-            }
-            await end()
+        if phase == .connecting || phase == .live, self.mode == mode {
+            if presentation == .hidden { presentation = .docked }
+            return
         }
+        // A newer launch or an end while this one waits on the old transport's end wins.
+        conversation += 1
+        let launchConversation = conversation
         phase = .connecting
         self.mode = mode
         if presentation == .hidden { presentation = .docked }
         await teardownTransport()
+        guard conversation == launchConversation else { return }
         transcript = []
         activity = .listening
         audioLevel = 0
@@ -77,10 +81,11 @@ import Foundation
                 self?.apply(event)
             }
         }
+        // Whatever bumps `conversation` from here on also tears this transport down.
         do {
             try await transport.start(mode: mode, dynamicVariables: contextProvider())
         } catch {
-            if self.transport === transport { phase = .failed(message: error.localizedDescription) }
+            if conversation == launchConversation { phase = .failed(message: error.localizedDescription) }
         }
     }
 
@@ -91,11 +96,15 @@ import Foundation
         do { try await transport.send(text: text) } catch { phase = .failed(message: error.localizedDescription) }
     }
 
+    /// Ends the conversation, including one still connecting whose launch waits on the previous
+    /// transport's end; that launch then gives up.
     func end(reason: String? = nil) async {
-        guard transport != nil else { return }
-        await teardownTransport()
+        guard transport != nil || phase == .connecting else { return }
+        conversation += 1
+        failAwaitingApprovals()
         phase = .ended(reason: reason)
         mode = nil
+        await teardownTransport()
     }
 
     func toggleMic() async {
@@ -114,15 +123,28 @@ import Foundation
 
     func resolvePendingTool(callID: String, reply: AgentToolReply) async {
         guard let record = toolRecord(callID), record.status == .awaitingApproval else { return }
+        guard let transport else {
+            setStatus(callID, .failed(Self.endedMessage))
+            return
+        }
         setStatus(callID, reply.toolStatus)
         do {
-            try await transport?.sendToolResult(callID: callID, reply: reply)
+            try await transport.sendToolResult(callID: callID, reply: reply)
         } catch {
             setStatus(callID, .failed("Couldn't send the result to the agent."))
         }
     }
 
     // MARK: - Private
+
+    private static let endedMessage = "The conversation has ended."
+
+    /// A call awaiting the user's approval can no longer be answered once the conversation ends.
+    private func failAwaitingApprovals() {
+        for case .tool(let record) in transcript where record.status == .awaitingApproval {
+            setStatus(record.id, .failed(Self.endedMessage))
+        }
+    }
 
     private func teardownTransport() async {
         eventsTask?.cancel()
@@ -134,7 +156,7 @@ import Foundation
 
     private func handleToolCall(_ call: AgentToolCall, from source: any AgentTransport) async -> AgentToolReply {
         guard transport === source else {
-            return .failure(message: "The conversation has ended.", userRejected: false)
+            return .failure(message: Self.endedMessage, userRejected: false)
         }
         upsert(.tool(AgentToolRecord(
             id: call.id,
