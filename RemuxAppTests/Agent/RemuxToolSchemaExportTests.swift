@@ -57,6 +57,15 @@ final class RemuxToolSchemaExportTests: XCTestCase {
         }
     }
 
+    /// `sync_agent_tools.py` reads this list to know which agent tools it owns.
+    func testNamesFixtureMatchesCatalog() throws {
+        let url = Self.fixturesDirectory.appendingPathComponent("agent-tools.names.json")
+        let names = try JSONDecoder().decode([String].self, from: Data(contentsOf: url))
+        XCTAssertEqual(names, names.sorted())
+        XCTAssertEqual(Set(names), Set(RemuxToolCatalog.all(fullControl: true).map(\.name)))
+        XCTAssertEqual(names.count, 26)
+    }
+
     func testRunCommandHasLongTimeout() throws {
         let run = try XCTUnwrap(entries(fullControl: false).first { $0["name"] as? String == "run_command" })
         XCTAssertEqual(run["response_timeout_secs"] as? Int, 120)

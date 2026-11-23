@@ -22,14 +22,21 @@ ASSUMPTIONS not confirmed by the docs pages read: the `xi-api-key` auth header, 
 the same conversation_config shape as the PATCH response, and PATCH /v1/convai/tools/{id} taking
 {tool_config}. Legacy inline copies of catalog tools are migrated to workspace tools.
 
-Preservation rule: only `type: client` tools whose names are in CATALOG_NAMES (the union of every
-catalog tool name, including the full-control `tmux` tool) are ever touched. Webhook, system, MCP and
+Preservation rule: only `type: client` tools whose names are in CATALOG_NAMES (read from the committed
+agent-tools.names.json, the union of every catalog tool name including the full-control `tmux` tool,
+kept in sync by a Swift test) are ever touched. Webhook, system, MCP and
 any client tool with another name are left exactly as they are. Removal only detaches a tool from the
 agent's tool_ids (or drops the inline copy); workspace tool resources are never deleted.
+
+Shared workspace tools: an unattached workspace client tool that already has a catalog name is only
+overwritten and attached with --adopt-existing; otherwise it is reported and skipped. Two workspace
+tools sharing a catalog name abort the run. Redirects are never followed (the API key is a header) and
+the key is redacted from every error message. `tools` and `tool_ids` are never sent in one agent PATCH.
 """
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -41,13 +48,36 @@ FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir,
 DEFAULT_SNAPSHOT = os.path.join(FIXTURES, "agent-tools.snapshot.json")
 FULL_CONTROL_SNAPSHOT = os.path.join(FIXTURES, "agent-tools.full-control.snapshot.json")
 
+NAMES_FIXTURE = os.path.join(FIXTURES, "agent-tools.names.json")
+AGENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
+def load_catalog_names(path=NAMES_FIXTURE):
+    try:
+        with open(path) as handle:
+            return frozenset(json.load(handle))
+    except (OSError, ValueError) as error:
+        raise SystemExit("cannot read catalog names from %s: %s" % (path, error))
+
+
 # Every tool name in RemuxToolCatalog (26, including full-control `tmux`).
-CATALOG_NAMES = frozenset("""
-list_servers list_sessions get_screen_state read_pane list_agents get_settings
-open_session switch_session focus_window focus_pane zoom_pane go_home open_herdr_workspace
-type_text send_keys run_command new_window split_pane rename_window run_shortcut update_settings
-close_pane close_window kill_session disconnect tmux
-""".split())
+CATALOG_NAMES = load_catalog_names()
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect so the API key header is never forwarded elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def build_opener():
+    return urllib.request.build_opener(_NoRedirect)
+
+
+def redact(text):
+    key = os.environ.get("ELEVENLABS_API_KEY", "")
+    return str(text).replace(key, "***") if key else str(text)
 
 
 def api_request(method, path, body=None):
@@ -56,13 +86,13 @@ def api_request(method, path, body=None):
     request = urllib.request.Request(API_BASE + path, data=data, method=method, headers={
         "xi-api-key": key, "Content-Type": "application/json", "Accept": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with build_opener().open(request, timeout=30) as response:
             payload = response.read()
     except urllib.error.HTTPError as error:
-        detail = error.read().decode(errors="replace")[:500]
+        detail = redact(error.read().decode(errors="replace")[:500])
         raise SystemExit("ElevenLabs API %s %s failed: HTTP %d %s" % (method, path, error.code, detail))
     except urllib.error.URLError as error:
-        raise SystemExit("ElevenLabs API %s %s failed: %s" % (method, path, error.reason))
+        raise SystemExit("ElevenLabs API %s %s failed: %s" % (method, path, redact(error.reason)))
     return json.loads(payload) if payload else {}
 
 
@@ -90,7 +120,7 @@ def same_tool(desired, actual):
 
 
 def list_workspace_client_tools():
-    tools, cursor = {}, None
+    tools, cursor, seen = {}, None, set()
     while True:
         query = {"types": "client", "page_size": "100"}
         if cursor:
@@ -99,8 +129,9 @@ def list_workspace_client_tools():
         for item in page.get("tools", []):
             tools[item["id"]] = item.get("tool_config", {})
         cursor = page.get("next_cursor")
-        if not page.get("has_more") or not cursor:
+        if not page.get("has_more") or not cursor or cursor in seen:
             return tools
+        seen.add(cursor)
 
 
 def load_snapshot(path):
@@ -115,7 +146,7 @@ def load_snapshot(path):
     return tools
 
 
-def plan_sync(agent_id, desired):
+def plan_sync(agent_id, desired, adopt_existing=False):
     """Returns (report lines, tool writes, agent prompt patch or None)."""
     agent = api_request("GET", "/v1/convai/agents/%s" % agent_id)
     prompt = agent.get("conversation_config", {}).get("agent", {}).get("prompt", {})
@@ -125,11 +156,18 @@ def plan_sync(agent_id, desired):
 
     attached = {workspace[i]["name"]: i for i in tool_ids if i in workspace and is_catalog_client(workspace[i])}
     inline_catalog = {t["name"]: t for t in inline if is_catalog_client(t)}
-    by_name = {c["name"]: i for i, c in workspace.items() if is_catalog_client(c)}
+    by_name = {}
+    for tool_id, config in workspace.items():
+        if not is_catalog_client(config):
+            continue
+        if config["name"] in by_name:
+            raise SystemExit("two workspace tools are named %s (%s and %s); resolve the duplicate first" % (
+                config["name"], by_name[config["name"]], tool_id))
+        by_name[config["name"]] = tool_id
     desired_by_name = {t["name"]: t for t in desired}
 
     lines, writes = [], []  # writes: ("post", name, config) | ("patch", id, config)
-    new_ids = []  # (name) to attach after POST, or existing ids
+    skipped = set()
     attach = []   # entries: ("id", tool_id) or ("new", name)
     for name, config in desired_by_name.items():
         if name in attached:
@@ -142,6 +180,10 @@ def plan_sync(agent_id, desired):
             else:
                 lines.append("~ %s" % name)
                 writes.append(("patch", tool_id, config))
+        elif name in by_name and not adopt_existing:
+            lines.append("! workspace tool %s (%s) exists but isn't attached; rerun with --adopt-existing to overwrite it"
+                         % (name, by_name[name]))
+            skipped.add(name)
         elif name in by_name:
             tool_id = by_name[name]
             lines.append("+ %s (attach existing workspace tool%s)" % (
@@ -163,13 +205,14 @@ def plan_sync(agent_id, desired):
         if name not in desired_by_name:
             lines.append("- %s (drop legacy inline copy)" % name)
 
-    remaining_inline = [t for t in inline if not is_catalog_client(t)]
+    # Legacy inline copies go away only once their workspace replacement is in place.
+    remaining_inline = [t for t in inline if not is_catalog_client(t) or t["name"] in skipped]
     inline_changed = len(remaining_inline) != len(inline)
     kept_ids = [i for i in tool_ids if i not in removed_ids]
     ids_changed = bool(removed_ids) or bool(attach)
     patch = None
     if ids_changed or inline_changed:
-        patch = {"kept_ids": kept_ids, "attach": attach,
+        patch = {"kept_ids": kept_ids, "attach": attach, "changes_ids": ids_changed,
                  "inline": remaining_inline if inline_changed else None}
     return lines, writes, patch
 
@@ -184,18 +227,28 @@ def apply_plan(agent_id, writes, patch):
     if patch is None:
         return
     ids = patch["kept_ids"] + [created[v] if kind == "new" else v for kind, v in patch["attach"]]
-    prompt = {"tool_ids": ids}
+    # Never send `tools` and `tool_ids` together: inline first, then the ids.
     if patch["inline"] is not None:
-        prompt["tools"] = patch["inline"]
-    api_request("PATCH", "/v1/convai/agents/%s" % agent_id,
-                {"conversation_config": {"agent": {"prompt": prompt}}})
+        api_request("PATCH", "/v1/convai/agents/%s" % agent_id,
+                    {"conversation_config": {"agent": {"prompt": {"tools": patch["inline"]}}}})
+    if patch["changes_ids"]:
+        api_request("PATCH", "/v1/convai/agents/%s" % agent_id,
+                    {"conversation_config": {"agent": {"prompt": {"tool_ids": ids}}}})
+
+
+def agent_id_arg(value):
+    if not AGENT_ID_PATTERN.match(value):
+        raise argparse.ArgumentTypeError("agent_id must match [A-Za-z0-9_-]+")
+    return value
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Sync Remux client tools to an ElevenLabs agent.")
-    parser.add_argument("agent_id")
+    parser.add_argument("agent_id", type=agent_id_arg)
     parser.add_argument("--full-control", action="store_true", help="include the full-control tmux tool")
     parser.add_argument("--apply", action="store_true", help="write changes (default is a dry run)")
+    parser.add_argument("--adopt-existing", action="store_true",
+                        help="overwrite and attach unattached workspace tools that already use a catalog name")
     parser.add_argument("--snapshot", help="path to the exported tool JSON")
     args = parser.parse_args(argv)
 
@@ -204,7 +257,7 @@ def main(argv=None):
         return 2
     path = args.snapshot or (FULL_CONTROL_SNAPSHOT if args.full_control else DEFAULT_SNAPSHOT)
     desired = load_snapshot(path)
-    lines, writes, patch = plan_sync(args.agent_id, desired)
+    lines, writes, patch = plan_sync(args.agent_id, desired, args.adopt_existing)
     print("Agent %s, %d catalog tools from %s" % (args.agent_id, len(desired), os.path.basename(path)))
     print("\n".join(lines) if lines else "(no catalog tools)")
     if not writes and patch is None:
@@ -213,7 +266,12 @@ def main(argv=None):
     if not args.apply:
         print("(dry run, pass --apply to write)")
         return 0
-    apply_plan(args.agent_id, writes, patch)
+    try:
+        apply_plan(args.agent_id, writes, patch)
+    except BaseException:
+        print("apply failed part way; tools created so far exist unattached, so rerun with "
+              "--adopt-existing to attach them without creating duplicates", file=sys.stderr)
+        raise
     print("Applied.")
     return 0
 
