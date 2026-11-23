@@ -22,5 +22,13 @@
   ]},
   {"on":"text","match":"close the other pane","emit":[
     {"type":"toolCall","id":"c1","name":"close_pane","arguments":{"pane":"%1"}}
+  ]},
+  {"on":"text","match":"walk me through it all","emit":[
+    {"type":"toolCall","id":"j1","name":"read_pane","arguments":{"pane":"%0"}},
+    {"type":"agent","text":"Your shell is at a prompt.","final":true},
+    {"type":"toolCall","id":"j2","name":"type_text","arguments":{"text":"make test","pane":"%0"}},
+    {"type":"toolCall","id":"j3","name":"new_window","arguments":{"name":"tests"}},
+    {"type":"toolCall","id":"j4","name":"read_pane","arguments":{"pane":"%4"}},
+    {"type":"agent","text":"The logs are quiet.","final":true}
   ]}
 ]}

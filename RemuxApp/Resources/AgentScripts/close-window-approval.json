@@ -2,5 +2,9 @@
   {"on":"start","emit":[
     {"type":"phase","phase":"live"},
     {"type":"toolCall","id":"t1","name":"close_window","arguments":{"window":"window-0"}}
+  ]},
+  {"on":"text","match":"type make test","emit":[
+    {"type":"toolCall","id":"t2","name":"type_text","arguments":{"text":"make test"}},
+    {"type":"agent","text":"Typed make test.","final":true}
   ]}
 ]}

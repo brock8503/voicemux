@@ -1,0 +1,11 @@
+{"steps":[
+  {"on":"start","emit":[{"type":"phase","phase":"live"}]},
+  {"on":"text","match":"open build","emit":[
+    {"type":"toolCall","id":"s1","name":"open_session","arguments":{"server":"UI Test Server","session":"build"}},
+    {"type":"agent","text":"build is open.","final":true}
+  ]},
+  {"on":"text","match":"switch back","emit":[
+    {"type":"toolCall","id":"s2","name":"switch_session","arguments":{"session":"ui-test"}},
+    {"type":"agent","text":"Back on ui-test.","final":true}
+  ]}
+]}
