@@ -718,9 +718,11 @@ final class AgentUITests: AgentUITestCase {
 
         app.buttons["agent.voice.end"].tap()
 
+        // First: the dock shows the end line for only `AgentSession.endedLineDuration` (4 s) from the tap, and
+        // each wait before it would spend a second or more of that.
+        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "ended", timeout: 3))
         XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
         XCTAssertTrue(waitForTransportLog(containing: "end", timeout: 3), "transport log: \(transportLog())")
-        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "ended", timeout: 3))
     }
 
     func testMuteButtonMutesTheMicrophone() {
