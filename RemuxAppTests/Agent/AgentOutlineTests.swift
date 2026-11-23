@@ -99,4 +99,63 @@ import XCTest
         XCTAssertEqual(text("new window", session: "logs", window: nil, pane: nil), "Agent opened a new window in session logs")
         XCTAssertEqual(text("ending session", session: "logs", window: nil, pane: nil), "Agent is ending session logs")
     }
+
+    // MARK: Jumping from the chip
+
+    private func activity(
+        _ tool: String, verb: String = "reading", server: String?, session: String, window: String?, pane: String?
+    ) -> AgentOffscreenActivity {
+        AgentOffscreenActivity(
+            action: AgentAction(
+                id: "a1", tool: tool, verb: verb,
+                target: AgentActionTarget(server: server, session: session, window: window, pane: pane, paneCommand: nil, panePath: nil),
+                startedAt: ContinuousClock.now
+            ),
+            shown: Self.shown
+        )
+    }
+
+    private func control() -> FakeRemuxAppControl {
+        let control = FakeRemuxAppControl()
+        control.screenValue = .terminal(Self.shown)
+        return control
+    }
+
+    func testJumpToAnotherSessionOpensItOnItsOwnServer() async {
+        let fake = control()
+        let other = activity("read_pane", server: "build-box", session: "logs", window: "@9", pane: "%4")
+        XCTAssertTrue(other.canJump)
+        await AgentOffscreenActivity.show(other, control: fake)
+        XCTAssertEqual(fake.calls, ["openSession(build-box, logs)", "focusPane(%4)"])
+    }
+
+    func testJumpToAnotherSessionOnTheShownServer() async {
+        let fake = control()
+        await AgentOffscreenActivity.show(activity("rename_window", verb: "renamed", server: "mac-mini", session: "logs", window: "@9", pane: nil), control: fake)
+        XCTAssertEqual(fake.calls, ["openSession(mac-mini, logs)", "focusWindow(@9)"])
+    }
+
+    func testJumpWithinTheShownSessionOnlyFocuses() async {
+        let fake = control()
+        await AgentOffscreenActivity.show(activity("read_pane", server: "mac-mini", session: "init", window: "@3", pane: "%4"), control: fake)
+        XCTAssertEqual(fake.calls, ["focusPane(%4)"])
+    }
+
+    func testNoJumpWithoutTheActionsServer() async {
+        let fake = control()
+        let fromHome = activity("switch_session", verb: "focused", server: nil, session: "logs", window: nil, pane: nil)
+        XCTAssertFalse(fromHome.canJump, "a same-named session on the shown server may be someone else's")
+        await AgentOffscreenActivity.show(fromHome, control: fake)
+        XCTAssertEqual(fake.calls, [])
+    }
+
+    func testNoJumpToWhatTheActionEnds() async {
+        let fake = control()
+        for (tool, verb) in [("kill_session", "ending session"), ("close_window", "closing"), ("close_pane", "closing")] {
+            let ending = activity(tool, verb: verb, server: "mac-mini", session: "logs", window: "@9", pane: tool == "close_pane" ? "%4" : nil)
+            XCTAssertFalse(ending.canJump, tool)
+            await AgentOffscreenActivity.show(ending, control: fake)
+        }
+        XCTAssertEqual(fake.calls, [], "jumping would reconnect or show what is going away")
+    }
 }

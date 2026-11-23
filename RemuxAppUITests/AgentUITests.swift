@@ -753,17 +753,22 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(indicator.waitForNonExistence(timeout: 8), "the indicator outlived the paste")
     }
 
-    /// A pane the agent closes takes its outline with it, while the action still lingers.
+    /// A pane that closes takes its outline with it, while the action on it still lingers.
     func testHighlightDropsWhenPaneFrameDisappears() {
         launchWithAgentScript(
-            "activity-highlight", recordControl: true, highlightLingerMs: 5000, autoSend: "close the other pane",
-            tmuxWindows: Self.activityWindows
+            // The read lingers through the close, so only the pane's frame going can take its outline away.
+            "activity-highlight", recordControl: true, highlightLingerMs: 30000, autoSend: "read the other pane",
+            controlReplies: Self.readPaneReply, tmuxWindows: Self.activityWindows
         )
         app.buttons["agent.launch"].tap()
+        let outline = element("agent.highlight.pane.%1")
+        XCTAssertTrue(outline.waitForExistence(timeout: 4), "calls: \(recordedControlCalls())")
+        XCTAssertEqual(outline.value as? String, "reading")
+
         let dock = app.buttons["agent.dock"]
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "Tap to review", timeout: 3))
         dock.tap()
+        triggerScriptedText("close the other pane")
         let run = app.buttons["agent.approval.c1.run"]
         XCTAssertTrue(run.waitForExistence(timeout: 3))
         XCTAssertTrue(element("agent.highlight").waitForExistence(timeout: 2), "the pane isn't outlined for approval")
@@ -771,10 +776,10 @@ final class AgentUITests: AgentUITestCase {
         run.tap()
         XCTAssertTrue(waitForRecordedControlCall(prefix: "closePane(%1)", timeout: 3), "calls: \(recordedControlCalls())")
         XCTAssertTrue(app.staticTexts["agent.tool.c1.status"].waitForLabel(containing: "done", timeout: 3))
-        XCTAssertTrue(element("agent.highlight.pane.%1").waitForNonExistence(timeout: 2), "the outline outlived its pane")
+        XCTAssertTrue(app.buttons["terminal.panes"].waitForLabel(containing: "1 pane", timeout: 3), app.buttons["terminal.panes"].label)
+        XCTAssertTrue(outline.waitForNonExistence(timeout: 2), "the outline outlived its pane")
         XCTAssertFalse(element("agent.highlight").exists)
         XCTAssertFalse(element("agent.activity-chip").exists, "the closed pane went to the off-screen chip")
-        XCTAssertTrue(app.buttons["terminal.panes"].exists)
     }
 
     /// An action in a window not on screen is named in a chip, not outlined; tapping it shows that window.

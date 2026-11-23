@@ -16,6 +16,10 @@
     {"type":"toolCall","id":"l1","name":"read_pane","arguments":{"pane":"%4"}},
     {"type":"agent","text":"The logs are quiet.","final":true}
   ]},
+  {"on":"text","match":"read the other pane","emit":[
+    {"type":"toolCall","id":"o1","name":"read_pane","arguments":{"pane":"%1"}},
+    {"type":"agent","text":"The other pane is idle.","final":true}
+  ]},
   {"on":"text","match":"close the other pane","emit":[
     {"type":"toolCall","id":"c1","name":"close_pane","arguments":{"pane":"%1"}}
   ]}

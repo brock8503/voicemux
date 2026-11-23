@@ -2997,7 +2997,7 @@ struct GhosttySurfaceScreenLifecycleProjection: Equatable {
     }
 }
 
-/// The agent's outlines over the terminal, with the typing indicator, and the chip under the top of the screen
+/// The agent's outlines over the terminal, with the typing indicator, and the chip under the navigation bar
 /// that names an action out of sight; a tap on the chip goes there.
 private struct GhosttyAgentHighlightLayers: ViewModifier {
     let outlines: [AgentOutline]
@@ -3015,16 +3015,15 @@ private struct GhosttyAgentHighlightLayers: ViewModifier {
                     anchors: { $0.anchor(panes: frames.panes, windows: frames.windows, others: frames.others) }
                 )
             }
-            .overlay(alignment: .top) {
-                ZStack {
-                    if let offscreenActivity {
-                        AgentActivityChip(activity: offscreenActivity) { jump?(offscreenActivity) }
-                            .padding(.horizontal, 16)
-                            .padding(.top, 8)
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                    }
+            // Under the navigation bar, in room of its own above the terminal, so it never covers a pane or the
+            // outlines and chips on it.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let offscreenActivity {
+                    AgentActivityChip(activity: offscreenActivity) { jump?(offscreenActivity) }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity)
                 }
-                .animation(.easeOut(duration: 0.2), value: offscreenActivity?.id)
             }
     }
 }

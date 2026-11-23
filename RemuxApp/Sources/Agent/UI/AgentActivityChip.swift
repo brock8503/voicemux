@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// An action the agent runs somewhere the terminal isn't showing: another window, session or server. The
-/// terminal says what and where in a chip instead of outlining anything, and a tap on it goes there.
+/// terminal says what and where in a chip instead of outlining anything, and a tap on it goes there when
+/// `canJump`.
 struct AgentOffscreenActivity: Equatable {
     /// The highlight id of the action (`AgentHighlight.actionID`).
     let id: String
@@ -13,6 +14,13 @@ struct AgentOffscreenActivity: Equatable {
     let window: String?
     /// The pane the action acts on (`%4`).
     let pane: String?
+    /// Whether a tap goes there: only when the action names its server (one run from Home doesn't, and a
+    /// session of the same name on another server is someone else's), and never to what the action is
+    /// ending or closing.
+    let canJump: Bool
+
+    /// Tools whose target is going away, so there is nothing to go to.
+    static let endingTools: Set<String> = ["kill_session", "close_window", "close_pane"]
 
     /// `action`, seen from the terminal `shown` on screen, whose windows name the action's window when it
     /// is in the same session.
@@ -23,7 +31,24 @@ struct AgentOffscreenActivity: Equatable {
         session = target.session
         window = target.window
         pane = target.pane
+        canJump = target.server != nil && !Self.endingTools.contains(action.tool)
         text = Self.text(verb: action.verb, target: target, shown: shown)
+    }
+
+    /// Goes where `activity` acts, through `control`: its session, opened on its own server if it isn't the
+    /// one on screen, then its pane or window focused. Does nothing when it can't jump; what can't be
+    /// reached is left as it is.
+    @MainActor static func show(_ activity: AgentOffscreenActivity, control: any RemuxAppControlling) async {
+        guard activity.canJump, let server = activity.server else { return }
+        let shown: AgentTerminalState? = if case .terminal(let state) = control.screen { state } else { nil }
+        if shown?.server != server || shown?.session != activity.session {
+            guard (try? await control.openSession(server: server, session: activity.session)) == true else { return }
+        }
+        if let pane = activity.pane {
+            try? control.focusPane(pane)
+        } else if let window = activity.window {
+            try? control.focusWindow(window)
+        }
     }
 
     static func text(verb: String, target: AgentActionTarget, shown: AgentTerminalState) -> String {
@@ -56,37 +81,51 @@ struct AgentOffscreenActivity: Equatable {
     }
 }
 
-/// The chip pinned under the top of the terminal while the agent acts out of sight. Tapping it shows where.
+/// The chip under the navigation bar, above the terminal, while the agent acts out of sight. Tapping it shows
+/// where, when there is somewhere to go.
 struct AgentActivityChip: View {
     let activity: AgentOffscreenActivity
     let onJump: () -> Void
 
     var body: some View {
-        Button(action: onJump) {
-            HStack(spacing: 6) {
-                Image(systemName: "sparkles")
-                    .imageScale(.small)
-                    .accessibilityHidden(true)
-                Text(activity.text)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+        if activity.canJump {
+            Button(action: onJump) { label }
+                .buttonStyle(.plain)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .accessibilityLabel(Text(activity.text))
+                .accessibilityHint(Text("Shows it"))
+                .accessibilityIdentifier("agent.activity-chip")
+        } else {
+            // Nowhere to go: it only says what the agent does.
+            label
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .accessibilityElement()
+                .accessibilityLabel(Text(activity.text))
+                .accessibilityIdentifier("agent.activity-chip")
+        }
+    }
+
+    private var label: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "sparkles")
+                .imageScale(.small)
+                .accessibilityHidden(true)
+            Text(activity.text)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if activity.canJump {
                 Image(systemName: "chevron.right")
                     .imageScale(.small)
                     .accessibilityHidden(true)
             }
-            .font(RemuxFont.font(.caption, weight: .medium))
-            .foregroundStyle(RemuxAccent.onFill)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Capsule(style: .continuous).fill(RemuxAccent.fill))
-            .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
-            .contentShape(Capsule(style: .continuous))
         }
-        .buttonStyle(.plain)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .accessibilityLabel(Text(activity.text))
-        .accessibilityHint(Text("Shows it"))
-        .accessibilityIdentifier("agent.activity-chip")
+        .font(RemuxFont.font(.caption, weight: .medium))
+        .foregroundStyle(RemuxAccent.onFill)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Capsule(style: .continuous).fill(RemuxAccent.fill))
+        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+        .contentShape(Capsule(style: .continuous))
     }
 }
 

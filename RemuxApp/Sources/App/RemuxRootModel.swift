@@ -575,21 +575,10 @@ final class RemuxRootModel: ObservableObject {
         linger: AgentHighlightModel.linger()
     )
 
-    /// Shows where an action the agent runs out of sight acts, for the chip that names it: its session, opened
-    /// if it isn't on screen, then its pane or window focused. What can't be reached is left as it is.
+    /// Shows where an action the agent runs out of sight acts, for the chip that names it
+    /// (`AgentOffscreenActivity.show`).
     func showAgentActivity(_ activity: AgentOffscreenActivity) async {
-        let control = router.control
-        let shown: AgentTerminalState? = if case .terminal(let state) = control.screen { state } else { nil }
-        if shown?.server != activity.server || shown?.session != activity.session {
-            guard let server = activity.server ?? shown?.server,
-                  (try? await control.openSession(server: server, session: activity.session)) == true
-            else { return }
-        }
-        if let pane = activity.pane {
-            try? control.focusPane(pane)
-        } else if let window = activity.window {
-            try? control.focusWindow(window)
-        }
+        await AgentOffscreenActivity.show(activity, control: router.control)
     }
 
     /// What the approval cards say, and their answers, for the drawer.
