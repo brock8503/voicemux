@@ -24,7 +24,7 @@ struct AgentToolCardView: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(model.title)
-                    .foregroundStyle(theme.paletteColor(6))
+                    .foregroundStyle(ink(.palette(6)))
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 statusPill(model)
@@ -32,7 +32,7 @@ struct AgentToolCardView: View {
             summary(model)
             if case .failed(let message) = record.status, !message.isEmpty {
                 Text(message)
-                    .foregroundStyle(RemuxAppPalette.sectionHeader)
+                    .foregroundStyle(ink(.secondary))
                     .accessibilityIdentifier("agent.tool.\(record.id).failure")
             }
         }
@@ -50,13 +50,13 @@ struct AgentToolCardView: View {
     private func summary(_ model: AgentToolCardModel) -> some View {
         if isExpanded {
             Text(record.summary)
-                .foregroundStyle(RemuxAppPalette.sectionHeader)
+                .foregroundStyle(ink(.secondary))
                 .textSelection(.enabled)
             showButton("Show less")
         } else if !model.summaryLines.isEmpty {
             let collapsed = model.summaryLines.joined(separator: "\n")
             Text(collapsed)
-                .foregroundStyle(RemuxAppPalette.sectionHeader)
+                .foregroundStyle(ink(.secondary))
                 .lineLimit(AgentToolCardModel.maxSummaryLines)
                 .truncationMode(.tail)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { limited in
@@ -82,27 +82,36 @@ struct AgentToolCardView: View {
     private func showButton(_ title: String) -> some View {
         Button(title) { isExpanded.toggle() }
             .buttonStyle(.plain)
-            .foregroundStyle(RemuxAccent.fill)
+            .foregroundStyle(ink(.accent))
             .accessibilityIdentifier("agent.tool.\(record.id).more")
     }
 
     private func statusPill(_ model: AgentToolCardModel) -> some View {
-        let color = statusColor(model.statusRole)
+        let tone = statusTone(model.statusRole)
+        let surface = AgentCaptionInk.Surface.toolCard(tint: tone)
         return Text(model.statusLabel)
-            .foregroundStyle(color)
+            .foregroundStyle(AgentCaptionInk.color(tone, on: surface, theme: theme))
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
-            .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(color.opacity(0.15)))
+            .background(
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(Color(uiColor: AgentCaptionInk.surfaceColor(surface, theme: theme)))
+            )
             .accessibilityIdentifier("agent.tool.\(record.id).status")
     }
 
-    private func statusColor(_ role: AgentToolCardModel.StatusRole) -> Color {
+    /// Caption text on the card, legible on it in every theme.
+    private func ink(_ tone: AgentCaptionInk.Tone) -> Color {
+        AgentCaptionInk.color(tone, on: .toolCard(tint: nil), theme: theme)
+    }
+
+    private func statusTone(_ role: AgentToolCardModel.StatusRole) -> AgentCaptionInk.Tone {
         switch role {
-        case .running: RemuxAccent.fill
-        case .done: theme.paletteColor(2)
-        case .failed: theme.paletteColor(1)
-        case .approval: theme.paletteColor(3)
-        case .denied: RemuxAppPalette.sectionHeader.color(for: environmentTheme)
+        case .running: .accent
+        case .done: .palette(2)
+        case .failed: .palette(1)
+        case .approval: .palette(3)
+        case .denied: .secondary
         }
     }
 }

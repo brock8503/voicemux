@@ -22,6 +22,8 @@ struct AgentTranscriptView: View {
     @State private var seenCount = 0
     @State private var seenLastID: String?
     @State private var width: CGFloat = 0
+    /// The pill's arrow, growing with its label.
+    @ScaledMetric(relativeTo: .caption) private var pillArrowSize: CGFloat = 10
 
     private static let bottomID = "agent.transcript.bottom"
 
@@ -162,7 +164,7 @@ struct AgentTranscriptView: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: "arrow.down")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: pillArrowSize, weight: .semibold))
                 Text("New messages")
                     .font(RemuxFont.font(.caption, weight: .medium))
             }

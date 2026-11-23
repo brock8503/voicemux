@@ -45,10 +45,10 @@ struct AgentContextChips: View {
         let shape = Capsule(style: .continuous)
         return HStack(spacing: 4) {
             Text(chip.label)
-                .foregroundStyle(RemuxAppPalette.sectionHeader)
+                .foregroundStyle(AgentCaptionInk.color(.secondary, on: .drawer, theme: theme))
             if let value = chip.value {
                 Text(value)
-                    .foregroundStyle((theme ?? .ghosttyDefault).paletteColor(2))
+                    .foregroundStyle(AgentCaptionInk.color(.palette(2), on: .drawer, theme: theme))
             }
         }
         .font(RemuxFont.font(.caption2))

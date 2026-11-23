@@ -10,6 +10,9 @@ struct AgentComposerView: View {
     let onSend: (String) -> Void
 
     @Environment(\.displayScale) private var displayScale
+    /// The send button's glyph and circle, growing with the text.
+    @ScaledMetric(relativeTo: .footnote) private var sendGlyphSize: CGFloat = 14
+    @ScaledMetric(relativeTo: .footnote) private var sendDiameter: CGFloat = 34
 
     static let enabledPlaceholder = "Ask about this session…"
     static let disabledPlaceholder = "Start the conversation to type"
@@ -37,9 +40,9 @@ struct AgentComposerView: View {
                 .overlay(shape.strokeBorder(RemuxAppPalette.separator, lineWidth: 1 / max(displayScale, 1)))
             Button(action: send) {
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: sendGlyphSize, weight: .semibold))
                     .foregroundStyle(canSend ? AnyShapeStyle(RemuxAccent.onFill) : AnyShapeStyle(RemuxAppPalette.rowIconForeground))
-                    .frame(width: 34, height: 34)
+                    .frame(width: sendDiameter, height: sendDiameter)
                     .background(Circle().fill(canSend ? AnyShapeStyle(RemuxAccent.fill) : AnyShapeStyle(RemuxAppPalette.rowIconSurface)))
                     .contentShape(Circle())
             }

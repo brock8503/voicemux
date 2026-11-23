@@ -31,7 +31,18 @@ struct AgentDrawerView: View {
         .background(RemuxAppPalette.background)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent.drawer")
+        // While the drawer is up, VoiceOver reads each of the agent's replies out once it is final; what was
+        // said before the drawer came up isn't read again.
+        .onAppear { announcedMessageIDs = AgentDrawerAnnouncements.finalMessageIDs(in: session.transcript) }
+        .onChange(of: session.transcript) { _, transcript in
+            for message in AgentDrawerAnnouncements.newFinalMessages(in: transcript, announced: announcedMessageIDs) {
+                announcedMessageIDs.insert(message.id)
+                AccessibilityNotification.Announcement(message.text).post()
+            }
+        }
     }
+
+    @State private var announcedMessageIDs: Set<String> = []
 
     private var header: some View {
         HStack(spacing: 8) {
@@ -48,21 +59,46 @@ struct AgentDrawerView: View {
     @Environment(\.remuxAppTheme) private var theme
 
     private var statusPill: some View {
-        let (label, color) = connection
+        let (label, tone) = connection
         return Text(label)
             .font(RemuxFont.font(.caption2))
-            .foregroundStyle(color)
+            .foregroundStyle(AgentCaptionInk.color(tone, on: .pill, theme: theme))
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
             .background(Capsule(style: .continuous).fill(RemuxAppPalette.rowSurface))
             .accessibilityIdentifier("agent.drawer.status")
     }
 
-    private var connection: (String, Color) {
+    private var connection: (String, AgentCaptionInk.Tone) {
         switch session.phase {
-        case .live: ("● connected", (theme ?? .ghosttyDefault).paletteColor(2))
-        case .connecting: ("connecting…", RemuxAccent.fill)
-        case .idle, .ended, .failed: ("ended", RemuxAppPalette.sectionHeader.color(for: theme))
+        case .live: ("● connected", .palette(2))
+        case .connecting: ("connecting…", .accent)
+        case .idle, .ended, .failed: ("ended", .secondary)
+        }
+    }
+}
+
+/// The agent's replies VoiceOver reads out while the drawer is up: each once, when it is final.
+enum AgentDrawerAnnouncements {
+    struct Message: Equatable {
+        let id: String
+        let text: String
+    }
+
+    static func finalMessageIDs(in transcript: [AgentTranscriptItem]) -> Set<String> {
+        Set(finalMessages(in: transcript).map(\.id))
+    }
+
+    /// Final, non-empty agent messages in `transcript` not in `announced`, in order.
+    static func newFinalMessages(in transcript: [AgentTranscriptItem], announced: Set<String>) -> [Message] {
+        finalMessages(in: transcript).filter { !announced.contains($0.id) }
+    }
+
+    private static func finalMessages(in transcript: [AgentTranscriptItem]) -> [Message] {
+        transcript.compactMap { item in
+            guard case .agent(let id, let text, true) = item,
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return Message(id: id, text: text)
         }
     }
 }
