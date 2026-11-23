@@ -241,7 +241,9 @@ struct RemuxAppDependencies: Sendable {
         if let scripted = uiTestingScriptedAgent() {
             (agentCredentialStore, agentTransportFactory) = scripted
         } else {
-            agentCredentialStore = KeychainAgentCredentialStore()
+            // The opt-in live end-to-end tests keep the agent's credentials in memory only.
+            agentCredentialStore = LiveAgentConfiguration.credentialStore(environment: ProcessInfo.processInfo.environment)
+                ?? KeychainAgentCredentialStore()
             agentTransportFactory = liveAgentTransportFactory(credentials: agentCredentialStore)
         }
         agentMicrophonePermission = uiTestingMicrophonePermission() ?? LiveAgentMicrophonePermission()

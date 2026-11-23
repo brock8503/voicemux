@@ -18,7 +18,7 @@ Options:
   -h, --help                   Show this help
 
 Runs selected Remux live SSH UI tests and remotely removes only the exact
-allowlisted remux-latency-* tmux sessions that the UI tests record in their
+allowlisted remux-latency-* and remux-agent-live-* tmux sessions that the UI tests record in their
 cleanup manifest.
 
 Live tests run only on an iOS simulator: the test runner reads the harness's
@@ -108,7 +108,7 @@ fi
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
-session_allowlist='^remux-latency-[A-Za-z0-9._-]+$'
+session_allowlist='^remux-(latency|agent-live)-[A-Za-z0-9._-]+$'
 
 validate_manifest() {
   local manifest="$1"
