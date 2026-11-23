@@ -150,7 +150,6 @@ final class RemuxToolCatalogTests: XCTestCase {
 
     func testOutputFlagsMatchTheToolsThatNeedThem() {
         let tools = RemuxToolCatalog.all(fullControl: true)
-        XCTAssertEqual(Set(tools.filter(\.scrubsOutput).map(\.name)), ["read_pane", "run_command", "tmux"])
         XCTAssertEqual(Set(tools.filter(\.needsTerminal).map(\.name)), [
             "switch_session", "read_pane", "focus_window", "focus_pane", "zoom_pane", "type_text", "send_keys",
             "run_command", "new_window", "split_pane", "rename_window", "run_shortcut", "close_pane",

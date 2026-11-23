@@ -8,8 +8,9 @@ protocol AgentOutputRedacting: Sendable {
 /// How long a tool may run before the router stops waiting for it.
 struct AgentToolTimeouts: Equatable, Sendable {
     var standard: Duration = .seconds(20)
-    /// For tools that connect or wait for a command to finish.
-    var long: Duration = .seconds(120)
+    /// For tools that connect or wait for a command to finish, and the most any call gets from its
+    /// arrival, approval included. Under the 120 seconds ElevenLabs waits for a client tool.
+    var long: Duration = .seconds(115)
 
     static let longRunningTools: Set<String> = ["run_command", "open_session"]
 
@@ -35,6 +36,19 @@ struct AgentApprovalCancellation: Equatable, Sendable {
 /// Tools that act on the focused pane are pinned when they are queued: the
 /// request's target is the pane focused at that moment, and `execute` runs
 /// the call against that pane even if focus moved while the user decided.
+/// Window tools are pinned the same way to the window's stable id, so a
+/// window renamed or renumbered while the user decided can't take its place.
+///
+/// An allowlisted run_command that skips approval is checked once more just
+/// before it is typed: the pane's foreground program is asked of tmux live,
+/// and anything but a shell (or no answer, always the case for Herdr) turns
+/// the call into an approval request instead. When that request can't be
+/// built (no pane is focused), the call fails.
+///
+/// The agent waits a fixed time from when it sent a call. An approved call
+/// gets what is left of `timeouts.long` from its arrival; with less than
+/// `minimumBudget` left, run_command is typed without waiting and says it
+/// was approved too late, and any other tool fails without running.
 @MainActor final class RemuxToolRouter {
     let control: any RemuxAppControlling
     var policy: AgentApprovalPolicy
@@ -44,6 +58,11 @@ struct AgentApprovalCancellation: Equatable, Sendable {
 
     /// Act tools that work on the focused pane unless given one.
     static let focusedPaneTools: Set<String> = ["type_text", "send_keys", "run_command", "split_pane", "run_shortcut"]
+
+    /// The least time an approved call is run with; less left than this and it was approved too late.
+    static let minimumBudget: Duration = .seconds(5)
+
+    static let approvedTooLateNote = "Approved too late to finish within the agent's time limit. Call read_pane to check."
 
     /// Tools whose approval holds only in the session it was given in.
     static let sessionPinnedTools: Set<String> = focusedPaneTools.union([
@@ -65,13 +84,13 @@ struct AgentApprovalCancellation: Equatable, Sendable {
     }
 
     func handle(_ call: AgentToolCall) async -> AgentToolReply {
-        await route(call, approved: nil)
+        await route(call, approved: nil, arrival: .now)
     }
 
     /// Runs an approved request without consulting the approval policy, in
-    /// the pane it was approved for.
+    /// the pane or window it was approved for, with the time left since it arrived.
     func execute(_ request: AgentApprovalRequest) async -> AgentToolReply {
-        await route(request.call, approved: request)
+        await route(request.call, approved: request, arrival: request.enqueuedAt)
     }
 
     /// Dequeues the request with `id` and returns the reply for it: the tool's
@@ -95,7 +114,7 @@ struct AgentApprovalCancellation: Equatable, Sendable {
 
     // MARK: Routing
 
-    private func route(_ call: AgentToolCall, approved: AgentApprovalRequest?) async -> AgentToolReply {
+    private func route(_ call: AgentToolCall, approved: AgentApprovalRequest?, arrival: ContinuousClock.Instant) async -> AgentToolReply {
         let tools = RemuxToolCatalog.all(fullControl: policy.fullControlEnabled)
         guard let tool = tools.first(where: { $0.name == call.name }) else {
             if call.name == "tmux" {
@@ -116,29 +135,51 @@ struct AgentApprovalCancellation: Equatable, Sendable {
             if Self.sessionPinnedTools.contains(tool.name), currentScope != approved.scope {
                 return Self.failure("You switched sessions after approving this. Ask again.")
             }
-            if case .pane(let pane)? = approved.target {
+            switch approved.target {
+            case .pane(let pane)?:
                 guard paneExists(pane) else {
                     return Self.failure("The pane this was approved for no longer exists.")
                 }
                 if Self.focusedPaneTools.contains(tool.name) {
                     arguments = arguments.setting("pane", to: .string(pane))
                 }
+            case .window(let window)?:
+                guard windowExists(window) else {
+                    return Self.failure("The window this was approved for no longer exists.")
+                }
+                arguments = arguments.setting("window", to: .string(window))
+            case nil:
+                break
             }
         } else if policy.requiresApproval(tool: tool, arguments: arguments, paneCommand: targetPaneCommand(arguments)) {
-            let request: AgentApprovalRequest
-            do {
-                request = try approvalRequest(for: call, arguments: arguments)
-            } catch {
-                return Self.failure(scrubbed(Self.message(for: error), for: tool))
+            return enqueue(call, arguments: arguments, arrival: arrival)
+        } else if tool.name == "run_command", !policy.typeFreely {
+            // Allowlisted: the screen said the pane runs a shell. Ask again, live, and type only into
+            // the pane that was asked about.
+            let pane = targetPane(arguments)
+            if let pane { arguments = arguments.setting("pane", to: .string(pane)) }
+            guard AgentApprovalPolicy.isShell(await control.paneForegroundCommand(pane)) else {
+                return enqueue(call, arguments: arguments, arrival: arrival)
             }
-            // A duplicate id only refuses this call; the earlier request stays
-            // pending and must be answered through resolveApproval as usual.
-            guard approvals.enqueue(request) else {
-                return Self.failure("A tool call with id \(call.id) is already waiting for approval.")
-            }
-            return .pending
         }
-        return await run(tool, arguments: arguments)
+        return await run(tool, arguments: arguments, approved: approved != nil, arrival: arrival)
+    }
+
+    /// Queues `call` for the user and returns `.pending`, or a failure when its prompt can't be built.
+    private func enqueue(_ call: AgentToolCall, arguments: AgentToolArguments, arrival: ContinuousClock.Instant) -> AgentToolReply {
+        var request: AgentApprovalRequest
+        do {
+            request = try approvalRequest(for: call, arguments: arguments)
+        } catch {
+            return Self.failure(redactor.scrub(Self.message(for: error)))
+        }
+        request.enqueuedAt = arrival
+        // A duplicate id only refuses this call; the earlier request stays
+        // pending and must be answered through resolveApproval as usual.
+        guard approvals.enqueue(request) else {
+            return Self.failure("A tool call with id \(call.id) is already waiting for approval.")
+        }
+        return .pending
     }
 
     private func blocker(for tool: RemuxToolDefinition) -> AgentControlError? {
@@ -156,11 +197,15 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         return AgentApprovalScope(server: state.server, session: state.session)
     }
 
-    /// The foreground program of the pane `arguments` target (its `pane`, or
-    /// the focused pane), nil when the screen doesn't list it.
+    /// The pane `arguments` target: its `pane`, else the focused pane; nil on Home.
+    private func targetPane(_ arguments: AgentToolArguments) -> String? {
+        guard case .terminal(let state) = control.screen else { return nil }
+        return (try? arguments.stringIfPresent("pane")) ?? state.focusedPane
+    }
+
+    /// The foreground program of the pane `arguments` target, nil when the screen doesn't list it.
     private func targetPaneCommand(_ arguments: AgentToolArguments) -> String? {
-        guard case .terminal(let state) = control.screen,
-              let pane = (try? arguments.stringIfPresent("pane")) ?? state.focusedPane else { return nil }
+        guard case .terminal(let state) = control.screen, let pane = targetPane(arguments) else { return nil }
         return state.panes.first { $0.id == pane }?.command
     }
 
@@ -169,10 +214,42 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         return state.panes.contains { $0.id == pane }
     }
 
-    private func run(_ tool: RemuxToolDefinition, arguments: AgentToolArguments) async -> AgentToolReply {
+    private func windowExists(_ window: String) -> Bool {
+        guard case .terminal(let state) = control.screen else { return false }
+        return state.windows.contains { $0.id == window }
+    }
+
+    /// The window `argument` names on screen, resolved as the control resolves it, for pinning.
+    private func pinnedWindow(_ argument: String) throws -> AgentWindowSummary {
+        guard case .terminal(let state) = control.screen else { throw AgentControlError.noTerminal }
+        return try RemuxAppControl.resolveWindow(argument, in: state.windows)
+    }
+
+    private func run(
+        _ tool: RemuxToolDefinition,
+        arguments: AgentToolArguments,
+        approved: Bool,
+        arrival: ContinuousClock.Instant
+    ) async -> AgentToolReply {
         let control = self.control
         let handler = tool.handler
-        let limit = timeouts.limit(for: tool.name)
+        var limit = timeouts.limit(for: tool.name)
+        var tooLate = false
+        if approved {
+            let remaining = timeouts.long - (ContinuousClock.now - arrival)
+            if remaining < Self.minimumBudget {
+                guard tool.name == "run_command" else {
+                    return Self.failure(
+                        "\(tool.name) was approved too late to finish within the agent's time limit, so it didn't run. Ask again if it's still wanted."
+                    )
+                }
+                tooLate = true
+                limit = Self.minimumBudget
+            } else {
+                limit = min(limit, remaining)
+            }
+        }
+        let arguments = arguments.withBudget(tooLate ? .zero : limit)
         let outcome = await Self.race(timeout: limit) { () async -> Result<AgentToolOutput, Error> in
             do {
                 return .success(try await handler(arguments, control))
@@ -188,19 +265,21 @@ struct AgentApprovalCancellation: Equatable, Sendable {
                 return Self.failure("\(tool.name) was cancelled.")
             }
             return Self.failure("\(tool.name) was cancelled. It may already have happened. Call read_pane to check before retrying.")
-        case .finished(.success(let output)):
-            let sent = tool.scrubsOutput ? output.mapStrings(redactor.scrub) : output
+        case .finished(.success(var output)):
+            if tooLate {
+                output = AgentToolOutput(output.object.merging([
+                    "still_running": .bool(true), "note": .string(Self.approvedTooLateNote),
+                ]) { _, new in new })
+            }
+            // Every tool's output is scrubbed: window names, paths and commands can hold secrets too.
+            let sent = output.mapStrings(redactor.scrub)
             guard let json = try? sent.jsonString() else {
                 return Self.failure("\(tool.name) produced a result that couldn't be encoded.")
             }
             return .result(json)
         case .finished(.failure(let error)):
-            return Self.failure(scrubbed(Self.message(for: error), for: tool))
+            return Self.failure(redactor.scrub(Self.message(for: error)))
         }
-    }
-
-    private func scrubbed(_ text: String, for tool: RemuxToolDefinition) -> String {
-        tool.scrubsOutput ? redactor.scrub(text) : text
     }
 
     /// Read tools were simply stopped. Anything that changes state may have
@@ -294,7 +373,8 @@ struct AgentApprovalCancellation: Equatable, Sendable {
     /// The prompt for `call`. Reads the fields it shows with the same
     /// validators the handler uses, so bad arguments fail before the user is
     /// asked. Focused-pane tools without a `pane` argument are pinned to the
-    /// pane focused now.
+    /// pane focused now; window tools to the stable id of the window their
+    /// `window` argument names now, which must exist.
     private func approvalRequest(for call: AgentToolCall, arguments args: AgentToolArguments) throws -> AgentApprovalRequest {
         let title: String
         let detail: String
@@ -317,10 +397,10 @@ struct AgentApprovalCancellation: Equatable, Sendable {
             title = "Split the pane"
             detail = try RemuxToolCatalog.direction(args).rawValue
         case "rename_window":
-            let window = try args.string("window")
-            title = "Rename window \(window)"
-            detail = try args.string("name")
-            target = .window(window)
+            let window = try pinnedWindow(try args.string("window"))
+            title = "Rename window"
+            detail = "\(RemuxAppControl.describe(window)) → \(try args.string("name"))"
+            target = .window(window.id)
         case "run_shortcut":
             title = "Run shortcut"
             detail = try args.string("name")
@@ -336,10 +416,10 @@ struct AgentApprovalCancellation: Equatable, Sendable {
             title = "Close pane"
             detail = pane
         case "close_window":
-            let window = try args.string("window")
+            let window = try pinnedWindow(try args.string("window"))
             title = "Close window"
-            detail = window
-            target = .window(window)
+            detail = RemuxAppControl.describe(window)
+            target = .window(window.id)
         case "kill_session":
             title = "Kill session"
             detail = try args.string("session")

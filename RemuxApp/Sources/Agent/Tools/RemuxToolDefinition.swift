@@ -8,8 +8,6 @@ struct RemuxToolDefinition: Sendable {
     let tmuxOnly: Bool
     /// The tool acts on the open terminal, so it fails on Home before asking for approval.
     let needsTerminal: Bool
-    /// Every string in the tool's output and error leaves through `AgentOutputRedacting.scrub`.
-    let scrubsOutput: Bool
     let handler: @MainActor @Sendable (AgentToolArguments, any RemuxAppControlling) async throws -> AgentToolOutput
 }
 
@@ -73,6 +71,9 @@ enum AgentToolArgumentError: LocalizedError, Equatable {
 
 struct AgentToolArguments: Sendable {
     private let values: [String: JSONValue]
+    /// The time the router has left for this call, set by the router and never by the agent's JSON.
+    /// Nil outside the router.
+    private(set) var budget: Duration?
 
     init(_ data: Data) throws {
         if data.isEmpty {
@@ -85,13 +86,21 @@ struct AgentToolArguments: Sendable {
         values = object
     }
 
-    private init(values: [String: JSONValue]) { self.values = values }
+    private init(values: [String: JSONValue], budget: Duration?) {
+        self.values = values
+        self.budget = budget
+    }
 
     /// A copy with `key` set to `value`.
     func setting(_ key: String, to value: JSONValue) -> AgentToolArguments {
         var copy = values
         copy[key] = value
-        return AgentToolArguments(values: copy)
+        return AgentToolArguments(values: copy, budget: budget)
+    }
+
+    /// A copy whose `budget` is `budget`.
+    func withBudget(_ budget: Duration) -> AgentToolArguments {
+        AgentToolArguments(values: values, budget: budget)
     }
 
     private func present(_ key: String) -> JSONValue? {

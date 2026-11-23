@@ -3,6 +3,7 @@ import Foundation
 
 /// What an approval prompt highlights while it waits.
 enum AgentApprovalTarget: Equatable, Sendable {
+    /// The window's stable id (`@3` for tmux, the tab id for Herdr), resolved when the call was queued.
     case window(String)
     case pane(String)
 }
@@ -29,6 +30,9 @@ struct AgentApprovalRequest: Identifiable, Equatable, Sendable {
     /// `RemuxToolRouter.execute(_:)`, which applies the pinned pane and scope;
     /// never run `call` on its own.
     let call: AgentToolCall
+    /// When the call reached the router. The agent stops waiting a fixed time after that, so an
+    /// approved call gets only what is left of that time.
+    var enqueuedAt: ContinuousClock.Instant = .now
 }
 
 /// The queue of tool calls waiting for approval, oldest first.

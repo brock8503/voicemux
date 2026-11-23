@@ -13,7 +13,6 @@ enum RemuxToolCatalog {
         _ tier: AgentToolTier,
         tmuxOnly: Bool = false,
         needsTerminal: Bool = false,
-        scrubsOutput: Bool = false,
         _ properties: [String: JSONSchema] = [:],
         required: [String] = [],
         handler: @escaping Handler
@@ -25,7 +24,6 @@ enum RemuxToolCatalog {
             parameters: .object(properties: properties, required: required),
             tmuxOnly: tmuxOnly,
             needsTerminal: needsTerminal,
-            scrubsOutput: scrubsOutput,
             handler: handler
         )
     }
@@ -52,7 +50,6 @@ enum RemuxToolCatalog {
              "Returns the last N lines of a pane as plain text (max 4 KB, most recent kept; default 60 lines, up to 500). Use after run_command or when the user asks what is on screen. Defaults to the focused pane.",
              .read,
              needsTerminal: true,
-             scrubsOutput: true,
              ["pane": .string(description: "Pane id such as %3. Defaults to the focused pane."),
               "lines": .integer(description: "How many trailing lines to return. Default 60.", minimum: 1, maximum: 500)]) { args, control in
             let pane = try args.stringIfPresent("pane")
@@ -158,13 +155,12 @@ enum RemuxToolCatalog {
              "Types a shell command in a pane and presses Enter; returns ok and the pane output once the command finishes (max 4 KB, secrets redacted). If it is still running when the wait ends, still_running is true and note says what to do: call read_pane later to see the rest. Use when the user asks to run something. Defaults to the focused pane.",
              .act,
              needsTerminal: true,
-             scrubsOutput: true,
              ["command": .string(description: "The shell command line."),
               "pane": .string(description: "Pane id such as %3. Defaults to the focused pane.")],
              required: ["command"]) { args, control in
             let command = try commandLine(args)
             let pane = try args.stringIfPresent("pane")
-            let output = try await control.runCommand(command, pane: pane, budget: AgentToolTimeouts().long)
+            let output = try await control.runCommand(command, pane: pane, budget: args.budget ?? AgentToolTimeouts().long)
             return try object(output, adding: ["ok": .bool(true)])
         },
         tool("new_window",
@@ -256,7 +252,6 @@ enum RemuxToolCatalog {
              .destructive,
              tmuxOnly: true,
              needsTerminal: true,
-             scrubsOutput: true,
              ["args": .array(items: .string(description: "One tmux argument."), description: "Arguments after the tmux binary, for example [\"list-windows\", \"-a\"].")],
              required: ["args"]) { args, control in
             let command = try tmuxCommand(args)
