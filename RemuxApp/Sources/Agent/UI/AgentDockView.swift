@@ -122,14 +122,20 @@ struct AgentDockView: View {
             .accessibilityElement(children: isVoiceOverEnabled ? .ignore : .contain)
             .accessibilityLabel(Text(label))
             .accessibilityAddTraits(isVoiceOverEnabled ? .isButton : [])
-            .accessibilityAction { expand(reviewing: summary.reviewTargetID) }
-            .accessibilityAction(named: "Expand") { expand(reviewing: summary.reviewTargetID) }
+            // While paused the label says "Tap to resume", so a double tap resumes; opening stays an action.
+            .accessibilityAction {
+                switch captionLine.activation {
+                case .resume: resume()
+                case .expand: expand(reviewing: summary.reviewTargetID)
+                }
+            }
+            .accessibilityAction(named: captionLine.activation == .resume ? "Open the conversation" : "Expand") {
+                expand(reviewing: summary.reviewTargetID)
+            }
             .accessibilityAction(named: micActionName) { toggleMic() }
             .accessibilityActions {
-                // VoiceOver hears the bar as one element, so the cue or chip in it is an action of the bar's.
+                // VoiceOver hears the bar as one element, so the chip in it is an action of the bar's; the cue is its activation.
                 switch captionLine {
-                case .pausedForCall:
-                    if let audio { Button("Resume") { Task { await audio.resume() } } }
                 case .offscreen(let activity) where activity.canJump:
                     Button(activity.text) { jump?(activity) }
                 default:
@@ -182,6 +188,10 @@ struct AgentDockView: View {
         session.presentation = .expanded
     }
 
+    private func resume() {
+        Task { [audio] in await audio?.resume() }
+    }
+
     private func toggleMic() {
         Task { [session, audio] in await Self.toggleMic(session: session, audio: audio) }
     }
@@ -211,6 +221,12 @@ enum AgentDockCaptionLine: Equatable {
         if let caption { return .caption(caption) }
         return .none
     }
+
+    /// What activating the dock does (a double tap under VoiceOver).
+    enum Activation: Equatable { case resume, expand }
+
+    /// Resuming while a call has paused the microphone, as the cue says; otherwise expanding the dock.
+    var activation: Activation { self == .pausedForCall ? .resume : .expand }
 
     /// Whether `banner` (`AgentAudioCoordinator.banner`) says an interruption muted the microphone.
     @MainActor static func isPausedForCall(banner: String?) -> Bool {

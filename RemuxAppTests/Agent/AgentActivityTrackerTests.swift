@@ -141,11 +141,14 @@ final class AgentActivityTrackerTests: XCTestCase {
         XCTAssertNil(AgentActionVerb.detail(for: "new_window", arguments: arguments(#"{"name":"  "}"#)))
     }
 
-    func testALongDetailIsCutShort() throws {
+    func testALongDetailIsCutShortOnlyWhenShortened() throws {
         let command = String(repeating: "x", count: 100)
         let detail = try XCTUnwrap(AgentActionVerb.detail(for: "run_command", arguments: arguments(#"{"command":"\#(command)"}"#)))
-        XCTAssertEqual(detail.count, AgentActionVerb.detailLimit)
-        XCTAssertTrue(detail.hasSuffix("\u{2026}"))
+        XCTAssertEqual(detail, command, "the detail was cut before it could be redacted")
+        let short = AgentActionVerb.shortened(detail)
+        XCTAssertEqual(short.count, AgentActionVerb.detailLimit)
+        XCTAssertTrue(short.hasSuffix("\u{2026}"))
+        XCTAssertEqual(AgentActionVerb.shortened("git status"), "git status")
     }
 
     func testAnEndIsPublishedOnceWithItsOutcome() {

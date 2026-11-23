@@ -953,6 +953,20 @@ final class RemuxToolRouterTests: XCTestCase {
         XCTAssertEqual(router.activity.actions.first?.detail, "export TOKEN=[redacted]")
     }
 
+    /// A token that runs past the cut is redacted whole: cut first, what is left of it is too short to match.
+    func testATokenCrossingTheDetailLimitIsRedactedBeforeTheCut() async {
+        let (router, _, _) = makeRouter(policy: AgentApprovalPolicy(typeFreely: true), redactor: AgentSecretRedactor())
+        let prefix = String(repeating: "a", count: AgentActionVerb.detailLimit - 20) + " "
+        let token = "ghp_" + String(repeating: "Z", count: 36)
+        XCTAssertLessThan(prefix.count, AgentActionVerb.detailLimit)
+        XCTAssertGreaterThan(prefix.count + token.count, AgentActionVerb.detailLimit)
+        _ = await approveAndRun(router, call("run_command", #"{"command":"\#(prefix)\#(token)"}"#, id: "c1"))
+        let detail = router.activity.actions.first?.detail ?? ""
+        XCTAssertFalse(detail.contains("ghp_"), detail)
+        XCTAssertFalse(detail.contains("ZZZZ"), detail)
+        XCTAssertTrue(detail.contains("[redacted]"), detail)
+    }
+
     func testApprovedToolReportsWhenExecutedNotWhenRequested() async throws {
         let (router, control, approvals) = makeRouter()
         let reply = await router.handle(call("type_text", #"{"text":"ls"}"#, id: "a1"))

@@ -108,7 +108,8 @@ enum AgentActionVerb {
     }
 
     /// What VoiceOver names besides the target when `tool` is done: the command run, the shortcut, the new
-    /// window's name. Nil for the rest, typed text included, which may be a password.
+    /// window's name. Nil for the rest, typed text included, which may be a password. Whole, so a secret in it
+    /// can be redacted before `shortened(_:)` cuts it.
     static func detail(for tool: String, arguments: AgentToolArguments) -> String? {
         let named = { (key: String) in (try? arguments.stringIfPresent(key)).flatMap { $0 } }
         let value: String? = switch tool {
@@ -118,7 +119,13 @@ enum AgentActionVerb {
         default: nil
         }
         guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
-        return value.count > detailLimit ? String(value.prefix(detailLimit - 1)) + "\u{2026}" : value
+        return value
+    }
+
+    /// `detail` cut to `detailLimit`. Cut only once redacted: a secret cut first may be too short for the
+    /// redactor to see.
+    static func shortened(_ detail: String) -> String {
+        detail.count > detailLimit ? String(detail.prefix(detailLimit - 1)) + "\u{2026}" : detail
     }
 
     /// The most of a detail VoiceOver reads; a longer command is cut short.

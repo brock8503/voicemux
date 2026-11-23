@@ -362,8 +362,9 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         guard let verb = AgentActionVerb.verb(for: tool, arguments: arguments),
               let target = control.resolveTarget(tool: tool, arguments: arguments)
         else { return false }
-        // Read out by VoiceOver, so a secret in a command is scrubbed as its output is.
-        let detail = AgentActionVerb.detail(for: tool, arguments: arguments).map(redactor.scrub)
+        // Read out by VoiceOver, so a secret in a command is scrubbed as its output is, whole and then cut.
+        let detail = AgentActionVerb.detail(for: tool, arguments: arguments)
+            .map { AgentActionVerb.shortened(redactor.scrub($0)) }
         activity.begin(callID: callID, tool: tool, verb: verb, target: target, detail: detail)
         return true
     }

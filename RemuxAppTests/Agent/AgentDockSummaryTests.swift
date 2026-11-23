@@ -213,6 +213,14 @@ final class AgentDockVisibilityTests: XCTestCase {
         XCTAssertEqual(AgentDockCaptionLine.make(isPausedForCall: false, offscreen: nil, caption: nil), .none)
     }
 
+    /// VoiceOver's label says "Tap to resume" while paused, so activating the dock resumes; otherwise it expands.
+    func testActivatingTheDockResumesOnlyWhilePausedForACall() {
+        XCTAssertEqual(AgentDockCaptionLine.pausedForCall.activation, .resume)
+        XCTAssertEqual(AgentDockCaptionLine.offscreen(Self.offscreen).activation, .expand)
+        XCTAssertEqual(AgentDockCaptionLine.caption("Reading").activation, .expand)
+        XCTAssertEqual(AgentDockCaptionLine.none.activation, .expand)
+    }
+
     @MainActor func testPausedForACallFollowsTheInterruptionBanner() {
         XCTAssertTrue(AgentDockCaptionLine.isPausedForCall(banner: AgentAudioCoordinator.interruptedBanner))
         XCTAssertFalse(AgentDockCaptionLine.isPausedForCall(banner: AgentAudioCoordinator.microphoneDeniedBanner))
