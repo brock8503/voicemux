@@ -158,8 +158,8 @@ reaches the login user's tmux server on the default socket
 (`$TMUX_TMPDIR/tmux-<uid>/default`, falling back to `/tmp`). The server does
 not support `-L` or `-S` named sockets in production. If your tmux sessions
 use a custom `TMUX_TMPDIR`, add it to the plist's `EnvironmentVariables`
-(shown below as a second key), or the server will report no tmux server. Save
-it as `~/Library/LaunchAgents/dev.remux.mcp.plist`:
+(see the snippet after the plist), or the server will report no tmux server.
+Save it as `~/Library/LaunchAgents/dev.remux.mcp.plist`:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -176,9 +176,6 @@ it as `~/Library/LaunchAgents/dev.remux.mcp.plist`:
   <dict>
     <key>PATH</key>
     <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
-    <!-- Only if your tmux sessions use a custom TMUX_TMPDIR: -->
-    <key>TMUX_TMPDIR</key>
-    <string>/path/to/tmux-tmpdir</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>
@@ -190,6 +187,14 @@ it as `~/Library/LaunchAgents/dev.remux.mcp.plist`:
   <string>/Users/USERNAME/Library/Logs/remux-mcp.log</string>
 </dict>
 </plist>
+```
+
+Add these two lines inside `EnvironmentVariables` only if you use a custom
+`TMUX_TMPDIR`:
+
+```xml
+    <key>TMUX_TMPDIR</key>
+    <string>/path/to/tmux-tmpdir</string>
 ```
 
 `PATH` must include the directory holding `tmux`. Load and check it:
@@ -240,7 +245,7 @@ journalctl --user -u remux-mcp.service -e
 The service must run as the user who owns the tmux server, on the default
 socket (`-L` and `-S` named sockets are not supported in production). If your
 tmux sessions use a custom `TMUX_TMPDIR`, add `Environment=TMUX_TMPDIR=/path/to/tmux-tmpdir`
-to the `[Service]` section (or the line to the env file), or the server will
+to the `[Service]` section (or add the line to the env file), or the server will
 report no tmux server.
 
 ### Expose it with Tailscale Funnel
