@@ -15,6 +15,19 @@ final class AgentCaptionsTests: XCTestCase {
         XCTAssertEqual(c.agentLine, "second")
     }
 
+    /// The voice screen speaks for the voice conversation, not the text one it carried on.
+    func testCaptionsStopAtTheDivider() {
+        let c = AgentCaptions.make([
+            .user(id: "u1", text: "typed"),
+            .agent(id: "a1", text: "text answer", isFinal: true),
+            tool("t1"),
+            .divider(id: "d", text: "Switched to voice"),
+        ])
+        XCTAssertNil(c.agentLine)
+        XCTAssertNil(c.heardLine)
+        XCTAssertEqual(c.ticker, [])
+    }
+
     func testAgentLineNilWhenNoneOrEmpty() {
         XCTAssertNil(AgentCaptions.make([]).agentLine)
         XCTAssertNil(AgentCaptions.make([.agent(id: "a", text: "  \n", isFinal: false)]).agentLine)

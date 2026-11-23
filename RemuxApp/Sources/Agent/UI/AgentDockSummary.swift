@@ -86,7 +86,7 @@ struct AgentDockSummary: Equatable {
             case .agent(_, let text, _):
                 let line = firstLine(text)
                 return line.isEmpty ? nil : line
-            case .user:
+            case .user, .divider:
                 return nil
             case .tool:
                 continue

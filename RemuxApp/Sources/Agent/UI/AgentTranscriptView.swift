@@ -117,7 +117,25 @@ struct AgentTranscriptView: View {
             } else {
                 AgentToolCardView(record: record).id(record.id)
             }
+        case .divider(let id, let text):
+            divider(text).id(id)
         }
+    }
+
+    /// A rule with `text` in its middle, where the conversation carried on as another.
+    private func divider(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            Rectangle().fill(RemuxAppPalette.separator).frame(height: 1)
+            Text(text)
+                .font(RemuxFont.font(.caption))
+                .foregroundStyle(.secondary)
+                .fixedSize()
+            Rectangle().fill(RemuxAppPalette.separator).frame(height: 1)
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+        .accessibilityIdentifier("agent.transcript.divider")
     }
 
     private static func isNearBottom(_ geometry: ScrollGeometry) -> Bool {

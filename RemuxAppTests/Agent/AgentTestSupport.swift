@@ -4,7 +4,7 @@ import Foundation
 extension AgentTranscriptItem {
     var plainText: String {
         switch self {
-        case .user(_, let text), .agent(_, let text, _): return text
+        case .user(_, let text), .agent(_, let text, _), .divider(_, let text): return text
         case .tool(let record): return record.name
         }
     }

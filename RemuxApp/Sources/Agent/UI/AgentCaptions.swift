@@ -20,7 +20,9 @@ struct AgentCaptions: Equatable {
         var heardLine: String?
         var userIndex: Int?
         var tools: [AgentToolRecord] = []
+        // The voice screen speaks for the conversation since the last divider, not the one it carried on.
         for (index, item) in transcript.enumerated().reversed() {
+            if case .divider = item { break }
             switch item {
             case .agent(_, let text, _) where agentLine == nil:
                 if let line = trimmed(text) {

@@ -365,6 +365,102 @@ import XCTest
         XCTAssertEqual(session.composerDraft, "", "a new conversation kept the old draft")
     }
 
+    // MARK: - Text carried on by voice
+
+    /// Two transports in turn, as the app makes a new one for each conversation.
+    private func makeSessionWithTransports(_ count: Int) -> (AgentSession, [ScriptedAgentTransport]) {
+        let transports = (0..<count).map { _ in ScriptedAgentTransport(script: .echo) }
+        var next = 0
+        let session = AgentSession(
+            transportFactory: {
+                defer { next += 1 }
+                return transports[next]
+            },
+            contextProvider: { [:] }
+        )
+        return (session, transports)
+    }
+
+    func testVoiceFromALiveTextConversationKeepsItsTranscriptAndDraft() async {
+        let (session, transports) = makeSessionWithTransports(2)
+        await session.launch(mode: .text)
+        for n in 1...6 { await session.send("message \(n)") }
+        session.composerDraft = "half a thought"
+        let before = session.transcript.map(\.plainText)
+        XCTAssertEqual(before.count, 12)
+
+        await session.launch(mode: .voice, presentation: .voice)
+
+        XCTAssertEqual(transports[1].log.first, "start(voice)")
+        XCTAssertEqual(session.mode, .voice)
+        XCTAssertEqual(session.composerDraft, "half a thought", "the switch to voice dropped the draft")
+        XCTAssertEqual(session.transcript.map(\.plainText), before + ["Switched to voice"])
+        guard case .divider = session.transcript.last else {
+            return XCTFail("no divider at the switch: \(session.transcript)")
+        }
+
+        // The voice conversation's own items come after the divider and replace nothing that was kept.
+        await session.send("after the switch")
+        XCTAssertEqual(
+            session.transcript.map(\.plainText),
+            before + ["Switched to voice", "after the switch", "echo: after the switch"]
+        )
+    }
+
+    func testVoiceFromALiveTextConversationIsToldItsLastTenMessagesOnceLive() async {
+        let (session, transports) = makeSessionWithTransports(2)
+        await session.launch(mode: .text)
+        for n in 1...6 { await session.send("message \(n)") }
+
+        await session.launch(mode: .voice, presentation: .voice)
+
+        let told = await agentWaitUntil { !transports[1].contextUpdates.isEmpty }
+        XCTAssertTrue(told, "the voice conversation wasn't told of the text one: \(transports[1].log)")
+        XCTAssertEqual(transports[1].log.first, "start(voice)", "told before it was live: \(transports[1].log)")
+        XCTAssertEqual(transports[1].contextUpdates.count, 1)
+        let lines = transports[1].contextUpdates.first?.split(separator: "\n").map(String.init) ?? []
+        XCTAssertEqual(lines.count, 11, "\(lines)")
+        XCTAssertEqual(Array(lines.dropFirst()), [
+            "User: message 2", "Agent: echo: message 2",
+            "User: message 3", "Agent: echo: message 3",
+            "User: message 4", "Agent: echo: message 4",
+            "User: message 5", "Agent: echo: message 5",
+            "User: message 6", "Agent: echo: message 6",
+        ])
+        XCTAssertTrue(transports[0].contextUpdates.isEmpty)
+    }
+
+    func testVoiceFromALiveTextConversationFailsItsWaitingApprovals() async {
+        let (session, transport) = makeSession(script: .toolOnText(name: "close_window"))
+        session.toolHandler = { _ in .pending }
+        await session.launch(mode: .text)
+        await session.send("go")
+        XCTAssertEqual(session.toolRecord("t1")?.status, .awaitingApproval)
+
+        await session.launch(mode: .voice)
+
+        let kept = session.transcript.compactMap { item -> AgentToolRecord? in
+            if case .tool(let record) = item { record } else { nil }
+        }
+        XCTAssertEqual(kept.map(\.status), [.failed("The conversation has ended.")])
+        XCTAssertEqual(transport.sentToolResults, [])
+    }
+
+    func testVoiceAfterAnEndedTextConversationStartsClean() async {
+        let (session, transports) = makeSessionWithTransports(2)
+        await session.launch(mode: .text)
+        await session.send("hello")
+        session.composerDraft = "half a thought"
+        await session.end()
+
+        await session.launch(mode: .voice)
+
+        XCTAssertTrue(session.transcript.isEmpty, "\(session.transcript)")
+        XCTAssertEqual(session.composerDraft, "")
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertTrue(transports[1].contextUpdates.isEmpty)
+    }
+
     // MARK: - Presentation
 
     func testNewConversationStartsDockedWhateverThePresentation() async {

@@ -45,10 +45,12 @@ enum AgentTranscriptItem: Equatable, Identifiable, Sendable {
     case user(id: String, text: String)
     case agent(id: String, text: String, isFinal: Bool)
     case tool(AgentToolRecord)
+    /// A line across the transcript, where one conversation carried on as another ("Switched to voice").
+    case divider(id: String, text: String)
 
     var id: String {
         switch self {
-        case .user(let id, _), .agent(let id, _, _): return id
+        case .user(let id, _), .agent(let id, _, _), .divider(let id, _): return id
         case .tool(let record): return record.id
         }
     }

@@ -27,7 +27,8 @@ import Foundation
     @Published private(set) var isMicMuted = false
     /// What the drawer's composer holds and hasn't sent. It lives here rather than in the composer, whose
     /// view goes with the drawer's sheet each time the drawer docks. Emptied on send and when a new
-    /// conversation starts; a draft left when a conversation stops stays until then.
+    /// conversation starts, except one that carries on a text conversation by voice; a draft left when a
+    /// conversation stops stays until then.
     @Published var composerDraft = ""
     /// How the agent is on screen. A new conversation always starts docked. An ended or failed one hides
     /// after `endedLineDuration`, but only from the dock: the timer never closes `.expanded` or `.voice`, and
@@ -61,9 +62,15 @@ import Foundation
     /// Waits out how long an ended or failed conversation stays on screen. Tests inject their own clock.
     private let sleep: @MainActor (Duration) async -> Void
     private var hideTask: Task<Void, Never>?
+    /// What the new conversation is told of the text one it carries on, once it is live; nil when nothing.
+    private var carriedContext: String?
 
     /// How long the dock shows the end or error line before it goes.
     static let endedLineDuration: Duration = .seconds(4)
+    /// The divider's words, where a text conversation carries on by voice.
+    static let switchedToVoice = "Switched to voice"
+    /// How many of the text conversation's latest messages the voice one is told of.
+    static let carriedMessageLimit = 10
 
     init(
         transportFactory: @escaping @MainActor () throws -> any AgentTransport,
@@ -83,6 +90,11 @@ import Foundation
     /// Starts a conversation in `mode`, docked or in `presentation` when one is given. If one in that mode is
     /// already connecting or live, it keeps going and moves to `presentation`; without one, it keeps its
     /// presentation, except that a hidden one comes back to the dock.
+    ///
+    /// Voice from a text conversation that is connecting or live still starts a new conversation (audio
+    /// can't be added to a text one), but carries the text one on: its transcript and the composer draft
+    /// stay, under a "Switched to voice" divider, and the new conversation is told its latest messages as a
+    /// contextual update once it is live.
     func launch(mode: AgentMode, presentation requested: AgentPresentation? = nil) async {
         if phase == .connecting || phase == .live, self.mode == mode {
             if let requested {
@@ -92,6 +104,7 @@ import Foundation
             }
             return
         }
+        let carriesOn = mode == .voice && self.mode == .text && (phase == .connecting || phase == .live)
         // A newer launch or an end while this one waits on the old transport's end wins.
         conversation += 1
         let launchConversation = conversation
@@ -102,8 +115,13 @@ import Foundation
         presentation = requested ?? .docked
         await teardownTransport()
         guard conversation == launchConversation else { return }
-        transcript = []
-        composerDraft = ""
+        if carriesOn {
+            carryOverTranscript()
+        } else {
+            transcript = []
+            composerDraft = ""
+            carriedContext = nil
+        }
         activity = .listening
         meter.level = 0
         isMicMuted = false
@@ -150,6 +168,7 @@ import Foundation
         guard transport != nil || phase == .connecting else { return }
         conversation += 1
         failAwaitingApprovals()
+        carriedContext = nil
         phase = .ended(reason: reason)
         mode = nil
         await teardownTransport()
@@ -223,6 +242,51 @@ import Foundation
         }
     }
 
+    /// Keeps the transcript of the text conversation a voice one carries on, under a divider, and what the
+    /// voice one is to be told of it. A call still awaiting approval can no longer be answered. The kept
+    /// items take ids of their own, so the new conversation's items never replace them.
+    private func carryOverTranscript() {
+        failAwaitingApprovals()
+        let messages = transcript.compactMap { item -> String? in
+            switch item {
+            case .user(_, let text): return Self.contextLine("User", text)
+            case .agent(_, let text, _): return Self.contextLine("Agent", text)
+            case .tool, .divider: return nil
+            }
+        }.suffix(Self.carriedMessageLimit)
+        carriedContext = messages.isEmpty ? nil : (
+            ["The user switched from text to voice. The conversation so far, oldest first:"] + messages
+        ).joined(separator: "\n")
+        guard !transcript.isEmpty else { return }
+        let prefix = "earlier-\(conversation)-"
+        transcript = transcript.map { item in
+            switch item {
+            case .user(let id, let text): return .user(id: prefix + id, text: text)
+            case .agent(let id, let text, let isFinal): return .agent(id: prefix + id, text: text, isFinal: isFinal)
+            case .divider(let id, let text): return .divider(id: prefix + id, text: text)
+            case .tool(let record):
+                return .tool(AgentToolRecord(
+                    id: prefix + record.id, name: record.name, summary: record.summary, status: record.status))
+            }
+        } + [.divider(id: "divider-\(conversation)", text: Self.switchedToVoice)]
+    }
+
+    private static func contextLine(_ speaker: String, _ text: String) -> String? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : "\(speaker): \(text)"
+    }
+
+    /// Tells a conversation that just went live of the text conversation it carries on.
+    private func sendCarriedContext() {
+        guard let text = carriedContext else { return }
+        carriedContext = nil
+        let liveConversation = conversation
+        Task { [weak self] in
+            guard let self, self.conversation == liveConversation else { return }
+            await self.pushContext(text)
+        }
+    }
+
     private func teardownTransport() async {
         eventsTask?.cancel()
         eventsTask = nil
@@ -262,7 +326,9 @@ import Foundation
 
     private func apply(_ event: AgentTransportEvent) {
         switch event {
-        case .phase(let phase): self.phase = phase
+        case .phase(let phase):
+            self.phase = phase
+            if phase == .live { sendCarriedContext() }
         case .activity(let activity): self.activity = activity
         case .transcript(let items): items.forEach(upsert)
         case .audioLevel(let level): meter.level = level
