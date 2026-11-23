@@ -134,13 +134,43 @@ describe("auth", () => {
     expect(response.status).toBe(200);
   });
 
-  it("rejects an oversized body", async () => {
-    const response = await fetch(`${running.url}/mcp`, {
-      method: "POST",
-      headers: { ...mcpHeaders, Authorization: `Bearer ${TOKEN}` },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { pad: "x".repeat(2 * 1024 * 1024) } }),
+  /** POSTs to /mcp with node:http, sending `body` in chunks, and reports the status or the socket error. */
+  async function rawPost(
+    headers: Record<string, string>,
+    body: Buffer | undefined,
+  ): Promise<{ status?: number; error?: string }> {
+    const { request } = await import("node:http");
+    const { port } = new URL(running.url);
+    return new Promise((resolve) => {
+      const req = request(
+        { host: "127.0.0.1", port, method: "POST", path: "/mcp", headers: { ...mcpHeaders, ...headers } },
+        (res) => {
+          res.resume();
+          resolve({ status: res.statusCode });
+        },
+      );
+      req.on("error", (error: NodeJS.ErrnoException) => resolve({ error: error.code }));
+      if (body === undefined) {
+        req.flushHeaders();
+        return;
+      }
+      for (let offset = 0; offset < body.length; offset += 64 * 1024) req.write(body.subarray(offset, offset + 64 * 1024));
+      req.end();
     });
-    expect(response.status).toBe(413);
+  }
+
+  it("rejects a declared oversized body before reading it", async () => {
+    const outcome = await rawPost({ Authorization: `Bearer ${TOKEN}`, "Content-Length": String(2 * 1024 * 1024) }, undefined);
+    expect(outcome).toEqual({ status: 413 });
+  });
+
+  it("rejects an oversized chunked body", async () => {
+    // The server answers 413 and closes once the limit is passed, which may cut off the upload, so a
+    // reset on the client's side of the socket counts as the same refusal.
+    const outcome = await rawPost({ Authorization: `Bearer ${TOKEN}` }, Buffer.alloc(2 * 1024 * 1024, "x"));
+    if (outcome.status !== undefined) expect(outcome.status).toBe(413);
+    else expect(["EPIPE", "ECONNRESET"]).toContain(outcome.error);
+    expect(tmux.calls).toEqual([]);
   });
 
   it("rejects a body that is not JSON", async () => {

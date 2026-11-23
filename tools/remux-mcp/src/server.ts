@@ -97,6 +97,11 @@ async function handleMCP(
   tmux: TmuxExec,
   runWait: RunWait,
 ): Promise<void> {
+  // A declared length over the limit is refused before reading, so the client is not cut off mid-upload.
+  if (Number(req.headers["content-length"] ?? 0) > MAX_BODY_BYTES) {
+    req.resume();
+    return sendJSON(res, 413, rpcError(-32600, "Request body too large"), { Connection: "close" });
+  }
   const body = await readBody(req, MAX_BODY_BYTES);
   if (body === undefined) return sendJSON(res, 413, rpcError(-32600, "Request body too large"), { Connection: "close" });
   let parsed: unknown;
