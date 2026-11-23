@@ -154,7 +154,8 @@ exec <node> <repo>/tools/remux-mcp/dist/main.js
 ```
 
 A LaunchAgent runs in the login session, which has the keychain unlocked and
-the user's tmux socket in its environment. Save it as
+and reaches the user's tmux server through its default socket path (which
+depends only on your uid). Save it as
 `~/Library/LaunchAgents/dev.remux.mcp.plist`:
 
 ```xml
@@ -193,7 +194,8 @@ launchctl print gui/$(id -u)/dev.remux.mcp | head
 tail ~/Library/Logs/remux-mcp.log
 ```
 
-To avoid the keychain, replace the first two wrapper lines with
+To avoid the keychain, replace the `REMUX_MCP_TOKEN=` and `export` lines of
+the wrapper with
 `set -a; . ~/.config/remux-mcp/env; set +a`, where that file contains
 `REMUX_MCP_TOKEN=<token>` and is mode `0600`.
 
@@ -235,16 +237,22 @@ The service must run as the user who owns the tmux server, with the same
 ### Expose it with Tailscale Funnel
 
 ```sh
-tailscale funnel 7311
+tailscale funnel --bg 7311
 tailscale funnel status    # shows the public https://<host>.<tailnet>.ts.net URL
 ```
+
+Without `--bg`, `tailscale funnel 7311` runs in the foreground and stops when
+the terminal closes; `--bg` keeps the configuration running in the background.
+To turn it off, run `tailscale funnel --bg 7311 off` or `tailscale funnel reset`;
+the exact off syntax depends on the Tailscale version, so check
+`tailscale funnel --help`.
 
 **Funnel makes the server reachable from the whole internet.** The bearer
 token is the only gate, and the tools type into your terminals, so treat the
 token like an SSH key. ElevenLabs calls from its cloud and needs a public URL,
 so Funnel is required for the voice agent. If the caller can reach your
 tailnet (your own scripts or a client on a tailnet device), prefer
-`tailscale serve 7311`, which keeps the server private to the tailnet.
+`tailscale serve --bg 7311`, which keeps the server private to the tailnet.
 
 Check from outside the tailnet (for example a phone on cellular):
 
