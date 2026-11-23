@@ -1,0 +1,91 @@
+import Foundation
+import XCTest
+
+/// The simulator launch helpers every Remux UI test shares.
+class RemuxUITestCase: XCTestCase {
+    var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        continueAfterFailure = false
+        app = XCUIApplication()
+    }
+
+    func launchSimulatorApp() {
+        app.launchEnvironment["REMUX_UI_TESTING"] = "1"
+        app.launch()
+    }
+
+    /// Opens the seeded server's session. Without `attachesTmux`, the
+    /// simulated server never answers tmux, so the terminal stays connecting.
+    func launchSeededSimulatorTerminal(attachesTmux: Bool = true) {
+        if attachesTmux {
+            app.launchEnvironment["REMUX_UI_TEST_INPUT_READY"] = "1"
+        }
+        app.launchEnvironment.merge(
+            [
+                "REMUX_UI_TESTING": "1",
+                "REMUX_DEBUG_SEED_CONNECTION": "1",
+                "REMUX_DEBUG_SERVER_NAME": "UI Test Server",
+                "REMUX_DEBUG_SERVER_HOST": "example.com",
+                "REMUX_DEBUG_SERVER_USERNAME": "tester",
+                "REMUX_DEBUG_SERVER_PASSWORD": "password",
+                "REMUX_DEBUG_TMUX_SESSION": "ui-test",
+            ],
+            uniquingKeysWith: { _, new in new }
+        )
+        app.launch()
+
+        let session = app.descendants(matching: .any)["library.session.resume"].firstMatch
+        XCTAssertTrue(session.waitForExistence(timeout: 5))
+        session.tap()
+        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitForExistence(timeout: 5))
+        if attachesTmux {
+            waitForLiveTerminalInputReady(timeout: 10)
+        }
+    }
+
+    func waitForLiveTerminalInputReady(timeout: TimeInterval) {
+        let deadline = Date().addingTimeInterval(timeout)
+        let inputReady = app.descendants(matching: .any)["terminal.input.ready"]
+        let statusReady = app.staticTexts["terminal.status.ready"]
+        let failedStatuses = app.staticTexts.matching(identifier: "terminal.status.failed")
+
+        while Date() < deadline {
+            if inputReady.exists {
+                return
+            }
+
+            if failedStatuses.firstMatch.exists {
+                let messages = failedStatuses.allElementsBoundByIndex
+                    .map { $0.label }
+                    .filter { !$0.isEmpty }
+                XCTFail(
+                    messages.isEmpty
+                        ? "Live SSH terminal failed before input became ready."
+                        : messages.joined(separator: " / ")
+                )
+                return
+            }
+
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+
+        let statusContext = statusReady.exists ? "terminal.status.ready existed" : "terminal.status.ready missing"
+        XCTFail("Timed out waiting for live SSH terminal input readiness (\(statusContext)).")
+    }
+
+    var settingsForm: XCUIElement {
+        let collectionView = app.collectionViews["settings.form"]
+        if collectionView.exists {
+            return collectionView
+        }
+
+        let table = app.tables["settings.form"]
+        if table.exists {
+            return table
+        }
+
+        return app.otherElements["settings.form"]
+    }
+}

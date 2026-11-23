@@ -4,7 +4,7 @@ import ObjectiveC
 import UIKit
 import XCTest
 
-final class RemuxAppUITests: XCTestCase {
+final class RemuxAppUITests: RemuxUITestCase {
     /// The connection fields of the harness's live SSH configuration. The app
     /// reads the credential from the same file itself.
     private struct LiveSSHConfiguration: Decodable {
@@ -47,16 +47,12 @@ final class RemuxAppUITests: XCTestCase {
         let description: String
     }
 
-    private var app: XCUIApplication!
     private var acceptedExpectedLiveHostKey = false
     private var startedLiveSession = false
     private var launchedLiveSSHApp = false
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        continueAfterFailure = false
-
-        app = XCUIApplication()
         installSystemPromptMonitor()
         try waitForEarlierLiveTestCleanupThenMarkThisTest()
     }
@@ -6131,40 +6127,6 @@ final class RemuxAppUITests: XCTestCase {
         )
     }
 
-    private func launchSimulatorApp() {
-        app.launchEnvironment["REMUX_UI_TESTING"] = "1"
-        app.launch()
-    }
-
-    /// Opens the seeded server's session. Without `attachesTmux`, the
-    /// simulated server never answers tmux, so the terminal stays connecting.
-    private func launchSeededSimulatorTerminal(attachesTmux: Bool = true) {
-        if attachesTmux {
-            app.launchEnvironment["REMUX_UI_TEST_INPUT_READY"] = "1"
-        }
-        app.launchEnvironment.merge(
-            [
-                "REMUX_UI_TESTING": "1",
-                "REMUX_DEBUG_SEED_CONNECTION": "1",
-                "REMUX_DEBUG_SERVER_NAME": "UI Test Server",
-                "REMUX_DEBUG_SERVER_HOST": "example.com",
-                "REMUX_DEBUG_SERVER_USERNAME": "tester",
-                "REMUX_DEBUG_SERVER_PASSWORD": "password",
-                "REMUX_DEBUG_TMUX_SESSION": "ui-test",
-            ],
-            uniquingKeysWith: { _, new in new }
-        )
-        app.launch()
-
-        let session = app.descendants(matching: .any)["library.session.resume"].firstMatch
-        XCTAssertTrue(session.waitForExistence(timeout: 5))
-        session.tap()
-        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitForExistence(timeout: 5))
-        if attachesTmux {
-            waitForLiveTerminalInputReady(timeout: 10)
-        }
-    }
-
     private func selectToolbarKey(_ title: String) {
         let option = app.collectionViews.buttons[title].firstMatch
         var swipes = 0
@@ -6387,36 +6349,6 @@ final class RemuxAppUITests: XCTestCase {
         trustButton.tap()
         acceptedExpectedLiveHostKey = true
         return true
-    }
-
-    private func waitForLiveTerminalInputReady(timeout: TimeInterval) {
-        let deadline = Date().addingTimeInterval(timeout)
-        let inputReady = app.descendants(matching: .any)["terminal.input.ready"]
-        let statusReady = app.staticTexts["terminal.status.ready"]
-        let failedStatuses = app.staticTexts.matching(identifier: "terminal.status.failed")
-
-        while Date() < deadline {
-            if inputReady.exists {
-                return
-            }
-
-            if failedStatuses.firstMatch.exists {
-                let messages = failedStatuses.allElementsBoundByIndex
-                    .map { $0.label }
-                    .filter { !$0.isEmpty }
-                XCTFail(
-                    messages.isEmpty
-                        ? "Live SSH terminal failed before input became ready."
-                        : messages.joined(separator: " / ")
-                )
-                return
-            }
-
-            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-        }
-
-        let statusContext = statusReady.exists ? "terminal.status.ready existed" : "terminal.status.ready missing"
-        XCTFail("Timed out waiting for live SSH terminal input readiness (\(statusContext)).")
     }
 
     private func assertLiveTerminalScreenshotContainsRenderedContent(
@@ -7654,20 +7586,6 @@ final class RemuxAppUITests: XCTestCase {
         }
 
         app.buttons["settings.use-default-font"].tap()
-    }
-
-    private var settingsForm: XCUIElement {
-        let collectionView = app.collectionViews["settings.form"]
-        if collectionView.exists {
-            return collectionView
-        }
-
-        let table = app.tables["settings.form"]
-        if table.exists {
-            return table
-        }
-
-        return app.otherElements["settings.form"]
     }
 
     private func attach(name: String) {

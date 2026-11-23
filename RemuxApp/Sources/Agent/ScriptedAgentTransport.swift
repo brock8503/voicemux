@@ -23,6 +23,15 @@ import Foundation
     private(set) var startedDynamicVariables: [String: String]?
     private(set) var endCount = 0
 
+    /// Every transport call in order: `start(<mode>)`, `send(<text>)`, `context:<text>`, `end`,
+    /// `mic(<muted>)`, `toolResult(<id>)` and `mcpApproval(<id>,<approved>)`. UI tests read it.
+    private(set) var log: [String] = [] {
+        didSet { onLogChange?(log) }
+    }
+    var onLogChange: (@MainActor ([String]) -> Void)?
+    /// Sent once, as the user, after `start` has run its script. Set by the UI-test hook.
+    var autoSendText: String?
+
     init(script: AgentScript) {
         self.script = script
     }
@@ -37,13 +46,19 @@ import Foundation
 
     func start(mode: AgentMode, dynamicVariables: [String: String]) async throws {
         startCount += 1
+        log.append("start(\(mode == .voice ? "voice" : "text"))")
         startedDynamicVariables = dynamicVariables
         _ = events
         await run(.start, text: nil)
+        if let text = autoSendText {
+            autoSendText = nil
+            try? await send(text: text)
+        }
     }
 
     func end() async {
         endCount += 1
+        log.append("end")
         continuation?.finish()
         continuation = nil
         stream = nil
@@ -51,11 +66,13 @@ import Foundation
 
     func send(text: String) async throws {
         sentTexts.append(text)
+        log.append("send(\(text))")
         await run(.text, text: text)
     }
 
     func updateContext(_ text: String) async throws {
         contextUpdates.append(text)
+        log.append("context:\(text)")
         await run(.context, text: text)
     }
 
@@ -68,6 +85,7 @@ import Foundation
     func setMicMuted(_ muted: Bool) async throws {
         if failSetMicMuted { throw ScriptedFailure() }
         micMutedStates.append(muted)
+        log.append("mic(\(muted))")
     }
 
     /// Resolves a previously pending call. Immediate replies are recorded from the handler's return value.
@@ -75,9 +93,13 @@ import Foundation
         if failSendToolResult { throw ScriptedFailure() }
         toolReplies[callID] = reply
         sentToolResults.append(callID)
+        log.append("toolResult(\(callID))")
     }
 
-    func answerMCPApproval(callID: String, approved: Bool) async throws { mcpApprovals[callID] = approved }
+    func answerMCPApproval(callID: String, approved: Bool) async throws {
+        mcpApprovals[callID] = approved
+        log.append("mcpApproval(\(callID),\(approved))")
+    }
 
     private func run(_ trigger: AgentScript.Trigger, text: String?) async {
         for step in script.steps where step.on == trigger {

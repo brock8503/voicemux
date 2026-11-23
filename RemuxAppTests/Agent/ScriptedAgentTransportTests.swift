@@ -2,6 +2,22 @@ import XCTest
 @testable import Remux
 
 @MainActor final class ScriptedAgentTransportTests: XCTestCase {
+    func testLogRecordsCalls() async throws {
+        let transport = ScriptedAgentTransport(script: AgentScript(steps: []))
+        XCTAssertEqual(transport.log, [])
+        try await transport.start(mode: .text, dynamicVariables: [:])
+        try await transport.send(text: "hello")
+        try await transport.updateContext("ctx")
+        try await transport.setMicMuted(true)
+        try await transport.sendToolResult(callID: "c1", reply: .result("{}"))
+        try await transport.answerMCPApproval(callID: "m1", approved: false)
+        await transport.end()
+        XCTAssertEqual(
+            transport.log,
+            ["start(text)", "send(hello)", "context:ctx", "mic(true)", "toolResult(c1)", "mcpApproval(m1,false)", "end"]
+        )
+    }
+
     func testStartEmitsScriptedPhase() async throws {
         let transport = ScriptedAgentTransport(script: .liveOnStart)
         var iterator = transport.events.makeAsyncIterator()

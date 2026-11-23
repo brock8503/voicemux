@@ -826,7 +826,11 @@ struct RemuxAppDependencies: Sendable {
                     AgentScript.Step(on: .start, emit: [.phase(.failed(message: "No agent script named \(name)."))]),
                 ])
             }
-            return ScriptedAgentTransport(script: script)
+            let transport = ScriptedAgentTransport(script: script)
+            let autoSend = ProcessInfo.processInfo.environment["REMUX_UI_TEST_AGENT_AUTOSEND"]
+            transport.autoSendText = autoSend?.isEmpty == false ? autoSend : nil
+            transport.onLogChange = { AgentDebugProbeModel.shared.transportLog = $0 }
+            return transport
         })
     }
 

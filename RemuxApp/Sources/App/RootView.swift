@@ -70,6 +70,13 @@ private struct RemuxRootContentView: View {
                 handleTailscaleSSHCheckEvent(event)
             }
         }
+#if DEBUG || REMUX_LIVE_UI_TESTING
+        .overlay(alignment: .topLeading) {
+            if AgentDebugProbeModel.isActive {
+                AgentDebugProbeView()
+            }
+        }
+#endif
     }
 
     private var currentTailscaleSSHCheckRequest: Binding<TailscaleSSHCheckRequest?> {
