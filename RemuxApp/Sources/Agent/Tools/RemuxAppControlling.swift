@@ -1,7 +1,124 @@
 import Foundation
 
-/// The app surface agent tools drive. Task 2 fills this in.
-@MainActor protocol RemuxAppControlling: AnyObject {}
+/// The app surface agent tools drive. Windows and panes are addressed by tmux
+/// index or name ("2", "server") and `%id` respectively; resolution lives in
+/// the live implementation.
+@MainActor protocol RemuxAppControlling: AnyObject {
+    var screen: AgentScreenState { get }
+    func servers() -> [AgentServerSummary]
+    func sessions(onServer server: String) async throws -> [AgentSessionSummary]
+    func openSession(server: String, session: String) async throws
+    func switchSession(_ session: String) throws
+    func goHome() async
+    func focusWindow(_ window: String) throws
+    func focusPane(_ pane: String) throws
+    func setPaneZoomed(_ zoomed: Bool) throws
+    func openHerdrWorkspace(_ workspace: String) throws
+    func readPane(_ pane: String?, lines: Int) async throws -> AgentPaneText
+    func typeText(_ text: String, submit: Bool) throws
+    func sendKeys(_ keys: [AgentKey]) throws
+    func runCommand(_ command: String, pane: String?) async throws -> AgentPaneText
+    func newWindow(name: String?) throws
+    func splitPane(_ direction: AgentSplitDirection) throws
+    func renameWindow(_ window: String, to name: String) throws
+    func runShortcut(named: String) async throws
+    func settings() -> TerminalSettings
+    func updateSettings(theme: TerminalTheme?, fontSize: Float32?) async
+    func closePane(_ pane: String) throws
+    func closeWindow(_ window: String) throws
+    func killSession(_ session: String) async throws
+    func disconnect(_ session: String?) async throws
+    func tmux(_ args: String) async throws -> String
+    func agents() -> [AgentHerdrAgentSummary]
+}
+
+enum AgentSplitDirection: String, Equatable, Sendable { case right, down }
+
+struct AgentKey: Equatable, Sendable {
+    enum Base: Equatable, Sendable {
+        case character(Character)
+        case enter, escape, tab, backTab, backspace
+        case up, down, left, right
+        case home, end, pageUp, pageDown
+    }
+
+    var base: Base
+    var control: Bool
+    var meta: Bool
+    var shift: Bool
+}
+
+struct AgentPaneText: Equatable, Sendable, Encodable {
+    var pane: String
+    var text: String
+    var truncated: Bool
+}
+
+enum AgentScreenState: Equatable, Sendable {
+    case home
+    case terminal(AgentTerminalState)
+}
+
+extension AgentScreenState: Encodable {
+    private enum CodingKeys: String, CodingKey { case screen }
+
+    func encode(to encoder: Encoder) throws {
+        switch self {
+        case .home:
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode("home", forKey: .screen)
+        case .terminal(let state):
+            try state.encode(to: encoder)
+        }
+    }
+}
+
+struct AgentTerminalState: Equatable, Sendable, Encodable {
+    enum Backend: String, Equatable, Sendable, Encodable { case tmux, herdr }
+
+    var server: String
+    var session: String
+    var backend: Backend
+    var windows: [AgentWindowSummary]
+    var focusedWindow: String?
+    var focusedPane: String?
+    var panes: [AgentPaneSummary]
+}
+
+struct AgentWindowSummary: Equatable, Sendable, Encodable {
+    var id: String
+    var index: Int?
+    var name: String
+    var active: Bool
+}
+
+struct AgentPaneSummary: Equatable, Sendable, Encodable {
+    var id: String
+    var window: String
+    var command: String?
+    var path: String?
+    var active: Bool
+}
+
+struct AgentServerSummary: Equatable, Sendable, Encodable {
+    var name: String
+    var host: String
+    var sessionCount: Int?
+}
+
+struct AgentSessionSummary: Equatable, Sendable, Encodable {
+    var name: String
+    var backend: String
+    var attached: Bool
+}
+
+struct AgentHerdrAgentSummary: Equatable, Sendable, Encodable {
+    var name: String
+    var program: String?
+    var workspace: String?
+    var pane: String?
+    var state: String
+}
 
 enum AgentControlError: LocalizedError, Equatable {
     case noTerminal
