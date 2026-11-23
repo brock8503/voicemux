@@ -27,13 +27,27 @@ ElevenLabs MCP server settings.**
   `Left`, `Right`, `Home`, `End`, `PageUp`/`PPage`, `PageDown`/`NPage`,
   `C-a` to `C-z`, `M-<letter>`, `F1` to `F12`) is sent as that key; anything
   else is typed literally with `-l`. Literal text may not contain control
-  characters (tabs and newlines included); send `Enter` or `Tab` items instead.
-- `host_run` only types into a pane whose current command is a shell (`sh`,
-  `bash`, `zsh`, `fish`, `dash`, `ksh`). It types the command literally,
-  presses Enter, waits until the pane's current command is that shell again
-  (at most 60 seconds, then `timedOut` is true), and returns the last 60
-  lines, capped and redacted like `host_capture_pane`.
+  characters (tabs and newlines included) or invisible formatting characters;
+  send `Enter` or `Tab` items instead.
+- `host_run` only types into a pane whose shell is at its prompt: the pane's
+  command is a shell (`sh`, `bash`, `zsh`, `fish`, `dash`, `ksh`), the pane is
+  not in copy mode, and the terminal's foreground process group is the
+  shell's own pid (`ps -o tpgid= -p <pane_pid>`), so a running script is
+  refused even though tmux names it `bash`. It types the command literally,
+  presses Enter, waits until the shell owns the foreground again (at most 60
+  seconds, then `timedOut` is true), and returns the last 60 lines, capped and
+  redacted like `host_capture_pane`. At most 4 `host_run` calls run at once;
+  more get "The host server is busy. Try again shortly." A client that
+  disconnects cancels its wait.
 - `host_new_window` runs `new-window -P -F '#{session_name}:#{window_index}'`.
+- Each write tool resolves its target to a pane id first and holds that
+  pane's lock for its whole run, so calls on one pane never interleave; calls
+  on different panes run in parallel.
+
+Limit: `host_run` cannot tell a shell that is idle at its prompt from one that
+is still drawing a slow prompt (for example one that runs `git` before showing
+it). If it starts a command in that moment, it may report the command finished
+before the shell has read it. Check the returned text.
 
 ## Security
 
@@ -51,6 +65,14 @@ ElevenLabs MCP server settings.**
   validated before tmux runs. Keys, commands and window names are separate
   arguments (keys after `--`), so tmux never reads them as options and no
   shell interprets them on the way in.
+- tmux formats: every `-F` format is a constant, targets cannot contain `#`,
+  `{` or `(`, and `send-keys` text is not format expanded. Window names are
+  (`new-window -n`), so they may not contain `#`; otherwise `#()` would run a
+  shell job.
+- Free text (literal keys, commands, window names) rejects Unicode control
+  (Cc) and format (Cf) characters and U+2028/U+2029, so bidi overrides and
+  zero-width characters cannot make an approval prompt show something other
+  than what runs.
 - Output passes through the same secret redaction as the app's
   `AgentSecretRedactor` (`src/redact.ts`). Both implementations must pass
   `test/redaction-vectors.json`; change patterns and vectors together.

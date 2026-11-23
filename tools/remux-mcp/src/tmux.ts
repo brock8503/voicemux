@@ -9,21 +9,30 @@ export const TMUX_NOT_FOUND = 127;
 const EXEC_TIMEOUT_MS = 10_000;
 const EXEC_MAX_BUFFER = 8 * 1024 * 1024;
 
+/** Runs `file` with `args` through execFile (never a shell); a missing binary reports `TMUX_NOT_FOUND`. */
+function execCapture(file: string): TmuxExec {
+  return (args) =>
+    new Promise((resolve) => {
+      execFile(
+        file,
+        args,
+        { encoding: "utf8", timeout: EXEC_TIMEOUT_MS, maxBuffer: EXEC_MAX_BUFFER, windowsHide: true },
+        (error, stdout) => {
+          if (!error) return resolve({ stdout, code: 0 });
+          const code = (error as NodeJS.ErrnoException).code;
+          if (code === "ENOENT") return resolve({ stdout: "", code: TMUX_NOT_FOUND });
+          resolve({ stdout: stdout ?? "", code: typeof code === "number" ? code : 1 });
+        },
+      );
+    });
+}
+
 /** The production `TmuxExec`: `execFile("tmux", args)` against the default server. */
-export const execTmux: TmuxExec = (args) =>
-  new Promise((resolve) => {
-    execFile(
-      "tmux",
-      args,
-      { encoding: "utf8", timeout: EXEC_TIMEOUT_MS, maxBuffer: EXEC_MAX_BUFFER, windowsHide: true },
-      (error, stdout) => {
-        if (!error) return resolve({ stdout, code: 0 });
-        const code = (error as NodeJS.ErrnoException).code;
-        if (code === "ENOENT") return resolve({ stdout: "", code: TMUX_NOT_FOUND });
-        resolve({ stdout: stdout ?? "", code: typeof code === "number" ? code : 1 });
-      },
-    );
-  });
+export const execTmux: TmuxExec = execCapture("tmux");
+
+/** Runs `ps` with `args`, the same way. */
+export type ProcessExec = TmuxExec;
+export const execPs: ProcessExec = execCapture("ps");
 
 export interface Session {
   name: string;
@@ -112,8 +121,40 @@ export function sendTextArgs(target: string, text: string): string[] {
   return ["send-keys", "-t", target, "-l", "--", text];
 }
 
-export function currentCommandArgs(target: string): string[] {
-  return ["display-message", "-p", "-t", target, "#{pane_current_command}"];
+/** Constant format: tab-separated so a pane's command name cannot shift the fields. */
+export const PANE_FORMAT = "#{pane_id}\t#{pane_pid}\t#{pane_in_mode}\t#{pane_current_command}";
+
+export function paneInfoArgs(target: string): string[] {
+  return ["display-message", "-p", "-t", target, PANE_FORMAT];
+}
+
+export interface PaneInfo {
+  /** The pane's unique id (`%3`), which stays put when windows or panes move. */
+  id: string;
+  /** The pid of the pane's own process, normally its shell. */
+  pid: number;
+  /** True in copy mode or another mode, where keys go to the mode rather than the program. */
+  inMode: boolean;
+  /** The foreground process's name. */
+  command: string;
+}
+
+export function parsePaneInfo(stdout: string): PaneInfo | undefined {
+  const fields = stdout.replace(/\r?\n$/, "").split("\t");
+  if (fields.length < 4) return undefined;
+  const [id, pid, inMode] = fields as [string, string, string];
+  if (!/^%\d+$/.test(id) || !/^\d+$/.test(pid) || !/^\d+$/.test(inMode)) return undefined;
+  return { id, pid: Number(pid), inMode: inMode !== "0", command: fields.slice(3).join("\t") };
+}
+
+/** `ps` arguments for the foreground process group of the terminal `pid` is attached to. */
+export function foregroundGroupArgs(pid: number): string[] {
+  return ["-o", "tpgid=", "-p", String(pid)];
+}
+
+export function parseForegroundGroup(stdout: string): number | undefined {
+  const value = stdout.trim();
+  return /^\d+$/.test(value) ? Number(value) : undefined;
 }
 
 const SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh"]);

@@ -35,16 +35,29 @@ export function bearerChecker(token: string): (header: string | undefined) => bo
   };
 }
 
-/** True when `text` holds a C0 control character (including tab and newline) or DEL. */
-export function hasControlCharacters(text: string): boolean {
-  return /[\u0000-\u001f\u007f]/.test(text);
+/**
+ * Characters no free-text input may hold: every control (Unicode Cc: C0, DEL, C1), every format
+ * character (Cf: bidi overrides and isolates, zero-width characters, BOM), and the line and
+ * paragraph separators. They could run differently from what an approval prompt shows.
+ */
+const UNSAFE_CHARACTER = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
+
+export function hasUnsafeCharacters(text: string): boolean {
+  return UNSAFE_CHARACTER.test(text);
 }
 
 export const MAX_WINDOW_NAME_LENGTH = 64;
 
-/** A window name: 1 to 64 characters, no control characters, and no leading `-`. */
+/**
+ * A window name: 1 to 64 characters, no unsafe characters, no leading `-`, and no `#`, because tmux
+ * expands `new-window -n` as a format (`#{host}`, and `#()` runs a shell job).
+ */
 export function isValidWindowName(name: string): boolean {
   return (
-    name.length >= 1 && name.length <= MAX_WINDOW_NAME_LENGTH && !name.startsWith("-") && !hasControlCharacters(name)
+    name.length >= 1 &&
+    name.length <= MAX_WINDOW_NAME_LENGTH &&
+    !name.startsWith("-") &&
+    !name.includes("#") &&
+    !hasUnsafeCharacters(name)
   );
 }
