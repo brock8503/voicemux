@@ -88,6 +88,7 @@ struct AgentDrawerPresenter: ViewModifier {
                 .onAppear(perform: docking.drawerAppeared)
         }
         .onAppear { docking.session = session }
+        .onChange(of: isAvailable, initial: true) { _, available in docking.isAvailable = available }
     }
 
     private var isPresented: Binding<Bool> {
@@ -113,10 +114,25 @@ struct AgentDrawerPresenter: ViewModifier {
     weak var session: AgentSession?
     /// Whether the drawer's sheet is on screen, from its appearance until its dismissal completes.
     @Published private(set) var isDrawerPresented = false
+    /// Whether the drawer can be shown at all, as its presenter last said.
+    var isAvailable = false
     private var pending: [() -> Void] = []
+    /// The one wait for the dismissal that the queued presentations share, from the first one queued until
+    /// they run.
+    private var timeoutTask: Task<Void, Never>?
 
     /// How long a presentation waits for the drawer's dismissal before going ahead anyway.
-    static let dismissalTimeout: Duration = .seconds(1)
+    let dismissalTimeout: Duration
+
+    init(dismissalTimeout: Duration = .seconds(1)) {
+        self.dismissalTimeout = dismissalTimeout
+    }
+
+    /// Whether the drawer is up or coming up: on screen, or expanded and available with its sheet still on
+    /// the way, which a presentation must wait out as well.
+    var isDrawerUp: Bool {
+        isDrawerPresented || (isAvailable && session?.presentation == .expanded)
+    }
 
     /// Docks the drawer when it is up.
     func dock() {
@@ -126,14 +142,16 @@ struct AgentDrawerPresenter: ViewModifier {
 
     /// Runs `present` now when the drawer isn't up; otherwise docks it and runs `present` once it has gone.
     func presentAfterDocking(_ present: @escaping () -> Void) {
-        guard isDrawerPresented else {
+        guard isDrawerUp else {
             present()
             return
         }
         pending.append(present)
         dock()
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: Self.dismissalTimeout)
+        guard timeoutTask == nil else { return }
+        timeoutTask = Task { @MainActor [weak self, dismissalTimeout] in
+            try? await Task.sleep(for: dismissalTimeout)
+            guard !Task.isCancelled else { return }
             self?.runPending()
         }
     }
@@ -149,6 +167,8 @@ struct AgentDrawerPresenter: ViewModifier {
     }
 
     private func runPending() {
+        timeoutTask?.cancel()
+        timeoutTask = nil
         let actions = pending
         pending = []
         actions.forEach { $0() }
