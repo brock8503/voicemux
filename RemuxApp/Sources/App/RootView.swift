@@ -848,8 +848,17 @@ private struct RemuxWorkspaceShell: View {
             theme: shownTerminalTheme,
             isAvailable: !usesSDKWidget && !isSessionSwitcherPresented && model.connectionSetup == nil,
             docking: agentDrawerDocking,
-            approvals: model.approvalCoordinator
+            approvals: model.approvalCoordinator,
+            terminal: agentVoiceTerminal
         )
+    }
+
+    /// Where the voice screen's keyboard, minimize and "!" controls go: on Home, the terminal kept behind it
+    /// opens first, as tapping its session does.
+    private var agentVoiceTerminal: AgentVoiceTerminal {
+        if selectedTerminalID != nil { return .shown }
+        guard let id = visibleTerminalID else { return AgentVoiceTerminal(isShown: false, open: nil) }
+        return AgentVoiceTerminal(isShown: false, open: { model.showActiveSession(id) })
     }
 
     @ViewBuilder

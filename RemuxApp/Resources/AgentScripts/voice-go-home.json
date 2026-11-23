@@ -1,0 +1,9 @@
+{"steps":[
+  {"on":"start","emit":[
+    {"type":"phase","phase":"live"},
+    {"type":"user","text":"go home"},
+    {"type":"delay","ms":300},
+    {"type":"toolCall","id":"t1","name":"go_home","arguments":{}},
+    {"type":"agent","text":"You're on the home screen now.","final":true}
+  ]}
+]}

@@ -589,6 +589,20 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(transportLog().contains("end"), "switching to the keyboard ended the conversation")
     }
 
+    /// The agent takes a voice conversation Home, where there is no drawer or dock: the keyboard button opens
+    /// the terminal kept behind Home first, and the drawer comes up there, the conversation still live.
+    func testKeyboardButtonOnHomeOpensTheTerminalAndTheDrawer() {
+        launchWithAgentScript("voice-go-home")
+        startVoiceMode()
+        XCTAssertTrue(app.staticTexts["agent.voice.caption"].waitForLabel(containing: "home screen", timeout: 4))
+
+        app.buttons["agent.voice.keyboard"].tap()
+
+        XCTAssertTrue(element("agent.drawer").waitForExistence(timeout: 4))
+        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
+        XCTAssertFalse(transportLog().contains("end"), "leaving the voice screen ended the conversation")
+    }
+
     /// The agent asks by voice, the ticker shows "!", and nothing runs until the card in the drawer is tapped.
     func testApprovalInVoiceModeRequiresTap() {
         launchWithAgentScript("voice-approval", recordControl: true, controlReplies: Self.runCommandReply)

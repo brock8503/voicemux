@@ -11,6 +11,8 @@ struct AgentVoiceView: View {
     let context: AgentContextSnapshot
     /// The approval queue as the dock follows it: which calls awaiting approval already run.
     var approvals = AgentDockSummary.Approvals()
+    /// The terminal the keyboard, minimize and "!" controls go to, which on Home has to be opened first.
+    var terminal = AgentVoiceTerminal.shown
 
     @Environment(\.remuxAppTheme) private var theme
 
@@ -48,8 +50,13 @@ struct AgentVoiceView: View {
 
     private var topBar: some View {
         HStack(spacing: 8) {
-            iconButton("chevron.down", label: "Close voice screen", identifier: "agent.voice.minimize") {
-                session.presentation = .docked
+            if terminal.canLeave {
+                iconButton("chevron.down", label: "Close voice screen", identifier: "agent.voice.minimize") {
+                    terminal.leave(session, to: .docked)
+                }
+            } else {
+                // Keeps the context line centered without the button.
+                Color.clear.frame(width: 44, height: 44)
             }
             Spacer(minLength: 0)
             Text(Self.contextLine(context))
@@ -59,8 +66,12 @@ struct AgentVoiceView: View {
                 .truncationMode(.middle)
                 .accessibilityIdentifier("agent.voice.context")
             Spacer(minLength: 0)
-            iconButton("keyboard", label: "Switch to keyboard", identifier: "agent.voice.keyboard") {
-                session.presentation = .expanded
+            if terminal.canLeave {
+                iconButton("keyboard", label: "Switch to keyboard", identifier: "agent.voice.keyboard") {
+                    terminal.leave(session, to: .expanded)
+                }
+            } else {
+                Color.clear.frame(width: 44, height: 44)
             }
         }
     }
@@ -136,7 +147,7 @@ struct AgentVoiceView: View {
     private func ticker(_ records: [AgentToolRecord]) -> some View {
         HStack(spacing: 6) {
             ForEach(records) { record in
-                chip(Self.chip(for: record, approvals: approvals))
+                chip(Self.chip(for: record, approvals: approvals, canReview: terminal.canLeave))
             }
         }
         .frame(minHeight: 28)
@@ -155,11 +166,10 @@ struct AgentVoiceView: View {
                 Capsule(style: .continuous)
                     .strokeBorder(chip.needsApproval ? RemuxAccent.fill : RemuxAppPalette.separator.color(for: theme))
             )
-        if chip.needsApproval {
+        if chip.isReviewable {
             Button {
                 // The card is in the drawer, which opens at it once the voice screen has gone.
-                session.reviewTargetID = chip.id
-                session.presentation = .expanded
+                terminal.leave(session, to: .expanded, reviewing: chip.id)
             } label: {
                 label.foregroundStyle(RemuxAccent.fill)
             }
@@ -167,6 +177,12 @@ struct AgentVoiceView: View {
             .accessibilityLabel(chip.accessibilityLabel)
             .accessibilityHint("Opens the request to review it.")
             .accessibilityIdentifier("agent.voice.tool.\(chip.id)")
+        } else if chip.needsApproval {
+            label
+                .foregroundStyle(RemuxAccent.fill)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(chip.accessibilityLabel)
+                .accessibilityIdentifier("agent.voice.tool.\(chip.id)")
         } else {
             label
                 .foregroundStyle(AgentCaptionInk.color(.secondary, on: .drawer, theme: theme))
@@ -242,11 +258,21 @@ extension AgentVoiceView {
         let text: String
         /// What VoiceOver reads, as "read_pane, done".
         let accessibilityLabel: String
-        /// Waiting for the user's approval; tapping the chip opens its card.
+        /// Waiting for the user's approval.
         let needsApproval: Bool
+        /// Tapping the chip opens its card: it needs approval and a terminal, where the card is, can be opened.
+        var isReviewable = false
     }
 
-    static func chip(for record: AgentToolRecord, approvals: AgentDockSummary.Approvals) -> Chip {
+    static let openTheTerminalToReview = "Open the terminal to review"
+
+    /// The chip for `record`. Without a terminal to open (`canReview` false), a call that needs approval says
+    /// so instead, and can't be tapped.
+    static func chip(
+        for record: AgentToolRecord,
+        approvals: AgentDockSummary.Approvals,
+        canReview: Bool = true
+    ) -> Chip {
         let (mark, status, needsApproval): (String, String, Bool)
         switch record.status {
         case .running: (mark, status, needsApproval) = ("\u{2026}", "running", false)
@@ -259,11 +285,20 @@ extension AgentVoiceView {
                 ? ("\u{2026}", "running", false)
                 : ("!", "needs approval", true)
         }
+        if needsApproval, !canReview {
+            return Chip(
+                id: record.id,
+                text: openTheTerminalToReview,
+                accessibilityLabel: "\(record.name), \(status). \(openTheTerminalToReview)",
+                needsApproval: true
+            )
+        }
         return Chip(
             id: record.id,
             text: "\(record.name) \(mark)",
             accessibilityLabel: "\(record.name), \(status)",
-            needsApproval: needsApproval
+            needsApproval: needsApproval,
+            isReviewable: needsApproval
         )
     }
 
@@ -299,6 +334,50 @@ extension AgentVoiceView {
     }
 }
 
+// MARK: - Leaving it for the terminal
+
+/// The terminal the voice screen's keyboard, minimize and "!" controls take the agent to. The drawer and the
+/// dock they go to live on a terminal, so on Home those controls first open the terminal kept behind it, and
+/// without one they aren't offered. The end button needs no terminal and always works.
+struct AgentVoiceTerminal {
+    /// A terminal is in front, so the drawer and the dock are behind the voice screen.
+    let isShown: Bool
+    /// Opens the terminal kept behind Home, through the same path as opening its session; nil without one.
+    let open: (@MainActor () -> Void)?
+
+    static let shown = AgentVoiceTerminal(isShown: true, open: nil)
+
+    /// How the controls leave the voice screen.
+    enum Exit: Equatable {
+        /// The drawer and dock are behind it: only the presentation changes.
+        case inPlace
+        /// On Home: the terminal opens first.
+        case openingTerminal
+        /// On Home with no terminal to open: the controls aren't offered.
+        case unavailable
+    }
+
+    var exit: Exit {
+        if isShown { return .inPlace }
+        return open == nil ? .unavailable : .openingTerminal
+    }
+
+    /// Whether the keyboard, minimize and "!" controls are offered.
+    var canLeave: Bool { exit != .unavailable }
+
+    /// Leaves the voice screen for `presentation` (the drawer at the card for `reviewing`, when given), opening
+    /// the terminal first on Home. Does nothing without a terminal to open.
+    @MainActor func leave(_ session: AgentSession, to presentation: AgentPresentation, reviewing: String? = nil) {
+        switch exit {
+        case .unavailable: return
+        case .openingTerminal: open?()
+        case .inPlace: break
+        }
+        if let reviewing { session.reviewTargetID = reviewing }
+        session.presentation = presentation
+    }
+}
+
 // MARK: - Presenting it
 
 /// Presents `AgentVoiceView` as a full-screen cover while the agent's presentation is `.voice`. The cover waits
@@ -313,11 +392,14 @@ struct AgentVoicePresenter: ViewModifier {
     let isAvailable: Bool
     @ObservedObject var docking: AgentDrawerDocking
     let approvals: AgentApprovalCoordinator?
+    let terminal: AgentVoiceTerminal
 
     func body(content: Content) -> some View {
         content
             .fullScreenCover(isPresented: isPresented, onDismiss: docking.voiceDismissed) {
-                AgentVoiceScreen(session: session, audio: audio, context: context, approvals: approvals)
+                AgentVoiceScreen(
+                    session: session, audio: audio, context: context, approvals: approvals, terminal: terminal
+                )
                     .remuxAppTheme(theme)
                     // The terminal gives up its keyboard once this is on screen (`isCoveringTerminal`).
                     .onAppear(perform: docking.voiceAppeared)
@@ -341,12 +423,15 @@ private struct AgentVoiceScreen: View {
     let audio: AgentAudioCoordinator
     let context: AgentContextSnapshot
     let approvals: AgentApprovalCoordinator?
+    let terminal: AgentVoiceTerminal
 
     var body: some View {
         if let approvals {
-            AgentVoiceApprovalsHost(session: session, audio: audio, context: context, approvals: approvals)
+            AgentVoiceApprovalsHost(
+                session: session, audio: audio, context: context, approvals: approvals, terminal: terminal
+            )
         } else {
-            AgentVoiceView(session: session, audio: audio, context: context)
+            AgentVoiceView(session: session, audio: audio, context: context, terminal: terminal)
         }
     }
 }
@@ -356,9 +441,12 @@ private struct AgentVoiceApprovalsHost: View {
     let audio: AgentAudioCoordinator
     let context: AgentContextSnapshot
     @ObservedObject var approvals: AgentApprovalCoordinator
+    let terminal: AgentVoiceTerminal
 
     var body: some View {
-        AgentVoiceView(session: session, audio: audio, context: context, approvals: approvals.dockApprovals)
+        AgentVoiceView(
+            session: session, audio: audio, context: context, approvals: approvals.dockApprovals, terminal: terminal
+        )
     }
 }
 
@@ -413,7 +501,8 @@ extension View {
         theme: TerminalTheme,
         isAvailable: Bool,
         docking: AgentDrawerDocking,
-        approvals: AgentApprovalCoordinator?
+        approvals: AgentApprovalCoordinator?,
+        terminal: AgentVoiceTerminal
     ) -> some View {
         modifier(AgentVoicePresenter(
             session: session,
@@ -422,7 +511,8 @@ extension View {
             theme: theme,
             isAvailable: isAvailable,
             docking: docking,
-            approvals: approvals
+            approvals: approvals,
+            terminal: terminal
         ))
         .environment(\.agentStartVoice, AgentStartVoiceAction(audio: audio, docking: docking))
         .environment(\.agentAudio, audio)

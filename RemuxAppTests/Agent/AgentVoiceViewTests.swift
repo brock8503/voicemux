@@ -27,6 +27,79 @@ final class AgentVoiceViewTests: XCTestCase {
         XCTAssertFalse(chip.needsApproval)
     }
 
+    func testWithoutATerminalAChipThatNeedsApprovalSaysToOpenItAndCantBeTapped() {
+        let none = AgentDockSummary.Approvals()
+        let chip = AgentVoiceView.chip(for: record(.awaitingApproval), approvals: none, canReview: false)
+        XCTAssertEqual(chip.text, "Open the terminal to review")
+        XCTAssertEqual(chip.accessibilityLabel, "run_command, needs approval. Open the terminal to review")
+        XCTAssertTrue(chip.needsApproval)
+        XCTAssertFalse(chip.isReviewable)
+
+        XCTAssertTrue(AgentVoiceView.chip(for: record(.awaitingApproval), approvals: none).isReviewable)
+        XCTAssertFalse(AgentVoiceView.chip(for: record(.done), approvals: none).isReviewable)
+        XCTAssertEqual(
+            AgentVoiceView.chip(for: record(.done), approvals: none, canReview: false).text, "run_command \u{2713}"
+        )
+    }
+
+    // MARK: Leaving for the terminal
+
+    func testExitOverATerminalHomeWithOneAndHomeWithout() {
+        XCTAssertEqual(AgentVoiceTerminal.shown.exit, .inPlace)
+        XCTAssertEqual(AgentVoiceTerminal(isShown: false, open: {}).exit, .openingTerminal)
+        XCTAssertEqual(AgentVoiceTerminal(isShown: false, open: nil).exit, .unavailable)
+        XCTAssertTrue(AgentVoiceTerminal.shown.canLeave)
+        XCTAssertTrue(AgentVoiceTerminal(isShown: false, open: {}).canLeave)
+        XCTAssertFalse(AgentVoiceTerminal(isShown: false, open: nil).canLeave)
+    }
+
+    @MainActor func testOverATerminalLeavingOnlyChangesThePresentation() {
+        let (session, _) = makeSession(script: .liveOnStart)
+        session.presentation = .voice
+
+        AgentVoiceTerminal.shown.leave(session, to: .expanded, reviewing: "t1")
+
+        XCTAssertEqual(session.presentation, .expanded)
+        XCTAssertEqual(session.reviewTargetID, "t1")
+    }
+
+    @MainActor func testOnHomeLeavingOpensTheTerminalFirst() {
+        for target in [AgentPresentation.expanded, .docked] {
+            let (session, _) = makeSession(script: .liveOnStart)
+            session.presentation = .voice
+            var presentationWhenOpened: [AgentPresentation] = []
+            let terminal = AgentVoiceTerminal(isShown: false, open: { presentationWhenOpened.append(session.presentation) })
+
+            terminal.leave(session, to: target)
+
+            XCTAssertEqual(presentationWhenOpened, [.voice], "the terminal opens once, before the presentation changes")
+            XCTAssertEqual(session.presentation, target)
+        }
+    }
+
+    @MainActor func testOnHomeTheReviewChipOpensTheTerminalThenTheDrawerAtTheCard() {
+        let (session, _) = makeSession(script: .liveOnStart)
+        session.presentation = .voice
+        var opened = 0
+        let terminal = AgentVoiceTerminal(isShown: false, open: { opened += 1 })
+
+        terminal.leave(session, to: .expanded, reviewing: "t1")
+
+        XCTAssertEqual(opened, 1)
+        XCTAssertEqual(session.presentation, .expanded)
+        XCTAssertEqual(session.reviewTargetID, "t1")
+    }
+
+    @MainActor func testOnHomeWithoutATerminalLeavingDoesNothing() {
+        let (session, _) = makeSession(script: .liveOnStart)
+        session.presentation = .voice
+
+        AgentVoiceTerminal(isShown: false, open: nil).leave(session, to: .expanded, reviewing: "t1")
+
+        XCTAssertEqual(session.presentation, .voice, "the voice screen went with nothing to go to")
+        XCTAssertNil(session.reviewTargetID)
+    }
+
     func testActivityLabel() {
         XCTAssertEqual(AgentVoiceView.activityLabel(phase: .live, activity: .speaking, isMicMuted: false), "SPEAKING")
         XCTAssertEqual(AgentVoiceView.activityLabel(phase: .live, activity: .thinking, isMicMuted: false), "THINKING")
