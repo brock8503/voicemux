@@ -998,6 +998,62 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(app.otherElements["terminal.screen"].exists)
     }
 
+    /// Home stays usable above the drawer at its medium height, and an alert Home presents from there (here,
+    /// the server delete confirmation) shows at once: the drawer goes down to the Ask bar for it and stays
+    /// down after, and the alert's choices still act.
+    func testHomeAlertShowsAtOnceOverTheDrawer() {
+        launchWithAgentScript("live-on-start", opensTerminal: false)
+        let bar = app.otherElements["agent.ask-bar"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        let row = app.descendants(matching: .any)["library.server.row"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        bar.tap()
+        let drawer = element("agent.drawer")
+        XCTAssertTrue(drawer.waitForExistence(timeout: 3))
+        bringDrawerToMedium(drawer, below: row)
+
+        // Cancel: the drawer stays down, and the confirmation can come again.
+        row.swipeLeft()
+        let delete = app.buttons["Delete"].firstMatch
+        XCTAssertTrue(delete.waitForExistence(timeout: 2))
+        XCTAssertTrue(drawer.exists, "the swipe took the drawer down")
+        delete.tap()
+        let alert = app.alerts["Delete \u{201C}UI Test Server\u{201D}?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 1), "the delete confirmation didn't show at once")
+        XCTAssertFalse(drawer.exists, "the drawer stayed up over the alert")
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 2))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertFalse(drawer.exists, "the drawer came back unasked")
+        XCTAssertTrue(bar.isHittable)
+        XCTAssertTrue(row.exists)
+
+        // Up again, then Delete: the server goes.
+        bar.tap()
+        XCTAssertTrue(drawer.waitForExistence(timeout: 3))
+        bringDrawerToMedium(drawer, below: row)
+        row.swipeLeft()
+        XCTAssertTrue(delete.waitForExistence(timeout: 2))
+        delete.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 1), "the delete confirmation didn't show the second time")
+        alert.buttons["Delete"].tap()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 3), "the server wasn't deleted")
+        XCTAssertFalse(transportLog().contains("end"), "the alert ended the conversation")
+    }
+
+    /// With a software keyboard the composer lifts the drawer to its large height; dragging it to the middle
+    /// drops the keyboard and leaves the drawer at medium, with `row` above it.
+    private func bringDrawerToMedium(_ drawer: XCUIElement, below row: XCUIElement) {
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        if drawer.frame.minY <= row.frame.maxY {
+            drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)))
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+        }
+        XCTAssertTrue(drawer.exists, "the drawer went down")
+        XCTAssertLessThan(row.frame.maxY, drawer.frame.minY, "row \(row.frame) drawer \(drawer.frame)")
+    }
+
     /// The orb on the Ask bar starts voice mode.
     func testAskBarOrbStartsVoiceMode() {
         launchWithAgentScript("voice-captions", opensTerminal: false, recordControl: true, controlReplies: Self.readPaneReply)
