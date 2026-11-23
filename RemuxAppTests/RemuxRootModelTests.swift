@@ -2119,7 +2119,7 @@ final class RemuxRootModelTests: XCTestCase {
     }
 
     /// A session discovery found but that isn't saved, whose server's password went missing: Edit Server takes
-    /// the password, then connects to that session without saving it.
+    /// the password, then connects to that session and saves it, as any other discovered open does.
     func testADiscoveredSessionNeedingThePasswordConnectsOnceTheSetupIsSaved() async throws {
         let server = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
         let fixture = makeRootModelFixture(
@@ -2150,7 +2150,21 @@ final class RemuxRootModelTests: XCTestCase {
             [[server.id.uuidString, "main"]]
         )
         XCTAssertEqual(fixture.model.state, .terminal(unsaved.id))
-        XCTAssertTrue(fixture.model.library.workspaces.isEmpty, "the setup saved the discovered session")
+        // The library is reloaded from the profile store, so finding it there means it was saved.
+        let saved = try XCTUnwrap(fixture.model.library.workspace(id: unsaved.id), "the discovered session was not saved")
+        XCTAssertEqual(saved.serverID, server.id)
+        XCTAssertEqual(saved.locator, locator)
+
+        // The terminal's repair buttons work on it, since it is now in the library.
+        await fixture.model.beginCredentialRepair(for: unsaved.id)
+        guard case .editServer(server.id, unsaved.id?, nil)? = fixture.model.connectionSetup?.mode else {
+            return XCTFail("expected credential repair for the saved session, got \(String(describing: fixture.model.connectionSetup?.mode))")
+        }
+        fixture.model.cancelSetup()
+        await fixture.model.beginServerRepair(for: unsaved.id)
+        guard case .editServer(server.id, unsaved.id?, nil)? = fixture.model.connectionSetup?.mode else {
+            return XCTFail("expected server repair for the saved session, got \(String(describing: fixture.model.connectionSetup?.mode))")
+        }
     }
 
     /// Closing that setup connects nothing.

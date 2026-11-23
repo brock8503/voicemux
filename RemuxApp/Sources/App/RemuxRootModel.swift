@@ -1381,9 +1381,16 @@ final class RemuxRootModel: ObservableObject {
                 guard let reconnectWorkspaceID else {
                     finishSetupSession(action.setupID)
                     if var workspace = unsavedReconnect {
-                        // A discovered session, connected to as the saved one is but left unsaved.
+                        // A discovered session: activate, then save it as connect does for any discovered
+                        // open, so it shows in Recent Sessions and the terminal's repair buttons find it.
                         workspace.lastOpenedAt = Date()
                         activate(server: server, workspace: workspace, sshAuth: updatedSSHAuth)
+                        do {
+                            try await dependencies.profileRepository.saveProfile(server: server, workspace: workspace)
+                            updateLibrary(try await dependencies.profileRepository.loadSnapshot())
+                        } catch {
+                            // The session is already active; failing to persist it must not tear it down.
+                        }
                     } else {
                         scheduleLibrarySSHPrewarm(snapshot: library)
                     }
