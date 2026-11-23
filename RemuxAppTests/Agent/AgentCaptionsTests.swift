@@ -48,4 +48,28 @@ final class AgentCaptionsTests: XCTestCase {
         let c = AgentCaptions.make([.agent(id: "a", text: "partial resp", isFinal: false)])
         XCTAssertEqual(c.agentLine, "partial resp")
     }
+
+    func testAgentLineKeepsThePreviousLineWhileTheNextOneIsAnEmptyPlaceholder() {
+        let c = AgentCaptions.make([
+            .agent(id: "a1", text: "The server is back up.", isFinal: true),
+            .user(id: "u1", text: "is it healthy now?"),
+            .agent(id: "a2", text: "", isFinal: false),
+        ])
+        XCTAssertEqual(c.agentLine, "The server is back up.")
+        XCTAssertEqual(c.heardLine, "is it healthy now?", "an empty placeholder hasn't answered the user yet")
+    }
+
+    func testHeardLineSkipsWhitespaceOnlyUserMessages() {
+        let c = AgentCaptions.make([
+            .agent(id: "a1", text: "hello", isFinal: true),
+            .user(id: "u1", text: "list panes"),
+            .user(id: "u2", text: "  \n "),
+        ])
+        XCTAssertEqual(c.heardLine, "list panes")
+        XCTAssertNil(AgentCaptions.make([
+            .user(id: "u1", text: "hi"),
+            .agent(id: "a1", text: "hello", isFinal: true),
+            .user(id: "u2", text: " "),
+        ]).heardLine, "a blank message after the answer brings back nothing the agent already answered")
+    }
 }
