@@ -12,12 +12,15 @@ struct AgentAudioLevelMeter: Sendable {
     private(set) var level: Float = 0
 
     mutating func ingest(_ samples: UnsafeBufferPointer<Float>) -> Float {
-        var raw: Float = 0
-        if !samples.isEmpty {
-            var sum: Float = 0
-            for sample in samples { sum += sample * sample }
-            raw = min(1, (sum / Float(samples.count)).squareRoot() * Float(2).squareRoot())
-        }
+        var sum: Float = 0
+        for sample in samples { sum += sample * sample }
+        return ingest(sumOfSquares: sum, count: samples.count)
+    }
+
+    /// Same as `ingest(_:)` for samples already reduced to their sum of squares, so a caller
+    /// converting another sample format needs no temporary buffer.
+    mutating func ingest(sumOfSquares: Float, count: Int) -> Float {
+        let raw = count > 0 ? min(1, (sumOfSquares / Float(count)).squareRoot() * Float(2).squareRoot()) : 0
         let coefficient = raw > level ? Self.attack : Self.release
         level = min(1, max(0, level + (raw - level) * coefficient))
         return level

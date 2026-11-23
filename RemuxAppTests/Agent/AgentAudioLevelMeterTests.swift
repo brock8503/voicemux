@@ -35,4 +35,13 @@ final class AgentAudioLevelMeterTests: XCTestCase {
         XCTAssertEqual(fall, peak * 0.15, accuracy: 0.01)
         XCTAssertLessThan(fall, rise)
     }
+
+    func testSumOfSquaresMatchesSamples() {
+        let samples = sine(amplitude: 0.5)
+        var fromSamples = AgentAudioLevelMeter()
+        var fromSum = AgentAudioLevelMeter()
+        let sum = samples.reduce(0) { $0 + $1 * $1 }
+        XCTAssertEqual(ingest(&fromSamples, samples), fromSum.ingest(sumOfSquares: sum, count: samples.count), accuracy: 1e-6)
+        XCTAssertEqual(fromSum.ingest(sumOfSquares: 0, count: 0), fromSamples.ingest(UnsafeBufferPointer(start: nil, count: 0)), accuracy: 1e-6)
+    }
 }

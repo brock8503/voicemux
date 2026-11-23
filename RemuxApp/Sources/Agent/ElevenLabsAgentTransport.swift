@@ -22,8 +22,12 @@ import Synchronization
     private let configuration: AgentConfiguration
     private let credentials: any AgentCredentialStore
     private let tokenProvider: AgentTokenProvider
+    private let makeClient: @MainActor (ConversationCallbacks) -> ConversationClient
 
     private var client: ConversationClient?
+    /// Set by `end()`. `start` checks it after each suspension so an `end()` that lands while
+    /// `start` is waiting never leaves a conversation running.
+    private var isEnded = false
     private var subscriptions = Set<AnyCancellable>()
     private var levelObserver: AgentAudioLevelObserver?
     private var stream: AsyncStream<AgentTransportEvent>?
@@ -35,10 +39,17 @@ import Synchronization
     private var toolExpectsResponse: [String: Bool] = [:]
     private var announcedApprovals: Set<String> = []
 
-    init(configuration: AgentConfiguration, credentials: any AgentCredentialStore, tokenProvider: AgentTokenProvider) {
+    /// `makeClient` is a test seam; production uses the default.
+    init(
+        configuration: AgentConfiguration,
+        credentials: any AgentCredentialStore,
+        tokenProvider: AgentTokenProvider,
+        makeClient: @escaping @MainActor (ConversationCallbacks) -> ConversationClient = { ConversationClient(callbacks: $0) }
+    ) {
         self.configuration = configuration
         self.credentials = credentials
         self.tokenProvider = tokenProvider
+        self.makeClient = makeClient
     }
 
     var events: AsyncStream<AgentTransportEvent> {
@@ -53,8 +64,10 @@ import Synchronization
 
     func start(mode: AgentMode, dynamicVariables: [String: String]) async throws {
         _ = events
+        try checkNotEnded()
         let secret = configuration.tokenEndpoint == nil ? nil : try await credentials.appSecret()
-        let client = ConversationClient(callbacks: makeCallbacks())
+        try checkNotEnded()
+        let client = makeClient(makeCallbacks())
         self.client = client
         observe(client)
         let config = ConversationConfig(dynamicVariables: dynamicVariables.mapValues { .string($0) })
@@ -69,9 +82,15 @@ import Synchronization
         case .text:
             _ = try await client.startTextOnlyConversation(textAuth(appSecret: secret), config: config)
         }
+        // `end()` during the SDK start already ended this client's session; make sure, then report it.
+        if isEnded {
+            await client.endConversation()
+            throw CancellationError()
+        }
     }
 
     func end() async {
+        isEnded = true
         subscriptions.removeAll()
         if let client {
             if let levelObserver { client.removeAgentAudioObserver(levelObserver) }
@@ -194,6 +213,10 @@ import Synchronization
 
     // MARK: - Private
 
+    private func checkNotEnded() throws {
+        if isEnded { throw CancellationError() }
+    }
+
     private func requireClient() throws -> ConversationClient {
         guard let client else { throw ConversationError.notConnected }
         return client
@@ -224,10 +247,9 @@ import Synchronization
     private func makeCallbacks() -> ConversationCallbacks {
         var callbacks = ConversationCallbacks()
         callbacks.onUnhandledClientToolCall = makeClientToolHandler()
+        // The SDK calls this from its main-actor event handling.
         callbacks.onAgentToolResponse = { [weak self] event in
-            let callID = event.toolCallId
-            let isError = event.isError
-            Task { @MainActor in self?.recordToolResponse(callID: callID, isError: isError) }
+            MainActor.assumeIsolated { self?.recordToolResponse(callID: event.toolCallId, isError: event.isError) }
         }
         return callbacks
     }
@@ -362,13 +384,21 @@ final class AgentAudioLevelObserver: ConversationAudioObserver {
         let frames = Int(buffer.frameLength)
         guard frames > 0 else { return }
         let now = DispatchTime.now().uptimeNanoseconds
+        // Channel 0 only: a non-interleaved buffer keeps each channel separately, and the agent's
+        // voice is the same on every channel. An interleaved buffer keeps all channels' samples
+        // in channel 0, so it is read in full. No allocation happens on this thread.
+        let count = buffer.format.isInterleaved ? frames * Int(buffer.format.channelCount) : frames
         let level: Float? = state.withLock { state in
             let value: Float
             if let channel = buffer.floatChannelData?[0] {
-                value = state.meter.ingest(UnsafeBufferPointer(start: channel, count: frames))
+                value = state.meter.ingest(UnsafeBufferPointer(start: channel, count: count))
             } else if let channel = buffer.int16ChannelData?[0] {
-                let samples = (0..<frames).map { Float(channel[$0]) / Float(Int16.max) }
-                value = samples.withUnsafeBufferPointer { state.meter.ingest($0) }
+                var sum: Float = 0
+                for index in 0..<count {
+                    let sample = Float(channel[index]) / Float(Int16.max)
+                    sum += sample * sample
+                }
+                value = state.meter.ingest(sumOfSquares: sum, count: count)
             } else {
                 return nil
             }
