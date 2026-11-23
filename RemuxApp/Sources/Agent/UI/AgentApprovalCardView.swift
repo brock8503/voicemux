@@ -4,13 +4,21 @@ import SwiftUI
 /// What the approval cards show and the answers they give, kept apart from the cards' views, which the
 /// transcript makes and drops as it scrolls.
 ///
-/// Each request's copy is taken when it first reaches the queue (window names, the pane's directory), so the
-/// card keeps saying what it said after the request leaves the queue, as an expired one does. A tap takes the
-/// card's buttons away at once and asks the coordinator, which acts once whatever else is tapped meanwhile.
+/// Each request's copy is taken when it reaches the queue (window names, the pane's directory), so the card
+/// keeps saying what it said after the request leaves the queue, as an expired one does. Copy is kept per
+/// conversation and call id, taken again whenever a waiting request under that key differs from the one it was
+/// taken from (an agent may reuse a call id), and dropped when a new conversation starts, so a card always
+/// shows the request that its Run would approve. Run and Deny act only while the request they were shown for
+/// is the one waiting.
 ///
-/// MCP requests (`isMCP`) get the same card and go through the coordinator the same way. A call the agent's
-/// host server asks about without a request in the queue (`AgentSession`'s MCP records) has nothing here to
-/// approve, so it stays a plain tool card until plan 11 gives it an answer path.
+/// A tap takes the card's buttons away at once and asks the coordinator, which acts once whatever else is
+/// tapped meanwhile. Run ignores taps for `runHold` after a card first shows and after the dock's "Tap to
+/// review" scrolls to it, so a tap meant for what was there before can't approve it.
+///
+/// MCP requests (`isMCP`) would get the same card and go through the coordinator the same way, but nothing
+/// creates one yet: the router always queues `isMCP: false`, so this path is unexercised until plan 11. A call
+/// the agent's host server asks about without a request in the queue (`AgentSession`'s MCP records) has
+/// nothing here to approve, so it stays a plain tool card until plan 11 gives it an answer path.
 @MainActor final class AgentApprovalCardStore: ObservableObject {
     struct Content: Equatable {
         let toolName: String
@@ -33,70 +41,177 @@ import SwiftUI
         case cancelled
     }
 
-    @Published private(set) var contents: [String: Content] = [:]
-    @Published private(set) var answering: Set<String> = []
+    /// How long Run ignores taps after its card first shows or is scrolled to.
+    static let runHold: Duration = .milliseconds(400)
 
+    private struct Key: Hashable {
+        let conversation: Int
+        let id: String
+    }
+
+    /// The copy and the call it was taken from.
+    private struct Entry {
+        let content: Content
+        let call: AgentToolCall
+        let detail: String
+    }
+
+    @Published private var entries: [Key: Entry] = [:]
+    @Published private var answering: Set<Key> = []
+    private var runHeldUntil: [Key: ContinuousClock.Instant] = [:]
+
+    private let center: AgentApprovalCenter
     private let coordinator: AgentApprovalCoordinator
+    private let session: AgentSession
     private let screen: @MainActor () -> AgentScreenState
+    private let now: @MainActor () -> ContinuousClock.Instant
+    /// The conversation the transcript shows: the one last launched. Ending a conversation counts a new one in
+    /// `AgentSession`, but its transcript and cards stay until the next launch.
+    private var conversation: Int
+    private var reviewing: String?
     private var observations: [AnyCancellable] = []
 
     init(
         center: AgentApprovalCenter,
         coordinator: AgentApprovalCoordinator,
-        screen: @escaping @MainActor () -> AgentScreenState
+        session: AgentSession,
+        screen: @escaping @MainActor () -> AgentScreenState,
+        now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }
     ) {
+        self.center = center
         self.coordinator = coordinator
+        self.session = session
         self.screen = screen
+        self.now = now
+        self.conversation = session.conversation
+        // `@Published` announces a value before it lands; each handler works from the announced value.
         observations = [
+            center.objectWillChange.sink { [weak self] in self?.objectWillChange.send() },
             center.$pending.sink { [weak self] in self?.remember($0) },
             coordinator.objectWillChange.sink { [weak self] in self?.objectWillChange.send() },
+            session.$phase.sink { [weak self] in self?.phaseChanged($0) },
+            session.$reviewTargetID.sink { [weak self] in self?.reviewTargetChanged($0) },
         ]
     }
 
     func content(for id: String) -> Content? {
-        contents[id]
+        entries[key(id)]?.content
     }
 
     /// How the card for `record` stands, or nil when `record` is drawn as a plain tool card: answered, or never
     /// a request in the queue.
     func state(for record: AgentToolRecord) -> State? {
-        guard contents[record.id] != nil else { return nil }
+        let key = key(record.id)
+        guard entries[key] != nil else { return nil }
         if coordinator.expired.contains(record.id) { return .expired }
         if coordinator.cancelled.contains(record.id) { return .cancelled }
         guard record.status == .awaitingApproval else { return nil }
-        return answering.contains(record.id) ? .answering : .pending
+        return answering.contains(key) ? .answering : .pending
+    }
+
+    /// Whether Run would take a tap now: the card's request is waiting and its hold has passed.
+    func acceptsRun(_ id: String) -> Bool {
+        let key = key(id)
+        guard canAnswer(key) else { return false }
+        return runHeldUntil[key].map { now() >= $0 } ?? true
+    }
+
+    /// Called when the card for `id` shows; the first time, Run is held for `runHold`.
+    func cardAppeared(_ id: String) {
+        let key = key(id)
+        guard entries[key] != nil, runHeldUntil[key] == nil else { return }
+        runHeldUntil[key] = now() + Self.runHold
     }
 
     func approve(_ id: String) {
-        answer(id) { await $0.approve(id) }
+        guard acceptsRun(id) else { return }
+        answer(key(id)) { await $0.approve(id) }
     }
 
     func deny(_ id: String) {
-        answer(id) { await $0.deny(id) }
+        answer(key(id)) { await $0.deny(id) }
     }
 
-    private func answer(_ id: String, _ act: @escaping @MainActor (AgentApprovalCoordinator) async -> Void) {
-        guard contents[id] != nil, !answering.contains(id),
-              !coordinator.expired.contains(id), !coordinator.cancelled.contains(id) else { return }
-        answering.insert(id)
+    // MARK: Private
+
+    private func key(_ id: String) -> Key {
+        Key(conversation: conversation, id: id)
+    }
+
+    /// The request shown under `key` is the one waiting, and nobody has answered it.
+    private func canAnswer(_ key: Key) -> Bool {
+        guard let entry = entries[key], !answering.contains(key),
+              !coordinator.expired.contains(key.id), !coordinator.cancelled.contains(key.id),
+              let waiting = center.pending.first(where: { $0.id == key.id }),
+              waiting.conversation == key.conversation, waiting.call == entry.call, waiting.detail == entry.detail
+        else { return false }
+        return true
+    }
+
+    private func answer(_ key: Key, _ act: @escaping @MainActor (AgentApprovalCoordinator) async -> Void) {
+        guard canAnswer(key) else { return }
+        answering.insert(key)
         let coordinator = self.coordinator
         Task { @MainActor [weak self] in
             await act(coordinator)
-            self?.answering.remove(id)
+            self?.answering.remove(key)
         }
     }
 
     private func remember(_ pending: [AgentApprovalRequest]) {
         let screen = self.screen()
-        for request in pending where contents[request.id] == nil {
-            contents[request.id] = Content(
-                toolName: request.toolName,
-                title: AgentApprovalCopy.title(for: request, screen: screen),
-                detail: request.detail,
-                location: AgentApprovalCopy.location(for: request, screen: screen),
-                confirmVerb: AgentApprovalCopy.confirmVerb(for: request),
-                isMCP: request.isMCP
+        for request in pending {
+            let key = Key(conversation: request.conversation, id: request.id)
+            if let entry = entries[key], entry.call == request.call, entry.detail == request.detail { continue }
+            entries[key] = Entry(
+                content: Content(
+                    toolName: request.toolName,
+                    title: AgentApprovalCopy.title(for: request, screen: screen),
+                    detail: request.detail,
+                    location: AgentApprovalCopy.location(for: request, screen: screen),
+                    confirmVerb: AgentApprovalCopy.confirmVerb(for: request),
+                    isMCP: request.isMCP
+                ),
+                call: request.call,
+                detail: request.detail
             )
+            answering.remove(key)
+            runHeldUntil[key] = nil
+        }
+    }
+
+    /// A new conversation drops what the last one's cards said, as the coordinator drops its expired and
+    /// cancelled marks. A launch counts its conversation before it announces `.connecting`.
+    private func phaseChanged(_ phase: AgentPhase) {
+        guard phase == .connecting || phase == .live, session.conversation != conversation else { return }
+        conversation = session.conversation
+        entries = entries.filter { $0.key.conversation == conversation }
+        answering = answering.filter { $0.conversation == conversation }
+        runHeldUntil = runHeldUntil.filter { $0.key.conversation == conversation }
+    }
+
+    /// The transcript clears `reviewTargetID` as it scrolls to the card; Run is held from then.
+    private func reviewTargetChanged(_ id: String?) {
+        defer { reviewing = id }
+        guard id == nil, let reviewed = reviewing else { return }
+        let key = key(reviewed)
+        guard entries[key] != nil else { return }
+        runHeldUntil[key] = now() + Self.runHold
+    }
+}
+
+/// The transcript's row for a tool call: the approval card while the store has one for it, otherwise the plain
+/// tool card. It observes the store, and through it the approval queue, so the card comes and goes whichever
+/// of the record and the queue changes first.
+struct AgentApprovalCardSlot: View {
+    let record: AgentToolRecord
+    @ObservedObject var store: AgentApprovalCardStore
+
+    var body: some View {
+        if store.state(for: record) != nil {
+            AgentApprovalCardView(record: record, store: store)
+        } else {
+            AgentToolCardView(record: record)
         }
     }
 }
@@ -160,6 +275,7 @@ struct AgentApprovalCardView: View {
         .overlay(shape.strokeBorder(theme.paletteColor(3).opacity(state == .pending || state == .answering ? 1 : 0.5), lineWidth: 1.5))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(id)
+        .onAppear { store.cardAppeared(record.id) }
     }
 
     private func buttons(_ content: AgentApprovalCardStore.Content, state: AgentApprovalCardStore.State, id: String) -> some View {
@@ -191,6 +307,7 @@ struct AgentApprovalCardView: View {
                     .background(buttonShape.fill(accent))
                     .contentShape(buttonShape)
             }
+            .accessibilityLabel(content.detail.isEmpty ? content.confirmVerb : "\(content.confirmVerb): \(content.detail)")
             .accessibilityIdentifier("\(id).run")
         }
         .buttonStyle(.plain)

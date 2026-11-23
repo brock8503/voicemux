@@ -479,6 +479,7 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertEqual(app.staticTexts["agent.approval.t1.title"].label, "Run a command")
         XCTAssertEqual(app.staticTexts["agent.approval.t1.detail"].label, "make serve ENV=staging")
         XCTAssertEqual(app.staticTexts["agent.approval.t1.location"].label, "in window-0 · ~")
+        XCTAssertEqual(app.buttons["agent.approval.t1.run"].label, "Run: make serve ENV=staging")
         XCTAssertTrue(element("agent.highlight").waitForExistence(timeout: 2), "the pane isn't outlined")
         XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("runCommand") }, "ran before approval")
 
@@ -499,7 +500,7 @@ final class AgentUITests: AgentUITestCase {
 
         XCTAssertTrue(element("agent.approval.t1").waitForExistence(timeout: 3))
         XCTAssertEqual(app.staticTexts["agent.approval.t1.title"].label, "Close window window-0")
-        XCTAssertEqual(app.buttons["agent.approval.t1.run"].label, "Close")
+        XCTAssertTrue(app.buttons["agent.approval.t1.run"].label.hasPrefix("Close: "), app.buttons["agent.approval.t1.run"].label)
         XCTAssertTrue(element("agent.highlight").waitForExistence(timeout: 2), "the window isn't outlined")
 
         app.buttons["agent.approval.t1.deny"].tap()

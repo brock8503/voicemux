@@ -51,9 +51,10 @@ struct AgentApprovalCancellation: Equatable, Sendable {
 /// gets what is left of `timeouts.long` from its arrival; with less than
 /// `minimumBudget` left it fails without running, since nobody would read
 /// its result.
-@MainActor final class RemuxToolRouter {
+@MainActor final class RemuxToolRouter: ObservableObject {
     let control: any RemuxAppControlling
-    var policy: AgentApprovalPolicy
+    /// Published so the drawer's "type freely" switch follows it, including the reset when a conversation ends.
+    @Published var policy: AgentApprovalPolicy
     let approvals: AgentApprovalCenter
     private let redactor: any AgentOutputRedacting
     private let timeouts: AgentToolTimeouts

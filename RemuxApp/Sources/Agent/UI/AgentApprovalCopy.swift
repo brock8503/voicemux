@@ -12,7 +12,7 @@ import Foundation
 
     /// The action in plain words, as "Run a command" or "Close window 2:server". Windows are named from
     /// `screen` by the id the request was pinned to, so the card names the window that will close.
-    static func title(for request: AgentApprovalRequest, screen: AgentScreenState = .home) -> String {
+    static func title(for request: AgentApprovalRequest, screen: AgentScreenState) -> String {
         let args = try? AgentToolArguments(request.call.arguments)
         func string(_ key: String) -> String? {
             (try? args?.stringIfPresent(key)).flatMap { $0 }.map(RemuxToolRouter.escapingNonPrintables)

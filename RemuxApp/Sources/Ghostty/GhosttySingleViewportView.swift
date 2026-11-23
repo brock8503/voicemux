@@ -434,6 +434,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
                 guard let visibleFrame = pane.visibleFrame,
                       let container = containersBySurfaceID[pane.id]
                 else { continue }
+                // The agent's highlight outlines panes with this same `frame(for:)`
+                // (`AgentHighlightViewportAnchors`); keep the two on one layout.
                 let targetFrame = layout.frame(for: visibleFrame)
                 guard container.frame != targetFrame else { continue }
                 container.frame = targetFrame

@@ -7,8 +7,9 @@ struct AgentDrawerView: View {
     @ObservedObject var session: AgentSession
     let context: AgentContextSnapshot
     let approvalCard: (AgentToolRecord) -> AnyView?
-    /// Whether the agent may type and run commands without asking, for this conversation; nil hides the switch.
-    let typeFreely: Binding<Bool>?
+    /// Owns whether the agent may type and run commands without asking (`policy.typeFreely`), for this
+    /// conversation; nil hides the switch.
+    let typeFreely: RemuxToolRouter?
 
     static let typeFreelyTitle = "Let the agent type freely"
     static let typeFreelyHelp =
@@ -18,7 +19,7 @@ struct AgentDrawerView: View {
         session: AgentSession,
         context: AgentContextSnapshot,
         approvalCard: @escaping (AgentToolRecord) -> AnyView? = { _ in nil },
-        typeFreely: Binding<Bool>? = nil
+        typeFreely: RemuxToolRouter? = nil
     ) {
         self.session = session
         self.context = context
@@ -66,34 +67,10 @@ struct AgentDrawerView: View {
         .padding(.horizontal, 12)
     }
 
-    /// Redraws the menu after its switch flips the router's policy, which nothing here observes.
-    @State private var typeFreelyRevision = 0
-    @ScaledMetric(relativeTo: .footnote) private var menuGlyphSize: CGFloat = 15
-
     @ViewBuilder
     private var menu: some View {
         if let typeFreely {
-            Menu {
-                // Only for the conversation on: the switch resets when it ends, so it can't carry into the next.
-                Toggle(isOn: Binding(
-                    get: { _ = typeFreelyRevision; return typeFreely.wrappedValue },
-                    set: { typeFreely.wrappedValue = $0; typeFreelyRevision += 1 }
-                )) {
-                    Text(Self.typeFreelyTitle)
-                    Text(Self.typeFreelyHelp)
-                }
-                .disabled(!isConversationOpen)
-                .accessibilityHint(Self.typeFreelyHelp)
-                .accessibilityIdentifier("agent.drawer.type-freely")
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.system(size: menuGlyphSize, weight: .regular))
-                    .foregroundStyle(RemuxAppPalette.sectionHeader)
-                    .frame(minWidth: 32, minHeight: 32)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Agent options")
-            .accessibilityIdentifier("agent.drawer.menu")
+            AgentDrawerMenu(router: typeFreely, isConversationOpen: isConversationOpen)
         }
     }
 
@@ -120,6 +97,35 @@ struct AgentDrawerView: View {
         case .connecting: ("connecting…", .accent)
         case .idle, .ended, .failed: ("ended", .secondary)
         }
+    }
+}
+
+/// The drawer header's menu: "Let the agent type freely", bound to the router's policy, which it observes so
+/// the switch follows the reset when the conversation ends.
+private struct AgentDrawerMenu: View {
+    @ObservedObject var router: RemuxToolRouter
+    let isConversationOpen: Bool
+    @ScaledMetric(relativeTo: .footnote) private var menuGlyphSize: CGFloat = 15
+
+    var body: some View {
+        Menu {
+            // Only for the conversation on: the switch resets when it ends, so it can't carry into the next.
+            Toggle(isOn: $router.policy.typeFreely) {
+                Text(AgentDrawerView.typeFreelyTitle)
+                Text(AgentDrawerView.typeFreelyHelp)
+            }
+            .disabled(!isConversationOpen)
+            .accessibilityHint(AgentDrawerView.typeFreelyHelp)
+            .accessibilityIdentifier("agent.drawer.type-freely")
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.system(size: menuGlyphSize, weight: .regular))
+                .foregroundStyle(RemuxAppPalette.sectionHeader)
+                .frame(minWidth: 32, minHeight: 32)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Agent options")
+        .accessibilityIdentifier("agent.drawer.menu")
     }
 }
 
@@ -157,7 +163,7 @@ struct AgentDrawerPresenter: ViewModifier {
     let isAvailable: Bool
     let docking: AgentDrawerDocking
     let approvalCard: (AgentToolRecord) -> AnyView?
-    let typeFreely: Binding<Bool>?
+    let typeFreely: RemuxToolRouter?
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: isPresented, onDismiss: docking.drawerDismissed) {
@@ -320,7 +326,7 @@ extension View {
         isAvailable: Bool,
         docking: AgentDrawerDocking,
         approvalCard: @escaping (AgentToolRecord) -> AnyView? = { _ in nil },
-        typeFreely: Binding<Bool>? = nil
+        typeFreely: RemuxToolRouter? = nil
     ) -> some View {
         modifier(AgentDrawerPresenter(
             session: session,

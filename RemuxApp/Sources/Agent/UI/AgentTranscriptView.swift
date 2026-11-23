@@ -154,7 +154,8 @@ struct AgentTranscriptView: View {
         session.reviewTargetID = nil
         guard session.transcript.contains(where: { $0.id == id }) else { return }
         isFollowing = false
-        proxy.scrollTo(id, anchor: .center)
+        // The top, so a tall card starts at its title.
+        proxy.scrollTo(id, anchor: .top)
     }
 
     private func resumeFollowing() {

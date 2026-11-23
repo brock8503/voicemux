@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Remux
 
@@ -23,12 +24,18 @@ final class AgentApprovalCardStoreTests: XCTestCase {
         let center: AgentApprovalCenter
     }
 
-    private func makeHarness(clock: ManualClock = ManualClock()) -> Harness {
+    private static func runCommand(_ command: String, id: String = "t1") -> AgentScript.Emission {
+        .toolCall(id: id, name: "run_command", arguments: .object(["command": .string(command)]))
+    }
+
+    private func makeHarness(
+        clock: ManualClock = ManualClock(),
+        now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }
+    ) -> Harness {
         let script = AgentScript(steps: [
             .init(on: .start, emit: [.phase(.live)]),
-            .init(on: .text, match: "go", emit: [
-                .toolCall(id: "t1", name: "run_command", arguments: .object(["command": .string("make serve ENV=staging")])),
-            ]),
+            .init(on: .text, match: "go", emit: [Self.runCommand("make serve ENV=staging")]),
+            .init(on: .text, match: "again", emit: [Self.runCommand("rm -rf build")]),
         ])
         let (session, transport) = makeSession(script: script)
         let control = FakeRemuxAppControl()
@@ -37,7 +44,9 @@ final class AgentApprovalCardStoreTests: XCTestCase {
         let router = RemuxToolRouter(control: control, policy: AgentApprovalPolicy(), approvals: center, redactor: IdentityRedactor())
         session.toolHandler = { await router.handle($0) }
         let coordinator = AgentApprovalCoordinator(center: center, router: router, session: session, clock: clock)
-        let store = AgentApprovalCardStore(center: center, coordinator: coordinator, screen: { control.screen })
+        let store = AgentApprovalCardStore(
+            center: center, coordinator: coordinator, session: session, screen: { control.screen }, now: now
+        )
         return Harness(store: store, coordinator: coordinator, session: session, transport: transport, control: control, center: center)
     }
 
@@ -106,9 +115,11 @@ final class AgentApprovalCardStoreTests: XCTestCase {
         let h = makeHarness()
         await start(h)
         await h.session.end()
-        XCTAssertEqual(h.store.state(for: try XCTUnwrap(record(h))), .cancelled)
+        let record = try XCTUnwrap(record(h))
+        XCTAssertEqual(h.store.state(for: record), .cancelled)
+        XCTAssertFalse(h.store.acceptsRun("t1"))
         h.store.approve("t1")
-        try? await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(h.store.state(for: record), .cancelled, "the tap was taken up instead of refused")
         XCTAssertTrue(h.control.calls.isEmpty)
     }
 
@@ -116,5 +127,100 @@ final class AgentApprovalCardStoreTests: XCTestCase {
         let h = makeHarness()
         let mcp = AgentToolRecord(id: "m1", name: "github.create_issue", summary: "", status: .awaitingApproval)
         XCTAssertNil(h.store.state(for: mcp))
+    }
+
+    // MARK: Reused call ids
+
+    /// Each conversation's `t1` gets its own card, and Run approves the call that card shows.
+    func testACallIDReusedInTheNextConversationShowsAndRunsTheNewCall() async throws {
+        let h = makeHarness()
+        await start(h)
+        XCTAssertEqual(h.store.content(for: "t1")?.detail, "make serve ENV=staging")
+        await h.session.end()
+
+        await h.session.launch(mode: .text)
+        XCTAssertNil(h.store.content(for: "t1"), "the last conversation's card carried over")
+        await h.session.send("again")
+        XCTAssertEqual(h.store.content(for: "t1")?.detail, "rm -rf build")
+        XCTAssertEqual(h.store.state(for: try XCTUnwrap(record(h))), .pending)
+
+        h.store.approve("t1")
+        let ran = await agentWaitUntil { h.session.toolRecord("t1")?.status == .done }
+        XCTAssertTrue(ran)
+        XCTAssertEqual(h.control.calls.filter { $0.hasPrefix("runCommand") }, ["runCommand(rm -rf build, pane: %3)"])
+    }
+
+    /// Within one conversation, a new request under a used id replaces the card's copy.
+    func testANewRequestUnderTheSameIDReplacesTheCopy() async throws {
+        let h = makeHarness()
+        await start(h)
+        h.store.deny("t1")
+        let denied = await agentWaitUntil { h.session.toolRecord("t1")?.status == .denied }
+        XCTAssertTrue(denied)
+
+        await h.session.send("again")
+        XCTAssertEqual(h.store.content(for: "t1")?.detail, "rm -rf build")
+        XCTAssertTrue(h.store.acceptsRun("t1"))
+    }
+
+    // MARK: Ordering
+
+    /// A record awaiting approval before its request is queued shows the card once the queue publishes, and the
+    /// store announces the change so the row redraws.
+    func testTheCardComesWhenTheQueueCatchesUpWithTheRecord() async throws {
+        let h = makeHarness()
+        let record = AgentToolRecord(id: "q1", name: "run_command", summary: "", status: .awaitingApproval)
+        XCTAssertNil(h.store.state(for: record))
+        var announced = 0
+        let observation = h.store.objectWillChange.sink { announced += 1 }
+        h.center.enqueue(Self.request("q1", conversation: h.session.conversation))
+        XCTAssertGreaterThan(announced, 0)
+        XCTAssertEqual(h.store.state(for: record), .pending)
+        observation.cancel()
+    }
+
+    /// A request queued before its record says it awaits approval shows the card as soon as the record does.
+    func testTheCardComesWhenTheRecordCatchesUpWithTheQueue() async throws {
+        let h = makeHarness()
+        h.center.enqueue(Self.request("q1", conversation: h.session.conversation))
+        let running = AgentToolRecord(id: "q1", name: "run_command", summary: "", status: .running)
+        XCTAssertNil(h.store.state(for: running), "a running record is still a tool card")
+        var awaiting = running
+        awaiting.status = .awaitingApproval
+        XCTAssertEqual(h.store.state(for: awaiting), .pending)
+    }
+
+    private static func request(_ id: String, conversation: Int) -> AgentApprovalRequest {
+        let call = AgentToolCall(id: id, name: "run_command", arguments: Data(#"{"command":"make"}"#.utf8), expectsResponse: true)
+        var request = AgentApprovalRequest(
+            id: id, toolName: "run_command", title: "Run command", detail: "make", target: .pane("%3"),
+            scope: nil, isMCP: false, call: call
+        )
+        request.conversation = conversation
+        return request
+    }
+
+    // MARK: Run hold
+
+    func testRunIgnoresTapsJustAfterTheCardShowsAndAfterAReviewScroll() async throws {
+        var clock = ContinuousClock.now
+        let h = makeHarness(now: { clock })
+        await start(h)
+
+        h.store.cardAppeared("t1")
+        XCTAssertFalse(h.store.acceptsRun("t1"))
+        h.store.approve("t1")
+        XCTAssertEqual(h.store.state(for: try XCTUnwrap(record(h))), .pending, "a tap during the hold was taken")
+        clock = clock + AgentApprovalCardStore.runHold
+        XCTAssertTrue(h.store.acceptsRun("t1"))
+
+        h.session.reviewTargetID = "t1"
+        h.session.reviewTargetID = nil
+        XCTAssertFalse(h.store.acceptsRun("t1"), "Run took a tap right after the review scroll")
+        clock = clock + AgentApprovalCardStore.runHold
+        XCTAssertTrue(h.store.acceptsRun("t1"))
+
+        h.store.cardAppeared("t1")
+        XCTAssertTrue(h.store.acceptsRun("t1"), "showing again doesn't hold Run again")
     }
 }

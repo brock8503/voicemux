@@ -104,7 +104,7 @@ private struct RemuxRootContentView: View {
 /// (`AgentApprovalCoordinator.highlightTarget`) when it may run in the session on screen.
 private struct AgentApprovalHighlightSource: ViewModifier {
     @ObservedObject var coordinator: AgentApprovalCoordinator
-    let center: AgentApprovalCenter
+    @ObservedObject var center: AgentApprovalCenter
     let shownScope: AgentApprovalScope?
 
     func body(content: Content) -> some View {
@@ -843,9 +843,9 @@ private struct RemuxWorkspaceShell: View {
                 && !isSessionSwitcherPresented && model.connectionSetup == nil,
             docking: agentDrawerDocking,
             approvalCard: { [cards = model.approvalCards] record in
-                cards.state(for: record) == nil ? nil : AnyView(AgentApprovalCardView(record: record, store: cards))
+                AnyView(AgentApprovalCardSlot(record: record, store: cards))
             },
-            typeFreely: Binding(get: { model.agentTypesFreely }, set: { model.agentTypesFreely = $0 })
+            typeFreely: model.router
         )
     }
 

@@ -567,6 +567,7 @@ final class RemuxRootModel: ObservableObject {
     private(set) lazy var approvalCards = AgentApprovalCardStore(
         center: approvals,
         coordinator: approvalCoordinator,
+        session: agent,
         screen: { [weak self] in self?.router.control.screen ?? .home }
     )
 
@@ -574,13 +575,6 @@ final class RemuxRootModel: ObservableObject {
     var agentShownScope: AgentApprovalScope? {
         guard case .terminal(let state) = router.control.screen else { return nil }
         return AgentApprovalScope(server: state.server, session: state.session)
-    }
-
-    /// Whether the agent may type and run commands without asking, for the conversation on now. The approval
-    /// coordinator turns it off again when the conversation ends.
-    var agentTypesFreely: Bool {
-        get { router.policy.typeFreely }
-        set { router.policy.typeFreely = newValue }
     }
 
     /// The default policy, except that UI tests can let the agent type freely with

@@ -41,4 +41,24 @@ import XCTest
             ["t1"]
         )
     }
+
+    /// The highlight outlines panes with the frames the UIKit viewport gives them; this pins that layout for a
+    /// grid split side by side.
+    func testTheViewportLayoutPlacesTwoPanesSideBySide() throws {
+        let layout = try XCTUnwrap(GhosttyCompositeViewportLayout(
+            bounds: CGRect(x: 0, y: 0, width: 700, height: 500),
+            grid: GhosttyTerminalGridSize(columns: 80, rows: 24),
+            cellMetrics: GhosttyTerminalCellDisplayMetrics(pixelWidth: 16, pixelHeight: 32, contentScale: 2)
+        ))
+        XCTAssertEqual(layout.origin, CGPoint(x: 30, y: 0), "centred across, anchored to the top")
+        XCTAssertEqual(layout.canvasSize, CGSize(width: 640, height: 384))
+        XCTAssertEqual(
+            layout.frame(for: GhosttyTerminalGridRect(x: 0, y: 0, columns: 40, rows: 24)),
+            CGRect(x: 30, y: 0, width: 320, height: 384)
+        )
+        XCTAssertEqual(
+            layout.frame(for: GhosttyTerminalGridRect(x: 41, y: 0, columns: 39, rows: 24)),
+            CGRect(x: 358, y: 0, width: 312, height: 384)
+        )
+    }
 }
