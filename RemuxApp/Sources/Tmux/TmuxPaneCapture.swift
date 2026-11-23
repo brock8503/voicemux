@@ -8,6 +8,13 @@ struct TmuxPaneText: Equatable, Sendable {
     let truncated: Bool
 }
 
+/// The recent text of a pane on a server that names panes by string (Herdr).
+struct PaneTextCapture: Equatable, Sendable {
+    let text: String
+    /// Whether older output was omitted, by the line count or the byte cap.
+    let truncated: Bool
+}
+
 /// Builds and bounds a `capture-pane` request. The capture is plain text: no
 /// `-e`, so no escape sequences reach the reader, and `-J` joins wrapped lines.
 enum TmuxPaneCapture {

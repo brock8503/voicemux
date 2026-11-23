@@ -1666,8 +1666,10 @@ final class HerdrScreenModel {
     /// is the whole screen plus `lines` rows of history, counted back from the bottom of the live screen
     /// wherever the user has scrolled, then cut as tmux's capture is (`TmuxPaneCapture.trimmed`). The read
     /// names the content revision it was worked out from; Herdr refuses it (`stale_content`) when the pane
-    /// has changed since, and it is worked out again once from the newer content.
-    func readPaneText(_ paneID: String, lines: Int) async throws -> String {
+    /// has changed since. It is then worked out again once and read live, naming no revision (as Copy's
+    /// `readSelection` does), since the engine's content may still carry the revision Herdr refused.
+    /// `truncated` says older output was omitted, by the line count or the byte cap.
+    func readPaneText(_ paneID: String, lines: Int) async throws -> PaneTextCapture {
         guard let attempt = shownAttempt else { throw HerdrCommandError.notSent }
         var retried = false
         while true {
@@ -1680,15 +1682,17 @@ final class HerdrScreenModel {
                 start: GhosttyTerminalCell(row: window.first, column: 0),
                 end: GhosttyTerminalCell(row: window.last, column: content.columns - 1)
             )
-            // An odd revision is Herdr still changing the pane; it can't be named, so that read is live.
+            // An odd revision is Herdr still changing the pane; it can't be named, so that read is live, as
+            // is the retry after a stale refusal.
             let read = HerdrSelectionRead(
                 paneID: paneID, selection: selection,
-                contentRevision: content.revision.isMultiple(of: 2) ? content.revision : nil
+                contentRevision: !retried && content.revision.isMultiple(of: 2) ? content.revision : nil
             )
             do {
                 let reply = try await command(Self.paneSelectionReadMethod, params: read, on: attempt).get()
                 let text = try HerdrSelectionRead.text(fromReply: reply.json)
-                return TmuxPaneCapture.trimmed(text, lines: HerdrPaneTextWindow.clamped(lines: lines)).text
+                let trimmed = TmuxPaneCapture.trimmed(text, lines: HerdrPaneTextWindow.clamped(lines: lines))
+                return PaneTextCapture(text: trimmed.text, truncated: trimmed.truncated)
             } catch HerdrCommandError.failed(code: "stale_content", message: _) where !retried {
                 retried = true
             }

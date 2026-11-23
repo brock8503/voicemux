@@ -3089,7 +3089,7 @@ final class HerdrScreenModelTests: XCTestCase {
             json: #"{"type":"pane_selection","pane_id":"w1:p1","text":"a\nb\nc\nd\ne\nf\n\n"}"#
         ))
         let text = try await read.value
-        XCTAssertEqual(text, "d\ne\nf", "the last 3 lines, not the last 3 rows")
+        XCTAssertEqual(text, PaneTextCapture(text: "d\ne\nf", truncated: true), "the last 3 lines, not the last 3 rows")
         try await Task.sleep(for: .milliseconds(100))
         let written = await session.bridge.writtenCount
         XCTAssertEqual(written, index, "the read sent nothing but the one read")
@@ -3111,11 +3111,11 @@ final class HerdrScreenModelTests: XCTestCase {
             json: #"{"type":"pane_selection","pane_id":"w1:p1","text":"one\ntwo\n\n\n"}"#
         ))
         let text = try await read.value
-        XCTAssertEqual(text, "one\ntwo")
+        XCTAssertEqual(text, PaneTextCapture(text: "one\ntwo", truncated: false))
     }
 
-    /// Herdr refuses a read whose content revision the pane has passed; the window is worked out again from
-    /// the newer content and read once more.
+    /// Herdr refuses a read whose content revision the pane has passed; the window is worked out again and
+    /// read once more, live, naming no revision, since the engine may still hold the refused one.
     func testReadPaneTextRetriesOnceOnStaleContent() async throws {
         let harness = await makeHarness()
         let session = try await shownScrolledPane(harness)
@@ -3124,13 +3124,17 @@ final class HerdrScreenModelTests: XCTestCase {
         let read = Task { try await harness.model.readPaneText("w1:p1", lines: 3) }
         let first = try await nextWrite(session.bridge, from: &index, command)
         await session.bridge.serve(HerdrConnectionTests.reply(id: first.id, error: ("stale_content", "pane content changed")))
+        let firstRequest = try selectionRead(try await session.bridge.written(index - 1))
+        XCTAssertEqual(firstRequest.revision, 4)
         let second = try await nextWrite(session.bridge, from: &index, command)
         XCTAssertEqual(second.method, HerdrScreenModel.paneSelectionReadMethod)
+        let secondRequest = try selectionRead(try await session.bridge.written(index - 1))
+        XCTAssertNil(secondRequest.revision, "the retry is a live read")
         await session.bridge.serve(HerdrConnectionTests.reply(
             id: second.id, json: #"{"type":"pane_selection","pane_id":"w1:p1","text":"fresh"}"#
         ))
         let text = try await read.value
-        XCTAssertEqual(text, "fresh")
+        XCTAssertEqual(text, PaneTextCapture(text: "fresh", truncated: false))
     }
 
     func testReadPaneTextThrowsNoSnapshotForAPaneWithoutContent() async throws {
