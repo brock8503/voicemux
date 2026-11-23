@@ -6,7 +6,7 @@ final class AgentContextBuilderTests: XCTestCase {
         screen: "terminal",
         server: "mac-mini",
         session: "logs",
-        window: "2:server",
+        window: "server",
         pane: "%4",
         paneCommand: "node",
         panePath: "~/svc/api"
@@ -27,7 +27,7 @@ final class AgentContextBuilderTests: XCTestCase {
             "remux_screen": "terminal",
             "remux_server": "mac-mini",
             "remux_session": "logs",
-            "remux_window": "2:server",
+            "remux_window": "server",
             "remux_pane": "%4",
             "remux_pane_command": "node",
             "remux_pane_path": "~/svc/api",
@@ -43,24 +43,24 @@ final class AgentContextBuilderTests: XCTestCase {
 
         XCTAssertEqual(
             AgentContextBuilder.contextUpdate(from: home, to: logs),
-            "User switched to session logs on mac-mini, window 2:server, pane %4 running node in ~/svc/api."
+            "User switched to session logs on mac-mini, window server, pane %4 running node in ~/svc/api."
         )
         XCTAssertEqual(
             AgentContextBuilder.contextUpdate(from: nil, to: logs),
-            "User switched to session logs on mac-mini, window 2:server, pane %4 running node in ~/svc/api."
+            "User switched to session logs on mac-mini, window server, pane %4 running node in ~/svc/api."
         )
     }
 
     func testContextUpdateDescribesMoveWithinSession() {
         var moved = logs
-        moved.window = "3:tests"
+        moved.window = "tests"
         moved.pane = "%7"
         moved.paneCommand = nil
         moved.panePath = nil
 
         XCTAssertEqual(
             AgentContextBuilder.contextUpdate(from: logs, to: moved),
-            "User moved to window 3:tests, pane %7 in session logs on mac-mini."
+            "User moved to window tests, pane %7 in session logs on mac-mini."
         )
     }
 

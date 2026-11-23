@@ -541,6 +541,11 @@ final class RemuxRootModel: ObservableObject {
     /// The runtime whose topology `agentContext` follows, and the subscription that follows it.
     private var agentContextRuntimeID: ObjectIdentifier?
     private var agentContextObservation: AnyCancellable?
+    /// What the current conversation knows of `agentContext`: set at its start, advanced by each update.
+    private var agentContextTold: AgentContextSnapshot?
+    /// The newest context update, which the next one waits for.
+    private var agentContextPush: Task<Void, Never>?
+    private var agentPhaseObservation: AnyCancellable?
 
     var setupSessionID: UUID? {
         currentSetupID
@@ -614,6 +619,13 @@ final class RemuxRootModel: ObservableObject {
             contextProvider: { agentSource.dynamicVariables() }
         )
         agentSource.model = self
+        // What changed while the conversation was connecting is told once it is live. The publisher
+        // announces the phase before it lands, so the update is sent without checking it again.
+        agentPhaseObservation = agent.$phase
+            .removeDuplicates()
+            .sink { [weak self] phase in
+                if phase == .live { self?.tellAgentContext() }
+            }
         herdrNotifications.sessions = { [weak self] workspaceID in
             self?.herdrNotificationState(of: workspaceID)
         }
@@ -2661,7 +2673,13 @@ final class RemuxRootModel: ObservableObject {
         guard let agentConfiguration, !agentConfiguration.agentID.isEmpty else {
             throw AgentConfigurationError.missingAgent
         }
-        return dependencies.makeAgentTransport(for: agentConfiguration)
+        return dependencies.agentTransportFactory(agentConfiguration)
+    }
+
+    /// The conversation's start hands it the context as dynamic variables; later updates are told from there.
+    fileprivate func agentDynamicVariablesForStart() -> [String: String] {
+        agentContextTold = agentContext
+        return AgentContextBuilder.dynamicVariables(from: agentContext)
     }
 
     /// A voice conversation keeps going in the background; a text one ends.
@@ -2676,12 +2694,22 @@ final class RemuxRootModel: ObservableObject {
         followAgentContext(of: shown?.runtime)
         let snapshot = shown.map { Self.agentContext(session: $0.session, runtime: $0.runtime) } ?? .home
         guard snapshot != agentContext else { return }
-        let old = agentContext
         agentContext = snapshot
-        guard agent.phase == .live,
-              let update = AgentContextBuilder.contextUpdate(from: old, to: snapshot)
+        if agent.phase == .live { tellAgentContext() }
+    }
+
+    /// Tells the conversation how `agentContext` differs from what it was last told. Updates go one at a
+    /// time, in order.
+    private func tellAgentContext() {
+        guard let told = agentContextTold,
+              let update = AgentContextBuilder.contextUpdate(from: told, to: agentContext)
         else { return }
-        Task { [agent] in await agent.pushContext(update) }
+        agentContextTold = agentContext
+        let previous = agentContextPush
+        agentContextPush = Task { [agent] in
+            await previous?.value
+            await agent.pushContext(update)
+        }
     }
 
     private func shownTerminal() -> (session: ActiveTerminalSession, runtime: TerminalRuntime?)? {
@@ -2731,10 +2759,9 @@ final class RemuxRootModel: ObservableObject {
             guard let topology = model.session?.topology else { break }
             snapshot.session = topology.sessionName
             guard let activeWindowID = topology.activeWindowID,
-                  let index = topology.windows.firstIndex(where: { $0.id == activeWindowID })
+                  let window = topology.windows.first(where: { $0.id == activeWindowID })
             else { break }
-            let window = topology.windows[index]
-            snapshot.window = "\(index):\(window.name)"
+            snapshot.window = window.name
             guard let paneID = window.activePaneID,
                   let pane = topology.panes.first(where: { $0.id == paneID })
             else { break }
@@ -2953,6 +2980,6 @@ private final class AgentSessionSource {
     }
 
     func dynamicVariables() -> [String: String] {
-        AgentContextBuilder.dynamicVariables(from: model?.agentContext ?? .home)
+        model?.agentDynamicVariablesForStart() ?? AgentContextBuilder.dynamicVariables(from: .home)
     }
 }

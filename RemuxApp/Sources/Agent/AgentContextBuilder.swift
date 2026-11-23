@@ -5,6 +5,7 @@ struct AgentContextSnapshot: Equatable, Sendable {
     var screen: String
     var server: String?
     var session: String?
+    /// The window's name. tmux's window index isn't known here, so none is made up.
     var window: String?
     var pane: String?
     var paneCommand: String?

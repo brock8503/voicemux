@@ -40,7 +40,8 @@ struct RemuxAppDependencies: Sendable {
     let herdrZoomKeepers: HerdrZoomKeepers
     /// Where the agent's configuration and app secret are kept.
     let agentCredentialStore: any AgentCredentialStore
-    private let agentTransportFactory: @MainActor @Sendable (AgentConfiguration) -> any AgentTransport
+    /// Makes the transport for one agent conversation with a configuration.
+    let agentTransportFactory: @MainActor @Sendable (AgentConfiguration) -> any AgentTransport
     private let sshRootService: RemuxSSHRootService
     /// The SFTP sessions previews and attachments share, one per server transfer connection.
     private let sftpSessions: RemuxTransferSFTPSessions
@@ -155,9 +156,8 @@ struct RemuxAppDependencies: Sendable {
             _ profileRepository: any ConnectionProfileRepository,
             _ credentialStore: any SSHCredentialStore
         ) async throws -> Bool = RemuxAppDependencies.liveDebugConnectionSeeder,
-        agentCredentialStore: any AgentCredentialStore = InMemoryAgentCredentialStore(),
-        // nil: a transport that replays an empty script; `live()` passes the ElevenLabs transport.
-        agentTransportFactory: (@MainActor @Sendable (AgentConfiguration) -> any AgentTransport)? = nil
+        agentCredentialStore: any AgentCredentialStore,
+        agentTransportFactory: @escaping @MainActor @Sendable (AgentConfiguration) -> any AgentTransport
     ) {
         self.profileRepository = profileRepository
         self.settingsRepository = settingsRepository
@@ -193,9 +193,7 @@ struct RemuxAppDependencies: Sendable {
         self.herdrBridgeOpener = herdrBridgeOpener
         self.debugConnectionSeeder = debugConnectionSeeder
         self.agentCredentialStore = agentCredentialStore
-        self.agentTransportFactory = agentTransportFactory ?? { _ in
-            ScriptedAgentTransport(script: AgentScript(steps: []))
-        }
+        self.agentTransportFactory = agentTransportFactory
     }
 
     @MainActor
@@ -274,12 +272,6 @@ struct RemuxAppDependencies: Sendable {
                 tokenProvider: AgentTokenProvider()
             )
         }
-    }
-
-    /// A transport for one agent conversation with this configuration.
-    @MainActor
-    func makeAgentTransport(for configuration: AgentConfiguration) -> any AgentTransport {
-        agentTransportFactory(configuration)
     }
 
     @MainActor
@@ -800,7 +792,10 @@ struct RemuxAppDependencies: Sendable {
                 UITestingMissingHerdrBridge()
             },
             agentCredentialStore: scriptedAgent?.store ?? InMemoryAgentCredentialStore(),
-            agentTransportFactory: scriptedAgent?.factory
+            // Without a script the store is empty, so a launch fails before it asks for a transport.
+            agentTransportFactory: scriptedAgent?.factory ?? { @MainActor @Sendable _ in
+                ScriptedAgentTransport(script: AgentScript(steps: []))
+            }
         )
     }
 
