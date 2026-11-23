@@ -22,6 +22,9 @@ packages:
   Citadel:
     url: https://github.com/h3nock/Citadel.git
     revision: 5089c5e1952a829f4bc02354d74d5ceefd7af254
+  ElevenLabs:
+    url: https://github.com/elevenlabs/elevenlabs-swift-sdk.git
+    revision: 776a2a618ecf1144fbef9a9cf50edab64495b321
 targets:
   Remux:
     type: application
@@ -56,6 +59,8 @@ targets:
       - framework: ../ghostty-remux-upstream-rebuild/macos/GhosttyKit.xcframework
         embed: false
       - package: Citadel
+      - package: ElevenLabs
+        product: ElevenLabs
     info:
       path: RemuxApp/Info.plist
       properties:

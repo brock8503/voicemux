@@ -21,6 +21,18 @@ enum AgentToolReply: Equatable, Sendable {
 
 enum AgentToolStatus: Equatable, Sendable { case running, done, failed(String), awaitingApproval, denied }
 
+extension AgentToolReply {
+    /// The status a tool record shows once the handler returned this reply.
+    var toolStatus: AgentToolStatus {
+        switch self {
+        case .result: return .done
+        case .pending: return .awaitingApproval
+        case .failure(_, userRejected: true): return .denied
+        case .failure(let message, userRejected: false): return .failed(message)
+        }
+    }
+}
+
 struct AgentToolRecord: Equatable, Identifiable, Sendable {
     let id: String
     let name: String

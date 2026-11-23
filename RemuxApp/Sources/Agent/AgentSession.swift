@@ -113,7 +113,7 @@ import Foundation
 
     func resolvePendingTool(callID: String, reply: AgentToolReply) async {
         guard let record = toolRecord(callID), record.status == .awaitingApproval else { return }
-        setStatus(callID, Self.status(for: reply))
+        setStatus(callID, reply.toolStatus)
         do {
             try await transport?.sendToolResult(callID: callID, reply: reply)
         } catch {
@@ -141,17 +141,8 @@ import Foundation
             summary: AgentToolSummary.format(name: call.name, arguments: call.arguments),
             status: .running)))
         let reply = await toolHandler?(call) ?? .failure(message: "Tools are unavailable.", userRejected: false)
-        setStatus(call.id, Self.status(for: reply))
+        setStatus(call.id, reply.toolStatus)
         return reply
-    }
-
-    private static func status(for reply: AgentToolReply) -> AgentToolStatus {
-        switch reply {
-        case .result: return .done
-        case .pending: return .awaitingApproval
-        case .failure(_, userRejected: true): return .denied
-        case .failure(let message, userRejected: false): return .failed(message)
-        }
     }
 
     private func setStatus(_ id: String, _ status: AgentToolStatus) {
