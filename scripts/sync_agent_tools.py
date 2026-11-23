@@ -28,10 +28,13 @@ kept in sync by a Swift test) are ever touched. Webhook, system, MCP and
 any client tool with another name are left exactly as they are. Removal only detaches a tool from the
 agent's tool_ids (or drops the inline copy); workspace tool resources are never deleted.
 
-Shared workspace tools: an unattached workspace client tool that already has a catalog name is only
-overwritten and attached with --adopt-existing; otherwise it is reported and skipped. Two workspace
+Shared workspace tools: an unattached workspace client tool that already has a catalog name and already
+matches the snapshot is attached as is. One that differs is only overwritten and attached with
+--adopt-existing; otherwise it is reported and skipped, and the run never claims the agent is in sync. Two workspace
 tools sharing a catalog name abort the run. Redirects are never followed (the API key is a header) and
-the key is redacted from every error message. `tools` and `tool_ids` are never sent in one agent PATCH.
+the key is redacted from every error message. `tools` and `tool_ids` are never sent in one agent PATCH:
+the new `tool_ids` go first, and only then are legacy inline copies dropped, so a failure between the
+two leaves the agent with both copies rather than neither.
 """
 import argparse
 import json
@@ -147,7 +150,7 @@ def load_snapshot(path):
 
 
 def plan_sync(agent_id, desired, adopt_existing=False):
-    """Returns (report lines, tool writes, agent prompt patch or None)."""
+    """Returns (report lines, tool writes, agent prompt patch or None, skipped tool names)."""
     agent = api_request("GET", "/v1/convai/agents/%s" % agent_id)
     prompt = agent.get("conversation_config", {}).get("agent", {}).get("prompt", {})
     tool_ids = list(prompt.get("tool_ids") or [])
@@ -180,7 +183,7 @@ def plan_sync(agent_id, desired, adopt_existing=False):
             else:
                 lines.append("~ %s" % name)
                 writes.append(("patch", tool_id, config))
-        elif name in by_name and not adopt_existing:
+        elif name in by_name and not adopt_existing and not same_tool(config, workspace[by_name[name]]):
             lines.append("! workspace tool %s (%s) exists but isn't attached; rerun with --adopt-existing to overwrite it"
                          % (name, by_name[name]))
             skipped.add(name)
@@ -214,11 +217,13 @@ def plan_sync(agent_id, desired, adopt_existing=False):
     if ids_changed or inline_changed:
         patch = {"kept_ids": kept_ids, "attach": attach, "changes_ids": ids_changed,
                  "inline": remaining_inline if inline_changed else None}
-    return lines, writes, patch
+    return lines, writes, patch, sorted(skipped)
 
 
-def apply_plan(agent_id, writes, patch):
-    created = {}
+def apply_plan(agent_id, writes, patch, created=None):
+    """Writes the plan. `created` (name -> new tool id) is filled as each POST succeeds, so a caller can
+    report what exists if a later step fails."""
+    created = {} if created is None else created
     for kind, target, config in writes:
         if kind == "patch":
             api_request("PATCH", "/v1/convai/tools/%s" % target, {"tool_config": config})
@@ -227,13 +232,14 @@ def apply_plan(agent_id, writes, patch):
     if patch is None:
         return
     ids = patch["kept_ids"] + [created[v] if kind == "new" else v for kind, v in patch["attach"]]
-    # Never send `tools` and `tool_ids` together: inline first, then the ids.
-    if patch["inline"] is not None:
-        api_request("PATCH", "/v1/convai/agents/%s" % agent_id,
-                    {"conversation_config": {"agent": {"prompt": {"tools": patch["inline"]}}}})
+    # Never send `tools` and `tool_ids` together. The ids go first, so the workspace replacements are
+    # attached before any legacy inline copy is dropped.
     if patch["changes_ids"]:
         api_request("PATCH", "/v1/convai/agents/%s" % agent_id,
                     {"conversation_config": {"agent": {"prompt": {"tool_ids": ids}}}})
+    if patch["inline"] is not None:
+        api_request("PATCH", "/v1/convai/agents/%s" % agent_id,
+                    {"conversation_config": {"agent": {"prompt": {"tools": patch["inline"]}}}})
 
 
 def agent_id_arg(value):
@@ -257,22 +263,32 @@ def main(argv=None):
         return 2
     path = args.snapshot or (FULL_CONTROL_SNAPSHOT if args.full_control else DEFAULT_SNAPSHOT)
     desired = load_snapshot(path)
-    lines, writes, patch = plan_sync(args.agent_id, desired, args.adopt_existing)
+    lines, writes, patch, skipped = plan_sync(args.agent_id, desired, args.adopt_existing)
     print("Agent %s, %d catalog tools from %s" % (args.agent_id, len(desired), os.path.basename(path)))
     print("\n".join(lines) if lines else "(no catalog tools)")
+    skipped_note = ("Not in sync: skipped %s (unattached workspace tools that differ from the snapshot); "
+                    "rerun with --adopt-existing to overwrite and attach them." % ", ".join(skipped)) if skipped else None
     if not writes and patch is None:
-        print("Agent is in sync.")
+        print(skipped_note or "Agent is in sync.")
         return 0
     if not args.apply:
         print("(dry run, pass --apply to write)")
+        if skipped_note:
+            print(skipped_note)
         return 0
+    created = {}
     try:
-        apply_plan(args.agent_id, writes, patch)
+        apply_plan(args.agent_id, writes, patch, created)
     except BaseException:
-        print("apply failed part way; tools created so far exist unattached, so rerun with "
-              "--adopt-existing to attach them without creating duplicates", file=sys.stderr)
+        if created:
+            print("apply failed part way; these workspace tools were created but may not be attached: %s. "
+                  "Rerun with --adopt-existing to attach them without creating duplicates."
+                  % ", ".join("%s (%s)" % (name, tool_id) for name, tool_id in sorted(created.items())),
+                  file=sys.stderr)
         raise
     print("Applied.")
+    if skipped_note:
+        print(skipped_note)
     return 0
 
 

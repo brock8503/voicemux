@@ -131,8 +131,8 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(by_method["PATCH"][0][1]["tool_config"]["description"], "new text")
         self.assertEqual(len(by_method["POST"]), 1)
         self.assertEqual(by_method["POST"][0][1]["tool_config"]["name"], "get_screen_state")
-        inline_patch, ids_patch = self.agent_patches(fake)
-        # tools and tool_ids are never sent together; inline goes first.
+        ids_patch, inline_patch = self.agent_patches(fake)
+        # tools and tool_ids are never sent together; the ids go first, then the inline copies are dropped.
         self.assertEqual(set(inline_patch), {"tools"})
         self.assertEqual(set(ids_patch), {"tool_ids"})
         self.assertEqual(inline_patch["tools"], [{"type": "webhook", "name": "keep_me"}])
@@ -164,14 +164,40 @@ class SyncTests(unittest.TestCase):
             # Its legacy inline copy is kept because nothing replaced it.
             for prompt in self.agent_patches(fake):
                 self.assertNotIn("tools", prompt)
+            self.assertNotIn("in sync.", out.replace("Not in sync", ""))
+            self.assertIn("Not in sync: skipped list_servers", out)
+
+    def test_skipped_tool_is_never_reported_as_in_sync(self):
+        # Everything else matches, so there is nothing to write; the skip must still be reported.
+        workspace = {"i1": tool("list_sessions", "new text"), "i2": tool("get_screen_state"),
+                     "shared1": tool("list_servers", "someone else's")}
+        fake = FakeApi(agent(["i1", "i2"]), workspace)
+        for extra in ([], ["--apply"]):
+            code, out, err = self.run_main(fake, extra)
+            self.assertEqual(code, 0)
+            self.assertNotIn("Agent is in sync.", out)
+            self.assertIn("Not in sync: skipped list_servers", out)
+        self.assertEqual(fake.writes(), [])
+
+    def test_identical_unattached_tool_is_attached_without_adopt(self):
+        workspace = {"same1": tool("list_servers"), "i1": tool("list_sessions", "new text"),
+                     "i2": tool("get_screen_state")}
+        fake = FakeApi(agent(["i1", "i2"]), workspace)
+        code, out, err = self.run_main(fake, ["--apply"])
+        self.assertEqual(code, 0)
+        self.assertIn("+ list_servers (attach existing workspace tool)", out)
+        self.assertEqual([c[0] for c in fake.writes()], ["PATCH"])
+        self.assertEqual(self.agent_patches(fake), [{"tool_ids": ["i1", "i2", "same1"]}])
+        self.assertNotIn("skipped", out)
 
     def test_adopt_existing_overwrites_and_attaches(self):
         fake = self.shared_scenario()
         code, out, err = self.run_main(fake, ["--apply", "--adopt-existing"])
         self.assertEqual(code, 0)
         self.assertEqual(fake.workspace["shared1"]["description"], "d")
-        ids_patch = self.agent_patches(fake)[-1]
+        ids_patch, inline_patch = self.agent_patches(fake)
         self.assertIn("shared1", ids_patch["tool_ids"])
+        self.assertEqual(inline_patch, {"tools": [{"type": "webhook", "name": "keep_me"}]})
 
     def test_duplicate_workspace_names_abort(self):
         fake = self.shared_scenario()
@@ -192,15 +218,38 @@ class SyncTests(unittest.TestCase):
                 raise RuntimeError("boom")
             return real(method, path, body)
 
-        with self.assertRaises(RuntimeError):
-            self.run_main(failing, ["--apply"])
+        err = self.run_failing(failing, RuntimeError)
         posts = lambda: [c for c in fake.calls if c[0] == "POST"]
         self.assertEqual(len(posts()), 3)
+        self.assertIn("were created but may not be attached: get_screen_state (tool_new3), "
+                      "list_servers (tool_new1), list_sessions (tool_new2)", err)
         fake.calls.clear()
         code, out, err = self.run_main(fake, ["--apply", "--adopt-existing"])
         self.assertEqual(code, 0)
         self.assertEqual(posts(), [])
-        self.assertEqual(len(self.agent_patches(fake)[-1]["tool_ids"]), 3)
+        self.assertEqual(len(self.agent_patches(fake)[0]["tool_ids"]), 3)
+
+    def run_failing(self, fake, error):
+        """Runs --apply expecting `error`; returns what was printed to stderr."""
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"ELEVENLABS_API_KEY": "k"}, clear=True), \
+                mock.patch.object(sync, "api_request", fake), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            with self.assertRaises(error):
+                sync.main(["agent_1", "--snapshot", self.snapshot, "--apply"])
+        return err.getvalue()
+
+    def test_no_partial_failure_hint_when_nothing_was_created(self):
+        fake = FakeApi(agent([]), {})
+
+        def failing(method, path, body=None):
+            if method == "POST":
+                raise RuntimeError("boom")
+            return fake(method, path, body)
+
+        err = self.run_failing(failing, RuntimeError)
+        self.assertNotIn("adopt-existing", err)
+        self.assertEqual(fake.writes(), [])
 
     def test_catalog_names_fixture_matches_expected_by_value(self):
         expected = sorted("""
