@@ -234,6 +234,28 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
         let indexes = try await withTimeout { try await reply.value }
         XCTAssertEqual(indexes, [0: 1, 3: 2])
     }
+
+    func testWindowIndexesSkipsMalformedLinesAndToleratesWhitespace() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        var n = h.nextCommandNumber
+        let reply = Task { try await h.controller.windowIndexes() }
+        try await waitUntil("not written") { h.recorder.hasWrites }
+        _ = h.recorder.takeStrings()
+        h.controller.pump(Data(responseBlock(commandNumber: &n, body: "@1  2\n@4 3\r\n@x 1\n").utf8))
+        let indexes = try await withTimeout { try await reply.value }
+        XCTAssertEqual(indexes, [1: 2, 4: 3])
+    }
+
+    func testKillSessionFailsWithSessionUnavailableWhenExitArrivesFirst() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        let reply = Task { try await h.controller.killSession(named: "mine") }
+        try await waitUntil("not written") { h.recorder.hasWrites }
+        _ = h.recorder.takeStrings()
+        h.controller.pump(Data("%exit\n".utf8))
+        await XCTAssertThrowsErrorAsync(try await withTimeout { try await reply.value }) {
+            XCTAssertEqual($0 as? TmuxCommandError, .sessionUnavailable)
+        }
+    }
 }
 
 @MainActor

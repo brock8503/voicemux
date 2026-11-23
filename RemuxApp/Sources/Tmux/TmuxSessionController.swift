@@ -1206,12 +1206,14 @@ final class TmuxSessionController: @unchecked Sendable {
                 submitCommandOnWriter(command, completion: { continuation.resume(with: $0) })
             }
         }
-        let (text, truncated) = TmuxPaneCapture.trimmed(body)
+        let (text, truncated) = TmuxPaneCapture.trimmed(body, lines: TmuxPaneCapture.clampedLines(lines))
         return TmuxPaneText(paneID: paneID, text: text, truncated: truncated)
     }
 
     /// Kills the session called `name`. The name is single-quoted for tmux, so
-    /// one holding a quote or a line break is rejected.
+    /// one holding a quote or a line break is rejected. Killing the session
+    /// this client is attached to may throw `.sessionUnavailable` even though
+    /// the kill succeeded: tmux sends `%exit` and closes before it replies.
     func killSession(named name: String) async throws {
         guard !name.contains("'"), !name.contains(where: \.isNewline) else {
             throw TmuxCommandError.invalidCommand

@@ -32,4 +32,43 @@ final class TmuxPaneCaptureTests: XCTestCase {
         XCTAssertEqual(out, "a\nb")
         XCTAssertFalse(truncated)
     }
+
+    func testTrimKeepsOnlyLastRequestedLines() {
+        let text = (1...30).map { "l\($0)" }.joined(separator: "\n") + "\n\n\n"
+        let (out, truncated) = TmuxPaneCapture.trimmed(text, lines: 5)
+        XCTAssertEqual(out, "l26\nl27\nl28\nl29\nl30")
+        XCTAssertTrue(truncated)
+        XCTAssertEqual(TmuxPaneCapture.trimmed("a\nb", lines: 5).text, "a\nb")
+    }
+
+    func testTrimSkipsContinuationBytesWhenCutLandsMidScalar() {
+        // 6000 bytes of 3-byte scalars; the cut at byte 1904 is inside one.
+        let text = String(repeating: "…", count: 2000)
+        let (out, truncated) = TmuxPaneCapture.trimmed(text)
+        XCTAssertTrue(truncated)
+        XCTAssertLessThanOrEqual(out.utf8.count, 4096)
+        XCTAssertFalse(out.contains("\u{FFFD}"))
+        XCTAssertEqual(out, String(repeating: "…", count: 1365))
+    }
+
+    func testTrimSingleOverlongLineWithoutNewline() {
+        let (out, truncated) = TmuxPaneCapture.trimmed(String(repeating: "z", count: 5000))
+        XCTAssertTrue(truncated)
+        XCTAssertEqual(out, String(repeating: "z", count: 4096))
+    }
+
+    func testTrimCutExactlyOnLineStartKeepsThatLine() {
+        let tail = "first\n" + String(repeating: "b", count: 4090)
+        let (out, truncated) = TmuxPaneCapture.trimmed("xxxx\n" + tail)
+        XCTAssertTrue(truncated)
+        XCTAssertEqual(out, tail)
+    }
+
+    func testTrimCutInsideLineDropsToLaterLine() {
+        let l2 = String(repeating: "b", count: 4000)
+        let l3 = String(repeating: "c", count: 80)
+        let (out, truncated) = TmuxPaneCapture.trimmed(String(repeating: "a", count: 50) + "\n" + l2 + "\n" + l3)
+        XCTAssertTrue(truncated)
+        XCTAssertEqual(out, l2 + "\n" + l3)
+    }
 }

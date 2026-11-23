@@ -13,19 +13,34 @@ struct TmuxPaneText: Equatable, Sendable {
 enum TmuxPaneCapture {
     static let lineRange = 1...500
 
+    static func clampedLines(_ lines: Int) -> Int {
+        min(max(lines, lineRange.lowerBound), lineRange.upperBound)
+    }
+
     static func command(paneID: TmuxPaneID, lines: Int) -> String {
-        let clamped = min(max(lines, lineRange.lowerBound), lineRange.upperBound)
+        let clamped = clampedLines(lines)
         return "capture-pane -p -J -t %\(paneID.rawValue) -S -\(clamped)"
     }
 
-    /// Drops trailing blank lines, then keeps the last `maxBytes` UTF-8 bytes,
-    /// starting on a line boundary (or, in a single over-long line, on a
-    /// character boundary).
-    static func trimmed(_ text: String, maxBytes: Int = 4096) -> (text: String, truncated: Bool) {
+    /// Drops trailing blank lines, keeps the last `lines` lines (`capture-pane
+    /// -S -N` returns N scrollback lines plus the whole visible screen), then
+    /// keeps the last `maxBytes` UTF-8 bytes, starting on a line boundary (or,
+    /// in a single over-long line, on a character boundary).
+    static func trimmed(
+        _ text: String,
+        lines: Int = .max,
+        maxBytes: Int = 4096
+    ) -> (text: String, truncated: Bool) {
         var body = Substring(text)
         while let last = body.last, last.isNewline { body.removeLast() }
+        var rows = body.split(separator: "\n", omittingEmptySubsequences: false)
+        let droppedRows = rows.count > lines
+        if droppedRows {
+            rows = Array(rows.suffix(max(lines, 0)))
+            body = Substring(rows.joined(separator: "\n"))
+        }
         let bytes = Array(body.utf8)
-        guard bytes.count > maxBytes else { return (String(body), false) }
+        guard bytes.count > maxBytes else { return (String(body), droppedRows) }
 
         var start = bytes.count - maxBytes
         if bytes[start - 1] != UInt8(ascii: "\n") {
