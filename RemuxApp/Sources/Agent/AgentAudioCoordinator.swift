@@ -135,25 +135,17 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     }
 
     /// Finishes dictation, or stops it where it is once `dictationFinishLimit` has passed without the finish.
+    /// Either way it returns only when the finish does, which is once the capture has torn down: a stop makes
+    /// the waiting finish return after the teardown, so the conversation never opens the microphone while
+    /// dictation's session is still deactivating.
     private func finishDictationWithinLimit() async {
-        let finished = AgentOnce()
-        var limit: Task<Void, Never>?
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let done = { @MainActor in
-                if finished.claim() { continuation.resume() }
-            }
-            Task { @MainActor [dictation] in
-                await dictation.finishDictation()
-                done()
-            }
-            limit = Task { @MainActor [dictation, sleep] in
-                await sleep(Self.dictationFinishLimit)
-                guard !Task.isCancelled, !finished.isClaimed else { return }
-                dictation.stopDictationImmediately()
-                done()
-            }
+        let limit = Task { @MainActor [dictation, sleep] in
+            await sleep(Self.dictationFinishLimit)
+            guard !Task.isCancelled else { return }
+            dictation.stopDictationImmediately()
         }
-        limit?.cancel()
+        await dictation.finishDictation()
+        limit.cancel()
     }
 
     /// Reactivates the audio session the interruption took, unmutes the microphone it muted, and clears its
@@ -214,17 +206,5 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
         @unknown default:
             break
         }
-    }
-}
-
-/// Lets only the first of several racing callers through.
-@MainActor private final class AgentOnce {
-    private(set) var isClaimed = false
-
-    /// True for the first call only.
-    func claim() -> Bool {
-        guard !isClaimed else { return false }
-        isClaimed = true
-        return true
     }
 }

@@ -31,11 +31,15 @@ import XCTest
             log.append("teardown")
         }
 
+        /// Whether stopping lets a hung finish return at once. When false, the teardown that follows the stop
+        /// waits for the test to open `teardownGate`, as a capture session slow to deactivate.
+        var stopReleasesTeardown = true
+
         /// Stops at once, keeping the draft, and lets a hung finish return, as the composer does.
         func stopDictationImmediately() {
             log.append("stopDictationImmediately")
             isDictating = false
-            teardownGate?.open()
+            if stopReleasesTeardown { teardownGate?.open() }
         }
     }
 
@@ -151,6 +155,30 @@ import XCTest
         XCTAssertEqual(entries.last, "start")
         XCTAssertEqual(harness.transport.log.first, "start(voice)")
         XCTAssertEqual(harness.session.presentation, .voice)
+    }
+
+    func testTheCapWaitsForTheDictationTeardownBeforeVoiceStarts() async {
+        let harness = makeHarness(isDictating: true, sleep: { _ in })
+        let gate = AgentTestGate()
+        harness.dictation.teardownGate = gate
+        harness.dictation.stopReleasesTeardown = false
+
+        let start = Task { await harness.coordinator.startVoice() }
+        let stopped = await agentWaitUntil { harness.log.entries.contains("stopDictationImmediately") }
+        XCTAssertTrue(stopped)
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(
+            harness.log.entries, ["finishDictation", "stopDictationImmediately"],
+            "voice waits for the capture to tear down after the cap"
+        )
+        XCTAssertEqual(harness.transport.startCount, 0)
+
+        gate.open()
+        await start.value
+
+        XCTAssertEqual(
+            harness.log.entries, ["finishDictation", "stopDictationImmediately", "teardown", "permission", "start"]
+        )
     }
 
     func testADictationFinishInTimeIsNotCutOff() async {
