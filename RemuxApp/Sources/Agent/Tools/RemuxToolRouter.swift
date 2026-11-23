@@ -11,6 +11,8 @@ struct AgentToolTimeouts: Equatable, Sendable {
     /// For tools that connect or wait for a command to finish, and the most any call gets from its
     /// arrival, approval included. Under the 120 seconds ElevenLabs waits for a client tool.
     var long: Duration = .seconds(115)
+    /// How long the live check of a pane's foreground program may take before it counts as not a shell.
+    var foregroundCheck: Duration = .seconds(2)
 
     static let longRunningTools: Set<String> = ["run_command", "open_session"]
 
@@ -41,14 +43,14 @@ struct AgentApprovalCancellation: Equatable, Sendable {
 ///
 /// An allowlisted run_command that skips approval is checked once more just
 /// before it is typed: the pane's foreground program is asked of tmux live,
-/// and anything but a shell (or no answer, always the case for Herdr) turns
-/// the call into an approval request instead. When that request can't be
-/// built (no pane is focused), the call fails.
+/// and anything but a shell (or no answer within `timeouts.foregroundCheck`,
+/// always the case for Herdr) turns the call into an approval request
+/// instead. When that request can't be built (no pane is focused), the call fails.
 ///
 /// The agent waits a fixed time from when it sent a call. An approved call
 /// gets what is left of `timeouts.long` from its arrival; with less than
-/// `minimumBudget` left, run_command is typed without waiting and says it
-/// was approved too late, and any other tool fails without running.
+/// `minimumBudget` left it fails without running, since nobody would read
+/// its result.
 @MainActor final class RemuxToolRouter {
     let control: any RemuxAppControlling
     var policy: AgentApprovalPolicy
@@ -62,7 +64,7 @@ struct AgentApprovalCancellation: Equatable, Sendable {
     /// The least time an approved call is run with; less left than this and it was approved too late.
     static let minimumBudget: Duration = .seconds(5)
 
-    static let approvedTooLateNote = "Approved too late to finish within the agent's time limit. Call read_pane to check."
+    static let approvedTooLateCommandMessage = "Approved too late to run within the agent's time limit. Ask again."
 
     /// Tools whose approval holds only in the session it was given in.
     static let sessionPinnedTools: Set<String> = focusedPaneTools.union([
@@ -131,6 +133,13 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         if let problem = blocker(for: tool) {
             return Self.failure(problem.errorDescription ?? "")
         }
+        // A `pane` of the wrong type is the agent's mistake to hear about, never a reason to use the focused pane.
+        let paneCommand: String?
+        do {
+            paneCommand = try targetPaneCommand(arguments)
+        } catch {
+            return Self.failure(Self.message(for: error))
+        }
         if let approved {
             if Self.sessionPinnedTools.contains(tool.name), currentScope != approved.scope {
                 return Self.failure("You switched sessions after approving this. Ask again.")
@@ -151,14 +160,14 @@ struct AgentApprovalCancellation: Equatable, Sendable {
             case nil:
                 break
             }
-        } else if policy.requiresApproval(tool: tool, arguments: arguments, paneCommand: targetPaneCommand(arguments)) {
+        } else if policy.requiresApproval(tool: tool, arguments: arguments, paneCommand: paneCommand) {
             return enqueue(call, arguments: arguments, arrival: arrival)
         } else if tool.name == "run_command", !policy.typeFreely {
             // Allowlisted: the screen said the pane runs a shell. Ask again, live, and type only into
             // the pane that was asked about.
-            let pane = targetPane(arguments)
+            let pane = try? targetPane(arguments)
             if let pane { arguments = arguments.setting("pane", to: .string(pane)) }
-            guard AgentApprovalPolicy.isShell(await control.paneForegroundCommand(pane)) else {
+            guard AgentApprovalPolicy.isShell(await liveForegroundCommand(pane)) else {
                 return enqueue(call, arguments: arguments, arrival: arrival)
             }
         }
@@ -197,16 +206,27 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         return AgentApprovalScope(server: state.server, session: state.session)
     }
 
-    /// The pane `arguments` target: its `pane`, else the focused pane; nil on Home.
-    private func targetPane(_ arguments: AgentToolArguments) -> String? {
+    /// The pane `arguments` target: its `pane`, else the focused pane; nil on Home. Throws when `pane`
+    /// is not a string.
+    private func targetPane(_ arguments: AgentToolArguments) throws -> String? {
+        let named = try arguments.stringIfPresent("pane")
         guard case .terminal(let state) = control.screen else { return nil }
-        return (try? arguments.stringIfPresent("pane")) ?? state.focusedPane
+        return named ?? state.focusedPane
     }
 
     /// The foreground program of the pane `arguments` target, nil when the screen doesn't list it.
-    private func targetPaneCommand(_ arguments: AgentToolArguments) -> String? {
-        guard case .terminal(let state) = control.screen, let pane = targetPane(arguments) else { return nil }
+    private func targetPaneCommand(_ arguments: AgentToolArguments) throws -> String? {
+        guard case .terminal(let state) = control.screen, let pane = try targetPane(arguments) else { return nil }
         return state.panes.first { $0.id == pane }?.command
+    }
+
+    /// The foreground program tmux reports for `pane` now, or nil when it doesn't answer within
+    /// `timeouts.foregroundCheck`.
+    private func liveForegroundCommand(_ pane: String?) async -> String? {
+        let control = self.control
+        let outcome = await Self.race(timeout: timeouts.foregroundCheck) { await control.paneForegroundCommand(pane) }
+        guard case .finished(let command) = outcome else { return nil }
+        return command
     }
 
     private func paneExists(_ pane: String) -> Bool {
@@ -234,22 +254,17 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         let control = self.control
         let handler = tool.handler
         var limit = timeouts.limit(for: tool.name)
-        var tooLate = false
         if approved {
             let remaining = timeouts.long - (ContinuousClock.now - arrival)
-            if remaining < Self.minimumBudget {
-                guard tool.name == "run_command" else {
-                    return Self.failure(
-                        "\(tool.name) was approved too late to finish within the agent's time limit, so it didn't run. Ask again if it's still wanted."
-                    )
-                }
-                tooLate = true
-                limit = Self.minimumBudget
-            } else {
-                limit = min(limit, remaining)
+            guard remaining >= Self.minimumBudget else {
+                if tool.name == "run_command" { return Self.failure(Self.approvedTooLateCommandMessage) }
+                return Self.failure(
+                    "\(tool.name) was approved too late to finish within the agent's time limit, so it didn't run. Ask again if it's still wanted."
+                )
             }
+            limit = min(limit, remaining)
         }
-        let arguments = arguments.withBudget(tooLate ? .zero : limit)
+        let arguments = arguments.withBudget(limit)
         let outcome = await Self.race(timeout: limit) { () async -> Result<AgentToolOutput, Error> in
             do {
                 return .success(try await handler(arguments, control))
@@ -265,12 +280,7 @@ struct AgentApprovalCancellation: Equatable, Sendable {
                 return Self.failure("\(tool.name) was cancelled.")
             }
             return Self.failure("\(tool.name) was cancelled. It may already have happened. Call read_pane to check before retrying.")
-        case .finished(.success(var output)):
-            if tooLate {
-                output = AgentToolOutput(output.object.merging([
-                    "still_running": .bool(true), "note": .string(Self.approvedTooLateNote),
-                ]) { _, new in new })
-            }
+        case .finished(.success(let output)):
             // Every tool's output is scrubbed: window names, paths and commands can hold secrets too.
             let sent = output.mapStrings(redactor.scrub)
             guard let json = try? sent.jsonString() else {
@@ -378,6 +388,8 @@ struct AgentApprovalCancellation: Equatable, Sendable {
     private func approvalRequest(for call: AgentToolCall, arguments args: AgentToolArguments) throws -> AgentApprovalRequest {
         let title: String
         let detail: String
+        /// Set when `detail` is already escaped, so quoted parts keep their quotes unambiguous.
+        var escapedDetail: String?
         var target = try args.stringIfPresent("pane").map(AgentApprovalTarget.pane)
         switch call.name {
         case "type_text":
@@ -399,7 +411,8 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         case "rename_window":
             let window = try pinnedWindow(try args.string("window"))
             title = "Rename window"
-            detail = "\(RemuxAppControl.describe(window)) → \(try args.string("name"))"
+            detail = ""
+            escapedDetail = "\(Self.describeQuoted(window)) → \(Self.quoted(try args.string("name")))"
             target = .window(window.id)
         case "run_shortcut":
             title = "Run shortcut"
@@ -418,7 +431,8 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         case "close_window":
             let window = try pinnedWindow(try args.string("window"))
             title = "Close window"
-            detail = RemuxAppControl.describe(window)
+            detail = ""
+            escapedDetail = Self.describeQuoted(window)
             target = .window(window.id)
         case "kill_session":
             title = "Kill session"
@@ -445,9 +459,21 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         }
         return AgentApprovalRequest(
             id: call.id, toolName: call.name, title: Self.escapingNonPrintables(title),
-            detail: Self.escapingNonPrintables(detail), target: target,
+            detail: escapedDetail ?? Self.escapingNonPrintables(detail), target: target,
             scope: Self.sessionPinnedTools.contains(call.name) ? currentScope : nil, isMCP: false, call: call
         )
+    }
+
+    /// `window` for an approval prompt: its index, its name escaped and in double quotes, and its id, as
+    /// `1 "x (@5)" (@2)`, so a name can't pass for an index or id.
+    static func describeQuoted(_ window: AgentWindowSummary) -> String {
+        [window.index.map(String.init), quoted(window.name), "(\(escapingNonPrintables(window.id)))"]
+            .compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// `text` escaped by `escapingNonPrintables`, its double quotes escaped too, in double quotes.
+    static func quoted(_ text: String) -> String {
+        "\"" + escapingNonPrintables(text).replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
     /// `text` with backslashes doubled and every control or format character

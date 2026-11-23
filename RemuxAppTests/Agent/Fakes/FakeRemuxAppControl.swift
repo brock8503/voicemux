@@ -21,7 +21,8 @@ import Foundation
 ///
 /// Set `errors["methodName"]` to make that method throw after recording, and
 /// add a method name to `hangingMethods` to make that async method wait until
-/// its task is cancelled (supported by `readPane` and `runCommand`).
+/// its task is cancelled (supported by `readPane`, `runCommand` and `paneForegroundCommand`, which then
+/// answers zsh too late).
 ///
 /// `paneForegroundCommand` is not recorded. It answers from `liveCommands` when the pane is listed
 /// there, else from the pane's `command` in `screenValue`, and always nil in a Herdr session.
@@ -112,6 +113,10 @@ final class FakeRemuxAppControl: RemuxAppControlling {
     }
 
     func paneForegroundCommand(_ pane: String?) async -> String? {
+        if hangingMethods.contains("paneForegroundCommand") {
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)) }
+            return "zsh"
+        }
         guard case .terminal(let state) = screenValue, state.backend == .tmux,
               let id = pane ?? state.focusedPane else { return nil }
         if let live = liveCommands[id] { return live }

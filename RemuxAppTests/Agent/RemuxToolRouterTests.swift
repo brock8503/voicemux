@@ -176,7 +176,7 @@ final class RemuxToolRouterTests: XCTestCase {
         _ = await router.handle(call("rename_window", #"{"window":"2","name":"api"}"#, id: "c"))
         _ = await router.handle(call("send_keys", #"{"keys":["C-c","Enter"]}"#, id: "d"))
         XCTAssertEqual(approvals.pending.map(\.target), [.pane("%9"), .window("@2"), .window("@3"), .pane("%3")])
-        XCTAssertEqual(approvals.pending.map(\.detail), ["make", "1 logs (@2)", "2 build (@3) → api", "C-c Enter"])
+        XCTAssertEqual(approvals.pending.map(\.detail), ["make", #"1 "logs" (@2)"#, #"2 "build" (@3) → "api""#, "C-c Enter"])
     }
 
     func testApprovalRequestValidatesArgumentsFirst() async {
@@ -507,7 +507,7 @@ final class RemuxToolRouterTests: XCTestCase {
     func testApprovalDetailEscapesNonPrintables() async {
         let (router, _, approvals) = makeRouter()
         _ = await router.handle(call("rename_window", json(["window": "1", "name": "a\u{1b}[31mb\nc\rd\te\\f\u{202e}"]), id: "r"))
-        XCTAssertEqual(approvals.pending.first?.detail, #"1 logs (@2) → a\u{1B}[31mb\nc\rd\te\\f\u{202E}"#)
+        XCTAssertEqual(approvals.pending.first?.detail, #"1 "logs" (@2) → "a\u{1B}[31mb\nc\rd\te\\f\u{202E}""#)
         _ = await router.handle(call("type_text", json(["text": "col1\tcol2"]), id: "t"))
         XCTAssertEqual(approvals.pending.last?.detail, #"col1\tcol2"#)
     }
@@ -587,7 +587,18 @@ final class RemuxToolRouterTests: XCTestCase {
         renameWindows(control, ["@3": "a\u{1b}]0;x\u{7}"])
         _ = await router.handle(call("rename_window", json(["window": "@3", "name": "n"]), id: "r"))
         XCTAssertEqual(approvals.pending.first?.title, "Rename window")
-        XCTAssertEqual(approvals.pending.first?.detail, #"2 a\u{1B}]0;x\u{7} (@3) → n"#)
+        XCTAssertEqual(approvals.pending.first?.detail, #"2 "a\u{1B}]0;x\u{7}" (@3) → "n""#)
+    }
+
+    func testApprovalDetailQuotesWindowNamesSoTheyCannotPoseAsAnId() async {
+        let (router, control, approvals) = makeRouter()
+        renameWindows(control, ["@2": "x (@5)", "@3": #"y" (@1) "z"#])
+        _ = await router.handle(call("close_window", #"{"window":"@2"}"#, id: "c"))
+        _ = await router.handle(call("rename_window", json(["window": "@3", "name": #"a" b"#]), id: "r"))
+        XCTAssertEqual(approvals.pending.map(\.detail), [
+            #"1 "x (@5)" (@2)"#,
+            #"2 "y\" (@1) \"z" (@3) → "a\" b""#,
+        ])
     }
 
     func testCancelledSideEffectToolWarnsItMayHaveHappened() async {
@@ -618,7 +629,7 @@ final class RemuxToolRouterTests: XCTestCase {
         let reply = await router.handle(call("close_window", #"{"window":"scratch"}"#, id: "w"))
         XCTAssertEqual(reply, .pending)
         XCTAssertEqual(approvals.pending.first?.target, .window("@2"))
-        XCTAssertEqual(approvals.pending.first?.detail, "1 scratch (@2)")
+        XCTAssertEqual(approvals.pending.first?.detail, #"1 "scratch" (@2)"#)
         // Before the user answers, the original window is renamed and another takes its name.
         renameWindows(control, ["@2": "old", "@3": "scratch"])
         let approved = await router.resolveApproval(id: "w", approved: true)
@@ -707,18 +718,43 @@ final class RemuxToolRouterTests: XCTestCase {
         XCTAssertGreaterThan(budget, .seconds(14))
     }
 
-    func testRunCommandApprovedTooLateIsTypedAndSaysSo() async throws {
+    func testRunCommandApprovedTooLateIsNotTyped() async throws {
         let (router, control, approvals) = makeRouter()
-        control.commandResult = AgentPaneText(
-            pane: "%3", text: "$ make", truncated: false, stillRunning: true, note: RemuxAppControl.stillRunningNote
-        )
         let queuedRequest = await queued(router, approvals, "run_command", #"{"command":"make"}"#, elapsed: .seconds(112))
         let request = try XCTUnwrap(queuedRequest)
         let reply = await router.execute(request)
-        XCTAssertEqual(reply, .result(
-            #"{"note":"Approved too late to finish within the agent's time limit. Call read_pane to check.","ok":true,"pane":"%3","still_running":true,"text":"$ make","truncated":false}"#
-        ))
-        XCTAssertEqual(control.runCommandBudgets, [.zero], "typed without waiting")
+        XCTAssertEqual(reply, failure("Approved too late to run within the agent's time limit. Ask again."))
+        XCTAssertTrue(control.calls.isEmpty, "a command nobody waits for is never typed")
+        XCTAssertTrue(control.runCommandBudgets.isEmpty)
+    }
+
+    func testLiveForegroundCheckIsBounded() async {
+        let (router, control, approvals) = makeRouter(
+            timeouts: AgentToolTimeouts(standard: .seconds(20), long: .seconds(115), foregroundCheck: .milliseconds(50))
+        )
+        control.hangingMethods = ["paneForegroundCommand"]
+        let clock = ContinuousClock()
+        var reply: AgentToolReply?
+        let elapsed = await clock.measure { reply = await router.handle(call("run_command", #"{"command":"ls"}"#)) }
+        XCTAssertEqual(reply, .pending, "no answer in time counts as not a shell")
+        XCTAssertEqual(approvals.pending.first?.target, .pane("%3"))
+        XCTAssertLessThan(elapsed, .seconds(1))
+        XCTAssertTrue(control.calls.isEmpty)
+        XCTAssertEqual(AgentToolTimeouts().foregroundCheck, .seconds(2))
+    }
+
+    func testWrongTypePaneArgumentIsAnArgumentError() async {
+        let (router, control, approvals) = makeRouter()
+        for (name, json) in [
+            ("run_command", #"{"command":"ls","pane":3}"#),
+            ("type_text", #"{"text":"x","pane":true}"#),
+            ("send_keys", #"{"keys":["Enter"],"pane":["%3"]}"#),
+        ] {
+            let reply = await router.handle(call(name, json))
+            XCTAssertEqual(reply, failure("pane must be a string."), name)
+        }
+        XCTAssertTrue(approvals.pending.isEmpty)
+        XCTAssertTrue(control.calls.isEmpty, "never falls back to the focused pane")
     }
 
     func testOtherToolApprovedTooLateDoesNotRun() async throws {
