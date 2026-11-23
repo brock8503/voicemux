@@ -182,6 +182,8 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     var allowsTerminalKeys = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// What the agent's highlights call the tab of the window on screen.
+    @Environment(\.agentShownWindowKey) private var agentShownWindowKey
     /// Set once the first-time glide has played, or once a swipe has found the other pages without it.
     @AppStorage("terminal.toolbar.pagesGlideShown") private var pagesGlideShown = false
     /// The first-time glide's sideways shift, 0 at rest.
@@ -260,7 +262,9 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
                     isEnabled: navigation.isTabsEnabled,
                     action: onShowWindows
                 )
-                // The tab of a window not on screen, for the agent's highlight.
+                // The tab of every window: of the one on screen for the agent's actions on it, and of the others
+                // for its approvals there.
+                .agentWindowFrame(agentShownWindowKey)
                 .agentHighlightAnchor(AgentHighlightAnchorKey.windowsButton)
 
                 GhosttyKeyboardChromeDockButton(

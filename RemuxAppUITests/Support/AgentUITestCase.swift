@@ -14,6 +14,9 @@ class AgentUITestCase: RemuxUITestCase {
     ///     simulated server can't answer.
     ///   - controlReplyDelayMs: How long each canned answer is held back.
     ///   - typeFreely: Lets the agent run act tools (new_window, run_command) without asking for approval.
+    ///   - tmuxWindows: The simulated server's windows as JSON, for a server that answers what it is asked so
+    ///     windows and panes can change (`SimulatedTmuxServer`), for example
+    ///     `[{"id":0,"index":0,"name":"window-0","panes":[0,1]}]`. Without it the server only attaches.
     func launchWithAgentScript(
         _ name: String,
         seedServer: Bool = true,
@@ -23,8 +26,12 @@ class AgentUITestCase: RemuxUITestCase {
         autoSend: String? = nil,
         controlReplies: [String: Any]? = nil,
         controlReplyDelayMs: Int? = nil,
-        typeFreely: Bool = false
+        typeFreely: Bool = false,
+        tmuxWindows: String? = nil
     ) {
+        if let tmuxWindows {
+            app.launchEnvironment["REMUX_UI_TEST_TMUX_WINDOWS"] = tmuxWindows
+        }
         if typeFreely {
             app.launchEnvironment["REMUX_UI_TEST_AGENT_TYPE_FREELY"] = "1"
         }

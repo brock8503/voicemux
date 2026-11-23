@@ -24,6 +24,9 @@ struct AgentHighlight: Equatable, Identifiable {
     let isTyping: Bool
     /// The session an action acts in. Nil for an approval, which is only ever highlighted in its own session.
     let session: String?
+    /// For an action on a window: what its tab is known by (`AgentHighlightModel.windowKey`), its index as
+    /// tmux shows it. Nil for other targets and for approvals.
+    let windowKey: String?
 
     init(
         id: String,
@@ -33,7 +36,8 @@ struct AgentHighlight: Equatable, Identifiable {
         verb: String? = nil,
         animation: AgentHighlightAnimation = .none,
         isTyping: Bool = false,
-        session: String? = nil
+        session: String? = nil,
+        windowKey: String? = nil
     ) {
         self.id = id
         self.target = target
@@ -43,6 +47,7 @@ struct AgentHighlight: Equatable, Identifiable {
         self.animation = animation
         self.isTyping = isTyping
         self.session = session
+        self.windowKey = windowKey
     }
 
     static func approvalID(_ callID: String) -> String { "approval:\(callID)" }
@@ -79,11 +84,14 @@ enum AgentHighlightRegion: Equatable {
     case otherWindow
 }
 
-/// The frames the terminal screen offers for highlights, by highlight id, plus the windows button under
-/// `AgentHighlightAnchorKey.windowsButton`. Set with `anchorPreference` on the views that draw the target, so
-/// the overlay outlines exactly where they are.
+/// The frames the terminal screen offers for approval outlines that aren't a pane: the window on screen,
+/// under `shownWindow`, and the windows button, the tab of every window not on screen, under `windowsButton`.
+/// Set with `anchorPreference` on the views that draw the target, so the overlay outlines exactly where they
+/// are. Panes and window tabs have their own keys (`AgentPaneFramePreferenceKey`,
+/// `AgentWindowFramePreferenceKey`).
 struct AgentHighlightAnchorKey: PreferenceKey {
     static let windowsButton = "terminal.windows"
+    static let shownWindow = "terminal.shown-window"
 
     static let defaultValue: [String: Anchor<CGRect>] = [:]
 
@@ -92,28 +100,131 @@ struct AgentHighlightAnchorKey: PreferenceKey {
     }
 }
 
-/// Outlines each highlight's target in palette 3, with its label in a tag at the outline's top trailing corner.
-/// Highlights without an anchor (a target not on screen) draw nothing.
+/// One outline on the terminal. Highlights on the same place draw one outline between them: an approval
+/// over any action, else the action that started last, whose verb the chip shows.
+struct AgentOutline: Equatable, Identifiable {
+    enum Place: Hashable {
+        /// A pane on screen, by tmux id (`%4`).
+        case pane(String)
+        /// The window on screen, all of it: an approval for the window itself.
+        case shownWindow
+        /// The windows button: the tab of the window on screen for an action on it, and of every window not
+        /// on screen for an approval there.
+        case windowTab
+    }
+
+    let place: Place
+    let highlight: AgentHighlight
+
+    var id: Place { place }
+
+    /// The outlines `highlights` draw, in the order their places first come. `regions` places approvals,
+    /// by highlight id, as the terminal screen resolves them (`agentHighlightRegion(for:)`); an action's own
+    /// target places it, and an action on no pane or window draws nothing.
+    static func outlines(for highlights: [AgentHighlight], regions: [String: AgentHighlightRegion]) -> [AgentOutline] {
+        var order: [Place] = []
+        var chosen: [Place: AgentHighlight] = [:]
+        for highlight in highlights {
+            guard let place = place(of: highlight, region: regions[highlight.id]) else { continue }
+            if let current = chosen[place] {
+                // An approval keeps its place; a later action takes another action's.
+                guard current.style != .approval else { continue }
+            } else {
+                order.append(place)
+            }
+            chosen[place] = highlight
+        }
+        return order.compactMap { place in chosen[place].map { AgentOutline(place: place, highlight: $0) } }
+    }
+
+    private static func place(of highlight: AgentHighlight, region: AgentHighlightRegion?) -> Place? {
+        switch highlight.style {
+        case .approval:
+            switch region {
+            case .pane:
+                guard case .pane(let id) = highlight.target else { return nil }
+                return .pane(id)
+            case .shownWindow: return .shownWindow
+            case .otherWindow: return .windowTab
+            case nil: return nil
+            }
+        case .action:
+            switch highlight.target {
+            case .pane(let id): return .pane(id)
+            case .window: return .windowTab
+            case nil: return nil
+            }
+        }
+    }
+
+    /// The frame this outline takes, from what the terminal offers; nil when its target isn't on screen.
+    func anchor(
+        panes: [String: Anchor<CGRect>],
+        windows: [String: Anchor<CGRect>],
+        others: [String: Anchor<CGRect>]
+    ) -> Anchor<CGRect>? {
+        switch place {
+        case .pane(let id): panes[id]
+        case .shownWindow: others[AgentHighlightAnchorKey.shownWindow]
+        case .windowTab:
+            // An action outlines its own window's tab, which is only on screen while the window is shown.
+            highlight.style == .approval
+                ? others[AgentHighlightAnchorKey.windowsButton]
+                : highlight.windowKey.flatMap { windows[$0] }
+        }
+    }
+
+    /// What UI tests and VoiceOver find the outline by: plan 08's `agent.highlight` for an approval, else
+    /// `agent.highlight.pane.<id>` or `agent.highlight.window.<index>`.
+    var accessibilityIdentifier: String {
+        guard highlight.style == .action else { return "agent.highlight" }
+        switch place {
+        case .pane(let id): return "agent.highlight.pane.\(id)"
+        case .shownWindow, .windowTab: return "agent.highlight.window.\(highlight.windowKey ?? "")"
+        }
+    }
+}
+
+/// Draws the agent's outlines over the terminal: an approval in palette 3, an action in the accent with an
+/// inset glow. Each carries its label in a chip at its top trailing corner, and the pane the agent types into
+/// shows the typing indicator at its top leading corner, clear of the dock and keys over the
+/// terminal's foot. Window tabs pulse and new or zoomed panes flash when they appear, except under
+/// Reduce Motion. A target without a frame on screen draws nothing.
 struct AgentHighlightOverlay: View {
-    let highlights: [AgentHighlight]
-    let anchors: [String: Anchor<CGRect>]
+    let outlines: [AgentOutline]
+    /// The frame of each pane the agent types into.
+    let typingPanes: [Anchor<CGRect>]
+    let anchors: (AgentOutline) -> Anchor<CGRect>?
 
-    @Environment(\.remuxAppTheme) private var environmentTheme
-    private var theme: TerminalTheme { environmentTheme ?? .ghosttyDefault }
-
-    init(highlights: [AgentHighlight], anchors: [String: Anchor<CGRect>] = [:]) {
-        self.highlights = highlights
+    init(
+        outlines: [AgentOutline],
+        typingPanes: [Anchor<CGRect>] = [],
+        anchors: @escaping (AgentOutline) -> Anchor<CGRect>?
+    ) {
+        self.outlines = outlines
+        self.typingPanes = typingPanes
         self.anchors = anchors
     }
 
     var body: some View {
         GeometryReader { proxy in
+            let bounds = CGRect(origin: .zero, size: proxy.size)
             ZStack(alignment: .topLeading) {
-                ForEach(highlights) { highlight in
-                    if let anchor = anchors[highlight.id], !proxy[anchor].intersection(CGRect(origin: .zero, size: proxy.size)).isNull {
-                        // Kept on screen, so a grid wider than the viewport still shows its outline's tag.
-                        let frame = proxy[anchor].intersection(CGRect(origin: .zero, size: proxy.size))
-                        outline(highlight, frame: frame)
+                ForEach(outlines) { outline in
+                    if let anchor = anchors(outline), !proxy[anchor].intersection(bounds).isNull {
+                        // Kept on screen, so a grid wider than the viewport still shows its outline's chip.
+                        let frame = proxy[anchor].intersection(bounds)
+                        AgentOutlineView(outline: outline, size: frame.size)
+                            .padding(.leading, frame.minX)
+                            .padding(.top, frame.minY)
+                    }
+                }
+                ForEach(Array(typingPanes.enumerated()), id: \.offset) { _, anchor in
+                    let frame = proxy[anchor].intersection(bounds)
+                    if !frame.isNull, frame.height >= 36 {
+                        AgentTypingIndicator()
+                            .padding(5)
+                            .frame(width: frame.width, height: frame.height, alignment: .topLeading)
                             .padding(.leading, frame.minX)
                             .padding(.top, frame.minY)
                     }
@@ -123,81 +234,131 @@ struct AgentHighlightOverlay: View {
         }
         .allowsHitTesting(false)
     }
+}
 
-    private func outline(_ highlight: AgentHighlight, frame: CGRect) -> some View {
-        let ink = theme.paletteColor(3)
+/// One outline, its chip, and its pulse or flash.
+private struct AgentOutlineView: View {
+    let outline: AgentOutline
+    let size: CGSize
+
+    @Environment(\.remuxAppTheme) private var environmentTheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var scale: CGFloat = 1
+    @State private var opacity: Double = 1
+
+    private var theme: TerminalTheme { environmentTheme ?? .ghosttyDefault }
+    private var highlight: AgentHighlight { outline.highlight }
+    private var isApproval: Bool { highlight.style == .approval }
+    private var ink: Color { isApproval ? theme.paletteColor(3) : RemuxAccent.fill }
+    private var chipInk: Color {
+        isApproval ? Color(uiColor: AgentCaptionInk.inkOnPalette(3, theme: theme)) : RemuxAccent.onFill
+    }
+
+    /// The tab is shorter than a chip inside it would leave room for, so its chip sits on top of it.
+    private var chipSitsAbove: Bool { outline.place == .windowTab || size.height < 36 }
+
+    var body: some View {
         let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
-        return shape
-            .strokeBorder(ink, style: StrokeStyle(lineWidth: 1.5, dash: highlight.style == .action ? [4, 3] : []))
-            .overlay(alignment: .topTrailing) {
-                if frame.height >= 36 {
-                    Text(highlight.label)
-                        .font(RemuxFont.font(.caption2, weight: .medium))
-                        .lineLimit(1)
-                        .foregroundStyle(Color(uiColor: AgentCaptionInk.inkOnPalette(3, theme: theme)))
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(ink))
-                        .padding(3)
-                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                }
+        ZStack {
+            if !isApproval {
+                // The inset glow, inside the outline.
+                shape.inset(by: 1.5).strokeBorder(ink.opacity(0.18), lineWidth: 4)
             }
-            .frame(width: max(frame.width, 0), height: max(frame.height, 0))
-            .accessibilityElement()
-            .accessibilityLabel(Text("\(highlight.label)"))
-            .accessibilityIdentifier("agent.highlight")
+            shape.strokeBorder(ink, lineWidth: 1.5)
+        }
+        .opacity(opacity)
+        .overlay(alignment: .topTrailing) {
+            chip
+                .alignmentGuide(.top) { chipSitsAbove ? $0[.bottom] + 2 : $0[.top] - 3 }
+                .alignmentGuide(.trailing) { $0[.trailing] + (chipSitsAbove ? 0 : 3) }
+        }
+        .frame(width: max(size.width, 0), height: max(size.height, 0))
+        .scaleEffect(scale)
+        .accessibilityElement()
+        .accessibilityLabel(Text(isApproval ? highlight.label : "Agent"))
+        .accessibilityValue(Text(highlight.verb))
+        .accessibilityIdentifier(outline.accessibilityIdentifier)
+        // A new action on the same place animates again.
+        .task(id: highlight.id) { await animate() }
+    }
+
+    private var chip: some View {
+        Text(highlight.label)
+            .font(RemuxFont.font(.caption2, weight: .medium))
+            .lineLimit(1)
+            .foregroundStyle(chipInk)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(ink))
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .fixedSize()
+    }
+
+    /// A tab pulses 1.0 to 1.06 and back over 0.35 s; a pane flashes twice. Reduce Motion keeps both steady.
+    private func animate() async {
+        guard !reduceMotion else { return }
+        switch highlight.animation {
+        case .none:
+            break
+        case .tabPulse:
+            withAnimation(.easeOut(duration: 0.175)) { scale = 1.06 }
+            try? await Task.sleep(for: .milliseconds(175))
+            withAnimation(.easeIn(duration: 0.175)) { scale = 1 }
+        case .paneFlash:
+            for _ in 0..<2 {
+                withAnimation(.easeInOut(duration: 0.15)) { opacity = 0.15 }
+                try? await Task.sleep(for: .milliseconds(150))
+                withAnimation(.easeInOut(duration: 0.15)) { opacity = 1 }
+                try? await Task.sleep(for: .milliseconds(150))
+            }
+        }
     }
 }
 
-/// Offers the frames of the panes, or the whole window, that highlights outline in the terminal's viewport,
-/// placed on the viewport's grid by `GhosttyCompositeViewportLayout`, the layout the panes themselves take.
+/// Offers the frames of the panes the agent's highlights outline, by tmux pane id, and of the whole window on
+/// screen, placed on the viewport's grid by `GhosttyCompositeViewportLayout`, the layout the panes themselves
+/// take (`GhosttySingleViewportView` places each pane's UIKit view with the same `frame(for:)`).
 struct AgentHighlightViewportAnchors: View {
-    let regions: [String: AgentHighlightRegion]
+    /// The surface of each pane to offer, by tmux pane id.
+    let panes: [String: UUID]
+    let offersShownWindow: Bool
     let projection: GhosttyTerminalViewportPresentationProjection
     let size: CGSize
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            ForEach(frames, id: \.id) { item in
-                Color.clear
-                    .frame(width: item.rect.width, height: item.rect.height)
-                    .agentHighlightAnchor(item.id)
-                    .padding(.leading, item.rect.minX)
-                    .padding(.top, item.rect.minY)
+            if let layout {
+                ForEach(paneFrames(layout), id: \.id) { item in
+                    Color.clear
+                        .frame(width: item.rect.width, height: item.rect.height)
+                        .agentPaneFrame(item.id)
+                        .padding(.leading, item.rect.minX)
+                        .padding(.top, item.rect.minY)
+                }
+                if offersShownWindow {
+                    Color.clear
+                        .frame(width: layout.canvasSize.width, height: layout.canvasSize.height)
+                        .agentHighlightAnchor(AgentHighlightAnchorKey.shownWindow)
+                        .padding(.leading, layout.origin.x)
+                        .padding(.top, layout.origin.y)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private var frames: [(id: String, rect: CGRect)] {
-        guard !regions.isEmpty, let grid = projection.windowGrid, let cell = projection.cellMetrics,
-              let layout = GhosttyCompositeViewportLayout(bounds: CGRect(origin: .zero, size: size), grid: grid, cellMetrics: cell)
-        else { return [] }
-        return regions.sorted { $0.key < $1.key }.compactMap { id, region in
-            switch region {
-            case .pane(let surface):
-                guard let cells = projection.panes.first(where: { $0.id == surface })?.visibleFrame else { return nil }
-                return (id, layout.frame(for: cells))
-            case .shownWindow:
-                return (id, CGRect(origin: layout.origin, size: layout.canvasSize))
-            case .otherWindow:
-                return nil
-            }
-        }
+    private var layout: GhosttyCompositeViewportLayout? {
+        guard !panes.isEmpty || offersShownWindow, let grid = projection.windowGrid, let cell = projection.cellMetrics
+        else { return nil }
+        return GhosttyCompositeViewportLayout(bounds: CGRect(origin: .zero, size: size), grid: grid, cellMetrics: cell)
     }
 
-    /// The frame each highlight outlines: its own, or the windows button for a target in a window not on screen.
-    static func anchors(
-        for highlights: [AgentHighlight],
-        regions: [String: AgentHighlightRegion],
-        offered: [String: Anchor<CGRect>]
-    ) -> [String: Anchor<CGRect>] {
-        var anchors: [String: Anchor<CGRect>] = [:]
-        for highlight in highlights {
-            let key = regions[highlight.id] == .otherWindow ? AgentHighlightAnchorKey.windowsButton : highlight.id
-            anchors[highlight.id] = offered[key]
+    /// A pane with no visible frame (closed, or hidden behind a zoomed one) offers none.
+    private func paneFrames(_ layout: GhosttyCompositeViewportLayout) -> [(id: String, rect: CGRect)] {
+        panes.sorted { $0.key < $1.key }.compactMap { id, surface in
+            guard let cells = projection.panes.first(where: { $0.id == surface })?.visibleFrame else { return nil }
+            return (id, layout.frame(for: cells))
         }
-        return anchors
     }
 }
 

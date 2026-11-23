@@ -721,6 +721,8 @@ import GhosttyKit
             guard let self, self.windowIndexRefresh?.token == token else { return }
             self.windowIndexes = (key, indexes)
             self.windowIndexRefresh = nil
+            // The terminal names window tabs by index for the agent's highlights.
+            self.model?.agentHighlights.screenChanged()
         }
         windowIndexRefresh = (token, key, task)
     }

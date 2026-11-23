@@ -6,7 +6,8 @@ import Foundation
 ///
 /// `REMUX_UI_TEST_AGENT_CONTROL_REPLIES` holds canned answers as a JSON object keyed by method base name, for
 /// calls the simulated server can't answer; a call with one is recorded but not forwarded. `readPane` and
-/// `runCommand` take one as `{"pane": "%0", "text": "...", "truncated": false}`; `newWindow` takes `{}`.
+/// `runCommand` take one as `{"pane": "%0", "text": "...", "truncated": false}`; `newWindow` and `typeText`
+/// take `{}`.
 /// `REMUX_UI_TEST_AGENT_CONTROL_REPLY_DELAY_MS` holds each canned answer back, so a test can see the call run.
 @MainActor
 final class RecordingRemuxAppControl: RemuxAppControlling {
@@ -97,6 +98,7 @@ final class RecordingRemuxAppControl: RemuxAppControlling {
 
     func typeText(_ text: String, submit: Bool, pane: String?) async throws {
         record("typeText(\(text), submit: \(submit), pane: \(pane ?? "nil"))")
+        if await cannedReply("typeText") != nil { return }
         try await wrapped.typeText(text, submit: submit, pane: pane)
     }
 

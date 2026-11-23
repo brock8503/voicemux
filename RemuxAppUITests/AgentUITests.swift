@@ -700,4 +700,103 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(mic.waitForExistence(timeout: 3))
         XCTAssertFalse(mic.isEnabled, "dictation can start while the agent has the microphone")
     }
+
+    // MARK: Live activity
+
+    /// What the agent reads is outlined, with the verb in a chip, while it reads and a while after.
+    func testReadPaneOutlinesFocusedPaneWithVerb() {
+        launchWithAgentScript(
+            "activity-highlight", recordControl: true, highlightLingerMs: 5000, autoSend: "what's on screen",
+            controlReplies: Self.readPaneReply
+        )
+        app.buttons["agent.launch"].tap()
+        let outline = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'agent.highlight.pane.'")).firstMatch
+        XCTAssertTrue(outline.waitForExistence(timeout: 3), "calls: \(recordedControlCalls())")
+        XCTAssertEqual(outline.identifier, "agent.highlight.pane.%0")
+        XCTAssertEqual(outline.value as? String, "reading")
+        XCTAssertFalse(element("agent.highlight").exists, "the action drew plan 08's approval outline")
+    }
+
+    /// The simulated server's windows for the live activity tests: `window-0` with panes %0 and %1 side by
+    /// side, on screen, and `3:logs` with pane %4 behind it.
+    private static let activityWindows = #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
+
+    /// new_window names no window of its own: the tab of the window it makes is outlined.
+    func testNewWindowPulsesItsTab() {
+        launchWithAgentScript(
+            "activity-highlight", recordControl: true, highlightLingerMs: 5000, autoSend: "open a tests window",
+            typeFreely: true, tmuxWindows: Self.activityWindows
+        )
+        app.buttons["agent.launch"].tap()
+        // The new window is the third, at index 4 after 0 and 3.
+        let tab = element("agent.highlight.window.4")
+        XCTAssertTrue(tab.waitForExistence(timeout: 5), "calls: \(recordedControlCalls())")
+        XCTAssertEqual(tab.value as? String, "new window")
+        XCTAssertTrue(app.buttons["terminal.windows"].label.hasSuffix("3 of 3"), app.buttons["terminal.windows"].label)
+        XCTAssertFalse(app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'agent.highlight.pane.'")).firstMatch.exists)
+    }
+
+    /// The typing indicator stays up while a long paste runs, not just for its start.
+    func testTypingIndicatorCoversWholePaste() {
+        launchWithAgentScript(
+            "activity-highlight", recordControl: true, highlightLingerMs: 0, autoSend: "type make test",
+            controlReplies: ["typeText": [String: Any]()], controlReplyDelayMs: 6000, typeFreely: true
+        )
+        app.buttons["agent.launch"].tap()
+        let indicator = element("agent.typing-indicator")
+        XCTAssertTrue(indicator.waitForExistence(timeout: 3), "calls: \(recordedControlCalls())")
+        XCTAssertEqual(element("agent.highlight.pane.%0").value as? String, "typing")
+        // Well past the 0.6 s a highlight is shown at least, the paste still runs.
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(indicator.exists, "the indicator went before the paste finished")
+        XCTAssertFalse(app.staticTexts["agent.dock.line"].label.contains("Typed make test"), "the paste finished early")
+        XCTAssertTrue(indicator.waitForNonExistence(timeout: 8), "the indicator outlived the paste")
+    }
+
+    /// A pane the agent closes takes its outline with it, while the action still lingers.
+    func testHighlightDropsWhenPaneFrameDisappears() {
+        launchWithAgentScript(
+            "activity-highlight", recordControl: true, highlightLingerMs: 5000, autoSend: "close the other pane",
+            tmuxWindows: Self.activityWindows
+        )
+        app.buttons["agent.launch"].tap()
+        let dock = app.buttons["agent.dock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "Tap to review", timeout: 3))
+        dock.tap()
+        let run = app.buttons["agent.approval.c1.run"]
+        XCTAssertTrue(run.waitForExistence(timeout: 3))
+        XCTAssertTrue(element("agent.highlight").waitForExistence(timeout: 2), "the pane isn't outlined for approval")
+
+        run.tap()
+        XCTAssertTrue(waitForRecordedControlCall(prefix: "closePane(%1)", timeout: 3), "calls: \(recordedControlCalls())")
+        XCTAssertTrue(app.staticTexts["agent.tool.c1.status"].waitForLabel(containing: "done", timeout: 3))
+        XCTAssertTrue(element("agent.highlight.pane.%1").waitForNonExistence(timeout: 2), "the outline outlived its pane")
+        XCTAssertFalse(element("agent.highlight").exists)
+        XCTAssertFalse(element("agent.activity-chip").exists, "the closed pane went to the off-screen chip")
+        XCTAssertTrue(app.buttons["terminal.panes"].exists)
+    }
+
+    /// An action in a window not on screen is named in a chip, not outlined; tapping it shows that window.
+    func testOffscreenActionShowsChipAndJumps() {
+        launchWithAgentScript(
+            // Long enough to tap the chip and see the window while the read still lingers.
+            "activity-highlight", recordControl: true, highlightLingerMs: 20000, autoSend: "read the logs",
+            controlReplies: Self.readPaneReply, tmuxWindows: Self.activityWindows
+        )
+        app.buttons["agent.launch"].tap()
+        let chip = app.buttons["agent.activity-chip"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 4), "calls: \(recordedControlCalls())")
+        XCTAssertTrue(chip.waitForLabel(containing: "Agent is reading pane %4 in 3:logs", timeout: 3), chip.label)
+        XCTAssertFalse(element("agent.highlight.pane.%4").exists, "a pane not on screen is outlined")
+
+        chip.tap()
+        XCTAssertTrue(waitForRecordedControlCall(prefix: "focusPane(%4)", timeout: 3), "calls: \(recordedControlCalls())")
+        XCTAssertTrue(
+            element("agent.highlight.pane.%4").waitForExistence(timeout: 3),
+            "the logs window isn't shown: \(app.buttons["terminal.windows"].label), chip \(chip.exists), calls \(recordedControlCalls())"
+        )
+        XCTAssertTrue(chip.waitForNonExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["terminal.windows"].label.hasPrefix("Window 2 of 2"), app.buttons["terminal.windows"].label)
+    }
 }

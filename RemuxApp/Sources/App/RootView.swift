@@ -99,12 +99,18 @@ private struct RemuxRootContentView: View {
 }
 
 /// Hands the terminal what it outlines for the agent: `AgentHighlightModel.highlights`, the one source of
-/// `\.agentHighlights`, which merges the request under review with the tool calls running or just run.
+/// `\.agentHighlights`, which merges the request under review with the tool calls running or just run; the
+/// action it runs out of sight, for the chip, with `jump` to go there; and the key of the shown window's tab.
 private struct AgentHighlightSource: ViewModifier {
     @ObservedObject var model: AgentHighlightModel
+    let jump: @MainActor (AgentOffscreenActivity) -> Void
 
     func body(content: Content) -> some View {
-        content.environment(\.agentHighlights, model.highlights)
+        content
+            .environment(\.agentHighlights, model.highlights)
+            .environment(\.agentOffscreenActivity, model.offscreenActivity)
+            .environment(\.agentShownWindowKey, model.shownWindowKey)
+            .environment(\.agentActivityJump, jump)
     }
 }
 
@@ -817,7 +823,9 @@ private struct RemuxWorkspaceShell: View {
         .environment(\.agentDockApprovals, usesSDKWidget ? nil : model.approvalCoordinator)
         // The pane or window the request under review, or a running tool, acts on is outlined in the terminal
         // behind the drawer.
-        .modifier(AgentHighlightSource(model: model.agentHighlights))
+        .modifier(AgentHighlightSource(model: model.agentHighlights) { activity in
+            Task { await model.showAgentActivity(activity) }
+        })
         // Expanding the dock opens the drawer over the terminal, which stays usable above its medium detent.
         .agentDrawer(
             session: model.agent,

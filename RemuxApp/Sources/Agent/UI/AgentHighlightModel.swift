@@ -17,6 +17,12 @@ import Foundation
     static let lingerEnvironmentKey = "REMUX_UI_TEST_AGENT_HIGHLIGHT_LINGER_MS"
 
     @Published private(set) var highlights: [AgentHighlight] = []
+    /// The newest action acting somewhere other than the window on screen, for the chip that jumps there. Nil
+    /// on Home and when every action is on screen.
+    @Published private(set) var offscreenActivity: AgentOffscreenActivity?
+    /// The key the tab of the window on screen goes by (`windowKey(_:in:)`), so the tab reports its frame
+    /// under the key window highlights look for.
+    @Published private(set) var shownWindowKey: String?
 
     /// One run of a call: a call id the agent reuses starts a new run.
     private struct Run: Hashable {
@@ -35,6 +41,9 @@ import Foundation
         var minimumPassed = false
         var lingerPassed = false
         var timers: [Task<Void, Never>] = []
+        /// For `new_window`: the windows its session had on screen when it started, so the one it made is
+        /// the one not among them. Nil when its session wasn't on screen then.
+        var windowsAtStart: (ids: Set<String>, focused: String?)?
 
         var isOver: Bool { action.endedAt != nil && minimumPassed && lingerPassed }
     }
@@ -90,14 +99,23 @@ import Foundation
     /// screen on show. A nil `shownWindow` matches any window of `shownSession`. The server is the one on screen
     /// (none on Home), since session names and tmux ids repeat across servers.
     func offscreen(shownSession: String?, shownWindow: String?) -> AgentHighlight? {
+        offscreenEntry(shownSession: shownSession, shownWindow: shownWindow).map { highlight(for: $0, in: terminalState) }
+    }
+
+    private func offscreenEntry(shownSession: String?, shownWindow: String?) -> Entry? {
         let state = terminalState
         let shownWindowID = shownWindow.map { index in
             state?.windows.first { $0.index.map(String.init) == index }?.id ?? index
         }
-        let visible = actionHighlights(where: {
-            !Self.isShown($0, server: state?.server, session: shownSession, windowID: shownWindowID)
-        })
-        return visible.last
+        return entries.last {
+            !Self.isShown($0.action.target, server: state?.server, session: shownSession, windowID: shownWindowID)
+        }
+    }
+
+    /// What the tab of window `id` (`@2`) is known by: its index on `state`'s screen, or its id until tmux has
+    /// said the indexes.
+    static func windowKey(_ id: String, in state: AgentTerminalState?) -> String {
+        state?.windows.first { $0.id == id }?.index.map(String.init) ?? id
     }
 
     /// The linger UI tests ask for with `REMUX_UI_TEST_AGENT_HIGHLIGHT_LINGER_MS` (DEBUG and live UI testing
@@ -124,6 +142,9 @@ import Foundation
             } else {
                 entries.first { $0.action.id == action.id }?.timers.forEach { $0.cancel() }
                 var entry = Entry(action: action)
+                if action.tool == "new_window", let state = terminalState, Self.isShown(action.target, server: state.server, session: state.session, windowID: nil) {
+                    entry.windowsAtStart = (Set(state.windows.map(\.id)), state.focusedWindow)
+                }
                 entry.timers.append(timer(after: minimumVisible, for: action) { $0.minimumPassed = true })
                 if action.endedAt != nil { startLinger(&entry) }
                 next.append(entry)
@@ -182,10 +203,35 @@ import Foundation
         }
         let next = approvalHighlights + actionHighlights
         if next != highlights { highlights = next }
+
+        let offscreen = state.flatMap { state in
+            entries.last { entry in
+                let target = entry.action.target
+                // A window of the session on screen that has closed is nowhere to go.
+                let isGone = target.server == state.server && target.session == state.session
+                    && target.window.map { id in !state.windows.contains { $0.id == id } } == true
+                return !isGone && !Self.isShown(target, server: state.server, session: state.session, windowID: state.focusedWindow)
+            }
+            .map { AgentOffscreenActivity(action: $0.action, shown: state) }
+        }
+        if offscreen != offscreenActivity { offscreenActivity = offscreen }
+        let tabKey = state?.focusedWindow.map { Self.windowKey($0, in: state) }
+        if tabKey != shownWindowKey { shownWindowKey = tabKey }
     }
 
     private func actionHighlights(where isIncluded: (AgentActionTarget) -> Bool) -> [AgentHighlight] {
-        entries.map(\.action).filter { isIncluded($0.target) }.map(Self.highlight(for:))
+        let state = terminalState
+        return entries.filter { isIncluded($0.action.target) }.map { highlight(for: $0, in: state) }
+    }
+
+    /// The window `entry`'s `new_window` made, once the screen shows it: the window its session has that it
+    /// didn't when the call started, or else the window focused since. Nil until then, and for other tools.
+    private func newWindow(of entry: Entry, in state: AgentTerminalState?) -> String? {
+        guard let start = entry.windowsAtStart, let state,
+              Self.isShown(entry.action.target, server: state.server, session: state.session, windowID: nil)
+        else { return nil }
+        if let made = state.windows.first(where: { !start.ids.contains($0.id) }) { return made.id }
+        return state.focusedWindow == start.focused ? nil : state.focusedWindow
     }
 
     /// Whether `target` acts on `server`, in `session`, in the window `windowID` names. A target with no window (a
@@ -197,23 +243,26 @@ import Foundation
         return window == windowID
     }
 
-    private static func highlight(for action: AgentAction) -> AgentHighlight {
+    private func highlight(for entry: Entry, in state: AgentTerminalState?) -> AgentHighlight {
+        let action = entry.action
         let target: AgentApprovalTarget? = if let pane = action.target.pane {
             .pane(pane)
-        } else if let window = action.target.window {
+        } else if let window = action.target.window ?? newWindow(of: entry, in: state) {
             .window(window)
         } else {
             nil
         }
+        let windowKey: String? = if case .window(let id) = target { Self.windowKey(id, in: state) } else { nil }
         return AgentHighlight(
             id: AgentHighlight.actionID(action.id),
             target: target,
             style: .action,
             label: action.verb,
             verb: action.verb,
-            animation: animation(for: action.tool),
+            animation: Self.animation(for: action.tool),
             isTyping: action.tool == "type_text" || action.tool == "send_keys",
-            session: action.target.session
+            session: action.target.session,
+            windowKey: windowKey
         )
     }
 

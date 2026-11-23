@@ -316,4 +316,96 @@ final class AgentHighlightModelTests: XCTestCase {
             .seconds(1)
         )
     }
+
+    // MARK: Rendering inputs (plan 13 Task 3)
+
+    private func screen(windows extra: [AgentWindowSummary] = [], focusedWindow: String = "@1") -> AgentScreenState {
+        guard case .terminal(var state) = Self.initScreen else { return .home }
+        state.windows += extra
+        state.focusedWindow = focusedWindow
+        return .terminal(state)
+    }
+
+    func testNewWindowHighlightFindsTheWindowItMade() {
+        let h = harness()
+        h.begin("a1", "new_window", verb: "new window", Self.window(nil))
+        XCTAssertEqual(h.model.highlights.map(\.target), [nil], "no window to outline until it shows up")
+
+        h.screen = screen(windows: [AgentWindowSummary(id: "@6", index: 3, name: "tests", active: false)])
+        h.model.screenChanged()
+        XCTAssertEqual(h.model.highlights.map(\.target), [.window("@6")], "the window that wasn't there when it started")
+        XCTAssertEqual(h.model.highlights.first?.windowKey, "3", "its tab goes by its index")
+        XCTAssertEqual(h.model.highlights.first?.animation, .tabPulse)
+    }
+
+    func testNewWindowFallsBackToTheWindowFocusedSince() {
+        let h = harness()
+        h.begin("a1", "new_window", verb: "new window", Self.window(nil))
+        h.screen = screen(focusedWindow: "@2")
+        h.model.screenChanged()
+        XCTAssertEqual(h.model.highlights.map(\.target), [.window("@2")])
+    }
+
+    func testNewWindowStartedElsewhereOutlinesNoWindow() {
+        let h = harness()
+        guard case .terminal(var state) = Self.initScreen else { return XCTFail("no terminal") }
+        state.session = "logs"
+        h.screen = .terminal(state)
+        h.model.screenChanged()
+        h.begin("a1", "new_window", verb: "new window", Self.window(nil))
+        h.screen = screen(windows: [AgentWindowSummary(id: "@6", index: 3, name: "tests", active: false)])
+        h.model.screenChanged()
+        XCTAssertEqual(h.model.highlights.map(\.target), [nil], "it never saw init's windows before the call")
+    }
+
+    func testWindowKeyIsTheIndexOnceKnown() {
+        guard case .terminal(var state) = Self.initScreen else { return XCTFail("no terminal") }
+        XCTAssertEqual(AgentHighlightModel.windowKey("@2", in: state), "2")
+        state.windows[1].index = nil
+        XCTAssertEqual(AgentHighlightModel.windowKey("@2", in: state), "@2", "the id until tmux says the index")
+        XCTAssertEqual(AgentHighlightModel.windowKey("@9", in: state), "@9")
+    }
+
+    func testShownWindowKeyFollowsTheFocusedWindow() {
+        let h = harness()
+        XCTAssertEqual(h.model.shownWindowKey, "1")
+        h.screen = screen(focusedWindow: "@2")
+        h.model.screenChanged()
+        XCTAssertEqual(h.model.shownWindowKey, "2")
+        h.screen = .home
+        h.model.screenChanged()
+        XCTAssertNil(h.model.shownWindowKey)
+    }
+
+    func testOffscreenActivityNamesWhereAndFollowsTheScreen() {
+        let h = harness()
+        h.begin("a1", "read_pane", Self.pane("%7", window: "@2"))
+        XCTAssertEqual(h.model.offscreenActivity?.text, "Agent is reading pane %7 in 2:server")
+        XCTAssertEqual(h.model.offscreenActivity?.pane, "%7")
+        XCTAssertEqual(h.model.offscreenActivity?.window, "@2")
+
+        h.screen = screen(focusedWindow: "@2")
+        h.model.screenChanged()
+        XCTAssertNil(h.model.offscreenActivity, "on screen now: outlined instead")
+        XCTAssertEqual(h.model.highlights.map(\.id), ["action:a1"])
+    }
+
+    func testOffscreenActivityLeavesOutAClosedWindow() {
+        let h = harness()
+        h.begin("a1", "close_window", verb: "closing", Self.window("@2"))
+        XCTAssertEqual(h.model.offscreenActivity?.id, "action:a1")
+        guard case .terminal(var state) = Self.initScreen else { return XCTFail("no terminal") }
+        state.windows.removeAll { $0.id == "@2" }
+        h.screen = .terminal(state)
+        h.model.screenChanged()
+        XCTAssertNil(h.model.offscreenActivity, "a closed window is nowhere to jump to")
+    }
+
+    func testNoOffscreenActivityOnHome() {
+        let h = harness()
+        h.screen = .home
+        h.model.screenChanged()
+        h.begin("a1", "read_pane", Self.pane("%4", window: "@9", session: "logs"))
+        XCTAssertNil(h.model.offscreenActivity)
+    }
 }

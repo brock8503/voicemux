@@ -737,13 +737,16 @@ struct RemuxAppDependencies: Sendable {
             "REMUX_UI_TEST_TMUX_MISSING"
         ] == "1"
         let scriptedAgent = uiTestingScriptedAgent()
+        // A test that changes windows and panes has a simulated server that answers what it is asked.
+        let simulatedTmux = SimulatedTmuxServer(environment: ProcessInfo.processInfo.environment)
 
         return RemuxAppDependencies(
             profileRepository: InMemoryConnectionProfileRepository(),
             settingsRepository: InMemoryTerminalSettingsRepository(
                 settings: {
                     var settings = TerminalSettings.default
-                    settings.zoomMultipaneWindowsByDefault = deviceDefaultZoomMultipaneWindows
+                    // The simulated server keeps every pane of a window on screen; it answers no zoom.
+                    settings.zoomMultipaneWindowsByDefault = simulatedTmux == nil && deviceDefaultZoomMultipaneWindows
                     return settings
                 }()
             ),
@@ -757,9 +760,8 @@ struct RemuxAppDependencies: Sendable {
                 }
             ),
             transportFactory: { _, _, _ in
-                DeterministicTmuxControlTransport(
-                    chunks: uiTestingTransportChunks()
-                )
+                if let simulatedTmux { return SimulatedTmuxControlTransport(server: simulatedTmux) }
+                return DeterministicTmuxControlTransport(chunks: uiTestingTransportChunks())
             },
             sshConnectionPrewarmer: { _, _, _ in
             },

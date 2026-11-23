@@ -73,6 +73,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @Environment(\.agentDrawerDocking) private var agentDrawerDocking
     /// What the agent asks to have outlined; only the terminal in front shows it.
     @Environment(\.agentHighlights) private var agentHighlights
+    /// What the agent does out of sight of the terminal on screen, and how to go there.
+    @Environment(\.agentOffscreenActivity) private var agentOffscreenActivity
+    @Environment(\.agentActivityJump) private var agentActivityJump
     /// The agent drawer's presentation as last seen, to act once when it comes up.
     @State private var isAgentDrawerPresented = false
     private let composer: GhosttyComposerModel
@@ -320,7 +323,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         // The frames of the panes or window the agent's highlights outline, laid out on the
                         // viewport's own grid as the panes are.
                         AgentHighlightViewportAnchors(
-                            regions: shownAgentHighlightRegions,
+                            panes: shownAgentHighlightPanes,
+                            offersShownWindow: shownAgentHighlightRegions.values.contains(.shownWindow),
                             projection: screenProjection.viewport,
                             size: terminalViewportSize
                         )
@@ -554,16 +558,12 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .bottom)
             }
-            .overlayPreferenceValue(AgentHighlightAnchorKey.self) { anchors in
-                AgentHighlightOverlay(
-                    highlights: shownAgentHighlights,
-                    anchors: AgentHighlightViewportAnchors.anchors(
-                        for: shownAgentHighlights,
-                        regions: shownAgentHighlightRegions,
-                        offered: anchors
-                    )
-                )
-            }
+            .modifier(GhosttyAgentHighlightLayers(
+                outlines: AgentOutline.outlines(for: shownAgentHighlights, regions: shownAgentHighlightRegions),
+                typingPanes: shownAgentTypingPanes,
+                offscreenActivity: isSelected ? agentOffscreenActivity : nil,
+                jump: agentActivityJump
+            ))
             .onPreferenceChange(GhosttyRenderedBottomChromeHeightPreferenceKey.self) { renderedHeight in
                 let previousHeight = bottomChromeReservation.settledHeight
                 let changed = bottomChromeReservation.observe(
@@ -1558,6 +1558,27 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             regions[highlight.id] = highlight.target.flatMap { model.agentHighlightRegion(for: $0) }
         }
         return regions
+    }
+
+    /// The surface of each pane on screen a shown highlight targets, by tmux pane id.
+    private var shownAgentHighlightPanes: [String: UUID] {
+        var panes: [String: UUID] = [:]
+        for highlight in shownAgentHighlights {
+            guard case .pane(let id) = highlight.target,
+                  case .pane(let surface) = model.agentHighlightRegion(for: .pane(id))
+            else { continue }
+            panes[id] = surface
+        }
+        return panes
+    }
+
+    /// The panes the agent types into, by tmux pane id.
+    private var shownAgentTypingPanes: [String] {
+        var seen: Set<String> = []
+        return shownAgentHighlights.compactMap { highlight in
+            guard highlight.isTyping, case .pane(let id) = highlight.target, seen.insert(id).inserted else { return nil }
+            return id
+        }
     }
 
     private var agentDrawerPresentedPublisher: AnyPublisher<Bool, Never> {
@@ -2973,5 +2994,37 @@ struct GhosttySurfaceScreenLifecycleProjection: Equatable {
         @unknown default:
             self.shouldRefocusSystemKeyboard = false
         }
+    }
+}
+
+/// The agent's outlines over the terminal, with the typing indicator, and the chip under the top of the screen
+/// that names an action out of sight; a tap on the chip goes there.
+private struct GhosttyAgentHighlightLayers: ViewModifier {
+    let outlines: [AgentOutline]
+    /// The panes the agent types into, by tmux pane id.
+    let typingPanes: [String]
+    let offscreenActivity: AgentOffscreenActivity?
+    let jump: (@MainActor (AgentOffscreenActivity) -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .agentOutlineOverlay { frames in
+                AgentHighlightOverlay(
+                    outlines: outlines,
+                    typingPanes: typingPanes.compactMap { frames.panes[$0] },
+                    anchors: { $0.anchor(panes: frames.panes, windows: frames.windows, others: frames.others) }
+                )
+            }
+            .overlay(alignment: .top) {
+                ZStack {
+                    if let offscreenActivity {
+                        AgentActivityChip(activity: offscreenActivity) { jump?(offscreenActivity) }
+                            .padding(.horizontal, 16)
+                            .padding(.top, 8)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
+                .animation(.easeOut(duration: 0.2), value: offscreenActivity?.id)
+            }
     }
 }

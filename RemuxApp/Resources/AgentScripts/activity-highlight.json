@@ -1,0 +1,22 @@
+{"steps":[
+  {"on":"start","emit":[{"type":"phase","phase":"live"}]},
+  {"on":"text","match":"what's on screen","emit":[
+    {"type":"toolCall","id":"r1","name":"read_pane","arguments":{}},
+    {"type":"agent","text":"Your shell is at a prompt.","final":true}
+  ]},
+  {"on":"text","match":"open a tests window","emit":[
+    {"type":"toolCall","id":"w1","name":"new_window","arguments":{"name":"tests"}},
+    {"type":"agent","text":"Opened a tests window.","final":true}
+  ]},
+  {"on":"text","match":"type make test","emit":[
+    {"type":"toolCall","id":"y1","name":"type_text","arguments":{"text":"make test"}},
+    {"type":"agent","text":"Typed make test.","final":true}
+  ]},
+  {"on":"text","match":"read the logs","emit":[
+    {"type":"toolCall","id":"l1","name":"read_pane","arguments":{"pane":"%4"}},
+    {"type":"agent","text":"The logs are quiet.","final":true}
+  ]},
+  {"on":"text","match":"close the other pane","emit":[
+    {"type":"toolCall","id":"c1","name":"close_pane","arguments":{"pane":"%1"}}
+  ]}
+]}
