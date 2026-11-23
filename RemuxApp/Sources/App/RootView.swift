@@ -142,6 +142,7 @@ private struct RemuxWorkspaceShell: View {
                 onOpen: openHerdrNotification
             )
         }
+        .environment(\.agentSettingsActions, agentSettingsActions)
         .remuxAppTheme(shownTerminalTheme)
         .remuxAppFont()
         .onAppear {
@@ -651,6 +652,16 @@ private struct RemuxWorkspaceShell: View {
         return model.activeSessions.first { $0.id == selectedTerminalID }
     }
 
+    private var agentSettingsActions: AgentSettingsActions {
+        AgentSettingsActions(
+            configuration: { model.agentConfiguration },
+            storedSecret: { await model.storedAgentAppSecret() },
+            save: { configuration, secret in
+                try await model.saveAgentConfiguration(configuration, appSecret: secret)
+            }
+        )
+    }
+
     private var activeTerminalLayer: some View {
         ZStack {
             ForEach(model.activeTerminalScreenEntries) { entry in
@@ -703,6 +714,19 @@ private struct RemuxWorkspaceShell: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) {
+            if selectedTerminalID != nil {
+                AgentLaunchButton(agent: model.agent)
+                    .ghosttyChromeGlass(in: Circle(), isInteractive: true)
+                    .padding(.top, 8)
+                    .padding(.trailing, 12)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if selectedTerminalID != nil {
+                AgentDockPlaceholder(agent: model.agent)
+            }
+        }
     }
 
     @ViewBuilder
@@ -2297,6 +2321,8 @@ private struct TerminalSettingsView: View {
                 }
                 .libraryHomeListRowSurface()
             }
+
+            AgentSettingsSection()
 
             Section {
                 Toggle("Allow older RSA host keys", isOn: allowInsecureRSAHostKeysBinding)

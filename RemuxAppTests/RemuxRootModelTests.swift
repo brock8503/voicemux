@@ -4643,6 +4643,28 @@ final class RemuxRootModelTests: XCTestCase {
         XCTAssertEqual(harness.model.agent.phase, .live)
     }
 
+    func testSaveAgentConfigurationPersistsAndReloads() async throws {
+        let harness = makeHarness(agentConfiguration: nil)
+        await harness.model.load()
+        let secretBefore = await harness.model.storedAgentAppSecret()
+        XCTAssertNil(secretBefore)
+        let saved = AgentConfiguration(
+            agentID: "settings-agent",
+            tokenEndpoint: URL(string: "https://example.test/token"),
+            voiceEnabled: true
+        )
+
+        try await harness.model.saveAgentConfiguration(saved, appSecret: "s3cret")
+
+        XCTAssertEqual(harness.model.agentConfiguration, saved)
+        let stored = try await harness.agentCredentialStore.loadConfiguration()
+        XCTAssertEqual(stored, saved)
+        let storedSecret = try await harness.agentCredentialStore.appSecret()
+        XCTAssertEqual(storedSecret, "s3cret")
+        let secretAfter = await harness.model.storedAgentAppSecret()
+        XCTAssertEqual(secretAfter, "s3cret")
+    }
+
     func testAgentContextStartsOnHomeAndPassesDynamicVariables() async throws {
         let harness = makeHarness()
         await harness.model.load()
