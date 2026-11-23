@@ -35,11 +35,16 @@ struct AgentOffscreenActivity: Equatable {
         text = Self.text(verb: action.verb, target: target, shown: shown)
     }
 
+    @MainActor private static var jumpInFlight = false
+
     /// Goes where `activity` acts, through `control`: its session, opened on its own server if it isn't the
     /// one on screen, then its pane or window focused. Does nothing when it can't jump; what can't be
     /// reached is left as it is.
     @MainActor static func show(_ activity: AgentOffscreenActivity, control: any RemuxAppControlling) async {
-        guard activity.canJump, let server = activity.server else { return }
+        guard activity.canJump, let server = activity.server, !jumpInFlight else { return }
+        // One jump at a time: a tap while one is connecting is ignored, so two never race the session switch.
+        jumpInFlight = true
+        defer { jumpInFlight = false }
         let shown: AgentTerminalState? = if case .terminal(let state) = control.screen { state } else { nil }
         if shown?.server != server || shown?.session != activity.session {
             guard (try? await control.openSession(server: server, session: activity.session)) == true else { return }

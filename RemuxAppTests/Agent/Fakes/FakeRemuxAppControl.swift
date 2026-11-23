@@ -49,6 +49,8 @@ final class FakeRemuxAppControl: RemuxAppControlling {
     var liveCommands: [String: String?] = [:]
     private(set) var runCommandBudgets: [Duration] = []
     /// When set, `paneForegroundCommand` answers with it, so a test can hold the answer.
+    /// Runs inside `openSession` after it is recorded, so a test can hold a jump in flight.
+    var openSessionGate: (@MainActor () async -> Void)?
     var foregroundAnswer: (@MainActor () async -> String?)?
     /// How many hanging `paneForegroundCommand` calls were cancelled.
     private(set) var foregroundCancellations = 0
@@ -91,6 +93,7 @@ final class FakeRemuxAppControl: RemuxAppControlling {
     @discardableResult
     func openSession(server: String, session: String) async throws -> Bool {
         try record("openSession(\(server), \(session))")
+        await openSessionGate?()
         return openSessionShown
     }
 

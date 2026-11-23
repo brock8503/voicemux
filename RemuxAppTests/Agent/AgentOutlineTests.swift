@@ -129,6 +129,23 @@ import XCTest
         XCTAssertEqual(fake.calls, ["openSession(build-box, logs)", "focusPane(%4)"])
     }
 
+    func testASecondJumpWhileOneIsInFlightIsIgnored() async {
+        let fake = control()
+        var release: CheckedContinuation<Void, Never>?
+        fake.openSessionGate = { await withCheckedContinuation { release = $0 } }
+        let other = activity("read_pane", server: "build-box", session: "logs", window: "@9", pane: "%4")
+        let first = Task { @MainActor in await AgentOffscreenActivity.show(other, control: fake) }
+        while release == nil { await Task.yield() }
+        await AgentOffscreenActivity.show(other, control: fake)
+        XCTAssertEqual(fake.calls, ["openSession(build-box, logs)"], "the second tap is dropped while the first connects")
+        release?.resume()
+        await first.value
+        XCTAssertEqual(fake.calls, ["openSession(build-box, logs)", "focusPane(%4)"])
+        fake.openSessionGate = nil
+        await AgentOffscreenActivity.show(other, control: fake)
+        XCTAssertEqual(fake.calls.count, 4, "a finished jump no longer blocks the next")
+    }
+
     func testJumpToAnotherSessionOnTheShownServer() async {
         let fake = control()
         await AgentOffscreenActivity.show(activity("rename_window", verb: "renamed", server: "mac-mini", session: "logs", window: "@9", pane: nil), control: fake)
