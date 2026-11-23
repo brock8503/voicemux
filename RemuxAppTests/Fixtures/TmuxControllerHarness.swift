@@ -258,3 +258,47 @@ final class ControllerOutboundRecorder: @unchecked Sendable {
         }
     }
 }
+
+struct HarnessTimeout: Error, CustomStringConvertible {
+    let timeout: Duration
+    var description: String { "operation did not finish within \(timeout)" }
+}
+
+/// Awaits `operation`, throwing `HarnessTimeout` if it hasn't finished in
+/// `timeout`, so a reply that never resumes fails the test instead of hanging
+/// it. The operation keeps running after a timeout; it is only abandoned.
+func withTimeout<T: Sendable>(
+    _ timeout: Duration = .seconds(2),
+    _ operation: @escaping @Sendable () async throws -> T
+) async throws -> T {
+    let gate = ResumeOnceGate<T>()
+    return try await withCheckedThrowingContinuation { continuation in
+        gate.install(continuation)
+        Task {
+            do { gate.resume(with: .success(try await operation())) } catch {
+                gate.resume(with: .failure(error))
+            }
+        }
+        Task {
+            try? await Task.sleep(for: timeout)
+            gate.resume(with: .failure(HarnessTimeout(timeout: timeout)))
+        }
+    }
+}
+
+private final class ResumeOnceGate<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T, Error>?
+
+    func install(_ continuation: CheckedContinuation<T, Error>) {
+        lock.withLock { self.continuation = continuation }
+    }
+
+    func resume(with result: Result<T, Error>) {
+        let pending = lock.withLock {
+            defer { continuation = nil }
+            return continuation
+        }
+        pending?.resume(with: result)
+    }
+}

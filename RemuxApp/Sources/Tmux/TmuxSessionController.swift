@@ -1173,10 +1173,13 @@ final class TmuxSessionController: @unchecked Sendable {
 
     /// Sends one tmux control-mode command and returns tmux's reply body,
     /// less one trailing newline. The command goes out byte for byte, so its
-    /// quoting is the caller's; it must be a single line, since a line break
-    /// would start a second command.
+    /// quoting is the caller's. It must be one command: a line break or a `;`
+    /// outside quotes would make tmux answer with more than one reply block,
+    /// and the extra block would answer a later request.
     func run(_ command: String) async throws -> String {
-        guard !command.contains(where: \.isNewline) else {
+        guard !command.contains(where: \.isNewline),
+              !Self.containsCommandSeparator(command)
+        else {
             throw TmuxCommandError.invalidCommand
         }
         return try await withCheckedThrowingContinuation { continuation in
@@ -1187,6 +1190,43 @@ final class TmuxSessionController: @unchecked Sendable {
                 )
             }
         }
+    }
+
+    /// Whether tmux's parser would split `command` at a `;`: one outside
+    /// single and double quotes and not escaped with a backslash. Inside
+    /// single quotes a backslash is literal; elsewhere it escapes the next
+    /// character.
+    static func containsCommandSeparator(_ command: String) -> Bool {
+        enum Quote { case none, single, double }
+        var quote = Quote.none
+        var escaped = false
+        for character in command {
+            if escaped {
+                escaped = false
+                continue
+            }
+            switch (quote, character) {
+            case (.single, "'"):
+                quote = .none
+            case (.single, _):
+                break
+            case (_, "\\"):
+                escaped = true
+            case (.double, "\""):
+                quote = .none
+            case (.double, _):
+                break
+            case (.none, "'"):
+                quote = .single
+            case (.none, "\""):
+                quote = .double
+            case (.none, ";"):
+                return true
+            case (.none, _):
+                break
+            }
+        }
+        return false
     }
 
     private func submitNavigation(_ intent: NavigationIntent) {
@@ -1651,13 +1691,13 @@ final class TmuxSessionController: @unchecked Sendable {
         completion: @escaping @Sendable (Result<String, TmuxCommandError>) -> Void
     ) {
         preconditionOnWriterQueue()
-        guard let client, outboundSink != nil, !shuttingDown else {
+        guard let client, outboundSink != nil, !shuttingDown, isAttached else {
             completion(.failure(.sessionUnavailable))
             return
         }
         let (result, token) = enqueueCommandTokenOnWriter(command, client: client)
         guard result == GHOSTTY_TMUX_RESULT_OK else {
-            completion(.failure(.commandFailed(String(describing: result))))
+            completion(.failure(Self.commandError(forEnqueueResult: result)))
             failClientIfUnusable(result)
             return
         }
@@ -1885,6 +1925,28 @@ final class TmuxSessionController: @unchecked Sendable {
             return false
         }
         completions.forEach { $0(.failure(error)) }
+    }
+
+    /// Whether the session can carry a command: not detached or closed, so
+    /// nothing is written onto a link that has already ended.
+    private var isAttached: Bool {
+        switch state {
+        case .detached, .closed: return false
+        case .attaching, .syncing, .ready: return true
+        }
+    }
+
+    private static func commandError(
+        forEnqueueResult result: ghostty_tmux_result_e
+    ) -> TmuxCommandError {
+        switch result {
+        case GHOSTTY_TMUX_RESULT_INVALID_COMMAND:
+            return .invalidCommand
+        case GHOSTTY_TMUX_RESULT_NOT_READY, GHOSTTY_TMUX_RESULT_CLOSED:
+            return .sessionUnavailable
+        default:
+            return .commandFailed(String(describing: result))
+        }
     }
 
     private func commandReplyResult(

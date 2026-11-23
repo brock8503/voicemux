@@ -12,7 +12,7 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
         try await waitUntil("not written") { h.recorder.hasWrites }
         XCTAssertEqual(h.recorder.takeStrings(), ["list-sessions -F '#{session_name}'\n"])
         h.controller.pump(Data(responseBlock(commandNumber: &n, body: "init\nlogs\n").utf8))
-        let body = try await reply.value
+        let body = try await withTimeout { try await reply.value }
         XCTAssertEqual(body, "init\nlogs")
     }
 
@@ -35,7 +35,7 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
         try await waitUntil("not written") { h.recorder.hasWrites }
         _ = h.recorder.takeStrings()
         h.controller.pump(Data(errorBlock(commandNumber: &n, body: "can't find session: x").utf8))
-        await XCTAssertThrowsErrorAsync(try await reply.value) {
+        await XCTAssertThrowsErrorAsync(try await withTimeout { try await reply.value }) {
             XCTAssertEqual($0 as? TmuxCommandError, .commandFailed("can't find session: x"))
         }
     }
@@ -48,7 +48,7 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
         try await waitUntil("not written") { h.recorder.hasWrites }
         XCTAssertEqual(h.recorder.takeStrings(), [command + "\n"])
         h.controller.pump(Data(responseBlock(commandNumber: &n).utf8))
-        let body = try await reply.value
+        let body = try await withTimeout { try await reply.value }
         XCTAssertEqual(body, "")
     }
 
@@ -66,8 +66,8 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
             (responseBlock(commandNumber: &n, body: "one\n")
                 + responseBlock(commandNumber: &n, body: "two\n")).utf8
         ))
-        let firstBody = try await first.value
-        let secondBody = try await second.value
+        let firstBody = try await withTimeout { try await first.value }
+        let secondBody = try await withTimeout { try await second.value }
         XCTAssertEqual(firstBody, "one")
         XCTAssertEqual(secondBody, "two")
     }
@@ -80,7 +80,7 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
 
         await shutDown(h.controller)
 
-        await XCTAssertThrowsErrorAsync(try await reply.value) {
+        await XCTAssertThrowsErrorAsync(try await withTimeout { try await reply.value }) {
             XCTAssertEqual($0 as? TmuxCommandError, .sessionUnavailable)
         }
     }
@@ -88,10 +88,99 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
     func testRunAfterShutdownFailsWithoutWriting() async throws {
         let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
         await shutDown(h.controller)
-        await XCTAssertThrowsErrorAsync(try await h.controller.run("list-sessions")) {
+        let controller = h.controller
+        await XCTAssertThrowsErrorAsync(try await withTimeout { try await controller.run("list-sessions") }) {
             XCTAssertEqual($0 as? TmuxCommandError, .sessionUnavailable)
         }
         XCTAssertFalse(h.recorder.hasWrites)
+    }
+
+    func testRunRejectsUnquotedSemicolon() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        for command in [
+            "display-message -p a ; kill-pane -t %3",
+            "display-message -p a; kill-pane -t %3",
+            "display-message -p a;kill-pane",
+            "display-message -p 'a' ; kill-pane",
+            "display-message -p \"a\";kill-pane",
+            "display-message -p \\\\; kill-pane",
+        ] {
+            let controller = h.controller
+            await XCTAssertThrowsErrorAsync(try await withTimeout { try await controller.run(command) }) {
+                XCTAssertEqual($0 as? TmuxCommandError, .invalidCommand, command)
+            }
+        }
+        await drain(h.controller)
+        XCTAssertFalse(h.recorder.hasWrites)
+    }
+
+    func testRunAllowsQuotedSemicolon() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        var n = h.nextCommandNumber
+        for command in [
+            "display-message -p 'a;b'",
+            "display-message -p \"a ; b\"",
+            "display-message -p \"it's;\\\" ok\"",
+        ] {
+            let reply = Task { try await h.controller.run(command) }
+            try await waitUntil("not written: \(command)") { h.recorder.hasWrites }
+            XCTAssertEqual(h.recorder.takeStrings(), [command + "\n"])
+            h.controller.pump(Data(responseBlock(commandNumber: &n, body: "ok\n").utf8))
+            let body = try await withTimeout { try await reply.value }
+            XCTAssertEqual(body, "ok")
+        }
+    }
+
+    func testRunAllowsEscapedSemicolon() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        var n = h.nextCommandNumber
+        let command = "send-keys -t %1 echo \\; Enter"
+        let reply = Task { try await h.controller.run(command) }
+        try await waitUntil("not written") { h.recorder.hasWrites }
+        XCTAssertEqual(h.recorder.takeStrings(), [command + "\n"])
+        h.controller.pump(Data(responseBlock(commandNumber: &n).utf8))
+        let body = try await withTimeout { try await reply.value }
+        XCTAssertEqual(body, "")
+    }
+
+    func testRunAfterTransportClosedFailsWithoutWriting() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        h.controller.transportClosed()
+        await drain(h.controller)
+        let controller = h.controller
+        await XCTAssertThrowsErrorAsync(try await withTimeout { try await controller.run("list-sessions") }) {
+            XCTAssertEqual($0 as? TmuxCommandError, .sessionUnavailable)
+        }
+        await drain(h.controller)
+        XCTAssertFalse(h.recorder.hasWrites)
+    }
+
+    func testRunMapsClientRejectedCommandToInvalidCommand() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        let controller = h.controller
+        await XCTAssertThrowsErrorAsync(try await withTimeout { try await controller.run("") }) {
+            XCTAssertEqual($0 as? TmuxCommandError, .invalidCommand)
+        }
+        await drain(h.controller)
+        XCTAssertFalse(h.recorder.hasWrites)
+    }
+
+    func testRunBeforeAttachIsSessionUnavailable() async throws {
+        _ = try GhosttyKitRuntime()
+        let recorder = ControllerOutboundRecorder()
+        let controller = TmuxSessionController(callbacks: .init())
+        addTeardownBlock { await withCheckedContinuation { c in controller.shutdown { c.resume() } } }
+        controller.setOutboundSink { recorder.append($0) }
+        try await withCheckedThrowingContinuation { continuation in
+            controller.start(initialSize: .init(cols: 83, rows: 44)) { continuation.resume(with: $0) }
+        }
+        await drain(controller)
+        _ = recorder.takeStrings()
+        await XCTAssertThrowsErrorAsync(try await withTimeout { try await controller.run("list-sessions") }) {
+            XCTAssertEqual($0 as? TmuxCommandError, .sessionUnavailable)
+        }
+        await drain(controller)
+        XCTAssertFalse(recorder.hasWrites)
     }
 }
 
