@@ -4594,12 +4594,14 @@ final class RemuxRootModelTests: XCTestCase {
         XCTAssertEqual(harness.model.agent.phase, .live)
 
         harness.model.handleAppLifecyclePhase(.background)
+        XCTAssertEqual(harness.model.agent.presentation, .hidden, "No end line flashes on the way back")
 
         let ended = await waitUntil {
             harness.model.agent.phase == .ended(reason: "App went to the background")
         }
         XCTAssertTrue(ended, "phase is \(harness.model.agent.phase)")
         XCTAssertEqual(harness.agentTransports.created.first?.endCount, 1)
+        XCTAssertEqual(harness.model.agent.presentation, .hidden)
     }
 
     func testScenePhaseBackgroundLeavesVoiceConversation() async throws {

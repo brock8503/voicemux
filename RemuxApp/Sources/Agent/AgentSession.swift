@@ -25,7 +25,18 @@ import Foundation
     let meter = AgentAudioLevel()
     var audioLevel: Float { meter.level }
     @Published private(set) var isMicMuted = false
-    @Published var presentation: AgentPresentation = .hidden
+    /// How the agent is on screen. A new conversation always starts docked. An ended or failed one hides
+    /// after `endedLineDuration`, but only from the dock: the timer never closes `.expanded` or `.voice`, and
+    /// coming back to the dock after the end starts the timer again.
+    @Published var presentation: AgentPresentation = .hidden {
+        didSet {
+            guard presentation != oldValue, presentation == .docked else { return }
+            switch phase {
+            case .ended, .failed: hideAfterEnding()
+            case .idle, .connecting, .live: break
+            }
+        }
+    }
 
     var toolHandler: (@MainActor (AgentToolCall) async -> AgentToolReply)?
 
@@ -61,6 +72,8 @@ import Foundation
         return nil
     }
 
+    /// Starts a conversation in `mode`, docked. If one in that mode is already connecting or live, it keeps
+    /// going and keeps its presentation, except that a hidden one comes back to the dock.
     func launch(mode: AgentMode) async {
         if phase == .connecting || phase == .live, self.mode == mode {
             if presentation == .hidden { presentation = .docked }
@@ -73,7 +86,7 @@ import Foundation
         hideTask = nil
         phase = .connecting
         self.mode = mode
-        if presentation == .hidden { presentation = .docked }
+        presentation = .docked
         await teardownTransport()
         guard conversation == launchConversation else { return }
         transcript = []
@@ -156,14 +169,16 @@ import Foundation
         }
     }
 
-    /// Keeps the end or error line on screen for `endedLineDuration`, then hides the agent, unless a new
-    /// conversation has started by then. Called whenever the phase becomes ended or failed.
+    /// Keeps the end or error line on screen for `endedLineDuration`, then hides the dock, unless a new
+    /// conversation has started by then or the agent is no longer docked. Called whenever the phase becomes
+    /// ended or failed, and whenever the agent returns to the dock after that.
     func hideAfterEnding() {
         hideTask?.cancel()
         let endedConversation = conversation
         hideTask = Task { [weak self, sleep] in
             await sleep(Self.endedLineDuration)
-            guard let self, !Task.isCancelled, self.conversation == endedConversation else { return }
+            guard let self, !Task.isCancelled, self.conversation == endedConversation,
+                  self.presentation == .docked else { return }
             switch self.phase {
             case .ended, .failed: self.presentation = .hidden
             case .idle, .connecting, .live: break

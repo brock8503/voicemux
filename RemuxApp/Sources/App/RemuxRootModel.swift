@@ -2782,9 +2782,11 @@ final class RemuxRootModel: ObservableObject {
         try await dependencies.shortcutRepository.loadSnapshot().shortcuts
     }
 
-    /// A voice conversation keeps going in the background; a text one ends.
+    /// A voice conversation keeps going in the background; a text one ends and hides at once, so the dock
+    /// does not flash its end line when the app comes back.
     private func endTextAgentConversation(reason: String) {
         guard agent.mode == .text, agent.phase == .live || agent.phase == .connecting else { return }
+        agent.presentation = .hidden
         Task { [agent] in await agent.end(reason: reason) }
     }
 

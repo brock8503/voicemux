@@ -343,6 +343,122 @@ import XCTest
         await session.pushContext("on pane %3")
         XCTAssertEqual(transport.contextUpdates, ["on pane %3"])
     }
+
+    // MARK: - Presentation
+
+    func testNewConversationStartsDockedWhateverThePresentation() async {
+        for presentation in [AgentPresentation.hidden, .docked, .expanded, .voice] {
+            let (session, transport) = makeSession(script: .liveOnStart)
+            await session.launch(mode: .text)
+            await session.end()
+            session.presentation = presentation
+            await session.launch(mode: .text)
+            XCTAssertEqual(session.presentation, .docked, "after \(presentation)")
+            XCTAssertEqual(transport.startCount, 2)
+        }
+    }
+
+    func testSwitchingModeStartsDocked() async {
+        let (session, _) = makeSession(script: .liveOnStart)
+        await session.launch(mode: .voice)
+        session.presentation = .voice
+        await session.launch(mode: .text)
+        XCTAssertEqual(session.mode, .text)
+        XCTAssertEqual(session.presentation, .docked)
+    }
+
+    func testRelaunchWhileLiveKeepsAShownPresentation() async {
+        for presentation in [AgentPresentation.docked, .expanded, .voice] {
+            let (session, transport) = makeSession(script: .liveOnStart)
+            await session.launch(mode: .text)
+            session.presentation = presentation
+            await session.launch(mode: .text)
+            XCTAssertEqual(session.presentation, presentation)
+            XCTAssertEqual(transport.startCount, 1)
+        }
+    }
+
+    func testEndTimerLeavesExpandedAndVoiceAlone() async {
+        for presentation in [AgentPresentation.expanded, .voice] {
+            let clock = AgentManualSleep()
+            let session = AgentSession(
+                transportFactory: { ScriptedAgentTransport(script: .liveOnStart) },
+                contextProvider: { [:] },
+                sleep: clock.sleep)
+            await session.launch(mode: .text)
+            session.presentation = presentation
+            await session.end()
+            let armed = await clock.reached(1)
+            XCTAssertTrue(armed)
+
+            clock.fireAll()
+            for _ in 0..<20 { await Task.yield() }
+            XCTAssertEqual(session.presentation, presentation)
+            XCTAssertEqual(clock.requests, 1, "the timer is not re-armed while away from the dock")
+        }
+    }
+
+    func testReturningToTheDockAfterTheEndRestartsTheTimer() async {
+        let clock = AgentManualSleep()
+        let session = AgentSession(
+            transportFactory: { ScriptedAgentTransport(script: .liveOnStart) },
+            contextProvider: { [:] },
+            sleep: clock.sleep)
+        await session.launch(mode: .text)
+        session.presentation = .expanded
+        await session.end()
+        let armed = await clock.reached(1)
+        XCTAssertTrue(armed)
+        clock.fireAll()
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(session.presentation, .expanded)
+
+        // Closing the drawer onto the dock shows the end line for its full time, then hides.
+        session.presentation = .docked
+        let rearmed = await clock.reached(2)
+        XCTAssertTrue(rearmed)
+        XCTAssertEqual(session.presentation, .docked)
+        clock.fireAll()
+        let hidden = await agentWaitUntil { session.presentation == .hidden }
+        XCTAssertTrue(hidden)
+    }
+
+    func testReturningToTheDockWhileLiveDoesNotArmTheTimer() async {
+        let clock = AgentManualSleep()
+        let session = AgentSession(
+            transportFactory: { ScriptedAgentTransport(script: .liveOnStart) },
+            contextProvider: { [:] },
+            sleep: clock.sleep)
+        await session.launch(mode: .text)
+        session.presentation = .expanded
+        session.presentation = .docked
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(clock.requests, 0)
+    }
+}
+
+/// A sleep that returns only when the test fires it, counting each request.
+@MainActor final class AgentManualSleep {
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private(set) var requests = 0
+
+    var sleep: @MainActor (Duration) async -> Void {
+        { [self] _ in
+            requests += 1
+            await withCheckedContinuation { waiters.append($0) }
+        }
+    }
+
+    func fireAll() {
+        let pending = waiters
+        waiters = []
+        pending.forEach { $0.resume() }
+    }
+
+    /// Whether `count` sleeps have been requested within a second.
+    func reached(_ count: Int) async -> Bool {
+        await agentWaitUntil { requests >= count }
+    }
 }
 
 final class AgentToolSummaryTests: XCTestCase {

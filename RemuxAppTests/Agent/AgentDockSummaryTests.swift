@@ -127,3 +127,24 @@ final class AgentDockSummaryTests: XCTestCase {
         XCTAssertEqual(s.line, "Working…")
     }
 }
+
+final class AgentDockVisibilityTests: XCTestCase {
+    func testIsShownTable() {
+        let ended = AgentPhase.ended(reason: nil)
+        let failed = AgentPhase.failed(message: "Connection lost")
+        let cases: [(AgentPhase, AgentPresentation, Bool)] = [
+            (.idle, .hidden, false), (.idle, .docked, false), (.idle, .expanded, false), (.idle, .voice, false),
+            (ended, .docked, true), (ended, .expanded, true), (ended, .hidden, false), (ended, .voice, false),
+            (failed, .docked, true), (failed, .expanded, true), (failed, .hidden, false), (failed, .voice, false),
+            (.live, .docked, true), (.live, .expanded, true), (.live, .hidden, false), (.live, .voice, false),
+            (.connecting, .docked, true), (.connecting, .expanded, true), (.connecting, .hidden, false),
+            (.connecting, .voice, false),
+        ]
+        for (phase, presentation, expected) in cases {
+            XCTAssertEqual(
+                AgentDockView.isShown(phase: phase, presentation: presentation),
+                expected,
+                "\(phase) under \(presentation)")
+        }
+    }
+}
