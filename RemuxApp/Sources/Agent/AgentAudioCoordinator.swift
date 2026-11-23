@@ -10,6 +10,9 @@ import Foundation
     /// Stops dictation, committing what was heard to the draft, and returns only once the capture session
     /// has torn down and deactivated the audio session, so the microphone is free for the agent.
     func finishDictation() async
+    /// Stops dictation at once without waiting for its final transcript, keeping what was heard so far in the
+    /// draft. A `finishDictation()` still waiting returns.
+    func stopDictationImmediately()
 }
 
 extension GhosttyComposerModel: AgentDictationControlling {}
@@ -54,6 +57,8 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     private let dictation: any AgentDictationControlling
     private let permission: any AgentMicrophonePermission
     private let activateAudioSession: @MainActor () -> Void
+    /// Waits out `dictationFinishLimit`. Tests inject their own clock.
+    private let sleep: @MainActor (Duration) async -> Void
     /// Whether the interruption muted the microphone, so resuming unmutes only what it muted.
     private var mutedByInterruption = false
     /// The latest change to the microphone. Each waits for the one before, so a resume never overtakes the
@@ -61,7 +66,11 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     private var microphoneChange: Task<Void, Never>?
     private var observations: Set<AnyCancellable> = []
 
-    /// `activateAudioSession` reactivates the audio session on resume; tests replace it.
+    /// How long a voice start waits for dictation to finish before it stops dictation where it is: a
+    /// recognizer that never delivers its final result must not keep the conversation from starting.
+    static let dictationFinishLimit: Duration = .seconds(2)
+
+    /// `activateAudioSession` reactivates the audio session on resume; tests replace it, and `sleep`.
     init(
         session: AgentSession,
         dictation: any AgentDictationControlling,
@@ -69,12 +78,14 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
         notificationCenter: NotificationCenter = .default,
         activateAudioSession: @escaping @MainActor () -> Void = {
             try? AVAudioSession.sharedInstance().setActive(true)
-        }
+        },
+        sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         self.session = session
         self.dictation = dictation
         self.permission = permission
         self.activateAudioSession = activateAudioSession
+        self.sleep = sleep
         session.$phase
             .sink { [weak self] phase in self?.phaseWillChange(to: phase) }
             .store(in: &observations)
@@ -96,21 +107,53 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
             .store(in: &observations)
     }
 
-    /// Starts a voice conversation. Dictation that is running is finished first, its words kept in the draft,
-    /// and the conversation starts only once dictation has let go of the microphone. Without the microphone,
-    /// a text conversation starts instead and `banner` says how to allow it.
+    /// Starts a voice conversation on the voice screen, or brings a live one back to it. Every way into voice
+    /// mode comes here. Dictation that is running is finished first, its words kept in the draft, and the
+    /// conversation starts only once dictation has let go of the microphone (or `dictationFinishLimit` has
+    /// passed). Without the microphone, a text conversation starts instead, in the drawer, and `banner` says
+    /// how to allow it.
+    ///
+    /// The caller docks the drawer first when it is up (`AgentDrawerDocking.presentAfterDocking`): the voice
+    /// screen can't come up over the drawer's sheet.
     func startVoice() async {
         // Blocked from here, so dictation can't take the microphone back while it is handed over.
         dictation.isDictationBlocked = true
-        if dictation.isDictating { await dictation.finishDictation() }
+        if dictation.isDictating { await finishDictationWithinLimit() }
         if banner == Self.microphoneDeniedBanner { banner = nil }
         guard await permission.request() else {
             dictation.isDictationBlocked = false
             banner = Self.microphoneDeniedBanner
-            await session.launch(mode: .text)
+            await session.launch(mode: .text, presentation: .expanded)
             return
         }
-        await session.launch(mode: .voice)
+        await session.launch(mode: .voice, presentation: .voice)
+    }
+
+    /// Clears the banner, as its close button does.
+    func dismissBanner() {
+        banner = nil
+    }
+
+    /// Finishes dictation, or stops it where it is once `dictationFinishLimit` has passed without the finish.
+    private func finishDictationWithinLimit() async {
+        let finished = AgentOnce()
+        var limit: Task<Void, Never>?
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let done = { @MainActor in
+                if finished.claim() { continuation.resume() }
+            }
+            Task { @MainActor [dictation] in
+                await dictation.finishDictation()
+                done()
+            }
+            limit = Task { @MainActor [dictation, sleep] in
+                await sleep(Self.dictationFinishLimit)
+                guard !Task.isCancelled, !finished.isClaimed else { return }
+                dictation.stopDictationImmediately()
+                done()
+            }
+        }
+        limit?.cancel()
     }
 
     /// Reactivates the audio session the interruption took, unmutes the microphone it muted, and clears its
@@ -171,5 +214,17 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
         @unknown default:
             break
         }
+    }
+}
+
+/// Lets only the first of several racing callers through.
+@MainActor private final class AgentOnce {
+    private(set) var isClaimed = false
+
+    /// True for the first call only.
+    func claim() -> Bool {
+        guard !isClaimed else { return false }
+        isClaimed = true
+        return true
     }
 }

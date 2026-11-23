@@ -80,11 +80,16 @@ import Foundation
         return nil
     }
 
-    /// Starts a conversation in `mode`, docked. If one in that mode is already connecting or live, it keeps
-    /// going and keeps its presentation, except that a hidden one comes back to the dock.
-    func launch(mode: AgentMode) async {
+    /// Starts a conversation in `mode`, docked or in `presentation` when one is given. If one in that mode is
+    /// already connecting or live, it keeps going and moves to `presentation`; without one, it keeps its
+    /// presentation, except that a hidden one comes back to the dock.
+    func launch(mode: AgentMode, presentation requested: AgentPresentation? = nil) async {
         if phase == .connecting || phase == .live, self.mode == mode {
-            if presentation == .hidden { presentation = .docked }
+            if let requested {
+                presentation = requested
+            } else if presentation == .hidden {
+                presentation = .docked
+            }
             return
         }
         // A newer launch or an end while this one waits on the old transport's end wins.
@@ -94,7 +99,7 @@ import Foundation
         hideTask = nil
         phase = .connecting
         self.mode = mode
-        presentation = .docked
+        presentation = requested ?? .docked
         await teardownTransport()
         guard conversation == launchConversation else { return }
         transcript = []

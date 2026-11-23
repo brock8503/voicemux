@@ -30,6 +30,13 @@ import XCTest
             isDictating = false
             log.append("teardown")
         }
+
+        /// Stops at once, keeping the draft, and lets a hung finish return, as the composer does.
+        func stopDictationImmediately() {
+            log.append("stopDictationImmediately")
+            isDictating = false
+            teardownGate?.open()
+        }
     }
 
     @MainActor final class FakePermission: AgentMicrophonePermission {
@@ -56,7 +63,11 @@ import XCTest
         let log: CallLog
     }
 
-    private func makeHarness(isDictating: Bool = false, granted: Bool = true) -> Harness {
+    private func makeHarness(
+        isDictating: Bool = false,
+        granted: Bool = true,
+        sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+    ) -> Harness {
         let log = CallLog()
         let (session, transport) = makeSession(script: .liveOnStart)
         transport.beforeStart = { log.append("start") }
@@ -67,7 +78,8 @@ import XCTest
             dictation: dictation,
             permission: FakePermission(granted: granted, log: log),
             notificationCenter: notifications,
-            activateAudioSession: { log.append("activateAudioSession") }
+            activateAudioSession: { log.append("activateAudioSession") },
+            sleep: sleep
         )
         return Harness(
             coordinator: coordinator, session: session, transport: transport,
@@ -121,6 +133,96 @@ import XCTest
 
         XCTAssertEqual(harness.log.entries, ["finishDictation", "teardown", "permission", "start"])
         XCTAssertEqual(harness.session.mode, .voice)
+    }
+
+    func testAHungDictationFinishIsCutOffAfterTwoSecondsAndVoiceStillStarts() async {
+        var waits: [Duration] = []
+        let harness = makeHarness(isDictating: true, sleep: { waits.append($0) })
+        harness.dictation.teardownGate = AgentTestGate()
+
+        await harness.coordinator.startVoice()
+
+        XCTAssertEqual(waits, [.seconds(2)])
+        let entries = harness.log.entries
+        let stop = try? XCTUnwrap(entries.firstIndex(of: "stopDictationImmediately"), "\(entries)")
+        let permission = try? XCTUnwrap(entries.firstIndex(of: "permission"), "\(entries)")
+        XCTAssertEqual(entries.first, "finishDictation")
+        XCTAssertLessThan(stop ?? .max, permission ?? .min, "voice starts only once dictation is stopped: \(entries)")
+        XCTAssertEqual(entries.last, "start")
+        XCTAssertEqual(harness.transport.log.first, "start(voice)")
+        XCTAssertEqual(harness.session.presentation, .voice)
+    }
+
+    func testADictationFinishInTimeIsNotCutOff() async {
+        let harness = makeHarness(isDictating: true)
+
+        await harness.coordinator.startVoice()
+
+        XCTAssertFalse(harness.log.entries.contains("stopDictationImmediately"), "\(harness.log.entries)")
+    }
+
+    func testAHungFinishOfTheComposersDictationKeepsWhatWasHeard() async {
+        let composer = GhosttyComposerModel(
+            dictationController: GhosttyComposerDictationController(
+                backend: HungFinishDictationBackend(hypothesis: "list the"),
+                authorizationClient: .debugAuthorized
+            )
+        )
+        composer.draft = "Please"
+        composer.startDictation()
+        let heard = await agentWaitUntil { composer.draft == "Please list the" }
+        XCTAssertTrue(heard, composer.draft)
+        let (session, transport) = makeSession(script: .liveOnStart)
+        let coordinator = AgentAudioCoordinator(
+            session: session, dictation: composer,
+            permission: FixedAgentMicrophonePermission(granted: true), notificationCenter: NotificationCenter(),
+            sleep: { _ in }
+        )
+
+        await coordinator.startVoice()
+
+        XCTAssertFalse(composer.isDictating)
+        XCTAssertEqual(composer.draft, "Please list the")
+        XCTAssertEqual(transport.log.first, "start(voice)")
+    }
+
+    func testVoiceStartPresentsTheVoiceScreenBeforeTheConversationConnects() async {
+        let harness = makeHarness()
+        var presentationAtStart: AgentPresentation?
+        harness.transport.beforeStart = { presentationAtStart = harness.session.presentation }
+
+        await harness.coordinator.startVoice()
+
+        XCTAssertEqual(presentationAtStart, .voice)
+        XCTAssertEqual(harness.session.presentation, .voice)
+    }
+
+    func testStartingVoiceAgainBringsBackTheVoiceScreen() async {
+        let harness = makeHarness()
+        await harness.coordinator.startVoice()
+        harness.session.presentation = .expanded
+
+        await harness.coordinator.startVoice()
+
+        XCTAssertEqual(harness.session.presentation, .voice)
+        XCTAssertEqual(harness.transport.startCount, 1, "the live conversation carries on")
+    }
+
+    func testPermissionDeniedOpensTheDrawerWithTheBanner() async {
+        let harness = makeHarness(granted: false)
+
+        await harness.coordinator.startVoice()
+
+        XCTAssertEqual(harness.session.presentation, .expanded)
+    }
+
+    func testDismissingTheBannerClearsIt() async {
+        let harness = makeHarness(granted: false)
+        await harness.coordinator.startVoice()
+
+        harness.coordinator.dismissBanner()
+
+        XCTAssertNil(harness.coordinator.banner)
     }
 
 #if DEBUG
@@ -357,4 +459,37 @@ import XCTest
         composer.cancelDictation()
     }
 #endif
+}
+
+/// Hears `hypothesis`, then never completes a finish, as a recognizer that hangs on its final result. A cancel
+/// lets go at once.
+private final class HungFinishDictationBackend: GhosttyComposerDictationBackendProtocol, @unchecked Sendable {
+    let requiresSpeechRecognitionAuthorization = false
+    private let hypothesis: String
+
+    init(hypothesis: String) {
+        self.hypothesis = hypothesis
+    }
+
+    func prepare(locale: Locale) {}
+
+    func start(
+        id: UInt64,
+        locale: Locale,
+        requestedAt: UInt64,
+        handler: @escaping @Sendable (GhosttyComposerDictationBackendEvent) -> Void
+    ) {
+        handler(.started)
+        handler(.hypothesis(hypothesis))
+    }
+
+    func finish(id: UInt64) {}
+
+    func cancel(id: UInt64, completion: @escaping @Sendable () -> Void) {
+        completion()
+    }
+
+    func cancelAll(completion: @escaping @Sendable () -> Void) {
+        completion()
+    }
 }
