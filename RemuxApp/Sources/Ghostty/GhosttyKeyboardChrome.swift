@@ -64,6 +64,8 @@ enum GhosttyKeyboardChromeSizing {
 
 struct GhosttyBottomChromeReservation: Equatable {
     private(set) var settledHeight: CGFloat = 0
+    /// The last height rendered, transient or not.
+    private(set) var lastRenderedHeight: CGFloat = 0
 
     func layoutHeight(fallback: CGFloat) -> CGFloat {
         settledHeight > 0 ? settledHeight : fallback
@@ -71,6 +73,7 @@ struct GhosttyBottomChromeReservation: Equatable {
 
     @discardableResult
     mutating func observe(renderedHeight: CGFloat, isTransient: Bool) -> Bool {
+        if renderedHeight.isFinite, renderedHeight > 0 { lastRenderedHeight = renderedHeight }
         guard !isTransient,
               renderedHeight.isFinite,
               renderedHeight > 0 else { return false }
@@ -79,6 +82,13 @@ struct GhosttyBottomChromeReservation: Equatable {
         guard settledHeight != normalizedHeight else { return false }
         settledHeight = normalizedHeight
         return true
+    }
+
+    /// Adopts the last rendered height once a transient phase ends, for a change (such as the agent's dock
+    /// coming or going) that rendered while the height was held and won't render again.
+    @discardableResult
+    mutating func settleAfterTransient() -> Bool {
+        observe(renderedHeight: lastRenderedHeight, isTransient: false)
     }
 }
 

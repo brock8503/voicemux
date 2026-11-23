@@ -9,13 +9,19 @@ class AgentUITestCase: RemuxUITestCase {
     ///   - recordControl: Records the app-control calls the agent makes (read them with `recordedControlCalls()`).
     ///   - highlightLingerMs: How long a highlight lingers, when the app honors it.
     ///   - autoSend: Text the scripted conversation sends once it starts.
+    ///   - controlReplies: With `recordControl`, canned answers keyed by app-control method base name
+    ///     (for example `["readPane": ["pane": "%0", "text": "...", "truncated": false]]`), for calls the
+    ///     simulated server can't answer.
+    ///   - controlReplyDelayMs: How long each canned answer is held back.
     func launchWithAgentScript(
         _ name: String,
         seedServer: Bool = true,
         opensTerminal: Bool = true,
         recordControl: Bool = false,
         highlightLingerMs: Int? = nil,
-        autoSend: String? = nil
+        autoSend: String? = nil,
+        controlReplies: [String: Any]? = nil,
+        controlReplyDelayMs: Int? = nil
     ) {
         app.launchEnvironment["REMUX_UI_TEST_AGENT_SCRIPT"] = name
         if let autoSend {
@@ -26,6 +32,13 @@ class AgentUITestCase: RemuxUITestCase {
         }
         if recordControl {
             app.launchEnvironment["REMUX_UI_TEST_AGENT_CONTROL"] = "recording"
+        }
+        if let controlReplies,
+           let data = try? JSONSerialization.data(withJSONObject: controlReplies, options: [.sortedKeys]) {
+            app.launchEnvironment["REMUX_UI_TEST_AGENT_CONTROL_REPLIES"] = String(decoding: data, as: UTF8.self)
+        }
+        if let controlReplyDelayMs {
+            app.launchEnvironment["REMUX_UI_TEST_AGENT_CONTROL_REPLY_DELAY_MS"] = String(controlReplyDelayMs)
         }
 
         if seedServer && opensTerminal {

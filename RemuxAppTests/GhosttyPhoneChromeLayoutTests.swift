@@ -135,6 +135,17 @@ final class GhosttyPhoneChromeLayoutTests: XCTestCase {
         XCTAssertEqual(reservation.settledHeight, 138)
     }
 
+    func testBottomChromeReservationAdoptsHeightRenderedDuringDictationOnceItEnds() {
+        // The agent's dock comes in while dictation holds the chrome height; no later render follows.
+        var reservation = GhosttyBottomChromeReservation()
+        reservation.observe(renderedHeight: 92, isTransient: false)
+        XCTAssertFalse(reservation.observe(renderedHeight: 144, isTransient: true))
+
+        XCTAssertTrue(reservation.settleAfterTransient())
+        XCTAssertEqual(reservation.settledHeight, 144)
+        XCTAssertFalse(reservation.settleAfterTransient())
+    }
+
     func testDictationMeterUsesMaximumWidthOnWideCenterLane() {
         let count = GhosttyComposerDictationMeterSizing.visibleBarCount(
             availableWidth: 300,

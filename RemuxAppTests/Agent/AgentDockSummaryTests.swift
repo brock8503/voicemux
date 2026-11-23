@@ -87,4 +87,43 @@ final class AgentDockSummaryTests: XCTestCase {
     func testEmptyFirstLineFallsThrough() {
         XCTAssertEqual(make(.live, .thinking, [agent("\nbody")]).line, "Thinking…")
     }
+
+    func testFailedToolIsLastShowsFailedCaption() {
+        let s = make(.live, .thinking, [agent("Reading"), tool("read_pane", .failed("timed out"), summary: "lines: 40")])
+        XCTAssertEqual(s.caption, "read_pane · failed")
+        XCTAssertEqual(s.line, "Reading")
+    }
+
+    func testDeniedToolIsLastShowsDeniedCaption() {
+        let s = make(.live, .listening, [tool("send_keys", .denied)])
+        XCTAssertEqual(s.caption, "send_keys · denied")
+        XCTAssertEqual(s.line, "Listening")
+    }
+
+    func testEmptyToolSummaryShowsBareName() {
+        XCTAssertEqual(make(.live, .listening, [tool("list_servers", .done)]).caption, "list_servers")
+    }
+
+    func testMultiLineToolSummaryCollapsesToFirstLine() {
+        let s = make(.live, .listening, [tool("run_command", .done, summary: "command: \"make\"\nmore")])
+        XCTAssertEqual(s.caption, "run_command · command: \"make\"")
+    }
+
+    func testStreamingAgentTextShows() {
+        let s = make(.live, .speaking, [.user(id: "u", text: "q"), .agent(id: "a", text: "Partial ans", isFinal: false)])
+        XCTAssertEqual(s.line, "Partial ans")
+    }
+
+    func testIdleFallsBackToActivity() {
+        XCTAssertEqual(make(.idle, .listening), AgentDockSummary(caption: nil, line: "Listening"))
+    }
+
+    func testTranscriptEndingInUserMessageShowsActivity() {
+        XCTAssertEqual(make(.live, .thinking, [agent("Earlier answer"), .user(id: "u", text: "next?")]).line, "Thinking…")
+    }
+
+    func testRunningToolAfterUserMessageSaysWorking() {
+        let s = make(.live, .thinking, [agent("Earlier answer"), .user(id: "u", text: "why?"), tool("read_pane", .running)])
+        XCTAssertEqual(s.line, "Working…")
+    }
 }

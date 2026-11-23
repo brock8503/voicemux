@@ -10,7 +10,7 @@ final class AgentUITests: AgentUITestCase {
     func testLaunchButtonStartsScriptedConversation() {
         launchWithAgentScript("live-on-start")
         app.buttons["agent.launch"].tap()
-        XCTAssertTrue(app.otherElements["agent.dock"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["agent.dock"].waitForExistence(timeout: 3))
         let probe = app.descendants(matching: .any)["agent.debug.transport"].firstMatch
         let started = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value CONTAINS %@", "start(text)"),
@@ -19,25 +19,59 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [started], timeout: 5), .completed, "transport log: \(transportLog())")
     }
 
-    /// The call goes through the real router and app control. The simulated server never answers tmux's
-    /// capture, so the call stays running until the router's 20 second limit fails it, and only then does the
-    /// script's answer arrive.
+    /// The call goes through the real router to the recording app control, which answers it from a canned
+    /// reply (the simulated server never answers tmux's capture) after holding it long enough to be seen.
     func testDockShowsToolCaptionThenAnswer() {
-        launchWithAgentScript("read-pane-on-start", recordControl: true)
+        launchWithAgentScript(
+            "read-pane-on-start",
+            recordControl: true,
+            controlReplies: ["readPane": ["pane": "%0", "text": "Test Case DrainTests failed", "truncated": false]],
+            controlReplyDelayMs: 4000
+        )
         app.buttons["agent.launch"].tap()
         let caption = app.staticTexts["agent.dock.caption"]
+        let line = app.staticTexts["agent.dock.line"]
         XCTAssertTrue(caption.waitForLabel(containing: "read_pane · running", timeout: 3))
-        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "Working", timeout: 3))
+        XCTAssertTrue(line.waitForLabel(containing: "Working", timeout: 2))
         XCTAssertTrue(waitForRecordedControlCall(prefix: "readPane(", timeout: 3), "calls: \(recordedControlCalls())")
 
-        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "DrainTests", timeout: 30))
-        XCTAssertFalse(caption.exists, "a failed call leaves no caption")
+        XCTAssertTrue(line.waitForLabel(containing: "DrainTests", timeout: 5))
+        XCTAssertTrue(caption.waitForLabel(containing: "read_pane · lines: 40", timeout: 2), "caption: \(caption.label)")
+    }
+
+    func testDraggedLaunchButtonSnapsLeftAndStaysThereAfterRelaunch() {
+        launchWithAgentScript("live-on-start")
+        let launch = app.buttons["agent.launch"]
+        XCTAssertTrue(launch.waitForExistence(timeout: 3))
+        let width = app.windows.firstMatch.frame.width
+        XCTAssertGreaterThan(launch.frame.midX, width / 2, "starts top trailing")
+
+        let start = launch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)))
+        let snappedLeft = NSPredicate { _, _ in launch.frame.midX < width / 4 }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: snappedLeft, object: nil)], timeout: 3),
+            .completed,
+            "launch button at \(launch.frame)"
+        )
+        let droppedY = launch.frame.midY
+
+        app.terminate()
+        app.launchEnvironment["REMUX_UI_TEST_KEEP_LAUNCH_POSITION"] = "1"
+        launchSeededSimulatorTerminal()
+        XCTAssertTrue(launch.waitForExistence(timeout: 5))
+        XCTAssertLessThan(launch.frame.midX, width / 4, "launch button at \(launch.frame)")
+        XCTAssertEqual(launch.frame.midY, droppedY, accuracy: 2)
+
+        // A tap still launches.
+        launch.tap()
+        XCTAssertTrue(app.buttons["agent.dock"].waitForExistence(timeout: 3))
     }
 
     func testDockHidesTheFloatingLaunchButtonWhileLive() {
         launchWithAgentScript("live-on-start")
         app.buttons["agent.launch"].tap()
-        let dock = app.otherElements["agent.dock"]
+        let dock = app.buttons["agent.dock"]
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["agent.launch"].waitForNonExistence(timeout: 2))
         XCTAssertTrue(app.buttons["agent.mic"].exists)
@@ -46,7 +80,7 @@ final class AgentUITests: AgentUITestCase {
     func testDockStaysAboveKeyboardToolbar() {
         launchWithAgentScript("live-on-start")
         app.buttons["agent.launch"].tap()
-        let dock = app.otherElements["agent.dock"]
+        let dock = app.buttons["agent.dock"]
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
         let toolbarKey = app.buttons["terminal.toolbar-key.0"]
         let terminal = app.otherElements["terminal.screen"]
@@ -79,7 +113,7 @@ final class AgentUITests: AgentUITestCase {
     func testDockPersistsAcrossSessionSwitch() {
         launchWithAgentScript("live-on-start")
         app.buttons["agent.launch"].tap()
-        let dock = app.otherElements["agent.dock"]
+        let dock = app.buttons["agent.dock"]
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
 
         app.buttons["terminal.home"].tap()
@@ -89,13 +123,13 @@ final class AgentUITests: AgentUITestCase {
 
         XCTAssertTrue(dock.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["agent.dock.line"].exists)
-        XCTAssertFalse(transportLog().contains("end"), "transport log: \(transportLog())")
+        XCTAssertFalse(transportLog().contains { $0 == "end" }, "the conversation ended: \(transportLog())")
     }
 
     func testSwipeDownHidesWithoutEnding() {
         launchWithAgentScript("live-on-start")
         app.buttons["agent.launch"].tap()
-        let dock = app.otherElements["agent.dock"]
+        let dock = app.buttons["agent.dock"]
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
 
         dock.swipeDown()
@@ -103,7 +137,7 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(dock.waitForNonExistence(timeout: 3))
         XCTAssertTrue(app.buttons["agent.launch"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.descendants(matching: .any)["agent.launch.live-dot"].firstMatch.waitForExistence(timeout: 3))
-        XCTAssertFalse(transportLog().contains("end"), "transport log: \(transportLog())")
+        XCTAssertFalse(transportLog().contains { $0 == "end" }, "the conversation ended: \(transportLog())")
 
         app.buttons["agent.launch"].tap()
         XCTAssertTrue(dock.waitForExistence(timeout: 3))

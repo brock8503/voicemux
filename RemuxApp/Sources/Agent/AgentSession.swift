@@ -20,7 +20,10 @@ import Foundation
     }
     @Published private(set) var activity: AgentActivity = .listening
     @Published private(set) var transcript: [AgentTranscriptItem] = []
-    @Published private(set) var audioLevel: Float = 0
+    /// The audio level lives apart from the rest of the state, so a meter tick (up to 30 a second) redraws
+    /// only the orbs that show it, not every view observing the session.
+    let meter = AgentAudioLevel()
+    var audioLevel: Float { meter.level }
     @Published private(set) var isMicMuted = false
     @Published var presentation: AgentPresentation = .hidden
 
@@ -75,7 +78,7 @@ import Foundation
         guard conversation == launchConversation else { return }
         transcript = []
         activity = .listening
-        audioLevel = 0
+        meter.level = 0
         isMicMuted = false
 
         let transport: any AgentTransport
@@ -221,10 +224,15 @@ import Foundation
         case .phase(let phase): self.phase = phase
         case .activity(let activity): self.activity = activity
         case .transcript(let items): items.forEach(upsert)
-        case .audioLevel(let level): audioLevel = level
+        case .audioLevel(let level): meter.level = level
         case .mcpApprovalRequested(var record):
             record.status = .awaitingApproval
             upsert(.tool(record))
         }
     }
+}
+
+/// The agent's audio level, observed on its own by the views that draw it.
+@MainActor final class AgentAudioLevel: ObservableObject {
+    @Published fileprivate(set) var level: Float = 0
 }

@@ -3,13 +3,31 @@ import Foundation
 
 /// Wraps an app control, writes each call down in `FakeRemuxAppControl`'s format, then forwards it. UI tests
 /// read the calls from the `agent.debug.calls` probe.
+///
+/// `REMUX_UI_TEST_AGENT_CONTROL_REPLIES` holds canned answers as a JSON object keyed by method base name, for
+/// calls the simulated server can't answer; a call with one is recorded but not forwarded. Only `readPane`
+/// takes one so far, as `{"pane": "%0", "text": "...", "truncated": false}`.
+/// `REMUX_UI_TEST_AGENT_CONTROL_REPLY_DELAY_MS` holds each canned answer back, so a test can see the call run.
 @MainActor
 final class RecordingRemuxAppControl: RemuxAppControlling {
     private let wrapped: any RemuxAppControlling
     private(set) var calls: [String] = []
 
-    init(wrapping wrapped: any RemuxAppControlling) {
+    private let cannedReplies: [String: Any]
+    private let cannedReplyDelay: Duration
+
+    init(wrapping wrapped: any RemuxAppControlling, environment: [String: String] = ProcessInfo.processInfo.environment) {
         self.wrapped = wrapped
+        let json = environment["REMUX_UI_TEST_AGENT_CONTROL_REPLIES"].map { Data($0.utf8) }
+        cannedReplies = json.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        cannedReplyDelay = .milliseconds(Int(environment["REMUX_UI_TEST_AGENT_CONTROL_REPLY_DELAY_MS"] ?? "") ?? 0)
+    }
+
+    /// The canned answer for `method`, after the configured delay.
+    private func cannedReply(_ method: String) async -> [String: Any]? {
+        guard let reply = cannedReplies[method] as? [String: Any] else { return nil }
+        if cannedReplyDelay > .zero { try? await Task.sleep(for: cannedReplyDelay) }
+        return reply
     }
 
     private func record(_ call: String) {
@@ -67,6 +85,13 @@ final class RecordingRemuxAppControl: RemuxAppControlling {
 
     func readPane(_ pane: String?, lines: Int) async throws -> AgentPaneText {
         record("readPane(\(pane ?? "nil"), lines: \(lines))")
+        if let reply = await cannedReply("readPane") {
+            return AgentPaneText(
+                pane: reply["pane"] as? String ?? pane ?? "%0",
+                text: reply["text"] as? String ?? "",
+                truncated: reply["truncated"] as? Bool ?? false
+            )
+        }
         return try await wrapped.readPane(pane, lines: lines)
     }
 

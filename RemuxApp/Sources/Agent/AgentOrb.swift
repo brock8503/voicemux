@@ -47,3 +47,14 @@ struct AgentOrb: View {
             .accessibilityHidden(true)
     }
 }
+
+/// An `AgentOrb` that follows the session's meter by itself, so the view around it isn't redrawn on each tick.
+struct AgentMeteredOrb: View {
+    @ObservedObject var meter: AgentAudioLevel
+    let activity: AgentActivity
+    let diameter: CGFloat
+
+    var body: some View {
+        AgentOrb(level: meter.level, activity: activity, diameter: diameter)
+    }
+}

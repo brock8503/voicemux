@@ -26,7 +26,11 @@ struct AgentDockSummary: Equatable {
                 return AgentDockSummary(caption: "\(record.name) · running", line: lastAgentLine(transcript) ?? "Working…")
             case .awaitingApproval:
                 return AgentDockSummary(caption: "\(record.name) · needs approval", line: "Tap to review")
-            default:
+            case .failed:
+                return AgentDockSummary(caption: "\(record.name) · failed", line: generalLine(activity, transcript))
+            case .denied:
+                return AgentDockSummary(caption: "\(record.name) · denied", line: generalLine(activity, transcript))
+            case .done:
                 break
             }
         }
@@ -34,22 +38,38 @@ struct AgentDockSummary: Equatable {
         var caption: String?
         for item in transcript.suffix(recentWindow).reversed() {
             if case .tool(let record) = item, record.status == .done {
-                caption = "\(record.name) · \(truncated(record.summary))"
+                let summary = firstLine(record.summary)
+                caption = summary.isEmpty ? record.name : "\(record.name) · \(truncated(summary))"
                 break
             }
         }
-        return AgentDockSummary(caption: caption, line: lastAgentLine(transcript) ?? activityText(activity))
+        return AgentDockSummary(caption: caption, line: generalLine(activity, transcript))
     }
 
+    private static func generalLine(_ activity: AgentActivity, _ transcript: [AgentTranscriptItem]) -> String {
+        lastAgentLine(transcript) ?? activityText(activity)
+    }
+
+    /// The first line of the agent's latest text since the user last spoke; a user message after it means the
+    /// agent hasn't answered yet.
     private static func lastAgentLine(_ transcript: [AgentTranscriptItem]) -> String? {
         for item in transcript.reversed() {
-            if case .agent(_, let text, _) = item {
-                let first = text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
-                let trimmed = first.trimmingCharacters(in: .whitespacesAndNewlines)
-                return trimmed.isEmpty ? nil : trimmed
+            switch item {
+            case .agent(_, let text, _):
+                let line = firstLine(text)
+                return line.isEmpty ? nil : line
+            case .user:
+                return nil
+            case .tool:
+                continue
             }
         }
         return nil
+    }
+
+    private static func firstLine(_ text: String) -> String {
+        let first = text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        return first.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func truncated(_ text: String) -> String {

@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Remux
 
@@ -312,6 +313,28 @@ import XCTest
         for _ in 0..<20 { await Task.yield() }
         XCTAssertEqual(session.phase, .live)
         XCTAssertEqual(session.presentation, .docked)
+    }
+
+    func testAudioLevelTicksDoNotRedrawSessionObservers() async {
+        let script = AgentScript(steps: [
+            .init(on: .start, emit: [.phase(.live)]),
+            .init(on: .text, emit: [.audioLevel(0.4), .audioLevel(0.7)]),
+        ])
+        let (session, transport) = makeSession(script: script)
+        await session.launch(mode: .text)
+        var sessionChanges = 0
+        var meterChanges = 0
+        let sessionObservation = session.objectWillChange.sink { sessionChanges += 1 }
+        let meterObservation = session.meter.objectWillChange.sink { meterChanges += 1 }
+
+        // Straight to the transport, so the session's own send doesn't add a transcript item.
+        try? await transport.send(text: "levels")
+
+        XCTAssertEqual(session.audioLevel, 0.7)
+        XCTAssertEqual(meterChanges, 2)
+        XCTAssertEqual(sessionChanges, 0)
+        sessionObservation.cancel()
+        meterObservation.cancel()
     }
 
     func testPushContextReachesTransport() async {

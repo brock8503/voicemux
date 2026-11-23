@@ -729,7 +729,7 @@ private struct RemuxWorkspaceShell: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .topTrailing) {
+        .overlay {
             if selectedTerminalID != nil, !usesSDKWidget {
                 AgentFloatingLaunchButton(agent: model.agent)
             }

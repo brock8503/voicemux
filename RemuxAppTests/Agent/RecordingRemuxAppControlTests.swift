@@ -16,6 +16,30 @@ final class RecordingRemuxAppControlTests: XCTestCase {
         XCTAssertEqual(fake.calls, recorder.calls)
     }
 
+    func testCannedReplyAnswersWithoutForwarding() async throws {
+        let fake = FakeRemuxAppControl()
+        let recorder = RecordingRemuxAppControl(wrapping: fake, environment: [
+            "REMUX_UI_TEST_AGENT_CONTROL_REPLIES": #"{"readPane":{"pane":"%0","text":"DrainTests failed","truncated":true}}"#,
+        ])
+
+        let text = try await recorder.readPane(nil, lines: 40)
+
+        XCTAssertEqual(text, AgentPaneText(pane: "%0", text: "DrainTests failed", truncated: true))
+        XCTAssertEqual(recorder.calls, ["readPane(nil, lines: 40)"])
+        XCTAssertEqual(fake.calls, [], "a canned reply is not forwarded")
+    }
+
+    func testMethodsWithoutCannedRepliesStillForward() async throws {
+        let fake = FakeRemuxAppControl()
+        fake.paneText = AgentPaneText(pane: "%2", text: "live", truncated: false)
+        let recorder = RecordingRemuxAppControl(wrapping: fake, environment: [
+            "REMUX_UI_TEST_AGENT_CONTROL_REPLIES": #"{"sessions":[]}"#,
+        ])
+        let text = try await recorder.readPane("%2", lines: 5)
+        XCTAssertEqual(text.text, "live")
+        XCTAssertEqual(fake.calls, ["readPane(%2, lines: 5)"])
+    }
+
     func testRecordsThrowingCallBeforeForwarding() async {
         let fake = FakeRemuxAppControl()
         fake.errors["openSession"] = AgentControlError.noTerminal

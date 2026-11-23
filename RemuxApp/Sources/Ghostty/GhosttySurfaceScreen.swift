@@ -535,6 +535,14 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     "viewport.bottomChrome old=\(previousHeight.traceLabel) new=\(bottomChromeReservation.settledHeight.traceLabel) rendered=\(renderedHeight.traceLabel) keyboardMode=\(inputCoordinator.keyboardMode.traceLabel) renderedMode=\(renderedKeyboardMode.traceLabel) softwareKeyboardVisible=\(inputCoordinator.isSoftwareKeyboardVisible) overlap=\(softwareKeyboardOverlapHeight.traceLabel)"
                 )
             }
+            .onChange(of: isComposerChromeHeightTransient) { _, isTransient in
+                guard !isTransient else { return }
+                let previousHeight = bottomChromeReservation.settledHeight
+                guard bottomChromeReservation.settleAfterTransient() else { return }
+                GhosttyRuntimeTrace.tmuxViewport(
+                    "viewport.bottomChrome afterTransient old=\(previousHeight.traceLabel) new=\(bottomChromeReservation.settledHeight.traceLabel)"
+                )
+            }
             .onChange(of: presentation.toolbarKeys) { _, toolbarKeys in
                 terminalInputController.reconcileToolbarKeys(toolbarKeys)
             }

@@ -4,6 +4,9 @@ import SwiftUI
 /// microphone. A tap or a swipe up expands it; a swipe down puts it away without ending the conversation.
 ///
 /// Until the expanded drawer exists, `.expanded` keeps showing this bar.
+///
+/// Every open terminal has the bar in its own bottom chrome, so each reserves its height and resizes once when
+/// the bar comes or goes, the ones behind the front terminal included.
 struct AgentDockView: View {
     @ObservedObject var session: AgentSession
 
@@ -37,9 +40,13 @@ struct AgentDockView: View {
 
     var body: some View {
         let summary = summary
+        accessible(bar(summary), line: summary.line)
+    }
+
+    private func bar(_ summary: AgentDockSummary) -> some View {
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-        HStack(spacing: 9) {
-            AgentOrb(level: session.audioLevel, activity: session.activity, diameter: 26)
+        return HStack(spacing: 9) {
+            AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: 26)
             VStack(alignment: .leading, spacing: 1) {
                 if let caption = summary.caption {
                     Text(caption)
@@ -81,16 +88,29 @@ struct AgentDockView: View {
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .padding(.vertical, Self.verticalMargin)
         .frame(height: Self.height)
-        // VoiceOver hears the bar as one element with actions; without it, the mic stays its own control
-        // for Voice Control and Switch Control.
-        .accessibilityElement(children: isVoiceOverEnabled ? .ignore : .contain)
-        .accessibilityLabel("Agent, \(summary.line)")
-        .accessibilityAction(named: "Expand", expand)
-        .accessibilityAction(named: micActionName) { toggleMic() }
-        .accessibilityAction(named: "End conversation") {
-            Task { await session.end() }
-        }
-        .accessibilityIdentifier("agent.dock")
+    }
+
+    /// VoiceOver hears the bar as one element with actions; without it, the mic stays its own control for
+    /// Voice Control and Switch Control.
+    private func accessible(_ bar: some View, line: String) -> some View {
+        bar
+            .accessibilityElement(children: isVoiceOverEnabled ? .ignore : .contain)
+            .accessibilityLabel(Text("Agent, \(line)"))
+            .accessibilityAddTraits(isVoiceOverEnabled ? .isButton : [])
+            .accessibilityAction { expand() }
+            .accessibilityAction(named: "Expand", expand)
+            .accessibilityAction(named: micActionName) { toggleMic() }
+            .accessibilityActions {
+                if isConversationOpen {
+                    Button("End conversation") { Task { await session.end() } }
+                }
+            }
+            .accessibilityIdentifier("agent.dock")
+    }
+
+    /// Whether there is a conversation to end; an ended or failed one only lingers on screen.
+    private var isConversationOpen: Bool {
+        session.phase == .live || session.phase == .connecting
     }
 
     private var micActionName: String {
