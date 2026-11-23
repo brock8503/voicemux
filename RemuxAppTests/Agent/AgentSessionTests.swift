@@ -365,6 +365,57 @@ import XCTest
         XCTAssertEqual(session.composerDraft, "", "a new conversation kept the old draft")
     }
 
+    // MARK: - Composer focus request
+
+    /// The Ask bar asks for the keyboard, then the launch fails: the request goes with it, so the next drawer
+    /// that goes live doesn't take the keyboard unasked.
+    func testComposerFocusRequestGoesWhenTheLaunchFails() async {
+        let session = AgentSession(
+            transportFactory: { throw AgentConfigurationError.missingAgent },
+            contextProvider: { [:] }
+        )
+        session.composerFocusRequested = true
+        await session.launch(mode: .text, presentation: .expanded)
+        XCTAssertEqual(session.phase, .failed(message: AgentConfigurationError.missingAgent.localizedDescription))
+        XCTAssertFalse(session.composerFocusRequested, "a failed launch kept the focus request")
+    }
+
+    /// The drawer is pulled down while the conversation still connects: the request goes with it.
+    func testComposerFocusRequestGoesWhenTheDrawerGoesDownBeforeItIsLive() async {
+        let (session, transport) = makeSession(script: .liveOnStart)
+        let gate = AgentTestGate()
+        transport.beforeStart = { await gate.wait() }
+        session.composerFocusRequested = true
+        let launch = Task { await session.launch(mode: .text, presentation: .expanded) }
+        let reached = await gate.reached()
+        XCTAssertTrue(reached)
+        XCTAssertEqual(session.phase, .connecting)
+        XCTAssertTrue(session.composerFocusRequested)
+
+        session.presentation = .docked
+        XCTAssertFalse(session.composerFocusRequested, "the dismissed drawer kept the focus request")
+
+        gate.open()
+        await launch.value
+        XCTAssertEqual(session.phase, .live)
+        session.presentation = .expanded
+        XCTAssertFalse(session.composerFocusRequested, "a later drawer would take the keyboard unasked")
+    }
+
+    /// Expanding again keeps a request made for that drawer.
+    func testComposerFocusRequestStaysWhileTheDrawerIsUp() async {
+        let (session, transport) = makeSession(script: .liveOnStart)
+        let gate = AgentTestGate()
+        transport.beforeStart = { await gate.wait() }
+        session.composerFocusRequested = true
+        let launch = Task { await session.launch(mode: .text, presentation: .expanded) }
+        _ = await gate.reached()
+        gate.open()
+        await launch.value
+        XCTAssertEqual(session.presentation, .expanded)
+        XCTAssertTrue(session.composerFocusRequested, "the request went before the composer could take it")
+    }
+
     // MARK: - Text carried on by voice
 
     /// Two transports in turn, as the app makes a new one for each conversation.

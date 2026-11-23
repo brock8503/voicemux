@@ -13,7 +13,11 @@ import Foundation
         didSet {
             guard phase != oldValue else { return }
             switch phase {
-            case .ended, .failed: hideAfterEnding()
+            case .ended, .failed:
+                // A launch that fails, or a conversation that ends, before the composer took the keyboard
+                // drops the request, so a later drawer doesn't take it unasked.
+                composerFocusRequested = false
+                hideAfterEnding()
             case .idle, .connecting, .live: break
             }
         }
@@ -31,14 +35,17 @@ import Foundation
     /// conversation stops stays until then.
     @Published var composerDraft = ""
     /// Asks the drawer's composer to take the keyboard as soon as it can (it is up and the conversation live),
-    /// as the Ask bar on Home does; the composer clears it once it has.
+    /// as the Ask bar on Home does; the composer clears it once it has. It is dropped when the drawer goes
+    /// down, or the conversation fails or ends, before then.
     @Published var composerFocusRequested = false
     /// How the agent is on screen. A new conversation always starts docked. An ended or failed one hides
     /// after `endedLineDuration`, but only from the dock: the timer never closes `.expanded` or `.voice`, and
     /// coming back to the dock after the end starts the timer again.
     @Published var presentation: AgentPresentation = .hidden {
         didSet {
-            guard presentation != oldValue, presentation == .docked else { return }
+            guard presentation != oldValue else { return }
+            if oldValue == .expanded { composerFocusRequested = false }
+            guard presentation == .docked else { return }
             switch phase {
             case .ended, .failed: hideAfterEnding()
             case .idle, .connecting, .live: break
