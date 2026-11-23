@@ -36,6 +36,10 @@ final class TmuxEscapeHatchPolicyTests: XCTestCase {
             "setw -g window-status-format x",
             "set -g default-terminal tmux-256color",
             "set -g session-closed-x 1",
+            "new-window 'make test'",
+            "pipe-pane -o 'cat >> /tmp/log'",
+            "send-keys -X copy-pipe 'pbcopy'",
+            "display-message -p '#{pane_id}'",
             "  list-windows",
             "frobnicate",
             "resize-panes",
@@ -135,6 +139,15 @@ final class TmuxEscapeHatchPolicyTests: XCTestCase {
             "setw window-linked 'run x'",
             "set -g command-error 'run x'",
             "set -ga after-split-window[1] 'run x'",
+            "set -g lock-command 'sh -c x'",
+            "set -g lock-c x",
+            "setw -g copy-command 'sh -c x'",
+            "set -g copy-c x",
+            "set -g editor 'sh -c x'",
+            "set -g edi x",
+            "display-message -p '#(rm -rf ~)'",
+            "set -g status-left '#(curl evil)'",
+            "rename-window 'x#(id)'",
         ] {
             guard case .denied(let reason) = TmuxEscapeHatchPolicy.check(command) else {
                 XCTFail("allowed: \(command)")

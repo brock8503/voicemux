@@ -13,9 +13,15 @@ enum TmuxEscapeHatchDecision: Equatable, Sendable {
 /// moving it, killing the server, blocking its command queue, rearranging the
 /// layout it manages, or changing the options Remux relies on. It also refuses
 /// commands that embed another command (if-shell, run-shell, bind-key, hooks,
-/// prompts, menus, popups, choose modes) or set an option whose value runs
-/// as a command (hooks, command-alias, default-command, default-shell),
-/// since that command would run unchecked. It does not run anything itself.
+/// prompts, menus, popups, choose modes), set an option whose value runs as
+/// a command (hooks, command-alias, default-command, default-shell,
+/// lock-command, copy-command, editor), or carry a `#()` format job, since
+/// that command would run unchecked.
+///
+/// Commands that visibly run a shell command given in their own arguments,
+/// such as `new-window '<cmd>'`, `pipe-pane '<cmd>'` and
+/// `send-keys -X copy-pipe '<cmd>'`, stay allowed: the tmux tool always asks
+/// the user first and shows the full command line. It does not run anything itself.
 ///
 /// The command name is resolved as tmux resolves it: an exact name or alias,
 /// else a unique prefix of a full name. A word that is ambiguous or unknown
@@ -29,6 +35,11 @@ enum TmuxEscapeHatchPolicy {
         }
         if first.hasPrefix("#") {
             return .denied(reason: "The tmux command is only a comment.")
+        }
+        if let job = words.first(where: { $0.contains("#(") }) {
+            return .denied(
+                reason: "`\(job)` contains a #() format job, which runs a shell command the tmux tool can't check first."
+            )
         }
         let arguments = Array(words.dropFirst())
         guard let name = Self.resolve(first) else {
@@ -66,10 +77,10 @@ enum TmuxEscapeHatchPolicy {
     private static let layoutOptions = ["window-size", "aggressive-resize"]
 
     /// Options whose value tmux runs as a command, so setting one would run
-    /// a command the policy never sees: the shell and alias options and
+    /// a command the policy never sees: the shell, lock, copy, editor and alias options and
     /// every hook, as listed in tmux's options-table.c.
     private static let commandOptions = [
-        "command-alias", "default-command", "default-shell",
+        "command-alias", "default-command", "default-shell", "lock-command", "copy-command", "editor",
         "after-bind-key", "after-capture-pane", "after-copy-mode", "after-display-message",
         "after-display-panes", "after-kill-pane", "after-list-buffers", "after-list-clients",
         "after-list-keys", "after-list-panes", "after-list-sessions", "after-list-windows",
