@@ -247,6 +247,91 @@ final class TmuxEscapeHatchPolicyTests: XCTestCase {
         XCTAssertFalse(TmuxEscapeHatchPolicy.expandsFormatTwice("#{x} T:y"))
     }
 
+    func testEscapesThatHideAFormatJobAreDenied() {
+        for command in [
+            #"display -p "\u0023(touch x)""#,
+            #"display -p "\U00000023(touch x)""#,
+            #"display -p "\043(touch x)""#,
+            #"display -p \043(touch\ x)"#,
+            ##"display -p "#\(touch x)""##,
+            #"display -p #\(touch\ x)"#,
+            #"display -p "\e]0;x""#,
+            #"display -p "a\nb""#,
+            #"set -g status-left "\u0023{E:x}""#,
+            #"display -p x\"#,
+            "display -p \"$X\"",
+            "display -p $X",
+            "display -p ${X}",
+            "display -p 'x'\nkill-server",
+            "display -p x;kill-server\n",
+        ] {
+            guard case .denied(let reason) = TmuxEscapeHatchPolicy.check(command) else {
+                XCTFail("allowed: \(command)")
+                continue
+            }
+            XCTAssertFalse(reason.isEmpty, command)
+        }
+        XCTAssertEqual(
+            TmuxEscapeHatchPolicy.check(#"display -p "\u0023(id)""#),
+            .denied(reason: "`\\u` is a tmux escape the tmux tool can't check, so it can't run the command. Write the character itself.")
+        )
+    }
+
+    func testLiteralEscapesAndQuotedDollarsAreAllowed() {
+        for command in [
+            #"display -p "a \"b\"""#,
+            #"display -p "\$HOME""#,
+            "display -p '$HOME'",
+            "display -p '\\u0023'",
+            #"display -p a\ b"#,
+            "display -p $",
+            "display -p 'a$'",
+        ] {
+            XCTAssertEqual(TmuxEscapeHatchPolicy.check(command), .allowed, command)
+        }
+    }
+
+    func testAppendingToAFormatOptionIsDenied() {
+        for command in [
+            "set -ga @p '(touch x)'",
+            "set -g -a @p x",
+            "set -ag status-left x",
+            "set -a status-right x",
+            "setw -ga window-status-format x",
+            "setw -ga window-status-current-format x",
+            "set -ga status-format[0] x",
+            "set -ga set-titles-string x",
+            "setw -ga pane-border-format x",
+            "setw -ga automatic-rename-format x",
+            "set -ga status-l x",
+            "set-option -qga window-status-separator x",
+            "set -g --append @p x",
+            "set -g @p '#'",
+            "set -g status-left 'x#'",
+            "setw -g window-status-format '##'",
+        ] {
+            guard case .denied(let reason) = TmuxEscapeHatchPolicy.check(command) else {
+                XCTFail("allowed: \(command)")
+                continue
+            }
+            XCTAssertFalse(reason.isEmpty, command)
+        }
+        for command in [
+            "set -g @p '(touch x)'",
+            "set -ga terminal-overrides ',xterm*:Tc'",
+            "set -ta mouse on",
+            "set -g status-left '#{session_name}'",
+            "set -ga update-environment ' FOO'",
+        ] {
+            XCTAssertEqual(TmuxEscapeHatchPolicy.check(command), .allowed, command)
+        }
+    }
+
+    func testSplitJobAcrossTwoSetsIsDenied() {
+        guard case .denied = TmuxEscapeHatchPolicy.check("set -g @p '#'") else { return XCTFail("first allowed") }
+        guard case .denied = TmuxEscapeHatchPolicy.check("set -ga @p '(touch x)'") else { return XCTFail("second allowed") }
+    }
+
     func testWordsFollowTmuxQuoting() {
         XCTAssertEqual(
             TmuxEscapeHatchPolicy.words(#"  set -g 'a b' "c \"d\"" e\ f ''"#),

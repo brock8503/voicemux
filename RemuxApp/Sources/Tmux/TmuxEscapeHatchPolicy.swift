@@ -22,6 +22,15 @@ enum TmuxEscapeHatchDecision: Equatable, Sendable {
 /// So are commands that reach outside the session: server-access, and
 /// save-buffer and load-buffer, which write and read files.
 ///
+/// A job can also be built from parts the policy sees apart, so these are
+/// refused too: a backslash escape tmux decodes into another character
+/// (`\u0023`, `\043`, `\e`...), an environment variable tmux expands while
+/// it reads the command (`$X`, `${X}`), an unquoted `;` or a line break that
+/// starts another command, `set -a` on an option tmux expands as a format
+/// (the status line, titles, `*-format` and `window-status-*` options, and
+/// user `@` options), and any option value ending in `#`, which a later
+/// value could complete into `#(`.
+///
 /// Commands that visibly run a shell command given in their own arguments,
 /// such as `new-window '<cmd>'`, `pipe-pane '<cmd>'` and
 /// `send-keys -X copy-pipe '<cmd>'`, stay allowed: the tmux tool always asks
@@ -34,7 +43,14 @@ enum TmuxEscapeHatchDecision: Equatable, Sendable {
 /// parser directive, so a newer tmux with more commands can't run one unseen.
 enum TmuxEscapeHatchPolicy {
     static func check(_ command: String) -> TmuxEscapeHatchDecision {
-        let words = Self.words(command)
+        if command.unicodeScalars.contains(where: { $0 != "\t" && $0.properties.generalCategory == .control }) {
+            return .denied(reason: "The tmux command contains a line break or control character, which could start another command.")
+        }
+        let parsed = Self.parse(command)
+        if let problem = parsed.problem {
+            return .denied(reason: problem)
+        }
+        let words = parsed.words
         guard let first = words.first else {
             return .denied(reason: "The tmux command is empty.")
         }
@@ -200,10 +216,37 @@ enum TmuxEscapeHatchPolicy {
             if Self.abbreviates(option, anyOf: commandOptions) {
                 return .denied(reason: "\(name) can't change `\(option)`: its value runs as a command (a hook, alias or shell) that the tmux tool can't check first.")
             }
+            if Self.flags(arguments, valued: "t").contains("a"), Self.expandsAsFormat(option) {
+                return .denied(
+                    reason: "\(name) -a can't append to `\(option)`: tmux expands it as a format, and appended text could "
+                        + "complete a #() job. Set the whole value at once."
+                )
+            }
+            if let value = Self.positionals(arguments, valued: "t").dropFirst().first, value.hasSuffix("#") {
+                return .denied(
+                    reason: "\(name) can't set a value ending in `#`: text added after it could make a #() job. "
+                        + "End the value with another character."
+                )
+            }
             return .allowed
         default:
             return .allowed
         }
+    }
+
+    /// Options tmux expands as formats, by full name; any abbreviation counts.
+    private static let formatOptions = [
+        "status-left", "status-right", "status-format", "set-titles-string", "pane-border-format",
+        "window-status-format", "window-status-current-format", "window-status-separator",
+        "automatic-rename-format", "copy-mode-position-format",
+    ]
+
+    /// Whether the option `word` names (an `[index]` suffix ignored) may be expanded as a format: a user
+    /// `@` option, any `*-format` or `window-status-*` option, or an abbreviation of a `formatOptions` name.
+    private static func expandsAsFormat(_ word: String) -> Bool {
+        let name = String(word.prefix { $0 != "[" })
+        return name.hasPrefix("@") || name.hasSuffix("-format") || name.hasPrefix("window-status-")
+            || abbreviates(name, anyOf: formatOptions)
     }
 
     /// Whether the option name `word` (an `[index]` suffix ignored) is one of
@@ -330,29 +373,60 @@ enum TmuxEscapeHatchPolicy {
 
     // MARK: Words
 
+    private struct Parsed {
+        var words: [String]
+        /// Why the command can't be checked, for the model; nil when it can.
+        var problem: String?
+    }
+
     /// `command` split into words as tmux's parser splits them, with quotes
     /// removed: single quotes are literal, double quotes and bare words take
-    /// backslash escapes.
+    /// backslash escapes. An escaped punctuation mark or space stands for
+    /// itself, as in tmux.
     static func words(_ command: String) -> [String] {
+        parse(command).words
+    }
+
+    /// Splits `command` as `words(_:)` does and notes the first thing tmux would read differently from
+    /// those words: outside single quotes, a backslash before a letter, digit or nothing (tmux decodes
+    /// `\e`, `\n`, `\u0023`, `\043` and more into other characters), a `$` that starts an environment
+    /// variable, and an unquoted `;`, which ends the command.
+    private static func parse(_ command: String) -> Parsed {
         enum Quote { case none, single, double }
         var words: [String] = []
         var current = ""
         var inWord = false
         var quote = Quote.none
-        var escaped = false
-        for character in command {
-            if escaped {
-                current.append(character)
-                escaped = false
-                continue
-            }
+        var problem: String?
+        let characters = Array(command)
+        var index = 0
+        func note(_ text: String) { if problem == nil { problem = text } }
+        while index < characters.count {
+            let character = characters[index]
+            let next = index + 1 < characters.count ? characters[index + 1] : nil
+            index += 1
             switch (quote, character) {
             case (.single, "'"):
                 quote = .none
             case (.single, _):
                 current.append(character)
             case (_, "\\"):
-                escaped = true
+                inWord = true
+                guard let next else {
+                    note("The tmux command ends in a backslash, which tmux reads as joining the next line. Remove it.")
+                    continue
+                }
+                if next.isLetter || next.isNumber {
+                    note("`\\\(next)` is a tmux escape the tmux tool can't check, so it can't run the command. Write the character itself.")
+                }
+                current.append(next)
+                index += 1
+            case (_, "$") where next.map { $0 == "{" || $0 == "_" || $0.isLetter || $0.isNumber } ?? false:
+                note(
+                    "`$` before a name expands an environment variable when tmux reads the command, which the tmux "
+                        + "tool can't check. Put the text in single quotes to keep it literal."
+                )
+                current.append(character)
                 inWord = true
             case (.double, "\""):
                 quote = .none
@@ -363,6 +437,10 @@ enum TmuxEscapeHatchPolicy {
                 inWord = true
             case (.none, "\""):
                 quote = .double
+                inWord = true
+            case (.none, ";"):
+                note("An unquoted `;` starts another tmux command, and the tmux tool runs one command at a time. Send each on its own.")
+                current.append(character)
                 inWord = true
             case (.none, _) where character.isWhitespace:
                 if inWord {
@@ -376,6 +454,6 @@ enum TmuxEscapeHatchPolicy {
             }
         }
         if inWord { words.append(current) }
-        return words
+        return Parsed(words: words, problem: problem)
     }
 }
