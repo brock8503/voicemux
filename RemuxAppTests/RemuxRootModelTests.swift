@@ -4803,6 +4803,21 @@ final class RemuxRootModelTests: XCTestCase {
         ))
     }
 
+    func testEnablingWidgetEndsRemuxConversation() async throws {
+        addTeardownBlock { UserDefaults.standard.removeObject(forKey: RemuxRootModel.useSDKWidgetDefaultsKey) }
+        let harness = makeHarness(servers: [], workspaces: [])
+        await harness.model.load()
+        await harness.model.agent.launch(mode: .text)
+        XCTAssertEqual(harness.model.agent.phase, .live)
+
+        await harness.model.setUsesSDKWidget(true)
+
+        XCTAssertTrue(harness.model.usesSDKWidget)
+        XCTAssertNotEqual(harness.model.agent.phase, .live)
+        await harness.model.setUsesSDKWidget(false)
+        XCTAssertFalse(harness.model.usesSDKWidget)
+    }
+
     func testAgentContextIsNotPushedAfterConversationEnds() async throws {
         let server = SavedServer(
             displayName: "Build Host",

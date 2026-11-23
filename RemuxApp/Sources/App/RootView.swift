@@ -143,6 +143,12 @@ private struct RemuxWorkspaceShell: View {
             )
         }
         .environment(\.agentSettingsActions, agentSettingsActions)
+        #if DEBUG
+        .environment(\.agentDeveloperActions, AgentDeveloperActions(
+            isEnabled: { model.usesSDKWidget },
+            setEnabled: { await model.setUsesSDKWidget($0) }
+        ))
+        #endif
         .remuxAppTheme(shownTerminalTheme)
         .remuxAppFont()
         .onAppear {
@@ -663,6 +669,14 @@ private struct RemuxWorkspaceShell: View {
         )
     }
 
+    private var usesSDKWidget: Bool {
+        #if DEBUG
+        model.usesSDKWidget
+        #else
+        false
+        #endif
+    }
+
     private var activeTerminalLayer: some View {
         ZStack {
             ForEach(model.activeTerminalScreenEntries) { entry in
@@ -716,13 +730,24 @@ private struct RemuxWorkspaceShell: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .topTrailing) {
-            if selectedTerminalID != nil {
+            if selectedTerminalID != nil, !usesSDKWidget {
                 AgentLaunchButton(agent: model.agent)
                     .ghosttyChromeGlass(in: Circle(), isInteractive: true)
                     .padding(.top, 8)
                     .padding(.trailing, 12)
             }
         }
+        #if DEBUG
+        .overlay {
+            if selectedTerminalID != nil, model.usesSDKWidget {
+                AgentWidgetReferenceOverlay(
+                    configuration: model.agentConfiguration,
+                    router: model.router,
+                    appSecret: { await model.agentAppSecretForWidget() }
+                )
+            }
+        }
+        #endif
         .overlay(alignment: .bottom) {
             if selectedTerminalID != nil {
                 AgentDockPlaceholder(agent: model.agent)
@@ -2324,6 +2349,10 @@ private struct TerminalSettingsView: View {
             }
 
             AgentSettingsSection()
+
+            #if DEBUG
+            AgentDeveloperSection()
+            #endif
 
             Section {
                 Toggle("Allow older RSA host keys", isOn: allowInsecureRSAHostKeysBinding)

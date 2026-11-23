@@ -2714,6 +2714,30 @@ final class RemuxRootModel: ObservableObject {
         try await saveAgentConfiguration(stored, secret: .clear)
     }
 
+#if DEBUG
+    /// Whether the ElevenLabs SDK widget stands in for Remux's own agent UI. Developer reference only.
+    static let useSDKWidgetDefaultsKey = "agent.debug.useSDKWidget"
+
+    /// Starts from the stored setting, which a `-agent.debug.useSDKWidget YES` launch argument also sets.
+    @Published private(set) var usesSDKWidget = UserDefaults.standard.bool(forKey: RemuxRootModel.useSDKWidgetDefaultsKey)
+
+    /// Turning the widget on ends a live Remux conversation first, so two microphones are never open.
+    func setUsesSDKWidget(_ enabled: Bool) async {
+        guard enabled != usesSDKWidget else { return }
+        if enabled {
+            await agent.end(reason: "Switched to the SDK widget.")
+        }
+        UserDefaults.standard.set(enabled, forKey: Self.useSDKWidgetDefaultsKey)
+        usesSDKWidget = enabled
+    }
+
+    /// The stored app secret, for the widget's token requests.
+    func agentAppSecretForWidget() async -> String? {
+        let secret = try? await dependencies.agentCredentialStore.appSecret()
+        return (secret ?? "").isEmpty ? nil : secret
+    }
+#endif
+
     /// Whether an app secret is stored. Settings shows only that, never the secret.
     func hasStoredAgentSecret() async -> Bool {
         let secret = try? await dependencies.agentCredentialStore.appSecret()

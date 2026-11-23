@@ -186,3 +186,57 @@ struct AgentSettingsSection: View {
         }
     }
 }
+
+#if DEBUG
+/// What the Developer section needs from the app to flip the SDK widget on and off.
+struct AgentDeveloperActions {
+    var isEnabled: @MainActor () -> Bool
+    var setEnabled: @MainActor (Bool) async -> Void
+}
+
+private struct AgentDeveloperActionsKey: EnvironmentKey {
+    static let defaultValue: AgentDeveloperActions? = nil
+}
+
+extension EnvironmentValues {
+    var agentDeveloperActions: AgentDeveloperActions? {
+        get { self[AgentDeveloperActionsKey.self] }
+        set { self[AgentDeveloperActionsKey.self] = newValue }
+    }
+}
+
+/// The Settings "Developer" section, which exists only in DEBUG builds.
+struct AgentDeveloperSection: View {
+    @Environment(\.agentDeveloperActions) private var actions
+    @State private var isOn = false
+    @State private var hasLoaded = false
+
+    var body: some View {
+        if let actions {
+            Section {
+                Toggle("Use SDK widget (reference)", isOn: Binding(
+                    get: { isOn },
+                    set: { newValue in
+                        isOn = newValue
+                        Task { await actions.setEnabled(newValue) }
+                    }
+                ))
+                .font(RemuxFont.body)
+                .tint(.accentColor)
+                .accessibilityIdentifier("agent.debug.widget")
+            } header: {
+                Text("Developer").font(RemuxFont.body)
+            } footer: {
+                Text("Overlays the ElevenLabs SDK widget wired to Remux's tools, to compare with the Remux agent UI.")
+                    .font(RemuxFont.font(.footnote))
+            }
+            .libraryHomeListRowSurface()
+            .task {
+                guard !hasLoaded else { return }
+                hasLoaded = true
+                isOn = actions.isEnabled()
+            }
+        }
+    }
+}
+#endif

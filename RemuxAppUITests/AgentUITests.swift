@@ -44,4 +44,11 @@ final class AgentUITests: AgentUITestCase {
             XCTAssertTrue(control.waitForExistence(timeout: 2), "\(control) is missing")
         }
     }
+
+    func testDebugWidgetLauncherAppearsWhenEnabled() {
+        app.launchArguments += ["-agent.debug.useSDKWidget", "YES"]
+        launchWithAgentScript("live-on-start")
+        XCTAssertTrue(app.buttons["Open agent widget"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["agent.launch"].exists)
+    }
 }
