@@ -1,0 +1,142 @@
+[
+  {
+    "name": "aws-access-key",
+    "input": "key AKIAIOSFODNN7EXAMPLE here",
+    "expected": "key [redacted] here"
+  },
+  {
+    "name": "aws-secret",
+    "input": "aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    "expected": "aws_secret_access_key = [redacted]"
+  },
+  {
+    "name": "github-ghp",
+    "input": "token ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+    "expected": "token [redacted]"
+  },
+  {
+    "name": "github-gho",
+    "input": "gho_abcdefghijklmnopqrstuvwxyz0123456789",
+    "expected": "[redacted]"
+  },
+  {
+    "name": "github-pat",
+    "input": "github_pat_11ABCDEFG0abcdefghij_klmnopqrstuvwxyz0123456789",
+    "expected": "[redacted]"
+  },
+  {
+    "name": "gitlab-pat",
+    "input": "glpat-abcdefghij0123456789",
+    "expected": "[redacted]"
+  },
+  {
+    "name": "slack",
+    "input": "xoxb-123456789012-abcdefghijkl",
+    "expected": "[redacted]"
+  },
+  {
+    "name": "stripe-sk-live",
+    "input": "sk_live_abcdefghijklmnop",
+    "expected": "[redacted]"
+  },
+  {
+    "name": "stripe-rk-live",
+    "input": "rk_live_abcdefghijklmnop",
+    "expected": "[redacted]"
+  },
+  {
+    "name": "google-api-key",
+    "input": "AIzaSyA-abcdefghijklmnopqrstuvwxyz01234",
+    "expected": "[redacted]"
+  },
+  {
+    "name": "npm-token",
+    "input": "npm_abcdefghijklmnopqrstuvwxyz0123456789",
+    "expected": "[redacted]"
+  },
+  {
+    "name": "openai-sk",
+    "input": "OPENAI sk-proj-abcdefghijklmnopqrstuvwxyz012345",
+    "expected": "OPENAI [redacted]"
+  },
+  {
+    "name": "anthropic-sk",
+    "input": "sk-ant-api03-abcdefghijklmnopqrstuvwxyz_0123-AA",
+    "expected": "[redacted]"
+  },
+  {
+    "name": "elevenlabs-header",
+    "input": "xi-api-key: abcdef0123456789abcdef0123456789",
+    "expected": "xi-api-key: [redacted]"
+  },
+  {
+    "name": "bearer",
+    "input": "Authorization: Bearer abc.def-ghi_123",
+    "expected": "Authorization: Bearer [redacted]"
+  },
+  {
+    "name": "jwt",
+    "input": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
+    "expected": "[redacted]"
+  },
+  {
+    "name": "private-key-block",
+    "input": "before\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk=\nAAAA\n-----END OPENSSH PRIVATE KEY-----\nafter",
+    "expected": "before\n[redacted private key]\nafter"
+  },
+  {
+    "name": "private-key-unterminated",
+    "input": "x\n-----BEGIN RSA PRIVATE KEY-----\nMIIE\nmore",
+    "expected": "x\n[redacted private key]"
+  },
+  {
+    "name": "password-equals",
+    "input": "password=hunter2 next",
+    "expected": "password=[redacted] next"
+  },
+  {
+    "name": "passwd-colon",
+    "input": "passwd: s3cret!",
+    "expected": "passwd: [redacted]"
+  },
+  {
+    "name": "env-token",
+    "input": "GITHUB_TOKEN=abc123xyz",
+    "expected": "GITHUB_TOKEN=[redacted]"
+  },
+  {
+    "name": "env-secret",
+    "input": "APP_SECRET=abc123",
+    "expected": "APP_SECRET=[redacted]"
+  },
+  {
+    "name": "env-key",
+    "input": "STRIPE_KEY=abc123",
+    "expected": "STRIPE_KEY=[redacted]"
+  },
+  {
+    "name": "json-string",
+    "input": "{\"api_key\": \"abc123\", \"name\": \"x\"}",
+    "expected": "{\"api_key\": \"[redacted]\", \"name\": \"x\"}"
+  },
+  {
+    "name": "url-credentials",
+    "input": "git clone https://user:pass123@github.com/o/r.git",
+    "expected": "git clone https://user:[redacted]@github.com/o/r.git"
+  },
+  {
+    "name": "ordinary-sha256-fingerprint",
+    "input": "256 SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s host (ED25519)",
+    "expected": "256 SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s host (ED25519)"
+  },
+  {
+    "name": "ordinary-commit-sha",
+    "input": "commit 9c90337c0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "expected": "commit 9c90337c0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+  },
+  {
+    "name": "ordinary-uuid",
+    "input": "1A31EC11-CEF5-4238-8055-49E855536CB9",
+    "expected": "1A31EC11-CEF5-4238-8055-49E855536CB9"
+  }
+]
