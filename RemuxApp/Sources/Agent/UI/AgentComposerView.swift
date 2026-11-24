@@ -13,8 +13,8 @@ struct AgentComposerView: View {
 
     @Environment(\.displayScale) private var displayScale
     /// The send button's glyph and circle, growing with the text.
-    @ScaledMetric(relativeTo: .footnote) private var sendGlyphSize: CGFloat = 14
-    @ScaledMetric(relativeTo: .footnote) private var sendDiameter: CGFloat = 34
+    @ScaledMetric(relativeTo: .body) private var sendGlyphSize: CGFloat = 14
+    @ScaledMetric(relativeTo: .body) private var sendDiameter: CGFloat = 34
 
     static let enabledPlaceholder = "Ask about this session…"
     static let disabledPlaceholder = "Start the conversation to type"
@@ -29,7 +29,7 @@ struct AgentComposerView: View {
                 .overlay(alignment: .topLeading) {
                     if text.isEmpty {
                         Text(isEnabled ? Self.enabledPlaceholder : Self.disabledPlaceholder)
-                            .font(RemuxFont.font(.footnote))
+                            .font(RemuxFont.body)
                             .foregroundStyle(RemuxAppPalette.sectionHeader)
                             .lineLimit(1)
                             .padding(.horizontal, AgentComposerTextField.horizontalInset)
@@ -82,7 +82,7 @@ struct AgentComposerTextField: UIViewRepresentable {
     func makeUIView(context: Context) -> AgentComposerUITextView {
         let view = AgentComposerUITextView()
         view.delegate = context.coordinator
-        view.font = RemuxFont.uiFont(.footnote)
+        view.font = RemuxFont.uiFont(.body)
         view.adjustsFontForContentSizeCategory = true
         view.backgroundColor = .clear
         view.textColor = .label
@@ -102,6 +102,9 @@ struct AgentComposerTextField: UIViewRepresentable {
     func updateUIView(_ view: AgentComposerUITextView, context: Context) {
         context.coordinator.parent = self
         if view.text != text { view.text = text }
+        // Read here so the text follows the terminal font size when it changes.
+        let font = RemuxFont.uiFont(.body)
+        if view.font != font { view.font = font }
         view.onReturn = { [weak coordinator = context.coordinator] in coordinator?.parent.onReturn() }
         view.isEditable = isEnabled
         // A draft left when the conversation stops stays, dimmed, until a new one starts.
@@ -120,7 +123,7 @@ struct AgentComposerTextField: UIViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: AgentComposerUITextView, context: Context) -> CGSize? {
         let width = proposal.width ?? 240
-        let font = uiView.font ?? RemuxFont.uiFont(.footnote)
+        let font = uiView.font ?? RemuxFont.uiFont(.body)
         let inset = uiView.textContainerInset.top + uiView.textContainerInset.bottom
         let minHeight = ceil(font.lineHeight + inset)
         let maxHeight = ceil(font.lineHeight * Self.maxLines + inset)

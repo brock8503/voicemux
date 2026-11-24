@@ -14,7 +14,7 @@ struct AgentBubbleView: View {
         HStack(spacing: 0) {
             if isUser { Spacer(minLength: 0) }
             Text(text)
-                .font(RemuxFont.font(.footnote))
+                .font(RemuxFont.body)
                 .foregroundStyle(isUser ? AnyShapeStyle(RemuxAccent.onFill) : AnyShapeStyle(.primary))
                 .multilineTextAlignment(.leading)
                 .textSelection(.enabled)
