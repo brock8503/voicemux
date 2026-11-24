@@ -83,7 +83,10 @@ import Foundation
     private var localCounter = 0
     /// Waits out how long an ended or failed conversation stays on screen. Tests inject their own clock.
     private let sleep: @MainActor (Duration) async -> Void
+    /// Waits out `connectTimeout`; separate from `sleep` so tests can time out a connection on their own.
+    private let connectTimeoutSleep: @MainActor (Duration) async -> Void
     private var hideTask: Task<Void, Never>?
+    private var connectWatchdog: Task<Void, Never>?
     /// What the new conversation is told of the text one it carries on, once it is live; nil when nothing.
     private var carriedContext: String?
     /// The record ids of this conversation's MCP calls.
@@ -91,6 +94,10 @@ import Foundation
 
     /// How long the dock shows the end or error line before it goes.
     static let endedLineDuration: Duration = .seconds(4)
+    /// How long a conversation may stay connecting before it fails instead of hanging.
+    static let connectTimeout: Duration = .seconds(20)
+    static let voiceConnectTimeoutMessage = "Couldn't connect. Check the microphone and try again."
+    static let textConnectTimeoutMessage = "Couldn't connect to the agent. Try again."
     /// The divider's words, where a text conversation carries on by voice.
     static let switchedToVoice = "Switched to voice"
     /// How many of the text conversation's latest messages the voice one is told of.
@@ -99,11 +106,13 @@ import Foundation
     init(
         transportFactory: @escaping @MainActor () throws -> any AgentTransport,
         contextProvider: @escaping @MainActor () -> [String: String],
-        sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+        sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+        connectTimeoutSleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         self.transportFactory = transportFactory
         self.contextProvider = contextProvider
         self.sleep = sleep
+        self.connectTimeoutSleep = connectTimeoutSleep
     }
 
     func toolRecord(_ id: String) -> AgentToolRecord? {
@@ -171,6 +180,20 @@ import Foundation
                 if Task.isCancelled { break }
                 self?.apply(event)
             }
+        }
+        // A connection that never comes up (no audio route in voice, a stalled network) fails rather than
+        // leaving the user on "connecting" forever.
+        connectWatchdog?.cancel()
+        connectWatchdog = Task { [weak self] in
+            await self?.connectTimeoutSleep(Self.connectTimeout)
+            guard !Task.isCancelled, let self, self.conversation == launchConversation, self.phase == .connecting else { return }
+            let message = mode == .voice ? Self.voiceConnectTimeoutMessage : Self.textConnectTimeoutMessage
+            self.conversation += 1
+            self.failAwaitingApprovals()
+            self.carriedContext = nil
+            self.phase = .failed(message: message)
+            self.mode = nil
+            await self.teardownTransport()
         }
         // Whatever bumps `conversation` from here on also tears this transport down.
         do {
