@@ -27,7 +27,6 @@ final class LiveAgentConfigurationTests: XCTestCase {
 
     func testMissingOrEmptyKeysAreNil() {
         XCTAssertNil(parse(#"{"token_endpoint":"https://example.test/t"}"#))
-        XCTAssertNil(parse(#"{"agent_id":"a"}"#))
         XCTAssertNil(parse(#"{"agent_id":"  ","token_endpoint":"https://example.test/t"}"#))
         XCTAssertNil(parse(#"{"agent_id":"a","token_endpoint":""}"#))
         XCTAssertNil(parse(#"{"agent_id":1,"token_endpoint":"https://example.test/t"}"#))
@@ -53,7 +52,7 @@ final class LiveAgentConfigurationTests: XCTestCase {
 
     func testMalformedFileGivesAnEmptyStoreNotTheKeychainFallback() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("live-agent-\(UUID().uuidString).json")
-        try Data(#"{"agent_id":"a"}"#.utf8).write(to: url)
+        try Data(#"{"token_endpoint":"https://example.test/t"}"#.utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
         let store = try XCTUnwrap(LiveAgentConfiguration.credentialStore(environment: [
             "REMUX_LIVE_AGENT_CONFIG": url.path,
@@ -68,7 +67,7 @@ final class LiveAgentConfigurationTests: XCTestCase {
     func testFileParserMatchesTheAppParser() {
         XCTAssertEqual(
             LiveAgentConfigurationFile.parse(Data(#"{"agent_id":"a","token_endpoint":"https://example.test/t","app_secret":"s"}"#.utf8)),
-            LiveAgentConfigurationFile.Values(agentID: "a", tokenEndpoint: URL(string: "https://example.test/t")!, appSecret: "s")
+            LiveAgentConfigurationFile.Values(agentID: "a", tokenEndpoint: URL(string: "https://example.test/t"), appSecret: "s")
         )
         XCTAssertNil(LiveAgentConfigurationFile.parse(Data("{".utf8)))
     }
@@ -85,5 +84,12 @@ final class LiveAgentConfigurationTests: XCTestCase {
         XCTAssertEqual(configuration?.tokenEndpoint, URL(string: "http://127.0.0.1:1/token"))
         let secret = try await store.appSecret()
         XCTAssertEqual(secret, "s")
+    }
+
+    func testMissingTokenEndpointMeansAPublicAgent() throws {
+        let parsed = try XCTUnwrap(parse(#"{"agent_id":"agent_pub"}"#))
+        XCTAssertEqual(parsed.configuration.agentID, "agent_pub")
+        XCTAssertNil(parsed.configuration.tokenEndpoint)
+        XCTAssertNil(parsed.appSecret)
     }
 }

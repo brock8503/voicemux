@@ -15,6 +15,7 @@ Options:
   --agent-config <path>        Live agent JSON (default $REMUX_LIVE_AGENT_CONFIG, else
                                /tmp/remux-live-agent.json). Must be mode 0600:
                                {"agent_id": "...", "token_endpoint": "...", "app_secret": "..."}
+                               (token_endpoint and app_secret are optional; leave them out for a public agent)
   --config <path>              Live SSH configuration (default /tmp/remux-live-ssh.json)
   --destination <spec>         iOS simulator destination
   --configuration Debug|Release

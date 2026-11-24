@@ -42,7 +42,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
         // A file that is named but unreadable or malformed is a broken run, not an opt-out: the app would
         // have no agent, and the tests could pass or fail for the wrong reason.
         guard let data = FileManager.default.contents(atPath: path), LiveAgentConfigurationFile.parse(data) != nil else {
-            XCTFail("REMUX_LIVE_AGENT_CONFIG names \(path), which is unreadable or lacks agent_id and an absolute token_endpoint.")
+            XCTFail("REMUX_LIVE_AGENT_CONFIG names \(path), which is unreadable, lacks agent_id, or has a token_endpoint that is not an absolute URL.")
             throw XCTSkip("Invalid live agent configuration.")
         }
         guard harness.runDirectory != nil else {
