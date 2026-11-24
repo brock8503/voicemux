@@ -261,10 +261,14 @@ jobs:
         shell: bash
         run: scripts/agent_coverage.sh "${RUNNER_TEMP}/RemuxUnitTests.xcresult" 85
 
-      # Release compiles out the DEBUG-only test and probe hooks; this proves it still builds without them.
+      # Release compiles out the DEBUG-only test and probe hooks: it must build without them, and none of
+      # them may be left in what it built.
       - name: Build Release
         shell: bash
-        run: xcodebuild build -project Remux.xcodeproj -scheme Remux -configuration Release -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" CODE_SIGNING_ALLOWED=NO
+        run: |
+          set -euo pipefail
+          xcodebuild build -project Remux.xcodeproj -scheme Remux -configuration Release -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -derivedDataPath "${RUNNER_TEMP}/ReleaseDerivedData" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" CODE_SIGNING_ALLOWED=NO
+          scripts/check_release_has_no_debug_hooks.sh "${RUNNER_TEMP}/ReleaseDerivedData/Build/Products/Release-iphonesimulator/Remux.app"
 
       - name: Delete simulator
         if: always() && steps.simulator.outputs.udid != ''
