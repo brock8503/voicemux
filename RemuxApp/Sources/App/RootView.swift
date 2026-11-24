@@ -176,6 +176,10 @@ private struct RemuxWorkspaceShell: View {
         #endif
         .remuxAppTheme(shownTerminalTheme)
         .remuxAppFont()
+        .onChange(of: model.terminalSettings.fontSize, initial: true) { _, fontSize in
+            RemuxFontScale.shared.update(fontSize: fontSize)
+            RemuxFontAppearance.apply()
+        }
         .onAppear {
             model.handleAppLifecyclePhase(
                 RemuxAppLifecycleProjection(scenePhase: scenePhase).appLifecyclePhase

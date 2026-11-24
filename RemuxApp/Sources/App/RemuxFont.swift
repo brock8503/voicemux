@@ -3,8 +3,9 @@ import UIKit
 
 /// The monospaced face (JetBrains Mono) behind Remux's own UI text.
 ///
-/// Sizes start from the system's default point size for each text style and
-/// scale with Dynamic Type, so the font behaves like the system fonts it replaces.
+/// Sizes start from the system's default point size for each text style, are multiplied by
+/// `RemuxFontScale.shared.factor` (so body text matches the font size set in Settings and the
+/// other styles keep their proportions), and scale with Dynamic Type.
 enum RemuxFont {
     /// PostScript names of every bundled face, as registered through `UIAppFonts`.
     static let faceNames: [String] = [
@@ -17,7 +18,7 @@ enum RemuxFont {
     /// SwiftUI font for a text style; scales with Dynamic Type relative to that style.
     static func font(_ style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
         let uiStyle = uiTextStyle(style)
-        return Font.custom(faceName(for: weight), size: defaultSize(for: uiStyle), relativeTo: style)
+        return Font.custom(faceName(for: weight), size: scaledSize(for: uiStyle), relativeTo: style)
     }
 
     /// Fixed-size SwiftUI font for layouts that cannot grow with Dynamic Type (badges, key labels).
@@ -33,21 +34,21 @@ enum RemuxFont {
         compatibleWith traits: UITraitCollection? = nil
     ) -> UIFont {
         let face = faceName(for: weight)
-        guard let base = UIFont(name: face, size: defaultSize(for: style)) else {
+        guard let base = UIFont(name: face, size: scaledSize(for: style)) else {
             return UIFont.preferredFont(forTextStyle: style)
         }
         return UIFontMetrics(forTextStyle: style).scaledFont(for: base, compatibleWith: traits)
     }
 
-    static let largeTitle = font(.largeTitle)
-    static let title3 = font(.title3)
-    static let headline = font(.headline, weight: .semibold)
-    static let subheadline = font(.subheadline)
-    static let body = font(.body)
-    static let callout = font(.callout)
-    static let footnote = font(.footnote)
-    static let caption = font(.caption)
-    static let caption2 = font(.caption2)
+    static var largeTitle: Font { font(.largeTitle) }
+    static var title3: Font { font(.title3) }
+    static var headline: Font { font(.headline, weight: .semibold) }
+    static var subheadline: Font { font(.subheadline) }
+    static var body: Font { font(.body) }
+    static var callout: Font { font(.callout) }
+    static var footnote: Font { font(.footnote) }
+    static var caption: Font { font(.caption) }
+    static var caption2: Font { font(.caption2) }
 
     private static func faceName(for weight: Font.Weight) -> String {
         switch weight {
@@ -65,6 +66,10 @@ enum RemuxFont {
         case .medium: "JetBrainsMono-Medium"
         default: "JetBrainsMono-Regular"
         }
+    }
+
+    private static func scaledSize(for style: UIFont.TextStyle) -> CGFloat {
+        defaultSize(for: style) * RemuxFontScale.shared.factor
     }
 
     /// Point size of the style at the default (Large) content size category.
@@ -90,5 +95,36 @@ enum RemuxFont {
         case .caption2: .caption2
         @unknown default: .body
         }
+    }
+}
+
+/// How much the app's text is scaled so body text matches the terminal font size in Settings.
+///
+/// Observable: views that build a `RemuxFont` in `body` re-render when the factor changes.
+/// Written on the main actor only.
+@Observable
+final class RemuxFontScale: @unchecked Sendable {
+    static let shared = RemuxFontScale()
+
+    private(set) var factor: CGFloat = 1
+
+    /// Body text at the default content size category, the reference the factor scales from.
+    static var referenceBodySize: CGFloat {
+        UIFont.preferredFont(
+            forTextStyle: .body,
+            compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)
+        ).pointSize
+    }
+
+    /// The factor for a Settings font size; `nil` (the default) leaves the system sizes alone.
+    static func factor(forFontSize fontSize: Float32?) -> CGFloat {
+        guard let fontSize, fontSize > 0 else { return 1 }
+        return CGFloat(fontSize) / referenceBodySize
+    }
+
+    @MainActor
+    func update(fontSize: Float32?) {
+        let next = Self.factor(forFontSize: fontSize)
+        if next != factor { factor = next }
     }
 }

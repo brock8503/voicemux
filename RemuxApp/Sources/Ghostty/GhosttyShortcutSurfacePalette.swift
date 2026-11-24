@@ -14,18 +14,18 @@ enum GhosttyShortcutSurfacePalette {
 }
 
 enum GhosttyShortcutTypography {
-    static let sectionLabel = RemuxFont.font(.subheadline, weight: .semibold)
-    static let rowText = RemuxFont.font(.body)
-    static let collectionTitle = RemuxFont.font(.body, weight: .semibold)
-    static let secondaryText = RemuxFont.font(.footnote)
-    static let badge = RemuxFont.font(.caption, weight: .semibold)
+    static var sectionLabel: Font { RemuxFont.font(.subheadline, weight: .semibold) }
+    static var rowText: Font { RemuxFont.font(.body) }
+    static var collectionTitle: Font { RemuxFont.font(.body, weight: .semibold) }
+    static var secondaryText: Font { RemuxFont.font(.footnote) }
+    static var badge: Font { RemuxFont.font(.caption, weight: .semibold) }
 
-    static let compactControl = RemuxFont.font(.subheadline, weight: .semibold)
+    static var compactControl: Font { RemuxFont.font(.subheadline, weight: .semibold) }
     static let chromeIcon = Font.system(size: 15.5, weight: .semibold)
 
-    static let shortcutCommandCompact = RemuxFont.font(.subheadline, weight: .semibold)
-    static let shortcutCommandFull = RemuxFont.font(.body, weight: .semibold)
-    static let shortcutHintCompact = RemuxFont.font(.caption2, weight: .medium)
+    static var shortcutCommandCompact: Font { RemuxFont.font(.subheadline, weight: .semibold) }
+    static var shortcutCommandFull: Font { RemuxFont.font(.body, weight: .semibold) }
+    static var shortcutHintCompact: Font { RemuxFont.font(.caption2, weight: .medium) }
 
     static func addShortcutTileTitle(isEmpty: Bool) -> Font {
         isEmpty ? RemuxFont.font(.subheadline, weight: .semibold) : RemuxFont.font(.caption, weight: .semibold)
