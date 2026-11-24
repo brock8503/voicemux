@@ -81,15 +81,16 @@ final class AgentLiveE2ETests: AgentUITestCase {
             toolStatus(of: card).waitForLabel(containing: "done", timeout: toolDone),
             "list_servers did not finish: \(toolStatus(of: card).debugDescription)"
         )
-        XCTAssertTrue(waitForAgentText(containing: nil, timeout: reply), "the agent never answered in text")
+        XCTAssertTrue(waitForAgentReply(containing: nil, timeout: reply), "the agent never answered in text")
     }
 
-    /// The agent reads back a marker the test echoed into the pane. The marker is the one wording check: it is a
-    /// literal only a real `read_pane` could return.
+    /// The agent reads back a marker the test echoed into the pane. The marker is the one wording check: the
+    /// shell computes it, so it appears in the pane's output but not in the typed command line, and only a real
+    /// `read_pane` of the output could return it.
     func testLiveReadPane() throws {
         _ = try startLiveSession()
-        let marker = "remux-live-marker"
-        typeIntoTerminal("echo \(marker)")
+        let marker = "remux-live-42"
+        typeIntoTerminal("echo remux-live-$((6*7))")
         askAgent("what does the last line of the pane say")
 
         let card = toolCard("read_pane")
@@ -98,13 +99,13 @@ final class AgentLiveE2ETests: AgentUITestCase {
             toolStatus(of: card).waitForLabel(containing: "done", timeout: toolDone),
             "read_pane did not finish: \(toolStatus(of: card).debugDescription)"
         )
-        XCTAssertTrue(waitForAgentText(containing: marker, timeout: reply), "the agent did not repeat the pane's marker")
+        XCTAssertTrue(waitForAgentReply(containing: marker, timeout: reply), "the agent did not repeat the pane's marker")
     }
 
     /// Asking for a command shows an approval card; Run runs it, and the pane shows its output.
     func testLiveApprovalRoundTrip() throws {
         let session = try startLiveSession()
-        askAgent("run `echo approved-marker`")
+        askAgent("run `echo approved-$((6*7))`")
 
         tapApprovalRun(timeout: reply)
         let card = toolCard("run_command")
@@ -113,8 +114,9 @@ final class AgentLiveE2ETests: AgentUITestCase {
             toolStatus(of: card).waitForLabel(containing: "done", timeout: toolDone),
             "run_command did not finish: \(toolStatus(of: card).debugDescription)"
         )
-        // The harness captures the pane when the test ends.
-        recordPaneExpectation(session: session, marker: "approved-marker")
+        // The harness captures the pane when the test ends. The shell computes 42, so `approved-42` is in the
+        // pane only if the command ran, not when it was merely typed.
+        recordPaneExpectation(session: session, marker: "approved-42")
     }
 
     /// Smoke check: text the agent types with its `type_text` tool reaches the pane.
@@ -163,6 +165,9 @@ final class AgentLiveE2ETests: AgentUITestCase {
     }
 
     /// Opens the drawer, waits until the conversation is live, and sends `text`.
+    /// How many non-empty agent bubbles there were when the last question was sent; a reply is a new one.
+    private var agentBubblesBeforeAsk = 0
+
     private func askAgent(_ text: String) {
         app.buttons["agent.launch"].tap()
         let dock = app.buttons["agent.dock"]
@@ -173,6 +178,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
             app.staticTexts["agent.drawer.status"].waitForLabel(containing: "connected", timeout: 30),
             "the agent never connected: \(app.staticTexts["agent.drawer.status"].debugDescription)"
         )
+        agentBubblesBeforeAsk = agentBubbles(containing: nil).count
         triggerScriptedText(text)
     }
 
@@ -188,18 +194,29 @@ final class AgentLiveE2ETests: AgentUITestCase {
         card.staticTexts.matching(NSPredicate(format: "identifier ENDSWITH %@", ".status")).firstMatch
     }
 
-    /// Waits for a bubble the agent wrote (not the user's) whose text contains `text`, or any text when nil.
-    private func waitForAgentText(containing text: String?, timeout: TimeInterval) -> Bool {
-        var format = "identifier BEGINSWITH 'agent.bubble.' AND NOT identifier BEGINSWITH 'agent.bubble.local-user'"
+    /// The non-empty bubbles the agent wrote (not the user's), those containing `text` when given.
+    private func agentBubbles(containing text: String?) -> XCUIElementQuery {
+        var format = "identifier BEGINSWITH 'agent.bubble.' AND NOT identifier BEGINSWITH 'agent.bubble.local-user' AND label.length > 0"
         var arguments: [Any] = []
         if let text {
             format += " AND label CONTAINS %@"
             arguments.append(text)
-        } else {
-            format += " AND label.length > 0"
         }
-        let bubble = app.descendants(matching: .any).matching(NSPredicate(format: format, argumentArray: arguments)).firstMatch
-        return bubble.waitForExistence(timeout: timeout)
+        return app.descendants(matching: .any).matching(NSPredicate(format: format, argumentArray: arguments))
+    }
+
+    /// Waits for a bubble the agent wrote after the last `askAgent` (a greeting from before it doesn't count),
+    /// containing `text` when given, or any text when nil.
+    private func waitForAgentReply(containing text: String?, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let bubbles = agentBubbles(containing: text)
+            // Any text must be new; a given `text` is one the agent could only have from this question's tools.
+            let before = text == nil ? agentBubblesBeforeAsk : 0
+            if bubbles.count > before { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        return false
     }
 
     private func tapApprovalRun(timeout: TimeInterval) {
