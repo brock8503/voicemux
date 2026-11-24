@@ -125,7 +125,9 @@ struct LiveSSHHarness {
                     description: "The cleanup harness has not finished with \(awaiting.joined(separator: ", ")) after \(Int(timeout)) s; refusing to start a test that could see its tmux sessions."
                 )
             }
-            Thread.sleep(forTimeInterval: 0.2)
+            // Polls the harness's files, not the UI, so there is no element to wait on; spinning the
+            // run loop keeps the test runner responsive meanwhile.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
         let waited = Date().timeIntervalSince(started)
         if waited >= 0.2 {

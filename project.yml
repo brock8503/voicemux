@@ -118,6 +118,9 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - path: RemuxAppUITests
+      # The live tests read the same configuration file the app does. A source entry rather than a
+      # symlink, since the unit tests bundle RemuxAppUITests as a folder and a relative link dangles there.
+      - path: RemuxApp/Sources/Agent/Debug/LiveAgentConfigurationFile.swift
     dependencies:
       - target: Remux
     settings:
