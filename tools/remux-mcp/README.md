@@ -49,7 +49,9 @@ ElevenLabs MCP server settings.**
   interactive (not `sh -c '...'`, `bash -ic '...'` or `bash script.sh`, whose
   prompts belong to the script; any `-c`, even with `-i`, is a command
   string, and each shell's value-taking options are read from its own table,
-  so `sh -C script` is a script while `fish -C 'set x 1'` is not), the
+  so `sh -C script` is a script while `fish -C 'set x 1'` is not; `sh`, which
+  may be dash, bash, zsh or ksh, is refused with any option that takes a
+  value, since those shells read `sh -ovi script` differently), the
   shell's standard input is the pane's terminal (not `sh < script` or a shell
   fed from a pipe, which draw prompts on the terminal but read commands
   elsewhere), the terminal's foreground process group is the shell's own

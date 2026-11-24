@@ -913,7 +913,6 @@ describe("process listing", () => {
     expect(isInteractiveShell("bash -o vi"), "bash -o vi").toBe(true);
     expect(isInteractiveShell("bash -O extglob"), "bash -O extglob").toBe(true);
     expect(isInteractiveShell("bash -O extglob script.sh"), "bash -O extglob script.sh").toBe(false);
-    expect(isInteractiveShell("sh -o vi script"), "sh -o vi script").toBe(false);
     expect(isInteractiveShell("dash -ovi script"), "dash -ovi script").toBe(true);
     expect(isInteractiveShell("zsh -ovi script"), "zsh -ovi script").toBe(false);
     expect(isInteractiveShell("zsh -ovi"), "zsh -ovi").toBe(true);
@@ -921,6 +920,17 @@ describe("process listing", () => {
     expect(isInteractiveShell("zsh --emulate sh script"), "zsh --emulate sh script").toBe(false);
     expect(isInteractiveShell("ksh -R xref"), "ksh -R xref").toBe(true);
     expect(isInteractiveShell("ksh -R xref script"), "ksh -R xref script").toBe(false);
+  });
+
+  it("never counts sh with an option whose value dash, bash, zsh and ksh read differently", () => {
+    // /bin/sh may be zsh or ksh, which read `-ovi script` as `-o vi` and a script, or bash or dash.
+    for (const args of ["sh -ovi script", "sh -o vi script", "sh -o vi", "sh -ovi", "sh -O extglob", "sh -eo pipefail",
+      "sh +o vi", "sh -R xref", "sh --rcfile ~/.shrc", "sh --rcfile=~/.shrc", "sh --emulate sh", "/bin/sh -ovi script"]) {
+      expect(isInteractiveShell(args), args).toBe(false);
+    }
+    for (const args of ["sh", "sh -i", "-sh", "/bin/sh", "sh -l", "sh -s", "sh -C", "sh -e"]) {
+      expect(isInteractiveShell(args), args).toBe(true);
+    }
   });
 
   it("never counts a program that is not a known shell", () => {

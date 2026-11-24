@@ -257,13 +257,18 @@ export function programName(args: string): string {
  * `-` or `+`); `attached` says whether a value may follow the letter in the same word (`zsh -ovi`),
  * as getopt allows, or always takes the next word (bash and dash read `-ovi -c x` as `-o` with the
  * value `-c`). `long` lists the long options that take a value, as `--name value` or `--name=value`.
- * The `-c` of every shell (fish's included) marks a command string either way. `sh` is bash on macOS
- * and dash on Linux, so it takes the union of the two.
+ * The `-c` of every shell (fish's included) marks a command string either way.
+ *
+ * `sh` may be any of dash, bash, zsh or ksh (macOS can point /bin/sh at zsh), which disagree on how
+ * values are taken: `sh -ovi script` is `-o vi` and a script to zsh and ksh but an error to bash and
+ * dash. So `uncertain` lists, for `sh`, the union of their value-taking options; a command line that
+ * uses any of them is never counted as an interactive prompt.
  */
 interface ShellOptions {
   short: string;
   attached: boolean;
   long: ReadonlySet<string>;
+  uncertain?: { short: string; long: ReadonlySet<string> };
 }
 
 const SHELL_OPTIONS: Readonly<Record<string, ShellOptions>> = {
@@ -271,7 +276,12 @@ const SHELL_OPTIONS: Readonly<Record<string, ShellOptions>> = {
   bash: { short: "oO", attached: false, long: new Set(["rcfile", "init-file"]) },
   // dash: -o option. -C is noclobber, a flag.
   dash: { short: "o", attached: false, long: new Set() },
-  sh: { short: "oO", attached: false, long: new Set(["rcfile", "init-file"]) },
+  sh: {
+    short: "",
+    attached: false,
+    long: new Set(),
+    uncertain: { short: "oOR", long: new Set(["rcfile", "init-file", "emulate"]) },
+  },
   // zsh: -o option; --emulate mode. -C is noclobber, a flag.
   zsh: { short: "o", attached: true, long: new Set(["emulate"]) },
   // ksh: -o option, -R file (cross reference). -C is noclobber, a flag.
@@ -314,6 +324,7 @@ export function isInteractiveShell(args: string): boolean {
     }
     if (word.startsWith("--")) {
       const name = word.slice(2).split("=")[0]!;
+      if (options.uncertain?.long.has(name)) return false;
       if (name === "command") command = true;
       if (options.long.has(name) && !word.includes("=")) i += 1;
       continue;
@@ -323,6 +334,7 @@ export function isInteractiveShell(args: string): boolean {
       const flags = word.slice(1);
       for (let j = 0; j < flags.length; j += 1) {
         const flag = flags[j]!;
+        if (options.uncertain?.short.includes(flag)) return false;
         if (minus && flag === "c") command = true;
         if (minus && flag === "s") stdin = true;
         if (options.short.includes(flag)) {
