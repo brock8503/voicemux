@@ -91,7 +91,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
         _ = try startLiveSession()
         let marker = "remux-live-42"
         typeIntoTerminal("echo remux-live-$((6*7))")
-        askAgent("what does the last line of the pane say")
+        askAgent("read the pane: what did the last command print")
 
         let card = toolCard("read_pane")
         XCTAssertTrue(card.waitForExistence(timeout: reply), "no read_pane card appeared")
@@ -143,14 +143,15 @@ final class AgentLiveE2ETests: AgentUITestCase {
         app.launchEnvironment["REMUX_DEBUG_EPHEMERAL_STORAGE"] = "1"
         app.launch()
 
-        let launch = app.buttons["agent.launch"]
-        XCTAssertTrue(launch.waitForExistence(timeout: 10), "the agent launch button is missing")
-        launch.press(forDuration: 0.6)
+        // Ephemeral storage opens on Home, where voice starts from the Ask bar's orb.
+        let voice = app.buttons["agent.ask-bar.voice"]
+        XCTAssertTrue(voice.waitForExistence(timeout: 10), "the Ask bar voice button is missing")
+        voice.tap()
         XCTAssertTrue(element("agent.voice").waitForExistence(timeout: 5), "voice mode did not open")
 
         let caption = app.staticTexts["agent.voice.caption"]
         XCTAssertTrue(caption.waitForExistence(timeout: reply), "no error was shown")
-        let shown = NSPredicate(format: "label.length > 0")
+        let shown = NSPredicate(format: "label != %@", "")
         XCTAssertEqual(
             XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: shown, object: caption)], timeout: 5),
             .completed,
@@ -196,7 +197,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
 
     /// The non-empty bubbles the agent wrote (not the user's), those containing `text` when given.
     private func agentBubbles(containing text: String?) -> XCUIElementQuery {
-        var format = "identifier BEGINSWITH 'agent.bubble.' AND NOT identifier BEGINSWITH 'agent.bubble.local-user' AND label.length > 0"
+        var format = "identifier BEGINSWITH 'agent.bubble.' AND NOT identifier BEGINSWITH 'agent.bubble.local-user' AND label != ''"
         var arguments: [Any] = []
         if let text {
             format += " AND label CONTAINS %@"

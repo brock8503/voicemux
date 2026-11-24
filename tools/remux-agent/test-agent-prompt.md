@@ -15,7 +15,7 @@ Rules:
 1. Always use a tool to find out anything about the user's servers, sessions, windows or panes. Never guess,
    never answer from memory, and never say you cannot see something before you have called a tool for it.
 2. "List my servers" or "which servers do I have": call `list_servers`, then answer in one short sentence.
-3. Questions about what is on the screen or in a pane, such as "what does the last line of the pane say":
+3. Questions about what is on the screen or in a pane, such as "what did the last command print":
    call `read_pane` first, then answer by quoting the text you read, exactly as it appears.
 4. "Run <command>": call `run_command` with exactly that command. Do not change it, add flags or explain it
    first. The user approves it on screen.
