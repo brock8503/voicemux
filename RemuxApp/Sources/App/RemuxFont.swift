@@ -127,9 +127,13 @@ final class RemuxFontScale: @unchecked Sendable {
         ).pointSize
     }
 
+    /// Ghostty sizes fonts at 96 dpi against UIKit's 72-point basis, so a terminal
+    /// `font-size` of 10 draws glyphs as large as a 13.3 pt UIKit font.
+    static let uiPointsPerTerminalPoint: CGFloat = 96.0 / 72.0
+
     @MainActor
     func update(terminalFontSize: Float32?) {
-        let next = terminalFontSize.flatMap { $0 > 0 ? CGFloat($0) : nil }
+        let next = terminalFontSize.flatMap { $0 > 0 ? CGFloat($0) * Self.uiPointsPerTerminalPoint : nil }
         if next != bodySize { bodySize = next }
     }
 }
