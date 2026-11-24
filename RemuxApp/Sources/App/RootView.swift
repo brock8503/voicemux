@@ -136,6 +136,12 @@ private final class SetupDiscardQuestion {
 
 private struct RemuxWorkspaceShell: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var rootDynamicTypeSize
+
+    /// What the terminal's effective font size depends on, so app text follows it.
+    private var terminalFontSizeInputs: [String] {
+        [model.terminalSettings.fontSize.map { "\($0)" } ?? "default", "\(rootDynamicTypeSize)"]
+    }
     @ObservedObject var model: RemuxRootModel
     let composer: GhosttyComposerModel
     let shortcutStore: ShortcutStore
@@ -176,8 +182,10 @@ private struct RemuxWorkspaceShell: View {
         #endif
         .remuxAppTheme(shownTerminalTheme)
         .remuxAppFont()
-        .onChange(of: model.terminalSettings.fontSize, initial: true) { _, fontSize in
-            RemuxFontScale.shared.update(fontSize: fontSize)
+        .onChange(of: terminalFontSizeInputs, initial: true) { _, _ in
+            RemuxFontScale.shared.update(
+                terminalFontSize: GhosttyTerminalAppearancePolicy.currentDeviceFontSize(settings: model.terminalSettings)
+            )
             RemuxFontAppearance.apply()
         }
         .onAppear {

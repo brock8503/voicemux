@@ -18,7 +18,10 @@ enum RemuxFont {
     /// SwiftUI font for a text style; scales with Dynamic Type relative to that style.
     static func font(_ style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
         let uiStyle = uiTextStyle(style)
-        return Font.custom(faceName(for: weight), size: scaledSize(for: uiStyle), relativeTo: style)
+        if let size = terminalMatchedSize(for: uiStyle) {
+            return Font.custom(faceName(for: weight), fixedSize: size)
+        }
+        return Font.custom(faceName(for: weight), size: defaultSize(for: uiStyle), relativeTo: style)
     }
 
     /// Fixed-size SwiftUI font for layouts that cannot grow with Dynamic Type (badges, key labels).
@@ -34,7 +37,10 @@ enum RemuxFont {
         compatibleWith traits: UITraitCollection? = nil
     ) -> UIFont {
         let face = faceName(for: weight)
-        guard let base = UIFont(name: face, size: scaledSize(for: style)) else {
+        if let size = terminalMatchedSize(for: style), let matched = UIFont(name: face, size: size) {
+            return matched
+        }
+        guard let base = UIFont(name: face, size: defaultSize(for: style)) else {
             return UIFont.preferredFont(forTextStyle: style)
         }
         return UIFontMetrics(forTextStyle: style).scaledFont(for: base, compatibleWith: traits)
@@ -68,8 +74,11 @@ enum RemuxFont {
         }
     }
 
-    private static func scaledSize(for style: UIFont.TextStyle) -> CGFloat {
-        defaultSize(for: style) * RemuxFontScale.shared.factor
+    /// The style's size when body text is pinned to the terminal font size, else nil.
+    /// The terminal size already reflects Dynamic Type, so these sizes are not scaled again.
+    private static func terminalMatchedSize(for style: UIFont.TextStyle) -> CGFloat? {
+        guard let body = RemuxFontScale.shared.bodySize else { return nil }
+        return defaultSize(for: style) * body / RemuxFontScale.referenceBodySize
     }
 
     /// Point size of the style at the default (Large) content size category.
@@ -98,17 +107,19 @@ enum RemuxFont {
     }
 }
 
-/// How much the app's text is scaled so body text matches the terminal font size in Settings.
+/// The terminal's effective font size, which Remux's body text matches; other text styles
+/// keep their default proportions to body.
 ///
-/// Observable: views that build a `RemuxFont` in `body` re-render when the factor changes.
+/// Observable: views that build a `RemuxFont` in `body` re-render when it changes.
 /// Written on the main actor only.
 @Observable
 final class RemuxFontScale: @unchecked Sendable {
     static let shared = RemuxFontScale()
 
-    private(set) var factor: CGFloat = 1
+    /// Body point size, or nil to use the system text sizes (the terminal uses Ghostty's default).
+    private(set) var bodySize: CGFloat?
 
-    /// Body text at the default content size category, the reference the factor scales from.
+    /// Body text at the default content size category, the reference other styles scale from.
     static var referenceBodySize: CGFloat {
         UIFont.preferredFont(
             forTextStyle: .body,
@@ -116,15 +127,9 @@ final class RemuxFontScale: @unchecked Sendable {
         ).pointSize
     }
 
-    /// The factor for a Settings font size; `nil` (the default) leaves the system sizes alone.
-    static func factor(forFontSize fontSize: Float32?) -> CGFloat {
-        guard let fontSize, fontSize > 0 else { return 1 }
-        return CGFloat(fontSize) / referenceBodySize
-    }
-
     @MainActor
-    func update(fontSize: Float32?) {
-        let next = Self.factor(forFontSize: fontSize)
-        if next != factor { factor = next }
+    func update(terminalFontSize: Float32?) {
+        let next = terminalFontSize.flatMap { $0 > 0 ? CGFloat($0) : nil }
+        if next != bodySize { bodySize = next }
     }
 }
