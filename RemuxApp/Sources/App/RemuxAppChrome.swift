@@ -141,6 +141,12 @@ extension View {
         remuxAppListRowSurface()
     }
 
+    /// The row surface, outlined in the agent's accent along the cell's own edge while the agent opens
+    /// `session` on `serverID` (`agentHomeHighlight`).
+    func libraryHomeListRowSurface(opening serverID: SavedServer.ID, session: String) -> some View {
+        modifier(LibraryHomeOpeningRowSurface(serverID: serverID, session: session))
+    }
+
     func libraryHomeGroupedScrollBackground() -> some View {
         remuxAppGroupedScrollBackground()
     }
@@ -289,5 +295,29 @@ extension View {
     /// One line at regular sizes; wraps at accessibility sizes so nothing is clipped.
     func remuxRowLineLimit() -> some View {
         modifier(RemuxRowLineLimit())
+    }
+}
+
+private struct LibraryHomeOpeningRowSurface: ViewModifier {
+    let serverID: SavedServer.ID
+    let session: String
+
+    @Environment(\.remuxAppTheme) private var theme
+    @Environment(\.agentHomeHighlight) private var highlight
+
+    func body(content: Content) -> some View {
+        let isOpening = highlight?.matches(serverID: serverID, session: session) ?? false
+        content
+            .listRowBackground(
+                RemuxAppPalette.rowSurface.color(for: theme)
+                    .overlay {
+                        if isOpening {
+                            // The inset-grouped cell's own corner radius, so the stroke follows its edge.
+                            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                                .strokeBorder(AgentAccent.fill, lineWidth: 1.5)
+                        }
+                    }
+            )
+            .listRowSeparatorTint(RemuxAppPalette.separator.color(for: theme))
     }
 }

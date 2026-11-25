@@ -1457,7 +1457,7 @@ private struct ConnectionLibraryView: View {
                         }
                         .tint(.red)
                     }
-                    .libraryHomeListRowSurface()
+                    .libraryHomeListRowSurface(opening: session.target.server.id, session: session.target.workspace.sessionName)
                 }
 
                 if sortedActiveSessions.count > Self.collapsedConnectedSessionCount {
@@ -1512,7 +1512,7 @@ private struct ConnectionLibraryView: View {
                             }
                             .tint(.red)
                         }
-                        .libraryHomeListRowSurface()
+                        .libraryHomeListRowSurface(opening: server.id, session: workspace.sessionName)
                     }
                 }
 
@@ -2241,15 +2241,8 @@ struct AgentHomeOpeningRow: ViewModifier {
 
     func body(content: Content) -> some View {
         if isOpening {
+            // The outline is the cell's background (`libraryHomeListRowSurface(opening:session:)`).
             content
-                .listRowBackground(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(RemuxAppPalette.rowSurface)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(AgentAccent.fill, lineWidth: 1.5)
-                        )
-                )
                 .accessibilityValue("Opening")
         } else {
             content
