@@ -73,6 +73,21 @@ final class GhosttyComposerSubmissionControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testClearingEmptiesTheDraftAndItsAttachments() {
+        let composer = GhosttyComposerModel()
+        composer.draft = "git rebase -i origin/main"
+        composer.attachments = [.file(url: URL(fileURLWithPath: "/tmp/report.txt"))]
+        composer.statusMessage = "Couldn’t start dictation"
+
+        composer.clearContent()
+
+        XCTAssertEqual(composer.draft, "")
+        XCTAssertTrue(composer.attachments.isEmpty)
+        XCTAssertNil(composer.statusMessage)
+        XCTAssertFalse(composer.hasContent)
+    }
+
+    @MainActor
     func testClosingAndReopeningPreservesContentAndClearsTransientStatus() {
         let composer = GhosttyComposerModel()
         composer.draft = "Keep this draft"

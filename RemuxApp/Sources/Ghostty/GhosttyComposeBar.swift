@@ -238,6 +238,8 @@ struct GhosttyComposeBar: View {
     @AppStorage("terminal.composer.keyboardDismissHintShown")
     private var hasShownKeyboardDismissHint = false
     @State private var isShowingKeyboardDismissHint = false
+    /// How much taller the text field is than its lines, as a short draft leaves it.
+    @State private var textExcessHeight: CGFloat = 0
     @State private var hasCommittedKeyboardDismissDrag = false
     /// The open attachment menu, or `nil` while it is closed.
     @State private var attachmentMenu: GhosttyComposerAttachmentMenuModel?
@@ -279,6 +281,11 @@ struct GhosttyComposeBar: View {
     let onSend: () -> Void
     /// What the bar offers and how it names itself; the terminal's by default.
     var options: GhosttyComposeBarOptions = .terminal
+
+    /// Shown while there is something to clear and the bar takes typing.
+    private var showsClearButton: Bool {
+        allowsInput && !dictationPhase.isActive && composer.hasContent
+    }
 
     /// Whether the bar takes typing and its controls now.
     private var allowsInput: Bool {
@@ -574,7 +581,11 @@ struct GhosttyComposeBar: View {
                     isDimmed: !options.isInputEnabled,
                     onHardwareReturn: options.onHardwareReturn,
                     tracksExternalTextInput: options.tracksExternalTextInput,
-                    onEndEditing: options.onEndEditing
+                    onEndEditing: options.onEndEditing,
+                    trailingInset: showsClearButton ? GhosttyComposerClearButton.textClearance : 0,
+                    onExcessHeight: { excess in
+                        if abs(excess - textExcessHeight) > 0.5 { textExcessHeight = excess }
+                    }
                 )
                 .frame(height: dictationPhase.isActive ? 32 : nil)
                 .opacity(dictationPhase.isActive ? 0 : 1)
@@ -582,6 +593,16 @@ struct GhosttyComposeBar: View {
                 .accessibilityHidden(dictationPhase.isActive)
                 .overlay(alignment: .topLeading) {
                     composerCenterPresentation
+                }
+                .overlay(alignment: .trailing) {
+                    if showsClearButton {
+                        GhosttyComposerClearButton(identifier: options.identifier(".clear")) {
+                            withAnimation(.easeOut(duration: 0.14)) { composer.clearContent() }
+                        }
+                        // Centred on the lines themselves, above the room a short draft leaves below them.
+                        .offset(y: -textExcessHeight / 2)
+                        .transition(.opacity)
+                    }
                 }
             }
         }
@@ -957,6 +978,41 @@ private extension View {
     }
 }
 
+/// The small gray ⓧ at the text's trailing edge that empties the composer, text and attachments, like a browser's
+/// address bar. Centred on the text and over the send button below it.
+private struct GhosttyComposerClearButton: View {
+    let identifier: String
+    let action: () -> Void
+
+    static let diameter: CGFloat = 20
+    /// The text sits `editingContentInset` (8) in from the bar's edge and the send button's 42 pt frame flush with
+    /// it, so the send button's centre is 21 - 8 = 13 pt in from the text's trailing edge.
+    static let centreFromTextEdge: CGFloat = 13
+    /// The text's trailing room: the button's width from its centre outwards, and a gap.
+    static let textClearance: CGFloat = centreFromTextEdge + diameter / 2 + 6
+    private static let tapSize: CGFloat = 44
+
+    var body: some View {
+        Button {
+            Haptic.chromeControlPress()
+            action()
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
+                .frame(width: Self.diameter, height: Self.diameter)
+                .background(GhosttyPhoneChromePalette.toolbarButtonPressedFill, in: Circle())
+                .frame(width: Self.tapSize, height: Self.tapSize)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(GhosttyComposerPressButtonStyle())
+        // The 44 pt target's centre on the send button's.
+        .offset(x: Self.tapSize / 2 - Self.centreFromTextEdge)
+        .accessibilityLabel("Clear message")
+        .accessibilityIdentifier(identifier)
+    }
+}
+
 private struct GhosttyComposerTextView: UIViewRepresentable {
     @Binding var text: String
     let caretColor: UIColor
@@ -975,6 +1031,10 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
     /// Tells `RemuxExternalTextInput` while the field has the keyboard, for a field outside the terminal.
     let tracksExternalTextInput: Bool
     let onEndEditing: (() -> Void)?
+    /// Room kept clear at the text's trailing edge, for the clear button.
+    var trailingInset: CGFloat = 0
+    /// Told how much taller than its lines the field is drawn.
+    var onExcessHeight: ((CGFloat) -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -1018,6 +1078,10 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         textView.onAttachedToWindow = onResponderAttached
         textView.onHardwareReturn = onHardwareReturn
         textView.isComposerEnabled = !isDimmed
+        if textView.textContainerInset.right != trailingInset {
+            textView.textContainerInset.right = trailingInset
+            textView.invalidateIntrinsicContentSize()
+        }
         textView.textColor = isDimmed ? .secondaryLabel : .label
         responderHandoff.register(textView, as: .composer)
 
@@ -1052,6 +1116,11 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         let maximumHeight = ceil((lineHeight * 6) + verticalInsets)
         let resolvedHeight = min(max(measuredHeight, 36), maximumHeight)
         textView.isScrollEnabled = measuredHeight > maximumHeight
+        if let onExcessHeight {
+            let excess = max(0, resolvedHeight - measuredHeight)
+            // Not during layout: the bar's state changes.
+            DispatchQueue.main.async { onExcessHeight(excess) }
+        }
         return CGSize(width: width, height: resolvedHeight)
     }
 

@@ -301,6 +301,18 @@ final class GhosttyComposerModel: ObservableObject {
         }
     }
 
+    /// Empties the composer, text and attachments alike, as its clear button does. Not while a send is in flight,
+    /// which owns what it took.
+    func clearContent() {
+        guard !isSubmitting else { return }
+        for job in attachmentPreparationJobs.values { job.task?.cancel() }
+        attachmentPreparationJobs.removeAll()
+        GhosttyAttachmentStagingStore.cleanup(attachments)
+        attachments = []
+        draft = ""
+        statusMessage = nil
+    }
+
     func removeAttachment(_ id: GhosttyPendingAttachment.ID) {
         guard !isSubmitting,
               let index = attachments.firstIndex(where: { $0.id == id }) else {
