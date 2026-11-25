@@ -137,7 +137,19 @@ struct TerminalSelectionSheetContent<Header: View, Content: View, Actions: View>
                 .padding(.bottom, TerminalSelectionSheetLayout.actionsBottomPadding)
         }
         .padding(.top, TerminalSelectionSheetLayout.navigationToContextSpacing)
+        // The sheet's real navigation bar, which iOS 26 draws taller than a bare `UINavigationBar`; the
+        // sheet's fitted height is reckoned from it.
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { height in
+            onNavigationBarHeight?(height)
+        }
     }
+
+    @Environment(\.terminalSelectionSheetNavigationBarHeight) private var onNavigationBarHeight
+}
+
+extension EnvironmentValues {
+    /// Told the height of the navigation bar a selection sheet is shown under.
+    @Entry var terminalSelectionSheetNavigationBarHeight: ((CGFloat) -> Void)?
 }
 
 extension TerminalSelectionSheetContent where Header == TerminalSelectionSheetContextLabel {

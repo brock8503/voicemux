@@ -86,6 +86,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var toolbarKeyPage = 0
     @State private var keyboardResponderHandoff = GhosttyKeyboardResponderHandoff()
     @State private var selectionSheet: GhosttySurfaceSelectionSheet?
+    /// The selection sheets' navigation bar as drawn, once a sheet has shown it.
+    @State private var measuredSelectionSheetNavigationBarHeight: CGFloat?
     @State private var isFindPresented = false
     @State private var findQuery = ""
     @State private var findWantsKeyboard = false
@@ -637,9 +639,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 let windowLayout = PanePreviewLayout.windowMetrics(
                     availableSize: screenProxy.size
                 )
-                let navigationBarHeight = TerminalSelectionSheetLayout.nativeNavigationBarHeight(
-                    width: screenProxy.size.width
-                )
+                let navigationBarHeight = measuredSelectionSheetNavigationBarHeight
+                    ?? TerminalSelectionSheetLayout.nativeNavigationBarHeight(width: screenProxy.size.width)
                 let windowProjection: GhosttyWindowSelectionSheetRenderProjection? = if case .windows = sheet {
                     model.windowSelectionSheetRenderProjection(group: shownWindowGroupID)
                 } else {
@@ -694,6 +695,11 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     .presentationDragIndicator(gridPresentation == .fitted ? .hidden : .visible)
                     .remuxSheetPresentationBackground()
                     .ghosttyTerminalChromePresentation(presentation.terminalTheme)
+                    .environment(\.terminalSelectionSheetNavigationBarHeight) { height in
+                        guard height > 0, abs(height - (measuredSelectionSheetNavigationBarHeight ?? 0)) > 0.5
+                        else { return }
+                        measuredSelectionSheetNavigationBarHeight = height
+                    }
             }
             .ghosttyCloseConfirmationDialog(selectionSheet == nil ? askedCloseQuestion : nil)
             .sheet(isPresented: $isShortcutsSettingsPresented) {
