@@ -13,7 +13,7 @@ struct AgentDockView: View {
     let approvals: AgentDockSummary.Approvals
 
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
-    @Environment(\.displayScale) private var displayScale
+    @Environment(\.remuxAppTheme) private var theme
     @Environment(\.agentStartVoice) private var startVoice
     @Environment(\.agentAudio) private var audio
     /// What the agent does out of sight of the terminal, named in place of the caption, and how to go there.
@@ -21,7 +21,7 @@ struct AgentDockView: View {
     @Environment(\.agentActivityJump) private var jump
 
     /// The bar's height including its vertical margins.
-    static let height: CGFloat = 52
+    static let height: CGFloat = 60
     static let verticalMargin: CGFloat = 8
     static let cornerRadius: CGFloat = 16
     /// How far a drag must travel up or down before it expands or hides the bar.
@@ -61,7 +61,7 @@ struct AgentDockView: View {
     private func bar(_ summary: AgentDockSummary, captionLine: AgentDockCaptionLine) -> some View {
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
         return HStack(spacing: 9) {
-            AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: 26)
+            AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: 30)
             VStack(alignment: .leading, spacing: 1) {
                 // All in the caption's line, so the bar, and the terminal above it, keep their size.
                 switch captionLine {
@@ -71,8 +71,8 @@ struct AgentDockView: View {
                     AgentActivityChip(activity: activity, compact: true) { jump?(activity) }
                 case .caption(let caption):
                     Text(caption)
-                        .font(RemuxFont.font(.caption2))
-                        .foregroundStyle(AgentAccent.fill)
+                        .font(RemuxFont.font(.caption, weight: .medium))
+                        .foregroundStyle(AgentCaptionInk.color(.palette(6), on: .pill, theme: theme))
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .accessibilityIdentifier("agent.dock.caption")
@@ -80,7 +80,7 @@ struct AgentDockView: View {
                     EmptyView()
                 }
                 Text(summary.line)
-                    .font(RemuxFont.font(.footnote))
+                    .font(RemuxFont.font(.subheadline))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -89,10 +89,10 @@ struct AgentDockView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             micButton
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .frame(height: Self.height - Self.verticalMargin * 2)
         .background(shape.fill(RemuxAppPalette.rowSurface))
-        .overlay(shape.strokeBorder(RemuxAppPalette.separator, lineWidth: 1 / max(displayScale, 1)))
+        .overlay(shape.strokeBorder(RemuxAppPalette.separator, lineWidth: 1))
         .contentShape(shape)
         .onTapGesture { expand(reviewing: summary.reviewTargetID) }
         // Ahead of the terminal chrome's own swipes, which would otherwise take a vertical drag here.
@@ -107,7 +107,7 @@ struct AgentDockView: View {
                     }
                 }
         )
-        // The bar never grows: its text stays on one line each, sized for a fixed 52 pt.
+        // The bar never grows: its text stays on one line each, sized for a fixed 60 pt.
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .padding(.vertical, Self.verticalMargin)
         .frame(height: Self.height)
@@ -166,9 +166,9 @@ struct AgentDockView: View {
     /// action also fires on the release that ends a long press.
     private var micButton: some View {
         Image(systemName: session.isMicMuted ? "mic.slash.fill" : "mic.fill")
-            .font(.system(size: 13, weight: .semibold))
+            .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconForeground) : AnyShapeStyle(AgentAccent.onFill))
-            .frame(width: 30, height: 30)
+            .frame(width: 34, height: 34)
             .background {
                 Circle().fill(session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconSurface) : AnyShapeStyle(AgentAccent.fill))
             }

@@ -51,10 +51,10 @@ struct AgentContextChips: View {
                     .foregroundStyle(AgentCaptionInk.color(.palette(2), on: .drawer, theme: theme))
             }
         }
-        .font(RemuxFont.font(.caption2))
+        .font(RemuxFont.font(.caption))
         .lineLimit(1)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 2)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
         .overlay(shape.strokeBorder(RemuxAppPalette.separator, lineWidth: 1 / max(displayScale, 1)))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("agent.context.\(chip.label)")

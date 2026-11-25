@@ -6,7 +6,6 @@ struct AgentToolCardView: View {
     let record: AgentToolRecord
 
     @Environment(\.remuxAppTheme) private var environmentTheme
-    @Environment(\.displayScale) private var displayScale
     @State private var isExpanded = false
     /// The collapsed summary's height and the height it would need unlimited; a taller full height means
     /// three lines cut off text that wrapped past them.
@@ -24,6 +23,7 @@ struct AgentToolCardView: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(model.title)
+                    .fontWeight(.medium)
                     .foregroundStyle(ink(.palette(6)))
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -36,12 +36,12 @@ struct AgentToolCardView: View {
                     .accessibilityIdentifier("agent.tool.\(record.id).failure")
             }
         }
-        .font(RemuxFont.font(.caption2))
+        .font(RemuxFont.font(.caption))
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(shape.fill(RemuxAppPalette.rowIconSurface))
-        .overlay(shape.strokeBorder(RemuxAppPalette.separator, lineWidth: 1 / max(displayScale, 1)))
+        .overlay(shape.strokeBorder(RemuxAppPalette.separator, lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent.tool.\(record.id)")
     }
@@ -91,10 +91,11 @@ struct AgentToolCardView: View {
         let surface = AgentCaptionInk.Surface.toolCard(tint: tone)
         return Text(model.statusLabel)
             .foregroundStyle(AgentCaptionInk.color(tone, on: surface, theme: theme))
-            .padding(.horizontal, 5)
+            .font(RemuxFont.font(.caption2, weight: .medium))
+            .padding(.horizontal, 6)
             .padding(.vertical, 1)
             .background(
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .fill(Color(uiColor: AgentCaptionInk.surfaceColor(surface, theme: theme)))
             )
             .accessibilityIdentifier("agent.tool.\(record.id).status")
@@ -107,7 +108,7 @@ struct AgentToolCardView: View {
 
     private func statusTone(_ role: AgentToolCardModel.StatusRole) -> AgentCaptionInk.Tone {
         switch role {
-        case .running: .accent
+        case .running: .palette(6)
         case .done: .palette(2)
         case .failed: .palette(1)
         case .approval: .palette(3)

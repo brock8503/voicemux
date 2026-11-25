@@ -11,7 +11,6 @@ struct AgentComposerView: View {
     var focusRequest: Binding<Bool> = .constant(false)
     let onSend: (String) -> Void
 
-    @Environment(\.displayScale) private var displayScale
     /// The send button's glyph and circle, growing with the text.
     @ScaledMetric(relativeTo: .body) private var sendGlyphSize: CGFloat = 14
     @ScaledMetric(relativeTo: .body) private var sendDiameter: CGFloat = 34
@@ -39,7 +38,7 @@ struct AgentComposerView: View {
                     }
                 }
                 .background(shape.fill(RemuxAppPalette.rowSurface))
-                .overlay(shape.strokeBorder(RemuxAppPalette.separator, lineWidth: 1 / max(displayScale, 1)))
+                .overlay(shape.strokeBorder(RemuxAppPalette.separator, lineWidth: 1))
             Button(action: send) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: sendGlyphSize, weight: .semibold))

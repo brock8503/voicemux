@@ -11,8 +11,8 @@ struct AgentAskBar: View {
     let startVoice: AgentStartVoiceAction?
 
     static let placeholder = "Ask Remux\u{2026}"
-    static let height: CGFloat = 44
-    static let orbDiameter: CGFloat = 30
+    static let height: CGFloat = 52
+    static let orbDiameter: CGFloat = 34
 
     var body: some View {
         VStack(spacing: 6) {
@@ -37,7 +37,7 @@ struct AgentAskBar: View {
         HStack(spacing: 8) {
             Button(action: openText) {
                 Text(Self.placeholder)
-                    .font(RemuxFont.font(.footnote))
+                    .font(RemuxFont.body)
                     .foregroundStyle(RemuxAppPalette.sectionHeader)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -52,6 +52,7 @@ struct AgentAskBar: View {
         }
         .frame(height: Self.height)
         .background(Capsule(style: .continuous).fill(RemuxAppPalette.rowSurface))
+        .overlay(Capsule(style: .continuous).strokeBorder(RemuxAppPalette.separator, lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent.ask-bar")
     }
@@ -60,7 +61,7 @@ struct AgentAskBar: View {
         Button {
             startVoice?()
         } label: {
-            // The 44 pt square keeps the orb 7 pt in from the bar's ends, and the tap target full height.
+            // The 52 pt square keeps the orb 9 pt in from the bar's ends, and the tap target full height.
             AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: Self.orbDiameter)
                 .frame(width: Self.height, height: Self.height)
                 .contentShape(Rectangle())
