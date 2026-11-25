@@ -211,6 +211,7 @@ private struct GhosttyComposerInputLayout: Layout {
 }
 
 struct GhosttyComposeBar: View {
+    @Environment(\.remuxAppTheme) private var appTheme
     @AppStorage("terminal.composer.keyboardDismissHintShown")
     private var hasShownKeyboardDismissHint = false
     @State private var isShowingKeyboardDismissHint = false
@@ -529,7 +530,7 @@ struct GhosttyComposeBar: View {
             ZStack(alignment: .topLeading) {
                 GhosttyComposerTextView(
                     text: $composer.draft,
-                    caretColor: RemuxAccent.uiFill,
+                    caretColor: AgentAccent.uiColor(.fill, theme: appTheme),
                     allowsUserEdits: submissionState.allowsComposerInput
                         && !dictationPhase.isActive,
                     wantsFirstResponder: wantsKeyboardFocus,
@@ -776,17 +777,17 @@ struct GhosttyComposeBar: View {
         } label: {
             ZStack {
                 Circle()
-                    .fill(Color(uiColor: .systemBlue))
+                    .fill(AgentAccent.fill)
 
                 if state.isSending {
                     ProgressView()
                         .controlSize(.small)
-                        .tint(.white)
+                        .tint(AgentAccent.onFill)
                 } else {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 16, weight: .bold))
                         .symbolRenderingMode(.monochrome)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AgentAccent.onFill)
                 }
             }
                 .frame(width: 34, height: 34)
