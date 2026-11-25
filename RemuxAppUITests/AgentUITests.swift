@@ -39,42 +39,26 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(caption.waitForLabel(containing: "read_pane · lines: 40", timeout: 2), "caption: \(caption.label)")
     }
 
-    func testDraggedLaunchButtonSnapsLeftAndStaysThereAfterRelaunch() {
+    /// The orb sits in the bottom toolbar where Home was, and stays there with the dock up; Home is the ✕ at
+    /// the top leading corner, over the sessions, tabs and panes buttons' row.
+    func testToolbarOrbLaunchesAndHomeIsTheTopLeadingClose() {
         launchWithAgentScript("live-on-start")
         let launch = app.buttons["agent.launch"]
+        let key = app.buttons["terminal.toolbar-key.0"]
+        let home = app.buttons["terminal.home"]
+        let windows = app.buttons["terminal.windows"].firstMatch
         XCTAssertTrue(launch.waitForExistence(timeout: 3))
+        XCTAssertEqual(launch.frame.midY, key.frame.midY, accuracy: 2, "the orb isn't in the toolbar row")
+        XCTAssertGreaterThan(launch.frame.minX, key.frame.maxX, "the orb isn't after the keys")
         let width = app.windows.firstMatch.frame.width
-        XCTAssertGreaterThan(launch.frame.midX, width / 2, "starts top trailing")
+        XCTAssertLessThan(home.frame.midX, width / 4, "Home at \(home.frame)")
+        XCTAssertGreaterThan(windows.frame.midX, width / 2, "Tabs at \(windows.frame)")
+        XCTAssertEqual(home.frame.midY, windows.frame.midY, accuracy: 3)
+        XCTAssertLessThan(home.frame.maxY, key.frame.minY, "Home isn't over the terminal")
 
-        let start = launch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)))
-        let snappedLeft = NSPredicate { _, _ in launch.frame.midX < width / 4 }
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: snappedLeft, object: nil)], timeout: 3),
-            .completed,
-            "launch button at \(launch.frame)"
-        )
-        let droppedY = launch.frame.midY
-
-        app.terminate()
-        app.launchEnvironment["REMUX_UI_TEST_KEEP_LAUNCH_POSITION"] = "1"
-        launchSeededSimulatorTerminal()
-        XCTAssertTrue(launch.waitForExistence(timeout: 5))
-        XCTAssertLessThan(launch.frame.midX, width / 4, "launch button at \(launch.frame)")
-        XCTAssertEqual(launch.frame.midY, droppedY, accuracy: 2)
-
-        // A tap still launches.
         launch.tap()
         XCTAssertTrue(app.buttons["agent.dock"].waitForExistence(timeout: 3))
-    }
-
-    func testDockHidesTheFloatingLaunchButtonWhileLive() {
-        launchWithAgentScript("live-on-start")
-        app.buttons["agent.launch"].tap()
-        let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["agent.launch"].waitForNonExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["agent.mic"].exists)
+        XCTAssertTrue(launch.exists, "the orb left the toolbar with the dock up")
     }
 
     func testDockStaysAboveKeyboardToolbar() {
@@ -667,7 +651,7 @@ final class AgentUITests: AgentUITestCase {
 
         XCTAssertTrue(element("agent.drawer").waitForExistence(timeout: 4))
         XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
-        XCTAssertTrue(app.otherElements["agent.ask-bar"].exists, "Home isn't behind the drawer")
+        XCTAssertTrue(app.descendants(matching: .any)["library.list"].exists, "Home isn't behind the drawer")
         XCTAssertFalse(terminalIsInFront, "the terminal opened")
         XCTAssertFalse(transportLog().contains("end"), "leaving the voice screen ended the conversation")
     }

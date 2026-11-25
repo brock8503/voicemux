@@ -494,6 +494,16 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             .overlay(alignment: .bottom) {
                 attachmentNoticeLayer()
             }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                // Home's close button and the sessions, tabs and panes buttons, over the terminal's head.
+                keyboardChrome(.top, isCompact: chrome.isCompact)
+                    .padding(.horizontal, chrome.surfaceHorizontalPadding)
+                    .padding(.bottom, 4)
+                    .opacity(isBottomChromeCovered ? 0 : 1)
+                    .allowsHitTesting(!isBottomChromeCovered)
+                    .accessibilityHidden(isBottomChromeCovered)
+                    .animation(.easeOut(duration: 0.15), value: isBottomChromeCovered)
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Color.clear
                     .frame(height: bottomChromeHeight)
@@ -508,41 +518,18 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                                     onQuery: model.updateFind, onNavigate: model.navigateFind, onClose: closeFind)
                                     .frame(height: 46)
                             } else {
-                                GhosttyKeyboardChrome(
-                                    keyboardMode: renderedKeyboardMode,
-                                    isEnabled: interactionProjection.isInputAvailable,
-                                    isInteractionLocked: composer.isSubmitting,
-                                    isCompact: chrome.isCompact,
-                                    armedModifiers: terminalInputController.armedModifiers,
-                                    toolbarKeys: presentation.toolbarKeys,
-                                    toolbarKeyPage: $toolbarKeyPage,
-                                    isOnScreen: isSelected && !isTerminalCovered,
-                                    topLevelNoun: model.topLevelNoun,
-                                    selectedWindowIndex: interactionProjection.selectedWindowIndex,
-                                    windowCount: interactionProjection.windowCount,
-                                    paneCount: interactionProjection.paneCount,
-                                    isNavigationHeldByPopup: screenProjection.viewport.popup != nil,
-                                    isComposerPresented: isActiveComposerPresented,
-                                    onShowSessions: onShowSessions,
-                                    onShowLibrary: onShowLibrary,
-                                    waitingAgentStatus: waitingAgentStatus,
-                                    onShowWindows: {
-                                        showWindows()
-                                    },
-                                    onShowPanes: showPanes,
-                                    onOpenComposer: openComposer,
-                                    onToggleKeyboard: toggleKeyboardChrome,
-                                    onToggleModifier: toggleModifier,
-                                    onShowShortcuts: showShortcutPalette,
-                                    sendKey: performToolbarKey,
-                                    composerContent: { selectedComposerBar() },
-                                    allowsTerminalKeys: !isReadingAfterFind
-                                )
+                                keyboardChrome(.bottom, isCompact: chrome.isCompact)
                             }
                         }
                         .padding(.horizontal, chrome.surfaceHorizontalPadding)
                         .padding(.top, 4)
                         .padding(.bottom, chrome.bottomPadding)
+                        // Hidden under any sheet or panel over the terminal, yet still laid out, so the terminal
+                        // keeps its size; a glass sheet would show it through otherwise.
+                        .opacity(isBottomChromeCovered ? 0 : 1)
+                        .allowsHitTesting(!isBottomChromeCovered)
+                        .accessibilityHidden(isBottomChromeCovered)
+                        .animation(.easeOut(duration: 0.15), value: isBottomChromeCovered)
                         .frame(maxWidth: .infinity, alignment: .bottom)
                         .background {
                             GeometryReader { chromeProxy in
@@ -871,6 +858,53 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     /// sheet; with a menu open there, UIKit's keyboard and the sheet's layout then never settle.
     private var isTerminalInputCovered: Bool {
         isTerminalCovered || selectionSheet != nil
+    }
+
+    /// The terminal's toolbar: its foot (`.bottom`) or its head (`.top`).
+    private func keyboardChrome(_ section: GhosttyKeyboardChromeSection, isCompact: Bool) -> some View {
+        let renderedKeyboardMode = inputCoordinator.keyboardMode
+        let screenProjection = model.terminalScreenPresentationProjection
+        let interactionProjection = screenProjection.interaction
+        return GhosttyKeyboardChrome(
+            section: section,
+            keyboardMode: renderedKeyboardMode,
+            isEnabled: interactionProjection.isInputAvailable,
+            isInteractionLocked: composer.isSubmitting,
+            isCompact: isCompact,
+            armedModifiers: terminalInputController.armedModifiers,
+            toolbarKeys: presentation.toolbarKeys,
+            toolbarKeyPage: $toolbarKeyPage,
+            isOnScreen: isSelected && !isTerminalCovered,
+            topLevelNoun: model.topLevelNoun,
+            selectedWindowIndex: interactionProjection.selectedWindowIndex,
+            windowCount: interactionProjection.windowCount,
+            paneCount: interactionProjection.paneCount,
+            isNavigationHeldByPopup: screenProjection.viewport.popup != nil,
+            isComposerPresented: isActiveComposerPresented,
+            onShowSessions: onShowSessions,
+            onShowLibrary: onShowLibrary,
+            waitingAgentStatus: waitingAgentStatus,
+            onShowWindows: {
+                showWindows()
+            },
+            onShowPanes: showPanes,
+            onOpenComposer: openComposer,
+            onToggleKeyboard: toggleKeyboardChrome,
+            onToggleModifier: toggleModifier,
+            onShowShortcuts: showShortcutPalette,
+            sendKey: performToolbarKey,
+            composerContent: { selectedComposerBar() },
+            allowsTerminalKeys: !isReadingAfterFind
+        )
+    }
+
+    /// Whether a sheet, drawer or panel is over the terminal's bottom chrome (the agent's dock, the toolbar keys
+    /// and the compose bar), which then hides: the agent's drawer or voice screen, the app's sheets, the Tabs
+    /// and Panes sheets, the shortcut palette, its settings and editor, and the attachment preview and camera.
+    private var isBottomChromeCovered: Bool {
+        isAgentDrawerPresented || isTerminalInputCovered || isShortcutPalettePresented
+            || isShortcutsSettingsPresented || shortcutEditorRequest != nil
+            || attachmentPreviewRequest != nil || isAttachmentCameraPresented
     }
 
     private var isTransientInputOwnerPresented: Bool {

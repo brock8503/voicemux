@@ -783,11 +783,6 @@ private struct RemuxWorkspaceShell: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay {
-            if selectedTerminalID != nil, !usesSDKWidget {
-                AgentFloatingLaunchButton(agent: model.agent)
-            }
-        }
         #if DEBUG || REMUX_LIVE_UI_TESTING
         .overlay(alignment: .topLeading) {
             // The Sessions button sits under the drawer's medium detent; UI tests reach the same path here.

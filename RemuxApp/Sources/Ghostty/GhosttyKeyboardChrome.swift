@@ -147,7 +147,16 @@ enum GhosttyKeyboardChromeAnimation {
     )
 }
 
+/// Which part of the terminal's chrome a `GhosttyKeyboardChrome` draws: the bar over the terminal's foot (the
+/// keys, the agent's orb, the composer and keyboard buttons) or the one over its head (Home's close button, and
+/// the sessions, tabs and panes buttons).
+enum GhosttyKeyboardChromeSection: Equatable {
+    case bottom
+    case top
+}
+
 struct GhosttyKeyboardChrome<ComposerContent: View>: View {
+    var section: GhosttyKeyboardChromeSection = .bottom
     let keyboardMode: GhosttyKeyboardChromeMode
     let isEnabled: Bool
     let isInteractionLocked: Bool
@@ -195,10 +204,54 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         return environment["REMUX_UI_TESTING"] != "1" || environment["REMUX_UI_TEST_TOOLBAR_GLIDE"] == "1"
     }
 
+    /// The key group's width inside its glass, measured, for the width of a page of keys.
+    @State private var keyAreaWidth: CGFloat = 0
+
     var body: some View {
-        selectorRow
-            .fixedSize(horizontal: false, vertical: true)
-            .onAppear { Haptic.prewarmChromeFeedback() }
+        Group {
+            switch section {
+            case .bottom: selectorRow
+            case .top: topRow
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .onAppear { Haptic.prewarmChromeFeedback() }
+    }
+
+    /// Home's close button on the leading edge, the sessions, tabs and panes buttons on the trailing one.
+    @ViewBuilder
+    private var topRow: some View {
+        let row = HStack(spacing: isCompact ? 6 : 10) {
+            homeButton
+            Spacer(minLength: 0)
+            navigationControls
+        }
+        .frame(maxWidth: .infinity)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: isCompact ? 6 : 10) { row }
+        } else {
+            row
+        }
+    }
+
+    /// Home, as the ✕ the terminal's sheets close with, in a glass disc the height of the toolbar's groups.
+    private var homeButton: some View {
+        let waiting = waitingAgentStatus()
+        let diameter = GhosttyKeyboardChromeSizing.dockButtonHeight + GhosttyKeyboardChromeSizing.controlGroupVerticalPadding * 2
+        return GhosttyKeyboardChromeDockButton(
+            systemName: "xmark",
+            badge: nil,
+            dot: waiting,
+            width: diameter,
+            height: diameter,
+            accessibilityLabel: "Home",
+            accessibilityValue: waiting.map { "An agent is \($0.word)" },
+            accessibilityHint: "Open the Remux library.",
+            accessibilityIdentifier: "terminal.home",
+            isEnabled: !isInteractionLocked,
+            action: onShowLibrary
+        )
+        .ghosttyChromeGlass(in: Circle(), isInteractive: true)
     }
 
     @ViewBuilder
@@ -221,10 +274,10 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         }
     }
 
+    /// The keys fill what the orb, composer and keyboard buttons leave; the navigation is in the top row.
     private var standardSelectorRow: some View {
         HStack(spacing: isCompact ? 6 : 10) {
             terminalKeyControls
-            navigationControls
             inputControls
         }
         .frame(maxWidth: .infinity, alignment: .center)
@@ -288,12 +341,15 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         if pages.count == 1 {
             controlGroup {
                 keyPage(pages[0], index: 0)
+                    .frame(maxWidth: .infinity)
             }
         } else {
             // The dots are part of the group's content, under the keys in its bottom padding: drawn outside the
             // glass, the glass container leaves them out.
             controlGroup {
                 pagedKeys(pages)
+                    .frame(maxWidth: .infinity)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { keyAreaWidth = $0 }
                     // While a key on the page on show is armed the dots step aside, so its disc has the room.
                     .overlay(alignment: .bottom) {
                         keyPageDots(pages)
@@ -416,27 +472,16 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         isCompact ? 1 : 2
     }
 
+    /// A page of keys: the key group's measured width, or three keys' width before it is measured.
     private var keyPageWidth: CGFloat {
-        dockButtonWidth * 3 + keySpacing * 2
+        keyAreaWidth > 0 ? keyAreaWidth : dockButtonWidth * 3 + keySpacing * 2
     }
 
     private var inputControls: some View {
         controlGroup {
             HStack(spacing: isCompact ? 1 : 2) {
-                let waiting = waitingAgentStatus()
-                GhosttyKeyboardChromeDockButton(
-                    systemName: "house",
-                    badge: nil,
-                    dot: waiting,
-                    width: dockButtonWidth,
-                    height: GhosttyKeyboardChromeSizing.dockButtonHeight,
-                    accessibilityLabel: "Home",
-                    accessibilityValue: waiting.map { "An agent is \($0.word)" },
-                    accessibilityHint: "Open the Remux library.",
-                    accessibilityIdentifier: "terminal.home",
-                    isEnabled: !isInteractionLocked,
-                    action: onShowLibrary
-                )
+                // The agent's orb, where Home was; Home is the top row's ✕.
+                AgentToolbarLaunchSlot(width: dockButtonWidth, height: GhosttyKeyboardChromeSizing.dockButtonHeight)
 
                 composerButton
                 keyboardToggleButton
@@ -499,6 +544,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             accessibilityValue: accessibilityValue,
             fontSize: GhosttyKeyboardChromeSizing.keyLabelFontSize,
             width: dockButtonWidth,
+            fills: true,
             height: GhosttyKeyboardChromeSizing.dockButtonHeight,
             isArmed: isArmed,
             isEnabled: areTerminalKeysUsable,
@@ -686,6 +732,8 @@ private struct GhosttyKeyboardKeyButton: View {
     let accessibilityValue: String?
     var fontSize: CGFloat = 13
     var width: CGFloat = GhosttyKeyboardChromeSizing.dockButtonWidth
+    /// Grows past `width` to share the group's width with its neighbours.
+    var fills = false
     var height: CGFloat = GhosttyKeyboardChromeSizing.dockButtonHeight
     var isArmed = false
     let isEnabled: Bool
@@ -703,7 +751,7 @@ private struct GhosttyKeyboardKeyButton: View {
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .foregroundStyle(isArmed ? GhosttyPhoneChromePalette.armedKeyLabel : GhosttyPhoneChromePalette.chromeForeground)
-            .frame(width: width, height: height)
+            .frame(minWidth: width, maxWidth: fills ? .infinity : width, minHeight: height, maxHeight: height)
             .background {
                 if isArmed {
                     Circle()

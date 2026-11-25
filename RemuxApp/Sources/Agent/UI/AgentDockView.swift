@@ -3,8 +3,8 @@ import SwiftUI
 /// The slim agent bar above the terminal's toolbar keys: the orb, what the agent is doing or last said, and the
 /// microphone. A tap or a swipe up expands it; a swipe down puts it away without ending the conversation.
 ///
-/// The bar stays while the agent is expanded, under the drawer (`AgentDrawerView`), so the terminal doesn't
-/// resize when the drawer opens or closes.
+/// The bar keeps its place while the agent is expanded, hidden under the drawer (`AgentDrawerView`), so the
+/// terminal doesn't resize when the drawer opens or closes.
 ///
 /// Every open terminal has the bar in its own bottom chrome, so each reserves its height and resizes once when
 /// the bar comes or goes, the ones behind the front terminal included.
@@ -23,7 +23,7 @@ struct AgentDockView: View {
     /// The bar's height including its vertical margins.
     static let height: CGFloat = 60
     static let verticalMargin: CGFloat = 8
-    static let cornerRadius: CGFloat = 16
+    static let cornerRadius: CGFloat = 18
     /// How far a drag must travel up or down before it expands or hides the bar.
     static let dragThreshold: CGFloat = 24
 
@@ -42,6 +42,11 @@ struct AgentDockView: View {
         }
     }
 
+    /// Whether the bar draws: not while the drawer is up over it.
+    static func isVisible(presentation: AgentPresentation) -> Bool {
+        presentation != .expanded
+    }
+
     private var summary: AgentDockSummary {
         AgentDockSummary.make(
             phase: session.phase, activity: session.activity, transcript: session.transcript, approvals: approvals
@@ -56,9 +61,15 @@ struct AgentDockView: View {
             )
             accessible(bar(summary, captionLine: captionLine), line: summary.line, captionLine: captionLine)
         }
+        // Hidden under the drawer, which stands in for it, yet still laid out, so the terminal keeps its size.
+        .opacity(Self.isVisible(presentation: session.presentation) ? 1 : 0)
+        .allowsHitTesting(Self.isVisible(presentation: session.presentation))
+        .accessibilityHidden(!Self.isVisible(presentation: session.presentation))
+        .animation(.easeOut(duration: 0.15), value: session.presentation)
     }
 
     private func bar(_ summary: AgentDockSummary, captionLine: AgentDockCaptionLine) -> some View {
+        // The terminal toolbar's glass, with rounded corners, the width of the toolbar under it.
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
         return HStack(spacing: 9) {
             AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: 30)
@@ -89,10 +100,11 @@ struct AgentDockView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             micButton
         }
-        .padding(.horizontal, 12)
+        .padding(.leading, 10)
+        .padding(.trailing, 8)
+        .frame(maxWidth: .infinity)
         .frame(height: Self.height - Self.verticalMargin * 2)
-        .background(shape.fill(RemuxAppPalette.rowSurface))
-        .overlay(shape.strokeBorder(RemuxAppPalette.separator, lineWidth: 1))
+        .ghosttyChromeGlass(in: shape, isInteractive: false)
         .contentShape(shape)
         .onTapGesture { expand(reviewing: summary.reviewTargetID) }
         // Ahead of the terminal chrome's own swipes, which would otherwise take a vertical drag here.
