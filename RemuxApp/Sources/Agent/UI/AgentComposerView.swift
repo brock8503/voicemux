@@ -37,8 +37,8 @@ struct AgentComposerView: View {
                             .accessibilityHidden(isEnabled)
                     }
                 }
-                .background(shape.fill(RemuxAppPalette.rowSurface))
-                .overlay(shape.strokeBorder(RemuxAppPalette.separator, lineWidth: 1))
+                // The terminal compose bar's glass.
+                .ghosttyChromeGlass(in: shape, isInteractive: false)
             Button(action: send) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: sendGlyphSize, weight: .semibold))

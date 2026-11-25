@@ -51,8 +51,7 @@ struct AgentAskBar: View {
             voiceButton
         }
         .frame(height: Self.height)
-        .background(Capsule(style: .continuous).fill(RemuxAppPalette.rowSurface))
-        .overlay(Capsule(style: .continuous).strokeBorder(RemuxAppPalette.separator, lineWidth: 1))
+        .ghosttyChromeGlass(in: Capsule(style: .continuous), isInteractive: false)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent.ask-bar")
     }

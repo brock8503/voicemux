@@ -32,7 +32,33 @@ struct AgentDrawerView: View {
     @Environment(\.agentOffscreenActivity) private var offscreenActivity
     @Environment(\.agentActivityJump) private var jump
 
+    /// Laid out as the terminal's Panes and Tabs sheets are: an inline title with a close button and the
+    /// sheet's actions in the navigation bar, a context line under it, then the content.
     var body: some View {
+        NavigationStack {
+            drawerContent
+                .navigationTitle("Remux agent")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button {
+                            Haptic.tap()
+                            session.presentation = .docked
+                        } label: {
+                            Image(systemName: "xmark")
+                        }
+                        .accessibilityLabel("Close agent")
+                        .accessibilityIdentifier("agent.drawer.close")
+                    }
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        voiceButton
+                        menu
+                    }
+                }
+        }
+    }
+
+    private var drawerContent: some View {
         VStack(spacing: 6) {
             header
             if let audio = startVoice?.audio {
@@ -68,9 +94,8 @@ struct AgentDrawerView: View {
                 Task { await session.send(text) }
             }
         }
-        .padding(.top, 16)
+        .padding(.top, TerminalSelectionSheetLayout.navigationToContextSpacing)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RemuxAppPalette.background)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent.drawer")
         // While the drawer is up, VoiceOver reads each of the agent's replies out once it is final; what was
@@ -86,21 +111,15 @@ struct AgentDrawerView: View {
 
     @State private var announcedMessageIDs: Set<String> = []
 
+    /// The context line under the title: the orb and the connection.
     private var header: some View {
         HStack(spacing: 8) {
-            AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: 22)
-            Text("Remux agent")
-                .font(RemuxFont.font(.subheadline, weight: .bold))
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
+            AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: 20)
             statusPill
-            voiceButton
-            menu
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, TerminalSelectionSheetLayout.horizontalContentPadding)
     }
-
-    @ScaledMetric(relativeTo: .footnote) private var voiceGlyphSize: CGFloat = 15
 
     /// Switches to voice mode; the drawer docks first and the voice screen follows.
     @ViewBuilder
@@ -108,10 +127,6 @@ struct AgentDrawerView: View {
         if let startVoice {
             Button { startVoice() } label: {
                 Image(systemName: "waveform")
-                    .font(.system(size: voiceGlyphSize, weight: .regular))
-                    .foregroundStyle(RemuxAppPalette.sectionHeader)
-                    .frame(minWidth: 32, minHeight: 32)
-                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Voice")
@@ -201,7 +216,6 @@ private struct AgentMicrophoneDeniedBanner: View {
 private struct AgentDrawerMenu: View {
     @ObservedObject var router: RemuxToolRouter
     let isConversationOpen: Bool
-    @ScaledMetric(relativeTo: .footnote) private var menuGlyphSize: CGFloat = 15
 
     var body: some View {
         Menu {
@@ -214,11 +228,7 @@ private struct AgentDrawerMenu: View {
             .accessibilityHint(AgentDrawerView.typeFreelyHelp)
             .accessibilityIdentifier("agent.drawer.type-freely")
         } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.system(size: menuGlyphSize, weight: .regular))
-                .foregroundStyle(RemuxAppPalette.sectionHeader)
-                .frame(minWidth: 32, minHeight: 32)
-                .contentShape(Rectangle())
+            Image(systemName: "ellipsis")
         }
         .accessibilityLabel("Agent options")
         .accessibilityIdentifier("agent.drawer.menu")
@@ -279,7 +289,9 @@ struct AgentDrawerPresenter: ViewModifier {
                 .presentationDetents([.medium, .large])
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .presentationDragIndicator(.visible)
-                .presentationBackground(RemuxAppPalette.background.color(for: theme))
+                // The terminal's own sheets' background: Liquid Glass on iOS 26, a material before it.
+                .remuxSheetPresentationBackground()
+                .ghosttyTerminalChromePresentation(theme)
                 .onAppear(perform: docking.drawerAppeared)
         }
         .environment(edge)
