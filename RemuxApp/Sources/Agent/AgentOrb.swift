@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The agent's presence: a soft orb that swells with the audio level, and pulses once each time `pulseKey`
 /// changes to a new value (as a tool call begins). Reduce Motion drops the scale and lets the opacity carry the
@@ -46,34 +47,46 @@ struct AgentOrb: View {
 
     private var clampedLevel: Double { Double(min(max(level, 0), 1)) }
 
-    private var foreground: Color {
-        guard let theme else { return .primary }
-        return Color(
-            red: Double((theme.terminalForegroundHex >> 16) & 0xFF) / 255,
-            green: Double((theme.terminalForegroundHex >> 8) & 0xFF) / 255,
-            blue: Double(theme.terminalForegroundHex & 0xFF) / 255
-        )
+    /// The orb's gradient stops, from the light highlight to the deep rim: the theme's pink, then its accent.
+    static func gradientStops(theme: TerminalTheme?) -> [UIColor] {
+        let accent = AgentAccent.uiColor(.fill, theme: theme)
+        let warm = theme?.paletteUIColor(AgentAccent.warmPaletteIndex) ?? accent
+        return [
+            warm.remuxBlended(with: .white, fraction: 0.7),
+            warm,
+            accent,
+            accent.remuxBlended(with: .black, fraction: 0.45),
+        ]
     }
 
     /// Thinking reads quieter than listening or speaking.
     private var baseOpacity: Double { activity == .thinking ? 0.8 : 1 }
 
+    @State private var isBreathing = false
+
     var body: some View {
         Circle()
             .fill(
                 RadialGradient(
-                    colors: [AgentAccent.fill.color(for: theme), foreground.opacity(0.55)],
-                    center: .center,
+                    colors: Self.gradientStops(theme: theme).map { Color(uiColor: $0) },
+                    center: UnitPoint(x: 0.35, y: 0.3),
                     startRadius: 0,
-                    endRadius: diameter / 2
+                    endRadius: diameter * 0.75
                 )
             )
             .frame(width: diameter, height: diameter)
+            .shadow(color: AgentAccent.color(.fill, theme: theme).opacity(0.55), radius: max(diameter * 0.18, 4))
+            .scaleEffect(reduceMotion || !isBreathing ? 1 : 1.04)
+            .animation(
+                reduceMotion ? nil : .easeInOut(duration: 1.8).repeatForever(autoreverses: true),
+                value: isBreathing
+            )
             .scaleEffect(reduceMotion ? 1 : 1 + clampedLevel * 0.08)
             .opacity(reduceMotion ? baseOpacity * (0.65 + clampedLevel * 0.35) : baseOpacity)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: clampedLevel)
             .scaleEffect(pulse.scale)
             .opacity(pulse.opacity)
+            .onAppear { isBreathing = true }
             .onChange(of: pulseKey) { _, key in
                 guard key != nil else { return }
                 withAnimation(.easeOut(duration: 0.15)) { isPulsing = true } completion: {

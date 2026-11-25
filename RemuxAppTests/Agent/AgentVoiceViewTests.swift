@@ -44,6 +44,19 @@ final class AgentVoiceViewTests: XCTestCase {
         )
     }
 
+    // MARK: Orb
+
+    func testOrbRunsFromALightHighlightThroughPinkToTheAccent() {
+        let theme = TerminalTheme.dracula
+        let stops = AgentOrb.gradientStops(theme: theme)
+        let pink = theme.paletteUIColor(AgentAccent.warmPaletteIndex), accent = AgentAccent.uiColor(.fill, theme: theme)
+        XCTAssertEqual(stops.count, 4)
+        XCTAssertEqual(stops[1], pink)
+        XCTAssertEqual(stops[2], accent)
+        XCTAssertGreaterThan(AgentCaptionInk.relativeLuminance(stops[0]), AgentCaptionInk.relativeLuminance(pink))
+        XCTAssertLessThan(AgentCaptionInk.relativeLuminance(stops[3]), AgentCaptionInk.relativeLuminance(accent))
+    }
+
     // MARK: Orb pulse
 
     func testOrbPulsesByScaleOrByOpacityUnderReduceMotion() {

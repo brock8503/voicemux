@@ -158,7 +158,7 @@ extension UIColor {
     }
 }
 
-private extension UIColor {
+extension UIColor {
     func remuxBlended(with other: UIColor, fraction: CGFloat) -> UIColor {
         var (r1, g1, b1, a1): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
         var (r2, g2, b2, a2): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
