@@ -25,6 +25,15 @@ struct AgentAskBar: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
+        // Hidden under the drawer and the voice screen, which stand in for it, yet still laid out.
+        .opacity(isCovered ? 0 : 1)
+        .allowsHitTesting(!isCovered)
+        .accessibilityHidden(isCovered)
+        .animation(.easeOut(duration: 0.15), value: isCovered)
+    }
+
+    private var isCovered: Bool {
+        session.presentation == .expanded || session.presentation == .voice
     }
 
     /// The `open_session` call running while the drawer is collapsed to the bar.
