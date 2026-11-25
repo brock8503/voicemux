@@ -559,6 +559,7 @@ struct GhosttyComposeBar: View {
                 .frame(height: 32)
         } else if composer.draft.isEmpty {
             Text(composerPlaceholder)
+                .font(RemuxFont.terminalInput)
                 .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
                 .padding(.leading, 4)
                 .padding(.top, 8)
