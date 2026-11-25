@@ -45,8 +45,13 @@ xcodebuild build \
 xcodebuild test \
   -project Remux.xcodeproj \
   -scheme Remux \
-  -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest'
+  -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+  -parallel-testing-worker-count 4
 ```
+
+The UI tests (`-scheme RemuxUIOnly`) take the same flag. Both schemes run their
+tests in parallel on cloned simulators; four clones cut the UI suite from about
+40 minutes to about 20 on a 10-core Mac.
 
 ## Local Files
 

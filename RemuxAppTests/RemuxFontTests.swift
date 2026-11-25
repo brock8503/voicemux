@@ -22,7 +22,10 @@ final class RemuxFontTests: XCTestCase {
         XCTAssertEqual(RemuxFont.uiFont(.headline, weight: .semibold).fontName, "JetBrainsMono-SemiBold")
     }
 
+    /// With no terminal size to follow (the host app may have set one), fonts scale with Dynamic Type.
+    @MainActor
     func testUIFontScalesWithContentSize() {
+        RemuxFontScale.shared.update(terminalFontSize: nil)
         let large = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraLarge)
         let regular = RemuxFont.uiFont(.body).pointSize
         let scaled = RemuxFont.uiFont(.body, compatibleWith: large).pointSize

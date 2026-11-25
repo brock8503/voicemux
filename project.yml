@@ -137,7 +137,9 @@ schemes:
         RemuxUITests: [test]
     test:
       targets:
-        - RemuxUITests
+        # Runs on cloned simulators; cap the clones with `-parallel-testing-worker-count 4`.
+        - name: RemuxUITests
+          parallelizable: true
   Remux:
     build:
       targets:
@@ -146,4 +148,5 @@ schemes:
         RemuxUITests: [test]
     test:
       targets:
-        - RemuxTests
+        - name: RemuxTests
+          parallelizable: true
