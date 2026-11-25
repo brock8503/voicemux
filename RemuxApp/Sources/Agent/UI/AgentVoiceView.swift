@@ -18,6 +18,7 @@ struct AgentVoiceView: View {
     @ObservedObject var activity = AgentActivityTracker()
 
     @Environment(\.remuxAppTheme) private var theme
+    private var shownTheme: TerminalTheme { theme ?? .ghosttyDefault }
 
     static let orbDiameter: CGFloat = 150
 
@@ -31,13 +32,13 @@ struct AgentVoiceView: View {
                 meter: session.meter, activity: session.activity, diameter: Self.orbDiameter,
                 pulseKey: AgentOrb.pulseKey(activity.actions)
             )
-                .padding(.bottom, 28)
+                .padding(.bottom, 30)
             Text(Self.activityLabel(phase: session.phase, activity: session.activity, isMicMuted: session.isMicMuted))
                 .font(RemuxFont.font(.caption, weight: .semibold))
-                .tracking(2)
+                .tracking(2.5)
                 .foregroundStyle(AgentAccent.fill)
                 .accessibilityIdentifier("agent.voice.activity")
-                .padding(.bottom, 12)
+                .padding(.bottom, 16)
             captionLines(captions)
             Spacer(minLength: 16)
             ticker(captions.ticker)
@@ -47,7 +48,17 @@ struct AgentVoiceView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RemuxAppPalette.background)
+        .background {
+            // A soft glow of the accent behind the orb.
+            RadialGradient(
+                colors: [AgentAccent.fill.color(for: theme).opacity(0.22), .clear],
+                center: UnitPoint(x: 0.5, y: 0.38),
+                startRadius: 0,
+                endRadius: 300
+            )
+            .background(RemuxAppPalette.background)
+            .ignoresSafeArea()
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent.voice")
     }
@@ -62,9 +73,12 @@ struct AgentVoiceView: View {
             Spacer(minLength: 0)
             Text(Self.contextLine(context))
                 .font(RemuxFont.font(.footnote))
-                .foregroundStyle(AgentCaptionInk.color(.secondary, on: .drawer, theme: theme))
+                .foregroundStyle(AgentCaptionInk.color(.secondary, on: .pill, theme: theme))
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Capsule(style: .continuous).fill(RemuxAppPalette.rowSurface))
                 .accessibilityIdentifier("agent.voice.context")
             Spacer(minLength: 0)
             iconButton("keyboard", label: "Switch to keyboard", identifier: "agent.voice.keyboard") {
@@ -81,8 +95,11 @@ struct AgentVoiceView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 17, weight: .regular))
-                .foregroundStyle(RemuxAppPalette.sectionHeader)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(RemuxAppPalette.rowIconForeground)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(RemuxAppPalette.rowIconSurface))
+                .overlay(Circle().strokeBorder(RemuxAppPalette.separator, lineWidth: 1))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -117,10 +134,10 @@ struct AgentVoiceView: View {
 
     @ViewBuilder
     private func captionLines(_ captions: AgentCaptions) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 14) {
             if let line = Self.captionLine(phase: session.phase, captions: captions) {
                 Text(line)
-                    .font(RemuxFont.font(.title3))
+                    .font(RemuxFont.font(.title2))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.center)
                     .lineLimit(6)
@@ -129,7 +146,7 @@ struct AgentVoiceView: View {
             }
             if let heard = captions.heardLine {
                 Text("You: \u{201C}\(heard)\u{201D}")
-                    .font(RemuxFont.font(.footnote))
+                    .font(RemuxFont.font(.callout))
                     .foregroundStyle(AgentCaptionInk.color(.secondary, on: .drawer, theme: theme))
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
@@ -154,21 +171,26 @@ struct AgentVoiceView: View {
 
     @ViewBuilder
     private func chip(_ chip: Chip) -> some View {
+        // Filled pills in the theme's cyan, as the tool cards name their tools; one awaiting approval in palette 3.
+        let tone: AgentCaptionInk.Tone = chip.needsApproval ? .palette(3) : .palette(6)
+        let surface = AgentCaptionInk.Surface.toolCard(tint: tone)
         let label = Text(chip.text)
-            .font(RemuxFont.font(.caption2))
+            .font(RemuxFont.font(.caption, weight: .medium))
             .lineLimit(1)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Capsule(style: .continuous).fill(Color(uiColor: AgentCaptionInk.surfaceColor(surface, theme: shownTheme))))
             .overlay(
                 Capsule(style: .continuous)
-                    .strokeBorder(chip.needsApproval ? AgentAccent.fill.color(for: theme) : RemuxAppPalette.separator.color(for: theme))
+                    .strokeBorder(chip.needsApproval ? shownTheme.paletteColor(3) : RemuxAppPalette.separator.color(for: theme))
             )
+            .foregroundStyle(AgentCaptionInk.color(tone, on: surface, theme: theme))
         if chip.isReviewable {
             Button {
                 // The card is in the drawer, which opens at it once the voice screen has gone.
                 terminal.leave(session, to: .expanded, reviewing: chip.id)
             } label: {
-                label.foregroundStyle(AgentAccent.fill)
+                label
             }
             .buttonStyle(.plain)
             .accessibilityLabel(chip.accessibilityLabel)
@@ -176,7 +198,6 @@ struct AgentVoiceView: View {
             .accessibilityIdentifier("agent.voice.tool.\(chip.id)")
         } else {
             label
-                .foregroundStyle(AgentCaptionInk.color(.secondary, on: .drawer, theme: theme))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(chip.accessibilityLabel)
                 .accessibilityIdentifier("agent.voice.tool.\(chip.id)")
@@ -195,9 +216,11 @@ struct AgentVoiceView: View {
                 session.isMicMuted ? "mic.slash.fill" : "mic.fill",
                 label: session.isMicMuted ? "Unmute microphone" : "Mute microphone",
                 identifier: "agent.voice.mute",
-                fill: session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconSurface) : AnyShapeStyle(AgentAccent.fill),
+                // Outlined and neutral while listening; filled with the accent while muted, so muting stands out.
+                fill: session.isMicMuted ? AnyShapeStyle(AgentAccent.fill) : AnyShapeStyle(RemuxAppPalette.rowIconSurface),
                 foreground: session.isMicMuted
-                    ? AnyShapeStyle(RemuxAppPalette.rowIconForeground) : AnyShapeStyle(AgentAccent.onFill)
+                    ? AnyShapeStyle(AgentAccent.onFill) : AnyShapeStyle(RemuxAppPalette.rowIconForeground),
+                stroke: AnyShapeStyle(RemuxAppPalette.separator)
             ) {
                 // Through the coordinator, so an unmute after a call also resumes from it.
                 Task { await audio.toggleMic() }
@@ -207,8 +230,10 @@ struct AgentVoiceView: View {
                 "xmark",
                 label: isConversationOpen ? "End conversation" : "Close",
                 identifier: "agent.voice.end",
-                fill: AnyShapeStyle(RemuxAppPalette.rowIconSurface),
-                foreground: AnyShapeStyle(RemuxAppPalette.rowIconForeground)
+                // Red, as ending the call is the one thing here that can't be undone.
+                fill: AnyShapeStyle(shownTheme.paletteColor(1).opacity(0.18)),
+                foreground: AnyShapeStyle(shownTheme.paletteColor(1)),
+                stroke: AnyShapeStyle(shownTheme.paletteColor(1).opacity(0.45))
             ) {
                 // Back to the dock, which shows the end line for its while and then goes.
                 session.presentation = .docked
@@ -223,6 +248,7 @@ struct AgentVoiceView: View {
         identifier: String,
         fill: AnyShapeStyle,
         foreground: AnyShapeStyle,
+        stroke: AnyShapeStyle,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -231,6 +257,7 @@ struct AgentVoiceView: View {
                 .foregroundStyle(foreground)
                 .frame(width: 64, height: 64)
                 .background(Circle().fill(fill))
+                .overlay(Circle().strokeBorder(stroke, lineWidth: 1))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
