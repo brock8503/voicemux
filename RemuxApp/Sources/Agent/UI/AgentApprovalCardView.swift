@@ -274,7 +274,7 @@ struct AgentApprovalCardView: View {
         return VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(content.toolName)
-                    .font(RemuxFont.font(.caption2))
+                    .font(RemuxFont.font(.caption, weight: .medium))
                     .foregroundStyle(ink(.palette(6)))
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -295,7 +295,7 @@ struct AgentApprovalCardView: View {
             }
             if let location = content.location {
                 Text(location)
-                    .font(RemuxFont.font(.caption2))
+                    .font(RemuxFont.font(.caption))
                     .foregroundStyle(ink(.secondary))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("\(id).location")
@@ -307,6 +307,7 @@ struct AgentApprovalCardView: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(shape.fill(RemuxAppPalette.rowIconSurface))
+        .background(shape.fill(theme.paletteColor(3).opacity(0.08)))
         .overlay(shape.strokeBorder(theme.paletteColor(3).opacity(state == .expired || state == .cancelled ? 0.5 : 1), lineWidth: 1.5))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(id)
@@ -317,8 +318,8 @@ struct AgentApprovalCardView: View {
         let isEnabled = state == .pending
         let accent = theme.paletteColor(3)
         let buttonShape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        // Two equal buttons across the card, so the decision is as prominent as the request.
         return HStack(spacing: 8) {
-            Spacer(minLength: 0)
             Button {
                 store.deny(record.id)
             } label: {
@@ -326,7 +327,7 @@ struct AgentApprovalCardView: View {
                     .font(RemuxFont.font(.footnote, weight: .medium))
                     .foregroundStyle(ink(.palette(3)))
                     .padding(.horizontal, 14)
-                    .frame(minHeight: buttonHeight)
+                    .frame(maxWidth: .infinity, minHeight: buttonHeight)
                     .overlay(buttonShape.strokeBorder(accent, lineWidth: 1))
                     .contentShape(buttonShape)
             }
@@ -338,7 +339,7 @@ struct AgentApprovalCardView: View {
                     .font(RemuxFont.font(.footnote, weight: .semibold))
                     .foregroundStyle(Color(uiColor: AgentCaptionInk.inkOnPalette(3, theme: theme)))
                     .padding(.horizontal, 16)
-                    .frame(minHeight: buttonHeight)
+                    .frame(maxWidth: .infinity, minHeight: buttonHeight)
                     .background(buttonShape.fill(accent))
                     .contentShape(buttonShape)
             }
