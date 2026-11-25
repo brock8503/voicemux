@@ -973,7 +973,7 @@ final class AgentUITests: AgentUITestCase {
 
         let row = app.descendants(matching: .any)["library.session.resume"].firstMatch
         XCTAssertTrue(row.waitForValue("Opening", timeout: 3), "row value: \(String(describing: row.value))")
-        XCTAssertTrue(row.label.contains("Opening\u{2026}"), row.label)
+        XCTAssertTrue(row.label.contains("\u{00B7} opening\u{2026}"), row.label)
         XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "connecting", timeout: 2))
 
         // Down to the Ask bar, where the call's card sits above it.

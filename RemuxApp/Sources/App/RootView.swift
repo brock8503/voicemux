@@ -2210,7 +2210,7 @@ private struct ActiveSessionLibraryRow: View {
                 Text(session.target.workspace.sessionName)
                     .font(RemuxFont.headline)
                     .remuxRowLineLimit()
-                Text(isOpening ? AgentHomeOpeningRow.subtitle : session.target.server.displayName)
+                Text(isOpening ? AgentHomeOpeningRow.subtitle(server: session.target.server.displayName) : session.target.server.displayName)
                     .font(RemuxFont.footnote)
                     .foregroundStyle(.secondary)
                     .remuxRowLineLimit()
@@ -2232,23 +2232,24 @@ private struct ActiveSessionLibraryRow: View {
     }
 }
 
-/// A Home row the agent is opening (`AgentHomeHighlight`): outlined in the accent, its subtitle "Opening…".
-private struct AgentHomeOpeningRow: ViewModifier {
-    static let subtitle = "Opening\u{2026}"
+/// A Home row the agent is opening (`AgentHomeHighlight`): outlined in the agent's accent along its cell's own
+/// edge, its subtitle "<server> · opening…".
+struct AgentHomeOpeningRow: ViewModifier {
+    static func subtitle(server: String) -> String { "\(server) \u{00B7} opening\u{2026}" }
 
     let isOpening: Bool
 
     func body(content: Content) -> some View {
         if isOpening {
             content
-                .overlay {
-                    // Out to the edges of the row's cell.
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(RemuxAccent.fill, lineWidth: 1.5)
-                        .padding(.horizontal, -12)
-                        .padding(.vertical, -6)
-                        .allowsHitTesting(false)
-                }
+                .listRowBackground(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(RemuxAppPalette.rowSurface)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(AgentAccent.fill, lineWidth: 1.5)
+                        )
+                )
                 .accessibilityValue("Opening")
         } else {
             content
@@ -2311,7 +2312,7 @@ private struct SessionLibraryRow: View {
     @ViewBuilder
     private var subtitle: some View {
         if isOpening {
-            Text(AgentHomeOpeningRow.subtitle)
+            Text(AgentHomeOpeningRow.subtitle(server: server.displayName))
                 .font(RemuxFont.footnote)
                 .foregroundStyle(.secondary)
                 .remuxRowLineLimit()
