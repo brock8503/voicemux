@@ -219,7 +219,6 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     }
 
     /// Home's close button on the leading edge, the sessions, tabs and panes buttons on the trailing one.
-    @ViewBuilder
     private var topRow: some View {
         let row = HStack(spacing: isCompact ? 6 : 10) {
             homeButton
@@ -227,11 +226,8 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             navigationControls
         }
         .frame(maxWidth: .infinity)
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: isCompact ? 6 : 10) { row }
-        } else {
-            row
-        }
+        // No GlassEffectContainer: it dims each group's hairline, and the dock above draws its own at full strength.
+        return row
     }
 
     /// Home, as the ✕ the terminal's sheets close with, in a glass disc the height of the toolbar's groups.
@@ -263,15 +259,8 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         }
     }
 
-    @ViewBuilder
     private var standardSelectorRowContainer: some View {
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: isCompact ? 6 : 10) {
-                standardSelectorRow
-            }
-        } else {
-            standardSelectorRow
-        }
+        standardSelectorRow
     }
 
     /// The keys fill what the orb, composer and keyboard buttons leave; the navigation is in the top row.

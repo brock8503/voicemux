@@ -940,40 +940,13 @@ private struct GhosttyComposerDictationMeter: View {
 }
 
 private extension View {
-    @ViewBuilder
+    /// The dock's and toolbar's glass, hairline and shadow, so the bar reads as part of the same chrome.
     func ghosttyComposerSurface(cornerRadius: CGFloat = 28) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-
-        if #available(iOS 26.0, *) {
-            self
-                .background {
-                    Color.clear
-                        .glassEffect(
-                            .regular.tint(
-                                GhosttyPhoneChromePalette.toolbarGlassTint.opacity(0.70)
-                            ),
-                            in: shape
-                        )
-                        .shadow(
-                            color: GhosttyPhoneChromePalette.toolbarGlassShadow.opacity(0.60),
-                            radius: 8,
-                            y: 4
-                        )
-                }
-        } else {
-            self
-                .background(GhosttyPhoneChromePalette.toolbarFallbackFill, in: shape)
-                .overlay {
-                    shape.strokeBorder(
-                        GhosttyPhoneChromePalette.toolbarStroke,
-                        lineWidth: 0.75
-                    )
-                }
-                .shadow(
-                    color: GhosttyPhoneChromePalette.toolbarShadow.opacity(0.70),
-                    radius: 6,
-                    y: 3
-                )
+        background {
+            Color.clear.ghosttyChromeGlass(
+                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous),
+                isInteractive: false
+            )
         }
     }
 }
