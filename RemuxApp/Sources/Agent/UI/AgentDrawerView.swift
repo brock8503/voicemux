@@ -90,7 +90,7 @@ struct AgentDrawerView: View {
         HStack(spacing: 8) {
             AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: 22)
             Text("Remux agent")
-                .font(RemuxFont.font(.footnote, weight: .semibold))
+                .font(RemuxFont.font(.subheadline, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             statusPill
@@ -136,11 +136,14 @@ struct AgentDrawerView: View {
     private var statusPill: some View {
         let (label, tone) = connection
         return Text(label)
-            .font(RemuxFont.font(.caption2))
+            .font(RemuxFont.font(.caption, weight: .medium))
             .foregroundStyle(AgentCaptionInk.color(tone, on: .pill, theme: theme))
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
             .background(Capsule(style: .continuous).fill(RemuxAppPalette.rowSurface))
+            .overlay(Capsule(style: .continuous).strokeBorder(
+                Color(uiColor: AgentCaptionInk.uiColor(tone, on: .pill, theme: theme)).opacity(0.35), lineWidth: 1
+            ))
             .accessibilityIdentifier("agent.drawer.status")
     }
 
@@ -247,6 +250,12 @@ enum AgentDrawerAnnouncements {
     }
 }
 
+/// Where the drawer's sheet starts on screen, in global coordinates, while it is up: the terminal's outlines
+/// stop there, so none runs on under the sheet and peeks out past its rounded corners.
+@MainActor @Observable final class AgentDrawerEdge {
+    var top: CGFloat?
+}
+
 /// Presents `AgentDrawerView` while the agent is expanded. Pulling the sheet down returns the agent to the dock.
 /// The sheet waits for the voice screen's cover to go, so the keyboard button there never races the two.
 struct AgentDrawerPresenter: ViewModifier {
@@ -259,9 +268,13 @@ struct AgentDrawerPresenter: ViewModifier {
     let approvalCard: (AgentToolRecord) -> AnyView?
     let typeFreely: RemuxToolRouter?
 
+    @State private var edge = AgentDrawerEdge()
+
     func body(content: Content) -> some View {
-        content.sheet(isPresented: isPresented, onDismiss: docking.drawerDismissed) {
+        content.sheet(isPresented: isPresented, onDismiss: { edge.top = nil; docking.drawerDismissed() }) {
             AgentDrawerView(session: session, context: context, approvalCard: approvalCard, typeFreely: typeFreely)
+                .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { edge.top = $0 }
+                .onDisappear { edge.top = nil }
                 .remuxAppTheme(theme)
                 .presentationDetents([.medium, .large])
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
@@ -269,6 +282,7 @@ struct AgentDrawerPresenter: ViewModifier {
                 .presentationBackground(RemuxAppPalette.background.color(for: theme))
                 .onAppear(perform: docking.drawerAppeared)
         }
+        .environment(edge)
         .onAppear { docking.session = session }
         .onChange(of: isAvailable, initial: true) { _, available in docking.isAvailable = available }
     }

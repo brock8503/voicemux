@@ -3,6 +3,34 @@ import XCTest
 
 /// How highlights become outlines and chips on the terminal (plan 13 Task 3).
 @MainActor final class AgentOutlineTests: XCTestCase {
+    func testACoveredTargetIsStillOutlined() {
+        let full = CGRect(x: 0, y: 0, width: 400, height: 800)
+        let visible = CGRect(x: 0, y: 0, width: 400, height: 400)
+        XCTAssertEqual(
+            AgentHighlightOverlay.shownFrame(CGRect(x: 0, y: 300, width: 400, height: 300), visible: visible, full: full),
+            CGRect(x: 0, y: 300, width: 400, height: 100)
+        )
+        XCTAssertEqual(
+            AgentHighlightOverlay.shownFrame(CGRect(x: 0, y: 500, width: 400, height: 200), visible: visible, full: full),
+            CGRect(x: 0, y: 500, width: 400, height: 200)
+        )
+        XCTAssertNil(AgentHighlightOverlay.shownFrame(CGRect(x: 0, y: 900, width: 10, height: 10), visible: visible, full: full))
+    }
+
+    func testOutlinesStopAtTheDrawersTopEdge() {
+        let size = CGSize(width: 400, height: 800)
+        XCTAssertEqual(
+            AgentHighlightOverlay.visibleBounds(size: size, globalMinY: 100, drawerTop: nil),
+            CGRect(origin: .zero, size: size)
+        )
+        XCTAssertEqual(
+            AgentHighlightOverlay.visibleBounds(size: size, globalMinY: 100, drawerTop: 500),
+            CGRect(x: 0, y: 0, width: 400, height: 400)
+        )
+        XCTAssertEqual(AgentHighlightOverlay.visibleBounds(size: size, globalMinY: 100, drawerTop: 50).height, 0)
+        XCTAssertEqual(AgentHighlightOverlay.visibleBounds(size: size, globalMinY: 100, drawerTop: 2000).height, 800)
+    }
+
     private func action(
         _ id: String, _ target: AgentApprovalTarget?, verb: String = "reading", windowKey: String? = nil
     ) -> AgentHighlight {

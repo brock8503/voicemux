@@ -206,14 +206,34 @@ struct AgentHighlightOverlay: View {
         self.anchors = anchors
     }
 
+    @Environment(AgentDrawerEdge.self) private var drawerEdge: AgentDrawerEdge?
+
+    /// The part of `size` above the drawer, when the drawer's sheet starts at global `drawerTop` inside it.
+    static func visibleBounds(size: CGSize, globalMinY: CGFloat, drawerTop: CGFloat?) -> CGRect {
+        guard let drawerTop else { return CGRect(origin: .zero, size: size) }
+        let height = min(size.height, max(drawerTop - globalMinY, 0))
+        return CGRect(x: 0, y: 0, width: size.width, height: height)
+    }
+
+    /// Where an outline of `target` is drawn: within `visible`, the part above the drawer, kept on screen so a
+    /// grid wider than the viewport still shows its chip. A target the drawer covers completely is still
+    /// outlined, within `full`, so what the agent acts on is never left unmarked.
+    static func shownFrame(_ target: CGRect, visible: CGRect, full: CGRect) -> CGRect? {
+        let above = target.intersection(visible)
+        if !above.isEmpty { return above }
+        let onScreen = target.intersection(full)
+        return onScreen.isNull ? nil : onScreen
+    }
+
     var body: some View {
         GeometryReader { proxy in
-            let bounds = CGRect(origin: .zero, size: proxy.size)
+            let bounds = Self.visibleBounds(
+                size: proxy.size, globalMinY: proxy.frame(in: .global).minY, drawerTop: drawerEdge?.top
+            )
             ZStack(alignment: .topLeading) {
                 ForEach(outlines) { outline in
-                    if let anchor = anchors(outline), !proxy[anchor].intersection(bounds).isNull {
-                        // Kept on screen, so a grid wider than the viewport still shows its outline's chip.
-                        let frame = proxy[anchor].intersection(bounds)
+                    if let anchor = anchors(outline),
+                       let frame = Self.shownFrame(proxy[anchor], visible: bounds, full: CGRect(origin: .zero, size: proxy.size)) {
                         AgentOutlineView(outline: outline, size: frame.size)
                             .padding(.leading, frame.minX)
                             .padding(.top, frame.minY)
