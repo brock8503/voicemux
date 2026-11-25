@@ -145,7 +145,7 @@ struct AgentVoiceView: View {
             }
             if let heard = captions.heardLine {
                 Text("You: \u{201C}\(heard)\u{201D}")
-                    .font(RemuxFont.font(.callout))
+                    .font(RemuxFont.terminalInput)
                     .foregroundStyle(AgentCaptionInk.color(.secondary, on: .drawer, theme: theme))
                     .multilineTextAlignment(.center)
                     .lineLimit(3)

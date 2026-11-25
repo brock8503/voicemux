@@ -4,6 +4,15 @@ import XCTest
 
 /// The bundled monospaced face behind every Remux UI font.
 final class RemuxFontTests: XCTestCase {
+    @MainActor
+    func testTypedInputUsesTheTerminalsFaceAndSize() {
+        defer { RemuxFontScale.shared.update(terminalFontSize: nil) }
+        RemuxFontScale.shared.update(terminalFontSize: 12)
+        let font = RemuxFont.uiTerminalInput
+        XCTAssertEqual(font.fontName, "JetBrainsMono-Regular")
+        XCTAssertEqual(font.pointSize, 12 * RemuxFontScale.uiPointsPerTerminalPoint, accuracy: 0.01)
+    }
+
     func testAllFacesRegistered() {
         for name in RemuxFont.faceNames {
             XCTAssertNotNil(UIFont(name: name, size: 12), "\(name) is not registered")

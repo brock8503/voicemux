@@ -939,8 +939,7 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         textView.allowsUserEdits = allowsUserEdits
         textView.onPasteAttachment = onPasteAttachment
         textView.backgroundColor = .clear
-        textView.font = .preferredFont(forTextStyle: .body)
-        textView.adjustsFontForContentSizeCategory = true
+        textView.font = RemuxFont.uiTerminalInput
         textView.textColor = .label
         textView.tintColor = caretColor
         textView.autocapitalizationType = .none
@@ -962,6 +961,9 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
 
     func updateUIView(_ textView: GhosttyComposerUITextView, context: Context) {
         context.coordinator.parent = self
+        // Read here so the text follows the terminal font size when it changes.
+        let font = RemuxFont.uiTerminalInput
+        if textView.font != font { textView.font = font }
         textView.tintColor = caretColor
         textView.allowsUserEdits = allowsUserEdits
         textView.onPasteAttachment = onPasteAttachment
@@ -994,7 +996,7 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
                 CGSize(width: width, height: .greatestFiniteMagnitude)
             ).height
         )
-        let lineHeight = textView.font?.lineHeight ?? UIFont.preferredFont(forTextStyle: .body).lineHeight
+        let lineHeight = textView.font?.lineHeight ?? RemuxFont.uiTerminalInput.lineHeight
         let verticalInsets = textView.textContainerInset.top + textView.textContainerInset.bottom
         let maximumHeight = ceil((lineHeight * 6) + verticalInsets)
         let resolvedHeight = min(max(measuredHeight, 36), maximumHeight)

@@ -81,7 +81,7 @@ struct AgentComposerTextField: UIViewRepresentable {
     func makeUIView(context: Context) -> AgentComposerUITextView {
         let view = AgentComposerUITextView()
         view.delegate = context.coordinator
-        view.font = RemuxFont.uiFont(.body)
+        view.font = RemuxFont.uiTerminalInput
         view.adjustsFontForContentSizeCategory = true
         view.backgroundColor = .clear
         view.textColor = .label
@@ -102,7 +102,7 @@ struct AgentComposerTextField: UIViewRepresentable {
         context.coordinator.parent = self
         if view.text != text { view.text = text }
         // Read here so the text follows the terminal font size when it changes.
-        let font = RemuxFont.uiFont(.body)
+        let font = RemuxFont.uiTerminalInput
         if view.font != font { view.font = font }
         view.onReturn = { [weak coordinator = context.coordinator] in coordinator?.parent.onReturn() }
         view.isEditable = isEnabled
@@ -122,7 +122,7 @@ struct AgentComposerTextField: UIViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: AgentComposerUITextView, context: Context) -> CGSize? {
         let width = proposal.width ?? 240
-        let font = uiView.font ?? RemuxFont.uiFont(.body)
+        let font = uiView.font ?? RemuxFont.uiTerminalInput
         let inset = uiView.textContainerInset.top + uiView.textContainerInset.bottom
         let minHeight = ceil(font.lineHeight + inset)
         let maxHeight = ceil(font.lineHeight * Self.maxLines + inset)

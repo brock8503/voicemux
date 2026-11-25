@@ -46,6 +46,11 @@ enum RemuxFont {
         return UIFontMetrics(forTextStyle: style).scaledFont(for: base, compatibleWith: traits)
     }
 
+    /// Text the user types or dictates (the composers and the voice screen's heard line): the terminal's
+    /// own face at the terminal's size, so input reads exactly as it will in the terminal.
+    static var terminalInput: Font { font(.body) }
+    static var uiTerminalInput: UIFont { uiFont(.body) }
+
     static var largeTitle: Font { font(.largeTitle) }
     static var title3: Font { font(.title3) }
     static var headline: Font { font(.headline, weight: .semibold) }
