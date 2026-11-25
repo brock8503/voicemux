@@ -22,6 +22,29 @@ enum GhosttyComposerMessageFormatter {
     }
 }
 
+/// What a compose bar offers and how it names itself: the terminal's, or the agent drawer's text and dictation
+/// alone.
+struct GhosttyComposeBarOptions {
+    var identifierPrefix = "terminal.composer"
+    /// In place of the terminal's "Compose…".
+    var placeholder: String?
+    var allowsAttachments = true
+    var showsClose = true
+    /// The handle over the bar's top edge that drags the keyboard down.
+    var showsKeyboardDismissHandle = true
+    var closeAccessibilityLabel = "Close composer"
+    var closeAccessibilityHint = "Return to direct terminal input while preserving the draft."
+    /// False leaves the draft, dimmed, and takes no typing.
+    var isInputEnabled = true
+    var onHardwareReturn: (() -> Void)?
+    var tracksExternalTextInput = false
+    var onEndEditing: (() -> Void)?
+
+    static var terminal: GhosttyComposeBarOptions { GhosttyComposeBarOptions() }
+
+    func identifier(_ suffix: String) -> String { identifierPrefix + suffix }
+}
+
 enum GhosttyComposeBarSubmissionState: Equatable {
     case composing(canSend: Bool)
     case sending
@@ -254,6 +277,13 @@ struct GhosttyComposeBar: View {
     let onCancelDictation: () -> Void
     let onFinishDictation: () -> Void
     let onSend: () -> Void
+    /// What the bar offers and how it names itself; the terminal's by default.
+    var options: GhosttyComposeBarOptions = .terminal
+
+    /// Whether the bar takes typing and its controls now.
+    private var allowsInput: Bool {
+        submissionState.allowsComposerInput && options.isInputEnabled
+    }
 
     private var attachments: [GhosttyPendingAttachment] {
         composer.attachments
@@ -302,7 +332,7 @@ struct GhosttyComposeBar: View {
             if showsAttachments {
                 GhosttyComposerAttachmentStrip(
                     attachments: attachments,
-                    isEnabled: submissionState.allowsComposerInput,
+                    isEnabled: allowsInput,
                     onOpen: onOpenAttachment,
                     onRetry: onRetryAttachment,
                     onRemove: onRemoveAttachment
@@ -352,7 +382,7 @@ struct GhosttyComposeBar: View {
         .overlay {
             Color.clear
                 .accessibilityElement()
-                .accessibilityIdentifier("terminal.composer.bounds")
+                .accessibilityIdentifier(options.identifier(".bounds"))
         }
 #if DEBUG
         .overlay {
@@ -379,7 +409,7 @@ struct GhosttyComposeBar: View {
                 }
             }
         }
-        .onChange(of: submissionState.allowsComposerInput && !dictationPhase.isActive) { _, isAvailable in
+        .onChange(of: allowsInput && !dictationPhase.isActive) { _, isAvailable in
             if !isAvailable { removeAttachmentMenu() }
         }
         .onChange(of: isSoftwareKeyboardVisible) { _, isVisible in
@@ -388,7 +418,7 @@ struct GhosttyComposeBar: View {
         }
         .onDisappear(perform: removeAttachmentMenu)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("terminal.composer")
+        .accessibilityIdentifier(options.identifier(""))
     }
 
     /// With the keyboard up the menu is shown in the keyboard's window, so its lower edge lies over the keyboard and
@@ -445,7 +475,8 @@ struct GhosttyComposeBar: View {
     }
 
     private var showsKeyboardDismissAffordance: Bool {
-        isSoftwareKeyboardVisible
+        options.showsKeyboardDismissHandle
+            && isSoftwareKeyboardVisible
             && !isKeyboardDismissalActive
             && !dictationPhase.isActive
     }
@@ -495,7 +526,7 @@ struct GhosttyComposeBar: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Keyboard")
         .accessibilityHint("Drag down to hide the keyboard.")
-        .accessibilityIdentifier("terminal.composer.keyboard-dismiss")
+        .accessibilityIdentifier(options.identifier(".keyboard-dismiss"))
         .accessibilityAction(named: Text("Hide Keyboard")) {
             onDismissKeyboard()
         }
@@ -524,21 +555,26 @@ struct GhosttyComposeBar: View {
                     .font(RemuxFont.caption)
                     .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
                     .padding(.leading, 4)
-                    .accessibilityIdentifier("terminal.composer.status")
+                    .accessibilityIdentifier(options.identifier(".status"))
             }
 
             ZStack(alignment: .topLeading) {
                 GhosttyComposerTextView(
                     text: $composer.draft,
                     caretColor: AgentAccent.uiColor(.fill, theme: appTheme),
-                    allowsUserEdits: submissionState.allowsComposerInput
+                    allowsUserEdits: allowsInput
                         && !dictationPhase.isActive,
                     wantsFirstResponder: wantsKeyboardFocus,
                     activationToken: keyboardActivationToken,
                     responderHandoff: keyboardResponderHandoff,
                     onFocusRequest: onKeyboardFocusRequest,
                     onResponderAttached: onKeyboardResponderAttached,
-                    onPasteAttachment: onPasteAttachment
+                    onPasteAttachment: options.allowsAttachments ? onPasteAttachment : nil,
+                    identifier: options.identifier(".field"),
+                    isDimmed: !options.isInputEnabled,
+                    onHardwareReturn: options.onHardwareReturn,
+                    tracksExternalTextInput: options.tracksExternalTextInput,
+                    onEndEditing: options.onEndEditing
                 )
                 .frame(height: dictationPhase.isActive ? 32 : nil)
                 .opacity(dictationPhase.isActive ? 0 : 1)
@@ -565,7 +601,7 @@ struct GhosttyComposeBar: View {
                 .padding(.leading, 4)
                 .padding(.top, 8)
                 .allowsHitTesting(false)
-                .accessibilityIdentifier("terminal.composer.placeholder")
+                .accessibilityIdentifier(options.identifier(".placeholder"))
         }
     }
 
@@ -575,13 +611,13 @@ struct GhosttyComposeBar: View {
             dictationModeButton(
                 systemName: "xmark",
                 accessibilityLabel: "Cancel dictation",
-                accessibilityIdentifier: "terminal.composer.dictation.cancel",
+                accessibilityIdentifier: options.identifier(".dictation.cancel"),
                 action: onCancelDictation
             )
         } else {
             HStack(spacing: 2) {
-                attachmentButton
-                closeButton
+                if options.allowsAttachments { attachmentButton }
+                if options.showsClose { closeButton }
             }
         }
     }
@@ -607,7 +643,7 @@ struct GhosttyComposeBar: View {
             dictationModeButton(
                 systemName: "stop.fill",
                 accessibilityLabel: "Stop dictation",
-                accessibilityIdentifier: "terminal.composer.dictation.stop",
+                accessibilityIdentifier: options.identifier(".dictation.stop"),
                 action: onFinishDictation
             )
         case .progress:
@@ -623,7 +659,7 @@ struct GhosttyComposeBar: View {
             .font(RemuxFont.body)
             .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
             .lineLimit(1)
-            .accessibilityIdentifier("terminal.composer.dictation.status")
+            .accessibilityIdentifier(options.identifier(".dictation.status"))
     }
 
     private func dictationModeButton(
@@ -653,6 +689,7 @@ struct GhosttyComposeBar: View {
     }
 
     private var composerPlaceholder: String {
+        if let placeholder = options.placeholder { return placeholder }
         return attachments.isEmpty ? "Compose…" : "Describe the task…"
     }
 
@@ -690,10 +727,10 @@ struct GhosttyComposeBar: View {
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuOrder(.fixed)
-        .disabled(!submissionState.allowsComposerInput)
-        .opacity(submissionState.allowsComposerInput ? 1 : 0.38)
+        .disabled(!allowsInput)
+        .opacity(allowsInput ? 1 : 0.38)
         .accessibilityLabel("Add attachment")
-        .accessibilityIdentifier("terminal.composer.attachments")
+        .accessibilityIdentifier(options.identifier(".attachments"))
     }
 
     private var attachmentMenuButton: some View {
@@ -712,15 +749,15 @@ struct GhosttyComposeBar: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(GhosttyComposerPressButtonStyle())
-        .disabled(!submissionState.allowsComposerInput)
-        .opacity(submissionState.allowsComposerInput ? 1 : 0.38)
+        .disabled(!allowsInput)
+        .opacity(allowsInput ? 1 : 0.38)
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .named(GhosttyComposerAttachmentMenuLayout.barSpace))
         } action: { frame in
             attachmentMenuButtonFrame = frame
         }
         .accessibilityLabel("Add attachment")
-        .accessibilityIdentifier("terminal.composer.attachments")
+        .accessibilityIdentifier(options.identifier(".attachments"))
     }
 
     private var closeButton: some View {
@@ -735,16 +772,16 @@ struct GhosttyComposeBar: View {
                 .frame(width: 42, height: 42)
         }
         .buttonStyle(GhosttyComposerPressButtonStyle())
-        .disabled(!submissionState.allowsComposerInput)
-        .opacity(submissionState.allowsComposerInput ? 1 : 0.38)
-        .accessibilityLabel("Close composer")
-        .accessibilityHint("Return to direct terminal input while preserving the draft.")
-        .accessibilityIdentifier("terminal.composer.toggle")
+        .disabled(!allowsInput)
+        .opacity(allowsInput ? 1 : 0.38)
+        .accessibilityLabel(options.closeAccessibilityLabel)
+        .accessibilityHint(options.closeAccessibilityHint)
+        .accessibilityIdentifier(options.identifier(".toggle"))
     }
 
     /// Off while the agent's voice conversation has the microphone, as well as while the bar takes no input.
     private var allowsDictation: Bool {
-        submissionState.allowsComposerInput && !composer.isDictationBlocked
+        allowsInput && !composer.isDictationBlocked
     }
 
     private var dictationButton: some View {
@@ -763,7 +800,7 @@ struct GhosttyComposeBar: View {
         .opacity(allowsDictation ? 1 : 0.38)
         .accessibilityLabel("Start dictation")
         .accessibilityHint(composer.isDictationBlocked ? "The agent's voice conversation has the microphone." : "")
-        .accessibilityIdentifier("terminal.composer.mic")
+        .accessibilityIdentifier(options.identifier(".mic"))
     }
 
     private func sendButton(
@@ -797,7 +834,7 @@ struct GhosttyComposeBar: View {
         .disabled(!allowsTap)
         .opacity(allowsTap || state.isSending ? 1 : 0.38)
         .accessibilityLabel("Send")
-        .accessibilityIdentifier("terminal.composer.send")
+        .accessibilityIdentifier(options.identifier(".send"))
     }
 }
 
@@ -929,7 +966,15 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
     let responderHandoff: GhosttyKeyboardResponderHandoff
     let onFocusRequest: () -> Void
     let onResponderAttached: () -> Void
-    let onPasteAttachment: () -> Bool
+    let onPasteAttachment: (() -> Bool)?
+    let identifier: String
+    /// Grey text, as a draft left in a bar that takes no input shows.
+    let isDimmed: Bool
+    /// When set, a hardware keyboard's plain Return calls it and Shift-Return starts a line.
+    let onHardwareReturn: (() -> Void)?
+    /// Tells `RemuxExternalTextInput` while the field has the keyboard, for a field outside the terminal.
+    let tracksExternalTextInput: Bool
+    let onEndEditing: (() -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -955,7 +1000,8 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         textView.textContainerInset = UIEdgeInsets(top: 5, left: 0, bottom: 5, right: 0)
         textView.textContainer.lineFragmentPadding = 4
         textView.isScrollEnabled = false
-        textView.accessibilityIdentifier = "terminal.composer.field"
+        textView.accessibilityIdentifier = identifier
+        textView.tracksExternalTextInput = tracksExternalTextInput
         textView.onAttachedToWindow = onResponderAttached
         responderHandoff.register(textView, as: .composer)
         return textView
@@ -970,6 +1016,9 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         textView.allowsUserEdits = allowsUserEdits
         textView.onPasteAttachment = onPasteAttachment
         textView.onAttachedToWindow = onResponderAttached
+        textView.onHardwareReturn = onHardwareReturn
+        textView.isComposerEnabled = !isDimmed
+        textView.textColor = isDimmed ? .secondaryLabel : .label
         responderHandoff.register(textView, as: .composer)
 
         if textView.text != text {
@@ -1017,6 +1066,10 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
 
         func textViewDidBeginEditing(_ textView: UITextView) {
             parent.onFocusRequest()
+        }
+
+        func textViewDidEndEditing(_ textView: UITextView) {
+            parent.onEndEditing?()
         }
 
         func textViewDidChange(_ textView: UITextView) {
@@ -1095,11 +1148,77 @@ final class GhosttyComposerUITextView: UITextView {
     var allowsUserEdits = true
     var onPasteAttachment: (() -> Bool)?
     var onAttachedToWindow: (() -> Void)?
+    /// When set, a hardware keyboard's plain Return calls it and Shift-Return starts a line; the on-screen
+    /// keyboard's Return still starts a line.
+    var onHardwareReturn: (() -> Void)?
+    var tracksExternalTextInput = false
+    /// Read by accessibility as `.notEnabled` when false.
+    var isComposerEnabled = true
+    /// Returns this view took, whose ends it also keeps from the text view.
+    private var handledPresses: Set<UIPress> = []
+
+    /// Adds to UIKit's own traits rather than storing a value, which would freeze out the dynamic ones.
+    override var accessibilityTraits: UIAccessibilityTraits {
+        get { isComposerEnabled ? super.accessibilityTraits : super.accessibilityTraits.union(.notEnabled) }
+        set { super.accessibilityTraits = newValue }
+    }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        if window == nil, tracksExternalTextInput { RemuxExternalTextInput.shared.ended(self) }
         guard window != nil else { return }
         onAttachedToWindow?()
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became, tracksExternalTextInput { RemuxExternalTextInput.shared.began(self) }
+        return became
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned, tracksExternalTextInput { RemuxExternalTextInput.shared.ended(self) }
+        return resigned
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard let onHardwareReturn else { return super.pressesBegan(presses, with: event) }
+        var rest = presses
+        for press in presses {
+            guard let key = press.key else { continue }
+            switch AgentComposerKey.action(
+                keyCode: key.keyCode, modifiers: key.modifierFlags, isComposing: markedTextRange != nil
+            ) {
+            case .send:
+                handledPresses.insert(press)
+                rest.remove(press)
+                onHardwareReturn()
+            case .newline:
+                handledPresses.insert(press)
+                rest.remove(press)
+                insertText("\n")
+            case .textView:
+                break
+            }
+        }
+        if !rest.isEmpty { super.pressesBegan(rest, with: event) }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let rest = forgetHandled(presses)
+        if !rest.isEmpty { super.pressesEnded(rest, with: event) }
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let rest = forgetHandled(presses)
+        if !rest.isEmpty { super.pressesCancelled(rest, with: event) }
+    }
+
+    private func forgetHandled(_ presses: Set<UIPress>) -> Set<UIPress> {
+        let handled = presses.intersection(handledPresses)
+        handledPresses.subtract(handled)
+        return presses.subtracting(handled)
     }
 
     /// A text view offers Paste for text alone; the composer also takes a copied picture as an attachment.

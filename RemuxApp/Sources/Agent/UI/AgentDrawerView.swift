@@ -89,7 +89,8 @@ struct AgentDrawerView: View {
             AgentTranscriptView(session: session, approvalCard: approvalCard)
             AgentComposerView(
                 text: $session.composerDraft, isEnabled: session.phase == .live,
-                focusRequest: $session.composerFocusRequested
+                focusRequest: $session.composerFocusRequested,
+                isDictationBlocked: session.mode == .voice
             ) { text in
                 Task { await session.send(text) }
             }

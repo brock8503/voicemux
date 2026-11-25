@@ -270,18 +270,18 @@ final class AgentViewRenderTests: XCTestCase {
         }
         let sent = Sent()
         let host = await show(Composer(sent: sent))
-        let field = try XCTUnwrap(descendant(AgentComposerUITextView.self, of: host.view))
+        let field = try XCTUnwrap(descendant(GhosttyComposerUITextView.self, of: host.view))
 
         field.text = "  make test \n"
         field.delegate?.textViewDidChange?(field)
         await settle(host)
-        field.onReturn?()
+        field.onHardwareReturn?()
         await settle(host)
         XCTAssertEqual(sent.messages, ["make test"])
         XCTAssertEqual(field.text, "", "sending clears the draft")
 
         // An empty draft sends nothing.
-        field.onReturn?()
+        field.onHardwareReturn?()
         XCTAssertEqual(sent.messages, ["make test"])
     }
 
