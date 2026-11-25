@@ -44,7 +44,7 @@ struct AgentLaunchButton: View {
             .overlay(alignment: .topTrailing) {
                 if isLiveAndHidden {
                     Circle()
-                        .fill(RemuxAccent.fill)
+                        .fill(AgentAccent.fill)
                         .overlay(Circle().strokeBorder(Color.white.opacity(0.9), lineWidth: 1))
                         .frame(width: 8, height: 8)
                         .offset(x: 3 - (width - Self.orbDiameter) / 2, y: (height - Self.orbDiameter) / 2 - 3)

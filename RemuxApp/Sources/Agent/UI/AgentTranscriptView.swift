@@ -197,10 +197,10 @@ struct AgentTranscriptView: View {
                 Text("New messages")
                     .font(RemuxFont.font(.caption, weight: .medium))
             }
-            .foregroundStyle(RemuxAccent.onFill)
+            .foregroundStyle(AgentAccent.onFill)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(Capsule(style: .continuous).fill(RemuxAccent.fill))
+            .background(Capsule(style: .continuous).fill(AgentAccent.fill))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

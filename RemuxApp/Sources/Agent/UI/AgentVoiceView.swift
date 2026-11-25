@@ -35,7 +35,7 @@ struct AgentVoiceView: View {
             Text(Self.activityLabel(phase: session.phase, activity: session.activity, isMicMuted: session.isMicMuted))
                 .font(RemuxFont.font(.caption, weight: .semibold))
                 .tracking(2)
-                .foregroundStyle(RemuxAccent.fill)
+                .foregroundStyle(AgentAccent.fill)
                 .accessibilityIdentifier("agent.voice.activity")
                 .padding(.bottom, 12)
             captionLines(captions)
@@ -161,14 +161,14 @@ struct AgentVoiceView: View {
             .padding(.vertical, 4)
             .overlay(
                 Capsule(style: .continuous)
-                    .strokeBorder(chip.needsApproval ? RemuxAccent.fill : RemuxAppPalette.separator.color(for: theme))
+                    .strokeBorder(chip.needsApproval ? AgentAccent.fill.color(for: theme) : RemuxAppPalette.separator.color(for: theme))
             )
         if chip.isReviewable {
             Button {
                 // The card is in the drawer, which opens at it once the voice screen has gone.
                 terminal.leave(session, to: .expanded, reviewing: chip.id)
             } label: {
-                label.foregroundStyle(RemuxAccent.fill)
+                label.foregroundStyle(AgentAccent.fill)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(chip.accessibilityLabel)
@@ -195,9 +195,9 @@ struct AgentVoiceView: View {
                 session.isMicMuted ? "mic.slash.fill" : "mic.fill",
                 label: session.isMicMuted ? "Unmute microphone" : "Mute microphone",
                 identifier: "agent.voice.mute",
-                fill: session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconSurface) : AnyShapeStyle(RemuxAccent.fill),
+                fill: session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconSurface) : AnyShapeStyle(AgentAccent.fill),
                 foreground: session.isMicMuted
-                    ? AnyShapeStyle(RemuxAppPalette.rowIconForeground) : AnyShapeStyle(RemuxAccent.onFill)
+                    ? AnyShapeStyle(RemuxAppPalette.rowIconForeground) : AnyShapeStyle(AgentAccent.onFill)
             ) {
                 // Through the coordinator, so an unmute after a call also resumes from it.
                 Task { await audio.toggleMic() }

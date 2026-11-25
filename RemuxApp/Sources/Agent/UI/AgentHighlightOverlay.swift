@@ -249,9 +249,9 @@ private struct AgentOutlineView: View {
     private var theme: TerminalTheme { environmentTheme ?? .ghosttyDefault }
     private var highlight: AgentHighlight { outline.highlight }
     private var isApproval: Bool { highlight.style == .approval }
-    private var ink: Color { isApproval ? theme.paletteColor(3) : RemuxAccent.fill }
+    private var ink: Color { isApproval ? theme.paletteColor(3) : AgentAccent.fill.color(for: theme) }
     private var chipInk: Color {
-        isApproval ? Color(uiColor: AgentCaptionInk.inkOnPalette(3, theme: theme)) : RemuxAccent.onFill
+        isApproval ? Color(uiColor: AgentCaptionInk.inkOnPalette(3, theme: theme)) : AgentAccent.onFill.color(for: theme)
     }
 
     /// The tab is shorter than a chip inside it would leave room for, so its chip sits on top of it.

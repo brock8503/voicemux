@@ -43,9 +43,9 @@ struct AgentComposerView: View {
             Button(action: send) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: sendGlyphSize, weight: .semibold))
-                    .foregroundStyle(canSend ? AnyShapeStyle(RemuxAccent.onFill) : AnyShapeStyle(RemuxAppPalette.rowIconForeground))
+                    .foregroundStyle(canSend ? AnyShapeStyle(AgentAccent.onFill) : AnyShapeStyle(RemuxAppPalette.rowIconForeground))
                     .frame(width: sendDiameter, height: sendDiameter)
-                    .background(Circle().fill(canSend ? AnyShapeStyle(RemuxAccent.fill) : AnyShapeStyle(RemuxAppPalette.rowIconSurface)))
+                    .background(Circle().fill(canSend ? AnyShapeStyle(AgentAccent.fill) : AnyShapeStyle(RemuxAppPalette.rowIconSurface)))
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -86,7 +86,7 @@ struct AgentComposerTextField: UIViewRepresentable {
         view.adjustsFontForContentSizeCategory = true
         view.backgroundColor = .clear
         view.textColor = .label
-        view.tintColor = RemuxAccent.uiFill
+        view.tintColor = AgentAccent.uiColor(.fill, theme: context.environment.remuxAppTheme)
         view.textContainerInset = UIEdgeInsets(
             top: Self.verticalInset, left: Self.horizontalInset - 5,
             bottom: Self.verticalInset, right: Self.horizontalInset - 5

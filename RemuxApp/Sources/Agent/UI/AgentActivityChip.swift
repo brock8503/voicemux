@@ -143,11 +143,11 @@ struct AgentActivityChip: View {
             }
         }
         .font(RemuxFont.font(compact ? .caption2 : .caption, weight: .medium))
-        .foregroundStyle(RemuxAccent.onFill)
+        .foregroundStyle(AgentAccent.onFill)
         .padding(.horizontal, compact ? 6 : 12)
         .padding(.vertical, compact ? 1 : 6)
         .fixedSize(horizontal: false, vertical: true)
-        .background(Capsule(style: .continuous).fill(RemuxAccent.fill))
+        .background(Capsule(style: .continuous).fill(AgentAccent.fill))
         .contentShape(Capsule(style: .continuous))
     }
 }

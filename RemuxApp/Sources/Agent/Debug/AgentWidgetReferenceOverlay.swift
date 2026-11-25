@@ -39,7 +39,7 @@ struct AgentWidgetReferenceOverlay: View {
     private var widgetConfig: ChatWidgetConfig {
         var strings = ChatWidgetStrings.default
         strings.openChatLabel = "Open agent widget"
-        let fill = RemuxAccent.fill
+        let fill = AgentAccent.fill.color(for: theme)
         return ChatWidgetConfig(
             strings: strings,
             theme: ChatWidgetTheme(

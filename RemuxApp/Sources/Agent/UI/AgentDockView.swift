@@ -72,7 +72,7 @@ struct AgentDockView: View {
                 case .caption(let caption):
                     Text(caption)
                         .font(RemuxFont.font(.caption2))
-                        .foregroundStyle(RemuxAccent.fill)
+                        .foregroundStyle(AgentAccent.fill)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .accessibilityIdentifier("agent.dock.caption")
@@ -167,10 +167,10 @@ struct AgentDockView: View {
     private var micButton: some View {
         Image(systemName: session.isMicMuted ? "mic.slash.fill" : "mic.fill")
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconForeground) : AnyShapeStyle(RemuxAccent.onFill))
+            .foregroundStyle(session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconForeground) : AnyShapeStyle(AgentAccent.onFill))
             .frame(width: 30, height: 30)
             .background {
-                Circle().fill(session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconSurface) : AnyShapeStyle(RemuxAccent.fill))
+                Circle().fill(session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconSurface) : AnyShapeStyle(AgentAccent.fill))
             }
             .contentShape(Circle())
             .gesture(AgentLaunchButton.tapOrHold(onTap: toggleMic, onHold: { startVoice?() }))
@@ -248,7 +248,7 @@ struct AgentPausedForCallCue: View {
             Label(AgentAudioCoordinator.interruptedBanner, systemImage: "phone.fill")
                 .labelStyle(AgentPausedForCallLabelStyle())
                 .font(font)
-                .foregroundStyle(RemuxAccent.fill)
+                .foregroundStyle(AgentAccent.fill)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .contentShape(Rectangle())

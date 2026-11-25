@@ -13,7 +13,7 @@ enum AgentCaptionInk {
     enum Tone: Hashable {
         /// The secondary text colour, `RemuxAppPalette.sectionHeader`.
         case secondary
-        /// `RemuxAccent.fill`.
+        /// `AgentAccent.fill`.
         case accent
         /// An ANSI palette entry of the theme.
         case palette(Int)
@@ -70,8 +70,7 @@ enum AgentCaptionInk {
         case .secondary:
             return RemuxAppPalette.sectionHeader.uiColor(for: theme).composited(over: background)
         case .accent:
-            let traits = UITraitCollection(userInterfaceStyle: theme.isLight ? .light : .dark)
-            return RemuxAccent.uiFill.resolvedColor(with: traits).composited(over: background)
+            return AgentAccent.uiColor(.fill, theme: theme)
         case .palette(let index):
             return theme.paletteUIColor(index)
         }

@@ -12,10 +12,10 @@ struct AgentTypingIndicator: View {
             dots
         }
         .font(RemuxFont.font(.caption2, weight: .medium))
-        .foregroundStyle(RemuxAccent.onFill)
+        .foregroundStyle(AgentAccent.onFill)
         .padding(.horizontal, 7)
         .padding(.vertical, 3)
-        .background(Capsule(style: .continuous).fill(RemuxAccent.fill))
+        .background(Capsule(style: .continuous).fill(AgentAccent.fill))
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement()
         .accessibilityLabel(Text("Agent is typing"))

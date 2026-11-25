@@ -62,7 +62,7 @@ struct AgentOrb: View {
         Circle()
             .fill(
                 RadialGradient(
-                    colors: [RemuxAccent.fill, foreground.opacity(0.55)],
+                    colors: [AgentAccent.fill.color(for: theme), foreground.opacity(0.55)],
                     center: .center,
                     startRadius: 0,
                     endRadius: diameter / 2
