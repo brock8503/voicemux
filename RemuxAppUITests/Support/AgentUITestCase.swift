@@ -28,8 +28,10 @@ class AgentUITestCase: RemuxUITestCase {
         controlReplyDelayMs: Int? = nil,
         typeFreely: Bool = false,
         tmuxWindows: String? = nil,
-        hostServerName: String? = nil
+        hostServerName: String? = nil,
+        dockedLaunch: Bool = true
     ) {
+        if dockedLaunch { app.launchEnvironment["REMUX_UI_TEST_DOCKED_LAUNCH"] = "1" }
         if let hostServerName {
             app.launchEnvironment["REMUX_UI_TEST_AGENT_HOST_SERVER_NAME"] = hostServerName
         }
@@ -67,13 +69,28 @@ class AgentUITestCase: RemuxUITestCase {
         }
     }
 
-    /// Launches the conversation and expands the dock into the drawer.
+    /// Launches a text conversation docked (`REMUX_UI_TEST_DOCKED_LAUNCH`) and expands the bar into the drawer.
     func openAgentDrawer() {
-        app.buttons["agent.launch"].tap()
-        let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitForExistence(timeout: 3))
-        dock.tap()
+        startAgentDocked()
+        app.buttons["agent.dock"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["agent.drawer"].firstMatch.waitForExistence(timeout: 3))
+    }
+
+    /// Launches a text conversation from the agent's bar, docked: these tests start it with
+    /// `REMUX_UI_TEST_DOCKED_LAUNCH`, where a tap would otherwise open the drawer, as Home's bar does.
+    func startAgentDocked() {
+        let dock = app.buttons["agent.dock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 5))
+        dock.tap()
+        let live = NSPredicate { _, _ in !self.app.descendants(matching: .any)["agent.dock.placeholder"].firstMatch.exists }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: live, object: nil)], timeout: 3), .completed)
+    }
+
+    /// Starts voice mode from the agent's bar's orb.
+    func startVoiceFromDock() {
+        let orb = app.buttons["agent.dock.voice"]
+        XCTAssertTrue(orb.waitForExistence(timeout: 5))
+        orb.tap()
     }
 
     /// Sends `text` to the agent through the drawer's composer.

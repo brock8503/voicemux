@@ -83,8 +83,9 @@ struct AgentLaunchButton: View {
     }
 }
 
-/// The launch button in the terminal's toolbar, where Home was, for the agent in the environment
-/// (`agentDockSession`); nothing when there is none, as with the SDK's own widget.
+/// The launch button in the terminal's toolbar, for the agent in the environment (`agentDockSession`), while
+/// the agent's bar is swiped away during a conversation; a tap brings the bar back. Nothing otherwise, or with
+/// no agent, as with the SDK's own widget.
 struct AgentToolbarLaunchSlot: View {
     let width: CGFloat
     let height: CGFloat
@@ -93,7 +94,19 @@ struct AgentToolbarLaunchSlot: View {
 
     var body: some View {
         if let session {
-            AgentLaunchButton(agent: session, width: width, height: height)
+            AgentToolbarLaunchOrb(agent: session, width: width, height: height)
+        }
+    }
+}
+
+private struct AgentToolbarLaunchOrb: View {
+    @ObservedObject var agent: AgentSession
+    let width: CGFloat
+    let height: CGFloat
+
+    var body: some View {
+        if !AgentDockView.isShown(phase: agent.phase, presentation: agent.presentation) {
+            AgentLaunchButton(agent: agent, width: width, height: height)
         }
     }
 }

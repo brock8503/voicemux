@@ -145,9 +145,7 @@ final class AgentE2ETests: AgentUITestCase {
 
     func testJ6VoiceModeCaptionsAndApprovalTap() {
         launchWithAgentScript("voice-approval", recordControl: true, controlReplies: Self.runCommandReply)
-        let launch = app.buttons["agent.launch"]
-        XCTAssertTrue(launch.waitForExistence(timeout: navigation))
-        launch.press(forDuration: 0.6)
+        startVoiceFromDock()
         XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: navigation))
         XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: inDrawer), "transport log: \(transportLog())")
 
@@ -186,11 +184,10 @@ final class AgentE2ETests: AgentUITestCase {
         dockDrawer()
         // The dock says why, for `AgentSession.endedLineDuration`, then goes.
         XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "Connection lost", timeout: inDrawer))
-        XCTAssertTrue(dock.waitForNonExistence(timeout: navigation), "the dock outlived the failed conversation")
+        // Then the bar is back to its placeholder, as on Home, ready for a new conversation.
+        XCTAssertTrue(element("agent.dock.placeholder").waitForExistence(timeout: navigation), "the end line outlived the failed conversation")
 
-        let launch = app.buttons["agent.launch"]
-        XCTAssertTrue(launch.waitForExistence(timeout: navigation))
-        launch.tap()
+        startAgentDocked()
         XCTAssertTrue(dock.waitForExistence(timeout: navigation))
         // A new transport's log starts afresh: the failed conversation's send isn't in it.
         XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: inDrawer), "transport log: \(transportLog())")
@@ -203,7 +200,7 @@ final class AgentE2ETests: AgentUITestCase {
 
     func testJ8BackgroundEndsTextConversation() {
         launchWithAgentScript("live-on-start")
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         XCTAssertTrue(dock.waitForExistence(timeout: navigation))
         XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: inDrawer), "transport log: \(transportLog())")
 
@@ -214,12 +211,10 @@ final class AgentE2ETests: AgentUITestCase {
 
         // Ended in the background, and hidden at once, so no end line flashes on return.
         XCTAssertTrue(waitForTransportLog(containing: "end", timeout: navigation), "transport log: \(transportLog())")
-        let launch = app.buttons["agent.launch"]
-        XCTAssertTrue(launch.waitForExistence(timeout: navigation))
-        XCTAssertFalse(dock.exists, "the dock came back with the ended conversation")
+        XCTAssertTrue(element("agent.dock.placeholder").waitForExistence(timeout: navigation), "the bar came back with the ended conversation")
         XCTAssertFalse(element("agent.launch.live-dot").exists, "the launch button still shows a live conversation")
 
-        launch.tap()
+        startAgentDocked()
         XCTAssertTrue(dock.waitForExistence(timeout: navigation))
         XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: inDrawer))
         XCTAssertEqual(transportLog(), ["start(text)"], "the launch didn't start a new conversation")
@@ -269,7 +264,7 @@ final class AgentE2ETests: AgentUITestCase {
             ],
             controlReplyDelayMs: 4000, typeFreely: true, tmuxWindows: Self.activityWindows
         )
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         XCTAssertTrue(dock.waitForExistence(timeout: navigation))
         let line = app.staticTexts["agent.dock.line"]
 

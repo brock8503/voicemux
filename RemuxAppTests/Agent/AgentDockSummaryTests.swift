@@ -172,10 +172,11 @@ final class AgentDockVisibilityTests: XCTestCase {
     func testIsShownTable() {
         let ended = AgentPhase.ended(reason: nil)
         let failed = AgentPhase.failed(message: "Connection lost")
+        // Always, as Home's bar is, except under the voice screen or once swiped away during a conversation.
         let cases: [(AgentPhase, AgentPresentation, Bool)] = [
-            (.idle, .hidden, false), (.idle, .docked, false), (.idle, .expanded, false), (.idle, .voice, false),
-            (ended, .docked, true), (ended, .expanded, true), (ended, .hidden, false), (ended, .voice, false),
-            (failed, .docked, true), (failed, .expanded, true), (failed, .hidden, false), (failed, .voice, false),
+            (.idle, .hidden, true), (.idle, .docked, true), (.idle, .expanded, true), (.idle, .voice, true),
+            (ended, .docked, true), (ended, .expanded, true), (ended, .hidden, true), (ended, .voice, true),
+            (failed, .docked, true), (failed, .expanded, true), (failed, .hidden, true), (failed, .voice, true),
             (.live, .docked, true), (.live, .expanded, true), (.live, .hidden, false), (.live, .voice, false),
             (.connecting, .docked, true), (.connecting, .expanded, true), (.connecting, .hidden, false),
             (.connecting, .voice, false),
@@ -186,6 +187,15 @@ final class AgentDockVisibilityTests: XCTestCase {
                 expected,
                 "\(phase) under \(presentation)")
         }
+    }
+
+    func testTheBarWaitsWithItsPlaceholderOnceAConversationIsOver() {
+        let ended = AgentPhase.ended(reason: nil)
+        XCTAssertTrue(AgentDockView.showsPlaceholder(phase: .idle, presentation: .hidden))
+        XCTAssertFalse(AgentDockView.showsPlaceholder(phase: ended, presentation: .docked), "the end line shows first")
+        XCTAssertTrue(AgentDockView.showsPlaceholder(phase: ended, presentation: .hidden))
+        XCTAssertFalse(AgentDockView.showsPlaceholder(phase: .live, presentation: .hidden))
+        XCTAssertFalse(AgentDockView.showsPlaceholder(phase: .connecting, presentation: .docked))
     }
 
     // MARK: The caption line

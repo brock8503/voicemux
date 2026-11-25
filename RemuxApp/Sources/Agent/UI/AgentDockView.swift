@@ -21,9 +21,8 @@ struct AgentDockView: View {
     @Environment(\.agentActivityJump) private var jump
 
     /// The bar's height including its vertical margins.
-    static let height: CGFloat = 60
+    static let height: CGFloat = 68
     static let verticalMargin: CGFloat = 8
-    static let cornerRadius: CGFloat = 18
     /// How far a drag must travel up or down before it expands or hides the bar.
     static let dragThreshold: CGFloat = 24
 
@@ -32,15 +31,23 @@ struct AgentDockView: View {
         self.approvals = approvals
     }
 
-    /// Whether the bar is on screen: a conversation is connecting, live, or has just ended, and the agent is
-    /// docked or expanded.
+    /// Whether the bar is on screen: always, as Home's ask bar is, except once swiped away during a
+    /// conversation (`.hidden`), when the toolbar's orb stands in for it until the conversation is over.
+    /// Under the voice screen it goes, as the screen covers it.
     static func isShown(phase: AgentPhase, presentation: AgentPresentation) -> Bool {
-        guard phase != .idle else { return false }
-        switch presentation {
-        case .docked, .expanded: return true
-        case .hidden, .voice: return false
-        }
+        guard phase == .live || phase == .connecting else { return true }
+        return presentation != .hidden && presentation != .voice
     }
+
+    /// Whether the bar waits for a conversation, with its placeholder: none has started, or the last one's end
+    /// line has gone.
+    static func showsPlaceholder(phase: AgentPhase, presentation: AgentPresentation) -> Bool {
+        guard phase != .live, phase != .connecting else { return false }
+        return phase == .idle || presentation == .hidden
+    }
+
+    static let placeholder = "Ask about this session\u{2026}"
+    static let orbDiameter: CGFloat = 34
 
     /// Whether the bar draws: not while the drawer is up over it.
     static func isVisible(presentation: AgentPresentation) -> Bool {
@@ -59,7 +66,11 @@ struct AgentDockView: View {
             let captionLine = AgentDockCaptionLine.make(
                 isPausedForCall: isPaused, offscreen: offscreenActivity, caption: summary.caption
             )
-            accessible(bar(summary, captionLine: captionLine), line: summary.line, captionLine: captionLine)
+            accessible(
+                bar(summary, captionLine: captionLine),
+                line: Self.showsPlaceholder(phase: session.phase, presentation: session.presentation) ? Self.placeholder : summary.line,
+                captionLine: captionLine
+            )
         }
         // Hidden under the drawer, which stands in for it, yet still laid out, so the terminal keeps its size.
         .opacity(Self.isVisible(presentation: session.presentation) ? 1 : 0)
@@ -69,11 +80,50 @@ struct AgentDockView: View {
     }
 
     private func bar(_ summary: AgentDockSummary, captionLine: AgentDockCaptionLine) -> some View {
-        // The terminal toolbar's glass, with rounded corners, the width of the toolbar under it.
-        let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-        return HStack(spacing: 9) {
-            AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: 30)
+        // Home's ask bar: a glass capsule, what the agent says on the leading side, the orb on the trailing one.
+        let shape = Capsule(style: .continuous)
+        return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
+                if Self.showsPlaceholder(phase: session.phase, presentation: session.presentation) {
+                    Text(Self.placeholder)
+                        .font(RemuxFont.body)
+                        .foregroundStyle(RemuxAppPalette.sectionHeader)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("agent.dock.placeholder")
+                } else {
+                    conversationLines(summary, captionLine: captionLine)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            orbButton
+        }
+        .padding(.leading, 16)
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.height - Self.verticalMargin * 2)
+        .ghosttyChromeGlass(in: shape, isInteractive: false)
+        .contentShape(shape)
+        .onTapGesture { activate(summary) }
+        // Ahead of the terminal chrome's own swipes, which would otherwise take a vertical drag here.
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 8)
+                .onEnded { value in
+                    let dy = value.translation.height
+                    if dy < -Self.dragThreshold {
+                        activate(summary)
+                    } else if dy > Self.dragThreshold, isConversationOpen {
+                        session.presentation = .hidden
+                    }
+                }
+        )
+        // The bar never grows: its text stays on one line each, sized for a fixed 68 pt.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .padding(.vertical, Self.verticalMargin)
+        .frame(height: Self.height)
+    }
+
+    @ViewBuilder
+    private func conversationLines(_ summary: AgentDockSummary, captionLine: AgentDockCaptionLine) -> some View {
+        Group {
                 // All in the caption's line, so the bar, and the terminal above it, keep their size.
                 switch captionLine {
                 case .pausedForCall:
@@ -96,33 +146,49 @@ struct AgentDockView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .accessibilityIdentifier("agent.dock.line")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            micButton
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 8)
-        .frame(maxWidth: .infinity)
-        .frame(height: Self.height - Self.verticalMargin * 2)
-        .ghosttyChromeGlass(in: shape, isInteractive: false)
-        .contentShape(shape)
-        .onTapGesture { expand(reviewing: summary.reviewTargetID) }
-        // Ahead of the terminal chrome's own swipes, which would otherwise take a vertical drag here.
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 8)
-                .onEnded { value in
-                    let dy = value.translation.height
-                    if dy < -Self.dragThreshold {
-                        expand(reviewing: summary.reviewTargetID)
-                    } else if dy > Self.dragThreshold {
-                        session.presentation = .hidden
-                    }
-                }
-        )
-        // The bar never grows: its text stays on one line each, sized for a fixed 60 pt.
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .padding(.vertical, Self.verticalMargin)
-        .frame(height: Self.height)
+    }
+
+    /// The orb: voice mode, as on Home. During a voice conversation it brings its screen back.
+    private var orbButton: some View {
+        Button {
+            if isConversationOpen, session.mode == .voice {
+                session.presentation = .voice
+            } else {
+                startVoice?()
+            }
+        } label: {
+            AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: Self.orbDiameter)
+                .frame(width: Self.height - Self.verticalMargin * 2, height: Self.height - Self.verticalMargin * 2)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(startVoice == nil && !(isConversationOpen && session.mode == .voice))
+        .accessibilityLabel("Voice")
+        .accessibilityHint(isConversationOpen && session.mode == .voice ? "Shows the voice screen." : "Talk to the agent hands-free.")
+        .accessibilityIdentifier("agent.dock.voice")
+    }
+
+    /// A tap or a swipe up: before any conversation, a text one in the drawer with the keyboard, as Home's bar
+    /// does; otherwise the drawer, at the card when the bar reads "Tap to review".
+    private func activate(_ summary: AgentDockSummary) {
+        guard Self.showsPlaceholder(phase: session.phase, presentation: session.presentation) else {
+            expand(reviewing: summary.reviewTargetID)
+            return
+        }
+        if Self.launchesDocked {
+            Task { await session.launch(mode: .text, presentation: .docked) }
+            return
+        }
+        session.composerFocusRequested = true
+        Task { await session.launch(mode: .text, presentation: .expanded) }
+    }
+
+    /// UI tests that watch the bar from a conversation's first moments start it docked, without the drawer
+    /// (`REMUX_UI_TEST_DOCKED_LAUNCH=1`).
+    private static var launchesDocked: Bool {
+        let environment = ProcessInfo.processInfo.environment
+        return environment["REMUX_UI_TESTING"] == "1" && environment["REMUX_UI_TEST_DOCKED_LAUNCH"] == "1"
     }
 
     /// VoiceOver hears the bar as one element with actions; without it, the mic stays its own control for
@@ -144,7 +210,6 @@ struct AgentDockView: View {
             .accessibilityAction(named: captionLine.activation == .resume ? "Open the conversation" : "Expand") {
                 expand(reviewing: summary.reviewTargetID)
             }
-            .accessibilityAction(named: micActionName) { toggleMic() }
             .accessibilityActions {
                 // VoiceOver hears the bar as one element, so the chip in it is an action of the bar's; the cue is its activation.
                 switch captionLine {
@@ -170,29 +235,6 @@ struct AgentDockView: View {
         session.phase == .live || session.phase == .connecting
     }
 
-    private var micActionName: String {
-        session.isMicMuted ? "Unmute microphone" : "Mute microphone"
-    }
-
-    /// A tap mutes or unmutes; a long press switches to voice mode. Gestures rather than a Button: a Button's
-    /// action also fires on the release that ends a long press.
-    private var micButton: some View {
-        Image(systemName: session.isMicMuted ? "mic.slash.fill" : "mic.fill")
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconForeground) : AnyShapeStyle(AgentAccent.onFill))
-            .frame(width: 34, height: 34)
-            .background {
-                Circle().fill(session.isMicMuted ? AnyShapeStyle(RemuxAppPalette.rowIconSurface) : AnyShapeStyle(AgentAccent.fill))
-            }
-            .contentShape(Circle())
-            .gesture(AgentLaunchButton.tapOrHold(onTap: toggleMic, onHold: { startVoice?() }))
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(micActionName)
-            .accessibilityAction { toggleMic() }
-            .accessibilityIdentifier("agent.mic")
-    }
-
     /// Expands the bar; while it reads "Tap to review", the drawer opens at the card for `reviewing`. When the
     /// drawer can't be shown yet, it opens there once it can.
     private func expand(reviewing: String? = nil) {
@@ -202,10 +244,6 @@ struct AgentDockView: View {
 
     private func resume() {
         Task { [audio] in await audio?.resume() }
-    }
-
-    private func toggleMic() {
-        Task { [session, audio] in await Self.toggleMic(session: session, audio: audio) }
     }
 
     /// The mic's tap: through the audio coordinator when there is one, so an unmute after a call also resumes

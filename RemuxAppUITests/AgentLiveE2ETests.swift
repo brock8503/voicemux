@@ -170,7 +170,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
     private var agentBubblesBeforeAsk = 0
 
     private func askAgent(_ text: String) {
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         let dock = app.buttons["agent.dock"]
         XCTAssertTrue(dock.waitForExistence(timeout: 10), "the conversation did not dock")
         dock.tap()

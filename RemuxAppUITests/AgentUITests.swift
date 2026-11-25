@@ -9,7 +9,7 @@ final class AgentUITests: AgentUITestCase {
 
     func testLaunchButtonStartsScriptedConversation() {
         launchWithAgentScript("live-on-start")
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         XCTAssertTrue(app.buttons["agent.dock"].waitForExistence(timeout: 3))
         let probe = app.descendants(matching: .any)["agent.debug.transport"].firstMatch
         let started = XCTNSPredicateExpectation(
@@ -28,7 +28,7 @@ final class AgentUITests: AgentUITestCase {
             controlReplies: ["readPane": ["pane": "%0", "text": "Test Case DrainTests failed", "truncated": false]],
             controlReplyDelayMs: 4000
         )
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         let caption = app.staticTexts["agent.dock.caption"]
         let line = app.staticTexts["agent.dock.line"]
         XCTAssertTrue(caption.waitForLabel(containing: "read_pane · running", timeout: 3))
@@ -39,31 +39,62 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(caption.waitForLabel(containing: "read_pane · lines: 40", timeout: 2), "caption: \(caption.label)")
     }
 
-    /// The orb sits in the bottom toolbar where Home was, and stays there with the dock up; Home is the ✕ at
-    /// the top leading corner, over the sessions, tabs and panes buttons' row.
-    func testToolbarOrbLaunchesAndHomeIsTheTopLeadingClose() {
+    /// Before any conversation the agent's bar shows its placeholder over the toolbar, as Home's does, with no
+    /// orb in the toolbar; Home is the ✕ at the top leading corner, on the sessions, tabs and panes row.
+    func testIdleBarAndHomeIsTheTopLeadingClose() {
         launchWithAgentScript("live-on-start")
-        let launch = app.buttons["agent.launch"]
+        let dock = app.buttons["agent.dock"]
         let key = app.buttons["terminal.toolbar-key.0"]
         let home = app.buttons["terminal.home"]
         let windows = app.buttons["terminal.windows"].firstMatch
-        XCTAssertTrue(launch.waitForExistence(timeout: 3))
-        XCTAssertEqual(launch.frame.midY, key.frame.midY, accuracy: 2, "the orb isn't in the toolbar row")
-        XCTAssertGreaterThan(launch.frame.minX, key.frame.maxX, "the orb isn't after the keys")
+        XCTAssertTrue(dock.waitForExistence(timeout: 3))
+        XCTAssertTrue(element("agent.dock.placeholder").exists)
+        XCTAssertTrue(app.buttons["agent.dock.voice"].exists)
+        XCTAssertFalse(app.buttons["agent.launch"].exists, "the toolbar still has an orb beside the bar's")
+        XCTAssertLessThan(dock.frame.maxY, key.frame.minY + 1, "the bar isn't over the toolbar")
         let width = app.windows.firstMatch.frame.width
         XCTAssertLessThan(home.frame.midX, width / 4, "Home at \(home.frame)")
         XCTAssertGreaterThan(windows.frame.midX, width / 2, "Tabs at \(windows.frame)")
         XCTAssertEqual(home.frame.midY, windows.frame.midY, accuracy: 3)
         XCTAssertLessThan(home.frame.maxY, key.frame.minY, "Home isn't over the terminal")
+    }
 
-        launch.tap()
-        XCTAssertTrue(app.buttons["agent.dock"].waitForExistence(timeout: 3))
-        XCTAssertTrue(launch.exists, "the orb left the toolbar with the dock up")
+    /// A tap on the waiting bar starts a text conversation in the drawer, with the composer taking the keyboard,
+    /// as Home's bar does.
+    func testTappingTheWaitingBarOpensTheDrawerToType() {
+        launchWithAgentScript("live-on-start", dockedLaunch: false)
+        let dock = app.buttons["agent.dock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 5))
+        dock.tap()
+        XCTAssertTrue(element("agent.drawer").waitForExistence(timeout: 3))
+        XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: 3), "transport log: \(transportLog())")
+        let field = app.textViews["agent.composer.field"]
+        let focused = NSPredicate { _, _ in (field.value(forKey: "hasKeyboardFocus") as? Bool) == true }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: nil)], timeout: 3), .completed,
+            "the composer didn't take the keyboard"
+        )
+    }
+
+    /// The bar's orb starts voice mode from a text conversation, and brings the voice screen back once it is
+    /// closed during a voice one.
+    func testDockOrbStartsVoiceAndReopensItsScreen() {
+        launchWithAgentScript("live-on-start")
+        startAgentDocked()
+        startVoiceFromDock()
+        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 3))
+        XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 3), "transport log: \(transportLog())")
+
+        app.buttons["agent.voice.minimize"].tap()
+        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
+        startVoiceFromDock()
+        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 3))
+        XCTAssertEqual(transportLog().filter { $0 == "start(voice)" }.count, 1, "transport log: \(transportLog())")
     }
 
     func testDockStaysAboveKeyboardToolbar() {
         launchWithAgentScript("live-on-start")
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         let dock = app.buttons["agent.dock"]
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
         let toolbarKey = app.buttons["terminal.toolbar-key.0"]
@@ -96,7 +127,7 @@ final class AgentUITests: AgentUITestCase {
     /// either way the terminal screen goes away and another one comes in front.
     func testDockPersistsAcrossSessionSwitch() {
         launchWithAgentScript("live-on-start")
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         let dock = app.buttons["agent.dock"]
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
 
@@ -112,7 +143,7 @@ final class AgentUITests: AgentUITestCase {
 
     func testSwipeDownHidesWithoutEnding() {
         launchWithAgentScript("live-on-start")
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         let dock = app.buttons["agent.dock"]
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
 
@@ -123,8 +154,10 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["agent.launch.live-dot"].firstMatch.waitForExistence(timeout: 3))
         XCTAssertFalse(transportLog().contains { $0 == "end" }, "the conversation ended: \(transportLog())")
 
+        // The toolbar's orb stands in for the bar until it is tapped.
         app.buttons["agent.launch"].tap()
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["agent.launch"].exists)
     }
 
     // MARK: - Expanded drawer
@@ -287,7 +320,7 @@ final class AgentUITests: AgentUITestCase {
     /// The compose bar's keyboard would lift the drawer over the terminal, so the drawer coming up takes it.
     func testDrawerTakesTheKeyboardFromTheComposeBar() {
         launchWithAgentScript("live-on-start")
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         let dock = app.buttons["agent.dock"]
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
         app.buttons["terminal.composer.toggle"].tap()
@@ -380,7 +413,7 @@ final class AgentUITests: AgentUITestCase {
 
     func testHarnessRecordsControlCalls() {
         launchWithAgentScript("live-on-start", recordControl: true)
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: 5), "transport log: \(transportLog())")
         XCTAssertEqual(recordedControlCalls(), [])
         XCTAssertTrue(app.descendants(matching: .any)["agent.debug.calls"].firstMatch.exists)
@@ -408,7 +441,7 @@ final class AgentUITests: AgentUITestCase {
         app.launchArguments += ["-agent.debug.useSDKWidget", "YES"]
         launchWithAgentScript("live-on-start")
         XCTAssertTrue(app.buttons["Open agent widget"].waitForExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["agent.launch"].exists)
+        XCTAssertFalse(app.buttons["agent.dock"].exists)
     }
 
     func testDebugWidgetTurnedOffRemovesOverlayAndRestoresLaunchButton() {
@@ -429,7 +462,7 @@ final class AgentUITests: AgentUITestCase {
         let resume = app.descendants(matching: .any)["library.active-session.show"].firstMatch
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
         resume.tap()
-        XCTAssertTrue(app.buttons["agent.launch"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["agent.dock"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Open agent widget"].exists)
     }
 
@@ -453,7 +486,7 @@ final class AgentUITests: AgentUITestCase {
     /// Nothing runs until Run is tapped; the pane it runs in is outlined behind the drawer meanwhile.
     func testApproveRunsTheCommand() {
         launchWithAgentScript("run-command-needs-approval", recordControl: true, controlReplies: Self.runCommandReply)
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         let dock = app.buttons["agent.dock"]
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "Tap to review", timeout: 3))
@@ -498,7 +531,7 @@ final class AgentUITests: AgentUITestCase {
     /// nothing in the app, and outlines nothing in the terminal.
     func testMCPApprovalRunAnswersTheHostServer() {
         launchWithAgentScript("mcp-approval", recordControl: true, hostServerName: "mac-mini")
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         let dock = app.buttons["agent.dock"]
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "Tap to review", timeout: 3))
@@ -539,7 +572,7 @@ final class AgentUITests: AgentUITestCase {
     /// "Tap to review" opens the drawer at the card even when the agent kept talking after it.
     func testTapToReviewScrollsToTheCard() {
         launchWithAgentScript("review-approval-after-messages", recordControl: true)
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         let dock = app.buttons["agent.dock"]
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "Tap to review", timeout: 5))
@@ -562,18 +595,16 @@ final class AgentUITests: AgentUITestCase {
         "readPane": ["pane": "%0", "text": "GET /health 200", "truncated": false],
     ] }
 
-    /// Long-pressing the launch button starts voice mode: the full-screen orb, what the agent said, what it
-    /// heard and its last tools.
+    /// The bar's orb starts voice mode: the full-screen orb, what the agent said, what it heard and its last
+    /// tools.
     private func startVoiceMode() {
-        let launch = app.buttons["agent.launch"]
-        XCTAssertTrue(launch.waitForExistence(timeout: 3))
-        launch.press(forDuration: 0.6)
+        startVoiceFromDock()
         XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 3))
     }
 
     func testVoiceModeShowsCaptionsAndTicker() {
         launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
-        app.buttons["agent.launch"].press(forDuration: 0.6)
+        startVoiceFromDock()
         XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["agent.voice.caption"].waitForLabel(containing: "Health checks are returning 200", timeout: 3))
         XCTAssertTrue(app.staticTexts["agent.voice.heard"].label.hasPrefix("You: "), app.staticTexts["agent.voice.heard"].label)
@@ -733,23 +764,10 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 3), "transport log: \(transportLog())")
     }
 
-    func testLongPressOnTheDockMicSwitchesToVoiceMode() {
-        launchWithAgentScript("live-on-start")
-        app.buttons["agent.launch"].tap()
-        let mic = app.buttons["agent.mic"]
-        XCTAssertTrue(mic.waitForExistence(timeout: 3))
-
-        mic.press(forDuration: 0.6)
-
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 3))
-        XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 3), "transport log: \(transportLog())")
-        XCTAssertFalse(transportLog().contains("mic(true)"), "the long press also muted the text conversation")
-    }
-
     func testDeniedMicrophoneOpensTheDrawerWithTheBanner() {
         app.launchEnvironment["REMUX_UI_TEST_MIC_PERMISSION"] = "denied"
         launchWithAgentScript("live-on-start")
-        app.buttons["agent.launch"].press(forDuration: 0.6)
+        startVoiceFromDock()
 
         XCTAssertTrue(element("agent.drawer").waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["agent.audio.banner"].waitForLabel(containing: "Remux can't use the microphone", timeout: 3))
@@ -782,7 +800,7 @@ final class AgentUITests: AgentUITestCase {
             "activity-highlight", recordControl: true, highlightLingerMs: 5000, autoSend: "what's on screen",
             controlReplies: Self.readPaneReply
         )
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         let outline = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'agent.highlight.pane.'")).firstMatch
         XCTAssertTrue(outline.waitForExistence(timeout: 3), "calls: \(recordedControlCalls())")
         XCTAssertEqual(outline.identifier, "agent.highlight.pane.%0")
@@ -800,7 +818,7 @@ final class AgentUITests: AgentUITestCase {
             "activity-highlight", recordControl: true, highlightLingerMs: 5000, autoSend: "open a tests window",
             typeFreely: true, tmuxWindows: Self.activityWindows
         )
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         // The new window is the third, at index 4 after 0 and 3.
         let tab = element("agent.highlight.window.4")
         XCTAssertTrue(tab.waitForExistence(timeout: 5), "calls: \(recordedControlCalls())")
@@ -815,7 +833,7 @@ final class AgentUITests: AgentUITestCase {
             "activity-highlight", recordControl: true, highlightLingerMs: 0, autoSend: "type make test",
             controlReplies: ["typeText": [String: Any]()], controlReplyDelayMs: 6000, typeFreely: true
         )
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         let indicator = element("agent.typing-indicator")
         XCTAssertTrue(indicator.waitForExistence(timeout: 3), "calls: \(recordedControlCalls())")
         XCTAssertEqual(element("agent.highlight.pane.%0").value as? String, "typing")
@@ -832,7 +850,7 @@ final class AgentUITests: AgentUITestCase {
             "activity-highlight", recordControl: true, highlightLingerMs: 30000, autoSend: "read the other pane",
             controlReplies: Self.readPaneReply, tmuxWindows: Self.activityWindows
         )
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         let outline = element("agent.highlight.pane.%1")
         XCTAssertTrue(outline.waitForExistence(timeout: 4), "calls: \(recordedControlCalls())")
         XCTAssertEqual(outline.value as? String, "reading")
@@ -861,7 +879,7 @@ final class AgentUITests: AgentUITestCase {
             "activity-highlight", recordControl: true, highlightLingerMs: 20000, autoSend: "read the logs",
             controlReplies: Self.readPaneReply, tmuxWindows: Self.activityWindows
         )
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         let chip = app.buttons["agent.activity-chip"]
         XCTAssertTrue(chip.waitForExistence(timeout: 4), "calls: \(recordedControlCalls())")
         XCTAssertTrue(chip.waitForLabel(containing: "Agent is reading pane %4 in 3:logs", timeout: 3), chip.label)
@@ -888,7 +906,7 @@ final class AgentUITests: AgentUITestCase {
             "activity-highlight", recordControl: true, highlightLingerMs: 20000, autoSend: "read the logs",
             controlReplies: Self.readPaneReply, tmuxWindows: Self.activityWindows
         )
-        app.buttons["agent.launch"].tap()
+        startAgentDocked()
         let dock = app.buttons["agent.dock"]
         XCTAssertTrue(element("agent.activity-chip").waitForExistence(timeout: 4), "calls: \(recordedControlCalls())")
         let terminal = app.otherElements["terminal.screen"]
