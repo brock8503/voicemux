@@ -7380,7 +7380,6 @@ final class RemuxAppUITests: RemuxUITestCase {
     }
 
     private func isSoftwareKeyboardOnScreen(_ keyboard: XCUIElement) -> Bool {
-        if let h = FileHandle(forWritingAtPath: "/private/tmp/claude-501/-Users-kmcfarland-Development/af8027dd-b11c-4ff8-bcde-72ee1a1cc624/scratchpad/kb.txt") { h.seekToEndOfFile(); h.write("exists=\(keyboard.exists) frame=\(keyboard.exists ? keyboard.frame : .zero) app=\(app.frame) count=\(app.keyboards.count)\n".data(using: .utf8)!); h.closeFile() }
         guard keyboard.exists else { return false }
         let frame = keyboard.frame
         return frame.height > 100 && frame.intersects(app.frame)

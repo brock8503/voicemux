@@ -731,6 +731,7 @@ struct RemuxAppDependencies: Sendable {
 
     @MainActor
     static func uiTesting() throws -> RemuxAppDependencies {
+        showSoftwareKeyboardDespiteHardwareKeyboard()
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("RemuxUITesting", isDirectory: true)
         let trustedHostStore = TrustedHostStore(rootURL: root)
@@ -876,6 +877,19 @@ struct RemuxAppDependencies: Sendable {
             transport.onLogChange = { AgentDebugProbeModel.shared.setTransportLog($0, generation: generation) }
             return transport
         })
+    }
+
+    /// A simulator with "Connect Hardware Keyboard" on, as its headless test clones inherit, keeps the software
+    /// keyboard off screen, and the tests that bring it up wait for it in vain. Dropping each input mode's hardware
+    /// layout brings it back, as KIF and others do. Debug builds under UI testing only.
+    @MainActor
+    private static func showSoftwareKeyboardDespiteHardwareKeyboard() {
+        #if DEBUG && targetEnvironment(simulator)
+        let setHardwareLayout = NSSelectorFromString("setHardwareLayout:")
+        for mode in UITextInputMode.activeInputModes where mode.responds(to: setHardwareLayout) {
+            mode.perform(setHardwareLayout, with: nil)
+        }
+        #endif
     }
 
     /// The toolbar's keys from the comma-separated raw values in `REMUX_UI_TEST_TOOLBAR_KEYS`, so a test can
