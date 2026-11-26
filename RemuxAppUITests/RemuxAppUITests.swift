@@ -115,13 +115,13 @@ final class RemuxAppUITests: RemuxUITestCase {
         name.tap()
         name.typeText("Draft server")
         pullFormDown()
-        // iOS shows the question as a menu at the X; tapping elsewhere keeps editing.
+        // An alert: an action sheet at the X traps in UIKit as it closes with the keyboard up.
         let discard = app.buttons["connection.discard"].firstMatch
         XCTAssertTrue(discard.waitForExistence(timeout: 5), "Pulling down the typed-in form didn't ask first.")
         XCTAssertTrue(app.staticTexts["Discard Changes?"].exists, "The dialog's title is missing.")
         XCTAssertTrue(app.staticTexts["The new server won't be saved."].exists, "The dialog's message is missing.")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
-        XCTAssertTrue(discard.waitForNonExistence(timeout: 5), "Tapping elsewhere didn't keep editing.")
+        app.buttons["connection.keep-editing"].firstMatch.tap()
+        XCTAssertTrue(discard.waitForNonExistence(timeout: 5), "Keep Editing didn't close the question.")
         XCTAssertEqual(name.value as? String, "Draft server", "Keeping on editing lost the typing.")
 
         pullFormDown()
@@ -7380,6 +7380,7 @@ final class RemuxAppUITests: RemuxUITestCase {
     }
 
     private func isSoftwareKeyboardOnScreen(_ keyboard: XCUIElement) -> Bool {
+        if let h = FileHandle(forWritingAtPath: "/private/tmp/claude-501/-Users-kmcfarland-Development/af8027dd-b11c-4ff8-bcde-72ee1a1cc624/scratchpad/kb.txt") { h.seekToEndOfFile(); h.write("exists=\(keyboard.exists) frame=\(keyboard.exists ? keyboard.frame : .zero) app=\(app.frame) count=\(app.keyboards.count)\n".data(using: .utf8)!); h.closeFile() }
         guard keyboard.exists else { return false }
         let frame = keyboard.frame
         return frame.height > 100 && frame.intersects(app.frame)

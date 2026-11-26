@@ -398,10 +398,9 @@ private struct RemuxWorkspaceShell: View {
                         .disabled(model.isSetupActionInProgress)
                         // On the X, so iOS presents the question from the button that closes the sheet, for a
                         // refused pull too.
-                        .confirmationDialog(
+                        .alert(
                             "Discard Changes?",
                             isPresented: $isConfirmingSetupDiscard,
-                            titleVisibility: .visible,
                             presenting: discardMessage(for: setup.mode)
                         ) { _ in
                             Button("Discard", role: .destructive) {
