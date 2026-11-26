@@ -1022,7 +1022,8 @@ final class RemuxAppUITests: RemuxUITestCase {
         let draft = field.value as? String
         let secondChip = chips.element(boundBy: 1)
         XCTAssertTrue(waitUntil(secondChip, isEnabled: true, timeout: 10))
-        secondChip.tap()
+        // A touch at the chip: XCUITest counts it as not hittable after the pastes, though a finger opens it.
+        secondChip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let markup = app.buttons["terminal.attachments.preview.markup-selected"]
         XCTAssertTrue(markup.waitForExistence(timeout: 5))
         XCTAssertEqual(solidPictureInView(), .blue, "Opening the second chip shows the second picture.")
