@@ -723,6 +723,55 @@ private struct RemuxWorkspaceShell: View {
         )
     }
 
+    /// The servers and sessions the terminal's navigation menu lists.
+    private var navigationContext: TerminalNavigationContext {
+        let currentServerID = selectedActiveSession?.target.server.id
+        return TerminalNavigationContext(
+            servers: TerminalNavigationProjection.servers(model.library.servers, currentServerID: currentServerID),
+            currentServerID: currentServerID,
+            sessions: { serverID in
+                TerminalNavigationProjection.sessions(
+                    on: serverID,
+                    snapshot: model.library,
+                    activeSessions: model.activeSessions,
+                    discoveries: model.sessionDiscoveries,
+                    selectedSessionID: selectedTerminalID
+                )
+            },
+            refreshSessions: { model.refreshSessions(for: $0) },
+            openSession: openNavigationSession,
+            connectServer: connectNavigationServer,
+            newSession: { serverID in _ = model.beginNewWorkspace(for: serverID) },
+            goHome: { Task { await model.showLibrary() } }
+        )
+    }
+
+    private func openNavigationSession(_ route: TerminalNavigationSession.Route) {
+        switch route {
+        case .active(let id):
+            model.showActiveSession(id)
+        case .recent(let id):
+            traceSessionOpenTap(id)
+            Task { await model.connect(to: id) }
+        case .available(let identity):
+            Task { await model.connectToDiscoveredSession(identity.locator, on: identity.serverID) }
+        }
+    }
+
+    /// A server's own session to land in: one open on it, else the one opened last, else a new one.
+    private func connectNavigationServer(_ serverID: SavedServer.ID) {
+        if let active = RemuxActiveSessionCollection.sortedForDisplay(model.activeSessions)
+            .first(where: { $0.target.server.id == serverID }) {
+            model.showActiveSession(active.id)
+        } else if let recent = model.library.workspaces
+            .filter({ $0.serverID == serverID })
+            .max(by: { $0.lastOpenedAt < $1.lastOpenedAt }) {
+            openNavigationSession(.recent(recent.id))
+        } else {
+            _ = model.beginNewWorkspace(for: serverID)
+        }
+    }
+
     /// Opens the session switcher, once the agent drawer (when up) has docked and gone.
     private func showSessions() {
         agentDrawerDocking.presentAfterDocking { isSessionSwitcherPresented = true }
@@ -776,6 +825,7 @@ private struct RemuxWorkspaceShell: View {
                         // a resign here as well would be taken back while the terminal is still on screen.
                         Task { await model.showLibrary() }
                     },
+                    navigationContext: { navigationContext },
                     waitingAgentStatus: { model.waitingAgentStatus }
                 )
                 .id(entry.instanceID)
@@ -1138,6 +1188,7 @@ private struct ActiveTerminalSessionView: View {
     let onTrustHostKey: () -> Void
     let onShowSessions: () -> Void
     let onShowLibrary: () -> Void
+    let navigationContext: () -> TerminalNavigationContext
     let waitingAgentStatus: () -> TerminalAgentStatus?
 
     @StateObject private var previewSession: TerminalPreviewSession
@@ -1156,6 +1207,7 @@ private struct ActiveTerminalSessionView: View {
         onTrustHostKey: @escaping () -> Void,
         onShowSessions: @escaping () -> Void,
         onShowLibrary: @escaping () -> Void,
+        navigationContext: @escaping () -> TerminalNavigationContext,
         waitingAgentStatus: @escaping () -> TerminalAgentStatus?
     ) {
         self.entry = entry
@@ -1171,6 +1223,7 @@ private struct ActiveTerminalSessionView: View {
         self.onTrustHostKey = onTrustHostKey
         self.onShowSessions = onShowSessions
         self.onShowLibrary = onShowLibrary
+        self.navigationContext = navigationContext
         self.waitingAgentStatus = waitingAgentStatus
         _previewSession = StateObject(
             wrappedValue: TerminalPreviewSession(
@@ -1214,6 +1267,7 @@ private struct ActiveTerminalSessionView: View {
             onRestartSession: onRestartSession,
             onShowSessions: onShowSessions,
             onShowLibrary: onShowLibrary,
+            navigationContext: navigationContext,
             waitingAgentStatus: waitingAgentStatus,
             onUpdateCredentials: onUpdateCredentials,
             onEditServer: onEditServer,

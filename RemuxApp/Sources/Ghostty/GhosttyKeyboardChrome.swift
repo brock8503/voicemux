@@ -185,13 +185,12 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     /// keeps its tab bar visible but inert under a popup.
     let isNavigationHeldByPopup: Bool
     let isComposerPresented: Bool
-    let onShowSessions: () -> Void
-    let onShowLibrary: () -> Void
+    /// "session › window", which the top row's title shows.
+    let locationTitle: String
+    let onShowNavigation: () -> Void
     /// The state of the agents waiting out of sight, which the Home button's dot shows. Read as the toolbar
     /// is drawn, so the dot follows both the agents and the tab on screen.
     var waitingAgentStatus: () -> TerminalAgentStatus? = { nil }
-    let onShowWindows: () -> Void
-    let onShowPanes: () -> Void
     let onOpenComposer: () -> Void
     let onToggleKeyboard: () -> Void
     let onToggleModifier: (ShortcutModifiers) -> Void
@@ -228,36 +227,65 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         .onAppear { Haptic.prewarmChromeFeedback() }
     }
 
-    /// Home's close button on the leading edge, the sessions, tabs and panes buttons on the trailing one.
+    /// Where the user is on the leading edge, and the button that opens the navigation menu on the trailing
+    /// one, under a right thumb. Both open the same menu.
     private var topRow: some View {
         let row = HStack(spacing: isCompact ? 6 : 10) {
-            homeButton
+            locationTitleButton
             Spacer(minLength: 0)
-            navigationControls
+            navigationMenuButton
         }
         .frame(maxWidth: .infinity)
         // No GlassEffectContainer: it dims each group's hairline, and the dock above draws its own at full strength.
         return row
     }
 
-    /// Home, as the ✕ the terminal's sheets close with, in a glass disc the height of the toolbar's groups.
-    private var homeButton: some View {
+    /// "session › window ⌄": where the user is, as the title of a menu.
+    private var locationTitleButton: some View {
+        Button(action: onShowNavigation) {
+            HStack(spacing: 5) {
+                Text(locationTitle)
+                    .font(RemuxFont.font(.subheadline, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.secondary)
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 12)
+            .frame(height: GhosttyKeyboardChromeSizing.dockButtonHeight + GhosttyKeyboardChromeSizing.controlGroupVerticalPadding * 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isInteractionLocked)
+        .accessibilityLabel(locationTitle)
+        .accessibilityHint("Open the sessions, windows and panes menu.")
+        .accessibilityIdentifier("terminal.navigation.title")
+    }
+
+    /// The stack that opens the menu, with the dot of any agent waiting out of sight.
+    private var navigationMenuButton: some View {
         let waiting = waitingAgentStatus()
         let diameter = GhosttyKeyboardChromeSizing.dockButtonHeight + GhosttyKeyboardChromeSizing.controlGroupVerticalPadding * 2
         return GhosttyKeyboardChromeDockButton(
-            systemName: "xmark",
+            systemName: "square.stack",
             badge: nil,
             dot: waiting,
             width: diameter,
             height: diameter,
-            accessibilityLabel: "Home",
+            accessibilityLabel: "Navigate",
             accessibilityValue: waiting.map { "An agent is \($0.word)" },
-            accessibilityHint: "Open the Remux library.",
-            accessibilityIdentifier: "terminal.home",
+            accessibilityHint: "Switch servers, sessions, \(topLevelNoun.plural.lowercased()) and panes.",
+            accessibilityIdentifier: "terminal.navigation",
             isEnabled: !isInteractionLocked,
-            action: onShowLibrary
+            action: onShowNavigation
         )
         .ghosttyChromeGlass(in: Circle(), isInteractive: true)
+        // The tab of every window: of the one on screen for the agent's actions on it, and of the others
+        // for its approvals there.
+        .agentWindowFrame(agentShownWindowKey)
+        .agentHighlightAnchor(AgentHighlightAnchorKey.windowsButton)
     }
 
     @ViewBuilder
@@ -286,52 +314,6 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         composerContent()
             .frame(maxWidth: .infinity)
             .transition(.opacity)
-    }
-
-    private var navigationControls: some View {
-        controlGroup {
-            HStack(spacing: isCompact ? 1 : 2) {
-                GhosttyKeyboardChromeDockButton(
-                    systemName: "rectangle.stack",
-                    badge: nil,
-                    width: dockButtonWidth,
-                    height: GhosttyKeyboardChromeSizing.dockButtonHeight,
-                    accessibilityLabel: "Sessions",
-                    accessibilityHint: "Switch active sessions, resume recent or available sessions, or create a new session.",
-                    accessibilityIdentifier: "terminal.sessions",
-                    isEnabled: !isInteractionLocked,
-                    action: onShowSessions
-                )
-
-                GhosttyKeyboardChromeDockButton(
-                    systemName: "rectangle.on.rectangle",
-                    badge: windowBadge,
-                    width: dockButtonWidth,
-                    height: GhosttyKeyboardChromeSizing.dockButtonHeight,
-                    accessibilityLabel: windowAccessibilityLabel,
-                    accessibilityHint: navigation.tabsHint,
-                    accessibilityIdentifier: "terminal.windows",
-                    isEnabled: navigation.isTabsEnabled,
-                    action: onShowWindows
-                )
-                // The tab of every window: of the one on screen for the agent's actions on it, and of the others
-                // for its approvals there.
-                .agentWindowFrame(agentShownWindowKey)
-                .agentHighlightAnchor(AgentHighlightAnchorKey.windowsButton)
-
-                GhosttyKeyboardChromeDockButton(
-                    systemName: "square.split.2x1",
-                    badge: paneBadge,
-                    width: dockButtonWidth,
-                    height: GhosttyKeyboardChromeSizing.dockButtonHeight,
-                    accessibilityLabel: paneAccessibilityLabel,
-                    accessibilityHint: navigation.panesHint,
-                    accessibilityIdentifier: "terminal.panes",
-                    isEnabled: navigation.isPanesEnabled,
-                    action: onShowPanes
-                )
-            }
-        }
     }
 
     @ViewBuilder
@@ -596,39 +578,6 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             : GhosttyKeyboardChromeSizing.dockButtonWidth
     }
 
-    private var navigation: GhosttyKeyboardChromeNavigation {
-        GhosttyKeyboardChromeNavigation(
-            isEnabled: isEnabled && !isInteractionLocked,
-            isHeldByPopup: isNavigationHeldByPopup,
-            windowCount: windowCount,
-            paneCount: paneCount
-        )
-    }
-
-    private var windowAccessibilityLabel: String {
-        guard windowCount > 0 else { return topLevelNoun.plural }
-        return "\(topLevelNoun.singular) \(displayIndex(selectedWindowIndex, count: windowCount)) of \(windowCount)"
-    }
-
-    private var windowBadge: String? {
-        guard windowCount > 1 else { return nil }
-        return "\(displayIndex(selectedWindowIndex, count: windowCount))"
-    }
-
-
-    private var paneBadge: String? {
-        guard paneCount > 1 else { return nil }
-        return paneCount < 100 ? "\(paneCount)" : "99+"
-    }
-
-    private var paneAccessibilityLabel: String {
-        guard paneCount > 0 else { return "Panes" }
-        return "Panes, \(paneCount) \(paneCount == 1 ? "pane" : "panes")"
-    }
-
-    private func displayIndex(_ index: Int?, count: Int) -> Int {
-        min(max((index ?? 0) + 1, 1), max(count, 1))
-    }
 }
 
 /// Whether the toolbar's Tabs and Panes buttons work, and what each says it does.

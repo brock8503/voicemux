@@ -29,6 +29,27 @@ class RemuxUITestCase: XCTestCase {
 
     /// Opens the seeded server's session. Without `attachesTmux`, the
     /// simulated server never answers tmux, so the terminal stays connecting.
+    /// Home through the navigation menu: up from the windows to the servers, then All Servers.
+    func goHomeThroughMenu(file: StaticString = #filePath, line: UInt = #line) {
+        // Each open session keeps its terminal screen, and while one opens the button's accessibility frame can
+        // span the whole top row: touch the trailing end of the row, where the button is drawn.
+        let button = app.buttons.matching(identifier: "terminal.navigation").firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "no navigation button", file: file, line: line)
+        let frame = button.frame
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.maxX - frame.height / 2, dy: frame.midY))
+            .tap()
+        let home = app.buttons["terminal.navigation.home"]
+        let back = app.buttons["terminal.navigation.back"]
+        for _ in 0..<4 {
+            if home.waitForExistence(timeout: 1) { break }
+            guard back.waitForExistence(timeout: 2) else { break }
+            back.tap()
+        }
+        XCTAssertTrue(home.waitForExistence(timeout: 3), "no All Servers row", file: file, line: line)
+        home.tap()
+    }
+
     func launchSeededSimulatorTerminal(attachesTmux: Bool = true) {
         if attachesTmux {
             app.launchEnvironment["REMUX_UI_TEST_INPUT_READY"] = "1"

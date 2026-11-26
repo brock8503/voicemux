@@ -41,22 +41,22 @@ final class AgentUITests: AgentUITestCase {
 
     /// Before any conversation the agent's bar shows its placeholder over the toolbar, as Home's does, with no
     /// orb in the toolbar; Home is the ✕ at the top leading corner, on the sessions, tabs and panes row.
-    func testIdleBarAndHomeIsTheTopLeadingClose() {
+    func testIdleBarAndTheNavigationAreAtTheTop() {
         launchWithAgentScript("live-on-start")
         let dock = app.buttons["agent.dock"]
         let key = app.buttons["terminal.toolbar-key.0"]
-        let home = app.buttons["terminal.home"]
-        let windows = app.buttons["terminal.windows"].firstMatch
+        let title = app.buttons["terminal.navigation.title"]
+        let navigation = app.buttons["terminal.navigation"]
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
         XCTAssertTrue(element("agent.dock.placeholder").exists)
         XCTAssertTrue(app.buttons["agent.dock.voice"].exists)
         XCTAssertFalse(app.buttons["agent.launch"].exists, "the toolbar still has an orb beside the bar's")
         XCTAssertLessThan(dock.frame.maxY, key.frame.minY + 1, "the bar isn't over the toolbar")
         let width = app.windows.firstMatch.frame.width
-        XCTAssertLessThan(home.frame.midX, width / 4, "Home at \(home.frame)")
-        XCTAssertGreaterThan(windows.frame.midX, width / 2, "Tabs at \(windows.frame)")
-        XCTAssertEqual(home.frame.midY, windows.frame.midY, accuracy: 3)
-        XCTAssertLessThan(home.frame.maxY, key.frame.minY, "Home isn't over the terminal")
+        XCTAssertLessThan(title.frame.minX, width / 4, "Title at \(title.frame)")
+        XCTAssertGreaterThan(navigation.frame.midX, width * 3 / 4, "Navigation at \(navigation.frame)")
+        XCTAssertEqual(title.frame.midY, navigation.frame.midY, accuracy: 3)
+        XCTAssertLessThan(navigation.frame.maxY, key.frame.minY, "the navigation isn't over the terminal")
     }
 
     /// A tap on the waiting bar starts a text conversation in the drawer, with the composer taking the keyboard,
@@ -131,7 +131,7 @@ final class AgentUITests: AgentUITestCase {
         let dock = app.buttons["agent.dock"]
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
 
-        app.buttons["terminal.home"].tap()
+        goHomeThroughMenu()
         let resume = app.descendants(matching: .any)["library.active-session.show"].firstMatch
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
         resume.tap()
@@ -449,7 +449,7 @@ final class AgentUITests: AgentUITestCase {
         launchWithAgentScript("live-on-start")
         XCTAssertTrue(app.buttons["Open agent widget"].waitForExistence(timeout: 3))
 
-        app.buttons["terminal.home"].tap()
+        goHomeThroughMenu()
         app.buttons["library.settings"].tap()
         let form = app.collectionViews["settings.form"]
         XCTAssertTrue(form.waitForExistence(timeout: 3))
@@ -823,7 +823,8 @@ final class AgentUITests: AgentUITestCase {
         let tab = element("agent.highlight.window.4")
         XCTAssertTrue(tab.waitForExistence(timeout: 5), "calls: \(recordedControlCalls())")
         XCTAssertEqual(tab.value as? String, "new window")
-        XCTAssertTrue(app.buttons["terminal.windows"].label.hasSuffix("3 of 3"), app.buttons["terminal.windows"].label)
+        let title = app.buttons["terminal.navigation.title"]
+        XCTAssertFalse(title.label.hasSuffix("window-0"), "the new window isn't on screen: \(title.label)")
         XCTAssertFalse(app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'agent.highlight.pane.'")).firstMatch.exists)
     }
 
@@ -866,7 +867,6 @@ final class AgentUITests: AgentUITestCase {
         run.tap()
         XCTAssertTrue(waitForRecordedControlCall(prefix: "closePane(%1)", timeout: 3), "calls: \(recordedControlCalls())")
         XCTAssertTrue(app.staticTexts["agent.tool.c1.status"].waitForLabel(containing: "done", timeout: 3))
-        XCTAssertTrue(app.buttons["terminal.panes"].waitForLabel(containing: "1 pane", timeout: 3), app.buttons["terminal.panes"].label)
         XCTAssertTrue(outline.waitForNonExistence(timeout: 2), "the outline outlived its pane")
         XCTAssertFalse(element("agent.highlight").exists)
         XCTAssertFalse(element("agent.activity-chip").exists, "the closed pane went to the off-screen chip")
@@ -892,10 +892,10 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(waitForRecordedControlCall(prefix: "focusPane(%4)", timeout: 3), "calls: \(recordedControlCalls())")
         XCTAssertTrue(
             element("agent.highlight.pane.%4").waitForExistence(timeout: 3),
-            "the logs window isn't shown: \(app.buttons["terminal.windows"].label), chip \(chip.exists), calls \(recordedControlCalls())"
+            "the logs window isn't shown: \(app.buttons["terminal.navigation.title"].label), chip \(chip.exists), calls \(recordedControlCalls())"
         )
         XCTAssertTrue(chip.waitForNonExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["terminal.windows"].label.hasPrefix("Window 2 of 2"), app.buttons["terminal.windows"].label)
+        XCTAssertTrue(app.buttons["terminal.navigation.title"].label.hasSuffix("logs"), app.buttons["terminal.navigation.title"].label)
         XCTAssertEqual(terminal.frame, viewportWithChip, "the chip came and went, and the terminal resized with it")
     }
 

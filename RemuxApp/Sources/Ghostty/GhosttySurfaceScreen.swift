@@ -86,6 +86,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var toolbarKeyPage = 0
     @State private var keyboardResponderHandoff = GhosttyKeyboardResponderHandoff()
     @State private var selectionSheet: GhosttySurfaceSelectionSheet?
+    @State private var isNavigationMenuPresented = false
+    @State private var navigationMenuLevel = TerminalNavigationMenuLevel.windows
     /// The selection sheets' navigation bar as drawn, once a sheet has shown it.
     @State private var measuredSelectionSheetNavigationBarHeight: CGFloat?
     @State private var isFindPresented = false
@@ -125,6 +127,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     private let onRestartSession: () -> Void
     private let onShowSessions: () -> Void
     private let onShowLibrary: () -> Void
+    /// The servers and sessions around this terminal, which the navigation menu lists above its windows.
+    private let navigationContext: () -> TerminalNavigationContext
     /// What the Home button says of the agents waiting out of sight, read when the toolbar is drawn.
     private let waitingAgentStatus: () -> TerminalAgentStatus?
     private let onUpdateCredentials: () -> Void
@@ -149,6 +153,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         onRestartSession: @escaping () -> Void,
         onShowSessions: @escaping () -> Void,
         onShowLibrary: @escaping () -> Void,
+        navigationContext: @escaping () -> TerminalNavigationContext = { .empty },
         waitingAgentStatus: @escaping () -> TerminalAgentStatus? = { nil },
         onUpdateCredentials: @escaping () -> Void,
         onEditServer: @escaping () -> Void,
@@ -167,6 +172,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         self.onRestartSession = onRestartSession
         self.onShowSessions = onShowSessions
         self.onShowLibrary = onShowLibrary
+        self.navigationContext = navigationContext
         self.waitingAgentStatus = waitingAgentStatus
         self.onUpdateCredentials = onUpdateCredentials
         self.onEditServer = onEditServer
@@ -505,6 +511,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     .allowsHitTesting(!isBottomChromeCovered)
                     .accessibilityHidden(isBottomChromeCovered)
                     .animation(.easeOut(duration: 0.15), value: isBottomChromeCovered)
+            }
+            .overlay(alignment: .topTrailing) {
+                navigationMenuLayer()
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Color.clear
@@ -887,13 +896,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             paneCount: interactionProjection.paneCount,
             isNavigationHeldByPopup: screenProjection.viewport.popup != nil,
             isComposerPresented: isActiveComposerPresented,
-            onShowSessions: onShowSessions,
-            onShowLibrary: onShowLibrary,
+            locationTitle: navigationLocationTitle,
+            onShowNavigation: showNavigationMenu,
             waitingAgentStatus: waitingAgentStatus,
-            onShowWindows: {
-                showWindows()
-            },
-            onShowPanes: showPanes,
             onOpenComposer: openComposer,
             onToggleKeyboard: toggleKeyboardChrome,
             onToggleModifier: toggleModifier,
@@ -1805,6 +1810,87 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             break
         }
         return consumesDraft || sendTerminalKeyEvent(event)
+    }
+
+    // MARK: Navigation menu
+
+    /// "session › window" for the top row's title.
+    private var navigationLocationTitle: String {
+        let projection = model.windowSelectionSheetRenderProjection(group: nil)
+        guard let window = projection.windows.first(where: \.isSelected) else { return presentation.sessionName }
+        return "\(presentation.sessionName) › \(window.displayName)"
+    }
+
+    private func showNavigationMenu() {
+        presentAfterDockingAgent {
+            guard !composer.isSubmitting else { return }
+            model.claimActiveTmuxViewportIfNeeded()
+            navigationMenuLevel = .windows
+            withAnimation(.snappy(duration: 0.22)) { isNavigationMenuPresented = true }
+        }
+    }
+
+    /// Closes at once: a row can take the app off this screen, and a removal still animating there would leave
+    /// its tap-catching layer behind for the next visit.
+    private func closeNavigationMenu() {
+        isNavigationMenuPresented = false
+    }
+
+    @ViewBuilder
+    private func navigationMenuLayer() -> some View {
+        if isNavigationMenuPresented {
+            ZStack(alignment: .topTrailing) {
+                // A tap outside the menu closes it.
+                Color.black.opacity(0.001)
+                    .ignoresSafeArea()
+                    .onTapGesture { closeNavigationMenu() }
+                    .accessibilityHidden(true)
+                TerminalNavigationMenu(
+                    context: navigationContext(),
+                    topology: navigationTopology,
+                    level: $navigationMenuLevel,
+                    onClose: closeNavigationMenu
+                )
+                .padding(.top, 56)
+                .padding(.trailing, 12)
+                .transition(.asymmetric(
+                    insertion: .scale(scale: 0.85, anchor: .topTrailing).combined(with: .opacity),
+                    removal: .identity
+                ))
+            }
+        }
+    }
+
+    private var navigationTopology: TerminalNavigationTopology {
+        let windows = TerminalNavigationProjection.windows(model.windowSelectionSheetRenderProjection(group: nil))
+        let currentWindowID = windows.first(where: \.isCurrent)?.id
+        return TerminalNavigationTopology(
+            sessionName: presentation.sessionName,
+            windowNoun: model.topLevelNoun,
+            windows: windows,
+            panes: { id in TerminalNavigationProjection.panes(model.paneSelectionSheetRenderProjection(topLevelID: id)) },
+            isPaneZoomed: currentWindowID.map { model.paneSelectionSheetRenderProjection(topLevelID: $0).isServerZoomed } ?? false,
+            canCreateWindow: true,
+            selectWindow: { id in
+                guard id != currentWindowID else { return }
+                _ = model.focusTopLevel(id)
+                refocusSystemKeyboardIfActive()
+            },
+            selectPane: { id in selectPaneFromSelectionSheet(id) },
+            createWindow: createTopLevelFromSelectionSheet,
+            splitPane: { windowID, downward in
+                splitFocusedPaneFromSelectionSheet(
+                    topLevelID: windowID,
+                    direction: downward ? GHOSTTY_SPLIT_DIRECTION_DOWN : GHOSTTY_SPLIT_DIRECTION_RIGHT,
+                    event: downward ? "ui.menu.splitDown" : "ui.menu.splitRight"
+                )
+            },
+            zoomPane: { _, zoomed in setFocusedPaneZoomedFromSelectionSheet(zoomed) },
+            renameWindow: { id, name in _ = model.renameTopLevel(id, to: name) },
+            renamePane: { id, name in _ = model.renamePane(id, to: name) },
+            closeWindow: closeTopLevelFromSelectionSheet,
+            closePane: { id, windowID in closePaneFromSelectionSheet(id, topLevelID: windowID) }
+        )
     }
 
     private func showWindows() {

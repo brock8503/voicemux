@@ -1,0 +1,84 @@
+import XCTest
+
+/// The terminal's one navigation menu: its title and button, its levels, and each row's two targets.
+final class NavigationMenuUITests: RemuxUITestCase {
+    func testTheTitleAndTheButtonOpenTheMenuOnItsWindows() {
+        launchSeededSimulatorTerminal()
+        let title = app.buttons["terminal.navigation.title"]
+        let button = app.buttons["terminal.navigation"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        let width = app.windows.firstMatch.frame.width
+        XCTAssertLessThan(title.frame.minX, width / 4, "the title isn't on the leading edge: \(title.frame)")
+        XCTAssertGreaterThan(button.frame.midX, width * 3 / 4, "the button isn't under a right thumb: \(button.frame)")
+        XCTAssertFalse(app.buttons["terminal.home"].exists, "Home is in the menu now")
+
+        button.tap()
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        attach(app.screenshot(), name: "menu-windows")
+        XCTAssertTrue(app.buttons["terminal.navigation.new-window"].exists)
+        let window = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'terminal.navigation.window.' AND NOT identifier ENDSWITH '.connect'")).firstMatch
+        XCTAssertTrue(window.exists, "no window rows")
+
+        // The title opens the window's panes; back returns to the windows.
+        window.tap()
+        let split = app.buttons["terminal.navigation.split"]
+        XCTAssertTrue(split.waitForExistence(timeout: 2))
+        split.tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.split-right"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["terminal.navigation.split-down"].exists)
+        attach(app.screenshot(), name: "menu-panes")
+        app.buttons["terminal.navigation.back"].tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitForExistence(timeout: 2))
+
+        // Back from the windows goes up to the server's sessions, the current one connected.
+        app.buttons["terminal.navigation.back"].tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.new-session"].waitForExistence(timeout: 2))
+        attach(app.screenshot(), name: "menu-sessions")
+        app.buttons["terminal.navigation.back"].tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.home"].waitForExistence(timeout: 2))
+        attach(app.screenshot(), name: "menu-servers")
+
+        // A tap outside closes it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)).tap()
+        XCTAssertTrue(menu.waitForNonExistence(timeout: 2))
+
+        title.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+    }
+
+    /// A window's leading icon goes to it at once; its title only opens its panes.
+    func testAWindowsIconGoesThereAndItsTitleOpensItsPanes() {
+        app.launchEnvironment["REMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]},{"id":2,"index":4,"name":"a-very-long-window-name-that-runs-past-the-menu","panes":[5]}]"#
+        launchSeededSimulatorTerminal()
+        let title = app.buttons["terminal.navigation.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.label.hasSuffix("window-0"), title.label)
+
+        app.buttons["terminal.navigation"].tap()
+        let logs = app.buttons["terminal.navigation.window.logs"]
+        XCTAssertTrue(logs.waitForExistence(timeout: 3))
+        attach(app.screenshot(), name: "menu-long-name")
+        let long = app.buttons["terminal.navigation.window.a-very-long-window-name-that-runs-past-the-menu"]
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
+        XCTAssertLessThanOrEqual(long.frame.maxX, menu.frame.maxX + 1, "the long name pushed past the menu: \(long.frame)")
+        logs.tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.split"].waitForExistence(timeout: 2))
+        XCTAssertTrue(title.label.hasSuffix("window-0"), "opening a window's panes went to it: \(title.label)")
+        app.buttons["terminal.navigation.back"].tap()
+
+        app.buttons["terminal.navigation.window.logs.connect"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["terminal.navigation.menu"].waitForNonExistence(timeout: 2))
+        let moved = NSPredicate { _, _ in title.label.hasSuffix("logs") }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: moved, object: nil)], timeout: 5), .completed,
+                       title.label)
+    }
+
+    private func attach(_ screenshot: XCUIScreenshot, name: String) {
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

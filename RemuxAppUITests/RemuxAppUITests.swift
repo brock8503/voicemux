@@ -661,24 +661,21 @@ final class RemuxAppUITests: RemuxUITestCase {
     /// On a tmux session the Tabs sheet covers the terminal, which gives up the keyboard under it and gets it
     /// back when the sheet closes. A responder left under a sheet has UIKit bring its keyboard back over the
     /// sheet for anything there that reloads input views, as a menu's list does.
-    func testTheTerminalGivesUpTheKeyboardUnderTheTabsSheet() {
+    /// The navigation menu floats over the terminal's head, so the keyboard stays up under it and after it.
+    func testTheNavigationMenuLeavesTheKeyboardUp() {
         launchSeededSimulatorTerminal()
         let terminal = app.otherElements["terminal.screen"]
         XCTAssertTrue(terminal.waitForExistence(timeout: 5))
         terminal.tap()
-        XCTAssertNotNil(waitForKeyboardPresence(true, label: "terminal keyboard before Tabs"))
-        XCTAssertTrue(waitForTerminalFirstResponder(true), "The terminal didn't take the keyboard.")
+        XCTAssertNotNil(waitForKeyboardPresence(true, label: "terminal keyboard before the menu"))
 
-        openWindowsSheet()
-        XCTAssertNotNil(waitForKeyboardPresence(false, label: "Tabs over the terminal"))
-        XCTAssertTrue(waitForTerminalFirstResponder(false), "The terminal kept the keyboard under Tabs.")
-
-        let close = app.buttons["terminal.windows.close"]
-        XCTAssertTrue(close.waitForExistence(timeout: 5))
-        close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
-        XCTAssertNotNil(waitForKeyboardPresence(true, label: "terminal keyboard after Tabs"))
-        XCTAssertTrue(waitForTerminalFirstResponder(true), "The terminal didn't get the keyboard back after Tabs.")
+        app.buttons["terminal.navigation"].tap()
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'terminal.navigation.window.' AND identifier ENDSWITH '.connect'")).firstMatch.tap()
+        XCTAssertTrue(menu.waitForNonExistence(timeout: 3))
+        XCTAssertNotNil(waitForKeyboardPresence(true, label: "terminal keyboard after the menu"))
+        XCTAssertTrue(waitForTerminalFirstResponder(true), "The terminal lost the keyboard to the menu.")
     }
 
     func testComposerTogglePreservesKeyboardWhileReservingComposerViewport() {
@@ -6949,8 +6946,7 @@ final class RemuxAppUITests: RemuxUITestCase {
     }
 
     private func openHomeFromTerminal() {
-        let homeButton = waitForTerminalHomeButton()
-        tapTerminalHomeButton(homeButton)
+        goHomeThroughMenu()
 
         XCTAssertTrue(app.descendants(matching: .any)["library.list"].waitForExistence(timeout: 5))
     }
@@ -6999,8 +6995,8 @@ final class RemuxAppUITests: RemuxUITestCase {
         if let button = terminalHomeButton(timeout: timeout, allowMissing: false) {
             return button
         }
-        XCTFail("Missing terminal Home button.")
-        return app.buttons["terminal.home"].firstMatch
+        XCTFail("Missing terminal navigation button.")
+        return app.buttons["terminal.navigation"].firstMatch
     }
 
     private func optionalTerminalHomeButton(timeout: TimeInterval = 2) -> XCUIElement? {
@@ -7012,12 +7008,12 @@ final class RemuxAppUITests: RemuxUITestCase {
         allowMissing: Bool
     ) -> XCUIElement? {
         let deadline = Date().addingTimeInterval(timeout)
-        let identifiedButtons = app.buttons.matching(identifier: "terminal.home")
-        let labeledButtons = app.buttons.matching(NSPredicate(format: "label == %@", "Home"))
+        let identifiedButtons = app.buttons.matching(identifier: "terminal.navigation")
+        let labeledButtons = app.buttons.matching(NSPredicate(format: "label == %@", "Navigate"))
         var firstExisting: XCUIElement?
 
         while Date() < deadline {
-            if let button = uniqueHittableElement(in: identifiedButtons, description: "terminal.home") {
+            if let button = uniqueHittableElement(in: identifiedButtons, description: "terminal.navigation") {
                 return button
             }
 
@@ -7035,7 +7031,7 @@ final class RemuxAppUITests: RemuxUITestCase {
         }
 
         if !allowMissing {
-            XCTFail("Missing terminal Home button.")
+            XCTFail("Missing terminal navigation button.")
         }
         return nil
     }
