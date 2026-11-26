@@ -444,8 +444,13 @@ final class ShortcutPaletteUITests: XCTestCase {
     }
 
     private func dragShortcutRow(named source: String, to destination: String) {
-        let sourceHandle = app.buttons["Reorder \(source)"]
-        let destinationHandle = app.buttons["Reorder \(destination)"]
+        // In Edit, iOS names a handle after its row's label, which for a row with no hint is its delete control's,
+        // and drops that row's title, so the handles are taken in the rows' order: the source's row is above.
+        let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
+        XCTAssertTrue(handles.firstMatch.waitForExistence(timeout: 2), "No reorder handles")
+        let ordered = handles.allElementsBoundByIndex.sorted { $0.frame.minY < $1.frame.minY }
+        let sourceHandle = ordered[0]
+        let destinationHandle = ordered.count > 1 ? ordered[1] : app.buttons["Reorder \(destination)"]
         XCTAssertTrue(sourceHandle.waitForExistence(timeout: 2), "Missing source shortcut \(source)")
         XCTAssertTrue(destinationHandle.waitForExistence(timeout: 2), "Missing destination shortcut \(destination)")
 
