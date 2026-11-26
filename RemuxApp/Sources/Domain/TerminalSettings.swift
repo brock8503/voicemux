@@ -317,63 +317,58 @@ enum TerminalToolbarKey: String, CaseIterable, Codable, Sendable {
     }
 }
 
-/// Three toolbar keys shown together.
-struct TerminalToolbarKeyPage: Equatable, Codable, Sendable {
-    var first: TerminalToolbarKey
-    var second: TerminalToolbarKey
-    var third: TerminalToolbarKey
+/// The toolbar's keys in order. The toolbar shows as many as fit at a time and pages through the rest. Never empty.
+struct TerminalToolbarKeys: Equatable, Codable, Sendable {
+    static let `default` = Self([.control, .escape, .tab, .shiftTab, .shift, .alt])
 
-    var values: [TerminalToolbarKey] {
-        [first, second, third]
+    /// How many keys the settings' summary row names before it counts the rest.
+    static let compactSummaryCount = 3
+
+    private(set) var values: [TerminalToolbarKey]
+
+    init(_ values: [TerminalToolbarKey]) {
+        self.values = values.isEmpty ? Self.default.values : values
+    }
+
+    init(first: TerminalToolbarKey, second: TerminalToolbarKey, third: TerminalToolbarKey) {
+        self.init([first, second, third])
+    }
+
+    var count: Int { values.count }
+
+    subscript(index: Int) -> TerminalToolbarKey {
+        get { values[index] }
+        set { values[index] = newValue }
+    }
+
+    mutating func append(_ key: TerminalToolbarKey) {
+        values.append(key)
+    }
+
+    /// Leaves the last key: the toolbar always has one.
+    mutating func remove(atOffsets offsets: IndexSet) {
+        let remaining = values.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
+        guard !remaining.isEmpty else { return }
+        values = remaining
+    }
+
+    mutating func move(fromOffsets source: IndexSet, toOffset destination: Int) {
+        let moving = source.sorted().map { values[$0] }
+        var rest = values.enumerated().filter { !source.contains($0.offset) }.map(\.element)
+        let insertAt = destination - source.filter { $0 < destination }.count
+        rest.insert(contentsOf: moving, at: min(max(insertAt, 0), rest.count))
+        values = rest
     }
 
     var summary: String {
         values.map(\.settingsTitle).joined(separator: ", ")
     }
 
+    /// The first few keys, and how many more follow.
     var compactSummary: String {
-        values.map(\.toolbarTitle).joined(separator: " · ")
-    }
-}
-
-/// The toolbar's key pages, swiped through three keys at a time. Never empty.
-struct TerminalToolbarKeys: Equatable, Codable, Sendable {
-    static let `default` = Self(pages: [
-        TerminalToolbarKeyPage(first: .control, second: .escape, third: .tab),
-        TerminalToolbarKeyPage(first: .shiftTab, second: .shift, third: .alt),
-    ])
-
-    private(set) var pages: [TerminalToolbarKeyPage]
-
-    init(pages: [TerminalToolbarKeyPage]) {
-        self.pages = pages.isEmpty ? Self.default.pages : pages
-    }
-
-    /// A single page.
-    init(first: TerminalToolbarKey, second: TerminalToolbarKey, third: TerminalToolbarKey) {
-        self.init(pages: [TerminalToolbarKeyPage(first: first, second: second, third: third)])
-    }
-
-    subscript(page index: Int) -> TerminalToolbarKeyPage {
-        get { pages[index] }
-        set { pages[index] = newValue }
-    }
-
-    /// Every key, page by page.
-    var values: [TerminalToolbarKey] {
-        pages.flatMap(\.values)
-    }
-
-    var summary: String {
-        guard pages.count > 1 else { return pages[0].summary }
-        return pages.enumerated()
-            .map { "Page \($0.offset + 1): \($0.element.summary)" }
-            .joined(separator: ". ")
-    }
-
-    /// The first page, which the toolbar shows until it is swiped.
-    var compactSummary: String {
-        pages[0].compactSummary
+        let shown = values.prefix(Self.compactSummaryCount).map(\.toolbarTitle).joined(separator: " · ")
+        let more = values.count - Self.compactSummaryCount
+        return more > 0 ? "\(shown) +\(more)" : shown
     }
 
     /// The modifiers some key on the toolbar can arm.
@@ -386,33 +381,55 @@ struct TerminalToolbarKeys: Equatable, Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case keys
         case pages
     }
 
-    /// Settings from before pages hold one page's three keys; they keep those keys as the first page
-    /// and gain the default second page. A page with a key this build doesn't know is left out, so a
-    /// newer build's settings still load.
+    /// Reads the list, then the pages of three it replaced, then the single page before those, which gains the
+    /// default second page's keys. A key this build doesn't know is left out of a list; a page holding one is left
+    /// out whole, as those builds did.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        if container.contains(.pages) {
-            let pages = try container.decode([DecodedPage].self, forKey: .pages).compactMap(\.page)
-            self.init(pages: pages)
+        if container.contains(.keys) {
+            let keys = try container.decode([DecodedKey].self, forKey: .keys).compactMap(\.key)
+            self.init(keys)
+        } else if container.contains(.pages) {
+            let pages = try container.decode([DecodedPage].self, forKey: .pages).compactMap(\.keys)
+            self.init(pages.flatMap { $0 })
         } else {
-            self.init(pages: [try TerminalToolbarKeyPage(from: decoder)] + Self.default.pages.dropFirst())
+            let first = try LegacyPage(from: decoder)
+            self.init(first.keys + Self.default.values.dropFirst(3))
         }
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(pages, forKey: .pages)
+        try container.encode(values, forKey: .keys)
+    }
+
+    private struct DecodedKey: Decodable {
+        let key: TerminalToolbarKey?
+
+        init(from decoder: Decoder) throws {
+            key = try? TerminalToolbarKey(from: decoder)
+        }
     }
 
     private struct DecodedPage: Decodable {
-        let page: TerminalToolbarKeyPage?
+        let keys: [TerminalToolbarKey]?
 
         init(from decoder: Decoder) throws {
-            page = try? TerminalToolbarKeyPage(from: decoder)
+            keys = (try? LegacyPage(from: decoder))?.keys
         }
+    }
+
+    /// Three keys, as settings saved them before the list.
+    private struct LegacyPage: Decodable {
+        let first: TerminalToolbarKey
+        let second: TerminalToolbarKey
+        let third: TerminalToolbarKey
+
+        var keys: [TerminalToolbarKey] { [first, second, third] }
     }
 }
 

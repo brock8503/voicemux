@@ -1270,43 +1270,43 @@ final class RemuxAppUITests: RemuxUITestCase {
     }
 
     func testToolbarKeyPagesSwipeArmAndOpenShortcuts() {
-        launchSeededSimulatorTerminal()
+        launchWithTwoPagesOfToolbarKeys()
 
-        let keys = (0..<6).map { app.buttons["terminal.toolbar-key.\($0)"] }
+        let keys = (0..<12).map { app.buttons["terminal.toolbar-key.\($0)"] }
         XCTAssertEqual(keys.prefix(3).map { $0.label }, ["Control", "Escape", "Tab"])
         XCTAssertTrue(isOnShownKeyPage(keys[0]))
-        XCTAssertFalse(isOnShownKeyPage(keys[3]))
+        XCTAssertFalse(isOnShownKeyPage(keys[6]))
         attachScreenshot(named: "toolbar-key-pages-1-keyboard-hidden")
 
         // A swipe that starts on a key changes page instead of pressing it.
         swipeToolbarKeys(from: keys[1], toLeft: true)
-        XCTAssertTrue(waitUntilOnShownPage(keys[3]))
-        XCTAssertEqual(keys.suffix(3).map { $0.label }, ["Shift-Tab", "Shift", "Alt"])
+        XCTAssertTrue(waitUntilOnShownPage(keys[6]))
+        XCTAssertEqual(keys[6...8].map { $0.label }, ["Shift-Tab", "Shift", "Alt"])
         XCTAssertFalse(isOnShownKeyPage(keys[0]))
         attachScreenshot(named: "toolbar-key-pages-2-keyboard-hidden")
 
-        keys[4].tap()
-        XCTAssertEqual(keys[4].value as? String, "Armed")
+        keys[7].tap()
+        XCTAssertEqual(keys[7].value as? String, "Armed")
         attachScreenshot(named: "toolbar-key-pages-2-shift-armed")
-        swipeToolbarKeys(from: keys[3], toLeft: false)
+        swipeToolbarKeys(from: keys[6], toLeft: false)
         XCTAssertTrue(waitUntilOnShownPage(keys[0]))
         swipeToolbarKeys(from: keys[0], toLeft: true)
-        XCTAssertTrue(waitUntilOnShownPage(keys[3]))
-        keys[4].tap()
-        XCTAssertNotEqual(keys[4].value as? String, "Armed")
+        XCTAssertTrue(waitUntilOnShownPage(keys[6]))
+        keys[7].tap()
+        XCTAssertNotEqual(keys[7].value as? String, "Armed")
 
         // Alt brings the keyboard up, as Control does.
-        keys[5].tap()
-        XCTAssertEqual(keys[5].value as? String, "Armed")
+        keys[8].tap()
+        XCTAssertEqual(keys[8].value as? String, "Armed")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        keys[5].tap()
-        swipeToolbarKeys(from: keys[4], toLeft: false)
+        keys[8].tap()
+        swipeToolbarKeys(from: keys[7], toLeft: false)
         XCTAssertTrue(waitUntilOnShownPage(keys[0]))
 
         // Every page's first key opens Shortcuts when held.
         swipeToolbarKeys(from: keys[1], toLeft: true)
-        XCTAssertTrue(waitUntilOnShownPage(keys[3]))
-        keys[3].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
+        XCTAssertTrue(waitUntilOnShownPage(keys[6]))
+        keys[6].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
         XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitForExistence(timeout: 2))
         attachScreenshot(named: "toolbar-key-pages-2-first-key-shortcuts")
     }
@@ -1314,14 +1314,14 @@ final class RemuxAppUITests: RemuxUITestCase {
     /// A swipe that starts on any key of the page turns the page and presses nothing: the key's press feedback starts
     /// at touch-down, and the swipe still belongs to the page scroll view.
     func testToolbarSwipeFromEveryKeyTurnsPage() {
-        launchSeededSimulatorTerminal()
-        let keys = (0..<6).map { app.buttons["terminal.toolbar-key.\($0)"] }
+        launchWithTwoPagesOfToolbarKeys()
+        let keys = (0..<12).map { app.buttons["terminal.toolbar-key.\($0)"] }
         XCTAssertTrue(keys[0].waitForExistence(timeout: 5))
         for slot in 0..<3 {
             swipeToolbarKeys(from: keys[slot], toLeft: true)
-            XCTAssertTrue(waitUntilOnShownPage(keys[3]), "A swipe from key \(slot) didn't turn the page")
+            XCTAssertTrue(waitUntilOnShownPage(keys[6]), "A swipe from key \(slot) didn't turn the page")
             XCTAssertNotEqual(keys[0].value as? String, "Armed", "A swipe from key \(slot) armed ctrl")
-            swipeToolbarKeys(from: keys[4], toLeft: false)
+            swipeToolbarKeys(from: keys[7], toLeft: false)
             XCTAssertTrue(waitUntilOnShownPage(keys[0]))
         }
     }
@@ -1352,6 +1352,7 @@ final class RemuxAppUITests: RemuxUITestCase {
         app.launchEnvironment.merge(
             [
                 "REMUX_UI_TEST_TOOLBAR_GLIDE": "1",
+                "REMUX_UI_TEST_TOOLBAR_KEYS": Self.twoPagesOfToolbarKeys,
                 "REMUX_UI_TEST_INPUT_READY": "1",
                 "REMUX_UI_TESTING": "1",
                 "REMUX_DEBUG_SEED_CONNECTION": "1",
@@ -1406,7 +1407,7 @@ final class RemuxAppUITests: RemuxUITestCase {
             settingsForm.swipeUp()
         }
         XCTAssertTrue(toolbarKeys.waitForExistence(timeout: 2))
-        XCTAssertEqual(toolbarKeys.value as? String, "Page 1: Control, Escape, Tab. Page 2: Shift-Tab, Shift, Alt")
+        XCTAssertEqual(toolbarKeys.value as? String, "Control, Escape, Tab, Shift-Tab, Shift, Alt")
         attachScreenshot(named: "settings-toolbar-keys-row-default")
         toolbarKeys.tap()
 
@@ -1420,21 +1421,35 @@ final class RemuxAppUITests: RemuxUITestCase {
         attachScreenshot(named: "settings-toolbar-keys-default")
 
         first.tap()
-        XCTAssertTrue(app.navigationBars["First Key"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.navigationBars["Key 1"].waitForExistence(timeout: 2))
         attachScreenshot(named: "settings-toolbar-keys-picker")
         selectToolbarKey("Page Down")
         XCTAssertEqual(first.value as? String, "Page Down")
 
         second.tap()
-        XCTAssertTrue(app.navigationBars["Second Key"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.navigationBars["Key 2"].waitForExistence(timeout: 2))
         selectToolbarKey("Page Down")
         XCTAssertEqual(second.value as? String, "Page Down")
 
         third.tap()
-        XCTAssertTrue(app.navigationBars["Third Key"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.navigationBars["Key 3"].waitForExistence(timeout: 2))
         selectToolbarKey("Home")
         XCTAssertEqual(third.value as? String, "Home")
         attachScreenshot(named: "settings-toolbar-keys-customized")
+
+        let add = app.buttons["settings.toolbar-keys.add"]
+        if !add.waitForExistence(timeout: 1) { app.swipeUp() }
+        add.tap()
+        let shift = app.buttons["settings.toolbar-keys.add.shift"]
+        XCTAssertTrue(shift.waitForExistence(timeout: 2))
+        shift.tap()
+        let added = app.buttons["settings.toolbar-keys.slot.6"]
+        XCTAssertTrue(added.waitForExistence(timeout: 2))
+        XCTAssertEqual(added.value as? String, "Shift")
+        added.swipeLeft()
+        XCTAssertTrue(app.buttons["Delete"].waitForExistence(timeout: 2))
+        app.buttons["Delete"].tap()
+        XCTAssertFalse(added.waitForExistence(timeout: 1))
 
         let reset = app.buttons["settings.toolbar-keys.reset"]
         XCTAssertTrue(reset.waitForExistence(timeout: 2))
@@ -6078,6 +6093,14 @@ final class RemuxAppUITests: RemuxUITestCase {
 
     /// A quick flick from the key's centre. It stops short of the screen's edge: the first key sits near it, and a
     /// drag that runs off the screen doesn't always reach the scroll view.
+    /// Six keys a page on this phone; the second page leads with the modifiers.
+    static let twoPagesOfToolbarKeys = "control,escape,tab,enter,home,pageDown,shiftTab,shift,alt,enter,home,pageUp"
+
+    private func launchWithTwoPagesOfToolbarKeys() {
+        app.launchEnvironment["REMUX_UI_TEST_TOOLBAR_KEYS"] = Self.twoPagesOfToolbarKeys
+        launchSeededSimulatorTerminal()
+    }
+
     private func swipeToolbarKeys(from key: XCUIElement, toLeft: Bool) {
         let start = key.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let distance = toLeft ? min(90, key.frame.midX - 8) : 90

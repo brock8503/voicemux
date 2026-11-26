@@ -120,17 +120,28 @@ final class TerminalSettingsTests: XCTestCase {
         XCTAssertEqual(keys.compactSummary, "esc · esc · pgdn")
     }
 
-    func testDefaultToolbarHasTwoPages() {
-        XCTAssertEqual(TerminalToolbarKeys.default.pages.map(\.values), [
-            [.control, .escape, .tab],
-            [.shiftTab, .shift, .alt],
-        ])
-        XCTAssertEqual(TerminalToolbarKeys.default.compactSummary, "ctrl · esc · tab")
-        XCTAssertEqual(
-            TerminalToolbarKeys.default.summary,
-            "Page 1: Control, Escape, Tab. Page 2: Shift-Tab, Shift, Alt"
-        )
+    func testDefaultToolbarHasSixKeys() {
+        XCTAssertEqual(TerminalToolbarKeys.default.values, [.control, .escape, .tab, .shiftTab, .shift, .alt])
+        XCTAssertEqual(TerminalToolbarKeys.default.compactSummary, "ctrl · esc · tab +3")
+        XCTAssertEqual(TerminalToolbarKeys.default.summary, "Control, Escape, Tab, Shift-Tab, Shift, Alt")
         XCTAssertEqual(TerminalToolbarKeys.default.modifiers, [.control, .shift, .option])
+    }
+
+    func testToolbarKeysAddRemoveAndMoveButKeepOne() {
+        var keys = TerminalToolbarKeys(first: .control, second: .escape, third: .tab)
+        keys.append(.home)
+        XCTAssertEqual(keys.values, [.control, .escape, .tab, .home])
+
+        keys.move(fromOffsets: [3], toOffset: 0)
+        XCTAssertEqual(keys.values, [.home, .control, .escape, .tab])
+        keys.move(fromOffsets: [0], toOffset: 4)
+        XCTAssertEqual(keys.values, [.control, .escape, .tab, .home])
+
+        keys.remove(atOffsets: [1, 2])
+        XCTAssertEqual(keys.values, [.control, .home])
+        keys.remove(atOffsets: [0, 1])
+        XCTAssertEqual(keys.values, [.control, .home], "the toolbar keeps a key")
+        XCTAssertEqual(TerminalToolbarKeys([]), .default)
     }
 
     func testToolbarKeysSavedBeforePagesKeepTheirKeysAndGainTheSecondPage() throws {
@@ -138,26 +149,23 @@ final class TerminalSettingsTests: XCTestCase {
 
         let keys = try JSONDecoder().decode(TerminalToolbarKeys.self, from: data)
 
-        XCTAssertEqual(keys.pages.map(\.values), [
-            [.escape, .control, .home],
-            [.shiftTab, .shift, .alt],
-        ])
+        XCTAssertEqual(keys.values, [.escape, .control, .home, .shiftTab, .shift, .alt])
     }
 
-    func testToolbarKeyPagesRoundTripAndSkipAPageWithAnUnknownKey() throws {
-        let keys = TerminalToolbarKeys(pages: [
-            TerminalToolbarKeyPage(first: .alt, second: .pageUp, third: .pageDown),
-            TerminalToolbarKeyPage(first: .shift, second: .tab, third: .enter),
-        ])
-        XCTAssertEqual(try JSONDecoder().decode(TerminalToolbarKeys.self, from: JSONEncoder().encode(keys)), keys)
-
-        let newer = Data(#"{"pages":[{"first":"control","second":"meta","third":"tab"},{"first":"alt","second":"escape","third":"tab"}]}"#.utf8)
-        XCTAssertEqual(try JSONDecoder().decode(TerminalToolbarKeys.self, from: newer).pages.map(\.values), [
-            [.alt, .escape, .tab],
-        ])
+    func testToolbarKeyPagesBecomeOneListAndSkipAPageWithAnUnknownKey() throws {
+        let pages = Data(#"{"pages":[{"first":"control","second":"meta","third":"tab"},{"first":"alt","second":"escape","third":"tab"}]}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(TerminalToolbarKeys.self, from: pages).values, [.alt, .escape, .tab])
 
         let unreadable = Data(#"{"pages":[{"first":"meta","second":"escape","third":"tab"}]}"#.utf8)
         XCTAssertEqual(try JSONDecoder().decode(TerminalToolbarKeys.self, from: unreadable), .default)
+    }
+
+    func testToolbarKeysRoundTripAndSkipAnUnknownKey() throws {
+        let keys = TerminalToolbarKeys([.alt, .pageUp, .pageDown, .shift, .tab, .enter, .home])
+        XCTAssertEqual(try JSONDecoder().decode(TerminalToolbarKeys.self, from: JSONEncoder().encode(keys)), keys)
+
+        let newer = Data(#"{"keys":["control","meta","tab"]}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(TerminalToolbarKeys.self, from: newer).values, [.control, .tab])
     }
 
     func testModifierKeysArmAndShiftTabSendsTabWithShift() {

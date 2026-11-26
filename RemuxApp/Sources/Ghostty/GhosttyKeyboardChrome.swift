@@ -34,6 +34,16 @@ enum GhosttyKeyboardChromeSizing {
     static let dockButtonHeight: CGFloat = 38
     static let dockButtonWidth: CGFloat = 38
     static let compactDockButtonWidth: CGFloat = 35
+    /// Every toolbar key is this wide, however many there are: the group fits as many as its width holds.
+    static let toolbarKeyWidth: CGFloat = 44
+    static let compactToolbarKeyWidth: CGFloat = 40
+
+    /// How many fixed-width keys a page holds; three before the width is measured, as the settings group them.
+    static func keysPerPage(width: CGFloat, keyWidth: CGFloat, spacing: CGFloat) -> Int {
+        guard width > 0 else { return 3 }
+        return max(1, Int(((width + spacing) / (keyWidth + spacing)).rounded(.down)))
+    }
+
     /// Toolbar key labels, sized so every label fits a compact key without shrinking.
     static let keyLabelFontSize: CGFloat = 12
     /// The disc behind an armed or pressed key, smaller than the key at either width: it stays clear of the page
@@ -326,11 +336,12 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
 
     @ViewBuilder
     private var terminalKeyControls: some View {
-        let pages = toolbarKeys.pages
+        let pages = displayedKeyPages
         if pages.count == 1 {
             controlGroup {
-                keyPage(pages[0], index: 0)
+                keyPage(pages[0])
                     .frame(maxWidth: .infinity)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { updateKeyAreaWidth($0) }
             }
         } else {
             // The dots are part of the group's content, under the keys in its bottom padding: drawn outside the
@@ -338,7 +349,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             controlGroup {
                 pagedKeys(pages)
                     .frame(maxWidth: .infinity)
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { keyAreaWidth = $0 }
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { updateKeyAreaWidth($0) }
                     // While a key on the page on show is armed the dots step aside, so its disc has the room.
                     .overlay(alignment: .bottom) {
                         keyPageDots(pages)
@@ -380,17 +391,38 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         }
     }
 
-    private func shownPageIndex(_ pages: [TerminalToolbarKeyPage]) -> Int {
+    /// Whole points only, and nothing narrower than a key: a width caught mid-animation would regroup the keys,
+    /// which moves the group and measures it again.
+    private func updateKeyAreaWidth(_ width: CGFloat) {
+        let width = width.rounded(.down)
+        guard width >= toolbarKeyWidth, abs(width - keyAreaWidth) >= 1 else { return }
+        keyAreaWidth = width
+    }
+
+    /// The settings' keys in their order, regrouped into as many fixed-width keys as the group's width holds.
+    private var displayedKeyPages: [DisplayedKeyPage] {
+        let keys = toolbarKeys.values
+        let perPage = GhosttyKeyboardChromeSizing.keysPerPage(width: keyAreaWidth, keyWidth: toolbarKeyWidth, spacing: keySpacing)
+        return stride(from: 0, to: keys.count, by: perPage).map { start in
+            DisplayedKeyPage(start: start, values: Array(keys[start..<min(start + perPage, keys.count)]))
+        }
+    }
+
+    private var toolbarKeyWidth: CGFloat {
+        isCompact ? GhosttyKeyboardChromeSizing.compactToolbarKeyWidth : GhosttyKeyboardChromeSizing.toolbarKeyWidth
+    }
+
+    private func shownPageIndex(_ pages: [DisplayedKeyPage]) -> Int {
         min(max(toolbarKeyPage, 0), pages.count - 1)
     }
 
-    private func shownPageHoldsArmedKey(_ pages: [TerminalToolbarKeyPage]) -> Bool {
+    private func shownPageHoldsArmedKey(_ pages: [DisplayedKeyPage]) -> Bool {
         pages[shownPageIndex(pages)].values.contains { key in key.modifier.map(armedModifiers.contains) ?? false }
     }
 
     /// One page's keys. The first key of every page opens Shortcuts when held, so that stays one place
     /// whichever page is on show.
-    private func keyPage(_ page: TerminalToolbarKeyPage, index pageIndex: Int) -> some View {
+    private func keyPage(_ page: DisplayedKeyPage) -> some View {
         HStack(spacing: keySpacing) {
             ForEach(Array(page.values.enumerated()), id: \.offset) { slot, key in
                 let isArmed = key.modifier.map(armedModifiers.contains) ?? false
@@ -398,7 +430,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
                     title: key.toolbarTitle,
                     accessibilityLabel: key.settingsTitle,
                     accessibilityHint: toolbarKeyAccessibilityHint(key),
-                    accessibilityIdentifier: "terminal.toolbar-key.\(pageIndex * page.values.count + slot)",
+                    accessibilityIdentifier: "terminal.toolbar-key.\(page.start + slot)",
                     accessibilityValue: isArmed ? "Armed" : nil,
                     isArmed: isArmed,
                     onLongPress: slot == 0 ? onShowShortcuts : nil
@@ -410,11 +442,11 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     }
 
     /// The pages side by side, one on show; a swipe moves a whole page and stops on it.
-    private func pagedKeys(_ pages: [TerminalToolbarKeyPage]) -> some View {
+    private func pagedKeys(_ pages: [DisplayedKeyPage]) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 0) {
                 ForEach(pages.indices, id: \.self) { index in
-                    keyPage(pages[index], index: index)
+                    keyPage(pages[index])
                         .frame(width: keyPageWidth)
                         .id(index)
                 }
@@ -443,7 +475,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
 
     /// A dot per page under the keys, in the proportions of iOS's page dots, the page on show brighter, both
     /// quieter than the labels.
-    private func keyPageDots(_ pages: [TerminalToolbarKeyPage]) -> some View {
+    private func keyPageDots(_ pages: [DisplayedKeyPage]) -> some View {
         let shown = shownPageIndex(pages)
         let size = GhosttyKeyboardChromeSizing.pageDotSize
         return HStack(spacing: GhosttyKeyboardChromeSizing.pageDotSpacing) {
@@ -463,7 +495,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
 
     /// A page of keys: the key group's measured width, or three keys' width before it is measured.
     private var keyPageWidth: CGFloat {
-        keyAreaWidth > 0 ? keyAreaWidth : dockButtonWidth * 3 + keySpacing * 2
+        keyAreaWidth > 0 ? keyAreaWidth : toolbarKeyWidth * 3 + keySpacing * 2
     }
 
     private var inputControls: some View {
@@ -532,8 +564,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             accessibilityIdentifier: accessibilityIdentifier,
             accessibilityValue: accessibilityValue,
             fontSize: GhosttyKeyboardChromeSizing.keyLabelFontSize,
-            width: dockButtonWidth,
-            fills: true,
+            width: toolbarKeyWidth,
             height: GhosttyKeyboardChromeSizing.dockButtonHeight,
             isArmed: isArmed,
             isEnabled: areTerminalKeysUsable,
@@ -1005,4 +1036,10 @@ extension View {
     func ghosttyTerminalChromePresentation(_ theme: TerminalTheme) -> some View {
         remuxAppTheme(theme)
     }
+}
+
+/// One page of the toolbar's keys as shown; `start` numbers its keys across pages.
+private struct DisplayedKeyPage {
+    let start: Int
+    let values: [TerminalToolbarKey]
 }

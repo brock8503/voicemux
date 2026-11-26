@@ -763,6 +763,7 @@ struct RemuxAppDependencies: Sendable {
                     var settings = TerminalSettings.default
                     // The simulated server keeps every pane of a window on screen; it answers no zoom.
                     settings.zoomMultipaneWindowsByDefault = simulatedTmux == nil && deviceDefaultZoomMultipaneWindows
+                    if let toolbarKeys = uiTestingToolbarKeys() { settings.toolbarKeys = toolbarKeys }
                     return settings
                 }()
             ),
@@ -875,6 +876,15 @@ struct RemuxAppDependencies: Sendable {
             transport.onLogChange = { AgentDebugProbeModel.shared.setTransportLog($0, generation: generation) }
             return transport
         })
+    }
+
+    /// The toolbar's keys from the comma-separated raw values in `REMUX_UI_TEST_TOOLBAR_KEYS`, so a test can
+    /// start with more keys than fit.
+    private static func uiTestingToolbarKeys() -> TerminalToolbarKeys? {
+        let keys = (ProcessInfo.processInfo.environment["REMUX_UI_TEST_TOOLBAR_KEYS"] ?? "")
+            .split(separator: ",")
+            .compactMap { TerminalToolbarKey(rawValue: $0.trimmingCharacters(in: .whitespaces)) }
+        return keys.isEmpty ? nil : TerminalToolbarKeys(keys)
     }
 
     /// More sessions the simulated server's tmux lists after the seeded one, from the comma-separated

@@ -4,6 +4,21 @@ import XCTest
 @testable import Remux
 
 final class GhosttyPhoneChromeLayoutTests: XCTestCase {
+    func testToolbarKeysKeepTheirWidthAndAPageHoldsAsManyAsFit() {
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.keysPerPage(width: 0, keyWidth: 44, spacing: 2), 3)
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.keysPerPage(width: 274, keyWidth: 44, spacing: 2), 6)
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.keysPerPage(width: 273, keyWidth: 44, spacing: 2), 5)
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.keysPerPage(width: 20, keyWidth: 44, spacing: 2), 1)
+    }
+
+    func testEveryToolbarKeyLabelFitsAToolbarKey() {
+        let font = UIFont.systemFont(ofSize: GhosttyKeyboardChromeSizing.keyLabelFontSize, weight: .semibold)
+        for key in TerminalToolbarKey.allCases {
+            let width = (key.toolbarTitle as NSString).size(withAttributes: [.font: font]).width
+            XCTAssertLessThanOrEqual(width, GhosttyKeyboardChromeSizing.compactToolbarKeyWidth, key.toolbarTitle)
+        }
+    }
+
     func testEveryToolbarKeyLabelFitsACompactKeyWithoutShrinking() {
         let font = UIFont.systemFont(ofSize: GhosttyKeyboardChromeSizing.keyLabelFontSize, weight: .semibold)
         for key in TerminalToolbarKey.allCases {

@@ -2658,20 +2658,29 @@ private struct TerminalToolbarKeysSettingsView: View {
 
     var body: some View {
         Form {
-            ForEach(toolbarKeys.pages.indices, id: \.self) { page in
-                Section {
-                    toolbarKeyPicker("First Key", page: page, slot: \.first, index: 0)
-                    toolbarKeyPicker("Second Key", page: page, slot: \.second, index: 1)
-                    toolbarKeyPicker("Third Key", page: page, slot: \.third, index: 2)
-                } header: {
-                    Text(toolbarKeys.pages.count > 1 ? "Page \(page + 1)" : "Key Layout")
-                } footer: {
-                    if page == toolbarKeys.pages.count - 1 {
-                        Text(footer)
-                    }
+            Section {
+                ForEach(toolbarKeys.values.indices, id: \.self) { index in
+                    toolbarKeyPicker(index: index)
+                        .deleteDisabled(toolbarKeys.count == 1)
                 }
-                .libraryHomeListRowSurface()
+                .onDelete { toolbarKeys.remove(atOffsets: $0) }
+                .onMove { toolbarKeys.move(fromOffsets: $0, toOffset: $1) }
+
+                NavigationLink {
+                    TerminalToolbarKeyAddView { toolbarKeys.append($0) }
+                } label: {
+                    Label("Add Key", systemImage: "plus")
+                }
+                .accessibilityIdentifier("settings.toolbar-keys.add")
+            } header: {
+                Text("Keys")
+            } footer: {
+                Text(
+                    "The toolbar shows as many keys as fit; swipe it for the rest. Touch and hold the first key "
+                        + "on show to open Shortcuts."
+                )
             }
+            .libraryHomeListRowSurface()
 
             if toolbarKeys != .default {
                 Section {
@@ -2686,23 +2695,12 @@ private struct TerminalToolbarKeysSettingsView: View {
         .libraryHomeGroupedScrollBackground()
         .navigationTitle("Toolbar Keys")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { EditButton().accessibilityIdentifier("settings.toolbar-keys.edit") }
         .accessibilityIdentifier("settings.toolbar-keys.form")
     }
 
-    private var footer: String {
-        toolbarKeys.pages.count > 1
-            ? "Swipe the toolbar keys to switch pages. Touch and hold a page's first key to open Shortcuts."
-            : "Touch and hold the first key to open Shortcuts."
-    }
-
-    /// Slots are numbered across pages, so the first page keeps the identifiers it had alone.
-    private func toolbarKeyPicker(
-        _ title: String,
-        page: Int,
-        slot: WritableKeyPath<TerminalToolbarKeyPage, TerminalToolbarKey>,
-        index: Int
-    ) -> some View {
-        Picker(title, selection: binding(page: page, slot: slot)) {
+    private func toolbarKeyPicker(index: Int) -> some View {
+        Picker("Key \(index + 1)", selection: binding(index: index)) {
             Section("Modifiers") {
                 ForEach(TerminalToolbarKey.modifierKeys, id: \.self) { key in
                     Text(key.settingsTitle).tag(key)
@@ -2715,19 +2713,47 @@ private struct TerminalToolbarKeysSettingsView: View {
             }
         }
         .pickerStyle(.navigationLink)
-        .accessibilityIdentifier("settings.toolbar-keys.slot.\(page * 3 + index)")
+        .accessibilityIdentifier("settings.toolbar-keys.slot.\(index)")
     }
 
-    private func binding(
-        page: Int,
-        slot: WritableKeyPath<TerminalToolbarKeyPage, TerminalToolbarKey>
-    ) -> Binding<TerminalToolbarKey> {
+    private func binding(index: Int) -> Binding<TerminalToolbarKey> {
         Binding(
-            get: { toolbarKeys[page: page][keyPath: slot] },
+            get: { toolbarKeys.values.indices.contains(index) ? toolbarKeys[index] : .escape },
             set: { value in
-                toolbarKeys[page: page][keyPath: slot] = value
+                guard toolbarKeys.values.indices.contains(index) else { return }
+                toolbarKeys[index] = value
             }
         )
+    }
+}
+
+/// Every key the toolbar can hold; choosing one adds it to the end and goes back.
+private struct TerminalToolbarKeyAddView: View {
+    let add: (TerminalToolbarKey) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Form {
+            section("Modifiers", TerminalToolbarKey.modifierKeys)
+            section("Keys", TerminalToolbarKey.sendingKeys)
+        }
+        .libraryHomeGroupedScrollBackground()
+        .navigationTitle("Add Key")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func section(_ title: String, _ keys: [TerminalToolbarKey]) -> some View {
+        Section(title) {
+            ForEach(keys, id: \.self) { key in
+                Button(key.settingsTitle) {
+                    add(key)
+                    dismiss()
+                }
+                .foregroundStyle(.primary)
+                .accessibilityIdentifier("settings.toolbar-keys.add.\(key.rawValue)")
+            }
+        }
+        .libraryHomeListRowSurface()
     }
 }
 
