@@ -86,7 +86,9 @@ extension EnvironmentValues {
 extension View {
     /// Dresses native chrome in `theme`: its colours and its light or dark appearance.
     func remuxAppTheme(_ theme: TerminalTheme) -> some View {
-        environment(\.remuxAppTheme, theme)
+        RemuxAccent.theme = theme
+        return environment(\.remuxAppTheme, theme)
+            .tint(RemuxAccent.color(for: theme))
             .preferredColorScheme(theme.isLight ? .light : .dark)
     }
 }
@@ -103,19 +105,41 @@ private struct RemuxAppListRowSurface: ViewModifier {
 
 typealias LibraryHomePalette = RemuxAppPalette
 
-/// The app's accent, the same in every terminal theme: a theme sets only the terminal's colours and whether
-/// the chrome around it is light or dark.
+/// The app's accent, which follows the terminal theme on show: `remuxAppTheme` sets the theme it reads.
+@MainActor
 enum RemuxAccent {
-    static let fill = Color.accentColor
+    /// The theme whose accent the app shows, set as the root view applies its theme.
+    static var theme: TerminalTheme = .ghosttyDefault
+
+    static var fill: Color { Color(uiColor: uiFill) }
     /// Text and glyphs drawn on `fill`.
     static let onFill = Color.white
 
-    static let selectedFill = fill.opacity(0.18)
-    static let selectedStroke = fill.opacity(0.76)
+    static var selectedFill: Color { fill.opacity(0.18) }
+    static var selectedStroke: Color { fill.opacity(0.76) }
 
-    /// `fill` for UIKit: the app's named accent colour, or the system blue `Color.accentColor` is without one.
-    static let uiFill = UIColor(named: "AccentColor") ?? .systemBlue
+    static var uiFill: UIColor { uiColor(for: theme) }
     static let uiOnFill = UIColor.white
+
+    nonisolated static func uiColor(for theme: TerminalTheme) -> UIColor {
+        let hex = theme.accentHex
+        return UIColor(
+            red: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: 1
+        )
+    }
+
+    nonisolated static func color(for theme: TerminalTheme) -> Color { Color(uiColor: uiColor(for: theme)) }
+
+    /// UIKit's own chrome (alerts, menus, the edit-mode checkmarks) tints from its window.
+    static func applyToWindows() {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows { window.tintColor = uiFill }
+        }
+    }
 }
 
 extension View {

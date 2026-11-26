@@ -181,6 +181,10 @@ private struct RemuxWorkspaceShell: View {
         ))
         #endif
         .remuxAppTheme(shownTerminalTheme)
+        .onChange(of: shownTerminalTheme, initial: true) { _, theme in
+            RemuxAccent.theme = theme
+            RemuxAccent.applyToWindows()
+        }
         .remuxAppFont()
         .onChange(of: terminalFontSizeInputs, initial: true) { _, _ in
             RemuxFontScale.shared.update(
@@ -1499,7 +1503,7 @@ private struct ConnectionLibraryView: View {
                             Button("Edit") {
                                 onEditWorkspace(server.id, workspace.id)
                             }
-                            .tint(.accentColor)
+                            .tint(RemuxAccent.fill)
 
                             Button("Delete", role: .destructive) {
                                 onDeleteWorkspace(workspace.id)
@@ -1598,7 +1602,7 @@ private struct ConnectionLibraryView: View {
                         Button("Resume") {
                             onConnect(latest.id)
                         }
-                        .tint(.accentColor)
+                        .tint(RemuxAccent.fill)
                     }
                 }
                 .swipeActions(edge: .leading) {
@@ -1608,7 +1612,7 @@ private struct ConnectionLibraryView: View {
                             showsServerSummary: true
                         )
                     }
-                    .tint(.accentColor)
+                    .tint(RemuxAccent.fill)
                 }
                 .libraryHomeListRowSurface()
             }
@@ -1835,7 +1839,7 @@ private struct ServerDetailView: View {
                         Button("Edit") {
                             onEditWorkspace(server.id, workspace.id)
                         }
-                        .tint(.accentColor)
+                        .tint(RemuxAccent.fill)
 
                         Button("Delete", role: .destructive) {
                             onDeleteWorkspace(workspace.id)
@@ -1983,7 +1987,7 @@ private struct ServerDetailView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(isChanged ? "Host key changed" : "Verify this server")
                         .font(RemuxFont.headline)
-                        .foregroundStyle(isChanged ? Color.red : Color.accentColor)
+                        .foregroundStyle(isChanged ? Color.red : RemuxAccent.fill)
                     Text(isChanged ? "Remux won't connect until you review it." : "First connection. Check its host key.")
                         .font(RemuxFont.subheadline)
                         .foregroundStyle(.secondary)
@@ -2443,7 +2447,7 @@ private struct TerminalSettingsView: View {
         Form {
             Section("Font") {
                 Toggle("Use default size", isOn: useDefaultFontBinding)
-                    .tint(.accentColor)
+                    .tint(RemuxAccent.fill)
                     .accessibilityIdentifier("settings.use-default-font")
 
                 Stepper(
@@ -2476,7 +2480,7 @@ private struct TerminalSettingsView: View {
                     "Zoom multipane windows",
                     isOn: zoomMultipaneWindowsByDefaultBinding
                 )
-                .tint(.accentColor)
+                .tint(RemuxAccent.fill)
                 .accessibilityIdentifier("settings.zoom-multipane-windows-by-default")
             } header: {
                 Text("Windows & Panes")
@@ -2521,14 +2525,14 @@ private struct TerminalSettingsView: View {
                         Text("Bells and agents")
                         Text("Vibrate when a program rings the bell, or an agent needs you or finishes.")
                     }
-                    .tint(.accentColor)
+                    .tint(RemuxAccent.fill)
                     .accessibilityIdentifier("settings.haptics.bells-and-agents")
 
                     Toggle(isOn: vibratesForKeysAndButtonsBinding) {
                         Text("Keys and buttons")
                         Text("Vibrate when you press toolbar keys and buttons in Remux.")
                     }
-                    .tint(.accentColor)
+                    .tint(RemuxAccent.fill)
                     .accessibilityIdentifier("settings.haptics.keys-and-buttons")
                 }
                 .libraryHomeListRowSurface()
@@ -2542,7 +2546,7 @@ private struct TerminalSettingsView: View {
 
             Section {
                 Toggle("Allow older RSA host keys", isOn: allowInsecureRSAHostKeysBinding)
-                    .tint(.accentColor)
+                    .tint(RemuxAccent.fill)
                     .accessibilityIdentifier("settings.allow-insecure-rsa")
                     .accessibilityHint(
                         "Allows legacy RSA host-key signatures using SHA-1; "

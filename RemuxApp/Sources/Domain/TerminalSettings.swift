@@ -156,6 +156,9 @@ enum TerminalTheme: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
+    /// The app's accent in this theme: its ANSI blue (Dracula's purple), the colour the agent wears too.
+    var accentHex: UInt32 { paletteHex(4) }
+
     /// Whether the theme is light, as a terminal tells programs its colour scheme.
     var isLight: Bool {
         switch self {

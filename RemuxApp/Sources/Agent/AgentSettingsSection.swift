@@ -86,7 +86,7 @@ struct AgentSettingsSection: View {
 
                 Toggle("Voice", isOn: edited($voiceEnabled))
                     .font(RemuxFont.body)
-                    .tint(.accentColor)
+                    .tint(RemuxAccent.fill)
                     .accessibilityIdentifier("agent.settings.voice")
 
                 if hasStoredSecret {
@@ -234,7 +234,7 @@ struct AgentDeveloperSection: View {
                     }
                 ))
                 .font(RemuxFont.body)
-                .tint(.accentColor)
+                .tint(RemuxAccent.fill)
                 .accessibilityIdentifier("agent.debug.widget")
             } header: {
                 Text("Developer").font(RemuxFont.body)

@@ -3,6 +3,14 @@ import XCTest
 @testable import Remux
 
 final class TerminalSettingsTests: XCTestCase {
+    func testEveryThemesAccentIsItsANSIBlue() {
+        XCTAssertEqual(TerminalTheme.ghosttyDefault.accentHex, 0x81A2BE)
+        XCTAssertEqual(TerminalTheme.remuxDark.accentHex, 0x89B4FA)
+        XCTAssertEqual(TerminalTheme.remuxLight.accentHex, 0x1E66F5)
+        XCTAssertEqual(TerminalTheme.dracula.accentHex, 0xCAA9FA)
+        XCTAssertEqual(Set(TerminalTheme.allCases.map(\.accentHex)).count, TerminalTheme.allCases.count)
+    }
+
     func testDraculaPaletteGreen() {
         XCTAssertEqual(TerminalTheme.dracula.paletteHex(2), 0x50FA7B)
         XCTAssertEqual(TerminalTheme.dracula.paletteColor(2), Color(uiColor: TerminalTheme.dracula.paletteUIColor(2)))

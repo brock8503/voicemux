@@ -10,7 +10,7 @@ enum TerminalSelectionSheetPalette {
     static let primary = Color.primary.opacity(0.92)
     static let secondary = Color.secondary
     static let tertiary = Color.secondary.opacity(0.56)
-    static let selectedStroke = RemuxAccent.selectedStroke
+    @MainActor static var selectedStroke: Color { RemuxAccent.selectedStroke }
 }
 
 /// Selector-sheet layout below the system navigation bar. The sheet's height

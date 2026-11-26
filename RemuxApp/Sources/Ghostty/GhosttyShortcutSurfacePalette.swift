@@ -7,7 +7,7 @@ enum GhosttyShortcutSurfacePalette {
 
     static let embeddedFill = Color(uiColor: .secondarySystemFill)
     static let embeddedPressedFill = Color(uiColor: .tertiarySystemFill)
-    static let embeddedSelectedFill = RemuxAccent.selectedFill
+    @MainActor static var embeddedSelectedFill: Color { RemuxAccent.selectedFill }
 
     static let cornerRadiusLarge: CGFloat = 22
     static let cornerRadiusMedium: CGFloat = 14
