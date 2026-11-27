@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VoiceMux Privacy</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./style.css">
+  </head>
+  <body>
+    <div class="blob blob-top" aria-hidden="true"></div>
+    <header>
+      <a href="./" class="brand"><img src="./icon.svg" alt="VoiceMux"></a>
+    </header>
+    <main class="doc">
+      <h1>Privacy</h1>
+      <p>Last updated November 27, 2026.</p>
+
+      <h2>What VoiceMux collects</h2>
+      <p>Nothing. VoiceMux has no accounts, no analytics, no ads and no crash reporting. The developer receives no data about you or how you use the app.</p>
+
+      <h2>Your servers and credentials</h2>
+      <p>The servers you add, and their passwords and SSH keys, stay on your device. Credentials are stored in the iOS Keychain. VoiceMux connects only to the servers you add, directly over SSH.</p>
+
+      <h2>Voice and the agent</h2>
+      <p>Dictation uses Apple's on-device speech recognition. The voice agent is optional and off until you set it up with your own agent endpoint. While you talk to the agent, your audio and the terminal text it reads are sent to that endpoint and the voice provider it uses (for example ElevenLabs), under their privacy terms. VoiceMux asks before the agent runs commands that change anything.</p>
+
+      <h2>Permissions</h2>
+      <ul>
+        <li><strong>Microphone:</strong> for dictation and talking to the agent.</li>
+        <li><strong>Speech recognition:</strong> to turn dictation into text on your device.</li>
+      </ul>
+
+      <h2>Contact</h2>
+      <p>Questions or concerns: open an issue at <a href="https://github.com/brock8503/voicemux/issues">github.com/brock8503/voicemux</a>.</p>
+    </main>
+    <footer>
+      <p>© 2026 VoiceMux · <a href="./">Home</a> · <a href="https://github.com/brock8503/voicemux">Source</a></p>
+    </footer>
+  </body>
+</html>

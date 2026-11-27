@@ -59,7 +59,7 @@ jobs:
           mcp_changed=false
           while IFS= read -r path; do
             case "${path}" in
-              voicemux-site/*|docs/*|README.md|LICENSE)
+              site/*|.github/workflows/pages.yml|docs/*|README.md|LICENSE)
                 ;;
               scripts/fetch_ghosttykit.sh|scripts/verify_ghosttykit_release_mode.sh|.github/workflows/ci.yml)
                 app_changed=true
@@ -99,14 +99,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --check voicemux-site/script.js
-
-          while IFS= read -r asset; do
-            test -f "voicemux-site/${asset}" || {
-              printf 'Missing site asset: %s\n' "${asset}" >&2
-              exit 1
-            }
-          done < <(rg -o 'assets/[^"?]+' voicemux-site/index.html | sort -u)
+          # Every local file a page links to must exist.
+          for page in site/*.html; do
+            while IFS= read -r ref; do
+              test -f "site/${ref#./}" || {
+                printf 'Missing site file in %s: %s\n' "${page}" "${ref}" >&2
+                exit 1
+              }
+            done < <(grep -oE '(src|href)="\./[^"]+' "${page}" | sed -E 's/^(src|href)="//' | sort -u)
+          done
 
   app:
     name: App
