@@ -72,7 +72,7 @@ final class TmuxEscapeHatchPolicyTests: XCTestCase {
             "set-window-option aggressive-resize on",
             "setw -g aggressive-resize off",
             "set -g @voicemux-marker 1",
-            "set-option -u '@remux_state'",
+            "set-option -u '@voicemux_state'",
             "detach-client",
             "detach",
             "kill-server",

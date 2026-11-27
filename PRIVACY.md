@@ -1,6 +1,6 @@
-# Remux Privacy Policy
+# VoiceMux Privacy Policy
 
-Remux does not collect any data.
+VoiceMux does not collect any data.
 
 The app connects directly from your device to the servers you configure.
 There is no relay, no analytics, and no account. Server addresses,

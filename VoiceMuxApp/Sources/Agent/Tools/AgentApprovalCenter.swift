@@ -98,8 +98,8 @@ extension AgentApprovalRequest {
 /// the two apart: `["echo", "Enter", "rm -rf ~", "Enter"]` runs two commands, and reads as
 /// `"echo" [Enter] "rm -rf ~" [Enter]`.
 enum AgentHostKeys {
-    /// A copy of the host server's `isKeyName` (`tools/remux-mcp/src/tmux.ts`). Both pass
-    /// `tools/remux-mcp/test/key-name-vectors.json`, so change them together.
+    /// A copy of the host server's `isKeyName` (`tools/voicemux-mcp/src/tmux.ts`). Both pass
+    /// `tools/voicemux-mcp/test/key-name-vectors.json`, so change them together.
     static func isKeyName(_ item: String) -> Bool {
         if namedKeys.contains(item) { return true }
         let scalars = Array(item.unicodeScalars)

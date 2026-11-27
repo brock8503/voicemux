@@ -1,6 +1,6 @@
 # Find in pane implementation plan
 
-Status: approved design implemented in Remux using existing Herdr APIs. Simulator
+Status: approved design implemented in VoiceMux using existing Herdr APIs. Simulator
 validation and regression checks are recorded in [find-in-pane-validation.md](find-in-pane-validation.md).
 Physical-phone functional checks also pass after the viewport-resize follow-up.
 Independent code review and its two corrective follow-ups are recorded in the
@@ -11,7 +11,7 @@ validation document. Performance budgets and final-head App CI remain separate c
 - Approved prototype: Site `fd963992ccbd7805f7e667127f69abaa40666712`
 - Independent investigation: Astra (`gpt-6-astra`), high effort, 31 October 2026.
   Its original response and subsequent client-only reassessment are preserved in
-  the Find item in Remux Review. The original upstream-change contingency was a
+  the Find item in VoiceMux Review. The original upstream-change contingency was a
   planning error; the reassessment below uses only currently available APIs.
 
 ## Contract
@@ -63,10 +63,10 @@ their own negotiated method checks.
 ## Approaches and selected baseline
 
 Herdr is an upstream dependency, not a repository we own. This implementation
-changes Remux and uses Herdr's currently advertised APIs. It does not include a
+changes VoiceMux and uses Herdr's currently advertised APIs. It does not include a
 Herdr patch, protocol extension, custom server fork or dependency on an upstream
 release. If a measured API limit affects the approved UX, explain the feasible
-Remux behavior and bring any meaningful UX compromise to the user. An upstream
+VoiceMux behavior and bring any meaningful UX compromise to the user. An upstream
 proposal would be separate work, not an assumed implementation escape hatch.
 
 | Approach | Why or why not |
@@ -74,7 +74,7 @@ proposal would be separate work, not an assumed implementation escape hatch.
 | Existing server search + absolute scroll | Selected baseline: authoritative history and terminal-cell mapping, bounded replies, existing transport. Must measure full scans, stale responses and dependent reveal. |
 | Local navigation through the current returned window | Use while its revision is valid. Saves another search for known adjacent hits; offscreen hits still need scroll/frame delivery. |
 | Download history and search on the phone | Current APIs lack a complete, revision-safe history/cell export. Adds transfer, memory and synchronization ownership. Do not build this as a fallback. |
-| Upstream search/reveal or incremental-search changes | Outside this Remux implementation. Astra considered these to identify API limits; they are not available client-side approaches or prerequisites we can assume. |
+| Upstream search/reveal or incremental-search changes | Outside this VoiceMux implementation. Astra considered these to identify API limits; they are not available client-side approaches or prerequisites we can assume. |
 | Search only the phone's terminal surface | Does not meet retained-history scope. |
 
 These choices are based on contracts, not a measured performance win. The later
@@ -116,7 +116,7 @@ The raw receipts and harness are under
 
 Keep one active Find session scoped to connection generation, server boot and
 pane ID. Its query generation, source revision/geometry, bounded result window
-and selected ordinal belong with Remux's existing `HerdrTerminalEngine`. The screen owns
+and selected ordinal belong with VoiceMux's existing `HerdrTerminalEngine`. The screen owns
 native field focus; the adapter projects availability, state and actions. Keep
 backend state out of SwiftUI and command scheduling out of the field delegate.
 
@@ -180,7 +180,7 @@ framework or hardcoded agent-specific behavior.
 
 ## Implementation and evidence sequence
 
-1. **Feasibility slice.** Through the real Remux endpoint/lane, search known text,
+1. **Feasibility slice.** Through the real VoiceMux endpoint/lane, search known text,
    reveal an offscreen match and identify its accepted frame. Instrument queue,
    request/response, decode, reveal and first correct highlighted frame. Use a
    disposable session, leaving the user's working panes untouched. Exercise idle
@@ -220,7 +220,7 @@ changes, pruning, alternate-screen changes, selection/Copy and reconnects.
 ## Product tradeoffs requiring attention
 
 The existing shared-scroll behavior means a desktop viewer of the same pane can
-see Remux's jump, just as with ordinary history scrolling. Highlights stay local.
+see VoiceMux's jump, just as with ordinary history scrolling. Highlights stay local.
 A private search viewport is not supplied by the current API; this implementation
 preserves existing Herdr scroll semantics rather than promising one.
 

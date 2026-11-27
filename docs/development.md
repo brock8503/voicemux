@@ -1,6 +1,6 @@
 # Development
 
-Remux uses XcodeGen. The checked-in project definition is `project.yml`.
+VoiceMux uses XcodeGen. The checked-in project definition is `project.yml`.
 
 ## Requirements
 
@@ -18,7 +18,7 @@ scripts/build_release_ghosttykit.sh
 ```
 
 Set `GHOSTTY_SOURCE_DIR` when the Ghostty checkout is not the configured
-sibling directory. The script always builds `ReleaseFast`, and Remux Release
+sibling directory. The script always builds `ReleaseFast`, and VoiceMux Release
 builds independently query the resulting XCFramework and fail on any other
 mode. The app also validates the selected iOS slice at launch.
 
@@ -34,8 +34,8 @@ Run this after changing [project.yml](../project.yml).
 
 ```bash
 xcodebuild build \
-  -project Remux.xcodeproj \
-  -scheme Remux \
+  -project VoiceMux.xcodeproj \
+  -scheme VoiceMux \
   -destination 'generic/platform=iOS Simulator'
 ```
 
@@ -43,13 +43,13 @@ xcodebuild build \
 
 ```bash
 xcodebuild test \
-  -project Remux.xcodeproj \
-  -scheme Remux \
+  -project VoiceMux.xcodeproj \
+  -scheme VoiceMux \
   -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
   -parallel-testing-worker-count 4
 ```
 
-The UI tests (`-scheme RemuxUIOnly`) take the same flag. Both schemes run their
+The UI tests (`-scheme VoiceMuxUIOnly`) take the same flag. Both schemes run their
 tests in parallel on cloned simulators; four clones cut the UI suite from about
 40 minutes to about 20 on a 10-core Mac.
 
@@ -66,16 +66,16 @@ bundles, or generated build products.
 Debug builds can seed one saved connection from launch environment variables.
 
 ```bash
-REMUX_DEBUG_SEED_CONNECTION=1
-REMUX_DEBUG_SERVER_NAME="Example Server"
-REMUX_DEBUG_SERVER_HOST="server.example.com"
-REMUX_DEBUG_SERVER_PORT=22
-REMUX_DEBUG_SERVER_USERNAME="demo"
-REMUX_DEBUG_SERVER_PASSWORD="<password>"
-REMUX_DEBUG_TMUX_SESSION="base"
+VOICEMUX_DEBUG_SEED_CONNECTION=1
+VOICEMUX_DEBUG_SERVER_NAME="Example Server"
+VOICEMUX_DEBUG_SERVER_HOST="server.example.com"
+VOICEMUX_DEBUG_SERVER_PORT=22
+VOICEMUX_DEBUG_SERVER_USERNAME="demo"
+VOICEMUX_DEBUG_SERVER_PASSWORD="<password>"
+VOICEMUX_DEBUG_TMUX_SESSION="base"
 ```
 
-To seed a private key, set `REMUX_DEBUG_CREDENTIALS_FILE` to a JSON file with
+To seed a private key, set `VOICEMUX_DEBUG_CREDENTIALS_FILE` to a JSON file with
 `privateKeyPEM` and an optional `privateKeyPassphrase` (or `password`); the
 credential then comes only from that file. A key is never read from the launch
 environment, which XCTest records in result bundles.
@@ -85,14 +85,14 @@ password, or test-control files out of the tracked repository.
 
 When running generated live UI tests, use the tracked host-side wrapper so the
 app runs with ephemeral debug storage, the test records the exact disposable
-`remux-latency-*` tmux sessions it creates, and the wrapper removes only those
+`voicemux-latency-*` tmux sessions it creates, and the wrapper removes only those
 allowlisted sessions after the run:
 
 ```bash
-scripts/remux_live_ui_test_with_cleanup.sh \
+scripts/voicemux_live_ui_test_with_cleanup.sh \
   --config .local/live-ssh.json \
-  --only-testing RemuxUITests/RemuxAppUITests/testLiveSSHTmuxActionCycleWhenConfigured
+  --only-testing VoiceMuxUITests/VoiceMuxAppUITests/testLiveSSHTmuxActionCycleWhenConfigured
 ```
 
-`--config` defaults to `/tmp/remux-live-ssh.json`; `--help` lists every option
+`--config` defaults to `/tmp/voicemux-live-ssh.json`; `--help` lists every option
 and the config's fields.

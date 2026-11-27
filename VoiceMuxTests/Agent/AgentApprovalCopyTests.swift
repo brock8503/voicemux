@@ -282,7 +282,7 @@ import XCTest
         XCTAssertEqual(other.detail, "[C-c] [C-m] \"[Enter]\" \"say \\\"hi\\\"\" \"a\\\\b\" \"enter\" [F12] [M-x]")
     }
 
-    /// The vectors in `tools/remux-mcp/test/key-name-vectors.json`, which the host server's `isKeyName` passes too.
+    /// The vectors in `tools/voicemux-mcp/test/key-name-vectors.json`, which the host server's `isKeyName` passes too.
     func testKeyNamesMatchTheHostServer() throws {
         struct Vectors: Decodable { let keys: [String]; let text: [String] }
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "key-name-vectors", withExtension: "json"))

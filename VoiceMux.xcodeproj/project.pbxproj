@@ -1277,7 +1277,7 @@
 				E0B7B9869EF81EEA0CF6C879 /* redaction-vectors.json */,
 			);
 			name = test;
-			path = "tools/remux-mcp/test";
+			path = "tools/voicemux-mcp/test";
 			sourceTree = "<group>";
 		};
 		242D53563CAF00A414CF8571 /* Domain */ = {

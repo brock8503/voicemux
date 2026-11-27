@@ -187,7 +187,7 @@ describe("token requirements", () => {
   const tmux = fakeTmux(() => ({ stdout: "", code: 0 }));
 
   it("refuses to create a server with a missing or short token", () => {
-    expect(() => createServer({ token: "", tmux: tmux.exec })).toThrow(/REMUX_MCP_TOKEN/);
+    expect(() => createServer({ token: "", tmux: tmux.exec })).toThrow(/VOICEMUX_MCP_TOKEN/);
     expect(() => createServer({ token: "x".repeat(31), tmux: tmux.exec })).toThrow(/32/);
     expect(() => createServer({ token: "x".repeat(32), tmux: tmux.exec })).not.toThrow();
   });

@@ -124,7 +124,7 @@ export function trimCapture(
 
 /**
  * Key names `host_send_keys` sends as keys; every other item is typed as literal text. The app's
- * approval card keeps a copy (`AgentHostKeys` in RemuxApp/Sources/Agent/Tools/AgentApprovalCenter.swift)
+ * approval card keeps a copy (`AgentHostKeys` in VoiceMuxApp/Sources/Agent/Tools/AgentApprovalCenter.swift)
  * to show keys apart from text; both pass `test/key-name-vectors.json`, so change them together.
  */
 const NAMED_KEYS = new Set([

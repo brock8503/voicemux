@@ -336,8 +336,8 @@
   },
   {
     "name": "git-status-unchanged",
-    "input": "On branch feature/voice-agent\nYour branch is ahead of 'origin/feature/voice-agent' by 2 commits.\n\nChanges not staged for commit:\n\tmodified:   RemuxApp/Sources/Agent/Tools/RemuxToolRouter.swift\n\nUntracked files:\n\tRemuxAppTests/Agent/AgentSecretRedactorTests.swift\n",
-    "expected": "On branch feature/voice-agent\nYour branch is ahead of 'origin/feature/voice-agent' by 2 commits.\n\nChanges not staged for commit:\n\tmodified:   RemuxApp/Sources/Agent/Tools/RemuxToolRouter.swift\n\nUntracked files:\n\tRemuxAppTests/Agent/AgentSecretRedactorTests.swift\n"
+    "input": "On branch feature/voice-agent\nYour branch is ahead of 'origin/feature/voice-agent' by 2 commits.\n\nChanges not staged for commit:\n\tmodified:   VoiceMuxApp/Sources/Agent/Tools/VoiceMuxToolRouter.swift\n\nUntracked files:\n\tVoiceMuxAppTests/Agent/AgentSecretRedactorTests.swift\n",
+    "expected": "On branch feature/voice-agent\nYour branch is ahead of 'origin/feature/voice-agent' by 2 commits.\n\nChanges not staged for commit:\n\tmodified:   VoiceMuxApp/Sources/Agent/Tools/VoiceMuxToolRouter.swift\n\nUntracked files:\n\tVoiceMuxAppTests/Agent/AgentSecretRedactorTests.swift\n"
   },
   {
     "name": "git-log-oneline-unchanged",
@@ -346,8 +346,8 @@
   },
   {
     "name": "xcodebuild-output-unchanged",
-    "input": "Test Case '-[RemuxTests.RemuxToolRouterTests testApproval]' passed (0.004 seconds).\nCompileSwift normal arm64 /Users/me/Development/remux/RemuxApp/Sources/Agent/Tools/RemuxToolRouter.swift\nSwiftDriver Remux normal arm64 com.apple.xcode.tools.swift.compiler (in target 'Remux' from project 'Remux')\n** TEST SUCCEEDED **",
-    "expected": "Test Case '-[RemuxTests.RemuxToolRouterTests testApproval]' passed (0.004 seconds).\nCompileSwift normal arm64 /Users/me/Development/remux/RemuxApp/Sources/Agent/Tools/RemuxToolRouter.swift\nSwiftDriver Remux normal arm64 com.apple.xcode.tools.swift.compiler (in target 'Remux' from project 'Remux')\n** TEST SUCCEEDED **"
+    "input": "Test Case '-[VoiceMuxTests.VoiceMuxToolRouterTests testApproval]' passed (0.004 seconds).\nCompileSwift normal arm64 /Users/me/Development/remux/VoiceMuxApp/Sources/Agent/Tools/VoiceMuxToolRouter.swift\nSwiftDriver VoiceMux normal arm64 com.apple.xcode.tools.swift.compiler (in target 'VoiceMux' from project 'VoiceMux')\n** TEST SUCCEEDED **",
+    "expected": "Test Case '-[VoiceMuxTests.VoiceMuxToolRouterTests testApproval]' passed (0.004 seconds).\nCompileSwift normal arm64 /Users/me/Development/remux/VoiceMuxApp/Sources/Agent/Tools/VoiceMuxToolRouter.swift\nSwiftDriver VoiceMux normal arm64 com.apple.xcode.tools.swift.compiler (in target 'VoiceMux' from project 'VoiceMux')\n** TEST SUCCEEDED **"
   },
   {
     "name": "commit-sha-and-uuid-unchanged",

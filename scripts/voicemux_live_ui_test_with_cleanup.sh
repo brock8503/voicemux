@@ -4,8 +4,8 @@ set -euo pipefail
 usage() {
   cat >&2 <<'USAGE'
 Usage:
-  scripts/remux_live_ui_test_with_cleanup.sh [options] --only-testing <test-id> [--only-testing <test-id> ...]
-  scripts/remux_live_ui_test_with_cleanup.sh --dry-run-cleanup <manifest-file>
+  scripts/voicemux_live_ui_test_with_cleanup.sh [options] --only-testing <test-id> [--only-testing <test-id> ...]
+  scripts/voicemux_live_ui_test_with_cleanup.sh --dry-run-cleanup <manifest-file>
 
 Options:
   --config <path>              Live SSH configuration (default /tmp/voicemux-live-ssh.json)

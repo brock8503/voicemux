@@ -1,6 +1,6 @@
 # Architecture
 
-Remux keeps the iOS app shell separate from the tmux transport and the
+VoiceMux keeps the iOS app shell separate from the tmux transport and the
 Ghostty terminal runtime.
 
 SwiftUI owns presentation and user intent. The transport layer moves bytes.
@@ -9,7 +9,7 @@ store interfaces.
 
 ## Main Types
 
-- `RemuxRootModel`: top-level app coordinator for the library, setup flow,
+- `VoiceMuxRootModel`: top-level app coordinator for the library, setup flow,
   terminal sessions, and settings.
 - `ConnectionProfileRepository`: persisted saved servers and tmux workspaces.
 - `SSHCredentialStore`: saved SSH credentials, backed by Keychain in live builds.
@@ -63,7 +63,7 @@ Authentication is per-identity and supports password, private key, or
 Tailscale SSH. Tailscale SSH offers SSH's `none` user-auth method and stores no
 credential in Keychain. This path currently supports Tailscale SSH rules with
 the `accept` action and browser reauthentication for `check` rules. For
-`check`, Remux validates the Tailscale verification URL from the SSH banner,
+`check`, VoiceMux validates the Tailscale verification URL from the SSH banner,
 offers to open it in the user's browser, and keeps authentication pending while
 the user completes verification. Background prewarming is disabled for this
 authentication method so it cannot produce an unsolicited browser prompt.

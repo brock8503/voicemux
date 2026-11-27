@@ -11,9 +11,9 @@ export const MIN_TOKEN_LENGTH = 32;
 
 /** Throws unless `token` is long enough to serve as the bearer secret. */
 export function assertUsableToken(token: string | undefined): asserts token is string {
-  if (!token) throw new Error("REMUX_MCP_TOKEN is not set");
+  if (!token) throw new Error("VOICEMUX_MCP_TOKEN is not set");
   if (token.length < MIN_TOKEN_LENGTH) {
-    throw new Error(`REMUX_MCP_TOKEN must be at least ${MIN_TOKEN_LENGTH} characters`);
+    throw new Error(`VOICEMUX_MCP_TOKEN must be at least ${MIN_TOKEN_LENGTH} characters`);
   }
 }
 

@@ -16,7 +16,7 @@ import {
 import { connect, start, structured, type Running } from "./helpers.js";
 
 /**
- * Drives a real tmux through the real server. Opt in with REMUX_MCP_INTEGRATION=1. It runs its own
+ * Drives a real tmux through the real server. Opt in with VOICEMUX_MCP_INTEGRATION=1. It runs its own
  * tmux server on a dedicated socket (`-L`), so it never touches the user's sessions; production
  * always uses the default server.
  *
@@ -33,7 +33,7 @@ import { connect, start, structured, type Running } from "./helpers.js";
  * the terminal and owns it, but reads its commands from the FIFO, which a writer outside tmux holds
  * open.
  */
-const SOCKET = "remux-mcp-test";
+const SOCKET = "voicemux-mcp-test";
 const SLOW_PROMPT = "$(sleep 1)$ ";
 const testTmux: TmuxExec = (args) => execTmux(["-L", SOCKET, ...args]);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -53,9 +53,9 @@ async function waitForPrompt(target: string): Promise<boolean> {
 type Run = { text: string; timedOut: boolean };
 const lines = (text: string) => text.split("\n").map((line) => line.trim());
 
-describe.skipIf(process.env.REMUX_MCP_INTEGRATION !== "1")("integration with a real tmux", () => {
+describe.skipIf(process.env.VOICEMUX_MCP_INTEGRATION !== "1")("integration with a real tmux", () => {
   let running: Running | undefined;
-  const fifoDir = mkdtempSync(join(tmpdir(), "remux-mcp-fifo-"));
+  const fifoDir = mkdtempSync(join(tmpdir(), "voicemux-mcp-fifo-"));
   const fifo = join(fifoDir, "commands");
   let fifoWriter: ChildProcess | undefined;
 

@@ -48,7 +48,7 @@ export async function start(
 
 /** An MCP client connected to `/mcp` with the right bearer token. */
 export async function connect(running: Running, token = TOKEN): Promise<Client> {
-  const client = new Client({ name: "remux-mcp-test", version: "0.0.0" });
+  const client = new Client({ name: "voicemux-mcp-test", version: "0.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(`${running.url}/mcp`), {
     requestInit: { headers: { Authorization: `Bearer ${token}` } },
   });

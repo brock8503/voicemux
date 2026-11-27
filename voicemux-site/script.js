@@ -26,7 +26,7 @@
     const playback = heroVideo.play();
     if (playback) {
       playback.catch((error) => {
-        console.info("Remux demo autoplay was unavailable.", error);
+        console.info("VoiceMux demo autoplay was unavailable.", error);
         updateHeroVideoToggle();
       });
     }

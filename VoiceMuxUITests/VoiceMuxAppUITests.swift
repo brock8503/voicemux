@@ -1642,7 +1642,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
         dismissSystemKeyboardTutorialIfShown()
         // A program names its pane with the title sequence, which tmux keeps as the pane's title.
-        sendTerminalCommand("printf '\\033]2;REMUXPANENAME\\033\\\\'")
+        sendTerminalCommand("printf '\\033]2;VOICEMUXPANENAME\\033\\\\'")
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
 
         app.buttons["terminal.navigation.title"].tap()
@@ -1651,7 +1651,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )).firstMatch
         XCTAssertTrue(window.waitForExistence(timeout: 5))
         window.tap()
-        let named = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'REMUXPANENAME'")).firstMatch
+        let named = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'VOICEMUXPANENAME'")).firstMatch
         XCTAssertTrue(named.waitForExistence(timeout: 5), "the pane row doesn't show tmux's pane name")
         attach(XCUIScreen.main.screenshot(), named: "pane-name-in-menu")
     }
@@ -1760,7 +1760,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let textField = app.textFields["Text"].firstMatch
         XCTAssertTrue(textField.waitForExistence(timeout: 2))
         textField.tap()
-        textField.typeText("echo REMUXS")
+        textField.typeText("echo VOICEMUXS")
         app.buttons["Save"].tap()
         XCTAssertFalse(app.navigationBars["New Shortcut"].waitForExistence(timeout: 2))
 
@@ -1775,7 +1775,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         recordLiveTmuxPaneCaptureExpectation(
             sessionName: sessionName,
             paneIndex: 1,
-            marker: "REMUXS"
+            marker: "VOICEMUXS"
         )
     }
 
@@ -1938,7 +1938,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // The command prints its own run count, so only the arrow-up re-run
         // prints RUN_2. No `clear` in between: it also erases the scrollback.
         sendTerminalCommand(
-            "remux_arrow_runs=$((remux_arrow_runs + 1)); echo VOICEMUX_ARROW_UP_RUN_$remux_arrow_runs",
+            "voicemux_arrow_runs=$((voicemux_arrow_runs + 1)); echo VOICEMUX_ARROW_UP_RUN_$voicemux_arrow_runs",
             keepingInHistory: true
         )
         sendTerminalCommand("true", keepingInHistory: true)
@@ -4848,7 +4848,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             XCTFail("Body eval probe unreadable before typing")
             return
         }
-        let token = "REMUX-CPERF-\(UUID().uuidString.prefix(8).uppercased())"
+        let token = "VOICEMUX-CPERF-\(UUID().uuidString.prefix(8).uppercased())"
         let typed = " ; printf %s \(token) | rev"
         field.typeText(typed)
         settleComposerPerfProbe()
@@ -5803,7 +5803,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     private func liveGeneratedSessionManifestPath() throws -> String {
         guard liveCleanupHarnessEnabled(), let path = liveHarnessTestRecordPath("sessions") else {
             throw LiveSSHCleanupHarnessError(
-                description: "Live SSH UI tests that create voicemux-latency-* tmux sessions must run through scripts/remux_live_ui_test_with_cleanup.sh; refusing to create a remote tmux session without remote kill-session cleanup."
+                description: "Live SSH UI tests that create voicemux-latency-* tmux sessions must run through scripts/voicemux_live_ui_test_with_cleanup.sh; refusing to create a remote tmux session without remote kill-session cleanup."
             )
         }
 
@@ -5835,7 +5835,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     /// The live SSH configuration file the cleanup harness was given.
     private func liveSSHConfigurationPath() throws -> String {
         guard liveHarnessRunDirectory != nil else {
-            throw XCTSkip("Run live SSH UI tests through scripts/remux_live_ui_test_with_cleanup.sh.")
+            throw XCTSkip("Run live SSH UI tests through scripts/voicemux_live_ui_test_with_cleanup.sh.")
         }
         guard let path = liveCleanupHarnessFieldsIfEnabled()?["config"] else {
             throw LiveSSHCleanupHarnessError(
@@ -5871,7 +5871,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
     private func requireLivePreparedFixture(_ fixtureName: String) throws {
         guard liveHarnessTestValue("fixture") == fixtureName else {
-            throw XCTSkip("Run this live SSH UI test through scripts/remux_live_ui_test_with_cleanup.sh so it can prepare the \(fixtureName) tmux fixture.")
+            throw XCTSkip("Run this live SSH UI test through scripts/voicemux_live_ui_test_with_cleanup.sh so it can prepare the \(fixtureName) tmux fixture.")
         }
     }
 

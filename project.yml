@@ -93,10 +93,10 @@ targets:
     sources:
       - path: VoiceMuxTests
       # The redaction vectors the host MCP server tests against, shared so both redactors stay in step.
-      - path: tools/remux-mcp/test/redaction-vectors.json
+      - path: tools/voicemux-mcp/test/redaction-vectors.json
         buildPhase: resources
       # The host server's send-keys key names, shared so the approval card shows keys as the server sends them.
-      - path: tools/remux-mcp/test/key-name-vectors.json
+      - path: tools/voicemux-mcp/test/key-name-vectors.json
         buildPhase: resources
       # The UI test sources, read as text so the unit tests can check their fixtures and waits.
       - path: VoiceMuxUITests

@@ -4,11 +4,11 @@ set -euo pipefail
 usage() {
   cat >&2 <<'USAGE'
 Usage:
-  scripts/remux_live_agent_test.sh [options]
+  scripts/voicemux_live_agent_test.sh [options]
 
 Runs the opt-in live agent tests (VoiceMuxUITests/AgentLiveE2ETests) against a real
 ElevenLabs agent and a real SSH host, through
-scripts/remux_live_ui_test_with_cleanup.sh, which removes the
+scripts/voicemux_live_ui_test_with_cleanup.sh, which removes the
 voicemux-agent-live-* tmux sessions the tests create.
 
 Options:
@@ -102,4 +102,4 @@ if [[ "$only_testing_given" -eq 0 && "$dry_run" -eq 0 ]]; then
   pass_through+=(--only-testing VoiceMuxUITests/AgentLiveE2ETests)
 fi
 
-exec "$script_dir/remux_live_ui_test_with_cleanup.sh" ${pass_through[@]+"${pass_through[@]}"}
+exec "$script_dir/voicemux_live_ui_test_with_cleanup.sh" ${pass_through[@]+"${pass_through[@]}"}

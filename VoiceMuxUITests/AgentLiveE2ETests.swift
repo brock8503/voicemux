@@ -2,7 +2,7 @@ import Darwin
 import XCTest
 
 /// Opt-in end-to-end tests against a real ElevenLabs agent and a real SSH host. Nothing is scripted or simulated.
-/// They run through `scripts/remux_live_agent_test.sh`, which hands them the agent configuration file
+/// They run through `scripts/voicemux_live_agent_test.sh`, which hands them the agent configuration file
 /// (`VOICEMUX_LIVE_AGENT_CONFIG`) and the SSH cleanup harness, and skip without either.
 ///
 /// The agent is a language model, so the tests assert on the app's own statuses (a tool card reaching done,
@@ -37,7 +37,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
         try super.setUpWithError()
         let path = ProcessInfo.processInfo.environment["VOICEMUX_LIVE_AGENT_CONFIG"] ?? ""
         guard !path.isEmpty else {
-            throw XCTSkip("Set VOICEMUX_LIVE_AGENT_CONFIG to the live agent's JSON file; run scripts/remux_live_agent_test.sh.")
+            throw XCTSkip("Set VOICEMUX_LIVE_AGENT_CONFIG to the live agent's JSON file; run scripts/voicemux_live_agent_test.sh.")
         }
         // A file that is named but unreadable or malformed is a broken run, not an opt-out: the app would
         // have no agent, and the tests could pass or fail for the wrong reason.
@@ -46,11 +46,11 @@ final class AgentLiveE2ETests: AgentUITestCase {
             throw XCTSkip("Invalid live agent configuration.")
         }
         guard harness.runDirectory != nil else {
-            throw XCTSkip("Run the live agent tests through scripts/remux_live_agent_test.sh, which supplies the live SSH host.")
+            throw XCTSkip("Run the live agent tests through scripts/voicemux_live_agent_test.sh, which supplies the live SSH host.")
         }
         agentConfigurationPath = path
         guard harness.fieldsIfEnabled() != nil else {
-            throw XCTSkip("The live SSH cleanup harness is not running; run scripts/remux_live_agent_test.sh.")
+            throw XCTSkip("The live SSH cleanup harness is not running; run scripts/voicemux_live_agent_test.sh.")
         }
         addUIInterruptionMonitor(withDescription: "Allow the microphone") { alert in
             for title in ["Allow", "OK", "Allow While Using App"] where alert.buttons[title].exists {

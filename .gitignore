@@ -11,5 +11,5 @@ build/
 *.xcodeproj/xcuserdata/
 *.xcodeproj/project.xcworkspace/xcuserdata/
 scripts/__pycache__/
-tools/remux-mcp/node_modules/
-tools/remux-mcp/dist/
+tools/voicemux-mcp/node_modules/
+tools/voicemux-mcp/dist/

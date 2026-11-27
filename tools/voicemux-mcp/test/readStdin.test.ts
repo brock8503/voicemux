@@ -7,7 +7,7 @@ import { readStdin } from "../src/tmux.js";
 
 /** The real `readStdin` against real processes: `/proc` on Linux, `lsof` on macOS. */
 describe("readStdin", () => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "remux-mcp-stdin-")));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "voicemux-mcp-stdin-")));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
   async function stdinOfSleep(stdin: "pipe" | number): Promise<string | undefined> {

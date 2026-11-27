@@ -6,14 +6,14 @@ Herdr remains an unmodified upstream dependency. Search requires advertised
 
 ## End-to-end environment
 
-Xcode 27 beta, iPhone 17 Pro / iOS 27 lean simulator `remux-find-in-pane`.
-Official Herdr 0.9.5, isolated XDG directories and named `remux-ui` session,
+Xcode 27 beta, iPhone 17 Pro / iOS 27 lean simulator `voicemux-find-in-pane`.
+Official Herdr 0.9.5, isolated XDG directories and named `voicemux-ui` session,
 connected through a dedicated loopback SSH server. No user working pane was used.
 The existing pinned ReleaseFast GhosttyKit artifact was verified; native code did
-not change. This is a production Remux build, not the standalone prototype.
+not change. This is a production VoiceMux build, not the standalone prototype.
 
 CUA operated Device Hub, native controls and the onscreen keyboard. Screen
-recordings and unmodified simulator PNGs are attached to the Find item in Remux
+recordings and unmodified simulator PNGs are attached to the Find item in VoiceMux
 Review. Video compression preserves playback speed. The fixture records PTY bytes
 independently, so search text appearing in the native field is not input evidence
 by itself.
@@ -79,7 +79,7 @@ typed/pasted query or unsent Composer text appeared in that receipt.
 The geometry change's 107-case Find/engine/painter run completed with
 `TEST SUCCEEDED`. The fixed Release build remains installed. The disposable
 server was stopped and keyboard capture restored off. The original Terra report,
-phone captures and hashes are attached to the Find item in Remux Review. This is
+phone captures and hashes are attached to the Find item in VoiceMux Review. This is
 functional validation of the phone build at `3666f4d8`.
 
 ## Independent code review follow-up
@@ -92,14 +92,14 @@ separates the stable editing origin from the selected-hit refresh hint. Astra's
 independent follow-up at that exact head found both resolved and no remaining
 code-review blockers. This is source review, not a formal GitHub approval.
 
-The actual Remux simulator was then checked over the isolated Herdr 0.9.5 SSH
+The actual VoiceMux simulator was then checked over the isolated Herdr 0.9.5 SSH
 fixture with a test relay holding non-reply messages for 800 ms while forwarding
 endpoint replies immediately, without changing their bytes. Onscreen `w → wa → w`
 selected `world → warning → world`, with the same cursor in all three requests.
 Rapid Next → Previous sent the corrective scroll after the first acknowledgement
 but before its held frame arrived; the final highlighted passage and `1 of 2`
 agreed. Hiding the keyboard retained that hit. Native recordings, stills and
-request/delivery logs are retained locally and attached in Remux Review. This is
+request/delivery logs are retained locally and attached in VoiceMux Review. This is
 controlled ordering evidence, not a network-latency benchmark or another phone run.
 
 The 111-case Find/engine/painter run completed with `TEST SUCCEEDED`, including

@@ -1,6 +1,6 @@
-# remux-mcp
+# voicemux-mcp
 
-A small MCP server that lets the Remux voice agent (ElevenLabs, running in the
+A small MCP server that lets the VoiceMux voice agent (ElevenLabs, running in the
 cloud) work with this host's tmux sessions directly. It speaks MCP over
 Streamable HTTP (stateless, JSON responses) on `http://127.0.0.1:7311/mcp`;
 Tailscale Funnel provides the public HTTPS URL. It is not part of the iOS build.
@@ -107,14 +107,14 @@ Limits of `host_run`, which judges a prompt only from tmux formats and `ps`:
 ## Security
 
 - Every request, on every path and method, must carry
-  `Authorization: Bearer <REMUX_MCP_TOKEN>`; anything else gets 401 and no
+  `Authorization: Bearer <VOICEMUX_MCP_TOKEN>`; anything else gets 401 and no
   tool list. The token is compared in constant time (HMAC digests, so its
   length does not leak either).
-- The server refuses to start when `REMUX_MCP_TOKEN` is unset or shorter than
+- The server refuses to start when `VOICEMUX_MCP_TOKEN` is unset or shorter than
   32 characters. Generate one with `openssl rand -hex 32`.
 - It binds to `127.0.0.1` only.
 - Requests that carry an `Origin` header are refused (403) unless the origin is
-  listed in `REMUX_MCP_ALLOWED_ORIGINS`, which protects against DNS rebinding
+  listed in `VOICEMUX_MCP_ALLOWED_ORIGINS`, which protects against DNS rebinding
   from a browser. Server-to-server clients such as ElevenLabs send no `Origin`.
 - tmux runs through `execFile("tmux", args)`, never a shell, and targets are
   validated before tmux runs. Keys, commands and window names are separate
@@ -136,9 +136,9 @@ Limits of `host_run`, which judges a prompt only from tmux formats and `ps`:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `REMUX_MCP_TOKEN` | required | Bearer token, at least 32 characters |
-| `REMUX_MCP_PORT` | `7311` | Port on 127.0.0.1 |
-| `REMUX_MCP_ALLOWED_ORIGINS` | empty | Comma-separated browser origins to accept |
+| `VOICEMUX_MCP_TOKEN` | required | Bearer token, at least 32 characters |
+| `VOICEMUX_MCP_PORT` | `7311` | Port on 127.0.0.1 |
+| `VOICEMUX_MCP_ALLOWED_ORIGINS` | empty | Comma-separated browser origins to accept |
 
 ## Deploy
 
@@ -148,7 +148,7 @@ Replace `USERNAME`, `<node>` (absolute path of the `node` binary, from
 ### Install
 
 ```sh
-cd <repo>/tools/remux-mcp
+cd <repo>/tools/voicemux-mcp
 npm ci && npm run build
 ```
 
@@ -173,18 +173,18 @@ login keychain or from a `0600` file.
 Store the token in the login keychain once:
 
 ```sh
-security add-generic-password -a "$USER" -s remux-mcp -w
+security add-generic-password -a "$USER" -s voicemux-mcp -w
 ```
 
 (`-w` last, with no value, prompts for it.) Then a small wrapper reads it and
 `exec`s node, so launchd supervises node itself. Save it as
-`~/bin/remux-mcp-run` and `chmod 700` it:
+`~/bin/voicemux-mcp-run` and `chmod 700` it:
 
 ```sh
 #!/bin/sh
-REMUX_MCP_TOKEN=$(security find-generic-password -a "$USER" -s remux-mcp -w) || exit 1
-export REMUX_MCP_TOKEN
-exec <node> <repo>/tools/remux-mcp/dist/main.js
+VOICEMUX_MCP_TOKEN=$(security find-generic-password -a "$USER" -s voicemux-mcp -w) || exit 1
+export VOICEMUX_MCP_TOKEN
+exec <node> <repo>/tools/voicemux-mcp/dist/main.js
 ```
 
 A LaunchAgent runs in the login session, which has the keychain unlocked, and
@@ -193,7 +193,7 @@ reaches the login user's tmux server on the default socket
 not support `-L` or `-S` named sockets in production. If your tmux sessions
 use a custom `TMUX_TMPDIR`, add it to the plist's `EnvironmentVariables`
 (see the snippet after the plist), or the server will report no tmux server.
-Save it as `~/Library/LaunchAgents/dev.remux.mcp.plist`:
+Save it as `~/Library/LaunchAgents/dev.voicemux.mcp.plist`:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -201,10 +201,10 @@ Save it as `~/Library/LaunchAgents/dev.remux.mcp.plist`:
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>dev.remux.mcp</string>
+  <string>dev.voicemux.mcp</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/Users/USERNAME/bin/remux-mcp-run</string>
+    <string>/Users/USERNAME/bin/voicemux-mcp-run</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
@@ -216,9 +216,9 @@ Save it as `~/Library/LaunchAgents/dev.remux.mcp.plist`:
   <key>KeepAlive</key>
   <true/>
   <key>StandardOutPath</key>
-  <string>/Users/USERNAME/Library/Logs/remux-mcp.log</string>
+  <string>/Users/USERNAME/Library/Logs/voicemux-mcp.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/USERNAME/Library/Logs/remux-mcp.log</string>
+  <string>/Users/USERNAME/Library/Logs/voicemux-mcp.log</string>
 </dict>
 </plist>
 ```
@@ -234,34 +234,34 @@ Add these two lines inside `EnvironmentVariables` only if you use a custom
 `PATH` must include the directory holding `tmux`. Load and check it:
 
 ```sh
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.remux.mcp.plist
-launchctl print gui/$(id -u)/dev.remux.mcp | head
-tail ~/Library/Logs/remux-mcp.log
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.voicemux.mcp.plist
+launchctl print gui/$(id -u)/dev.voicemux.mcp | head
+tail ~/Library/Logs/voicemux-mcp.log
 ```
 
-To avoid the keychain, replace the `REMUX_MCP_TOKEN=` and `export` lines of
+To avoid the keychain, replace the `VOICEMUX_MCP_TOKEN=` and `export` lines of
 the wrapper with
-`set -a; . ~/.config/remux-mcp/env; set +a`, where that file contains
-`REMUX_MCP_TOKEN=<token>` and is mode `0600`.
+`set -a; . ~/.config/voicemux-mcp/env; set +a`, where that file contains
+`VOICEMUX_MCP_TOKEN=<token>` and is mode `0600`.
 
 ### Linux (systemd --user)
 
-Create `~/.config/remux-mcp/env` with `chmod 600`, containing one line:
+Create `~/.config/voicemux-mcp/env` with `chmod 600`, containing one line:
 
 ```
-REMUX_MCP_TOKEN=<token>
+VOICEMUX_MCP_TOKEN=<token>
 ```
 
-Save `~/.config/systemd/user/remux-mcp.service`:
+Save `~/.config/systemd/user/voicemux-mcp.service`:
 
 ```ini
 [Unit]
-Description=remux-mcp host MCP server
+Description=voicemux-mcp host MCP server
 After=network.target
 
 [Service]
-EnvironmentFile=%h/.config/remux-mcp/env
-ExecStart=<node> <repo>/tools/remux-mcp/dist/main.js
+EnvironmentFile=%h/.config/voicemux-mcp/env
+ExecStart=<node> <repo>/tools/voicemux-mcp/dist/main.js
 Restart=on-failure
 RestartSec=3
 
@@ -271,9 +271,9 @@ WantedBy=default.target
 
 ```sh
 systemctl --user daemon-reload
-systemctl --user enable --now remux-mcp.service
+systemctl --user enable --now voicemux-mcp.service
 loginctl enable-linger "$USER"   # keep it running while logged out
-journalctl --user -u remux-mcp.service -e
+journalctl --user -u voicemux-mcp.service -e
 ```
 
 The service must run as the user who owns the tmux server, on the default
@@ -322,7 +322,7 @@ In the agent's tools, add a custom MCP server:
 - Tool response timeout: set it above 60 seconds (for example 90), because
   `host_run` can wait up to 60 seconds for a command to finish.
 
-In the Remux app, open Settings and fill in "Host server name" with the name
+In the VoiceMux app, open Settings and fill in "Host server name" with the name
 the agent shows for this server (for example `mac-mini`), so approval cards
 read "on mac-mini via host server".
 
@@ -330,9 +330,9 @@ read "on mac-mini via host server".
 
 1. Generate a new token (`openssl rand -base64 48`).
 2. Update the keychain item (`security add-generic-password -U -a "$USER" -s
-   remux-mcp -w`) or the `0600` env file.
-3. Restart: `launchctl kickstart -k gui/$(id -u)/dev.remux.mcp`, or
-   `systemctl --user restart remux-mcp.service`.
+   voicemux-mcp -w`) or the `0600` env file.
+3. Restart: `launchctl kickstart -k gui/$(id -u)/dev.voicemux.mcp`, or
+   `systemctl --user restart voicemux-mcp.service`.
 4. Update the ElevenLabs secret header to `Bearer <new token>`.
 5. Confirm the old token now gets 401 and the new one works. If the old token
    leaked, run `tailscale funnel reset` until step 4 is done.
@@ -344,8 +344,8 @@ Requires Node 22.12 or later.
 ```sh
 npm ci
 npm test          # vitest
-REMUX_MCP_INTEGRATION=1 npm test   # also drives a real tmux on its own socket (-L remux-mcp-test)
+VOICEMUX_MCP_INTEGRATION=1 npm test   # also drives a real tmux on its own socket (-L voicemux-mcp-test)
 npm run typecheck
 npm run build     # emits dist/
-REMUX_MCP_TOKEN=$(openssl rand -hex 32) npm start
+VOICEMUX_MCP_TOKEN=$(openssl rand -hex 32) npm start
 ```

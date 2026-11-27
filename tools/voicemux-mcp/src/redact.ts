@@ -1,7 +1,7 @@
 /**
  * Scrubs secrets from terminal output before the agent (a cloud model) sees it.
  *
- * A port of `RemuxApp/Sources/Agent/Tools/AgentSecretRedactor.swift`: the same
+ * A port of `VoiceMuxApp/Sources/Agent/Tools/AgentSecretRedactor.swift`: the same
  * patterns in the same order with the same templates. Both implementations
  * must pass `test/redaction-vectors.json`, so change patterns and vectors
  * together, here and in Swift.

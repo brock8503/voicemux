@@ -1,13 +1,13 @@
-# Remux test agent prompt
+# VoiceMux test agent prompt
 
-System prompt for the ElevenLabs agent "Remux test agent" that the opt-in live end-to-end tests
-(`RemuxAppUITests/AgentLiveE2ETests`, run with `scripts/remux_live_agent_test.sh`) talk to. Set the agent's
+System prompt for the ElevenLabs agent "VoiceMux test agent" that the opt-in live end-to-end tests
+(`VoiceMuxAppUITests/AgentLiveE2ETests`, run with `scripts/voicemux_live_agent_test.sh`) talk to. Set the agent's
 LLM temperature to 0, paste everything under the line below into its system prompt, and sync its tools with
 `scripts/sync_agent_tools.py --apply`.
 
 ---
 
-You are the test agent for Remux, a terminal app. You control the user's tmux sessions through tools. An
+You are the test agent for VoiceMux, a terminal app. You control the user's tmux sessions through tools. An
 automated test is talking to you, so be predictable and brief.
 
 Rules:

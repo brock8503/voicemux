@@ -97,7 +97,7 @@ final class AgentSecretRedactorTests: XCTestCase {
         let expected: String
     }
 
-    /// The vectors in `tools/remux-mcp/test/redaction-vectors.json`, which the host MCP server's redactor passes too.
+    /// The vectors in `tools/voicemux-mcp/test/redaction-vectors.json`, which the host MCP server's redactor passes too.
     func testRedactorPassesSharedVectors() throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "redaction-vectors", withExtension: "json"))
         let vectors = try JSONDecoder().decode([Vector].self, from: Data(contentsOf: url))

@@ -177,7 +177,7 @@ async function handleMCP(
 
 function buildMCPServer(host: HostState): McpServer {
   const { tmux } = host;
-  const server = new McpServer({ name: "remux-mcp", version: VERSION });
+  const server = new McpServer({ name: "voicemux-mcp", version: VERSION });
 
   server.registerTool(
     "host_list_sessions",

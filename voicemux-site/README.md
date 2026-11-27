@@ -1,10 +1,10 @@
-# Remux Site
+# VoiceMux Site
 
-The production website for Remux, served at `getremux.app`.
+The production website for VoiceMux, served at `getvoicemux.app`.
 
 ## Product story
 
-The site follows five sections: home, workspace, preview, controls, and get. It introduces Remux as
+The site follows five sections: home, workspace, preview, controls, and get. It introduces VoiceMux as
 an iPhone interface for tmux, then shows how people navigate sessions, preview terminal links, use
 terminal controls that a phone keyboard omits, and join the public beta.
 
@@ -31,7 +31,7 @@ terminal controls that a phone keyboard omits, and join the public beta.
 ## Preview
 
 ```bash
-python3 -m http.server 4175 --bind 127.0.0.1 --directory remux-site
+python3 -m http.server 4175 --bind 127.0.0.1 --directory voicemux-site
 ```
 
 Then open <http://127.0.0.1:4175/>.

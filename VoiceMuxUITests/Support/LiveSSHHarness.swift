@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// The live SSH cleanup harness's side of the protocol (`scripts/remux_live_ui_test_with_cleanup.sh`), shared by
+/// The live SSH cleanup harness's side of the protocol (`scripts/voicemux_live_ui_test_with_cleanup.sh`), shared by
 /// the live UI tests. The harness gives each run a directory, handed to the test runner as
 /// `TEST_RUNNER_VOICEMUX_LIVE_RUN_DIR`, holding a marker (`harness.txt`) and each test's records
 /// (`tests/<method>.sessions`, `.expectations`, `.awaiting-cleanup`).
