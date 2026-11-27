@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates RemuxApp/Resources/Acknowledgements.json from the license files of
+# Regenerates VoiceMuxApp/Resources/Acknowledgements.json from the license files of
 # every third-party component that ships in the app binary.
 #
 # Sources:
@@ -19,7 +19,7 @@ ROOT="$(CDPATH="" cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 SPM_DIR="${SPM_DIR:-$ROOT/build/run/SourcePackages}"
 GHOSTTY_SRC="${GHOSTTY_SRC:-$HOME/Development/remux-ghostty}"
 ZIG_CACHE="${ZIG_CACHE:-$HOME/.cache/zig/p}"
-OUTPUT="${OUTPUT:-$ROOT/RemuxApp/Resources/Acknowledgements.json}"
+OUTPUT="${OUTPUT:-$ROOT/VoiceMuxApp/Resources/Acknowledgements.json}"
 
 CHECKOUTS="$SPM_DIR/checkouts"
 ARTIFACTS="$SPM_DIR/artifacts"
@@ -119,15 +119,15 @@ zig_pkg() {
 [ -d "$ZIG_CACHE" ] || die "Zig cache not found: $ZIG_CACHE"
 
 ###############################################################################
-# Remux and fonts
+# VoiceMux and fonts
 ###############################################################################
 
 add "Remux" "https://github.com/h3nock/remux" "MIT" "$ROOT/LICENSE"
 
-add "tmux logo" "https://github.com/tmux/tmux" "ISC" "$ROOT/RemuxApp/Resources/Licenses/tmux-logo.txt"
+add "tmux logo" "https://github.com/tmux/tmux" "ISC" "$ROOT/VoiceMuxApp/Resources/Licenses/tmux-logo.txt"
 
 add "JetBrains Mono" "https://github.com/JetBrains/JetBrainsMono" "OFL-1.1" \
-  "$ROOT/RemuxApp/Resources/Fonts/OFL.txt"
+  "$ROOT/VoiceMuxApp/Resources/Fonts/OFL.txt"
 
 ###############################################################################
 # SwiftPM packages

@@ -1,0 +1,527 @@
+import SwiftUI
+
+/// Hands-free voice mode: a large orb that follows the audio, what the agent is doing, its latest line, what it
+/// heard, and a ticker of its last tool calls, with mute, end and switch-to-keyboard controls. Presented as a
+/// full-screen cover while the agent's presentation is `.voice`; it covers the terminal, so the ticker is where
+/// the user sees what the agent does, and where: each chip names its tool and target, and the orb pulses once
+/// as each call begins. A call that needs approval shows "!" there and runs only once its card in the drawer
+/// is tapped.
+struct AgentVoiceView: View {
+    @ObservedObject var session: AgentSession
+    @ObservedObject var audio: AgentAudioCoordinator
+    let context: AgentContextSnapshot
+    /// The approval queue as the dock follows it: which calls awaiting approval already run.
+    var approvals = AgentDockSummary.Approvals()
+    /// Where the keyboard, minimize and "!" controls go: the drawer behind, over a terminal or on Home.
+    var terminal = AgentVoiceTerminal.shown
+    /// The calls the router runs, for the ticker's targets and the orb's pulse.
+    @ObservedObject var activity = AgentActivityTracker()
+
+    @Environment(\.voicemuxAppTheme) private var theme
+    private var shownTheme: TerminalTheme { theme ?? .ghosttyDefault }
+
+    static let orbDiameter: CGFloat = 150
+
+    var body: some View {
+        let captions = AgentCaptions.make(session.transcript, actions: activity.actions)
+        VStack(spacing: 0) {
+            topBar
+            banner
+            Spacer(minLength: 16)
+            AgentMeteredOrb(
+                meter: session.meter, activity: session.activity, diameter: Self.orbDiameter,
+                pulseKey: AgentOrb.pulseKey(activity.actions)
+            )
+                .padding(.bottom, 30)
+            Text(Self.activityLabel(phase: session.phase, activity: session.activity, isMicMuted: session.isMicMuted))
+                .font(VoiceMuxFont.font(.caption, weight: .semibold))
+                .tracking(2.5)
+                .foregroundStyle(AgentAccent.fill)
+                .accessibilityIdentifier("agent.voice.activity")
+                .padding(.bottom, 16)
+            captionLines(captions)
+            Spacer(minLength: 16)
+            ticker(captions.ticker)
+                .padding(.bottom, 24)
+            controls
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            // A soft glow of the accent behind the orb.
+            RadialGradient(
+                colors: [AgentAccent.fill.color(for: theme).opacity(0.22), .clear],
+                center: UnitPoint(x: 0.5, y: 0.38),
+                startRadius: 0,
+                endRadius: 300
+            )
+            .background(VoiceMuxAppPalette.background)
+            .ignoresSafeArea()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("agent.voice")
+    }
+
+    // MARK: Top bar
+
+    private var topBar: some View {
+        HStack(spacing: 8) {
+            iconButton("chevron.down", label: "Close voice screen", identifier: "agent.voice.minimize") {
+                terminal.leave(session, to: .docked)
+            }
+            Spacer(minLength: 0)
+            Text(Self.contextLine(context))
+                .font(VoiceMuxFont.font(.footnote))
+                .foregroundStyle(AgentCaptionInk.color(.secondary, on: .pill, theme: theme))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .ghosttyChromeGlass(in: Capsule(style: .continuous), isInteractive: false)
+                .accessibilityIdentifier("agent.voice.context")
+            Spacer(minLength: 0)
+            iconButton("keyboard", label: "Switch to keyboard", identifier: "agent.voice.keyboard") {
+                terminal.leave(session, to: .expanded)
+            }
+        }
+    }
+
+    private func iconButton(
+        _ systemName: String,
+        label: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(VoiceMuxAppPalette.rowIconForeground)
+                .frame(width: 40, height: 40)
+                .ghosttyChromeGlass(in: Circle(), isInteractive: true)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
+    }
+
+    /// The interruption's "Tap to resume", which unmutes the microphone a call took.
+    @ViewBuilder
+    private var banner: some View {
+        if let message = audio.banner, message == AgentAudioCoordinator.interruptedBanner {
+            Button {
+                Task { await audio.resume() }
+            } label: {
+                Text(message)
+                    .font(VoiceMuxFont.font(.footnote))
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(VoiceMuxAppPalette.rowSurface)
+                    )
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 8)
+            .accessibilityIdentifier("agent.voice.banner")
+        }
+    }
+
+    // MARK: Captions
+
+    @ViewBuilder
+    private func captionLines(_ captions: AgentCaptions) -> some View {
+        VStack(spacing: 14) {
+            if let line = Self.captionLine(phase: session.phase, captions: captions) {
+                Text(line)
+                    .font(VoiceMuxFont.font(.title2))
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(6)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityIdentifier("agent.voice.caption")
+            }
+            if let heard = captions.heardLine {
+                Text("You: \u{201C}\(heard)\u{201D}")
+                    .font(VoiceMuxFont.terminalInput)
+                    .foregroundStyle(AgentCaptionInk.color(.secondary, on: .drawer, theme: theme))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .accessibilityIdentifier("agent.voice.heard")
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: Ticker
+
+    private func ticker(_ items: [AgentCaptions.TickerItem]) -> some View {
+        HStack(spacing: 6) {
+            ForEach(items) { item in
+                chip(Self.chip(for: item.record, target: item.target, approvals: approvals))
+            }
+        }
+        .frame(minHeight: 28)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Recent actions")
+    }
+
+    @ViewBuilder
+    private func chip(_ chip: Chip) -> some View {
+        // Filled pills in the theme's cyan, as the tool cards name their tools; one awaiting approval in palette 3.
+        let tone: AgentCaptionInk.Tone = chip.needsApproval ? .palette(3) : .palette(6)
+        let surface = AgentCaptionInk.Surface.toolCard(tint: tone)
+        let label = Text(chip.text)
+            .font(VoiceMuxFont.font(.caption, weight: .medium))
+            .lineLimit(1)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Capsule(style: .continuous).fill(Color(uiColor: AgentCaptionInk.surfaceColor(surface, theme: shownTheme))))
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(chip.needsApproval ? shownTheme.paletteColor(3) : VoiceMuxAppPalette.separator.color(for: theme))
+            )
+            .foregroundStyle(AgentCaptionInk.color(tone, on: surface, theme: theme))
+        if chip.isReviewable {
+            Button {
+                // The card is in the drawer, which opens at it once the voice screen has gone.
+                terminal.leave(session, to: .expanded, reviewing: chip.id)
+            } label: {
+                label
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(chip.accessibilityLabel)
+            .accessibilityHint("Opens the request to review it.")
+            .accessibilityIdentifier("agent.voice.tool.\(chip.id)")
+        } else {
+            label
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(chip.accessibilityLabel)
+                .accessibilityIdentifier("agent.voice.tool.\(chip.id)")
+        }
+    }
+
+    // MARK: Controls
+
+    private var isConversationOpen: Bool {
+        session.phase == .live || session.phase == .connecting
+    }
+
+    private var controls: some View {
+        HStack(spacing: 48) {
+            roundButton(
+                session.isMicMuted ? "mic.slash.fill" : "mic.fill",
+                label: session.isMicMuted ? "Unmute microphone" : "Mute microphone",
+                identifier: "agent.voice.mute",
+                // Outlined and neutral while listening; filled with the accent while muted, so muting stands out.
+                fill: session.isMicMuted ? AnyShapeStyle(AgentAccent.fill) : AnyShapeStyle(VoiceMuxAppPalette.rowIconSurface),
+                foreground: session.isMicMuted
+                    ? AnyShapeStyle(AgentAccent.onFill) : AnyShapeStyle(VoiceMuxAppPalette.rowIconForeground),
+                stroke: AnyShapeStyle(VoiceMuxAppPalette.separator)
+            ) {
+                // Through the coordinator, so an unmute after a call also resumes from it.
+                Task { await audio.toggleMic() }
+            }
+            .disabled(!isConversationOpen)
+            roundButton(
+                "xmark",
+                label: isConversationOpen ? "End conversation" : "Close",
+                identifier: "agent.voice.end",
+                // Red, as ending the call is the one thing here that can't be undone.
+                fill: AnyShapeStyle(shownTheme.paletteColor(1).opacity(0.18)),
+                foreground: AnyShapeStyle(shownTheme.paletteColor(1)),
+                stroke: AnyShapeStyle(shownTheme.paletteColor(1).opacity(0.45))
+            ) {
+                // Back to the dock, which shows the end line for its while and then goes.
+                session.presentation = .docked
+                if isConversationOpen { Task { await session.end() } }
+            }
+        }
+    }
+
+    private func roundButton(
+        _ systemName: String,
+        label: String,
+        identifier: String,
+        fill: AnyShapeStyle,
+        foreground: AnyShapeStyle,
+        stroke: AnyShapeStyle,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(foreground)
+                .frame(width: 64, height: 64)
+                .background(Circle().fill(fill))
+                .overlay(Circle().strokeBorder(stroke, lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+// MARK: - What the voice screen says
+
+extension AgentVoiceView {
+    /// One ticker chip: the tool's name, its target when known, and a mark for its status.
+    struct Chip: Equatable, Identifiable {
+        let id: String
+        /// What the chip shows, as "read_pane · 2:server ✓".
+        let text: String
+        /// What VoiceOver reads, as "read_pane, done, 2:server".
+        let accessibilityLabel: String
+        /// Waiting for the user's approval.
+        let needsApproval: Bool
+        /// Tapping the chip opens its card in the drawer: it needs approval.
+        var isReviewable = false
+    }
+
+    /// The chip for `record`, which acts on `target` (as `AgentActionPhrase.target` names it).
+    static func chip(
+        for record: AgentToolRecord,
+        target: String? = nil,
+        approvals: AgentDockSummary.Approvals
+    ) -> Chip {
+        let (mark, status, needsApproval): (String, String, Bool)
+        switch record.status {
+        case .running: (mark, status, needsApproval) = ("\u{2026}", "running", false)
+        case .done: (mark, status, needsApproval) = ("\u{2713}", "done", false)
+        case .failed: (mark, status, needsApproval) = ("\u{2715}", "failed", false)
+        case .denied: (mark, status, needsApproval) = ("\u{2715}", "denied", false)
+        case .awaitingApproval:
+            // An approved call runs while its record still awaits the answer to the agent.
+            (mark, status, needsApproval) = approvals.running.contains(record.id)
+                ? ("\u{2026}", "running", false)
+                : ("!", "needs approval", true)
+        }
+        let name = [record.name, target].compactMap { $0 }.joined(separator: " \u{00B7} ")
+        return Chip(
+            id: record.id,
+            text: "\(name) \(mark)",
+            accessibilityLabel: [record.name, status, target].compactMap { $0 }.joined(separator: ", "),
+            needsApproval: needsApproval,
+            isReviewable: needsApproval
+        )
+    }
+
+    /// The word over the captions, shown uppercase: what the agent is doing, or where the conversation is.
+    static func activityLabel(phase: AgentPhase, activity: AgentActivity, isMicMuted: Bool) -> String {
+        switch phase {
+        case .connecting: return "CONNECTING"
+        case .idle, .ended: return "ENDED"
+        case .failed: return "DISCONNECTED"
+        case .live:
+            switch activity {
+            case .listening: return isMicMuted ? "MUTED" : "LISTENING"
+            case .thinking: return "THINKING"
+            case .speaking: return "SPEAKING"
+            }
+        }
+    }
+
+    /// The agent's latest line, in quotes, or why the conversation stopped once it has.
+    static func captionLine(phase: AgentPhase, captions: AgentCaptions) -> String? {
+        switch phase {
+        case .failed(let message): return message
+        case .ended(let reason?): return reason
+        case .idle, .connecting, .live, .ended(nil):
+            return captions.agentLine.map { "\u{201C}\($0)\u{201D}" }
+        }
+    }
+
+    /// Where the agent is looking, over the orb: the session and window, or the screen on Home.
+    static func contextLine(_ context: AgentContextSnapshot) -> String {
+        // The window goes by its name (`AgentContextSnapshot.window`), never by tmux's id; an unnamed one is left out.
+        let parts = [context.session, context.window].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? context.screen : parts.joined(separator: " \u{00B7} ")
+    }
+}
+
+// MARK: - Leaving it for the drawer
+
+/// Where the voice screen's keyboard, minimize and "!" controls take the agent. The drawer is hosted over a
+/// terminal and on Home alike (on Home it collapses to the Ask bar rather than the dock), so wherever either is
+/// behind the voice screen the controls only change the presentation. Only while neither is (the app still
+/// loading, say) do they open the terminal kept behind first, when there is one. The end button always works.
+struct AgentVoiceTerminal {
+    /// A terminal or Home is behind the voice screen, with the drawer and its collapsed form (dock or Ask bar).
+    let isShown: Bool
+    /// Opens the terminal kept behind, through the same path as opening its session; nil without one.
+    let open: (@MainActor () -> Void)?
+
+    static let shown = AgentVoiceTerminal(isShown: true, open: nil)
+
+    /// How the controls leave the voice screen.
+    enum Exit: Equatable {
+        /// The drawer and its collapsed form are behind it: only the presentation changes.
+        case inPlace
+        /// Nothing hosts the drawer: the terminal kept behind opens first.
+        case openingTerminal
+    }
+
+    var exit: Exit {
+        isShown || open == nil ? .inPlace : .openingTerminal
+    }
+
+    /// Leaves the voice screen for `presentation` (the drawer at the card for `reviewing`, when given), opening
+    /// the terminal kept behind first when nothing hosts the drawer.
+    @MainActor func leave(_ session: AgentSession, to presentation: AgentPresentation, reviewing: String? = nil) {
+        if exit == .openingTerminal { open?() }
+        if let reviewing { session.reviewTargetID = reviewing }
+        session.presentation = presentation
+    }
+}
+
+// MARK: - Presenting it
+
+/// Presents `AgentVoiceView` as a full-screen cover while the agent's presentation is `.voice`. The cover waits
+/// for the drawer's sheet to go, so voice mode started from the drawer never races the two; closing it any
+/// way returns the agent to the dock or the drawer.
+struct AgentVoicePresenter: ViewModifier {
+    @ObservedObject var session: AgentSession
+    let audio: AgentAudioCoordinator
+    let context: AgentContextSnapshot
+    let theme: TerminalTheme
+    /// False while the voice screen can't be shown (another sheet of the shell's is up).
+    let isAvailable: Bool
+    @ObservedObject var docking: AgentDrawerDocking
+    let approvals: AgentApprovalCoordinator?
+    let terminal: AgentVoiceTerminal
+    let activity: AgentActivityTracker
+
+    func body(content: Content) -> some View {
+        content
+            .fullScreenCover(isPresented: isPresented, onDismiss: docking.voiceDismissed) {
+                AgentVoiceScreen(
+                    session: session, audio: audio, context: context, approvals: approvals, terminal: terminal,
+                    activity: activity
+                )
+                    .voicemuxAppTheme(theme)
+                    // The terminal gives up its keyboard once this is on screen (`isCoveringTerminal`).
+                    .onAppear(perform: docking.voiceAppeared)
+            }
+            .onChange(of: isAvailable, initial: true) { _, available in docking.isVoiceAvailable = available }
+    }
+
+    private var isPresented: Binding<Bool> {
+        Binding(
+            get: { isAvailable && session.presentation == .voice && !docking.isDrawerPresented },
+            set: { presented in
+                if !presented, session.presentation == .voice { session.presentation = .docked }
+            }
+        )
+    }
+}
+
+/// The voice screen with the approval queue it follows, when there is one.
+private struct AgentVoiceScreen: View {
+    let session: AgentSession
+    let audio: AgentAudioCoordinator
+    let context: AgentContextSnapshot
+    let approvals: AgentApprovalCoordinator?
+    let terminal: AgentVoiceTerminal
+    let activity: AgentActivityTracker
+
+    var body: some View {
+        if let approvals {
+            AgentVoiceApprovalsHost(
+                session: session, audio: audio, context: context, approvals: approvals, terminal: terminal,
+                activity: activity
+            )
+        } else {
+            AgentVoiceView(session: session, audio: audio, context: context, terminal: terminal, activity: activity)
+        }
+    }
+}
+
+private struct AgentVoiceApprovalsHost: View {
+    let session: AgentSession
+    let audio: AgentAudioCoordinator
+    let context: AgentContextSnapshot
+    @ObservedObject var approvals: AgentApprovalCoordinator
+    let terminal: AgentVoiceTerminal
+    let activity: AgentActivityTracker
+
+    var body: some View {
+        AgentVoiceView(
+            session: session, audio: audio, context: context, approvals: approvals.dockApprovals, terminal: terminal,
+            activity: activity
+        )
+    }
+}
+
+/// Starts voice mode from wherever the UI offers it (the launch button, the dock's mic, the drawer): the drawer
+/// docks first when it is up, then `AgentAudioCoordinator.startVoice()` takes over. Every way into voice goes
+/// through here.
+struct AgentStartVoiceAction {
+    let audio: AgentAudioCoordinator
+    let docking: AgentDrawerDocking?
+
+    @MainActor func callAsFunction() {
+        let start: () -> Void = { [audio] in
+            Task { @MainActor in await audio.startVoice() }
+        }
+        if let docking {
+            docking.presentAfterDocking(start)
+        } else {
+            start()
+        }
+    }
+}
+
+private struct AgentStartVoiceKey: EnvironmentKey {
+    static let defaultValue: AgentStartVoiceAction? = nil
+}
+
+private struct AgentAudioKey: EnvironmentKey {
+    static let defaultValue: AgentAudioCoordinator? = nil
+}
+
+extension EnvironmentValues {
+    /// Starts voice mode; nil where there is no agent to talk to.
+    var agentStartVoice: AgentStartVoiceAction? {
+        get { self[AgentStartVoiceKey.self] }
+        set { self[AgentStartVoiceKey.self] = newValue }
+    }
+
+    /// Hands the microphone between dictation and the agent, and owns its mute; nil where there is no agent.
+    var agentAudio: AgentAudioCoordinator? {
+        get { self[AgentAudioKey.self] }
+        set { self[AgentAudioKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Presents the voice screen over this view while `session` is in voice mode, and offers starting it to
+    /// the views inside (`agentStartVoice`).
+    func agentVoiceMode(
+        session: AgentSession,
+        audio: AgentAudioCoordinator,
+        context: AgentContextSnapshot,
+        theme: TerminalTheme,
+        isAvailable: Bool,
+        docking: AgentDrawerDocking,
+        approvals: AgentApprovalCoordinator?,
+        terminal: AgentVoiceTerminal,
+        activity: AgentActivityTracker
+    ) -> some View {
+        modifier(AgentVoicePresenter(
+            session: session,
+            audio: audio,
+            context: context,
+            theme: theme,
+            isAvailable: isAvailable,
+            docking: docking,
+            approvals: approvals,
+            terminal: terminal,
+            activity: activity
+        ))
+        .environment(\.agentStartVoice, AgentStartVoiceAction(audio: audio, docking: docking))
+        .environment(\.agentAudio, audio)
+    }
+}

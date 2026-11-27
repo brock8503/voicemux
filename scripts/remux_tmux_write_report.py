@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize Remux tmux write bundles from trace logs."""
+"""Summarize VoiceMux tmux write bundles from trace logs."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from typing import Iterable
 
 
 TRACE_RE = re.compile(
-    r"Remux (?:latency|perf|flow|tmuxViewport) "
+    r"VoiceMux (?:latency|perf|flow|tmuxViewport) "
     r"t=(?P<timestamp>\d+) "
     r"(?P<body>.*)$"
 )
@@ -442,9 +442,9 @@ def print_write_report(
 
 def run_self_test() -> None:
     lines = [
-        "Remux latency t=1000000 transport.send begin bytes=24 preview=refresh-client -C 45x37\\134x0A",
-        "Remux latency t=2000000 transport.send begin bytes=120 preview=capture-pane -p -e -q -C -N -t %1 ; capture-pane -p -P -C -t %1\\134x0Alist-panes -s -F '#{pane_id}'\\134x0A",
-        "Remux latency t=2500000 transport.send begin bytes=120 preview=capture-pane -p -e -q -C -N -t %1 ; capture-pane -p -P -C -t %1\\134x0Alist-panes -s -F '#{pane_id}'\\134x0A",
+        "VoiceMux latency t=1000000 transport.send begin bytes=24 preview=refresh-client -C 45x37\\134x0A",
+        "VoiceMux latency t=2000000 transport.send begin bytes=120 preview=capture-pane -p -e -q -C -N -t %1 ; capture-pane -p -P -C -t %1\\134x0Alist-panes -s -F '#{pane_id}'\\134x0A",
+        "VoiceMux latency t=2500000 transport.send begin bytes=120 preview=capture-pane -p -e -q -C -N -t %1 ; capture-pane -p -P -C -t %1\\134x0Alist-panes -s -F '#{pane_id}'\\134x0A",
     ]
     writes = parse_write_lines("synthetic.log", lines)
     assert len(writes) == 3
@@ -463,7 +463,7 @@ def parse_float_list(value: str) -> list[float]:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Summarize Ghostty-generated tmux command bundles sent by Remux."
+        description="Summarize Ghostty-generated tmux command bundles sent by VoiceMux."
     )
     parser.add_argument("paths", nargs="*", type=Path, help="App log files to parse.")
     parser.add_argument("--top", type=int, default=12, help="Number of detail rows to print.")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize current Remux tmux pump perf logs."""
+"""Summarize current VoiceMux tmux pump perf logs."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from typing import Iterable
 
 
 TMUX_PUMP_RE = re.compile(
-    r"Remux perf "
+    r"VoiceMux perf "
     r"t=(?P<timestamp>\d+) "
     r"thread=(?P<thread>[^ ]+) "
     r"tmuxPump "
@@ -138,9 +138,9 @@ def report(samples: list[PumpSample], top_count: int) -> str:
 def run_self_test() -> None:
     synthetic = [
         "noise",
-        "Remux perf t=100 thread=bg tmuxPump bytes=4096 wait_ms=1.000 apply_ms=80.000",
-        "Remux perf t=200 thread=bg tmuxPump bytes=119 wait_ms=0.250 apply_ms=2.500",
-        "Remux perf t=300 thread=main tmuxPump bytes=55 wait_ms=0.000 apply_ms=0.100",
+        "VoiceMux perf t=100 thread=bg tmuxPump bytes=4096 wait_ms=1.000 apply_ms=80.000",
+        "VoiceMux perf t=200 thread=bg tmuxPump bytes=119 wait_ms=0.250 apply_ms=2.500",
+        "VoiceMux perf t=300 thread=main tmuxPump bytes=55 wait_ms=0.000 apply_ms=0.100",
     ]
     samples = parse_lines("synthetic.log", synthetic)
     output = report(samples, top_count=2)
@@ -157,7 +157,7 @@ def run_self_test() -> None:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Summarize current Remux tmuxPump perf logs."
+        description="Summarize current VoiceMux tmuxPump perf logs."
     )
     parser.add_argument("paths", nargs="*", type=Path, help="App log files to parse.")
     parser.add_argument("--top", type=int, default=12, help="Number of slow samples to print.")

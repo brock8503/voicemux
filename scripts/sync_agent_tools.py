@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Sync the Remux tool catalog to an ElevenLabs Conversational AI agent.
+"""Sync the VoiceMux tool catalog to an ElevenLabs Conversational AI agent.
 
 Usage:
     python3 -I scripts/sync_agent_tools.py <agent_id> [--full-control] [--apply] [--snapshot PATH]
 
-Reads the exported client-tool JSON (default: RemuxAppTests/Agent/Fixtures/agent-tools.snapshot.json,
+Reads the exported client-tool JSON (default: VoiceMuxTests/Agent/Fixtures/agent-tools.snapshot.json,
 or agent-tools.full-control.snapshot.json with --full-control; regenerate both with
-REMUX_UPDATE_AGENT_TOOL_SNAPSHOT=1 on RemuxToolSchemaExportTests). The API key comes only from the
+VOICEMUX_UPDATE_AGENT_TOOL_SNAPSHOT=1 on VoiceMuxToolSchemaExportTests). The API key comes only from the
 ELEVENLABS_API_KEY environment variable and is never printed. The default is a dry run that prints
 the added (+), changed (~), removed (-) and unchanged (=) client tools by name; --apply writes.
 
@@ -47,7 +47,7 @@ import urllib.request
 
 API_BASE = "https://api.elevenlabs.io"
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir,
-                        "RemuxAppTests", "Agent", "Fixtures")
+                        "VoiceMuxTests", "Agent", "Fixtures")
 DEFAULT_SNAPSHOT = os.path.join(FIXTURES, "agent-tools.snapshot.json")
 FULL_CONTROL_SNAPSHOT = os.path.join(FIXTURES, "agent-tools.full-control.snapshot.json")
 
@@ -63,7 +63,7 @@ def load_catalog_names(path=NAMES_FIXTURE):
         raise SystemExit("cannot read catalog names from %s: %s" % (path, error))
 
 
-# Every tool name in RemuxToolCatalog (26, including full-control `tmux`).
+# Every tool name in VoiceMuxToolCatalog (26, including full-control `tmux`).
 CATALOG_NAMES = load_catalog_names()
 
 
@@ -249,7 +249,7 @@ def agent_id_arg(value):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Sync Remux client tools to an ElevenLabs agent.")
+    parser = argparse.ArgumentParser(description="Sync VoiceMux client tools to an ElevenLabs agent.")
     parser.add_argument("agent_id", type=agent_id_arg)
     parser.add_argument("--full-control", action="store_true", help="include the full-control tmux tool")
     parser.add_argument("--apply", action="store_true", help="write changes (default is a dry run)")

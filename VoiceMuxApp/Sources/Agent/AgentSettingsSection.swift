@@ -1,0 +1,254 @@
+import SwiftUI
+
+/// What Settings needs from the app to read and save the agent's configuration.
+struct AgentSettingsActions: Sendable {
+    var configuration: @MainActor @Sendable () -> AgentConfiguration?
+    var hasStoredSecret: @MainActor @Sendable () async -> Bool
+    var save: @MainActor @Sendable (AgentConfiguration, AgentSecretEdit) async throws -> Void
+    /// Removes only the stored secret, leaving the stored configuration as it is.
+    var removeSecret: @MainActor @Sendable () async throws -> Void
+}
+
+private struct AgentSettingsActionsKey: EnvironmentKey {
+    static let defaultValue: AgentSettingsActions? = nil
+}
+
+extension EnvironmentValues {
+    var agentSettingsActions: AgentSettingsActions? {
+        get { self[AgentSettingsActionsKey.self] }
+        set { self[AgentSettingsActionsKey.self] = newValue }
+    }
+}
+
+/// The Settings "Agent" section: which agent to talk to and where to get its token.
+struct AgentSettingsSection: View {
+    @Environment(\.agentSettingsActions) private var actions
+
+    @State private var agentID = ""
+    @State private var tokenEndpoint = ""
+    @State private var appSecret = ""
+    @State private var voiceEnabled = true
+    @State private var hostServerName = ""
+    @State private var hasStoredSecret = false
+    @State private var hasLoaded = false
+    @State private var saveError: String?
+    @State private var didSave = false
+
+    private var endpoint: AgentEndpointInput { AgentEndpointInput(text: tokenEndpoint) }
+
+    private var endpointIsInvalid: Bool { endpoint == .invalid }
+
+    var body: some View {
+        if let actions {
+            Section {
+                labeled("Agent ID") {
+                    TextField("Agent ID", text: edited($agentID))
+                        .font(VoiceMuxFont.body)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("agent.settings.agent-id")
+                }
+
+                labeled("Token endpoint") {
+                    TextField("https://", text: edited($tokenEndpoint))
+                        .font(VoiceMuxFont.body)
+                        .keyboardType(.URL)
+                        .textContentType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityLabel("Token endpoint")
+                        .accessibilityIdentifier("agent.settings.token-endpoint")
+                    if endpointIsInvalid {
+                        Text("Use an https:// address.")
+                            .font(VoiceMuxFont.font(.footnote))
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("agent.settings.token-endpoint.error")
+                    }
+                }
+
+                labeled("App secret") {
+                    SecureField(hasStoredSecret ? "Saved" : "Not set", text: edited($appSecret))
+                        .font(VoiceMuxFont.body)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityLabel("App secret")
+                        .accessibilityIdentifier("agent.settings.app-secret")
+                }
+
+                labeled("Host server name") {
+                    TextField("mac-mini", text: edited($hostServerName))
+                        .font(VoiceMuxFont.body)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityLabel("Host server name")
+                        .accessibilityIdentifier("agent.settings.host-server-name")
+                }
+
+                Toggle("Voice", isOn: edited($voiceEnabled))
+                    .font(VoiceMuxFont.body)
+                    .tint(VoiceMuxAccent.fill)
+                    .accessibilityIdentifier("agent.settings.voice")
+
+                if hasStoredSecret {
+                    Button("Remove secret", role: .destructive) {
+                        removeSecret(using: actions)
+                    }
+                    .font(VoiceMuxFont.body)
+                    .accessibilityIdentifier("agent.settings.remove-secret")
+                }
+
+                Button("Save") {
+                    save(using: actions, secret: appSecret.isEmpty ? .keep : .set(appSecret))
+                }
+                    .font(VoiceMuxFont.body)
+                    .disabled(endpointIsInvalid)
+                    .accessibilityIdentifier("agent.settings.save")
+
+                if let saveError {
+                    Text(saveError)
+                        .font(VoiceMuxFont.font(.footnote))
+                        .foregroundStyle(.red)
+                } else if didSave {
+                    Text("Saved")
+                        .font(VoiceMuxFont.font(.footnote))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("agent.settings.saved")
+                }
+            } header: {
+                Text("Agent").font(VoiceMuxFont.body)
+            } footer: {
+                Text(
+                    "VoiceMux asks your token endpoint for a short-lived token each time a conversation starts. "
+                        + "Your ElevenLabs API key stays on your server."
+                )
+                .font(VoiceMuxFont.font(.footnote))
+            }
+            .libraryHomeListRowSurface()
+            .task {
+                guard !hasLoaded else { return }
+                hasLoaded = true
+                if let configuration = actions.configuration() {
+                    agentID = configuration.agentID
+                    tokenEndpoint = configuration.tokenEndpoint?.absoluteString ?? ""
+                    voiceEnabled = configuration.voiceEnabled
+                    hostServerName = configuration.hostServerName ?? ""
+                }
+                hasStoredSecret = await actions.hasStoredSecret()
+            }
+        }
+    }
+
+    /// A field with its name above it, so the field keeps its meaning once filled in.
+    private func labeled(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(VoiceMuxFont.font(.footnote))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            content()
+        }
+    }
+
+    /// A binding that also clears the "Saved" confirmation, since the field no longer matches what was saved.
+    private func edited<Value>(_ binding: Binding<Value>) -> Binding<Value> {
+        Binding(
+            get: { binding.wrappedValue },
+            set: {
+                binding.wrappedValue = $0
+                didSave = false
+            }
+        )
+    }
+
+    private func save(using actions: AgentSettingsActions, secret: AgentSecretEdit) {
+        let configuration = AgentConfiguration(
+            agentID: agentID.trimmingCharacters(in: .whitespacesAndNewlines),
+            tokenEndpoint: endpoint.url,
+            voiceEnabled: voiceEnabled,
+            hostServerName: AgentConfiguration.hostServerName(hostServerName)
+        )
+        saveError = nil
+        didSave = false
+        Task {
+            do {
+                try await actions.save(configuration, secret)
+                switch secret {
+                case .set: hasStoredSecret = true
+                case .clear: hasStoredSecret = false
+                case .keep: break
+                }
+                appSecret = ""
+                didSave = true
+            } catch {
+                saveError = error.localizedDescription
+            }
+        }
+    }
+
+    /// Removes the stored secret only. Field edits not yet saved stay as they are, unsaved.
+    private func removeSecret(using actions: AgentSettingsActions) {
+        saveError = nil
+        Task {
+            do {
+                try await actions.removeSecret()
+                hasStoredSecret = false
+            } catch {
+                saveError = error.localizedDescription
+            }
+        }
+    }
+}
+
+#if DEBUG
+/// What the Developer section needs from the app to flip the SDK widget on and off.
+struct AgentDeveloperActions {
+    var isEnabled: @MainActor () -> Bool
+    var setEnabled: @MainActor (Bool) async -> Void
+}
+
+private struct AgentDeveloperActionsKey: EnvironmentKey {
+    static let defaultValue: AgentDeveloperActions? = nil
+}
+
+extension EnvironmentValues {
+    var agentDeveloperActions: AgentDeveloperActions? {
+        get { self[AgentDeveloperActionsKey.self] }
+        set { self[AgentDeveloperActionsKey.self] = newValue }
+    }
+}
+
+/// The Settings "Developer" section, which exists only in DEBUG builds.
+struct AgentDeveloperSection: View {
+    @Environment(\.agentDeveloperActions) private var actions
+    @State private var isOn = false
+    @State private var hasLoaded = false
+
+    var body: some View {
+        if let actions {
+            Section {
+                Toggle("Use SDK widget (reference)", isOn: Binding(
+                    get: { isOn },
+                    set: { newValue in
+                        isOn = newValue
+                        Task { await actions.setEnabled(newValue) }
+                    }
+                ))
+                .font(VoiceMuxFont.body)
+                .tint(VoiceMuxAccent.fill)
+                .accessibilityIdentifier("agent.debug.widget")
+            } header: {
+                Text("Developer").font(VoiceMuxFont.body)
+            } footer: {
+                Text("Overlays the ElevenLabs SDK widget wired to VoiceMux's tools, to compare with the VoiceMux agent UI. Remembered until you turn it off.")
+                    .font(VoiceMuxFont.font(.footnote))
+            }
+            .libraryHomeListRowSurface()
+            .task {
+                guard !hasLoaded else { return }
+                hasLoaded = true
+                isOn = actions.isEnabled()
+            }
+        }
+    }
+}
+#endif

@@ -13,11 +13,11 @@ Options:
   --configuration Debug|Release
                                Build configuration (default Debug)
   --derived-data-path <path>   xcodebuild derived data path
-  --only-testing <test-id>     Test to run, e.g. RemuxUITests/RemuxAppUITests/testLiveSSHTmuxActionCycleWhenConfigured
+  --only-testing <test-id>     Test to run, e.g. VoiceMuxUITests/VoiceMuxUITests/testLiveSSHTmuxActionCycleWhenConfigured
   --dry-run-cleanup <file>     Print the sessions a manifest would remove, then exit
   -h, --help                   Show this help
 
-Runs selected Remux live SSH UI tests and remotely removes only the exact
+Runs selected VoiceMux live SSH UI tests and remotely removes only the exact
 allowlisted remux-latency-* and remux-agent-live-* tmux sessions that the UI tests record in their
 cleanup manifest.
 
@@ -148,14 +148,14 @@ if [[ "${#only_testing[@]}" -eq 0 ]]; then
   exit 2
 fi
 
-if declare -p REMUX_PROFILE_PANE_SWITCH_COUNT >/dev/null 2>&1; then
-  value="$REMUX_PROFILE_PANE_SWITCH_COUNT"
+if declare -p VOICEMUX_PROFILE_PANE_SWITCH_COUNT >/dev/null 2>&1; then
+  value="$VOICEMUX_PROFILE_PANE_SWITCH_COUNT"
   if [[ ! "$value" =~ ^[0-9]+$ ]] || (( 10#$value < 1 || 10#$value > 1000 )); then
-    printf 'REMUX_PROFILE_PANE_SWITCH_COUNT must be an integer from 1 through 1000; got %s.\n' "$value" >&2
+    printf 'VOICEMUX_PROFILE_PANE_SWITCH_COUNT must be an integer from 1 through 1000; got %s.\n' "$value" >&2
     exit 1
   fi
 fi
-for name in REMUX_TRACE_FLOWS REMUX_TRACE_TMUX_VIEWPORT REMUX_TRACE_LATENCY REMUX_TRACE_PERF GHOSTTY_TRACE_SURFACE_INIT GHOSTTY_TRACE_FRAME_COMPLETION; do
+for name in VOICEMUX_TRACE_FLOWS VOICEMUX_TRACE_TMUX_VIEWPORT VOICEMUX_TRACE_LATENCY VOICEMUX_TRACE_PERF GHOSTTY_TRACE_SURFACE_INIT GHOSTTY_TRACE_FRAME_COMPLETION; do
   declare -p "$name" >/dev/null 2>&1 || continue
   value="${!name}"
   if [[ "$value" != "0" && "$value" != "1" ]]; then
@@ -215,7 +215,7 @@ if [[ -n "$tmux_executable" && ! "$tmux_executable" =~ ^/[A-Za-z0-9._/-]+$ ]]; t
   printf 'tmuxExecutablePath in %s must be an absolute path of [A-Za-z0-9._/-] characters.\n' "$config" >&2
   exit 2
 fi
-remote_tmux_env="REMUX_LIVE_TMUX=$tmux_executable"
+remote_tmux_env="VOICEMUX_LIVE_TMUX=$tmux_executable"
 
 known_host_lookup="$host"
 if [[ "$port" != "22" ]]; then
@@ -224,7 +224,7 @@ fi
 # ssh-keygen fails when there is no entry; the checks below report that.
 known_host_line="$(ssh-keygen -F "$known_host_lookup" 2>/dev/null | awk '!/^#/ { print; exit }' || true)"
 if [[ -z "$known_host_line" ]]; then
-  printf 'No trusted OpenSSH host key found for %s; refusing automated Remux trust.\n' "$known_host_lookup" >&2
+  printf 'No trusted OpenSSH host key found for %s; refusing automated VoiceMux trust.\n' "$known_host_lookup" >&2
   exit 2
 fi
 expected_host_key_type="$(printf '%s\n' "$known_host_line" | awk '{ print $(NF - 1) }')"
@@ -245,7 +245,7 @@ if [[ -z "$private_key" && -z "$password" ]]; then
 fi
 
 # Everything this run shares with the tests lives here; its path reaches the
-# test runner as TEST_RUNNER_REMUX_LIVE_RUN_DIR.
+# test runner as TEST_RUNNER_VOICEMUX_LIVE_RUN_DIR.
 run_dir="$(mktemp -d "${TMPDIR:-/tmp}/remux-live-ui.XXXXXX")"
 # Each test records its generated sessions and tmux expectations here, in
 # <test>.sessions and <test>.expectations.
@@ -289,7 +289,7 @@ trap finish_before_remote_cleanup EXIT
 mkdir "$records_dir"
 cat >"$askpass" <<'EOF'
 #!/usr/bin/env bash
-printf '%s\n' "$REMUX_LIVE_SSH_SECRET"
+printf '%s\n' "$VOICEMUX_LIVE_SSH_SECRET"
 EOF
 chmod 700 "$askpass"
 
@@ -305,7 +305,7 @@ if [[ -n "$private_key" ]]; then
   )"
   printf '%s\n' "$private_key" |
     SSH_AUTH_SOCK="$ssh_agent_socket" \
-    REMUX_LIVE_SSH_SECRET="$private_key_passphrase" \
+    VOICEMUX_LIVE_SSH_SECRET="$private_key_passphrase" \
     SSH_ASKPASS="$askpass" \
     SSH_ASKPASS_REQUIRE=force \
     DISPLAY=remux \
@@ -369,12 +369,12 @@ write_harness_marker() {
     printf 'pid=%s\nstartedAt=%s\n' "$$" "$(date +%s)"
     printf 'config=%s\nexpectedHostKey=%s\n' "$config" "$expected_host_key"
     for name in \
-      REMUX_LIVE_AGENT_TUI_SESSION \
-      REMUX_PROFILE_PANE_SWITCH_COUNT \
-      REMUX_TRACE_FLOWS \
-      REMUX_TRACE_TMUX_VIEWPORT \
-      REMUX_TRACE_LATENCY \
-      REMUX_TRACE_PERF \
+      VOICEMUX_LIVE_AGENT_TUI_SESSION \
+      VOICEMUX_PROFILE_PANE_SWITCH_COUNT \
+      VOICEMUX_TRACE_FLOWS \
+      VOICEMUX_TRACE_TMUX_VIEWPORT \
+      VOICEMUX_TRACE_LATENCY \
+      VOICEMUX_TRACE_PERF \
       GHOSTTY_TRACE_SURFACE_INIT \
       GHOSTTY_TRACE_FRAME_COMPLETION
     do
@@ -407,7 +407,7 @@ write_harness_marker
 # config's tmuxExecutablePath, else tmux on PATH, else Homebrew's.
 remote_script() {
   cat <<'REMOTE'
-tmux_bin="${REMUX_LIVE_TMUX:-$(command -v tmux 2>/dev/null || true)}"
+tmux_bin="${VOICEMUX_LIVE_TMUX:-$(command -v tmux 2>/dev/null || true)}"
 if [ -z "$tmux_bin" ] && [ -x /opt/homebrew/bin/tmux ]; then
   tmux_bin=/opt/homebrew/bin/tmux
 fi
@@ -476,7 +476,7 @@ dense_mixed_fixture() {
     echo 'dense mixed fixture did not create pane 4' >&2
     exit 1
   fi
-  "$tmux_bin" send-keys -t "$pane4" " printf 'REMUX_DENSE_MIXED_READY_P4\n'" C-m
+  "$tmux_bin" send-keys -t "$pane4" " printf 'VOICEMUX_DENSE_MIXED_READY_P4\n'" C-m
   "$tmux_bin" select-window -t "$session:1"
 }
 
@@ -507,9 +507,9 @@ relative_file_preview_fixture() {
   rm -f -- "$fixture_path"
   mkdir -p -- "$fixture_dir"
   cat >"$fixture_path" <<'PREVIEW_FILE'
-REMUX_PREVIEW_FILE_CONTENT_ALPHA
-REMUX_PREVIEW_FILE_CONTENT_BETA
-REMUX_PREVIEW_FILE_CONTENT_GAMMA
+VOICEMUX_PREVIEW_FILE_CONTENT_ALPHA
+VOICEMUX_PREVIEW_FILE_CONTENT_BETA
+VOICEMUX_PREVIEW_FILE_CONTENT_GAMMA
 PREVIEW_FILE
   cat >"$html_path" <<'PREVIEW_HTML'
 <!doctype html>
@@ -525,8 +525,8 @@ PREVIEW_HTML
 document.addEventListener('DOMContentLoaded', function () {
   var reloadCount;
   try {
-    reloadCount = Number(sessionStorage.getItem('remuxReloadCount') || '0') + 1;
-    sessionStorage.setItem('remuxReloadCount', String(reloadCount));
+    reloadCount = Number(sessionStorage.getItem('voicemuxReloadCount') || '0') + 1;
+    sessionStorage.setItem('voicemuxReloadCount', String(reloadCount));
   } catch (error) {
     // A previewed HTML file runs sandboxed, with no storage.
     var navigation = performance.getEntriesByType('navigation')[0];
@@ -678,7 +678,7 @@ REMOTE
 # Runs one function of remote_script on the remote host, with this run's SSH
 # credentials. The script goes in on stdin, so the caller's stdin is untouched.
 remote() {
-  REMUX_LIVE_SSH_SECRET="$ssh_askpass_secret" \
+  VOICEMUX_LIVE_SSH_SECRET="$ssh_askpass_secret" \
     SSH_ASKPASS="$askpass" \
     SSH_ASKPASS_REQUIRE=force \
     DISPLAY=remux \
@@ -994,8 +994,8 @@ finish() {
 trap finish EXIT
 
 declare -a common_args=(
-  -project Remux.xcodeproj
-  -scheme RemuxUIOnly
+  -project VoiceMux.xcodeproj
+  -scheme VoiceMuxUIOnly
   -configuration "$configuration"
   -destination "$destination"
 )
@@ -1005,7 +1005,7 @@ fi
 
 declare -a build_args=(build-for-testing "${common_args[@]}")
 if [[ "$configuration" == "Release" ]]; then
-  build_args+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) REMUX_LIVE_UI_TESTING')
+  build_args+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) VOICEMUX_LIVE_UI_TESTING')
 fi
 
 set +e
@@ -1048,7 +1048,7 @@ runner_restart_pattern="^Restarting after unexpected exit, crash, or test timeou
 
 # No failure diagnostics: collecting them takes up to ten minutes per failure.
 set +e
-TEST_RUNNER_REMUX_LIVE_RUN_DIR="$run_dir" \
+TEST_RUNNER_VOICEMUX_LIVE_RUN_DIR="$run_dir" \
 xcodebuild test-without-building "${common_args[@]}" \
   "${test_args[@]}" \
   -collect-test-diagnostics never \

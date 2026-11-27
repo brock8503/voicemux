@@ -1,0 +1,726 @@
+import SwiftUI
+
+// MARK: - What the menu lists
+
+struct TerminalNavigationServer: Identifiable, Equatable {
+    let id: SavedServer.ID
+    let name: String
+    let isCurrent: Bool
+}
+
+struct TerminalNavigationSession: Identifiable, Equatable {
+    /// How the session opens: one already open, one opened before, or one the server's list found.
+    enum Route: Hashable {
+        case active(SavedWorkspace.ID)
+        case recent(SavedWorkspace.ID)
+        case available(RemoteSessionIdentity)
+    }
+
+    let id: Route
+    let name: String
+    /// Open on this phone, so its windows are live.
+    let isConnected: Bool
+    /// The session on screen.
+    let isCurrent: Bool
+    /// Why it can't be opened, as its server's newest list says; nil when it can.
+    var unavailableReason: String? = nil
+    /// How many windows it has, as its server's newest list says; nil when the list doesn't say.
+    var windowCount: Int? = nil
+}
+
+struct TerminalNavigationWindow: Identifiable, Equatable {
+    let id: UUID
+    let name: String
+    let paneCount: Int
+    let isCurrent: Bool
+    var renameField: TerminalRenameField?
+    var closeConfirmation: GhosttyCloseConfirmation?
+}
+
+struct TerminalNavigationPane: Identifiable, Equatable {
+    let id: UUID
+    let title: String
+    let detail: String
+    let agentStatus: TerminalAgentStatus?
+    let isCurrent: Bool
+    var renameField: TerminalRenameField?
+    var closeConfirmation: GhosttyCloseConfirmation?
+}
+
+/// Where the menu is: each level lists the children of the one before it.
+enum TerminalNavigationMenuLevel: Hashable {
+    case servers
+    case sessions(SavedServer.ID)
+    case windows
+    case panes(windowID: UUID)
+    case pane(windowID: UUID, paneID: UUID)
+
+    /// The level a back link goes to; nil at the top.
+    var parent: TerminalNavigationMenuLevel? {
+        switch self {
+        case .servers: nil
+        case .sessions: .servers
+        case .windows: nil
+        case .panes: .windows
+        case .pane(let windowID, _): .panes(windowID: windowID)
+        }
+    }
+}
+
+/// What the app around the terminal offers the menu: its servers and their sessions.
+struct TerminalNavigationContext {
+    var servers: [TerminalNavigationServer] = []
+    var currentServerID: SavedServer.ID?
+    var sessions: (SavedServer.ID) -> [TerminalNavigationSession] = { _ in [] }
+    var refreshSessions: (SavedServer.ID) -> Void = { _ in }
+    var openSession: (TerminalNavigationSession.Route) -> Void = { _ in }
+    var connectServer: (SavedServer.ID) -> Void = { _ in }
+    var newSession: (SavedServer.ID) -> Void = { _ in }
+    var goHome: () -> Void = {}
+
+    static var empty: TerminalNavigationContext { TerminalNavigationContext() }
+
+    var currentServer: TerminalNavigationServer? {
+        servers.first { $0.id == currentServerID }
+    }
+}
+
+/// What the terminal on screen offers the menu: its windows and panes, and what can be done to them.
+struct TerminalNavigationTopology {
+    var sessionName: String
+    var windowNoun: GhosttyTopLevelNoun
+    var windows: [TerminalNavigationWindow]
+    var panes: (UUID) -> [TerminalNavigationPane]
+    var isPaneZoomed: Bool
+    var canCreateWindow: Bool
+    var selectWindow: (UUID) -> Void
+    var selectPane: (UUID) -> Void
+    var createWindow: () -> Void
+    var splitPane: (_ windowID: UUID, _ downward: Bool) -> Void
+    var zoomPane: (UUID, Bool) -> Void
+    var renameWindow: (UUID, String) -> Void
+    var renamePane: (UUID, String) -> Void
+    var closeWindow: (UUID) -> Void
+    var closePane: (UUID, _ windowID: UUID) -> Void
+}
+
+// MARK: - Projection
+
+enum TerminalNavigationProjection {
+    /// The servers, the current one first, as the switcher orders them.
+    static func servers(_ servers: [SavedServer], currentServerID: SavedServer.ID?) -> [TerminalNavigationServer] {
+        SessionSwitcherProjection.orderedServers(servers, currentServerID: currentServerID).map {
+            TerminalNavigationServer(id: $0.id, name: $0.displayName, isCurrent: $0.id == currentServerID)
+        }
+    }
+
+    /// One server's sessions: the open ones, then the recent ones, then the rest its list found.
+    static func sessions(
+        on serverID: SavedServer.ID,
+        snapshot: ConnectionLibrarySnapshot,
+        activeSessions: [ActiveTerminalSession],
+        discoveries: [SavedServer.ID: ServerSessionDiscovery],
+        selectedSessionID: SavedWorkspace.ID?
+    ) -> [TerminalNavigationSession] {
+        let projection = SessionSwitcherProjection(
+            snapshot: snapshot,
+            activeSessions: activeSessions,
+            discoveries: discoveries,
+            selectedSessionID: selectedSessionID
+        )
+        let activeServerIDs = Dictionary(activeSessions.map { ($0.id, $0.target.server.id) }, uniquingKeysWith: { a, _ in a })
+        let discovery = discoveries[serverID]
+        func windowCount(_ backend: SessionBackend, _ name: String) -> Int? {
+            discovery?[backend].sessions.first { $0.name == name }?.windowCount
+        }
+        func windowCount(ofWorkspace id: SavedWorkspace.ID) -> Int? {
+            snapshot.workspace(id: id).flatMap { windowCount($0.backend, $0.sessionName) }
+        }
+        let active = projection.activeSessions
+            .filter { activeServerIDs[$0.id] == serverID }
+            .map {
+                TerminalNavigationSession(
+                    id: .active($0.id), name: $0.sessionName, isConnected: true, isCurrent: $0.isSelected,
+                    windowCount: windowCount(ofWorkspace: $0.id)
+                )
+            }
+        let recent = projection.recentSessions
+            .filter { snapshot.workspace(id: $0.id)?.serverID == serverID }
+            .map {
+                TerminalNavigationSession(
+                    id: .recent($0.id), name: $0.sessionName, isConnected: false, isCurrent: false,
+                    unavailableReason: $0.unavailableReason,
+                    windowCount: windowCount(ofWorkspace: $0.id)
+                )
+            }
+        let available = projection.availableSessions(on: serverID).map {
+            TerminalNavigationSession(
+                id: .available($0.id), name: $0.id.locator.name, isConnected: false, isCurrent: false,
+                unavailableReason: $0.unavailableReason,
+                windowCount: windowCount($0.id.locator.backend, $0.id.locator.name)
+            )
+        }
+        return active + recent + available
+    }
+
+    static func windows(_ projection: GhosttyWindowSelectionSheetRenderProjection) -> [TerminalNavigationWindow] {
+        projection.windows.map {
+            TerminalNavigationWindow(
+                id: $0.id,
+                name: $0.displayName,
+                paneCount: $0.paneCount,
+                isCurrent: $0.isSelected,
+                renameField: $0.renameField,
+                closeConfirmation: $0.closeConfirmation
+            )
+        }
+    }
+
+    static func panes(_ projection: GhosttyPaneSelectionSheetRenderProjection) -> [TerminalNavigationPane] {
+        projection.panes.enumerated().map { index, pane in
+            let command = pane.currentCommand.trimmingCharacters(in: .whitespaces)
+            let folder = (pane.currentPath as NSString).lastPathComponent
+            return TerminalNavigationPane(
+                id: pane.id,
+                title: pane.title?.nonEmpty ?? pane.renameField?.name.nonEmpty ?? command.nonEmpty ?? "Pane \(index + 1)",
+                detail: pane.agent?.word ?? folder,
+                agentStatus: pane.agent?.status,
+                isCurrent: pane.id == projection.selectedPaneID,
+                renameField: pane.renameField,
+                closeConfirmation: pane.closeConfirmation
+            )
+        }
+    }
+}
+
+private extension String {
+    var nonEmpty: String? { isEmpty ? nil : self }
+}
+
+// MARK: - The menu
+
+/// One floating glass menu for servers, sessions, windows and panes. Each row's leading icon goes there now;
+/// its title opens the level under it.
+struct TerminalNavigationMenu: View {
+    let context: TerminalNavigationContext
+    let topology: TerminalNavigationTopology
+    @Binding var level: TerminalNavigationMenuLevel
+    let onClose: () -> Void
+    /// The most height the menu may take, so it never reaches the toolbar, which the keyboard pushes up.
+    var maxHeight: CGFloat = .infinity
+
+    @State private var rename: RenameRequest?
+    @State private var renameText = ""
+    @State private var close: CloseRequest?
+
+    private struct RenameRequest: Identifiable {
+        enum Target { case window(UUID), pane(UUID) }
+        let id = UUID()
+        let target: Target
+        let title: String
+        let placeholder: String
+    }
+
+    private struct CloseRequest: Identifiable {
+        enum Target { case window(UUID), pane(UUID, windowID: UUID) }
+        let id = UUID()
+        let target: Target
+        let confirmation: GhosttyCloseConfirmation
+    }
+
+    static let width: CGFloat = 340
+    static let rowHeight: CGFloat = 58
+    static let iconColumn: CGFloat = 48
+    static let indicatorColumn: CGFloat = 16
+    /// The header's height, back link and title, which the rows' scroll height leaves room for.
+    static let headerHeight: CGFloat = 52
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            ScrollView {
+                VStack(spacing: 0) { rows }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            // Its rows scroll in what's left below the header, at most 420.
+            .frame(maxHeight: max(Self.rowHeight, min(420, maxHeight - Self.headerHeight)))
+        }
+        .frame(width: Self.width)
+        .fixedSize(horizontal: false, vertical: true)
+        .ghosttyChromeGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous), isInteractive: false)
+        // The menu's icons and actions are the theme's accent; the app's toolbars stay white.
+        .tint(VoiceMuxAccent.fill)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("terminal.navigation.menu")
+        .animation(.snappy(duration: 0.22), value: level)
+        .alert(rename?.title ?? "", isPresented: Binding(get: { rename != nil }, set: { if !$0 { rename = nil } })) {
+            TextField(rename?.placeholder ?? "", text: $renameText)
+                .accessibilityIdentifier("terminal.navigation.rename.field")
+            Button("Cancel", role: .cancel) { rename = nil }
+            Button("Rename") { commitRename() }
+                .accessibilityIdentifier("terminal.navigation.rename.save")
+        }
+        .alert(
+            close?.confirmation.title ?? "",
+            isPresented: Binding(get: { close != nil }, set: { if !$0 { close = nil } }),
+            presenting: close
+        ) { request in
+            Button("Cancel", role: .cancel) {}
+            Button(request.confirmation.action, role: .destructive) { performClose(request.target) }
+        } message: { request in
+            Text(request.confirmation.message)
+        }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            if let back = backLink {
+                Button(action: back.action) {
+                    HStack(spacing: 14) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.tint)
+                        Text(back.title)
+                            .lineLimit(1)
+                            .foregroundStyle(.primary)
+                    }
+                    .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("terminal.navigation.back")
+            }
+            Spacer(minLength: 8)
+            Text(levelTitle)
+                .font(VoiceMuxFont.font(.caption, weight: .semibold))
+                .textCase(.uppercase)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 16)
+        .padding(.bottom, 10)
+    }
+
+    private var backLink: (title: String, action: () -> Void)? {
+        switch level {
+        case .servers:
+            return nil
+        case .sessions:
+            return ("Servers", { level = .servers })
+        case .windows:
+            return (context.currentServer?.name ?? "Sessions", {
+                if let id = context.currentServerID { level = .sessions(id) } else { level = .servers }
+            })
+        case .panes:
+            return (topology.sessionName, { level = .windows })
+        case .pane(let windowID, _):
+            return (windowName(windowID), { level = .panes(windowID: windowID) })
+        }
+    }
+
+    private var levelTitle: String {
+        switch level {
+        case .servers: "Servers"
+        case .sessions: "Sessions"
+        case .windows: topology.windowNoun.plural
+        case .panes: "Panes"
+        case .pane: "Pane"
+        }
+    }
+
+    // MARK: Rows
+
+    @ViewBuilder
+    private var rows: some View {
+        switch level {
+        case .servers:
+            serverRows
+        case .sessions(let serverID):
+            sessionRows(serverID)
+        case .windows:
+            windowRows
+        case .panes(let windowID):
+            paneRows(windowID)
+        case .pane(let windowID, let paneID):
+            paneActionRows(windowID: windowID, paneID: paneID)
+        }
+    }
+
+    @ViewBuilder
+    private var serverRows: some View {
+        ForEach(context.servers) { server in
+            TerminalNavigationRow(
+                identifier: "terminal.navigation.server.\(server.name)",
+                title: server.name,
+                detail: server.isCurrent ? "Connected" : nil,
+                isCurrent: server.isCurrent,
+                indicator: server.isCurrent ? .connected : nil,
+                hasChildren: true,
+                onConnect: { onClose(); context.connectServer(server.id) },
+                onOpen: { context.refreshSessions(server.id); level = .sessions(server.id) }
+            )
+        }
+        TerminalNavigationActionRow(
+            identifier: "terminal.navigation.home",
+            systemImage: "house",
+            title: "All Servers",
+            detail: "Disconnect and go home"
+        ) {
+            onClose(); context.goHome()
+        }
+    }
+
+    @ViewBuilder
+    private func sessionRows(_ serverID: SavedServer.ID) -> some View {
+        let sessions = context.sessions(serverID)
+        ForEach(sessions) { session in
+            TerminalNavigationRow(
+                identifier: "terminal.navigation.session.\(session.name)",
+                title: session.name,
+                detail: session.unavailableReason ?? sessionWindowCount(session).map { "\($0) \(windowNounWord($0))" },
+                isCurrent: session.isCurrent,
+                indicator: session.isConnected ? .connected : nil,
+                // Only the session on screen has live windows to list.
+                hasChildren: session.isCurrent,
+                isEnabled: session.unavailableReason == nil,
+                onConnect: { onClose(); if !session.isCurrent { context.openSession(session.id) } },
+                onOpen: {
+                    if session.isCurrent { level = .windows } else { onClose(); context.openSession(session.id) }
+                }
+            )
+        }
+        if sessions.isEmpty {
+            Text("No sessions found")
+                .font(VoiceMuxFont.font(.footnote))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: Self.rowHeight)
+        }
+        TerminalNavigationCenteredRow(identifier: "terminal.navigation.new-session", label: "New Session") {
+            Image(systemName: "plus")
+        } action: {
+            onClose(); context.newSession(serverID)
+        }
+    }
+
+    @ViewBuilder
+    private var windowRows: some View {
+        ForEach(topology.windows) { window in
+            TerminalNavigationRow(
+                identifier: "terminal.navigation.window.\(window.name)",
+                title: window.name,
+                detail: "\(window.paneCount) \(window.paneCount == 1 ? "pane" : "panes")",
+                isCurrent: window.isCurrent,
+                indicator: nil,
+                hasChildren: true,
+                onConnect: { onClose(); topology.selectWindow(window.id) },
+                onOpen: { level = .panes(windowID: window.id) }
+            )
+            .contextMenu {
+                if let field = window.renameField {
+                    Button("Rename", systemImage: "pencil") {
+                        renameText = field.name
+                        rename = RenameRequest(target: .window(window.id), title: "Rename \(topology.windowNoun.singular)", placeholder: field.placeholder)
+                    }
+                }
+                Button("Close", systemImage: "xmark", role: .destructive) { askClose(.window(window.id), window.closeConfirmation) }
+            }
+        }
+        if topology.canCreateWindow {
+            TerminalNavigationCenteredRow(identifier: "terminal.navigation.new-window", label: "New \(topology.windowNoun.singular)") {
+                Image(systemName: "plus")
+            } action: {
+                onClose(); topology.createWindow()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func paneRows(_ windowID: UUID) -> some View {
+        ForEach(topology.panes(windowID)) { pane in
+            TerminalNavigationRow(
+                identifier: "terminal.navigation.pane.\(pane.title)",
+                title: pane.title,
+                detail: pane.detail.isEmpty ? nil : pane.detail,
+                isCurrent: pane.isCurrent,
+                indicator: pane.agentStatus.map { .agent($0) },
+                hasChildren: true,
+                clampsText: true,
+                onConnect: { onClose(); topology.selectWindow(windowID); topology.selectPane(pane.id) },
+                onOpen: { level = .pane(windowID: windowID, paneID: pane.id) }
+            )
+        }
+        TerminalNavigationSplitRow(
+            onSplitRight: { onClose(); topology.splitPane(windowID, false) },
+            onSplitDown: { onClose(); topology.splitPane(windowID, true) }
+        )
+    }
+
+    @ViewBuilder
+    private func paneActionRows(windowID: UUID, paneID: UUID) -> some View {
+        let pane = topology.panes(windowID).first { $0.id == paneID }
+        TerminalNavigationActionRow(identifier: "terminal.navigation.pane-action.open", systemImage: "arrow.right.to.line", title: "Go to Pane") {
+            onClose(); topology.selectWindow(windowID); topology.selectPane(paneID)
+        }
+        let zoomed = pane?.isCurrent == true && topology.isPaneZoomed
+        TerminalNavigationActionRow(
+            identifier: "terminal.navigation.pane-action.zoom",
+            systemImage: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+            title: zoomed ? "Unzoom" : "Zoom"
+        ) {
+            onClose(); topology.selectWindow(windowID); topology.selectPane(paneID); topology.zoomPane(paneID, !zoomed)
+        }
+        if let field = pane?.renameField {
+            TerminalNavigationActionRow(identifier: "terminal.navigation.pane-action.rename", systemImage: "pencil", title: "Rename") {
+                renameText = field.name
+                rename = RenameRequest(target: .pane(paneID), title: "Rename Pane", placeholder: field.placeholder)
+            }
+        }
+        TerminalNavigationActionRow(identifier: "terminal.navigation.pane-action.close", systemImage: "xmark", title: "Close Pane", isDestructive: true) {
+            askClose(.pane(paneID, windowID: windowID), pane?.closeConfirmation)
+        }
+    }
+
+    // MARK: Actions
+
+    private func windowName(_ id: UUID) -> String {
+        topology.windows.first { $0.id == id }?.name ?? topology.windowNoun.singular
+    }
+
+    /// The session on screen counts its live windows; the others, what their server's list said.
+    private func sessionWindowCount(_ session: TerminalNavigationSession) -> Int? {
+        session.isCurrent ? topology.windows.count : session.windowCount
+    }
+
+    private func windowNounWord(_ count: Int) -> String {
+        (count == 1 ? topology.windowNoun.singular : topology.windowNoun.plural).lowercased()
+    }
+
+    private func askClose(_ target: CloseRequest.Target, _ confirmation: GhosttyCloseConfirmation?) {
+        if let confirmation {
+            close = CloseRequest(target: target, confirmation: confirmation)
+        } else {
+            performClose(target)
+        }
+    }
+
+    private func performClose(_ target: CloseRequest.Target) {
+        switch target {
+        case .window(let id):
+            topology.closeWindow(id)
+        case .pane(let id, let windowID):
+            topology.closePane(id, windowID)
+            level = .panes(windowID: windowID)
+        }
+    }
+
+    private func commitRename() {
+        guard let request = rename else { return }
+        let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        rename = nil
+        guard !name.isEmpty else { return }
+        switch request.target {
+        case .window(let id): topology.renameWindow(id, name)
+        case .pane(let id): topology.renamePane(id, name)
+        }
+    }
+}
+
+// MARK: - Rows
+
+enum TerminalNavigationIndicator: Equatable {
+    case connected
+    case agent(TerminalAgentStatus)
+}
+
+/// A row with two targets: the leading icon goes there now, the title opens the level under it.
+private struct TerminalNavigationRow: View {
+    let identifier: String
+    let title: String
+    let detail: String?
+    let isCurrent: Bool
+    let indicator: TerminalNavigationIndicator?
+    let hasChildren: Bool
+    /// One line each for the name and its detail, cut short with "…"; otherwise the name wraps.
+    var clampsText = false
+    var isEnabled = true
+    let onConnect: () -> Void
+    let onOpen: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: onConnect) {
+                Image(systemName: "arrow.right.to.line")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.tint)
+                    .frame(width: TerminalNavigationMenu.iconColumn)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Go to \(title)")
+            .accessibilityIdentifier("\(identifier).connect")
+
+            // Always laid out, so every title starts at the same x with or without an indicator.
+            indicatorView
+                .frame(width: TerminalNavigationMenu.indicatorColumn)
+
+            // The detail sits under the name. The indicator before them and the chevron after them stay put.
+            HStack(spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(VoiceMuxFont.font(.body, weight: isCurrent ? .semibold : .regular))
+                        .foregroundStyle(.primary)
+                        .lineLimit(clampsText ? 1 : nil)
+                        .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: !clampsText)
+                    if let detail {
+                        Text(detail)
+                            .font(VoiceMuxFont.font(.footnote))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                }
+                .padding(.leading, 6)
+                .padding(.trailing, 4)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if hasChildren {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .padding(.trailing, 16)
+            .frame(minHeight: TerminalNavigationMenu.rowHeight)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onOpen)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(title)
+            .accessibilityValue(isCurrent ? "Current" : "")
+            .accessibilityAction { onOpen() }
+            .accessibilityIdentifier(identifier)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.45)
+        .overlay(alignment: .top) { TerminalNavigationDivider() }
+    }
+
+    @ViewBuilder
+    private var indicatorView: some View {
+        switch indicator {
+        case .connected:
+            Circle().fill(Color.green).frame(width: 8, height: 8)
+                .accessibilityLabel("Connected")
+        case .agent(let status):
+            TerminalAgentDot(status: status, size: 9)
+                .accessibilityLabel("Agent \(status.word)")
+        case nil:
+            Color.clear
+        }
+    }
+}
+
+private struct TerminalNavigationActionRow: View {
+    let identifier: String
+    let systemImage: String
+    let title: String
+    var detail: String? = nil
+    var isDestructive = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 0) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(width: TerminalNavigationMenu.iconColumn)
+                Color.clear.frame(width: TerminalNavigationMenu.indicatorColumn)
+                Text(title)
+                    .font(VoiceMuxFont.font(.body))
+                    .padding(.leading, 6)
+                if let detail {
+                    Text(detail)
+                        .font(VoiceMuxFont.font(.caption))
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 6)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(isDestructive ? AnyShapeStyle(Color.red) : AnyShapeStyle(.tint))
+            .frame(height: TerminalNavigationMenu.rowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
+        .overlay(alignment: .top) { TerminalNavigationDivider() }
+    }
+}
+
+/// A row with only a centred glyph, as the + that adds a session or a window.
+private struct TerminalNavigationCenteredRow<Glyph: View>: View {
+    let identifier: String
+    let label: String
+    @ViewBuilder let glyph: () -> Glyph
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            glyph()
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.tint)
+                .frame(maxWidth: .infinity)
+                .frame(height: TerminalNavigationMenu.rowHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
+        .overlay(alignment: .top) { TerminalNavigationDivider(inset: 0) }
+    }
+}
+
+/// The two ways to add a pane to the window, side by side and always shown.
+private struct TerminalNavigationSplitRow: View {
+    let onSplitRight: () -> Void
+    let onSplitDown: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            direction("rectangle.split.2x1", label: "Split Right", identifier: "terminal.navigation.split-right", action: onSplitRight)
+            Rectangle().fill(Color.primary.opacity(0.08)).frame(width: 0.5)
+            direction("rectangle.split.1x2", label: "Split Down", identifier: "terminal.navigation.split-down", action: onSplitDown)
+        }
+        .frame(height: TerminalNavigationMenu.rowHeight)
+        .overlay(alignment: .top) { TerminalNavigationDivider(inset: 0) }
+    }
+
+    private func direction(_ systemImage: String, label: String, identifier: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(label, systemImage: systemImage)
+                .font(VoiceMuxFont.font(.subheadline, weight: .medium))
+                .foregroundStyle(.tint)
+                .frame(maxWidth: .infinity)
+                .frame(height: TerminalNavigationMenu.rowHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+private struct TerminalNavigationDivider: View {
+    var inset: CGFloat = TerminalNavigationMenu.iconColumn
+
+    var body: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.08))
+            .frame(height: 0.5)
+            .padding(.leading, inset)
+    }
+}

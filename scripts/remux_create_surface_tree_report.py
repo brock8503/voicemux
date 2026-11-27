@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize Remux create-surface-tree callback phase timings."""
+"""Summarize VoiceMux create-surface-tree callback phase timings."""
 
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def parse_logs(paths: list[Path]) -> list[CreateSurfaceTreeSample]:
     for path in paths:
         with path.open("r", encoding="utf-8", errors="replace") as handle:
             for line_number, line in enumerate(handle, start=1):
-                if "Remux latency" not in line:
+                if "VoiceMux latency" not in line:
                     continue
 
                 if begin := BEGIN_RE.search(line):

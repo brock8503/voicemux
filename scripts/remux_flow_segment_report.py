@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize Remux topology action flow segments from unified log exports."""
+"""Summarize VoiceMux topology action flow segments from unified log exports."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from typing import Callable, Iterable
 
 
 FLOW_RE = re.compile(
-    r"Remux flow t=(?P<timestamp>\d+) "
+    r"VoiceMux flow t=(?P<timestamp>\d+) "
     r"flow=(?P<flow>tmux\.(?:newWindow|splitPane)) "
     r"event=(?P<event>[^ ]+) "
     r"since_ms=(?P<since>[0-9.]+)"
@@ -1356,99 +1356,99 @@ def report(instances: list[FlowInstance]) -> str:
 
 def run_self_test() -> None:
     sample = """
-Remux flow t=1000000 flow=tmux.newWindow event=ui.tap.newWindow since_ms=0.000
-Remux flow t=8300000 flow=tmux.newWindow event=runtime.callback.createSurfaceTree.entry since_ms=7.300
-Remux flow t=8400000 flow=tmux.newWindow event=runtime.callback.createSurfaceTree.mainActor.begin since_ms=7.400
-Remux flow t=8450000 flow=tmux.newWindow event=registry.createSurfaceTree.begin since_ms=7.450
-Remux flow t=8550000 flow=tmux.newWindow event=runtime.wakeup.entry since_ms=7.550
-Remux flow t=8600000 flow=tmux.newWindow event=runtime.wakeup.mainActor.schedule since_ms=7.600
-Remux flow t=8700000 flow=tmux.newWindow event=runtime.wakeup.mainActor.begin since_ms=7.700
-Remux flow t=8750000 flow=tmux.newWindow event=runtime.wakeup.appTick.begin since_ms=7.750
-Remux flow t=8900000 flow=tmux.newWindow event=runtime.callback.createSurfaceTree.entry since_ms=7.900
-Remux flow t=8950000 flow=tmux.newWindow event=runtime.wakeup.appTick.end since_ms=7.950
-Remux flow t=9000000 flow=tmux.newWindow event=runtime.callback.createSurfaceTree.mainActor.schedule since_ms=8.000
-Remux flow t=9200000 flow=tmux.newWindow event=runtime.callback.createSurfaceTree.mainActor.begin since_ms=8.200
-Remux flow t=9300000 flow=tmux.newWindow event=registry.createSurfaceTree.begin since_ms=8.300
-Remux flow t=9400000 flow=tmux.newWindow event=registry.createSurfaceTree.decode.begin since_ms=8.400
-Remux flow t=9450000 flow=tmux.newWindow event=registry.createSurfaceTree.decode.end since_ms=8.450
-Remux flow t=9500000 flow=tmux.newWindow event=registry.createSurfaceTree.leaves.begin since_ms=8.500
-Remux flow t=9800000 flow=tmux.newWindow event=registry.createSurfaceTree.leaves.end since_ms=8.800
-Remux flow t=9900000 flow=tmux.newWindow event=registry.createSurfaceTree.build.begin since_ms=8.900
-Remux flow t=9950000 flow=tmux.newWindow event=registry.createSurfaceTree.build.end since_ms=8.950
-Remux flow t=10000000 flow=tmux.newWindow event=registry.createSurfaceTree.install.begin since_ms=9.000
-Remux flow t=10500000 flow=tmux.newWindow event=registry.createSurfaceTree.install.end since_ms=9.500
-Remux flow t=11000000 flow=tmux.newWindow event=registry.createSurfaceTree.handleWrite.begin since_ms=10.000
-Remux flow t=11200000 flow=tmux.newWindow event=registry.createSurfaceTree.handleWrite.end since_ms=10.200
-Remux flow t=12000000 flow=tmux.newWindow event=registry.topology.installed since_ms=11.000
-Remux flow t=12100000 flow=tmux.newWindow event=model.surfaceRegistryRevision.published since_ms=11.100
-Remux flow t=12200000 flow=tmux.newWindow event=ui.updateUIView.begin since_ms=11.200
-Remux flow t=12300000 flow=tmux.newWindow event=ui.tree.update.begin since_ms=11.300
-Remux flow t=12310000 flow=tmux.newWindow event=ui.presentationOverlay.update.begin since_ms=11.310
-Remux flow t=12320000 flow=tmux.newWindow event=ui.presentationOverlay.hold.begin since_ms=11.320
-Remux flow t=12370000 flow=tmux.newWindow event=ui.presentationOverlay.hold.end since_ms=11.370
-Remux flow t=12390000 flow=tmux.newWindow event=ui.presentationOverlay.update.end since_ms=11.390
-Remux flow t=12400000 flow=tmux.newWindow event=ui.tree.sync.begin since_ms=11.400
-Remux flow t=12410000 flow=tmux.newWindow event=ui.tree.sync.end since_ms=11.410
-Remux flow t=12500000 flow=tmux.newWindow event=ui.tree.layoutVisible.begin since_ms=11.500
-Remux flow t=12600000 flow=tmux.newWindow event=managed.updateDisplay.begin since_ms=11.600
-Remux flow t=12700000 flow=tmux.newWindow event=managed.updateDisplay.applied since_ms=11.700
-Remux flow t=13000000 flow=tmux.newWindow event=ui.displayUpdate.rendered since_ms=12.000
-Remux flow t=13100000 flow=tmux.newWindow event=managed.updateDisplay.end since_ms=12.100
-Remux flow t=13200000 flow=tmux.newWindow event=ui.recordSurfacePresentation.begin since_ms=12.200
-Remux flow t=14000000 flow=tmux.newWindow event=ui.viewPresentation.ready since_ms=13.000
-Remux flow t=16000000 flow=tmux.newWindow event=registry.runtimePresentation.ready since_ms=15.000
-Remux flow t=17000000 flow=tmux.newWindow event=interactive.ready since_ms=16.000
-Remux flow t=20000000 flow=tmux.splitPane event=ui.tap.splitPane since_ms=0.000
-Remux flow t=26450000 flow=tmux.splitPane event=runtime.wakeup.entry since_ms=6.450
-Remux flow t=26460000 flow=tmux.splitPane event=runtime.wakeup.mainActor.schedule since_ms=6.460
-Remux flow t=26570000 flow=tmux.splitPane event=runtime.wakeup.mainActor.begin since_ms=6.570
-Remux flow t=26580000 flow=tmux.splitPane event=runtime.wakeup.appTick.begin since_ms=6.580
-Remux flow t=26600000 flow=tmux.splitPane event=runtime.callback.createSurface.entry since_ms=6.600
-Remux flow t=26650000 flow=tmux.splitPane event=runtime.wakeup.appTick.end since_ms=6.650
-Remux flow t=26700000 flow=tmux.splitPane event=runtime.callback.createSurface.mainActor.begin since_ms=6.700
-Remux flow t=27000000 flow=tmux.splitPane event=registry.createSurface.begin since_ms=7.000
-Remux flow t=27050000 flow=tmux.splitPane event=registry.debugSummary.update.begin since_ms=7.050
-Remux flow t=27060000 flow=tmux.splitPane event=registry.debugSummary.update.end since_ms=7.060
-Remux flow t=27070000 flow=tmux.splitPane event=registry.notifyChanged.begin since_ms=7.070
-Remux flow t=27090000 flow=tmux.splitPane event=registry.notifyChanged.end since_ms=7.090
-Remux flow t=27100000 flow=tmux.splitPane event=registry.managedSurface.create.begin since_ms=7.100
-Remux flow t=27110000 flow=tmux.splitPane event=managedSurface.factory.config.begin since_ms=7.110
-Remux flow t=27120000 flow=tmux.splitPane event=managedSurface.factory.config.end since_ms=7.120
-Remux flow t=27130000 flow=tmux.splitPane event=managedSurface.factory.view.allocate.begin since_ms=7.130
-Remux flow t=27150000 flow=tmux.splitPane event=managedSurface.factory.view.allocate.end since_ms=7.150
-Remux flow t=27160000 flow=tmux.splitPane event=managedSurface.factory.platformConfig.begin since_ms=7.160
-Remux flow t=27170000 flow=tmux.splitPane event=managedSurface.factory.platformConfig.end since_ms=7.170
-Remux flow t=27180000 flow=tmux.splitPane event=managedSurface.factory.nativeSurface.new.begin since_ms=7.180
+VoiceMux flow t=1000000 flow=tmux.newWindow event=ui.tap.newWindow since_ms=0.000
+VoiceMux flow t=8300000 flow=tmux.newWindow event=runtime.callback.createSurfaceTree.entry since_ms=7.300
+VoiceMux flow t=8400000 flow=tmux.newWindow event=runtime.callback.createSurfaceTree.mainActor.begin since_ms=7.400
+VoiceMux flow t=8450000 flow=tmux.newWindow event=registry.createSurfaceTree.begin since_ms=7.450
+VoiceMux flow t=8550000 flow=tmux.newWindow event=runtime.wakeup.entry since_ms=7.550
+VoiceMux flow t=8600000 flow=tmux.newWindow event=runtime.wakeup.mainActor.schedule since_ms=7.600
+VoiceMux flow t=8700000 flow=tmux.newWindow event=runtime.wakeup.mainActor.begin since_ms=7.700
+VoiceMux flow t=8750000 flow=tmux.newWindow event=runtime.wakeup.appTick.begin since_ms=7.750
+VoiceMux flow t=8900000 flow=tmux.newWindow event=runtime.callback.createSurfaceTree.entry since_ms=7.900
+VoiceMux flow t=8950000 flow=tmux.newWindow event=runtime.wakeup.appTick.end since_ms=7.950
+VoiceMux flow t=9000000 flow=tmux.newWindow event=runtime.callback.createSurfaceTree.mainActor.schedule since_ms=8.000
+VoiceMux flow t=9200000 flow=tmux.newWindow event=runtime.callback.createSurfaceTree.mainActor.begin since_ms=8.200
+VoiceMux flow t=9300000 flow=tmux.newWindow event=registry.createSurfaceTree.begin since_ms=8.300
+VoiceMux flow t=9400000 flow=tmux.newWindow event=registry.createSurfaceTree.decode.begin since_ms=8.400
+VoiceMux flow t=9450000 flow=tmux.newWindow event=registry.createSurfaceTree.decode.end since_ms=8.450
+VoiceMux flow t=9500000 flow=tmux.newWindow event=registry.createSurfaceTree.leaves.begin since_ms=8.500
+VoiceMux flow t=9800000 flow=tmux.newWindow event=registry.createSurfaceTree.leaves.end since_ms=8.800
+VoiceMux flow t=9900000 flow=tmux.newWindow event=registry.createSurfaceTree.build.begin since_ms=8.900
+VoiceMux flow t=9950000 flow=tmux.newWindow event=registry.createSurfaceTree.build.end since_ms=8.950
+VoiceMux flow t=10000000 flow=tmux.newWindow event=registry.createSurfaceTree.install.begin since_ms=9.000
+VoiceMux flow t=10500000 flow=tmux.newWindow event=registry.createSurfaceTree.install.end since_ms=9.500
+VoiceMux flow t=11000000 flow=tmux.newWindow event=registry.createSurfaceTree.handleWrite.begin since_ms=10.000
+VoiceMux flow t=11200000 flow=tmux.newWindow event=registry.createSurfaceTree.handleWrite.end since_ms=10.200
+VoiceMux flow t=12000000 flow=tmux.newWindow event=registry.topology.installed since_ms=11.000
+VoiceMux flow t=12100000 flow=tmux.newWindow event=model.surfaceRegistryRevision.published since_ms=11.100
+VoiceMux flow t=12200000 flow=tmux.newWindow event=ui.updateUIView.begin since_ms=11.200
+VoiceMux flow t=12300000 flow=tmux.newWindow event=ui.tree.update.begin since_ms=11.300
+VoiceMux flow t=12310000 flow=tmux.newWindow event=ui.presentationOverlay.update.begin since_ms=11.310
+VoiceMux flow t=12320000 flow=tmux.newWindow event=ui.presentationOverlay.hold.begin since_ms=11.320
+VoiceMux flow t=12370000 flow=tmux.newWindow event=ui.presentationOverlay.hold.end since_ms=11.370
+VoiceMux flow t=12390000 flow=tmux.newWindow event=ui.presentationOverlay.update.end since_ms=11.390
+VoiceMux flow t=12400000 flow=tmux.newWindow event=ui.tree.sync.begin since_ms=11.400
+VoiceMux flow t=12410000 flow=tmux.newWindow event=ui.tree.sync.end since_ms=11.410
+VoiceMux flow t=12500000 flow=tmux.newWindow event=ui.tree.layoutVisible.begin since_ms=11.500
+VoiceMux flow t=12600000 flow=tmux.newWindow event=managed.updateDisplay.begin since_ms=11.600
+VoiceMux flow t=12700000 flow=tmux.newWindow event=managed.updateDisplay.applied since_ms=11.700
+VoiceMux flow t=13000000 flow=tmux.newWindow event=ui.displayUpdate.rendered since_ms=12.000
+VoiceMux flow t=13100000 flow=tmux.newWindow event=managed.updateDisplay.end since_ms=12.100
+VoiceMux flow t=13200000 flow=tmux.newWindow event=ui.recordSurfacePresentation.begin since_ms=12.200
+VoiceMux flow t=14000000 flow=tmux.newWindow event=ui.viewPresentation.ready since_ms=13.000
+VoiceMux flow t=16000000 flow=tmux.newWindow event=registry.runtimePresentation.ready since_ms=15.000
+VoiceMux flow t=17000000 flow=tmux.newWindow event=interactive.ready since_ms=16.000
+VoiceMux flow t=20000000 flow=tmux.splitPane event=ui.tap.splitPane since_ms=0.000
+VoiceMux flow t=26450000 flow=tmux.splitPane event=runtime.wakeup.entry since_ms=6.450
+VoiceMux flow t=26460000 flow=tmux.splitPane event=runtime.wakeup.mainActor.schedule since_ms=6.460
+VoiceMux flow t=26570000 flow=tmux.splitPane event=runtime.wakeup.mainActor.begin since_ms=6.570
+VoiceMux flow t=26580000 flow=tmux.splitPane event=runtime.wakeup.appTick.begin since_ms=6.580
+VoiceMux flow t=26600000 flow=tmux.splitPane event=runtime.callback.createSurface.entry since_ms=6.600
+VoiceMux flow t=26650000 flow=tmux.splitPane event=runtime.wakeup.appTick.end since_ms=6.650
+VoiceMux flow t=26700000 flow=tmux.splitPane event=runtime.callback.createSurface.mainActor.begin since_ms=6.700
+VoiceMux flow t=27000000 flow=tmux.splitPane event=registry.createSurface.begin since_ms=7.000
+VoiceMux flow t=27050000 flow=tmux.splitPane event=registry.debugSummary.update.begin since_ms=7.050
+VoiceMux flow t=27060000 flow=tmux.splitPane event=registry.debugSummary.update.end since_ms=7.060
+VoiceMux flow t=27070000 flow=tmux.splitPane event=registry.notifyChanged.begin since_ms=7.070
+VoiceMux flow t=27090000 flow=tmux.splitPane event=registry.notifyChanged.end since_ms=7.090
+VoiceMux flow t=27100000 flow=tmux.splitPane event=registry.managedSurface.create.begin since_ms=7.100
+VoiceMux flow t=27110000 flow=tmux.splitPane event=managedSurface.factory.config.begin since_ms=7.110
+VoiceMux flow t=27120000 flow=tmux.splitPane event=managedSurface.factory.config.end since_ms=7.120
+VoiceMux flow t=27130000 flow=tmux.splitPane event=managedSurface.factory.view.allocate.begin since_ms=7.130
+VoiceMux flow t=27150000 flow=tmux.splitPane event=managedSurface.factory.view.allocate.end since_ms=7.150
+VoiceMux flow t=27160000 flow=tmux.splitPane event=managedSurface.factory.platformConfig.begin since_ms=7.160
+VoiceMux flow t=27170000 flow=tmux.splitPane event=managedSurface.factory.platformConfig.end since_ms=7.170
+VoiceMux flow t=27180000 flow=tmux.splitPane event=managedSurface.factory.nativeSurface.new.begin since_ms=7.180
 Ghostty surfaceInit t=27190000 seq=1 phase=native.coreSurface.termio.init duration_ns=2000000 context=split backing=manual
 Ghostty surfaceInit t=27195000 seq=1 phase=native.coreSurface.assignState duration_ns=100000
 Ghostty surfaceInit t=27200000 seq=1 phase=native.coreSurface.renderer.init duration_ns=500000 context=split backing=manual
-Remux flow t=27300000 flow=tmux.splitPane event=managedSurface.factory.nativeSurface.new.end since_ms=7.300
-Remux flow t=27310000 flow=tmux.splitPane event=managedSurface.factory.lifecycleBind.begin since_ms=7.310
-Remux flow t=27320000 flow=tmux.splitPane event=managedSurface.factory.lifecycleBind.end since_ms=7.320
-Remux flow t=27330000 flow=tmux.splitPane event=managedSurface.factory.controlSurface.init.begin since_ms=7.330
-Remux flow t=27340000 flow=tmux.splitPane event=managedSurface.factory.controlSurface.init.end since_ms=7.340
-Remux flow t=27345000 flow=tmux.splitPane event=managedSurface.factory.initialState.begin since_ms=7.345
-Remux flow t=27360000 flow=tmux.splitPane event=managedSurface.factory.initialState.end since_ms=7.360
-Remux flow t=27365000 flow=tmux.splitPane event=managedSurface.factory.scrollState.begin since_ms=7.365
-Remux flow t=27380000 flow=tmux.splitPane event=managedSurface.factory.scrollState.end since_ms=7.380
-Remux flow t=27385000 flow=tmux.splitPane event=managedSurface.factory.managed.init.begin since_ms=7.385
-Remux flow t=27390000 flow=tmux.splitPane event=managedSurface.factory.managed.init.end since_ms=7.390
-Remux flow t=27392000 flow=tmux.splitPane event=managedSurface.factory.displayCallback.assign.begin since_ms=7.392
-Remux flow t=27395000 flow=tmux.splitPane event=managedSurface.factory.displayCallback.assign.end since_ms=7.395
-Remux flow t=27400000 flow=tmux.splitPane event=registry.managedSurface.create.end since_ms=7.400
-Remux flow t=27450000 flow=tmux.splitPane event=registry.insertSplit.parentLookup.begin since_ms=7.450
-Remux flow t=27500000 flow=tmux.splitPane event=registry.insertSplit.parentLookup.end since_ms=7.500
-Remux flow t=27600000 flow=tmux.splitPane event=registry.managedSurface.register.begin since_ms=7.600
-Remux flow t=27700000 flow=tmux.splitPane event=registry.managedSurface.register.end since_ms=7.700
-Remux flow t=27750000 flow=tmux.splitPane event=registry.insertSplit.assign.begin since_ms=7.750
-Remux flow t=27800000 flow=tmux.splitPane event=registry.insertSplit.assign.end since_ms=7.800
-Remux flow t=27850000 flow=tmux.splitPane event=registry.stagePresentation.begin since_ms=7.850
-Remux flow t=27900000 flow=tmux.splitPane event=registry.stagePresentation.end since_ms=7.900
-Remux flow t=28000000 flow=tmux.splitPane event=registry.topology.installed since_ms=8.000
-Remux flow t=29000000 flow=tmux.splitPane event=registry.runtimePresentation.ready since_ms=9.000
-Remux flow t=30000000 flow=tmux.splitPane event=ui.viewPresentation.ready since_ms=10.000
-Remux flow t=31000000 flow=tmux.splitPane event=interactive.ready since_ms=11.000
-Remux flow t=1000000 flow=tmux.newWindow event=ui.tap.newWindow since_ms=0.000
+VoiceMux flow t=27300000 flow=tmux.splitPane event=managedSurface.factory.nativeSurface.new.end since_ms=7.300
+VoiceMux flow t=27310000 flow=tmux.splitPane event=managedSurface.factory.lifecycleBind.begin since_ms=7.310
+VoiceMux flow t=27320000 flow=tmux.splitPane event=managedSurface.factory.lifecycleBind.end since_ms=7.320
+VoiceMux flow t=27330000 flow=tmux.splitPane event=managedSurface.factory.controlSurface.init.begin since_ms=7.330
+VoiceMux flow t=27340000 flow=tmux.splitPane event=managedSurface.factory.controlSurface.init.end since_ms=7.340
+VoiceMux flow t=27345000 flow=tmux.splitPane event=managedSurface.factory.initialState.begin since_ms=7.345
+VoiceMux flow t=27360000 flow=tmux.splitPane event=managedSurface.factory.initialState.end since_ms=7.360
+VoiceMux flow t=27365000 flow=tmux.splitPane event=managedSurface.factory.scrollState.begin since_ms=7.365
+VoiceMux flow t=27380000 flow=tmux.splitPane event=managedSurface.factory.scrollState.end since_ms=7.380
+VoiceMux flow t=27385000 flow=tmux.splitPane event=managedSurface.factory.managed.init.begin since_ms=7.385
+VoiceMux flow t=27390000 flow=tmux.splitPane event=managedSurface.factory.managed.init.end since_ms=7.390
+VoiceMux flow t=27392000 flow=tmux.splitPane event=managedSurface.factory.displayCallback.assign.begin since_ms=7.392
+VoiceMux flow t=27395000 flow=tmux.splitPane event=managedSurface.factory.displayCallback.assign.end since_ms=7.395
+VoiceMux flow t=27400000 flow=tmux.splitPane event=registry.managedSurface.create.end since_ms=7.400
+VoiceMux flow t=27450000 flow=tmux.splitPane event=registry.insertSplit.parentLookup.begin since_ms=7.450
+VoiceMux flow t=27500000 flow=tmux.splitPane event=registry.insertSplit.parentLookup.end since_ms=7.500
+VoiceMux flow t=27600000 flow=tmux.splitPane event=registry.managedSurface.register.begin since_ms=7.600
+VoiceMux flow t=27700000 flow=tmux.splitPane event=registry.managedSurface.register.end since_ms=7.700
+VoiceMux flow t=27750000 flow=tmux.splitPane event=registry.insertSplit.assign.begin since_ms=7.750
+VoiceMux flow t=27800000 flow=tmux.splitPane event=registry.insertSplit.assign.end since_ms=7.800
+VoiceMux flow t=27850000 flow=tmux.splitPane event=registry.stagePresentation.begin since_ms=7.850
+VoiceMux flow t=27900000 flow=tmux.splitPane event=registry.stagePresentation.end since_ms=7.900
+VoiceMux flow t=28000000 flow=tmux.splitPane event=registry.topology.installed since_ms=8.000
+VoiceMux flow t=29000000 flow=tmux.splitPane event=registry.runtimePresentation.ready since_ms=9.000
+VoiceMux flow t=30000000 flow=tmux.splitPane event=ui.viewPresentation.ready since_ms=10.000
+VoiceMux flow t=31000000 flow=tmux.splitPane event=interactive.ready since_ms=11.000
+VoiceMux flow t=1000000 flow=tmux.newWindow event=ui.tap.newWindow since_ms=0.000
 """.strip()
     events = []
     for line in sample.splitlines():
@@ -1564,7 +1564,7 @@ Remux flow t=1000000 flow=tmux.newWindow event=ui.tap.newWindow since_ms=0.000
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Summarize Remux tmux topology flow segment timings."
+        description="Summarize VoiceMux tmux topology flow segment timings."
     )
     parser.add_argument("logs", nargs="*", type=Path, help="Unified log text exports")
     parser.add_argument(

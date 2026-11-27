@@ -1,14 +1,14 @@
-name: Remux
+name: VoiceMux
 options:
   bundleIdPrefix: io.github.brock8503
   deploymentTarget:
     iOS: "18.0"
   postGenCommand: >-
-    /usr/bin/perl -0pi -e 's/lastKnownFileType = wrapper\.icon;/lastKnownFileType = folder.iconcomposer.icon;/g' Remux.xcodeproj/project.pbxproj
+    /usr/bin/perl -0pi -e 's/lastKnownFileType = wrapper\.icon;/lastKnownFileType = folder.iconcomposer.icon;/g' VoiceMux.xcodeproj/project.pbxproj
 settings:
   base:
     PRODUCT_BUNDLE_IDENTIFIER: io.github.brock8503.voicemux
-    PRODUCT_NAME: Remux
+    PRODUCT_NAME: VoiceMux
     MARKETING_VERSION: 0.1.0
     CURRENT_PROJECT_VERSION: 18
     SWIFT_VERSION: 6.0
@@ -26,23 +26,23 @@ packages:
     url: https://github.com/elevenlabs/elevenlabs-swift-sdk.git
     revision: 776a2a618ecf1144fbef9a9cf50edab64495b321
 targets:
-  Remux:
+  VoiceMux:
     type: application
     platform: iOS
     deploymentTarget: "18.0"
     sources:
-      - path: RemuxApp/Sources
-      - path: RemuxApp/Assets.xcassets
-      - path: RemuxApp/VoiceMux.icon
-      - path: RemuxApp/PrivacyInfo.xcprivacy
+      - path: VoiceMuxApp/Sources
+      - path: VoiceMuxApp/Assets.xcassets
+      - path: VoiceMuxApp/VoiceMux.icon
+      - path: VoiceMuxApp/PrivacyInfo.xcprivacy
         buildPhase: resources
-      - path: RemuxApp/Resources/install_authorized_key.sh
+      - path: VoiceMuxApp/Resources/install_authorized_key.sh
         buildPhase: resources
-      - path: RemuxApp/Resources/Acknowledgements.json
+      - path: VoiceMuxApp/Resources/Acknowledgements.json
         buildPhase: resources
-      - path: RemuxApp/Resources/Fonts
+      - path: VoiceMuxApp/Resources/Fonts
         buildPhase: resources
-      - path: RemuxApp/Resources/AgentScripts
+      - path: VoiceMuxApp/Resources/AgentScripts
         type: folder
         buildPhase: resources
     settings:
@@ -64,15 +64,15 @@ targets:
       - package: ElevenLabs
         product: ElevenLabsWidget
     info:
-      path: RemuxApp/Info.plist
+      path: VoiceMuxApp/Info.plist
       properties:
         CFBundleDisplayName: VoiceMux
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
-        NSCameraUsageDescription: Remux uses the camera so you can attach a photo you take.
-        NSMicrophoneUsageDescription: Remux uses the microphone so you can dictate messages and talk to the agent.
-        NSSpeechRecognitionUsageDescription: Remux uses on-device speech recognition to turn your dictation into text.
+        NSCameraUsageDescription: VoiceMux uses the camera so you can attach a photo you take.
+        NSMicrophoneUsageDescription: VoiceMux uses the microphone so you can dictate messages and talk to the agent.
+        NSSpeechRecognitionUsageDescription: VoiceMux uses on-device speech recognition to turn your dictation into text.
         UIAppFonts:
           - JetBrainsMono-Regular.ttf
           - JetBrainsMono-Medium.ttf
@@ -86,12 +86,12 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-  RemuxTests:
+  VoiceMuxTests:
     type: bundle.unit-test
     platform: iOS
     deploymentTarget: "18.0"
     sources:
-      - path: RemuxAppTests
+      - path: VoiceMuxTests
       # The redaction vectors the host MCP server tests against, shared so both redactors stay in step.
       - path: tools/remux-mcp/test/redaction-vectors.json
         buildPhase: resources
@@ -99,54 +99,54 @@ targets:
       - path: tools/remux-mcp/test/key-name-vectors.json
         buildPhase: resources
       # The UI test sources, read as text so the unit tests can check their fixtures and waits.
-      - path: RemuxAppUITests
+      - path: VoiceMuxUITests
         type: folder
         buildPhase: resources
     dependencies:
-      - target: Remux
+      - target: VoiceMux
       - framework: ../ghostty-remux-upstream-rebuild/macos/GhosttyKit.xcframework
         embed: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.brock8503.voicemux.tests
-        PRODUCT_NAME: RemuxTests
-        PRODUCT_MODULE_NAME: RemuxTests
+        PRODUCT_NAME: VoiceMuxTests
+        PRODUCT_MODULE_NAME: VoiceMuxTests
         GENERATE_INFOPLIST_FILE: YES
-  RemuxUITests:
+  VoiceMuxUITests:
     type: bundle.ui-testing
     platform: iOS
     deploymentTarget: "18.0"
     sources:
-      - path: RemuxAppUITests
+      - path: VoiceMuxUITests
       # The live tests read the same configuration file the app does. A source entry rather than a
-      # symlink, since the unit tests bundle RemuxAppUITests as a folder and a relative link dangles there.
-      - path: RemuxApp/Sources/Agent/Debug/LiveAgentConfigurationFile.swift
+      # symlink, since the unit tests bundle VoiceMuxUITests as a folder and a relative link dangles there.
+      - path: VoiceMuxApp/Sources/Agent/Debug/LiveAgentConfigurationFile.swift
     dependencies:
-      - target: Remux
+      - target: VoiceMux
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.brock8503.voicemux.uitests
-        PRODUCT_NAME: RemuxUITests
-        PRODUCT_MODULE_NAME: RemuxUITests
+        PRODUCT_NAME: VoiceMuxUITests
+        PRODUCT_MODULE_NAME: VoiceMuxUITests
         GENERATE_INFOPLIST_FILE: YES
 schemes:
-  RemuxUIOnly:
+  VoiceMuxUIOnly:
     build:
       targets:
-        Remux: all
-        RemuxUITests: [test]
+        VoiceMux: all
+        VoiceMuxUITests: [test]
     test:
       targets:
         # Runs on cloned simulators; cap the clones with `-parallel-testing-worker-count 4`.
-        - name: RemuxUITests
+        - name: VoiceMuxUITests
           parallelizable: true
-  Remux:
+  VoiceMux:
     build:
       targets:
-        Remux: all
-        RemuxTests: [test]
-        RemuxUITests: [test]
+        VoiceMux: all
+        VoiceMuxTests: [test]
+        VoiceMuxUITests: [test]
     test:
       targets:
-        - name: RemuxTests
+        - name: VoiceMuxTests
           parallelizable: true

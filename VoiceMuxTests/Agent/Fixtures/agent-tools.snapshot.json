@@ -1,0 +1,495 @@
+[
+  {
+    "description" : "Returns the saved servers with name, host and connection state. Use first when the user names a machine or you need a server name for open_session.",
+    "expects_response" : true,
+    "name" : "list_servers",
+    "parameters" : {
+      "properties" : {
+
+      },
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
+  },
+  {
+    "description" : "Returns the tmux sessions (or herdr workspaces) on a server, with names and attached state. Use to find a session name before open_session or kill_session.",
+    "expects_response" : true,
+    "name" : "list_sessions",
+    "parameters" : {
+      "properties" : {
+        "server" : {
+          "description" : "Server name as returned by list_servers.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "server"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
+  },
+  {
+    "description" : "Returns the current screen (home or terminal), the open server, session, window and pane, and the list of windows and panes. Use when you need to know where the user is before acting.",
+    "expects_response" : true,
+    "name" : "get_screen_state",
+    "parameters" : {
+      "properties" : {
+
+      },
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
+  },
+  {
+    "description" : "Returns the last N lines of a pane as plain text (max 4 KB, most recent kept; default 60 lines, up to 500). Use after run_command or when the user asks what is on screen. Defaults to the focused pane.",
+    "expects_response" : true,
+    "name" : "read_pane",
+    "parameters" : {
+      "properties" : {
+        "lines" : {
+          "description" : "How many trailing lines to return. Default 60.",
+          "maximum" : 500,
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "pane" : {
+          "description" : "Pane id such as %3. Defaults to the focused pane.",
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
+  },
+  {
+    "description" : "Returns the coding agents detected in panes (name, pane, state such as working or waiting). Use when the user asks what their agents are doing or which one needs input.",
+    "expects_response" : true,
+    "name" : "list_agents",
+    "parameters" : {
+      "properties" : {
+
+      },
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
+  },
+  {
+    "description" : "Returns the current terminal settings: theme, font size and the available theme names. Use before update_settings.",
+    "expects_response" : true,
+    "name" : "get_settings",
+    "parameters" : {
+      "properties" : {
+
+      },
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
+  },
+  {
+    "description" : "Connects to a server and opens a session in the terminal; returns ok and the resulting screen state. If the session isn't on screen in time, returns ok false and a message: call get_screen_state before trying again. Use when the user wants to go to a specific session.",
+    "expects_response" : true,
+    "name" : "open_session",
+    "parameters" : {
+      "properties" : {
+        "server" : {
+          "description" : "Server name from list_servers.",
+          "type" : "string"
+        },
+        "session" : {
+          "description" : "Session name from list_sessions.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "server",
+        "session"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 120,
+    "type" : "client"
+  },
+  {
+    "description" : "Switches the open terminal to another session on the same server; returns the new screen state. Use for moving between sessions without reconnecting.",
+    "expects_response" : true,
+    "name" : "switch_session",
+    "parameters" : {
+      "properties" : {
+        "session" : {
+          "description" : "Session name from list_sessions.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "session"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
+  },
+  {
+    "description" : "Selects a window in the open session and returns the screen state. Use when the user asks to go to a window by name or index.",
+    "expects_response" : true,
+    "name" : "focus_window",
+    "parameters" : {
+      "properties" : {
+        "window" : {
+          "description" : "Window name, index or id from get_screen_state.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "window"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
+  },
+  {
+    "description" : "Focuses a pane in the current window and returns the screen state. Use before type_text or read_pane when another pane is meant.",
+    "expects_response" : true,
+    "name" : "focus_pane",
+    "parameters" : {
+      "properties" : {
+        "pane" : {
+          "description" : "Pane id such as %3 from get_screen_state.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "pane"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
+  },
+  {
+    "description" : "Zooms or unzooms the focused pane and returns the screen state. Use when the user wants a pane full screen or the normal layout back.",
+    "expects_response" : true,
+    "name" : "zoom_pane",
+    "parameters" : {
+      "properties" : {
+        "zoomed" : {
+          "description" : "true to zoom, false to restore.",
+          "type" : "boolean"
+        }
+      },
+      "required" : [
+        "zoomed"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
+  },
+  {
+    "description" : "Leaves the terminal and shows the home screen; returns the screen state. Use when the user asks to go back or pick another server.",
+    "expects_response" : true,
+    "name" : "go_home",
+    "parameters" : {
+      "properties" : {
+
+      },
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
+  },
+  {
+    "description" : "Opens a herdr workspace in the terminal and returns the screen state. Use instead of open_session for herdr servers.",
+    "expects_response" : true,
+    "name" : "open_herdr_workspace",
+    "parameters" : {
+      "properties" : {
+        "workspace" : {
+          "description" : "Workspace name from list_sessions.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "workspace"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
+  },
+  {
+    "description" : "Types text into the focused pane, optionally pressing Enter; returns ok. Use for answering prompts or typing into editors. To run a shell command and see its output, use run_command.",
+    "expects_response" : true,
+    "name" : "type_text",
+    "parameters" : {
+      "properties" : {
+        "pane" : {
+          "description" : "Pane id such as %3. Defaults to the focused pane.",
+          "type" : "string"
+        },
+        "submit" : {
+          "description" : "Press Enter after typing. Default false.",
+          "type" : "boolean"
+        },
+        "text" : {
+          "description" : "Text to type literally.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "text"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 120,
+    "type" : "client"
+  },
+  {
+    "description" : "Sends tmux key names (for example C-c, Enter, Escape, Up) to the focused pane; returns ok. Use for control keys that type_text cannot express.",
+    "expects_response" : true,
+    "name" : "send_keys",
+    "parameters" : {
+      "properties" : {
+        "keys" : {
+          "description" : "Key names in order.",
+          "items" : {
+            "description" : "A tmux key name.",
+            "type" : "string"
+          },
+          "type" : "array"
+        },
+        "pane" : {
+          "description" : "Pane id such as %3. Defaults to the focused pane.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "keys"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 120,
+    "type" : "client"
+  },
+  {
+    "description" : "Types a shell command in a pane and presses Enter; returns ok and the pane output once the command finishes (max 4 KB, secrets redacted). If it is still running when the wait ends, still_running is true and note says what to do: call read_pane later to see the rest. Use when the user asks to run something. Defaults to the focused pane.",
+    "expects_response" : true,
+    "name" : "run_command",
+    "parameters" : {
+      "properties" : {
+        "command" : {
+          "description" : "The shell command line.",
+          "type" : "string"
+        },
+        "pane" : {
+          "description" : "Pane id such as %3. Defaults to the focused pane.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "command"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 120,
+    "type" : "client"
+  },
+  {
+    "description" : "Creates a window in the open session and focuses it; returns ok. The new window may take a moment to appear: call get_screen_state to see it. Use when the user wants a fresh shell.",
+    "expects_response" : true,
+    "name" : "new_window",
+    "parameters" : {
+      "properties" : {
+        "name" : {
+          "description" : "Optional window name.",
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
+    "response_timeout_secs" : 120,
+    "type" : "client"
+  },
+  {
+    "description" : "Splits the focused pane and focuses the new one; returns ok. The new pane may take a moment to appear: call get_screen_state to see it. Use when the user wants a second shell side by side or stacked.",
+    "expects_response" : true,
+    "name" : "split_pane",
+    "parameters" : {
+      "properties" : {
+        "direction" : {
+          "description" : "right for side by side, down for stacked.",
+          "enum" : [
+            "right",
+            "down"
+          ],
+          "type" : "string"
+        },
+        "pane" : {
+          "description" : "Pane id such as %3. Defaults to the focused pane.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "direction"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 120,
+    "type" : "client"
+  },
+  {
+    "description" : "Renames a window and returns ok. Use when the user asks to label a window.",
+    "expects_response" : true,
+    "name" : "rename_window",
+    "parameters" : {
+      "properties" : {
+        "name" : {
+          "description" : "The new name.",
+          "type" : "string"
+        },
+        "window" : {
+          "description" : "Window name, index or id to rename.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "window",
+        "name"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 120,
+    "type" : "client"
+  },
+  {
+    "description" : "Runs a saved shortcut by name (a stored key sequence or command); returns ok. Use when the user names one of their shortcuts.",
+    "expects_response" : true,
+    "name" : "run_shortcut",
+    "parameters" : {
+      "properties" : {
+        "name" : {
+          "description" : "Shortcut name as saved in VoiceMux.",
+          "type" : "string"
+        },
+        "pane" : {
+          "description" : "Pane id such as %3. Defaults to the focused pane.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "name"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 120,
+    "type" : "client"
+  },
+  {
+    "description" : "Changes the terminal theme and/or font size and returns the new settings. Use when the user asks for a different look. Font size is 5 to 24.",
+    "expects_response" : true,
+    "name" : "update_settings",
+    "parameters" : {
+      "properties" : {
+        "font_size" : {
+          "description" : "Font size in points.",
+          "maximum" : 24,
+          "minimum" : 5,
+          "type" : "integer"
+        },
+        "theme" : {
+          "description" : "Theme name.",
+          "enum" : [
+            "ghosttyDefault",
+            "voicemuxDark",
+            "voicemuxLight",
+            "dracula"
+          ],
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
+    "response_timeout_secs" : 120,
+    "type" : "client"
+  },
+  {
+    "description" : "Closes a pane, ending its process; returns ok. Destructive: use only when the user asks to close it.",
+    "expects_response" : true,
+    "name" : "close_pane",
+    "parameters" : {
+      "properties" : {
+        "pane" : {
+          "description" : "Pane id such as %3.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "pane"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 120,
+    "type" : "client"
+  },
+  {
+    "description" : "Closes a window and all its panes; returns ok. Destructive: use only when the user asks to close it.",
+    "expects_response" : true,
+    "name" : "close_window",
+    "parameters" : {
+      "properties" : {
+        "window" : {
+          "description" : "Window name, index or id.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "window"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 120,
+    "type" : "client"
+  },
+  {
+    "description" : "Kills a tmux session and everything running in it; returns ok. Destructive, tmux only: use only when the user asks to kill it.",
+    "expects_response" : true,
+    "name" : "kill_session",
+    "parameters" : {
+      "properties" : {
+        "session" : {
+          "description" : "Session name from list_sessions.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "session"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 120,
+    "type" : "client"
+  },
+  {
+    "description" : "Disconnects the named session (default: the one on screen); returns ok. Processes keep running on the server. Use when the user asks to disconnect.",
+    "expects_response" : true,
+    "name" : "disconnect",
+    "parameters" : {
+      "properties" : {
+        "session" : {
+          "description" : "Session name. Defaults to the session on screen.",
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
+    "response_timeout_secs" : 120,
+    "type" : "client"
+  }
+]

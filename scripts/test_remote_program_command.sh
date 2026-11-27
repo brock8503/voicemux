@@ -21,7 +21,7 @@ cat > "${test_root}/main.swift" <<'SWIFT'
 print(RemoteProgramCommand.command(program: CommandLine.arguments[1], body: [#"printf "%s\n" "$resolved""#]))
 SWIFT
 xcrun swiftc -o "${test_root}/launcher" "${test_root}/main.swift" \
-  RemuxApp/Sources/SSH/RemoteProgramCommand.swift RemuxApp/Sources/SSH/RemoteShellArgument.swift
+  VoiceMuxApp/Sources/SSH/RemoteProgramCommand.swift VoiceMuxApp/Sources/SSH/RemoteShellArgument.swift
 
 # A name nothing on the machine has, so the system's own folders never answer.
 name="remux-launcher-probe"

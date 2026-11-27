@@ -6,13 +6,13 @@ usage() {
 Usage:
   scripts/remux_live_agent_test.sh [options]
 
-Runs the opt-in live agent tests (RemuxUITests/AgentLiveE2ETests) against a real
+Runs the opt-in live agent tests (VoiceMuxUITests/AgentLiveE2ETests) against a real
 ElevenLabs agent and a real SSH host, through
 scripts/remux_live_ui_test_with_cleanup.sh, which removes the
 remux-agent-live-* tmux sessions the tests create.
 
 Options:
-  --agent-config <path>        Live agent JSON (default $REMUX_LIVE_AGENT_CONFIG, else
+  --agent-config <path>        Live agent JSON (default $VOICEMUX_LIVE_AGENT_CONFIG, else
                                /tmp/remux-live-agent.json). Must be mode 0600:
                                {"agent_id": "...", "token_endpoint": "...", "app_secret": "..."}
                                (token_endpoint and app_secret are optional; leave them out for a public agent)
@@ -40,7 +40,7 @@ file_mode() {
 }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-agent_config="${REMUX_LIVE_AGENT_CONFIG:-/tmp/remux-live-agent.json}"
+agent_config="${VOICEMUX_LIVE_AGENT_CONFIG:-/tmp/remux-live-agent.json}"
 only_testing_given=0
 dry_run=0
 declare -a pass_through=()
@@ -94,12 +94,12 @@ if [[ "$dry_run" -eq 0 ]]; then
     agent_config="$PWD/$agent_config"
   fi
   # The app and the tests read the file themselves; only its path is passed on.
-  export REMUX_LIVE_AGENT_CONFIG="$agent_config"
-  export TEST_RUNNER_REMUX_LIVE_AGENT_CONFIG="$agent_config"
+  export VOICEMUX_LIVE_AGENT_CONFIG="$agent_config"
+  export TEST_RUNNER_VOICEMUX_LIVE_AGENT_CONFIG="$agent_config"
 fi
 
 if [[ "$only_testing_given" -eq 0 && "$dry_run" -eq 0 ]]; then
-  pass_through+=(--only-testing RemuxUITests/AgentLiveE2ETests)
+  pass_through+=(--only-testing VoiceMuxUITests/AgentLiveE2ETests)
 fi
 
 exec "$script_dir/remux_live_ui_test_with_cleanup.sh" ${pass_through[@]+"${pass_through[@]}"}

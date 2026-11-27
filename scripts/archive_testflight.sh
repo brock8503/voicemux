@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Archives Remux for App Store Connect and exports an .ipa ready for
+# Archives VoiceMux for App Store Connect and exports an .ipa ready for
 # TestFlight upload. Pass --upload to send it to App Store Connect through
 # the Apple ID signed into Xcode.
 
@@ -23,7 +23,7 @@ if ! scripts/fetch_ghosttykit.sh --verify; then
   exit 1
 fi
 
-archive_path=".local/archives/Remux-$(date +%Y%m%d-%H%M%S).xcarchive"
+archive_path=".local/archives/VoiceMux-$(date +%Y%m%d-%H%M%S).xcarchive"
 export_path=".local/archives/export-$(date +%Y%m%d-%H%M%S)"
 export_options="$(mktemp -t remux-export-options).plist"
 
@@ -50,8 +50,8 @@ PLIST
 mkdir -p .local/archives
 
 xcodebuild archive \
-  -project Remux.xcodeproj \
-  -scheme Remux \
+  -project VoiceMux.xcodeproj \
+  -scheme VoiceMux \
   -configuration Release \
   -destination 'generic/platform=iOS' \
   -archivePath "$archive_path" \

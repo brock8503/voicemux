@@ -4,17 +4,17 @@ set -euo pipefail
 # Fails when a built app carries any of the DEBUG-only test and probe hooks, so a hook left outside
 # `#if DEBUG` cannot ship in Release unnoticed.
 #
-#   scripts/check_release_has_no_debug_hooks.sh <path to Remux.app>
+#   scripts/check_release_has_no_debug_hooks.sh <path to VoiceMux.app>
 #
 # Searches the strings of every executable and dylib in the bundle (a Debug build keeps its code in
-# Remux.debug.dylib, a Release build in the main executable) for the hooks' names and switches.
+# VoiceMux.debug.dylib, a Release build in the main executable) for the hooks' names and switches.
 
 markers=(
   AgentDebugProbeView
-  RecordingRemuxAppControl
+  RecordingVoiceMuxAppControl
   AgentDeveloperSection
-  REMUX_LIVE_AGENT_CONFIG
-  REMUX_UI_TEST_AGENT_SCRIPT
+  VOICEMUX_LIVE_AGENT_CONFIG
+  VOICEMUX_UI_TEST_AGENT_SCRIPT
 )
 
 [[ $# -eq 1 ]] || {

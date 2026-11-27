@@ -1,0 +1,118 @@
+import XCTest
+
+/// The terminal's one navigation menu: its title and button, its levels, and each row's two targets.
+final class NavigationMenuUITests: VoiceMuxUITestCase {
+    func testTheTitleAndTheButtonOpenTheMenuOnItsWindows() {
+        launchSeededSimulatorTerminal()
+        let title = app.buttons["terminal.navigation.title"]
+        let button = app.buttons["terminal.navigation"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        let width = app.windows.firstMatch.frame.width
+        XCTAssertLessThan(title.frame.minX, width / 4, "the title isn't on the leading edge: \(title.frame)")
+        XCTAssertGreaterThan(button.frame.midX, width * 3 / 4, "the button isn't under a right thumb: \(button.frame)")
+        XCTAssertFalse(app.buttons["terminal.home"].exists, "Home is in the menu now")
+
+        button.tap()
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        attach(app.screenshot(), name: "menu-windows")
+        XCTAssertTrue(app.buttons["terminal.navigation.new-window"].exists)
+        let window = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'terminal.navigation.window.' AND NOT identifier ENDSWITH '.connect'")).firstMatch
+        XCTAssertTrue(window.exists, "no window rows")
+
+        // The title opens the window's panes; back returns to the windows.
+        window.tap()
+        // Both ways to split show at once, as the last row.
+        XCTAssertTrue(app.buttons["terminal.navigation.split-right"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["terminal.navigation.split-down"].exists)
+        XCTAssertFalse(app.buttons["terminal.navigation.split"].exists, "split no longer takes a tap to show its directions")
+        attach(app.screenshot(), name: "menu-panes")
+        app.buttons["terminal.navigation.back"].tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitForExistence(timeout: 2))
+
+        // Back from the windows goes up to the server's sessions, the current one connected.
+        app.buttons["terminal.navigation.back"].tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.new-session"].waitForExistence(timeout: 2))
+        attach(app.screenshot(), name: "menu-sessions")
+        app.buttons["terminal.navigation.back"].tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.home"].waitForExistence(timeout: 2))
+        attach(app.screenshot(), name: "menu-servers")
+
+        // A tap outside closes it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)).tap()
+        XCTAssertTrue(menu.waitForNonExistence(timeout: 2))
+
+        // The window half of the title opens the windows.
+        title.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitForExistence(timeout: 2))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)).tap()
+        XCTAssertTrue(menu.waitForNonExistence(timeout: 2))
+
+        // The session half opens the server's sessions.
+        let session = app.buttons["terminal.navigation.title.session"]
+        XCTAssertTrue(session.exists)
+        XCTAssertLessThan(session.frame.maxX, title.frame.minX + 1, "the session half isn't before the window half")
+        session.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["terminal.navigation.new-session"].waitForExistence(timeout: 2))
+        XCTAssertFalse(app.buttons["terminal.navigation.new-window"].exists)
+        attach(app.screenshot(), name: "title-session-opens-sessions")
+    }
+
+    /// With the keyboard up the toolbar rides above it; a long menu scrolls in the space above the toolbar
+    /// instead of running under it.
+    func testTheMenuStaysAboveTheToolbarWithTheKeyboardUp() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]},{"id":1,"index":1,"name":"window-1","panes":[1]},{"id":2,"index":2,"name":"window-2","panes":[2]},{"id":3,"index":3,"name":"window-3","panes":[3]},{"id":4,"index":4,"name":"window-4","panes":[4]},{"id":5,"index":5,"name":"window-5","panes":[5]},{"id":6,"index":6,"name":"window-6","panes":[6]},{"id":7,"index":7,"name":"window-7","panes":[7]},{"id":8,"index":8,"name":"window-8","panes":[8]},{"id":9,"index":9,"name":"window-9","panes":[9]}]"#
+        launchSeededSimulatorTerminal()
+        let keyboardToggle = app.buttons["terminal.keyboard"]
+        XCTAssertTrue(keyboardToggle.waitForExistence(timeout: 5))
+        if !app.keyboards.firstMatch.exists { keyboardToggle.tap() }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        if app.buttons["Continue"].waitForExistence(timeout: 1) { app.buttons["Continue"].tap() }
+
+        app.buttons["terminal.navigation"].tap()
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        let key = app.buttons["terminal.toolbar-key.0"]
+        XCTAssertTrue(key.exists)
+        attach(app.screenshot(), name: "menu-with-keyboard")
+        XCTAssertLessThanOrEqual(menu.frame.maxY, key.frame.minY, "menu \(menu.frame) overlaps the toolbar \(key.frame)")
+    }
+
+    /// A window's leading icon goes to it at once; its title only opens its panes.
+    func testAWindowsIconGoesThereAndItsTitleOpensItsPanes() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]},{"id":2,"index":4,"name":"a-very-long-window-name-that-runs-past-the-menu","panes":[5]}]"#
+        launchSeededSimulatorTerminal()
+        let title = app.buttons["terminal.navigation.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.label.hasSuffix("window-0"), title.label)
+
+        app.buttons["terminal.navigation"].tap()
+        let logs = app.buttons["terminal.navigation.window.logs"]
+        XCTAssertTrue(logs.waitForExistence(timeout: 3))
+        attach(app.screenshot(), name: "menu-long-name")
+        let long = app.buttons["terminal.navigation.window.a-very-long-window-name-that-runs-past-the-menu"]
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
+        XCTAssertLessThanOrEqual(long.frame.maxX, menu.frame.maxX + 1, "the long name pushed past the menu: \(long.frame)")
+        logs.tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.split-right"].waitForExistence(timeout: 2))
+        XCTAssertTrue(title.label.hasSuffix("window-0"), "opening a window's panes went to it: \(title.label)")
+        app.buttons["terminal.navigation.back"].tap()
+
+        app.buttons["terminal.navigation.window.logs.connect"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["terminal.navigation.menu"].waitForNonExistence(timeout: 2))
+        let moved = NSPredicate { _, _ in title.label.hasSuffix("logs") }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: moved, object: nil)], timeout: 5), .completed,
+                       title.label)
+    }
+
+    private func attach(_ screenshot: XCUIScreenshot, name: String) {
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

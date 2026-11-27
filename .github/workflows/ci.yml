@@ -33,7 +33,7 @@ jobs:
       mcp: ${{ steps.filter.outputs.mcp }}
 
     steps:
-      - name: Check out Remux
+      - name: Check out VoiceMux
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           fetch-depth: 0
@@ -72,7 +72,7 @@ jobs:
 
             # A case pattern's * also matches /, so these cover whole folders.
             case "${path}" in
-              RemuxApp/Sources/Agent/*|RemuxAppTests/Agent/*|RemuxAppUITests/Agent*|RemuxAppUITests/Support/*|RemuxApp/Resources/AgentScripts/*|RemuxApp/Sources/Tmux/TmuxSessionController.swift|.github/workflows/ci.yml)
+              VoiceMuxApp/Sources/Agent/*|VoiceMuxTests/Agent/*|VoiceMuxUITests/Agent*|VoiceMuxUITests/Support/*|VoiceMuxApp/Resources/AgentScripts/*|VoiceMuxApp/Sources/Tmux/TmuxSessionController.swift|.github/workflows/ci.yml)
                 agent_changed=true
                 ;;
             esac
@@ -92,7 +92,7 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - name: Check out Remux
+      - name: Check out VoiceMux
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
 
       - name: Validate static site
@@ -116,7 +116,7 @@ jobs:
     timeout-minutes: 40
 
     steps:
-      - name: Check out Remux
+      - name: Check out VoiceMux
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
 
       - name: Select Xcode
@@ -197,13 +197,13 @@ jobs:
         run: |
           set -euo pipefail
           xcodegen generate
-          git diff --exit-code -- Remux.xcodeproj
+          git diff --exit-code -- VoiceMux.xcodeproj
 
       - name: Restore Swift packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/SourcePackages
-          key: swift-packages-${{ runner.os }}-${{ hashFiles('Remux.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          key: swift-packages-${{ runner.os }}-${{ hashFiles('VoiceMux.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
           restore-keys: swift-packages-${{ runner.os }}-
 
       # Pull requests restore the newest cache from main and never save one, so
@@ -226,18 +226,18 @@ jobs:
           set -euo pipefail
           runtime_id="$(xcrun simctl list runtimes --json | jq -r '[.runtimes[] | select(.isAvailable == true and .platform == "iOS")] | sort_by(.version | split(".") | map(tonumber)) | last.identifier')"
           test -n "${runtime_id}"
-          udid="$(xcrun simctl create "Remux CI ${GITHUB_RUN_ID}" com.apple.CoreSimulator.SimDeviceType.iPhone-17e "${runtime_id}")"
+          udid="$(xcrun simctl create "VoiceMux CI ${GITHUB_RUN_ID}" com.apple.CoreSimulator.SimDeviceType.iPhone-17e "${runtime_id}")"
           printf 'udid=%s\n' "${udid}" >> "${GITHUB_OUTPUT}"
           xcrun simctl boot "${udid}"
 
-      # The Remux scheme builds the UI tests for testing too, so this one build
+      # The VoiceMux scheme builds the UI tests for testing too, so this one build
       # compiles everything the job checks. The size limit makes Xcode prune the
       # restored compilation cache, which otherwise grows with every save. Xcode
       # starts a new cache generation once the current one passes half the
       # limit, so half of it holds a full build's cache with room to grow.
       - name: Build for testing
         shell: bash
-        run: xcodebuild build-for-testing -project Remux.xcodeproj -scheme Remux -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" -enableCodeCoverage YES COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_LIMIT_SIZE=2G
+        run: xcodebuild build-for-testing -project VoiceMux.xcodeproj -scheme VoiceMux -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" -enableCodeCoverage YES COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_LIMIT_SIZE=2G
 
       - name: Save compilation cache
         if: github.event_name != 'pull_request' && steps.compilation-cache.outputs.cache-hit != 'true'
@@ -254,12 +254,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          rm -rf "${RUNNER_TEMP}/RemuxUnitTests.xcresult"
-          xcodebuild test-without-building -project Remux.xcodeproj -scheme Remux -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -only-testing:RemuxTests -resultBundlePath "${RUNNER_TEMP}/RemuxUnitTests.xcresult" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" -enableCodeCoverage YES
+          rm -rf "${RUNNER_TEMP}/VoiceMuxUnitTests.xcresult"
+          xcodebuild test-without-building -project VoiceMux.xcodeproj -scheme VoiceMux -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -only-testing:VoiceMuxTests -resultBundlePath "${RUNNER_TEMP}/VoiceMuxUnitTests.xcresult" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" -enableCodeCoverage YES
 
       - name: Check voice agent coverage
         shell: bash
-        run: scripts/agent_coverage.sh "${RUNNER_TEMP}/RemuxUnitTests.xcresult" 85
+        run: scripts/agent_coverage.sh "${RUNNER_TEMP}/VoiceMuxUnitTests.xcresult" 85
 
       # Release compiles out the DEBUG-only test and probe hooks: it must build without them, and none of
       # them may be left in what it built.
@@ -267,8 +267,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          xcodebuild build -project Remux.xcodeproj -scheme Remux -configuration Release -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -derivedDataPath "${RUNNER_TEMP}/ReleaseDerivedData" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" CODE_SIGNING_ALLOWED=NO
-          scripts/check_release_has_no_debug_hooks.sh "${RUNNER_TEMP}/ReleaseDerivedData/Build/Products/Release-iphonesimulator/Remux.app"
+          xcodebuild build -project VoiceMux.xcodeproj -scheme VoiceMux -configuration Release -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -derivedDataPath "${RUNNER_TEMP}/ReleaseDerivedData" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" CODE_SIGNING_ALLOWED=NO
+          scripts/check_release_has_no_debug_hooks.sh "${RUNNER_TEMP}/ReleaseDerivedData/Build/Products/Release-iphonesimulator/VoiceMux.app"
 
       - name: Delete simulator
         if: always() && steps.simulator.outputs.udid != ''
@@ -292,7 +292,7 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - name: Check out Remux
+      - name: Check out VoiceMux
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
 
       - name: Select Xcode
@@ -321,7 +321,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/SourcePackages
-          key: swift-packages-${{ runner.os }}-${{ hashFiles('Remux.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          key: swift-packages-${{ runner.os }}-${{ hashFiles('VoiceMux.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
           restore-keys: swift-packages-${{ runner.os }}-
 
       # Restores the cache the App job saves on main; this job never saves one.
@@ -339,13 +339,13 @@ jobs:
           set -euo pipefail
           runtime_id="$(xcrun simctl list runtimes --json | jq -r '[.runtimes[] | select(.isAvailable == true and .platform == "iOS")] | sort_by(.version | split(".") | map(tonumber)) | last.identifier')"
           test -n "${runtime_id}"
-          udid="$(xcrun simctl create "Remux Agent UI ${GITHUB_RUN_ID}" com.apple.CoreSimulator.SimDeviceType.iPhone-17e "${runtime_id}")"
+          udid="$(xcrun simctl create "VoiceMux Agent UI ${GITHUB_RUN_ID}" com.apple.CoreSimulator.SimDeviceType.iPhone-17e "${runtime_id}")"
           printf 'udid=%s\n' "${udid}" >> "${GITHUB_OUTPUT}"
           xcrun simctl boot "${udid}"
 
       - name: Build for testing
         shell: bash
-        run: xcodebuild build-for-testing -project Remux.xcodeproj -scheme RemuxUIOnly -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_LIMIT_SIZE=2G
+        run: xcodebuild build-for-testing -project VoiceMux.xcodeproj -scheme VoiceMuxUIOnly -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_LIMIT_SIZE=2G
 
       - name: Wait for simulator
         shell: bash
@@ -357,8 +357,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          rm -rf "${RUNNER_TEMP}/RemuxAgentUITests.xcresult"
-          xcodebuild test-without-building -project Remux.xcodeproj -scheme RemuxUIOnly -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -only-testing:RemuxUITests/AgentUITests -only-testing:RemuxUITests/AgentE2ETests -retry-tests-on-failure -test-iterations 2 -resultBundlePath "${RUNNER_TEMP}/RemuxAgentUITests.xcresult" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages"
+          rm -rf "${RUNNER_TEMP}/VoiceMuxAgentUITests.xcresult"
+          xcodebuild test-without-building -project VoiceMux.xcodeproj -scheme VoiceMuxUIOnly -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -only-testing:VoiceMuxUITests/AgentUITests -only-testing:VoiceMuxUITests/AgentE2ETests -retry-tests-on-failure -test-iterations 2 -resultBundlePath "${RUNNER_TEMP}/VoiceMuxAgentUITests.xcresult" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages"
 
       - name: Delete simulator
         if: always() && steps.simulator.outputs.udid != ''
@@ -371,7 +371,7 @@ jobs:
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: remux-agent-ui-results-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/RemuxAgentUITests.xcresult
+          path: ${{ runner.temp }}/VoiceMuxAgentUITests.xcresult
           if-no-files-found: ignore
           retention-days: 7
 
@@ -386,7 +386,7 @@ jobs:
         working-directory: tools/remux-mcp
 
     steps:
-      - name: Check out Remux
+      - name: Check out VoiceMux
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
 
       - name: Set up Node
@@ -420,5 +420,5 @@ jobs:
       - name: Integration tests
         shell: bash
         env:
-          REMUX_MCP_INTEGRATION: "1"
+          VOICEMUX_MCP_INTEGRATION: "1"
         run: npm test

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Measure raw bare-exec tmux -C topology response latency.
 
-This is a standalone remote tmux benchmark, not the Remux app transport path.
-It deliberately uses the same no-PTY control-mode shape as Remux: a bare
-`tmux -C` exec stream. Remux itself still lets Ghostty own command generation,
+This is a standalone remote tmux benchmark, not the VoiceMux app transport path.
+It deliberately uses the same no-PTY control-mode shape as VoiceMux: a bare
+`tmux -C` exec stream. VoiceMux itself still lets Ghostty own command generation,
 parsing, and reconciliation.
 """
 
@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 
-CONTEXT_PREFIX = "__REMUX_EXACT_CONTEXT__"
+CONTEXT_PREFIX = "__VOICEMUX_EXACT_CONTEXT__"
 DEFAULT_CONFIG = Path(".local/remux-live-ssh.json")
 SESSION_NAME_RE = re.compile(r"^remux-exact-ssh-bench-[A-Za-z0-9._-]+$")
 
@@ -201,7 +201,7 @@ class AskPass:
         self.path = Path(self._tmpdir.name) / "askpass.sh"
         self.path.write_text(
             "#!/usr/bin/env bash\n"
-            "printf '%s\\n' \"$REMUX_LIVE_SSH_PASSWORD\"\n"
+            "printf '%s\\n' \"$VOICEMUX_LIVE_SSH_PASSWORD\"\n"
         )
         self.path.chmod(0o700)
         return self
@@ -215,7 +215,7 @@ class AskPass:
             raise BenchmarkError("askpass helper is not initialized")
 
         env = os.environ.copy()
-        env["REMUX_LIVE_SSH_PASSWORD"] = self._password
+        env["VOICEMUX_LIVE_SSH_PASSWORD"] = self._password
         env["SSH_ASKPASS"] = str(self.path)
         env["SSH_ASKPASS_REQUIRE"] = "force"
         env["DISPLAY"] = env.get("DISPLAY", "remux")
@@ -401,8 +401,8 @@ class ControlModeSession:
 
     def list_window_ids(self, timeout_seconds: float) -> set[str]:
         token = uuid.uuid4().hex[:8]
-        prefix = f"__REMUX_EXACT_WINDOW__{token}"
-        done = f"__REMUX_EXACT_DONE__{token}"
+        prefix = f"__VOICEMUX_EXACT_WINDOW__{token}"
+        done = f"__VOICEMUX_EXACT_DONE__{token}"
         self.send_command(
             f"list-windows -F {shlex.quote(prefix + ' #{window_id}')}"
         )
