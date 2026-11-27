@@ -919,7 +919,11 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             isNavigationHeldByPopup: screenProjection.viewport.popup != nil,
             isComposerPresented: isActiveComposerPresented,
             locationTitle: navigationLocationTitle,
-            onShowNavigation: showNavigationMenu,
+            locationSessionTitle: presentation.sessionName,
+            onShowNavigation: { showNavigationMenu(at: .windows) },
+            onShowSessions: {
+                showNavigationMenu(at: navigationContext().currentServerID.map { .sessions($0) } ?? .servers)
+            },
             waitingAgentStatus: waitingAgentStatus,
             onOpenComposer: openComposer,
             onToggleKeyboard: toggleKeyboardChrome,
@@ -1850,11 +1854,11 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         return "\(presentation.sessionName) › \(window.displayName)"
     }
 
-    private func showNavigationMenu() {
+    private func showNavigationMenu(at level: TerminalNavigationMenuLevel = .windows) {
         presentAfterDockingAgent {
             guard !composer.isSubmitting else { return }
             model.claimActiveTmuxViewportIfNeeded()
-            navigationMenuLevel = .windows
+            navigationMenuLevel = level
             withAnimation(.snappy(duration: 0.22)) { isNavigationMenuPresented = true }
         }
     }
@@ -1868,6 +1872,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @ViewBuilder
     private func navigationMenuLayer() -> some View {
         if isNavigationMenuPresented {
+            // This layer ends at the toolbar's top, keyboard or not: the menu takes only the height above it.
+            GeometryReader { proxy in
             ZStack(alignment: .topTrailing) {
                 // A tap outside the menu closes it.
                 Color.black.opacity(0.001)
@@ -1878,7 +1884,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     context: navigationContext(),
                     topology: navigationTopology,
                     level: $navigationMenuLevel,
-                    onClose: closeNavigationMenu
+                    onClose: closeNavigationMenu,
+                    maxHeight: proxy.size.height - 56 - 8
                 )
                 .padding(.top, 56)
                 .padding(.trailing, 12)
@@ -1886,6 +1893,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     insertion: .scale(scale: 0.85, anchor: .topTrailing).combined(with: .opacity),
                     removal: .identity
                 ))
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topTrailing)
             }
         }
     }

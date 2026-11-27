@@ -187,7 +187,11 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     let isComposerPresented: Bool
     /// "session › window", which the top row's title shows.
     let locationTitle: String
+    /// The session half of `locationTitle`; the rest names the window.
+    let locationSessionTitle: String
     let onShowNavigation: () -> Void
+    /// Opens the menu on the server's sessions, from the session half of the title.
+    let onShowSessions: () -> Void
     /// The state of the agents waiting out of sight, which the Home button's dot shows. Read as the toolbar
     /// is drawn, so the dot follows both the agents and the tab on screen.
     var waitingAgentStatus: () -> TerminalAgentStatus? = { nil }
@@ -240,28 +244,51 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         return row
     }
 
-    /// "session › window ⌄": where the user is, as the title of a menu.
+    /// "session › window ⌄": where the user is, as the title of a menu. The session opens the menu on the
+    /// sessions, the window on the windows.
     private var locationTitleButton: some View {
-        Button(action: onShowNavigation) {
-            HStack(spacing: 5) {
-                Text(locationTitle)
-                    .font(RemuxFont.font(.subheadline, weight: .semibold))
+        let height = GhosttyKeyboardChromeSizing.dockButtonHeight + GhosttyKeyboardChromeSizing.controlGroupVerticalPadding * 2
+        let windowTitle = locationTitle.hasPrefix(locationSessionTitle)
+            ? String(locationTitle.dropFirst(locationSessionTitle.count))
+            : ""
+        return HStack(spacing: 0) {
+            Button(action: onShowSessions) {
+                Text(locationSessionTitle)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.secondary)
+                    .padding(.leading, 16)
+                    .padding(.trailing, windowTitle.isEmpty ? 4 : 2)
+                    .frame(height: height)
+                    .contentShape(Rectangle())
             }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 12)
-            .frame(height: GhosttyKeyboardChromeSizing.dockButtonHeight + GhosttyKeyboardChromeSizing.controlGroupVerticalPadding * 2)
-            .contentShape(Rectangle())
+            .accessibilityLabel(locationSessionTitle)
+            .accessibilityHint("Open the sessions menu.")
+            .accessibilityIdentifier("terminal.navigation.title.session")
+            Button(action: windowTitle.isEmpty ? onShowSessions : onShowNavigation) {
+                HStack(spacing: 5) {
+                    if !windowTitle.isEmpty {
+                        Text(windowTitle)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.trailing, 16)
+                .frame(height: height)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(windowTitle.isEmpty ? locationSessionTitle : String(windowTitle.drop { $0 == " " || $0 == "›" }))
+            .accessibilityHint("Open the \(topLevelNoun.plural.lowercased()) menu.")
+            .accessibilityIdentifier("terminal.navigation.title")
         }
+        .font(RemuxFont.font(.subheadline, weight: .semibold))
+        .foregroundStyle(.primary)
         .buttonStyle(.plain)
+        // A toolbar button like the stack across from it, so it reads as something to tap.
+        .ghosttyChromeGlass(in: Capsule(), isInteractive: true)
         .disabled(isInteractionLocked)
-        .accessibilityLabel(locationTitle)
-        .accessibilityHint("Open the sessions, windows and panes menu.")
-        .accessibilityIdentifier("terminal.navigation.title")
     }
 
     /// The stack that opens the menu, with the dot of any agent waiting out of sight.

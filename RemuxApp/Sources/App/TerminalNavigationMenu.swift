@@ -206,6 +206,8 @@ struct TerminalNavigationMenu: View {
     let topology: TerminalNavigationTopology
     @Binding var level: TerminalNavigationMenuLevel
     let onClose: () -> Void
+    /// The most height the menu may take, so it never reaches the toolbar, which the keyboard pushes up.
+    var maxHeight: CGFloat = .infinity
 
     @State private var rename: RenameRequest?
     @State private var renameText = ""
@@ -230,6 +232,8 @@ struct TerminalNavigationMenu: View {
     static let rowHeight: CGFloat = 58
     static let iconColumn: CGFloat = 48
     static let indicatorColumn: CGFloat = 16
+    /// The header's height, back link and title, which the rows' scroll height leaves room for.
+    static let headerHeight: CGFloat = 52
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -238,7 +242,8 @@ struct TerminalNavigationMenu: View {
                 VStack(spacing: 0) { rows }
             }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(maxHeight: 420)
+            // Its rows scroll in what's left below the header, at most 420.
+            .frame(maxHeight: max(Self.rowHeight, min(420, maxHeight - Self.headerHeight)))
         }
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)

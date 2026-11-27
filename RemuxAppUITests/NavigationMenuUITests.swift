@@ -42,8 +42,43 @@ final class NavigationMenuUITests: RemuxUITestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)).tap()
         XCTAssertTrue(menu.waitForNonExistence(timeout: 2))
 
+        // The window half of the title opens the windows.
         title.tap()
         XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitForExistence(timeout: 2))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)).tap()
+        XCTAssertTrue(menu.waitForNonExistence(timeout: 2))
+
+        // The session half opens the server's sessions.
+        let session = app.buttons["terminal.navigation.title.session"]
+        XCTAssertTrue(session.exists)
+        XCTAssertLessThan(session.frame.maxX, title.frame.minX + 1, "the session half isn't before the window half")
+        session.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["terminal.navigation.new-session"].waitForExistence(timeout: 2))
+        XCTAssertFalse(app.buttons["terminal.navigation.new-window"].exists)
+        attach(app.screenshot(), name: "title-session-opens-sessions")
+    }
+
+    /// With the keyboard up the toolbar rides above it; a long menu scrolls in the space above the toolbar
+    /// instead of running under it.
+    func testTheMenuStaysAboveTheToolbarWithTheKeyboardUp() {
+        app.launchEnvironment["REMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]},{"id":1,"index":1,"name":"window-1","panes":[1]},{"id":2,"index":2,"name":"window-2","panes":[2]},{"id":3,"index":3,"name":"window-3","panes":[3]},{"id":4,"index":4,"name":"window-4","panes":[4]},{"id":5,"index":5,"name":"window-5","panes":[5]},{"id":6,"index":6,"name":"window-6","panes":[6]},{"id":7,"index":7,"name":"window-7","panes":[7]},{"id":8,"index":8,"name":"window-8","panes":[8]},{"id":9,"index":9,"name":"window-9","panes":[9]}]"#
+        launchSeededSimulatorTerminal()
+        let keyboardToggle = app.buttons["terminal.keyboard"]
+        XCTAssertTrue(keyboardToggle.waitForExistence(timeout: 5))
+        if !app.keyboards.firstMatch.exists { keyboardToggle.tap() }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        if app.buttons["Continue"].waitForExistence(timeout: 1) { app.buttons["Continue"].tap() }
+
+        app.buttons["terminal.navigation"].tap()
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        let key = app.buttons["terminal.toolbar-key.0"]
+        XCTAssertTrue(key.exists)
+        attach(app.screenshot(), name: "menu-with-keyboard")
+        XCTAssertLessThanOrEqual(menu.frame.maxY, key.frame.minY, "menu \(menu.frame) overlaps the toolbar \(key.frame)")
     }
 
     /// A window's leading icon goes to it at once; its title only opens its panes.
