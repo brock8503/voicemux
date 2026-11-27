@@ -21,12 +21,13 @@ printf 'Building ReleaseFast GhosttyKit from %s\n' "$ghostty_root"
   cd "$ghostty_root"
   # Unstripped, so the app's dSYM resolves Ghostty frames in crash reports to
   # file and line. The debug info stays in the dSYM; the app keeps Ghostty's
-  # unwind tables.
+  # unwind tables. i18n is off so libintl (LGPL) is not linked into the app.
   zig build \
     -Doptimize=ReleaseFast \
     -Dstrip=false \
     -Demit-xcframework=true \
-    -Demit-macos-app=false
+    -Demit-macos-app=false \
+    -Di18n=false
 )
 
 GHOSTTYKIT_XCFRAMEWORK="$xcframework" \

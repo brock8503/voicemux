@@ -74,7 +74,7 @@ xcodebuild test \
 ```
 
 To build GhosttyKit yourself instead of fetching it, see
-[remux-ghostty](https://github.com/h3nock/remux-ghostty) and
+[remux-ghostty](https://github.com/brock8503/remux-ghostty) (a fork of [h3nock/remux-ghostty](https://github.com/h3nock/remux-ghostty)) and
 [scripts/build_release_ghosttykit.sh](scripts/build_release_ghosttykit.sh).
 
 ## Acknowledgments
