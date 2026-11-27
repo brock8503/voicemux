@@ -14,6 +14,8 @@ import GhosttyKit
 final class TmuxTerminalScreenAdapter: ObservableObject {
     private weak var session: TmuxTerminalSession?
     private var controller: TmuxSessionController?
+    /// tmux's name for each pane (`#{pane_title}`), as the navigation menu shows it.
+    @Published private(set) var paneTitles: [TmuxPaneID: String] = [:]
 
     /// The last topology emitted by `session.$topology`. All adapter reads go
     /// through this value, never `session.topology`: `@Published` emits from
@@ -643,6 +645,31 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
     func refreshPaneMetadata(inTopLevel id: UUID) {
         guard let windowID = identities.windowID(for: id) else { return }
         controller?.requestRefreshWindowPaneMetadata(windowID: windowID)
+        refreshPaneTitles()
+    }
+
+    /// Asks tmux for every pane's name in the session, for the menu's pane rows.
+    func refreshPaneTitles() {
+        guard let controller else { return }
+        Task { [weak self] in
+            guard let reply = try? await controller.run(Self.paneTitlesCommand) else { return }
+            let titles = Self.parsePaneTitles(reply)
+            guard let self, titles != self.paneTitles else { return }
+            self.paneTitles = titles
+        }
+    }
+
+    nonisolated static let paneTitlesCommand = "list-panes -s -F '#{pane_id}\t#{pane_title}'"
+
+    /// `%12<tab>name` lines from `paneTitlesCommand`.
+    nonisolated static func parsePaneTitles(_ reply: String) -> [TmuxPaneID: String] {
+        var titles: [TmuxPaneID: String] = [:]
+        for line in reply.split(whereSeparator: \.isNewline) {
+            let parts = line.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2, parts[0].hasPrefix("%"), let raw = UInt64(parts[0].dropFirst()) else { continue }
+            titles[TmuxPaneID(rawValue: raw)] = String(parts[1])
+        }
+        return titles
     }
 
     func focusPane(_ id: UUID) -> GhosttyTerminalActionOutcome {
@@ -925,12 +952,20 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         topLevelID: UUID
     ) -> GhosttyPaneSelectionSheetRenderProjection {
         let selectedTopLevelID = topologySnapshot.selectedTopLevelID
-        let projection = GhosttyTerminalPresentationProjector.paneSelectionSheetRenderProjection(
+        let untitled = GhosttyTerminalPresentationProjector.paneSelectionSheetRenderProjection(
             topLevelID: topLevelID,
             snapshot: topologySnapshot,
             viewport: selectedTopLevelID == topLevelID
                 ? terminalViewportPresentationProjection
                 : nil
+        )
+        let titled = untitled.panes.map { pane in
+            var pane = pane
+            pane.title = identities.paneID(for: pane.id).flatMap { paneTitles[$0] }
+            return pane
+        }
+        let projection = GhosttyPaneSelectionSheetRenderProjection(
+            panes: titled, selectedPaneID: untitled.selectedPaneID, isServerZoomed: untitled.isServerZoomed
         )
         guard projection.paneCount == 1, var pane = projection.panes.first else { return projection }
         pane.closeConfirmation = GhosttyCloseConfirmation(

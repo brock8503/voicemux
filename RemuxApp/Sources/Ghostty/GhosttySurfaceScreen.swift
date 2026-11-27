@@ -1858,6 +1858,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         presentAfterDockingAgent {
             guard !composer.isSubmitting else { return }
             model.claimActiveTmuxViewportIfNeeded()
+            if let windowID = model.windowSelectionSheetRenderProjection(group: nil).windows.first(where: \.isSelected)?.id {
+                model.refreshPaneMetadata(inTopLevel: windowID)
+            }
             navigationMenuLevel = level
             withAnimation(.snappy(duration: 0.22)) { isNavigationMenuPresented = true }
         }

@@ -1627,6 +1627,35 @@ final class RemuxAppUITests: RemuxUITestCase {
         assertLiveTerminalScreenshotContainsRenderedContent(minNonBackgroundPixels: 30_000)
     }
 
+    /// A pane row in the navigation menu carries the pane's own name in tmux.
+    func testLiveNavigationMenuShowsTmuxPaneNamesWhenConfigured() throws {
+        let sessionName = try generatedLiveLatencySessionName("pane-name")
+        defer {
+            cleanupGeneratedLiveLatencySessionIfPossible(sessionName)
+        }
+
+        try launchLiveSSHAppIfConfigured(sessionNameOverride: sessionName)
+        openFirstSavedSession()
+        waitForLiveTerminalReady(timeout: 60)
+        waitForLiveTerminalInputReady(timeout: 10)
+        if !app.keyboards.firstMatch.exists { app.buttons["terminal.keyboard"].tap() }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        dismissSystemKeyboardTutorialIfShown()
+        // A program names its pane with the title sequence, which tmux keeps as the pane's title.
+        sendTerminalCommand("printf '\\033]2;REMUXPANENAME\\033\\\\'")
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+
+        app.buttons["terminal.navigation.title"].tap()
+        let window = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'terminal.navigation.window.' AND NOT identifier ENDSWITH '.connect'"
+        )).firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 5))
+        window.tap()
+        let named = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'REMUXPANENAME'")).firstMatch
+        XCTAssertTrue(named.waitForExistence(timeout: 5), "the pane row doesn't show tmux's pane name")
+        attach(XCUIScreen.main.screenshot(), named: "pane-name-in-menu")
+    }
+
     /// The bottom pane draws past tmux's grid, under the toolbar: blank there while at the bottom, so the
     /// prompt rests above the toolbar, and filled with history once scrolled back.
     func testLiveBottomOverscanShowsHistoryUnderToolbarWhenConfigured() throws {

@@ -182,7 +182,7 @@ enum TerminalNavigationProjection {
             let folder = (pane.currentPath as NSString).lastPathComponent
             return TerminalNavigationPane(
                 id: pane.id,
-                title: pane.renameField?.name.nonEmpty ?? command.nonEmpty ?? "Pane \(index + 1)",
+                title: pane.title?.nonEmpty ?? pane.renameField?.name.nonEmpty ?? command.nonEmpty ?? "Pane \(index + 1)",
                 detail: pane.agent?.word ?? folder,
                 agentStatus: pane.agent?.status,
                 isCurrent: pane.id == projection.selectedPaneID,

@@ -689,6 +689,8 @@ struct GhosttyPaneSelectionSheetRenderProjection: Equatable, Sendable {
         var closeConfirmation: GhosttyCloseConfirmation?
         /// Nil when this backend does not offer Rename.
         var renameField: TerminalRenameField? = nil
+        /// The pane's own name in its backend, tmux's `#{pane_title}`; nil until known.
+        var title: String? = nil
     }
 
     let panes: [Pane]
