@@ -184,7 +184,7 @@ final class TailscaleSSHCheckChallengeTests: XCTestCase {
             let eventLoop = EmbeddedEventLoop()
             let channel = EmbeddedChannel(loop: eventLoop)
             let initialization = configureBootstrapChannel(channel)
-            try channel.connect(to: SocketAddress(unixDomainSocketPath: "/remux-bootstrap-test")).wait()
+            try channel.connect(to: SocketAddress(unixDomainSocketPath: "/voicemux-bootstrap-test")).wait()
             let challenge = SSHHostKeyTrustChallenge(
                 kind: kind,
                 serverID: UUID(),
@@ -221,7 +221,7 @@ final class TailscaleSSHCheckChallengeTests: XCTestCase {
         let eventLoop = EmbeddedEventLoop()
         let channel = EmbeddedChannel(loop: eventLoop)
         let initialization = configureBootstrapChannel(channel) { recorder.record($0) }
-        try channel.connect(to: SocketAddress(unixDomainSocketPath: "/remux-bootstrap-test")).wait()
+        try channel.connect(to: SocketAddress(unixDomainSocketPath: "/voicemux-bootstrap-test")).wait()
         channel.pipeline.fireUserInboundEventTriggered(NIOUserAuthBannerEvent(
             message: "Authenticate at https://login.tailscale.com/a/5fb81378394f",
             languageTag: "en"

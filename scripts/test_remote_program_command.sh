@@ -24,7 +24,7 @@ xcrun swiftc -o "${test_root}/launcher" "${test_root}/main.swift" \
   VoiceMuxApp/Sources/SSH/RemoteProgramCommand.swift VoiceMuxApp/Sources/SSH/RemoteShellArgument.swift
 
 # A name nothing on the machine has, so the system's own folders never answer.
-name="remux-launcher-probe"
+name="voicemux-launcher-probe"
 status=0
 
 new_home() {
@@ -52,16 +52,16 @@ run_launcher() {
 assert_found() {
   local expected="$1" case_name="$2"
   test "${status}" = 0 || fail "${case_name}: exit ${status}: $(cat "${test_root}/stderr")"
-  grep -q -x 'remux-ready:1' "${test_root}/stdout" || fail "${case_name}: no ready marker on stdout"
-  grep -q -x 'remux-ready:1' "${test_root}/stderr" || fail "${case_name}: no ready marker on stderr"
+  grep -q -x 'voicemux-ready:1' "${test_root}/stdout" || fail "${case_name}: no ready marker on stdout"
+  grep -q -x 'voicemux-ready:1' "${test_root}/stderr" || fail "${case_name}: no ready marker on stderr"
   test "$(tail -n 1 "${test_root}/stdout")" = "${expected}" || fail "${case_name}: found $(tail -n 1 "${test_root}/stdout")"
 }
 
 assert_not_found() {
   local program="$1" case_name="$2"
   test "${status}" = 127 || fail "${case_name}: expected exit 127, got ${status}"
-  test "$(cat "${test_root}/stderr")" = "remux: not found: ${program}" || fail "${case_name}: $(cat "${test_root}/stderr")"
-  ! grep -q 'remux-ready:1' "${test_root}/stdout" || fail "${case_name}: ready marker printed"
+  test "$(cat "${test_root}/stderr")" = "voicemux: not found: ${program}" || fail "${case_name}: $(cat "${test_root}/stderr")"
+  ! grep -q 'voicemux-ready:1' "${test_root}/stdout" || fail "${case_name}: ready marker printed"
 }
 
 login_bin="${test_root}/login-bin"

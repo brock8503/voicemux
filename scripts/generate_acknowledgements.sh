@@ -24,7 +24,7 @@ OUTPUT="${OUTPUT:-$ROOT/VoiceMuxApp/Resources/Acknowledgements.json}"
 CHECKOUTS="$SPM_DIR/checkouts"
 ARTIFACTS="$SPM_DIR/artifacts"
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/remux-ack.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/voicemux-ack.XXXXXX")"
 trap '/bin/rm -rf "$WORK"' EXIT
 ZIG_DIR="$WORK/zig"
 TEXT_DIR="$WORK/text"

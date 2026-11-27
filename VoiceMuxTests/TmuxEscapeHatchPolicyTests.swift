@@ -71,7 +71,7 @@ final class TmuxEscapeHatchPolicyTests: XCTestCase {
             "set -g window-size manual",
             "set-window-option aggressive-resize on",
             "setw -g aggressive-resize off",
-            "set -g @remux-marker 1",
+            "set -g @voicemux-marker 1",
             "set-option -u '@remux_state'",
             "detach-client",
             "detach",
@@ -210,7 +210,7 @@ final class TmuxEscapeHatchPolicyTests: XCTestCase {
         XCTAssertTrue(reason.contains("run-shell"), reason)
         XCTAssertEqual(
             TmuxEscapeHatchPolicy.check("set -g aggr off"),
-            .denied(reason: "set-option can't change `aggr`: VoiceMux relies on window-size, aggressive-resize and its own @remux options.")
+            .denied(reason: "set-option can't change `aggr`: VoiceMux relies on window-size, aggressive-resize and its own @voicemux options.")
         )
         XCTAssertEqual(
             TmuxEscapeHatchPolicy.check("selectl tiled"),

@@ -41,7 +41,7 @@ final class GhosttyPendingAttachmentTests: XCTestCase {
     }
 
     func testFileAttachmentUsesFilenameAndExtensionDetail() {
-        let url = URL(fileURLWithPath: "/tmp/remux/archive.tar.gz")
+        let url = URL(fileURLWithPath: "/tmp/voicemux/archive.tar.gz")
         let attachment = GhosttyPendingAttachment.file(url: url)
 
         XCTAssertEqual(attachment.kind, .file)
@@ -53,7 +53,7 @@ final class GhosttyPendingAttachmentTests: XCTestCase {
     }
 
     func testFileAttachmentFallsBackWhenNoExtensionExists() {
-        let url = URL(fileURLWithPath: "/tmp/remux/Makefile")
+        let url = URL(fileURLWithPath: "/tmp/voicemux/Makefile")
         let attachment = GhosttyPendingAttachment.file(url: url)
 
         XCTAssertEqual(attachment.title, "Makefile")
@@ -62,8 +62,8 @@ final class GhosttyPendingAttachmentTests: XCTestCase {
 
     func testFileAttachmentsPreserveSelectionOrder() {
         let urls = [
-            URL(fileURLWithPath: "/tmp/remux/first.txt"),
-            URL(fileURLWithPath: "/tmp/remux/second.pdf")
+            URL(fileURLWithPath: "/tmp/voicemux/first.txt"),
+            URL(fileURLWithPath: "/tmp/voicemux/second.pdf")
         ]
 
         let attachments = GhosttyPendingAttachment.files(urls: urls)
@@ -138,7 +138,7 @@ final class GhosttyPendingAttachmentTests: XCTestCase {
         XCTAssertEqual(placeholder.preparationState, .preparing)
         XCTAssertFalse(placeholder.supportsImageMarkup)
 
-        let sentURL = URL(fileURLWithPath: "/tmp/remux/Mockup.jpeg")
+        let sentURL = URL(fileURLWithPath: "/tmp/voicemux/Mockup.jpeg")
         let picture = GhosttyPendingAttachment.picture(fileURL: sentURL, previewData: Data([0x02]))
         XCTAssertEqual(picture.kind, .picture)
         XCTAssertEqual(picture.title, "Mockup.jpeg")
@@ -148,7 +148,7 @@ final class GhosttyPendingAttachmentTests: XCTestCase {
         XCTAssertTrue(picture.supportsImageMarkup)
 
         // Marked up, it takes the name of the file that is then sent; a photo keeps its number.
-        let annotatedURL = URL(fileURLWithPath: "/tmp/remux/Mockup-annotated.jpeg")
+        let annotatedURL = URL(fileURLWithPath: "/tmp/voicemux/Mockup-annotated.jpeg")
         XCTAssertEqual(picture.updatingAnnotatedImage(fileURL: annotatedURL, previewData: Data([0x03])).title, "Mockup-annotated.jpeg")
         let photo = GhosttyPendingAttachment.photo(title: "Photo 1", fileURL: sentURL, previewData: Data([0x02]))
         XCTAssertEqual(photo.updatingAnnotatedImage(fileURL: annotatedURL, previewData: Data([0x03])).title, "Photo 1")
@@ -176,7 +176,7 @@ final class GhosttyPendingAttachmentTests: XCTestCase {
 
     func testPasteboardImageAttachmentCanCarryStagedFilePayload() {
         let imageData = Data([0x01, 0x02, 0x03])
-        let fileURL = URL(fileURLWithPath: "/tmp/remux/pasted.png")
+        let fileURL = URL(fileURLWithPath: "/tmp/voicemux/pasted.png")
         let attachment = GhosttyPendingAttachment.pasteboardImage(
             fileURL: fileURL,
             previewData: imageData
@@ -193,7 +193,7 @@ final class GhosttyPendingAttachmentTests: XCTestCase {
 
     func testPhotoAttachmentCanCarryStagedFilePayload() {
         let imageData = Data([0x01, 0x02, 0x03])
-        let fileURL = URL(fileURLWithPath: "/tmp/remux/photo.jpeg")
+        let fileURL = URL(fileURLWithPath: "/tmp/voicemux/photo.jpeg")
         let attachment = GhosttyPendingAttachment.photo(
             title: "Photo 1",
             fileURL: fileURL,
@@ -209,8 +209,8 @@ final class GhosttyPendingAttachmentTests: XCTestCase {
     }
 
     func testUpdatingAnnotatedImageReplacesPayloadWithStagedCopy() {
-        let originalURL = URL(fileURLWithPath: "/tmp/remux/original.jpeg")
-        let annotatedURL = URL(fileURLWithPath: "/tmp/remux/annotated.jpeg")
+        let originalURL = URL(fileURLWithPath: "/tmp/voicemux/original.jpeg")
+        let annotatedURL = URL(fileURLWithPath: "/tmp/voicemux/annotated.jpeg")
         let previewData = Data([0x04, 0x05, 0x06])
         let attachment = GhosttyPendingAttachment
             .photo(title: "Photo 1", fileURL: originalURL, previewData: Data([0x01]))
@@ -254,12 +254,12 @@ final class GhosttyPendingAttachmentTests: XCTestCase {
     }
 
     func testPasteboardLinkAttachmentUsesReadableURLDetail() {
-        let url = URL(string: "https://example.com/path?q=remux")!
+        let url = URL(string: "https://example.com/path?q=voicemux")!
         let attachment = GhosttyPendingAttachment.pasteboardLink(url: url)
 
         XCTAssertEqual(attachment.kind, .pasteboardLink)
         XCTAssertEqual(attachment.title, "Pasted link")
-        XCTAssertEqual(attachment.detail, "example.com/path?q=remux")
+        XCTAssertEqual(attachment.detail, "example.com/path?q=voicemux")
         XCTAssertEqual(attachment.systemName, "link")
         XCTAssertEqual(attachment.payload, .link(url))
         XCTAssertEqual(attachment.previewPayload, .link(url))

@@ -1217,7 +1217,7 @@ final class SSHTmuxControlTransportTests: XCTestCase {
     func testStartupMessagesKeepTheLaunchsLineAroundLongOutput() {
         let router = SSHTmuxControlChannelDataRouter()
         let motd = String(repeating: "welcome to the server\r\n", count: 1_000)
-        let launch = "\r\nremux-ready:1\r\n\r\nremux-ready:1\r\nsh: 1: exec: /opt/tools/tmux: Exec format error\r\n"
+        let launch = "\r\nvoicemux-ready:1\r\n\r\nvoicemux-ready:1\r\nsh: 1: exec: /opt/tools/tmux: Exec format error\r\n"
         let after = String(repeating: "more output from the wrapper\r\n", count: 1_000)
 
         for chunk in [motd, launch, after] {
@@ -1486,7 +1486,7 @@ final class SSHTmuxControlTransportTests: XCTestCase {
     /// connection, and the sessions and transfers on it, alone.
     func testSlowForwardLeavesTheConnectionOpen() async throws {
         let server = try await SSHPublicKeyLiveTestServer.start(
-            username: "remux",
+            username: "voicemux",
             directTCPIPConfirmationDelay: .seconds(12)
         )
         defer { server.stop() }
@@ -1520,7 +1520,7 @@ final class SSHTmuxControlTransportTests: XCTestCase {
     /// A lookup never hands out an attempt that already failed, even before the pool's own observer of that attempt
     /// has removed it.
     func testSSHRootServiceLookupReplacesAFailedAttemptAtOnce() async throws {
-        let server = try await SSHPublicKeyLiveTestServer.start(username: "remux", suspendAuthentication: true)
+        let server = try await SSHPublicKeyLiveTestServer.start(username: "voicemux", suspendAuthentication: true)
         defer { server.stop() }
         let loopback = makeLoopbackSession(port: server.port)
         try loopback.trustedHostStore.trustHostKey(loopback.challenge(for: server))
@@ -1569,7 +1569,7 @@ final class SSHTmuxControlTransportTests: XCTestCase {
     /// The prepared connection failed on the host key before the user trusted it. Opening the session makes one
     /// current attempt, which gets as far as starting tmux, instead of replaying that failure.
     func testStartRetriesAPreparationThatFailedBeforeTheHostKeyWasTrusted() async throws {
-        let server = try await SSHPublicKeyLiveTestServer.start(username: "remux")
+        let server = try await SSHPublicKeyLiveTestServer.start(username: "voicemux")
         defer { server.stop() }
         let loopback = makeLoopbackSession(port: server.port)
         let pool = VoiceMuxSSHRootService()
@@ -1594,7 +1594,7 @@ final class SSHTmuxControlTransportTests: XCTestCase {
     /// A preparation still authenticating when the session opened is the session's own attempt: its failure is
     /// shown, with no second attempt.
     func testStartKeepsTheFailureOfAPreparationStillInProgress() async throws {
-        let server = try await SSHPublicKeyLiveTestServer.start(username: "remux", suspendAuthentication: true)
+        let server = try await SSHPublicKeyLiveTestServer.start(username: "voicemux", suspendAuthentication: true)
         defer { server.stop() }
         let loopback = makeLoopbackSession(port: server.port)
         try loopback.trustedHostStore.trustHostKey(loopback.challenge(for: server))
@@ -1620,7 +1620,7 @@ final class SSHTmuxControlTransportTests: XCTestCase {
     /// The prepared connection authenticated, then the server closed it before the session opened. Opening the
     /// session makes one current attempt instead of failing on the closed connection.
     func testStartReplacesAPreparedConnectionThatClosedBeforeTheOpen() async throws {
-        let server = try await SSHPublicKeyLiveTestServer.start(username: "remux")
+        let server = try await SSHPublicKeyLiveTestServer.start(username: "voicemux")
         defer { server.stop() }
         let loopback = makeLoopbackSession(port: server.port)
         try loopback.trustedHostStore.trustHostKey(loopback.challenge(for: server))
@@ -1671,7 +1671,7 @@ final class SSHTmuxControlTransportTests: XCTestCase {
             displayName: "loopback",
             host: "127.0.0.1",
             port: port,
-            username: "remux",
+            username: "voicemux",
             identityID: id
         )
         let trustedHostRoot = FileManager.default.temporaryDirectory
@@ -1700,7 +1700,7 @@ final class SSHTmuxControlTransportTests: XCTestCase {
         SSHTmuxControlConfiguration(
             host: loopback.server.host,
             port: loopback.server.port,
-            authenticationMethod: { .passwordBased(username: "remux", password: "pw") },
+            authenticationMethod: { .passwordBased(username: "voicemux", password: "pw") },
             hostKeyValidator: loopback.trustedHostStore.validator(for: loopback.server),
             connectTimeout: .seconds(5),
             controlNoResponseTimeout: .milliseconds(300),

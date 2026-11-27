@@ -1,6 +1,6 @@
 # VoiceMux App Icon
 
-`remux-app-icon-polished-master.svg` is the editable source for the VoiceMux app
+`voicemux-app-icon-polished-master.svg` is the editable source for the VoiceMux app
 icon. The production app icon package lives at `../VoiceMux.icon`.
 
 Keep the pane geometry aligned to this grid:

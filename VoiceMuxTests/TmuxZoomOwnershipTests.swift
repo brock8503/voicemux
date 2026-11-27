@@ -13,8 +13,8 @@ final class TmuxZoomOwnershipTests: XCTestCase {
     func testClaimMarksTheWindowOnlyIfItsCommandLineCreatesTheZoom() {
         XCTAssertEqual(
             owner.claimCommand(windowID: 3),
-            "set-option -F -w -t @3 @remux-zoom-owner "
-                + "'#{?#{||:#{window_zoomed_flag},#{==:#{window_panes},1}},#{@remux-zoom-owner},"
+            "set-option -F -w -t @3 @voicemux-zoom-owner "
+                + "'#{?#{||:#{window_zoomed_flag},#{==:#{window_panes},1}},#{@voicemux-zoom-owner},"
                 + "0D9F2A6C-5E1B-4C07-9A3D-8B6E2F4C1A75}'"
         )
     }
@@ -22,16 +22,16 @@ final class TmuxZoomOwnershipTests: XCTestCase {
     func testForgetClearsOnlyThisOwnersMarkOfAnUnzoomedWindow() {
         XCTAssertEqual(
             owner.forgetCommand(windowID: 3),
-            "set-option -F -w -t @3 @remux-zoom-owner "
-                + "'#{?#{&&:#{==:#{@remux-zoom-owner},0D9F2A6C-5E1B-4C07-9A3D-8B6E2F4C1A75},"
-                + "#{!=:#{window_zoomed_flag},1}},,#{@remux-zoom-owner}}'"
+            "set-option -F -w -t @3 @voicemux-zoom-owner "
+                + "'#{?#{&&:#{==:#{@voicemux-zoom-owner},0D9F2A6C-5E1B-4C07-9A3D-8B6E2F4C1A75},"
+                + "#{!=:#{window_zoomed_flag},1}},,#{@voicemux-zoom-owner}}'"
         )
     }
 
     func testReadbackHasTheMarksQueryLineShape() {
         XCTAssertEqual(
             owner.readbackCommand(windowID: 3),
-            "display-message -p -t @3 '#{window_id} #{window_zoomed_flag} #{@remux-zoom-owner}'"
+            "display-message -p -t @3 '#{window_id} #{window_zoomed_flag} #{@voicemux-zoom-owner}'"
         )
         XCTAssertEqual(
             owner.marks(fromQueryReply: "@3 1 \(owner.id)\n"),
@@ -876,20 +876,20 @@ final class TmuxZoomOwnershipTests: XCTestCase {
 
     private static let versions = ["3.1", "3.5a"]
     private static let ownerID = ZoomTranscript.ownerID
-    private static let marksQuery = "list-windows -F '#{window_id} #{window_zoomed_flag} #{@remux-zoom-owner}'"
+    private static let marksQuery = "list-windows -F '#{window_id} #{window_zoomed_flag} #{@voicemux-zoom-owner}'"
 
     private static func claim(_ window: Int) -> String {
-        "set-option -F -w -t @\(window) @remux-zoom-owner "
-            + "'#{?#{||:#{window_zoomed_flag},#{==:#{window_panes},1}},#{@remux-zoom-owner},\(ownerID)}'"
+        "set-option -F -w -t @\(window) @voicemux-zoom-owner "
+            + "'#{?#{||:#{window_zoomed_flag},#{==:#{window_panes},1}},#{@voicemux-zoom-owner},\(ownerID)}'"
     }
 
     private static func forget(_ window: Int) -> String {
-        "set-option -F -w -t @\(window) @remux-zoom-owner "
-            + "'#{?#{&&:#{==:#{@remux-zoom-owner},\(ownerID)},#{!=:#{window_zoomed_flag},1}},,#{@remux-zoom-owner}}'"
+        "set-option -F -w -t @\(window) @voicemux-zoom-owner "
+            + "'#{?#{&&:#{==:#{@voicemux-zoom-owner},\(ownerID)},#{!=:#{window_zoomed_flag},1}},,#{@voicemux-zoom-owner}}'"
     }
 
     private static func readback(_ window: Int) -> String {
-        "display-message -p -t @\(window) '#{window_id} #{window_zoomed_flag} #{@remux-zoom-owner}'"
+        "display-message -p -t @\(window) '#{window_id} #{window_zoomed_flag} #{@voicemux-zoom-owner}'"
     }
 
     private static func ensureZoomed(_ window: Int, pane: Int? = nil) -> String {
@@ -922,7 +922,7 @@ final class TmuxZoomOwnershipTests: XCTestCase {
     /// The command lines that change or record a zoom, split, close or select.
     private static func zoomLines(_ sent: String) -> [String] {
         sent.split(separator: "\n").map(String.init).filter { line in
-            ["resize-pane", "@remux-zoom-owner", "split-window", "kill-pane", "select-pane"]
+            ["resize-pane", "@voicemux-zoom-owner", "split-window", "kill-pane", "select-pane"]
                 .contains { line.contains($0) }
         }
     }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// VoiceMux records each zoom it makes on the zoomed window, as the tmux user
-/// option `@remux-zoom-owner`, so a reconnect or an app restart can tell its
+/// option `@voicemux-zoom-owner`, so a reconnect or an app restart can tell its
 /// own zooms from anyone else's and still release them. The owner is the saved
 /// server's id: stable on this install, different on every other device.
 ///
@@ -10,7 +10,7 @@ import Foundation
 /// What each one decides is a `set-option -F` format, which tmux evaluates when
 /// the command runs, so the server decides from the window as it is then.
 struct TmuxZoomOwner: Equatable, Sendable {
-    static let optionName = "@remux-zoom-owner"
+    static let optionName = "@voicemux-zoom-owner"
 
     let id: String
 

@@ -28,7 +28,7 @@ final class VoiceMuxNetworkPathObserver: @unchecked Sendable {
             guard let previous, previous != path, path.status == .satisfied else { return }
             onUsablePathChange()
         }
-        monitor.start(queue: DispatchQueue(label: "dev.remux.network-path", qos: .utility))
+        monitor.start(queue: DispatchQueue(label: "io.github.brock8503.voicemux.network-path", qos: .utility))
     }
 
     deinit {

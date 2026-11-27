@@ -14,7 +14,7 @@ final class TerminalPreviewStaticHTMLLiveTests: XCTestCase {
             .appendingPathComponent("TerminalPreviewStaticHTMLLive-\(UUID().uuidString)")
         addTeardownBlock { try? FileManager.default.removeItem(at: trustedHostRoot) }
         let host = LiveHost(configuration: configuration, trustedHostRoot: trustedHostRoot)
-        let root = "/tmp/remux-html-\(UUID().uuidString.prefix(8).lowercased())"
+        let root = "/tmp/voicemux-html-\(UUID().uuidString.prefix(8).lowercased())"
         // Before the setup, so a setup that fails part way leaves nothing either.
         addTeardownBlock {
             do {

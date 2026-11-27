@@ -573,7 +573,7 @@ final class HerdrLiveConnectionTests: XCTestCase {
             """
             root=$(printf %b "$1")
             cd "$root/home" && env -i PATH=/usr/bin:/bin HOME="$root/home" GIT_CONFIG_NOSYSTEM=1 /bin/sh -c '
-            git init -q app && git -C app -c user.name=remux -c user.email=remux@localhost commit -q --allow-empty -m init'
+            git init -q app && git -C app -c user.name=voicemux -c user.email=voicemux@localhost commit -q --allow-empty -m init'
             """,
             arguments: [session.fixture.root]
         )
@@ -662,7 +662,7 @@ final class HerdrLiveConnectionTests: XCTestCase {
         let created = try await herdr(["tab", "create", "--label", "build", "--no-focus"])
         let agent = try JSONDecoder().decode(CreatedTab.self, from: created).result.rootPane.paneID
         func report(_ state: String) async throws {
-            _ = try await herdr(["pane", "report-agent", agent, "--source", "remux-live", "--agent", "claude", "--state", state])
+            _ = try await herdr(["pane", "report-agent", agent, "--source", "voicemux-live", "--agent", "claude", "--state", state])
         }
         func state(is expected: TerminalAgentState, _ failure: String) async throws {
             try await waitUntil(failure, timeout: .seconds(15)) {
@@ -684,7 +684,7 @@ final class HerdrLiveConnectionTests: XCTestCase {
         try await report("blocked")
         try await state(is: TerminalAgentState(.blocked), "the agent didn't show blocked")
         _ = try await herdr([
-            "pane", "report-metadata", agent, "--source", "remux-live", "--agent", "claude",
+            "pane", "report-metadata", agent, "--source", "voicemux-live", "--agent", "claude",
             "--state-label", "blocked=needs review",
         ])
         try await state(is: TerminalAgentState(.blocked, word: "needs review"), "the agent's own word didn't show")

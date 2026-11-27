@@ -97,7 +97,7 @@ final class TerminalPreviewStaticHTMLTests: XCTestCase {
     }
 
     func testResponsesCarryTheIsolationRulesAndTheFilesOwnType() throws {
-        let url = URL(string: "remux-static-preview://host/srv/app/index.html")!
+        let url = URL(string: "voicemux-static-preview://host/srv/app/index.html")!
         for (path, mimeType, allowsCrossOrigin) in [
             ("/srv/app/index.html", "text/html", false),
             ("/srv/app/app.js", "text/javascript", true),

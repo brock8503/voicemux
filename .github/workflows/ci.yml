@@ -279,7 +279,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
-          name: remux-test-results-${{ github.run_attempt }}
+          name: voicemux-test-results-${{ github.run_attempt }}
           path: ${{ runner.temp }}/*.xcresult
           if-no-files-found: ignore
           retention-days: 7
@@ -370,13 +370,13 @@ jobs:
         if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
-          name: remux-agent-ui-results-${{ github.run_attempt }}
+          name: voicemux-agent-ui-results-${{ github.run_attempt }}
           path: ${{ runner.temp }}/VoiceMuxAgentUITests.xcresult
           if-no-files-found: ignore
           retention-days: 7
 
   mcp:
-    name: remux-mcp
+    name: voicemux-mcp
     needs: changes
     if: needs.changes.outputs.mcp == 'true'
     runs-on: ubuntu-latest

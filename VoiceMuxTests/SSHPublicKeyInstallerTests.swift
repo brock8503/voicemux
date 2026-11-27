@@ -307,7 +307,7 @@ final class SSHPublicKeyInstallerTests: XCTestCase {
     func testEveryLiveCommandUsesDedicatedRootAndClosesIt() async throws {
         let generatedKey = SSHPrivateKeyInspector.generateEd25519(comment: "live-installer-test")
         let serverID = UUID()
-        let server = try await SSHPublicKeyLiveTestServer.start(username: "remux")
+        let server = try await SSHPublicKeyLiveTestServer.start(username: "voicemux")
         defer { server.stop() }
         let trustedHostRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("SSHPublicKeyInstallerTests-\(UUID().uuidString)")
@@ -330,7 +330,7 @@ final class SSHPublicKeyInstallerTests: XCTestCase {
             serverID: serverID,
             host: "127.0.0.1",
             port: server.port,
-            username: "remux",
+            username: "voicemux",
             privateKey: SSHPrivateKeyCredential(privateKeyPEM: generatedKey.privateKeyPEM),
             publicKeyLine: generatedKey.publicKeyLine
         )
@@ -361,7 +361,7 @@ final class SSHPublicKeyInstallerTests: XCTestCase {
         let serverID = UUID()
         let hostKey = try Insecure.RSA.PrivateKey(sshRsa: SSHPrivateKeyInspectorTests.rsaKey)
         let server = try await SSHPublicKeyLiveTestServer.start(
-            username: "remux",
+            username: "voicemux",
             hostKey: NIOSSHPrivateKey(custom: hostKey)
         )
         defer { server.stop() }
@@ -385,7 +385,7 @@ final class SSHPublicKeyInstallerTests: XCTestCase {
             serverID: serverID,
             host: "127.0.0.1",
             port: server.port,
-            username: "remux",
+            username: "voicemux",
             privateKey: SSHPrivateKeyCredential(privateKeyPEM: generatedKey.privateKeyPEM),
             publicKeyLine: generatedKey.publicKeyLine
         )
@@ -403,7 +403,7 @@ final class SSHPublicKeyInstallerTests: XCTestCase {
         )
         let serverID = UUID()
         let server = try await SSHPublicKeyLiveTestServer.start(
-            username: "remux",
+            username: "voicemux",
             suspendAuthentication: true
         )
         defer { server.stop() }
@@ -426,7 +426,7 @@ final class SSHPublicKeyInstallerTests: XCTestCase {
             serverID: serverID,
             host: "127.0.0.1",
             port: server.port,
-            username: "remux",
+            username: "voicemux",
             privateKey: SSHPrivateKeyCredential(privateKeyPEM: generatedKey.privateKeyPEM),
             publicKeyLine: generatedKey.publicKeyLine
         )
@@ -516,12 +516,12 @@ final class SSHPublicKeyInstallerTests: XCTestCase {
         serverID: UUID(uuidString: "CF6C1653-2B17-41DC-8277-FD31E6222F61")!,
         host: "server.example.test",
         port: 2222,
-        username: "remux",
+        username: "voicemux",
         privateKey: SSHPrivateKeyCredential(
             privateKeyPEM: "fixture private key",
             passphrase: "fixture passphrase"
         ),
-        publicKeyLine: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixture remux@test"
+        publicKeyLine: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixture voicemux@test"
     )
 }
 

@@ -33,7 +33,7 @@ final class SSHPublicKeyRemoteInstallerTests: XCTestCase {
 
         let info = [
             "CFBundleDevelopmentRegion": "en",
-            "CFBundleIdentifier": "dev.remux.tests.fixture.\(UUID().uuidString)",
+            "CFBundleIdentifier": "io.github.brock8503.voicemux.tests.fixture.\(UUID().uuidString)",
             "CFBundleInfoDictionaryVersion": "6.0",
             "CFBundleName": "Fixture",
             "CFBundlePackageType": "BNDL",

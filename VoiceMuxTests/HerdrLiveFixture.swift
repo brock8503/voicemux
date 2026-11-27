@@ -119,7 +119,7 @@ final class HerdrLiveFixture: @unchecked Sendable {
 
     let configuration: HerdrLiveConfiguration
     let root: String
-    let session = "remux-live"
+    let session = "voicemux-live"
     var executable: String { root + "/herdr-isolated" }
 
     private let trustedHostRoot: URL
@@ -128,7 +128,7 @@ final class HerdrLiveFixture: @unchecked Sendable {
     private init(configuration: HerdrLiveConfiguration) {
         self.configuration = configuration
         let id = UUID().uuidString.lowercased()
-        root = "/tmp/remux-herdr-\(id.prefix(8))"
+        root = "/tmp/voicemux-herdr-\(id.prefix(8))"
         trustedHostRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("HerdrLiveFixture-\(id)")
     }

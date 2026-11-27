@@ -532,7 +532,7 @@ private struct GhosttyAttachmentMarkupCanvas: UIViewRepresentable {
                 type: .pen,
                 color: .systemBlue,
                 width: widths.pen,
-                identifier: "remux.markup.pen"
+                identifier: "voicemux.markup.pen"
             )
             pen.allowsColorSelection = true
 
@@ -540,7 +540,7 @@ private struct GhosttyAttachmentMarkupCanvas: UIViewRepresentable {
                 type: .marker,
                 color: .systemYellow,
                 width: widths.marker,
-                identifier: "remux.markup.marker"
+                identifier: "voicemux.markup.marker"
             )
             marker.allowsColorSelection = true
 
@@ -548,7 +548,7 @@ private struct GhosttyAttachmentMarkupCanvas: UIViewRepresentable {
                 type: .monoline,
                 color: .white,
                 width: widths.monoline,
-                identifier: "remux.markup.monoline"
+                identifier: "voicemux.markup.monoline"
             )
             monoline.allowsColorSelection = true
 
@@ -568,7 +568,7 @@ private struct GhosttyAttachmentMarkupCanvas: UIViewRepresentable {
             picker.selectedToolItem = pen
             picker.showsDrawingPolicyControls = false
             picker.colorUserInterfaceStyle = .light
-            picker.stateAutosaveName = "dev.remux.markup.tool-picker"
+            picker.stateAutosaveName = "io.github.brock8503.voicemux.markup.tool-picker"
             return picker
         }
 

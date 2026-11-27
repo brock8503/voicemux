@@ -62,11 +62,11 @@ final class AgentCredentialStoreTests: XCTestCase {
     }
 
     func testDefaultServiceName() {
-        XCTAssertEqual(KeychainAgentCredentialStore.defaultService, "dev.remux.agent-credentials")
+        XCTAssertEqual(KeychainAgentCredentialStore.defaultService, "io.github.brock8503.voicemux.agent-credentials")
     }
 
     private func makeKeychainStore() -> (KeychainAgentCredentialStore, String) {
-        let service = "dev.remux.tests.agent-credentials.\(UUID().uuidString)"
+        let service = "io.github.brock8503.voicemux.tests.agent-credentials.\(UUID().uuidString)"
         let store = KeychainAgentCredentialStore(service: service)
         addTeardownBlock { try? await store.deleteAll() }
         return (store, service)

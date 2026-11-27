@@ -99,7 +99,7 @@ final class GhosttyTerminalDisconnectReasonClassifierTests: XCTestCase {
     func testATmuxThatIsNotThereIsUnavailable() {
         let failure = SSHTmuxControlTransportError.remoteExit(
             127,
-            diagnostics: diagnostics(messages: "remux: not found: tmux\r\n")
+            diagnostics: diagnostics(messages: "voicemux: not found: tmux\r\n")
         )
 
         XCTAssertEqual(
@@ -124,7 +124,7 @@ final class GhosttyTerminalDisconnectReasonClassifierTests: XCTestCase {
             SSHTmuxControlTransportError.remoteExit(
                 126,
                 diagnostics: diagnostics(
-                    messages: "\r\nremux-ready:1\r\n\r\nremux-ready:1\r\nsh: 1: exec: /opt/tools/tmux: Exec format error\r\n"
+                    messages: "\r\nvoicemux-ready:1\r\n\r\nvoicemux-ready:1\r\nsh: 1: exec: /opt/tools/tmux: Exec format error\r\n"
                 )
             ),
             tmuxPath: "/opt/tools/tmux"

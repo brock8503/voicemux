@@ -5,7 +5,7 @@ cd
 umask 077
 authorized_key_file=".ssh/authorized_keys"
 authorized_key_directory=".ssh"
-lock_directory="${authorized_key_file}.remux-lock"
+lock_directory="${authorized_key_file}.voicemux-lock"
 
 mkdir -p "${authorized_key_directory}"
 chmod 700 "${authorized_key_directory}"

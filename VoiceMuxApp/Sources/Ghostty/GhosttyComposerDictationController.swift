@@ -226,7 +226,7 @@ final class GhosttyLegacyComposerDictationBackend: GhosttyComposerDictationBacke
     }
 
     private let queue = DispatchQueue(
-        label: "dev.remux.composer-dictation",
+        label: "io.github.brock8503.voicemux.composer-dictation",
         qos: .userInitiated
     )
     private let desiredRunLock = NSLock()

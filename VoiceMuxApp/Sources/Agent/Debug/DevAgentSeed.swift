@@ -3,7 +3,7 @@ import Foundation
 
 /// Debug builds only: `VOICEMUX_DEV_AGENT_ID` names a public ElevenLabs agent to use when Settings has none yet,
 /// so a developer can try a test agent without typing it on the simulator. Launch once with
-/// `SIMCTL_CHILD_VOICEMUX_DEV_AGENT_ID=<id> xcrun simctl launch booted dev.remux.app`; the first load saves it to
+/// `SIMCTL_CHILD_VOICEMUX_DEV_AGENT_ID=<id> xcrun simctl launch booted io.github.brock8503.voicemux`; the first load saves it to
 /// the base store, so later launches from the home screen keep it. A configuration already in Settings wins.
 actor DevAgentSeededCredentialStore: AgentCredentialStore {
     static let environmentKey = "VOICEMUX_DEV_AGENT_ID"

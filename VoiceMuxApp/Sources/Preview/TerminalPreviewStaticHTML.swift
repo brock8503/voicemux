@@ -115,7 +115,7 @@ struct TerminalPreviewStaticHTMLClient: Sendable {
 /// script's functions), as in a browser, and the page can still reach the internet. Having an origin of its own, it
 /// has no storage, workers or frames.
 final class TerminalPreviewStaticHTMLResource: @unchecked Sendable, Equatable {
-    static let scheme = "remux-static-preview"
+    static let scheme = "voicemux-static-preview"
 
     let entryURL: URL
     private let resolver: TerminalPreviewStaticHTMLPathResolver

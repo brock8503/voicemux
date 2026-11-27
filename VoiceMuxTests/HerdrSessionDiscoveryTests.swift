@@ -48,7 +48,7 @@ final class HerdrSessionDiscoveryTests: XCTestCase {
             try HerdrSessionDiscovery.listing(from: VoiceMuxSSHExecResult(
                 exitStatus: 127,
                 stdout: Data(),
-                stderr: Data("remux: not found: herdr\n".utf8)
+                stderr: Data("voicemux: not found: herdr\n".utf8)
             ))
         ) { error in
             XCTAssertEqual(error as? RemoteProgramFailure, .notFound)

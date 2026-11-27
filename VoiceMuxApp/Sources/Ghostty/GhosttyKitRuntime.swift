@@ -503,7 +503,7 @@ private final class GhosttyKitRuntimeState {
         contents += "window-padding-balance = false\n"
 
         let fileURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("remux-ghostty-\(UUID().uuidString).conf")
+            .appendingPathComponent("voicemux-ghostty-\(UUID().uuidString).conf")
         do {
             try contents.write(to: fileURL, atomically: true, encoding: .utf8)
         } catch {

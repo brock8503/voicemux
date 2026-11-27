@@ -306,7 +306,7 @@ enum SSHPrivateKeyInspector {
         }
     }
 
-    static func generateEd25519(comment: String = "remux") -> SSHGeneratedPrivateKey {
+    static func generateEd25519(comment: String = "voicemux") -> SSHGeneratedPrivateKey {
         let privateKey = Curve25519.Signing.PrivateKey()
         let publicKey = privateKey.publicKey.rawRepresentation
         let privateSeed = privateKey.rawRepresentation

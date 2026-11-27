@@ -141,7 +141,7 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
     }
 
     private let queue = DispatchQueue(
-        label: "dev.remux.composer-audio-capture",
+        label: "io.github.brock8503.voicemux.composer-audio-capture",
         qos: .userInitiated
     )
     private let lock = NSLock()

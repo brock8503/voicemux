@@ -249,7 +249,7 @@ final class VoiceMuxSFTPUploadWindowTests: XCTestCase {
 
     private func makeLocalFile(_ contents: Data) throws -> FileHandle {
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("remux-upload-window-\(UUID().uuidString)")
+            .appendingPathComponent("voicemux-upload-window-\(UUID().uuidString)")
         try contents.write(to: url)
         addTeardownBlock {
             try? FileManager.default.removeItem(at: url)

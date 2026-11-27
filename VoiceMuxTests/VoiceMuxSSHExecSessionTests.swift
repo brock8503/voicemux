@@ -319,7 +319,7 @@ final class VoiceMuxSSHExecSessionTests: XCTestCase {
             comment: "cancelled-exec-session-test"
         )
         let serverID = UUID()
-        let server = try await SSHPublicKeyLiveTestServer.start(username: "remux")
+        let server = try await SSHPublicKeyLiveTestServer.start(username: "voicemux")
         defer { server.stop() }
         let trustedHostRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("VoiceMuxSSHExecSessionCancellationTests-\(UUID().uuidString)")
@@ -341,7 +341,7 @@ final class VoiceMuxSSHExecSessionTests: XCTestCase {
             displayName: "loopback",
             host: "127.0.0.1",
             port: server.port,
-            username: "remux",
+            username: "voicemux",
             identityID: serverID
         )
         let privateKey = SSHPrivateKeyCredential(
@@ -354,7 +354,7 @@ final class VoiceMuxSSHExecSessionTests: XCTestCase {
                 port: server.port,
                 authenticationMethod: {
                     try SSHAuthenticationMethodFactory.make(
-                        username: "remux",
+                        username: "voicemux",
                         credential: .privateKey(privateKey)
                     )
                 },
@@ -407,7 +407,7 @@ final class VoiceMuxSSHExecSessionTests: XCTestCase {
     /// With reads on demand the server's bytes wait in the SSH window until `requestRead()`.
     func testReadsOnDemandDeliverDataOnlyAfterARead() async throws {
         let output = Data("herdr bridge bytes".utf8)
-        let server = try await SSHPublicKeyLiveTestServer.start(username: "remux", execOutput: output)
+        let server = try await SSHPublicKeyLiveTestServer.start(username: "voicemux", execOutput: output)
         defer { server.stop() }
         let recorder = VoiceMuxSSHExecDataRecorder()
         let trace = VoiceMuxTransportStartupTrace(flowID: "reads-on-demand-test")
@@ -432,7 +432,7 @@ final class VoiceMuxSSHExecSessionTests: XCTestCase {
     /// The same server's bytes arrive unasked on an ordinary channel, so the test above isn't vacuous.
     func testAutomaticReadsDeliverDataUnasked() async throws {
         let output = Data("unasked bytes".utf8)
-        let server = try await SSHPublicKeyLiveTestServer.start(username: "remux", execOutput: output)
+        let server = try await SSHPublicKeyLiveTestServer.start(username: "voicemux", execOutput: output)
         defer { server.stop() }
         let recorder = VoiceMuxSSHExecDataRecorder()
         let trace = VoiceMuxTransportStartupTrace(flowID: "automatic-reads-test")
@@ -699,7 +699,7 @@ extension XCTestCase {
             displayName: "loopback",
             host: "127.0.0.1",
             port: server.port,
-            username: "remux",
+            username: "voicemux",
             identityID: serverID
         )
         let privateKey = SSHPrivateKeyCredential(privateKeyPEM: generatedKey.privateKeyPEM)
@@ -709,7 +709,7 @@ extension XCTestCase {
                 port: server.port,
                 authenticationMethod: {
                     try SSHAuthenticationMethodFactory.make(
-                        username: "remux",
+                        username: "voicemux",
                         credential: .privateKey(privateKey)
                     )
                 },

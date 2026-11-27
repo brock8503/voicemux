@@ -29,7 +29,7 @@ enum KeychainAgentCredentialStoreError: LocalizedError, Sendable {
 
 /// Stores the configuration JSON and the app secret as two separate generic-password items.
 actor KeychainAgentCredentialStore: AgentCredentialStore {
-    static let defaultService = "dev.remux.agent-credentials"
+    static let defaultService = "io.github.brock8503.voicemux.agent-credentials"
     static let defaultConfigurationAccount = "configuration"
     static let defaultSecretAccount = "app-secret"
 

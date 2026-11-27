@@ -285,7 +285,7 @@ final class TmuxSessionController: @unchecked Sendable {
     init(
         callbacks: Callbacks,
         zoomOwner: TmuxZoomOwner? = nil,
-        queue: DispatchQueue = DispatchQueue(label: "remux.tmux.session.writer"),
+        queue: DispatchQueue = DispatchQueue(label: "voicemux.tmux.session.writer"),
         renderHoldTimeout: DispatchTimeInterval = TmuxSessionController.defaultRenderHoldTimeout
     ) {
         self.callbacks = callbacks

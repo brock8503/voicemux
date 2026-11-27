@@ -25,7 +25,7 @@ fi
 
 archive_path=".local/archives/VoiceMux-$(date +%Y%m%d-%H%M%S).xcarchive"
 export_path=".local/archives/export-$(date +%Y%m%d-%H%M%S)"
-export_options="$(mktemp -t remux-export-options).plist"
+export_options="$(mktemp -t voicemux-export-options).plist"
 
 destination="export"
 if [[ "$upload" -eq 1 ]]; then

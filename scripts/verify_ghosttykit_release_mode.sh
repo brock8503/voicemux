@@ -22,7 +22,7 @@ if ! command -v xcrun >/dev/null 2>&1; then
   exit 127
 fi
 
-work_dir="$(mktemp -d "${TMPDIR:-/tmp}/remux-ghostty-build-mode.XXXXXX")"
+work_dir="$(mktemp -d "${TMPDIR:-/tmp}/voicemux-ghostty-build-mode.XXXXXX")"
 trap 'rm -rf "$work_dir"' EXIT
 host_arch="$(uname -m)"
 

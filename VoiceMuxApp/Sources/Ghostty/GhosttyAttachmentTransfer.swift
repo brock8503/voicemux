@@ -599,8 +599,8 @@ struct GhosttyRemoteAttachmentPath: Equatable, Sendable {
 }
 
 struct GhosttyRemoteAttachmentPathBuilder: Equatable, Sendable {
-    static let defaultRemoteRoot = ".cache/remux/attachments"
-    static let defaultTerminalRoot = "~/.cache/remux/attachments"
+    static let defaultRemoteRoot = ".cache/voicemux/attachments"
+    static let defaultTerminalRoot = "~/.cache/voicemux/attachments"
 
     let remoteRoot: String
     let terminalRoot: String

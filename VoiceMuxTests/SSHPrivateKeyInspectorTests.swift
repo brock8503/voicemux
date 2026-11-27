@@ -117,7 +117,7 @@ final class SSHPrivateKeyInspectorTests: XCTestCase {
     }
 
     func testGeneratesInspectableEd25519Key() throws {
-        let generated = SSHPrivateKeyInspector.generateEd25519(comment: "remux-test")
+        let generated = SSHPrivateKeyInspector.generateEd25519(comment: "voicemux-test")
         let inspection = try SSHPrivateKeyInspector.inspect(generated.privateKeyPEM)
 
         XCTAssertEqual(inspection.keyType, .ed25519)
@@ -127,7 +127,7 @@ final class SSHPrivateKeyInspectorTests: XCTestCase {
     }
 
     func testGeneratedEd25519KeyLoadsThroughConnectionParser() throws {
-        let generated = SSHPrivateKeyInspector.generateEd25519(comment: "remux-test")
+        let generated = SSHPrivateKeyInspector.generateEd25519(comment: "voicemux-test")
         let inspection = try SSHPrivateKeyInspector.inspect(generated.privateKeyPEM)
 
         let privateKey = try Curve25519.Signing.PrivateKey(

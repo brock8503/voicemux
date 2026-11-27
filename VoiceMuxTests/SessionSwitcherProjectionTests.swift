@@ -632,11 +632,11 @@ final class SessionSwitcherProjectionTests: XCTestCase {
     func testAnAgentsPlaceLosesWholeNamesInAFixedOrder() {
         XCTAssertEqual(
             SessionAgentsProjection.placeLines(
-                machine: "mac mini", session: "work", workspace: "remux-herdr", tab: "keyboard", givenName: "fixer"
+                machine: "mac mini", session: "work", workspace: "voicemux-herdr", tab: "keyboard", givenName: "fixer"
             ),
             [
-                "mac mini · work · remux-herdr › keyboard · fixer",
-                "mac mini · remux-herdr › keyboard · fixer",
+                "mac mini · work · voicemux-herdr › keyboard · fixer",
+                "mac mini · voicemux-herdr › keyboard · fixer",
                 "mac mini · … › keyboard · fixer",
                 "mac mini · … › keyboard",
                 "… › keyboard",
@@ -683,8 +683,8 @@ final class SessionSwitcherProjectionTests: XCTestCase {
             )]), completions: nil)
             return try XCTUnwrap(SessionAgentsProjection(activeSessions: [devbox], agents: { _ in presentation }).entries.first)
         }
-        let titled = try entry(name: "fixer", stripped: "remux | Fix [tests] (2/3)")
-        XCTAssertEqual(titled.heading, "remux | Fix [tests] (2/3)")
+        let titled = try entry(name: "fixer", stripped: "voicemux | Fix [tests] (2/3)")
+        XCTAssertEqual(titled.heading, "voicemux | Fix [tests] (2/3)")
         XCTAssertEqual(titled.placeLines(namesSession: false).first, "api › auth · fixer")
 
         let untitled = try entry(name: "fixer", stripped: nil)

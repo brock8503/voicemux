@@ -50,14 +50,14 @@ install_key() {
 }
 
 absent_home="${test_root}/absent"
-absent_key="ssh-ed25519 AAAA-absent remux-test"
+absent_key="ssh-ed25519 AAAA-absent voicemux-test"
 mkdir -p "${absent_home}"
 install_key "${absent_home}" "${absent_key}"
 assert_authorized_key "${absent_home}" "${absent_key}"
 
 newline_home="${test_root}/existing-newline"
-newline_existing_key="ssh-ed25519 AAAA-existing-newline remux-test"
-newline_new_key="ssh-ed25519 AAAA-new-newline remux-test"
+newline_existing_key="ssh-ed25519 AAAA-existing-newline voicemux-test"
+newline_new_key="ssh-ed25519 AAAA-new-newline voicemux-test"
 mkdir -p "${newline_home}/.ssh"
 printf '%s\n' "${newline_existing_key}" > "${newline_home}/.ssh/authorized_keys"
 install_key "${newline_home}" "${newline_new_key}"
@@ -65,8 +65,8 @@ assert_authorized_key "${newline_home}" "${newline_existing_key}
 ${newline_new_key}"
 
 no_newline_home="${test_root}/missing-trailing-newline"
-no_newline_existing_key="ssh-ed25519 AAAA-existing-no-newline remux-test"
-no_newline_new_key="ssh-ed25519 AAAA-new-no-newline remux-test"
+no_newline_existing_key="ssh-ed25519 AAAA-existing-no-newline voicemux-test"
+no_newline_new_key="ssh-ed25519 AAAA-new-no-newline voicemux-test"
 mkdir -p "${no_newline_home}/.ssh"
 printf '%s' "${no_newline_existing_key}" > "${no_newline_home}/.ssh/authorized_keys"
 install_key "${no_newline_home}" "${no_newline_new_key}"
@@ -74,9 +74,9 @@ assert_authorized_key "${no_newline_home}" "${no_newline_existing_key}
 ${no_newline_new_key}"
 
 preserved_home="${test_root}/preserving-existing-content"
-preserved_first_key="ssh-ed25519 AAAA-first-existing remux-test"
-preserved_second_key="ssh-ed25519 AAAA-second-existing remux-test"
-preserved_new_key="ssh-ed25519 AAAA-preserved-new remux-test"
+preserved_first_key="ssh-ed25519 AAAA-first-existing voicemux-test"
+preserved_second_key="ssh-ed25519 AAAA-second-existing voicemux-test"
+preserved_new_key="ssh-ed25519 AAAA-preserved-new voicemux-test"
 mkdir -p "${preserved_home}/.ssh"
 printf '%s\n%s\n' "${preserved_first_key}" "${preserved_second_key}" > "${preserved_home}/.ssh/authorized_keys"
 install_key "${preserved_home}" "${preserved_new_key}"
@@ -85,15 +85,15 @@ ${preserved_second_key}
 ${preserved_new_key}"
 
 repeated_home="${test_root}/repeated-install"
-repeated_key="ssh-ed25519 AAAA-repeated remux-test"
+repeated_key="ssh-ed25519 AAAA-repeated voicemux-test"
 mkdir -p "${repeated_home}"
 install_key "${repeated_home}" "${repeated_key}"
 install_key "${repeated_home}" "${repeated_key}"
 assert_authorized_key "${repeated_home}" "${repeated_key}"
 
 permissive_home="${test_root}/permissive-target"
-permissive_existing_key="ssh-ed25519 AAAA-permissive-existing remux-test"
-permissive_new_key="ssh-ed25519 AAAA-permissive-new remux-test"
+permissive_existing_key="ssh-ed25519 AAAA-permissive-existing voicemux-test"
+permissive_new_key="ssh-ed25519 AAAA-permissive-new voicemux-test"
 mkdir -p "${permissive_home}/.ssh"
 printf '%s\n' "${permissive_existing_key}" > "${permissive_home}/.ssh/authorized_keys"
 chmod 777 "${permissive_home}/.ssh"
@@ -106,13 +106,13 @@ assert_mode "${permissive_home}/.ssh/authorized_keys" "600"
 
 unusable_home="${test_root}/unusable-target"
 mkdir -p "${unusable_home}/.ssh/authorized_keys"
-if install_key "${unusable_home}" "ssh-ed25519 AAAA-must-not-install remux-test" 2>/dev/null; then
+if install_key "${unusable_home}" "ssh-ed25519 AAAA-must-not-install voicemux-test" 2>/dev/null; then
   fail "installer wrote to an unusable authorized_keys target"
 fi
 test -d "${unusable_home}/.ssh/authorized_keys" || fail "installer replaced the unusable target"
 
 interrupted_home="${test_root}/interrupted-install"
-interrupted_key="ssh-ed25519 AAAA-interrupted remux-test"
+interrupted_key="ssh-ed25519 AAAA-interrupted voicemux-test"
 interrupted_input="${test_root}/interrupted-input"
 interrupted_release="${test_root}/interrupted-release"
 mkdir -p "${interrupted_home}"
@@ -125,7 +125,7 @@ mkfifo "${interrupted_input}" "${interrupted_release}"
 interrupted_writer_pid="$!"
 HOME="${interrupted_home}" /bin/sh "${installer}" < "${interrupted_input}" &
 interrupted_installer_pid="$!"
-interrupted_lock="${interrupted_home}/.ssh/authorized_keys.remux-lock"
+interrupted_lock="${interrupted_home}/.ssh/authorized_keys.voicemux-lock"
 interrupted_lock_seen=false
 for _ in {1..100}; do
   if [ -d "${interrupted_lock}" ]; then
@@ -152,7 +152,7 @@ test ! -e "${interrupted_home}/.ssh/authorized_keys" ||
 test ! -d "${interrupted_lock}" || fail "interrupted installer left its lock behind"
 
 concurrent_home="${test_root}/concurrent-install"
-concurrent_key="ssh-ed25519 AAAA-concurrent remux-test"
+concurrent_key="ssh-ed25519 AAAA-concurrent voicemux-test"
 mkdir -p "${concurrent_home}"
 concurrent_pids=()
 for _ in {1..8}; do

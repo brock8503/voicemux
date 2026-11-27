@@ -9,14 +9,14 @@ Usage:
 Runs the opt-in live agent tests (VoiceMuxUITests/AgentLiveE2ETests) against a real
 ElevenLabs agent and a real SSH host, through
 scripts/remux_live_ui_test_with_cleanup.sh, which removes the
-remux-agent-live-* tmux sessions the tests create.
+voicemux-agent-live-* tmux sessions the tests create.
 
 Options:
   --agent-config <path>        Live agent JSON (default $VOICEMUX_LIVE_AGENT_CONFIG, else
-                               /tmp/remux-live-agent.json). Must be mode 0600:
+                               /tmp/voicemux-live-agent.json). Must be mode 0600:
                                {"agent_id": "...", "token_endpoint": "...", "app_secret": "..."}
                                (token_endpoint and app_secret are optional; leave them out for a public agent)
-  --config <path>              Live SSH configuration (default /tmp/remux-live-ssh.json)
+  --config <path>              Live SSH configuration (default /tmp/voicemux-live-ssh.json)
   --destination <spec>         iOS simulator destination
   --configuration Debug|Release
                                Build configuration (default Debug)
@@ -40,7 +40,7 @@ file_mode() {
 }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-agent_config="${VOICEMUX_LIVE_AGENT_CONFIG:-/tmp/remux-live-agent.json}"
+agent_config="${VOICEMUX_LIVE_AGENT_CONFIG:-/tmp/voicemux-live-agent.json}"
 only_testing_given=0
 dry_run=0
 declare -a pass_through=()

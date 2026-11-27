@@ -28,8 +28,8 @@ from typing import Callable, Iterable
 
 
 CONTEXT_PREFIX = "__VOICEMUX_EXACT_CONTEXT__"
-DEFAULT_CONFIG = Path(".local/remux-live-ssh.json")
-SESSION_NAME_RE = re.compile(r"^remux-exact-ssh-bench-[A-Za-z0-9._-]+$")
+DEFAULT_CONFIG = Path(".local/voicemux-live-ssh.json")
+SESSION_NAME_RE = re.compile(r"^voicemux-exact-ssh-bench-[A-Za-z0-9._-]+$")
 
 
 @dataclass(frozen=True)
@@ -155,7 +155,7 @@ def utc_timestamp() -> str:
 def validate_session_name(session_name: str) -> str:
     if not SESSION_NAME_RE.fullmatch(session_name):
         raise BenchmarkError(
-            "session name must match remux-exact-ssh-bench-[A-Za-z0-9._-]+"
+            "session name must match voicemux-exact-ssh-bench-[A-Za-z0-9._-]+"
         )
     return session_name
 
@@ -197,7 +197,7 @@ class AskPass:
         self.path: Path | None = None
 
     def __enter__(self) -> "AskPass":
-        self._tmpdir = tempfile.TemporaryDirectory(prefix="remux-exact-askpass.")
+        self._tmpdir = tempfile.TemporaryDirectory(prefix="voicemux-exact-askpass.")
         self.path = Path(self._tmpdir.name) / "askpass.sh"
         self.path.write_text(
             "#!/usr/bin/env bash\n"
@@ -218,7 +218,7 @@ class AskPass:
         env["VOICEMUX_LIVE_SSH_PASSWORD"] = self._password
         env["SSH_ASKPASS"] = str(self.path)
         env["SSH_ASKPASS_REQUIRE"] = "force"
-        env["DISPLAY"] = env.get("DISPLAY", "remux")
+        env["DISPLAY"] = env.get("DISPLAY", "voicemux")
         return env
 
 
@@ -523,7 +523,7 @@ def prepare_split_window(
 
 def run_benchmark(args: argparse.Namespace) -> int:
     session_name = validate_session_name(
-        args.session_name or f"remux-exact-ssh-bench-{uuid.uuid4().hex[:8]}"
+        args.session_name or f"voicemux-exact-ssh-bench-{uuid.uuid4().hex[:8]}"
     )
     config = load_config(Path(args.config), args.password_env)
     started_at = utc_timestamp()
@@ -634,8 +634,8 @@ def self_test() -> int:
     assert window_id_from_topology_line("%window-add @3") == "@3"
     assert render_command("new-window -t {session_id}", context) == "new-window -t $54"
     assert render_command("split-window -h -t {pane_id}", context) == "split-window -h -t %10"
-    assert validate_session_name("remux-exact-ssh-bench-abc123") == (
-        "remux-exact-ssh-bench-abc123"
+    assert validate_session_name("voicemux-exact-ssh-bench-abc123") == (
+        "voicemux-exact-ssh-bench-abc123"
     )
     try:
         validate_session_name("main")

@@ -902,7 +902,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         var draft = makePublicKeyInstallDraft()
         draft.host = " \nserver.example.test\t "
         draft.port = "2222"
-        draft.username = "\t remux \n"
+        draft.username = "\t voicemux \n"
         draft.privateKeyPassphrase = "key passphrase"
         let inspection = try SSHPrivateKeyInspector.inspect(draft.privateKeyPEM)
 
@@ -914,7 +914,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
                 serverID: draft.serverID,
                 host: "server.example.test",
                 port: 2222,
-                username: "remux",
+                username: "voicemux",
                 privateKey: SSHPrivateKeyCredential(
                     privateKeyPEM: inspection.normalizedPEM,
                     passphrase: "key passphrase"
@@ -1094,7 +1094,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         var draft = TmuxConnectionDraft(serverID: serverID)
         draft.host = "server.example.test"
         draft.port = "22"
-        draft.username = "remux"
+        draft.username = "voicemux"
         draft.privateKeyPEM = generatedKey.privateKeyPEM
         harness.model.updateDraft { setupDraft in
             setupDraft = draft
@@ -5268,7 +5268,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         draft.host = "server.example.test"
         draft.port = "22"
-        draft.username = "remux"
+        draft.username = "voicemux"
         draft.privateKeyPEM = generatedKey.privateKeyPEM
         return draft
     }
@@ -5512,10 +5512,10 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(banner.notification.title, "claude needs attention")
         XCTAssertEqual(banner.origin.sessionName, "agents")
         XCTAssertEqual(banner.origin.serverName, "Build Host")
-        XCTAssertEqual(banner.origin.place, HerdrNotificationPlace(workspace: "remux", tab: "t2"))
+        XCTAssertEqual(banner.origin.place, HerdrNotificationPlace(workspace: "voicemux", tab: "t2"))
         XCTAssertEqual(
             HerdrNotificationBannerContent(banner, fromShownSession: false).place,
-            "Build Host · agents · remux › t2"
+            "Build Host · agents · voicemux › t2"
         )
 
         let beforeTap = await bridge.writtenCount
@@ -5570,8 +5570,8 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertTrue(listed, "the session's workspaces weren't listed")
 
         let confirmation = try XCTUnwrap(harness.model.herdrWorkspaceCloseConfirmation("w1", in: workspace.id))
-        XCTAssertEqual([confirmation.label, "\(confirmation.tabCount)", "\(confirmation.paneCount)"], ["remux", "2", "2"])
-        XCTAssertEqual(harness.model.herdrWorkspaceRenameField("w1", in: workspace.id)?.name, "remux")
+        XCTAssertEqual([confirmation.label, "\(confirmation.tabCount)", "\(confirmation.paneCount)"], ["voicemux", "2", "2"])
+        XCTAssertEqual(harness.model.herdrWorkspaceRenameField("w1", in: workspace.id)?.name, "voicemux")
         let before = await bridge.writtenCount
         harness.model.closeHerdrWorkspace(confirmed: confirmation, in: workspace.id)
         var close: (method: String, params: [String: String])?
@@ -5735,7 +5735,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let bridge = try await opener.bridge(0)
         await bridge.serve(try HerdrServerScript.welcome() + HerdrServerScript.snapshot(
             revision: 1,
-            workspaceLabel: "remux",
+            workspaceLabel: "voicemux",
             otherTabs: ["t2"],
             panes: [HerdrServerScript.snapshotPane("w1:p1"), HerdrServerScript.snapshotPane("w1:p3", tab: agentTab)],
             agents: [HerdrServerScript.snapshotAgent("w1:p3", tab: agentTab, status: agentStatus, stateChange: 2)]

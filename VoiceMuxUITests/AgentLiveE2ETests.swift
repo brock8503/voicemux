@@ -9,7 +9,7 @@ import XCTest
 /// an approval card appearing, a bubble with text) and never on the agent's wording. The one exception is a
 /// marker the test itself put in the pane, which the agent has to read back.
 ///
-/// Each test attaches its own tmux session, `remux-agent-live-<uuid>`, recorded in the harness's cleanup
+/// Each test attaches its own tmux session, `voicemux-agent-live-<uuid>`, recorded in the harness's cleanup
 /// manifest so the harness removes it. What the agent typed or ran is checked by the harness, which
 /// captures the pane over its own SSH connection when the test ends.
 final class AgentLiveE2ETests: AgentUITestCase {
@@ -89,8 +89,8 @@ final class AgentLiveE2ETests: AgentUITestCase {
     /// `read_pane` of the output could return it.
     func testLiveReadPane() throws {
         _ = try startLiveSession()
-        let marker = "remux-live-42"
-        typeIntoTerminal("echo remux-live-$((6*7))")
+        let marker = "voicemux-live-42"
+        typeIntoTerminal("echo voicemux-live-$((6*7))")
         askAgent("read the pane: what did the last command print")
 
         let card = toolCard("read_pane")
@@ -230,7 +230,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
 
     // MARK: Live SSH
 
-    /// Seeds the live server, attaches a new `remux-agent-live-<uuid>` session and waits for its terminal.
+    /// Seeds the live server, attaches a new `voicemux-agent-live-<uuid>` session and waits for its terminal.
     private func startLiveSession() throws -> String {
         let fields = try XCTUnwrap(harness.fieldsIfEnabled())
         let sshConfigurationPath = try XCTUnwrap(fields["config"], "The cleanup harness marker has no config.")
@@ -238,7 +238,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
             LiveSSHConfiguration.self,
             from: Data(contentsOf: URL(fileURLWithPath: sshConfigurationPath))
         )
-        let session = "remux-agent-live-\(UUID().uuidString.lowercased())"
+        let session = "voicemux-agent-live-\(UUID().uuidString.lowercased())"
         try recordSession(session)
 
         app.launchEnvironment["VOICEMUX_DEBUG_SEED_CONNECTION"] = "1"
@@ -326,7 +326,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
     // MARK: Cleanup harness records
 
     private func recordSession(_ session: String) throws {
-        guard session.range(of: #"^remux-agent-live-[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil,
+        guard session.range(of: #"^voicemux-agent-live-[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil,
               let path = harness.recordPath("sessions") else {
             throw LiveSSHHarness.Error(description: "Cannot record the live tmux session for cleanup; refusing to create it.")
         }

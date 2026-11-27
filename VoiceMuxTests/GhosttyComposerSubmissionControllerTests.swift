@@ -235,10 +235,10 @@ final class GhosttyComposerSubmissionControllerTests: XCTestCase {
                     path: GhosttyRemoteAttachmentPath(
                         sourceID: sourceID,
                         filename: "report.txt",
-                        remoteDirectory: ".cache/remux/attachments/job",
-                        remoteTemporaryPath: ".cache/remux/attachments/job/.report.txt.part",
-                        remoteFinalPath: ".cache/remux/attachments/job/report.txt",
-                        terminalPath: "~/.cache/remux/attachments/job/report.txt"
+                        remoteDirectory: ".cache/voicemux/attachments/job",
+                        remoteTemporaryPath: ".cache/voicemux/attachments/job/.report.txt.part",
+                        remoteFinalPath: ".cache/voicemux/attachments/job/report.txt",
+                        terminalPath: "~/.cache/voicemux/attachments/job/report.txt"
                     )
                 ),
             ]
@@ -557,7 +557,7 @@ final class GhosttyComposerAttachmentPrepareTests: XCTestCase {
 
     private func makeTemporaryFile() throws -> URL {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("remux-composer-prepare-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("voicemux-composer-prepare-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock {
             try? FileManager.default.removeItem(at: directory)

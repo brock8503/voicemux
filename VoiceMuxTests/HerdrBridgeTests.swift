@@ -80,7 +80,7 @@ final class HerdrBridgeTests: XCTestCase {
     /// On a dead path the server never answers the channel close; closing still ends the waiting read
     /// at once.
     func testCloseEndsAWaitingReadWithoutTheServersAnswer() async throws {
-        let server = try await SSHPublicKeyLiveTestServer.start(username: "remux")
+        let server = try await SSHPublicKeyLiveTestServer.start(username: "voicemux")
         defer { server.stop() }
         let bridge = try await openBridge(on: server)
         let reading = Task { try await bridge.read() }
@@ -102,7 +102,7 @@ final class HerdrBridgeTests: XCTestCase {
     /// A write the server never takes (it stopped reading, so the SSH window never refills) fails at once
     /// when the bridge closes, also on a reusable close, where the SSH connection stays open for others.
     func testCloseFailsAWriteTheServerNeverTakes() async throws {
-        let server = try await SSHPublicKeyLiveTestServer.start(username: "remux")
+        let server = try await SSHPublicKeyLiveTestServer.start(username: "voicemux")
         defer { server.stop() }
         let (bridge, _) = try await openBridgeAndRoot(on: server)
         try await server.stopReadingFromClients()
@@ -136,7 +136,7 @@ final class HerdrBridgeTests: XCTestCase {
     /// A close for a path that went silent gives the SSH connection back without the server's answer
     /// and before returning, so a connection nobody else uses (here a dedicated one) is already closed.
     func testAnUnreusableCloseReleasesTheSSHConnectionWithoutTheServersAnswer() async throws {
-        let server = try await SSHPublicKeyLiveTestServer.start(username: "remux")
+        let server = try await SSHPublicKeyLiveTestServer.start(username: "voicemux")
         defer { server.stop() }
         let (bridge, root) = try await openBridgeAndRoot(on: server)
         try await server.stopReadingFromClients()
@@ -152,11 +152,11 @@ final class HerdrBridgeTests: XCTestCase {
     /// returns, so a reconnect made at once gets a new one; after anything else it does, as Herdr's
     /// client keeps its SSH connection for its next bridge.
     func testTheCloseCauseDecidesWhetherThePoolOffersTheSSHConnectionAgain() async throws {
-        let server = try await SSHPublicKeyLiveTestServer.start(username: "remux")
+        let server = try await SSHPublicKeyLiveTestServer.start(username: "voicemux")
         defer { server.stop() }
         let trace = VoiceMuxTransportStartupTrace(flowID: "herdr-bridge-pool-test")
         let id = UUID()
-        let saved = SavedServer(id: id, displayName: "loopback", host: "127.0.0.1", port: server.port, username: "remux", identityID: id)
+        let saved = SavedServer(id: id, displayName: "loopback", host: "127.0.0.1", port: server.port, username: "voicemux", identityID: id)
         let trustedHostRoot = FileManager.default.temporaryDirectory.appendingPathComponent("HerdrBridgePool-\(id)")
         addTeardownBlock { try? FileManager.default.removeItem(at: trustedHostRoot) }
         let trustedHostStore = TrustedHostStore(rootURL: trustedHostRoot)
@@ -175,14 +175,14 @@ final class HerdrBridgeTests: XCTestCase {
             target: SessionTarget(
                 server: saved,
                 workspace: SavedWorkspace(serverID: id, sessionName: "pool"),
-                sshAuth: .password(username: "remux", password: "pool", identityID: id, displayLabel: "pool")
+                sshAuth: .password(username: "voicemux", password: "pool", identityID: id, displayLabel: "pool")
             ),
             purpose: .interactive
         )
         let configuration = VoiceMuxSSHRootConfiguration(
             host: "127.0.0.1",
             port: server.port,
-            authenticationMethod: { try SSHAuthenticationMethodFactory.make(username: "remux", credential: .password("pool")) },
+            authenticationMethod: { try SSHAuthenticationMethodFactory.make(username: "voicemux", credential: .password("pool")) },
             hostKeyValidator: trustedHostStore.validator(for: saved),
             connectTimeout: .seconds(10)
         )
@@ -219,7 +219,7 @@ final class HerdrBridgeTests: XCTestCase {
     private static let readyLine = Data("\n\(RemoteProgramCommand.readyMarker)\n".utf8)
 
     private func openBridge(steps: [SSHPublicKeyLiveExecStep]) async throws -> HerdrSSHBridge {
-        let server = try await SSHPublicKeyLiveTestServer.start(username: "remux", execSteps: steps)
+        let server = try await SSHPublicKeyLiveTestServer.start(username: "voicemux", execSteps: steps)
         addTeardownBlock { server.stop() }
         return try await openBridge(on: server)
     }

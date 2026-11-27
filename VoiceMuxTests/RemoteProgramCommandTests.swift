@@ -60,7 +60,7 @@ final class RemoteProgramCommandTests: XCTestCase {
     /// As Herdr's client does with its own: output starts after the line that is exactly the marker (a
     /// trailing carriage return allowed), however the stream is split.
     func testOutputStartsAfterTheReadyMarkersLine() {
-        let stream = Array("motd remux-ready:1 not alone\nremux-ready:10\n\nremux-ready:1\r\npayload".utf8)
+        let stream = Array("motd voicemux-ready:1 not alone\nvoicemux-ready:10\n\nvoicemux-ready:1\r\npayload".utf8)
         for split in [1, 3, 7, stream.count] {
             var line = RemoteProgramCommand.ReadyLine()
             var output: [UInt8] = []
@@ -78,22 +78,22 @@ final class RemoteProgramCommandTests: XCTestCase {
     // MARK: - Failed runs
 
     func testNothingThatCanRunIsNotFound() {
-        XCTAssertEqual(RemoteProgramFailure(exitStatus: 127, stderr: "remux: not found: herdr\n"), .notFound)
+        XCTAssertEqual(RemoteProgramFailure(exitStatus: 127, stderr: "voicemux: not found: herdr\n"), .notFound)
     }
 
     /// The shell's own line is the message: dash, busybox, bash's first of two lines, and macOS's /bin/sh (bash
     /// 3.2), whose failed `exec` exits 1.
     func testAShellThatCannotStartTheProgramSaysWhy() {
         let runs: [(Int, String, String)] = [
-            (1, "\nremux-ready:1\nsh: /opt/tools/tmux: cannot execute binary file\nsh: /opt/tools/tmux: Undefined error: 0\n",
+            (1, "\nvoicemux-ready:1\nsh: /opt/tools/tmux: cannot execute binary file\nsh: /opt/tools/tmux: Undefined error: 0\n",
              "sh: /opt/tools/tmux: cannot execute binary file"),
-            (1, "\nremux-ready:1\nsh: /opt/tools/tmux: /nonexistent/interpreter: bad interpreter: No such file or directory\n",
+            (1, "\nvoicemux-ready:1\nsh: /opt/tools/tmux: /nonexistent/interpreter: bad interpreter: No such file or directory\n",
              "sh: /opt/tools/tmux: /nonexistent/interpreter: bad interpreter: No such file or directory"),
-            (126, "\nremux-ready:1\nsh: 1: exec: /opt/tools/tmux: Exec format error\n",
+            (126, "\nvoicemux-ready:1\nsh: 1: exec: /opt/tools/tmux: Exec format error\n",
              "sh: 1: exec: /opt/tools/tmux: Exec format error"),
-            (126, "\nremux-ready:1\nsh: line 1: /opt/tools/tmux: cannot execute binary file: Exec format error\nsh: line 1: /opt/tools/tmux: Success\n",
+            (126, "\nvoicemux-ready:1\nsh: line 1: /opt/tools/tmux: cannot execute binary file: Exec format error\nsh: line 1: /opt/tools/tmux: Success\n",
              "sh: line 1: /opt/tools/tmux: cannot execute binary file: Exec format error"),
-            (127, "\nremux-ready:1\nsh: exec: line 0: /opt/tools/tmux: not found\n",
+            (127, "\nvoicemux-ready:1\nsh: exec: line 0: /opt/tools/tmux: not found\n",
              "sh: exec: line 0: /opt/tools/tmux: not found"),
         ]
         for (status, stderr, message) in runs {
@@ -103,10 +103,10 @@ final class RemoteProgramCommandTests: XCTestCase {
 
     func testAProgramThatRanAndFailedSaysWhy() {
         XCTAssertEqual(
-            RemoteProgramFailure(exitStatus: 1, stderr: "\nremux-ready:1\nherdr: something went wrong\n"),
+            RemoteProgramFailure(exitStatus: 1, stderr: "\nvoicemux-ready:1\nherdr: something went wrong\n"),
             .failed("herdr: something went wrong")
         )
-        XCTAssertEqual(RemoteProgramFailure(exitStatus: 1, stderr: "\nremux-ready:1\n"), .failed(""))
+        XCTAssertEqual(RemoteProgramFailure(exitStatus: 1, stderr: "\nvoicemux-ready:1\n"), .failed(""))
     }
 
     /// A program that ran can exit 126 or 127 itself, here a wrapper whose own command is missing: it ran, so
@@ -115,7 +115,7 @@ final class RemoteProgramCommandTests: XCTestCase {
         XCTAssertEqual(
             RemoteProgramFailure(
                 exitStatus: 127,
-                stderr: "\nremux-ready:1\n/opt/tools/tmux: line 2: exec: tmux-real: not found\n"
+                stderr: "\nvoicemux-ready:1\n/opt/tools/tmux: line 2: exec: tmux-real: not found\n"
             ),
             .failed("/opt/tools/tmux: line 2: exec: tmux-real: not found")
         )
@@ -124,7 +124,7 @@ final class RemoteProgramCommandTests: XCTestCase {
     /// On a pty, the startup files' output, both copies of the marker and the shell's error arrive in one
     /// stream, with carriage returns.
     func testAPtyStreamIsReadAfterTheMarker() {
-        let output = "Last login: Sat Oct 25\r\nwarning: no ~/.cargo/env\r\n\r\nremux-ready:1\r\n\r\nremux-ready:1\r\n"
+        let output = "Last login: Sat Oct 25\r\nwarning: no ~/.cargo/env\r\n\r\nvoicemux-ready:1\r\n\r\nvoicemux-ready:1\r\n"
             + "sh: 1: exec: /opt/tools/tmux: Exec format error\r\n"
         XCTAssertEqual(
             RemoteProgramFailure(exitStatus: 126, stderr: output),
@@ -137,7 +137,7 @@ final class RemoteProgramCommandTests: XCTestCase {
     func testMessagesKeepTheEndBeforeTheMarker() {
         var messages = RemoteProgramMessages()
         messages.append(Data(String(repeating: "welcome to the server\r\n", count: 1_000).utf8))
-        messages.append(Data("remux: not found: tmux\r\n".utf8))
+        messages.append(Data("voicemux: not found: tmux\r\n".utf8))
 
         XCTAssertLessThanOrEqual(messages.text.utf8.count, 8 * 1024)
         XCTAssertEqual(RemoteProgramFailure(exitStatus: 127, stderr: messages.text), .notFound)
@@ -148,7 +148,7 @@ final class RemoteProgramCommandTests: XCTestCase {
     func testMessagesKeepWhatFollowsTheMarker() {
         let stream = Data((
             String(repeating: "welcome to the server\r\n", count: 1_000)
-                + "\r\nremux-ready:1\r\n\r\nremux-ready:1\r\nsh: 1: exec: /opt/tools/tmux: Exec format error\r\n"
+                + "\r\nvoicemux-ready:1\r\n\r\nvoicemux-ready:1\r\nsh: 1: exec: /opt/tools/tmux: Exec format error\r\n"
                 + String(repeating: "more output from the wrapper\r\n", count: 1_000)
         ).utf8)
         for split in [7, 1_000, stream.count] {

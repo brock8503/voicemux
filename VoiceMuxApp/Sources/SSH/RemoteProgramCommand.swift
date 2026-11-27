@@ -10,8 +10,8 @@ import Foundation
 /// arguments after it as `$2`, `$3` and so on, still encoded. What follows the marker is the program's, or the
 /// shell's report that it couldn't start it; what precedes it came from the server's startup files.
 enum RemoteProgramCommand {
-    static let readyMarker = "remux-ready:1"
-    static let notFoundMarker = "remux: not found"
+    static let readyMarker = "voicemux-ready:1"
+    static let notFoundMarker = "voicemux: not found"
     /// The name the script's shell runs under, which starts each of its own error lines.
     static let shellName = "sh"
 

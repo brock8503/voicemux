@@ -22,8 +22,8 @@ final class TmuxSessionDiscoveryTests: XCTestCase {
     func testListsTheSessionsAndWhereTmuxIs() throws {
         let listing = try TmuxSessionDiscovery.listing(from: result(
             exitStatus: 0,
-            stdout: "\nremux-ready:1\n/usr/local/bin/tmux\n3 main\n1 work\n",
-            stderr: "\nremux-ready:1\n"
+            stdout: "\nvoicemux-ready:1\n/usr/local/bin/tmux\n3 main\n1 work\n",
+            stderr: "\nvoicemux-ready:1\n"
         ))
 
         XCTAssertEqual(listing, SessionListing(
@@ -39,7 +39,7 @@ final class TmuxSessionDiscoveryTests: XCTestCase {
     func testStartupOutputIsNotASession() throws {
         let listing = try TmuxSessionDiscovery.listing(from: result(
             exitStatus: 0,
-            stdout: "Welcome to Ubuntu\nlast login yesterday\n\nremux-ready:1\n/usr/bin/tmux\n2 main\n"
+            stdout: "Welcome to Ubuntu\nlast login yesterday\n\nvoicemux-ready:1\n/usr/bin/tmux\n2 main\n"
         ))
 
         XCTAssertEqual(listing.sessions.map(\.name), ["main"])
@@ -48,7 +48,7 @@ final class TmuxSessionDiscoveryTests: XCTestCase {
     func testNamesKeepTheirWhitespaceOnceEachAndAcceptCRLF() throws {
         let listing = try TmuxSessionDiscovery.listing(from: result(
             exitStatus: 0,
-            stdout: "\nremux-ready:1\n/usr/bin/tmux\n1 main\r\n2   spaced  \n1 main\n\n4 ops\r\n"
+            stdout: "\nvoicemux-ready:1\n/usr/bin/tmux\n1 main\r\n2   spaced  \n1 main\n\n4 ops\r\n"
         ))
 
         XCTAssertEqual(listing.sessions.map(\.name), ["main", "  spaced  ", "ops"])
@@ -59,7 +59,7 @@ final class TmuxSessionDiscoveryTests: XCTestCase {
     func testALineWithoutAWindowCountIsNotASession() throws {
         let listing = try TmuxSessionDiscovery.listing(from: result(
             exitStatus: 0,
-            stdout: "\nremux-ready:1\n/usr/bin/tmux\nmain\n2 work\n"
+            stdout: "\nvoicemux-ready:1\n/usr/bin/tmux\nmain\n2 work\n"
         ))
 
         XCTAssertEqual(listing.sessions.map(\.name), ["work"])
@@ -68,7 +68,7 @@ final class TmuxSessionDiscoveryTests: XCTestCase {
     func testInvalidUTF8IsAnError() {
         XCTAssertThrowsError(try TmuxSessionDiscovery.listing(from: VoiceMuxSSHExecResult(
             exitStatus: 0,
-            stdout: Data("\nremux-ready:1\n".utf8) + Data([0xFF]),
+            stdout: Data("\nvoicemux-ready:1\n".utf8) + Data([0xFF]),
             stderr: Data()
         ))) {
             XCTAssertEqual($0 as? TmuxSessionDiscoveryError, .invalidUTF8)
@@ -92,8 +92,8 @@ final class TmuxSessionDiscoveryTests: XCTestCase {
         for message in messages {
             let listing = try TmuxSessionDiscovery.listing(from: result(
                 exitStatus: 1,
-                stdout: "\nremux-ready:1\n/usr/local/bin/tmux\n",
-                stderr: "\nremux-ready:1\n" + message
+                stdout: "\nvoicemux-ready:1\n/usr/local/bin/tmux\n",
+                stderr: "\nvoicemux-ready:1\n" + message
             ))
             XCTAssertEqual(listing, SessionListing(executablePath: "/usr/local/bin/tmux", sessions: []))
         }
@@ -101,7 +101,7 @@ final class TmuxSessionDiscoveryTests: XCTestCase {
 
     func testMissingTmuxIsNotFound() {
         XCTAssertThrowsError(
-            try TmuxSessionDiscovery.listing(from: result(exitStatus: 127, stderr: "remux: not found: tmux\n"))
+            try TmuxSessionDiscovery.listing(from: result(exitStatus: 127, stderr: "voicemux: not found: tmux\n"))
         ) {
             XCTAssertEqual($0 as? RemoteProgramFailure, .notFound)
         }
@@ -110,8 +110,8 @@ final class TmuxSessionDiscoveryTests: XCTestCase {
     func testATmuxTheServerCannotStartSaysWhy() {
         XCTAssertThrowsError(try TmuxSessionDiscovery.listing(from: result(
             exitStatus: 126,
-            stdout: "\nremux-ready:1\n/opt/tools/tmux\n",
-            stderr: "\nremux-ready:1\nsh: 1: exec: /opt/tools/tmux: Exec format error\n"
+            stdout: "\nvoicemux-ready:1\n/opt/tools/tmux\n",
+            stderr: "\nvoicemux-ready:1\nsh: 1: exec: /opt/tools/tmux: Exec format error\n"
         ))) {
             XCTAssertEqual($0 as? RemoteProgramFailure, .couldNotStart("sh: 1: exec: /opt/tools/tmux: Exec format error"))
         }
@@ -120,8 +120,8 @@ final class TmuxSessionDiscoveryTests: XCTestCase {
     func testATmuxThatFailsSaysWhy() {
         XCTAssertThrowsError(try TmuxSessionDiscovery.listing(from: result(
             exitStatus: 1,
-            stdout: "\nremux-ready:1\n/usr/bin/tmux\n",
-            stderr: "\nremux-ready:1\nprotocol version mismatch (client 8, server 7)\n"
+            stdout: "\nvoicemux-ready:1\n/usr/bin/tmux\n",
+            stderr: "\nvoicemux-ready:1\nprotocol version mismatch (client 8, server 7)\n"
         ))) {
             XCTAssertEqual($0 as? RemoteProgramFailure, .failed("protocol version mismatch (client 8, server 7)"))
         }

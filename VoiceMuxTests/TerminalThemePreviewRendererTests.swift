@@ -20,7 +20,7 @@ final class TerminalThemePreviewRendererTests: XCTestCase {
             XCTAssertTrue(output.contains("\u{1B}[4;28H"))
             XCTAssertTrue(output.contains("std"))
             XCTAssertTrue(output.contains("cout"))
-            XCTAssertTrue(output.contains(#""remux""#))
+            XCTAssertTrue(output.contains(#""voicemux""#))
         }
     }
 

@@ -26,7 +26,7 @@ enum TerminalThemePreviewSample {
             ]),
             codeLine(number: 4, segments: [
                 Run("    std::cout << ", reset),
-                Run("\"remux\"", "\(esc)32m"),
+                Run("\"voicemux\"", "\(esc)32m"),
                 Run(";", reset),
             ]),
             codeLine(number: 5, segments: [Run("}", reset)], terminator: ""),

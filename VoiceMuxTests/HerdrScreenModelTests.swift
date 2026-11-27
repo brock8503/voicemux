@@ -6062,7 +6062,7 @@ final class HerdrScreenModelTests: XCTestCase {
     func testAHiddenSessionHandsOnItsNotificationsAndAServerRestart() async throws {
         let harness = await makeHarness()
         let bridge = try await connectedSession(harness, lines: ["one"])
-        await bridge.serve(HerdrServerScript.snapshot(revision: 2, workspaceLabel: "remux", otherTabs: ["t2"]))
+        await bridge.serve(HerdrServerScript.snapshot(revision: 2, workspaceLabel: "voicemux", otherTabs: ["t2"]))
 
         await bridge.serve(Self.notification)
         try await harness.waitUntil("the notification wasn't handed on") { !harness.stateLog.notifications.isEmpty }
@@ -6072,7 +6072,7 @@ final class HerdrScreenModelTests: XCTestCase {
         XCTAssertEqual(notification.title, "claude needs attention")
         XCTAssertEqual(notification.paneID, "w1:p3")
         XCTAssertEqual(bootID, "boot")
-        XCTAssertEqual(place, HerdrNotificationPlace(workspace: "remux", tab: "t2"))
+        XCTAssertEqual(place, HerdrNotificationPlace(workspace: "voicemux", tab: "t2"))
 
         XCTAssertTrue(harness.model.reconnect())
         let restarted = try await harness.bridge(1)
@@ -6207,7 +6207,7 @@ final class HerdrScreenModelTests: XCTestCase {
         func snapshot(_ revision: UInt64, cwd: String, status: HerdrAgentStatus) -> [UInt8] {
             HerdrServerScript.snapshot(
                 revision: revision,
-                workspaceLabel: "remux",
+                workspaceLabel: "voicemux",
                 otherTabs: ["t2"],
                 panes: [HerdrServerScript.snapshotPane("w1:p1", cwd: cwd), HerdrServerScript.snapshotPane("w1:p3", tab: "t2")],
                 agents: [HerdrServerScript.snapshotAgent(
@@ -6229,7 +6229,7 @@ final class HerdrScreenModelTests: XCTestCase {
             harness.model.agents.state(ofPane: "w1:p3")?.status == .blocked
         }
         let agents = harness.model.agents
-        XCTAssertEqual(agents.agents.map(\.place), ["remux › t2"])
+        XCTAssertEqual(agents.agents.map(\.place), ["voicemux › t2"])
         XCTAssertEqual(agents.bootID, "boot")
         XCTAssertEqual(agents.status(ofTab: "t2"), .blocked)
         XCTAssertNil(agents.status(ofTab: "t1"))
@@ -6258,7 +6258,7 @@ final class HerdrScreenModelTests: XCTestCase {
         let session = try await shownSession(harness)
         await session.bridge.serve(HerdrServerScript.snapshot(
             revision: 2,
-            workspaceLabel: "remux",
+            workspaceLabel: "voicemux",
             otherTabs: ["t2"],
             panes: [HerdrServerScript.snapshotPane("w1:p1"), HerdrServerScript.snapshotPane("w1:p3", tab: "t2")],
             agents: [HerdrServerScript.snapshotAgent("w1:p3", tab: "t2", status: .blocked, stateChange: 2)]
@@ -6279,7 +6279,7 @@ final class HerdrScreenModelTests: XCTestCase {
         let harness = await makeHarness()
         let session = try await shownSession(harness)
         let panes = [
-            HerdrServerScript.snapshotPane("w1:p1", cwd: "/home/me/remux", foregroundCWD: "/home/me/remux/app"),
+            HerdrServerScript.snapshotPane("w1:p1", cwd: "/home/me/voicemux", foregroundCWD: "/home/me/voicemux/app"),
             HerdrServerScript.snapshotPane("w1:p2"),
             HerdrServerScript.snapshotPane("w1:p3", tab: "t2", label: "logs"),
             HerdrServerScript.snapshotPane("w1:p4", tab: "t2"),
@@ -6296,7 +6296,7 @@ final class HerdrScreenModelTests: XCTestCase {
             HerdrServerScript.snapshotAgent("w1:p6", terminalTitleStripped: "Draft", agent: "opencode", tab: "t2", stateChange: 2),
         ]
         await session.bridge.serve(HerdrServerScript.snapshot(
-            revision: 2, workspaceLabel: "remux", otherTabs: ["t2", "t3"], panes: panes, agents: agents
+            revision: 2, workspaceLabel: "voicemux", otherTabs: ["t2", "t3"], panes: panes, agents: agents
         ))
         let adapter = harness.model.terminalScreenAdapter
         try await harness.waitUntil("the tabs' rows weren't listed") {
@@ -6312,7 +6312,7 @@ final class HerdrScreenModelTests: XCTestCase {
         XCTAssertEqual(windows.map(\.rowAgentMark), [.spinner, .dot(.blocked), nil])
 
         await session.bridge.serve(HerdrServerScript.snapshot(
-            revision: 3, workspaceLabel: "remux", otherTabs: ["t2", "t3"], focusedPane: "w1:p2", panes: panes,
+            revision: 3, workspaceLabel: "voicemux", otherTabs: ["t2", "t3"], focusedPane: "w1:p2", panes: panes,
             agents: agents
         ))
         try await harness.waitUntil("the row on screen didn't follow Herdr's focus") {
@@ -6386,7 +6386,7 @@ final class HerdrScreenModelTests: XCTestCase {
             let waiting = "[ \(blink) ] Action Required | codex | \(thread)"
             await session.bridge.serve(HerdrServerScript.snapshot(
                 revision: revision,
-                workspaceLabel: "remux",
+                workspaceLabel: "voicemux",
                 otherTabs: ["t2", "t3"],
                 panes: [
                     HerdrServerScript.snapshotPane("w1:p1", cwd: "/home/me", foregroundCWD: "/home/me/\(folder)"),

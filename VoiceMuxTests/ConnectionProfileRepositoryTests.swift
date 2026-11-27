@@ -379,7 +379,7 @@ final class ConnectionProfileRepositoryTests: XCTestCase {
     }
 
     func testKeychainSSHCredentialStoreUsesIdentityReference() async throws {
-        let store = KeychainSSHCredentialStore(service: "dev.remux.tests.\(UUID().uuidString)")
+        let store = KeychainSSHCredentialStore(service: "io.github.brock8503.voicemux.tests.\(UUID().uuidString)")
         let identity = SSHIdentity(
             id: UUID(),
             name: "Work password",

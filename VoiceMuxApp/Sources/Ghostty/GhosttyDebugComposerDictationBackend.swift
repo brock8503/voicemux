@@ -54,7 +54,7 @@ final class GhosttyDebugComposerDictationBackend:
     }
 
     private let configuration: GhosttyDebugComposerDictationConfiguration
-    private let queue = DispatchQueue(label: "dev.remux.composer-dictation-debug")
+    private let queue = DispatchQueue(label: "io.github.brock8503.voicemux.composer-dictation-debug")
     private var activeRun: Run?
 
     init(configuration: GhosttyDebugComposerDictationConfiguration) {

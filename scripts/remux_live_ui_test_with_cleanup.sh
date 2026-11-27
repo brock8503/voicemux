@@ -8,7 +8,7 @@ Usage:
   scripts/remux_live_ui_test_with_cleanup.sh --dry-run-cleanup <manifest-file>
 
 Options:
-  --config <path>              Live SSH configuration (default /tmp/remux-live-ssh.json)
+  --config <path>              Live SSH configuration (default /tmp/voicemux-live-ssh.json)
   --destination <spec>         iOS simulator destination (default "platform=iOS Simulator,name=iPhone 17,OS=latest")
   --configuration Debug|Release
                                Build configuration (default Debug)
@@ -18,7 +18,7 @@ Options:
   -h, --help                   Show this help
 
 Runs selected VoiceMux live SSH UI tests and remotely removes only the exact
-allowlisted remux-latency-* and remux-agent-live-* tmux sessions that the UI tests record in their
+allowlisted voicemux-latency-* and voicemux-agent-live-* tmux sessions that the UI tests record in their
 cleanup manifest.
 
 Live tests run only on an iOS simulator: the test runner reads the harness's
@@ -46,7 +46,7 @@ live tests never share a tmux server with real sessions.
 USAGE
 }
 
-config="/tmp/remux-live-ssh.json"
+config="/tmp/voicemux-live-ssh.json"
 destination="platform=iOS Simulator,name=iPhone 17,OS=latest"
 configuration="Debug"
 derived_data_path=""
@@ -108,7 +108,7 @@ fi
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
-session_allowlist='^remux-(latency|agent-live)-[A-Za-z0-9._-]+$'
+session_allowlist='^voicemux-(latency|agent-live)-[A-Za-z0-9._-]+$'
 
 validate_manifest() {
   local manifest="$1"
@@ -246,7 +246,7 @@ fi
 
 # Everything this run shares with the tests lives here; its path reaches the
 # test runner as TEST_RUNNER_VOICEMUX_LIVE_RUN_DIR.
-run_dir="$(mktemp -d "${TMPDIR:-/tmp}/remux-live-ui.XXXXXX")"
+run_dir="$(mktemp -d "${TMPDIR:-/tmp}/voicemux-live-ui.XXXXXX")"
 # Each test records its generated sessions and tmux expectations here, in
 # <test>.sessions and <test>.expectations.
 records_dir="$run_dir/tests"
@@ -308,7 +308,7 @@ if [[ -n "$private_key" ]]; then
     VOICEMUX_LIVE_SSH_SECRET="$private_key_passphrase" \
     SSH_ASKPASS="$askpass" \
     SSH_ASKPASS_REQUIRE=force \
-    DISPLAY=remux \
+    DISPLAY=voicemux \
     ssh-add -q -
   SSH_AUTH_SOCK="$ssh_agent_socket" ssh-add -L >"$run_dir/live_ssh_key.pub"
   ssh_auth_args=(
@@ -337,18 +337,18 @@ for target in "${only_testing[@]}"; do
   fixture=""
   case "$target" in
     *testLiveSSHTmuxActionCycleWhenConfigured)
-      session="remux-latency-action-${stamp}-${index}"
+      session="voicemux-latency-action-${stamp}-${index}"
       ;;
     *testLiveWindowNamesAndRenameWhenConfigured)
-      session="remux-latency-window-names-${stamp}-${index}"
+      session="voicemux-latency-window-names-${stamp}-${index}"
       ;;
     *testLiveDenseMixedTopologySelectsDeepPaneWhenConfigured)
       fixture="dense-mixed"
-      session="remux-latency-dense-mixed-${stamp}-${index}"
+      session="voicemux-latency-dense-mixed-${stamp}-${index}"
       ;;
     *testLiveTerminalRelativeFilePreviewWhenConfigured)
       fixture="relative-file-preview"
-      session="remux-latency-pv-${stamp}-${index}"
+      session="voicemux-latency-pv-${stamp}-${index}"
       ;;
   esac
   if [[ -n "$session" ]]; then
@@ -452,20 +452,20 @@ dense_mixed_fixture() {
   session="$1"
 
   "$tmux_bin" kill-session -t "$session" 2>/dev/null || true
-  "$tmux_bin" new-session -d -s "$session" -n remuxw1
+  "$tmux_bin" new-session -d -s "$session" -n voicemuxw1
 
   i=2
   while [ "$i" -le 8 ]; do
-    "$tmux_bin" new-window -d -t "$session:" -n "remuxw$i"
+    "$tmux_bin" new-window -d -t "$session:" -n "voicemuxw$i"
     i=$((i + 1))
   done
 
-  win9="$("$tmux_bin" new-window -d -t "$session:" -P -F '#{window_id}' -n remuxw9)"
+  win9="$("$tmux_bin" new-window -d -t "$session:" -P -F '#{window_id}' -n voicemuxw9)"
   w9p1="$("$tmux_bin" list-panes -t "$win9" -F '#{pane_id}' | sed -n '1p')"
   "$tmux_bin" split-window -d -h -t "$w9p1"
   "$tmux_bin" split-window -d -v -t "$w9p1"
 
-  win10="$("$tmux_bin" new-window -d -t "$session:" -P -F '#{window_id}' -n remuxw10)"
+  win10="$("$tmux_bin" new-window -d -t "$session:" -P -F '#{window_id}' -n voicemuxw10)"
   w10p1="$("$tmux_bin" list-panes -t "$win10" -F '#{pane_id}' | sed -n '1p')"
   w10p2="$("$tmux_bin" split-window -d -h -P -F '#{pane_id}' -t "$w10p1")"
   "$tmux_bin" split-window -d -v -t "$w10p1"
@@ -481,7 +481,7 @@ dense_mixed_fixture() {
 }
 
 relative_file_preview_dir() {
-  printf '/tmp/rpv-%s\n' "${1#remux-latency-pv-}"
+  printf '/tmp/rpv-%s\n' "${1#voicemux-latency-pv-}"
 }
 
 relative_file_preview_fixture() {
@@ -681,7 +681,7 @@ remote() {
   VOICEMUX_LIVE_SSH_SECRET="$ssh_askpass_secret" \
     SSH_ASKPASS="$askpass" \
     SSH_ASKPASS_REQUIRE=force \
-    DISPLAY=remux \
+    DISPLAY=voicemux \
     ssh \
       -p "$port" \
       -o BatchMode=no \

@@ -9,7 +9,7 @@ final class SSHPublicKeyInstallCoordinatorTests: XCTestCase {
         let target = makeInstallTarget(
             host: "example.test",
             port: 22,
-            username: "remux",
+            username: "voicemux",
             publicKeyLine: "ssh-ed25519 AAAA-current"
         )
         let completion = SSHPublicKeyInstallCompletion(
@@ -48,7 +48,7 @@ final class SSHPublicKeyInstallCoordinatorTests: XCTestCase {
         let target = makeInstallTarget(
             host: "example.test",
             port: 22,
-            username: "remux",
+            username: "voicemux",
             publicKeyLine: "ssh-ed25519 AAAA-current"
         )
         let confirmation = SSHPublicKeyInstallConfirmation(
@@ -184,7 +184,7 @@ final class SSHPublicKeyInstallCoordinatorTests: XCTestCase {
             serverID: UUID(),
             host: "example.test",
             port: 22,
-            username: "remux",
+            username: "voicemux",
             privateKey: SSHPrivateKeyCredential(
                 privateKeyPEM: secrets[2],
                 passphrase: secrets[3]
@@ -431,7 +431,7 @@ final class SSHPublicKeyInstallCoordinatorTests: XCTestCase {
     private func makeInstallTarget(
         host: String = "example.test",
         port: Int = 22,
-        username: String = "remux",
+        username: String = "voicemux",
         publicKeyLine: String = "ssh-ed25519 AAAA-current"
     ) -> SSHPublicKeyInstallTarget {
         SSHPublicKeyInstallTarget(

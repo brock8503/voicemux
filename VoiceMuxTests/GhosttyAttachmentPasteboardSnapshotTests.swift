@@ -180,7 +180,7 @@ final class GhosttyAttachmentPasteboardSnapshotTests: XCTestCase {
             hasImages: false,
             hasURLs: true,
             hasStrings: false,
-            url: URL(fileURLWithPath: "/tmp/remux/test.txt")
+            url: URL(fileURLWithPath: "/tmp/voicemux/test.txt")
         )
 
         XCTAssertTrue(snapshot.pendingAttachments.isEmpty)
@@ -188,12 +188,12 @@ final class GhosttyAttachmentPasteboardSnapshotTests: XCTestCase {
     }
 
     func testHTTPTextStagesLinkAttachment() {
-        let url = URL(string: "https://example.com/path?q=remux")!
+        let url = URL(string: "https://example.com/path?q=voicemux")!
         let snapshot = GhosttyAttachmentPasteboardSnapshot(
             hasImages: false,
             hasURLs: false,
             hasStrings: true,
-            string: "https://example.com/path?q=remux"
+            string: "https://example.com/path?q=voicemux"
         )
 
         XCTAssertEqual(snapshot.pendingAttachments.count, 1)
@@ -202,7 +202,7 @@ final class GhosttyAttachmentPasteboardSnapshotTests: XCTestCase {
     }
 
     func testTextURLRejectsCustomScheme() {
-        let text = "remux://attach?id=1"
+        let text = "voicemux://attach?id=1"
         let snapshot = GhosttyAttachmentPasteboardSnapshot(
             hasImages: false,
             hasURLs: false,

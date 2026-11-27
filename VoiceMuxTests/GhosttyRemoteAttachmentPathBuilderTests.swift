@@ -26,19 +26,19 @@ final class GhosttyRemoteAttachmentPathBuilderTests: XCTestCase {
         XCTAssertEqual(paths[0].filename, "report.txt")
         XCTAssertEqual(
             paths[0].remoteDirectory,
-            ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+            ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
         )
         XCTAssertEqual(
             paths[0].remoteTemporaryPath,
-            ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.report.txt.part"
+            ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.report.txt.part"
         )
         XCTAssertEqual(
             paths[0].remoteFinalPath,
-            ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/report.txt"
+            ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/report.txt"
         )
         XCTAssertEqual(
             paths[0].terminalPath,
-            "~/.cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/report.txt"
+            "~/.cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/report.txt"
         )
     }
 
@@ -121,7 +121,7 @@ final class GhosttyRemoteAttachmentPathBuilderTests: XCTestCase {
         XCTAssertEqual(paths[0].filename, "report.pdf")
         XCTAssertEqual(
             paths[0].remoteFinalPath,
-            ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/report.pdf"
+            ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/report.pdf"
         )
     }
 
@@ -140,17 +140,17 @@ final class GhosttyRemoteAttachmentPathBuilderTests: XCTestCase {
         )
 
         let paths = GhosttyRemoteAttachmentPathBuilder(
-            remoteRoot: "/tmp/remux/uploads/",
-            terminalRoot: "/tmp/remux/uploads/"
+            remoteRoot: "/tmp/voicemux/uploads/",
+            terminalRoot: "/tmp/voicemux/uploads/"
         ).paths(for: job)
 
         XCTAssertEqual(
             paths[0].remoteFinalPath,
-            "/tmp/remux/uploads/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/app.log"
+            "/tmp/voicemux/uploads/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/app.log"
         )
         XCTAssertEqual(
             paths[0].terminalPath,
-            "/tmp/remux/uploads/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/app.log"
+            "/tmp/voicemux/uploads/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/app.log"
         )
     }
 
@@ -175,11 +175,11 @@ final class GhosttyRemoteAttachmentPathBuilderTests: XCTestCase {
 
         XCTAssertEqual(
             paths[0].remoteFinalPath,
-            ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/app.log"
+            ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/app.log"
         )
         XCTAssertEqual(
             paths[0].terminalPath,
-            "~/.cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/app.log"
+            "~/.cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/app.log"
         )
     }
 
@@ -205,14 +205,14 @@ final class GhosttyRemoteAttachmentPathBuilderTests: XCTestCase {
     func testBuildsRelativeDirectoryPrefixes() {
         XCTAssertEqual(
             GhosttyRemoteAttachmentPathBuilder.directoryPrefixes(
-                for: ".cache/remux/attachments/workspace/transfer"
+                for: ".cache/voicemux/attachments/workspace/transfer"
             ),
             [
                 ".cache",
-                ".cache/remux",
-                ".cache/remux/attachments",
-                ".cache/remux/attachments/workspace",
-                ".cache/remux/attachments/workspace/transfer",
+                ".cache/voicemux",
+                ".cache/voicemux/attachments",
+                ".cache/voicemux/attachments/workspace",
+                ".cache/voicemux/attachments/workspace/transfer",
             ]
         )
     }
@@ -220,13 +220,13 @@ final class GhosttyRemoteAttachmentPathBuilderTests: XCTestCase {
     func testBuildsAbsoluteDirectoryPrefixes() {
         XCTAssertEqual(
             GhosttyRemoteAttachmentPathBuilder.directoryPrefixes(
-                for: "/tmp/remux/uploads/workspace"
+                for: "/tmp/voicemux/uploads/workspace"
             ),
             [
                 "/tmp",
-                "/tmp/remux",
-                "/tmp/remux/uploads",
-                "/tmp/remux/uploads/workspace",
+                "/tmp/voicemux",
+                "/tmp/voicemux/uploads",
+                "/tmp/voicemux/uploads/workspace",
             ]
         )
     }
@@ -329,7 +329,7 @@ final class VoiceMuxSFTPReadableFileTests: XCTestCase {
 
 final class GhosttyAttachmentTransferSourceTests: XCTestCase {
     func testFileAttachmentCreatesTransferSourceWithFilename() {
-        let url = URL(fileURLWithPath: "/tmp/remux/report.txt")
+        let url = URL(fileURLWithPath: "/tmp/voicemux/report.txt")
         let attachment = GhosttyPendingAttachment.file(url: url)
 
         let source = attachment.transferSource
@@ -354,7 +354,7 @@ final class GhosttyAttachmentTransferSourceTests: XCTestCase {
     }
 
     func testLinkAttachmentCreatesTransferSource() {
-        let url = URL(string: "https://example.com/remux")!
+        let url = URL(string: "https://example.com/voicemux")!
         let attachment = GhosttyPendingAttachment.pasteboardLink(url: url)
 
         let source = attachment.transferSource
@@ -388,7 +388,7 @@ final class GhosttyAttachmentTransferSourceTests: XCTestCase {
 
     private func makeTemporaryFile(named filename: String, contents: String) throws -> URL {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("remux-attachment-source-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("voicemux-attachment-source-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(
             at: directory,
             withIntermediateDirectories: true
@@ -421,7 +421,7 @@ final class GhosttyAttachmentTransferServiceTests: XCTestCase {
                 ),
                 GhosttyAttachmentTransferSource(
                     title: "Link",
-                    payload: .link(URL(string: "https://remux.dev")!)
+                    payload: .link(URL(string: "https://voicemux.dev")!)
                 ),
                 GhosttyAttachmentTransferSource(
                     title: "Archive",
@@ -484,13 +484,13 @@ final class GhosttyAttachmentTerminalInsertionFormatterTests: XCTestCase {
         let fileID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
         let textID = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
         let linkID = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
-        let linkURL = URL(string: "https://remux.dev/docs")!
+        let linkURL = URL(string: "https://voicemux.dev/docs")!
         let result = GhosttyAttachmentTransferResult(
             transferID: UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!,
             items: [
                 .remoteFile(
                     sourceID: fileID,
-                    path: remotePath(sourceID: fileID, terminalPath: "~/.cache/remux/attachments/report.txt")
+                    path: remotePath(sourceID: fileID, terminalPath: "~/.cache/voicemux/attachments/report.txt")
                 ),
                 .text(sourceID: textID, text: "note"),
                 .link(sourceID: linkID, url: linkURL),
@@ -499,7 +499,7 @@ final class GhosttyAttachmentTerminalInsertionFormatterTests: XCTestCase {
 
         XCTAssertEqual(
             GhosttyAttachmentTerminalInsertionFormatter.insertionText(for: result),
-            "~/.cache/remux/attachments/report.txt note https://remux.dev/docs"
+            "~/.cache/voicemux/attachments/report.txt note https://voicemux.dev/docs"
         )
     }
 
@@ -512,7 +512,7 @@ final class GhosttyAttachmentTerminalInsertionFormatterTests: XCTestCase {
                     sourceID: sourceID,
                     path: remotePath(
                         sourceID: sourceID,
-                        terminalPath: "~/.cache/remux/attachments/Bob's report.txt"
+                        terminalPath: "~/.cache/voicemux/attachments/Bob's report.txt"
                     )
                 ),
             ]
@@ -520,7 +520,7 @@ final class GhosttyAttachmentTerminalInsertionFormatterTests: XCTestCase {
 
         XCTAssertEqual(
             GhosttyAttachmentTerminalInsertionFormatter.insertionText(for: result),
-            "~/'.cache/remux/attachments/Bob'\"'\"'s report.txt'"
+            "~/'.cache/voicemux/attachments/Bob'\"'\"'s report.txt'"
         )
     }
 
@@ -533,7 +533,7 @@ final class GhosttyAttachmentTerminalInsertionFormatterTests: XCTestCase {
                     sourceID: sourceID,
                     path: remotePath(
                         sourceID: sourceID,
-                        terminalPath: "~/.cache/remux/attachments/$(report);rm.txt"
+                        terminalPath: "~/.cache/voicemux/attachments/$(report);rm.txt"
                     )
                 ),
             ]
@@ -541,7 +541,7 @@ final class GhosttyAttachmentTerminalInsertionFormatterTests: XCTestCase {
 
         XCTAssertEqual(
             GhosttyAttachmentTerminalInsertionFormatter.insertionText(for: result),
-            "~/'.cache/remux/attachments/$(report);rm.txt'"
+            "~/'.cache/voicemux/attachments/$(report);rm.txt'"
         )
     }
 
@@ -567,9 +567,9 @@ final class GhosttyAttachmentTerminalInsertionFormatterTests: XCTestCase {
         GhosttyRemoteAttachmentPath(
             sourceID: sourceID,
             filename: URL(fileURLWithPath: terminalPath).lastPathComponent,
-            remoteDirectory: ".cache/remux/attachments/workspace/transfer",
-            remoteTemporaryPath: ".cache/remux/attachments/workspace/transfer/.attachment.part",
-            remoteFinalPath: ".cache/remux/attachments/workspace/transfer/attachment",
+            remoteDirectory: ".cache/voicemux/attachments/workspace/transfer",
+            remoteTemporaryPath: ".cache/voicemux/attachments/workspace/transfer/.attachment.part",
+            remoteFinalPath: ".cache/voicemux/attachments/workspace/transfer/attachment",
             terminalPath: terminalPath
         )
     }
@@ -621,7 +621,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
         let fileID = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
         let linkID = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
         let localURL = try makeTemporaryFile(named: "report.txt", contents: "hello")
-        let linkURL = URL(string: "https://example.com/remux")!
+        let linkURL = URL(string: "https://example.com/voicemux")!
         let job = GhosttyAttachmentTransferJob(
             workspaceID: workspaceID,
             transferID: transferID,
@@ -650,7 +650,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
         let events = await client.eventsWithoutRealPaths
         let realPathRequests = await client.realPathRequests
 
-        let remoteDirectory = ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        let remoteDirectory = ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
         let temporaryPath = "\(remoteDirectory)/.report.txt.part"
         let finalPath = "\(remoteDirectory)/report.txt"
         XCTAssertEqual(events, [
@@ -671,7 +671,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
                         remoteDirectory: remoteDirectory,
                         remoteTemporaryPath: temporaryPath,
                         remoteFinalPath: finalPath,
-                        terminalPath: "/Users/remux/.cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/report.txt"
+                        terminalPath: "/Users/voicemux/.cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/report.txt"
                     )
                 ),
                 .link(sourceID: linkID, url: linkURL),
@@ -703,7 +703,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
         let events = await client.eventsWithoutRealPaths
         let realPathRequests = await client.realPathRequests
 
-        let remoteDirectory = ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        let remoteDirectory = ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
         let temporaryPath = "\(remoteDirectory)/.report.pdf.part"
         let finalPath = "\(remoteDirectory)/report.pdf"
         XCTAssertEqual(events, [
@@ -721,7 +721,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
                     remoteDirectory: remoteDirectory,
                     remoteTemporaryPath: temporaryPath,
                     remoteFinalPath: finalPath,
-                    terminalPath: "/Users/remux/.cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/report.pdf"
+                    terminalPath: "/Users/voicemux/.cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/report.pdf"
                 )
             ),
         ])
@@ -861,7 +861,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
     func testProviderBackedServicePassesThroughTextAndLinksWithoutLeasingClient() async throws {
         let textID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
         let linkID = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
-        let linkURL = URL(string: "https://remux.dev/docs")!
+        let linkURL = URL(string: "https://voicemux.dev/docs")!
         let transferID = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
         let job = GhosttyAttachmentTransferJob(
             workspaceID: UUID(uuidString: "11111111-2222-3333-4444-555555555555")!,
@@ -928,15 +928,15 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
         XCTAssertEqual(Array(events.suffix(2)), [
             .upload(
                 localPath: localURL.path,
-                remotePath: ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.report.txt.part"
+                remotePath: ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.report.txt.part"
             ),
             .rename(
-                temporaryPath: ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.report.txt.part",
-                finalPath: ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/report.txt"
+                temporaryPath: ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.report.txt.part",
+                finalPath: ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/report.txt"
             ),
         ])
         XCTAssertEqual(realPathRequests, [
-            ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+            ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
         ])
     }
 
@@ -953,7 +953,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
         )
 
         let result = try await provider.withClient { client in
-            _ = try await client.makeDirectory(atPath: ".cache/remux/new")
+            _ = try await client.makeDirectory(atPath: ".cache/voicemux/new")
             return "ok"
         }
         let closeCount = await leaseState.closeCount
@@ -961,7 +961,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
 
         XCTAssertEqual(result, "ok")
         XCTAssertEqual(closeCount, 1)
-        XCTAssertEqual(events, [.makeDirectory(".cache/remux/new")])
+        XCTAssertEqual(events, [.makeDirectory(".cache/voicemux/new")])
     }
 
     func testShortLivedProviderClosesLeaseAfterOperationFailure() async {
@@ -1095,7 +1095,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
 
         let result = try await service.transfer(job, progress: { _ in })
 
-        let remoteDirectory = ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        let remoteDirectory = ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
         let temporaryPath = "\(remoteDirectory)/.report.txt.part"
         let finalPath = "\(remoteDirectory)/report.txt"
         XCTAssertEqual(result, GhosttyAttachmentTransferResult(
@@ -1109,7 +1109,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
                         remoteDirectory: remoteDirectory,
                         remoteTemporaryPath: temporaryPath,
                         remoteFinalPath: finalPath,
-                        terminalPath: "~/.cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/report.txt"
+                        terminalPath: "~/.cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/report.txt"
                     )
                 ),
             ]
@@ -1186,7 +1186,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
             XCTFail("Expected transfer to throw")
         } catch let error as GhosttyAttachmentTransferError {
             XCTAssertEqual(error, .uploadFailed(
-                remotePath: ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.upload-failure.txt.part"
+                remotePath: ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.upload-failure.txt.part"
             ))
         } catch {
             XCTFail("Unexpected error: \(error)")
@@ -1194,7 +1194,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
 
         let events = await client.eventsWithoutRealPaths
         XCTAssertEqual(events.last, .remove(
-            ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.upload-failure.txt.part"
+            ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.upload-failure.txt.part"
         ))
     }
 
@@ -1218,7 +1218,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
             XCTFail("Expected transfer to throw")
         } catch let error as GhosttyAttachmentTransferError {
             XCTAssertEqual(error, .uploadFailed(
-                remotePath: ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.cleanup-failure.txt.part"
+                remotePath: ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.cleanup-failure.txt.part"
             ))
         } catch {
             XCTFail("Unexpected error: \(error)")
@@ -1226,7 +1226,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
 
         let events = await client.eventsWithoutRealPaths
         XCTAssertEqual(events.last, .remove(
-            ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.cleanup-failure.txt.part"
+            ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.cleanup-failure.txt.part"
         ))
     }
 
@@ -1257,7 +1257,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
         let events = await client.eventsWithoutRealPaths
         XCTAssertEqual(events.last, .upload(
             localPath: localURL.path,
-            remotePath: ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.timeout.txt.part"
+            remotePath: ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.timeout.txt.part"
         ))
         XCTAssertFalse(events.contains {
             if case .remove = $0 {
@@ -1287,8 +1287,8 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
             XCTFail("Expected transfer to throw")
         } catch let error as GhosttyAttachmentTransferError {
             XCTAssertEqual(error, .remoteRenameFailed(
-                from: ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.rename-failure.txt.part",
-                to: ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/rename-failure.txt"
+                from: ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.rename-failure.txt.part",
+                to: ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/rename-failure.txt"
             ))
         } catch {
             XCTFail("Unexpected error: \(error)")
@@ -1298,13 +1298,13 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
         XCTAssertEqual(Array(events.suffix(3)), [
             .upload(
                 localPath: localURL.path,
-                remotePath: ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.rename-failure.txt.part"
+                remotePath: ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.rename-failure.txt.part"
             ),
             .rename(
-                temporaryPath: ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.rename-failure.txt.part",
-                finalPath: ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/rename-failure.txt"
+                temporaryPath: ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.rename-failure.txt.part",
+                finalPath: ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/rename-failure.txt"
             ),
-            .remove(".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.rename-failure.txt.part"),
+            .remove(".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.rename-failure.txt.part"),
         ])
     }
 
@@ -1326,7 +1326,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
     func testCreatesMissingParentsOnlyAfterTheServerSaysOneIsMissing() async throws {
         let localURL = try makeTemporaryFile(named: "report.txt", contents: "hello")
         let job = singleFileJob(localURL)
-        let workspace = ".cache/remux/attachments/11111111-2222-3333-4444-555555555555"
+        let workspace = ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555"
         let client = FakeGhosttyAttachmentSFTPClient(directories: [".cache"])
 
         _ = try await GhosttyAttachmentSFTPTransferService(client: client).transfer(job, progress: { _ in })
@@ -1335,9 +1335,9 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
         XCTAssertEqual(Array(events.prefix(7)), [
             .makeDirectory(Self.transferDirectory),
             .makeDirectory(workspace),
-            .makeDirectory(".cache/remux/attachments"),
-            .makeDirectory(".cache/remux"),
-            .makeDirectory(".cache/remux/attachments"),
+            .makeDirectory(".cache/voicemux/attachments"),
+            .makeDirectory(".cache/voicemux"),
+            .makeDirectory(".cache/voicemux/attachments"),
             .makeDirectory(workspace),
             .makeDirectory(Self.transferDirectory),
         ])
@@ -1365,15 +1365,15 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
         let localURL = try makeTemporaryFile(named: "report.txt", contents: "hello")
         let job = singleFileJob(localURL)
         let client = FakeGhosttyAttachmentSFTPClient(
-            directories: [".cache", ".cache/remux"],
-            refusedDirectories: [".cache/remux/attachments"]
+            directories: [".cache", ".cache/voicemux"],
+            refusedDirectories: [".cache/voicemux/attachments"]
         )
 
         do {
             _ = try await GhosttyAttachmentSFTPTransferService(client: client).transfer(job, progress: { _ in })
             XCTFail("Expected transfer to throw")
         } catch let error as GhosttyAttachmentTransferError {
-            XCTAssertEqual(error, .remoteDirectoryCreationFailed(".cache/remux/attachments"))
+            XCTAssertEqual(error, .remoteDirectoryCreationFailed(".cache/voicemux/attachments"))
         }
 
         let events = await client.events
@@ -1419,12 +1419,12 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
             return path.terminalPath
         }
         XCTAssertEqual(terminalPaths, [
-            "/Users/remux/\(Self.transferDirectory)/first.txt",
-            "/Users/remux/\(Self.transferDirectory)/second.png",
+            "/Users/voicemux/\(Self.transferDirectory)/first.txt",
+            "/Users/voicemux/\(Self.transferDirectory)/second.png",
         ])
         XCTAssertEqual(
             GhosttyAttachmentTerminalInsertionFormatter.insertionText(for: result),
-            "/Users/remux/\(Self.transferDirectory)/first.txt see /Users/remux/\(Self.transferDirectory)/second.png"
+            "/Users/voicemux/\(Self.transferDirectory)/first.txt see /Users/voicemux/\(Self.transferDirectory)/second.png"
         )
     }
 
@@ -1462,7 +1462,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
     }
 
     private static let transferDirectory =
-        ".cache/remux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 
     private func singleFileJob(_ localURL: URL) -> GhosttyAttachmentTransferJob {
         GhosttyAttachmentTransferJob(
@@ -1479,7 +1479,7 @@ final class GhosttyAttachmentSFTPTransferServiceTests: XCTestCase {
 
     private func makeTemporaryFile(named filename: String, contents: String) throws -> URL {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("remux-attachment-transfer-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("voicemux-attachment-transfer-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(
             at: directory,
             withIntermediateDirectories: true
@@ -1617,9 +1617,9 @@ private actor FakeGhosttyAttachmentSFTPClient: VoiceMuxSFTPUploadClient {
     /// Every directory up to the tests' usual workspace, so a send makes only its own directory.
     static let workspaceDirectories: Set<String> = [
         ".cache",
-        ".cache/remux",
-        ".cache/remux/attachments",
-        ".cache/remux/attachments/11111111-2222-3333-4444-555555555555",
+        ".cache/voicemux",
+        ".cache/voicemux/attachments",
+        ".cache/voicemux/attachments/11111111-2222-3333-4444-555555555555",
     ]
 
     private let failure: FakeGhosttyAttachmentSFTPFailure?
@@ -1660,7 +1660,7 @@ private actor FakeGhosttyAttachmentSFTPClient: VoiceMuxSFTPUploadClient {
         if path.hasPrefix("/") {
             return path
         }
-        return "/Users/remux/\(path)"
+        return "/Users/voicemux/\(path)"
     }
 
     func makeDirectory(atPath path: String) async throws -> VoiceMuxSFTPMakeDirectoryResult {

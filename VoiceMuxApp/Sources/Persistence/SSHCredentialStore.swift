@@ -106,7 +106,7 @@ enum KeychainSSHCredentialStoreError: LocalizedError, Sendable {
 }
 
 actor KeychainSSHCredentialStore: SSHCredentialStore {
-    static let defaultService = "dev.remux.ssh-credentials"
+    static let defaultService = "io.github.brock8503.voicemux.ssh-credentials"
 
     private let service: String
     private let encoder = JSONEncoder()

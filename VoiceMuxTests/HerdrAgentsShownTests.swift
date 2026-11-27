@@ -204,9 +204,9 @@ final class HerdrAgentsShownTests: XCTestCase {
             return agents
         }
 
-        let titled = try shown(name: "fixer", title: "ignored", stripped: "remux | Fix [tests] (2/3)")
+        let titled = try shown(name: "fixer", title: "ignored", stripped: "voicemux | Fix [tests] (2/3)")
         let agent = try XCTUnwrap(titled.agents.first)
-        XCTAssertEqual(titled.titles, ["w1:p1": "remux | Fix [tests] (2/3)"])
+        XCTAssertEqual(titled.titles, ["w1:p1": "voicemux | Fix [tests] (2/3)"])
         XCTAssertEqual(agent.program, .agent("claude"))
         XCTAssertEqual(agent.workspaceName, "api")
         XCTAssertEqual(agent.tabName, "auth")
@@ -221,9 +221,9 @@ final class HerdrAgentsShownTests: XCTestCase {
 
         let before = titled.agents
         XCTAssertFalse(titled.project(try HerdrSnapshotJSON.twoWorkspaces(revision: 2, agents: [HerdrServerScript.snapshotAgent(
-            "w1:p1", name: "fixer", terminalTitleStripped: "remux | Fix [tests] (3/3)", agent: "claude-code", tab: "t2"
+            "w1:p1", name: "fixer", terminalTitleStripped: "voicemux | Fix [tests] (3/3)", agent: "claude-code", tab: "t2"
         )]), completions: nil), "A new title alone is not a change the dots show.")
-        XCTAssertEqual(titled.titles, ["w1:p1": "remux | Fix [tests] (3/3)"])
+        XCTAssertEqual(titled.titles, ["w1:p1": "voicemux | Fix [tests] (3/3)"])
         XCTAssertEqual(titled.agents, before)
     }
 

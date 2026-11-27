@@ -63,8 +63,8 @@ final class HerdrNotificationBannerContentTests: XCTestCase {
             "gpu-box · agents · train › main"
         )
         XCTAssertEqual(
-            content(try banner(.finished, "claude finished", place: HerdrNotificationPlace(workspace: "remux", tab: "2")), shown: true).place,
-            "remux › 2"
+            content(try banner(.finished, "claude finished", place: HerdrNotificationPlace(workspace: "voicemux", tab: "2")), shown: true).place,
+            "voicemux › 2"
         )
         XCTAssertEqual(
             content(try banner(.finished, "claude finished", place: HerdrNotificationPlace(workspace: "web")), shown: true).place,

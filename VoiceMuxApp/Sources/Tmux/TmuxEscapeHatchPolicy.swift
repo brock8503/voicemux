@@ -210,8 +210,8 @@ enum TmuxEscapeHatchPolicy {
                 return .denied(reason: "\(name) -F expands formats in the value, which could run a hidden #() job, so the tmux tool can't run it.")
             }
             guard let option = Self.positionals(arguments, valued: "t").first else { return .allowed }
-            if Self.starts(option, with: "@remux") || Self.abbreviates(option, anyOf: layoutOptions) {
-                return .denied(reason: "\(name) can't change `\(option)`: VoiceMux relies on window-size, aggressive-resize and its own @remux options.")
+            if Self.starts(option, with: "@voicemux") || Self.abbreviates(option, anyOf: layoutOptions) {
+                return .denied(reason: "\(name) can't change `\(option)`: VoiceMux relies on window-size, aggressive-resize and its own @voicemux options.")
             }
             if Self.abbreviates(option, anyOf: commandOptions) {
                 return .denied(reason: "\(name) can't change `\(option)`: its value runs as a command (a hook, alias or shell) that the tmux tool can't check first.")

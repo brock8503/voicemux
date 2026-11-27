@@ -2597,7 +2597,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         captureLiveHerdrStep("labels-cleared", in: configuration)
     }
 
-    /// Tabs and workspaces of a live Herdr session whose workspace `remux` has a three-pane tab and a tab
+    /// Tabs and workspaces of a live Herdr session whose workspace `voicemux` has a three-pane tab and a tab
     /// `build`, beside workspaces `api` (a two-pane tab `server` and a tab `tests`), `web`, `notes` and
     /// `infra`, with a session `locked` Herdr can't reach. The Tabs sheet lists the tabs of the workspace
     /// on screen, and offers the three most recent workspaces as capsules and the rest behind More, with New
@@ -2620,11 +2620,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         tabs.tap()
         XCTAssertTrue(tabsSheet.waitForExistence(timeout: 5))
-        XCTAssertEqual(capsule(1).label, "Workspace remux")
+        XCTAssertEqual(capsule(1).label, "Workspace voicemux")
         XCTAssertTrue(capsule(1).isSelected)
         XCTAssertEqual([capsule(2).label, capsule(3).label], ["Workspace api", "Workspace web"])
-        XCTAssertTrue(tile(2).exists && !tile(3).exists, "The sheet should list remux's two tabs.")
-        XCTAssertEqual(tile(2).value as? String, "remux", "The build tab's row doesn't say its shell is in remux.")
+        XCTAssertTrue(tile(2).exists && !tile(3).exists, "The sheet should list voicemux's two tabs.")
+        XCTAssertEqual(tile(2).value as? String, "voicemux", "The build tab's row doesn't say its shell is in voicemux.")
         captureLiveHerdrStep("w1-tabs-sheet", in: configuration)
 
         capsule(2).tap()
@@ -2670,7 +2670,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         tabs.tap()
         XCTAssertTrue(tabsSheet.waitForExistence(timeout: 5))
-        XCTAssertEqual([capsule(1).label, capsule(2).label], ["Workspace api", "Workspace remux"])
+        XCTAssertEqual([capsule(1).label, capsule(2).label], ["Workspace api", "Workspace voicemux"])
         captureLiveHerdrStep("w5-recency", in: configuration)
         app.buttons["terminal.windows.close"].tap()
         XCTAssertTrue(tabsSheet.waitForNonExistence(timeout: 5))
@@ -2693,7 +2693,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
         XCTAssertTrue(newWorkspace.isHittable, "The session on screen didn't offer New Workspace.")
         XCTAssertEqual(listed, [
-            "Workspace remux, 2 tabs", "Workspace api, 2 tabs, current workspace", "Workspace web, 1 tab",
+            "Workspace voicemux, 2 tabs", "Workspace api, 2 tabs, current workspace", "Workspace web, 1 tab",
             "Workspace notes, 1 tab", "Workspace infra, 1 tab",
         ], "The session on screen didn't list its 5 workspaces.")
         captureLiveHerdrStep("w6b-sessions-sheet-scrolled", in: configuration)
@@ -2731,7 +2731,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         tabs.tap()
         XCTAssertTrue(tabsSheet.waitForExistence(timeout: 5))
         XCTAssertTrue(waitForLabel(of: more, "More workspaces", timeout: 5))
-        XCTAssertFalse(["Workspace remux", "Workspace api", "Workspace web", "Workspace notes", "Workspace infra"]
+        XCTAssertFalse(["Workspace voicemux", "Workspace api", "Workspace web", "Workspace notes", "Workspace infra"]
             .contains(capsule(1).label), "New Workspace didn't go to the new workspace: \(capsule(1).label)")
         captureLiveHerdrStep("w9-new-workspace", in: configuration)
 
@@ -3123,7 +3123,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(tabsSheet.waitForExistence(timeout: 5))
 
         remove(tile: 2)
-        XCTAssertTrue(tile(2).waitForNonExistence(timeout: 10), "remux's second tab didn't close.")
+        XCTAssertTrue(tile(2).waitForNonExistence(timeout: 10), "voicemux's second tab didn't close.")
         XCTAssertFalse(app.buttons["terminal.window.remove.confirm.2"].exists, "A tab beside another asked first.")
         XCTAssertTrue(waitForLabel(of: tabs, "Tab 1 of 1", timeout: 10))
 
@@ -3144,7 +3144,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         tile(2).tap()
         XCTAssertTrue(waitForLabel(of: tabs, "Tab 2 of 2", timeout: 10))
         openTabs()
-        // The tiles are numbered by position, so the tab left is told by its panes: remux's three-pane tab
+        // The tiles are numbered by position, so the tab left is told by its panes: voicemux's three-pane tab
         // and the new tab's one.
         func panes(ofTile index: Int) -> String? {
             tile(index).label.components(separatedBy: ", ").first { $0.hasSuffix(" pane") || $0.hasSuffix(" panes") }
@@ -3461,7 +3461,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "Home"))
         _ = try performLiveHerdrStep("prompt-3", in: configuration)
         XCTAssertTrue(banner.waitForExistence(timeout: 90), "No banner over Home for the agent in tab 3.")
-        XCTAssertEqual(banner.label, "claude done, Herdr live · remux-ui · agents › 3")
+        XCTAssertEqual(banner.label, "claude done, Herdr live · voicemux-ui · agents › 3")
         banner.tap()
         XCTAssertTrue(
             waitForLabel(of: app.buttons["terminal.windows"].firstMatch, "Tab 3 of 3", timeout: 15),
@@ -3510,7 +3510,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(close.waitForNonExistence(timeout: 5))
     }
 
-    /// Herdr's notifications on a live server whose session has a three-pane tab (workspace `remux`) and a
+    /// Herdr's notifications on a live server whose session has a three-pane tab (workspace `voicemux`) and a
     /// second tab, `build`, with one agent pane. An agent waiting in the other tab shows a banner above the
     /// open Sessions sheet; tapping it closes the sheet and takes the phone to that tab. An agent finishing
     /// while Home is on screen shows a banner naming the server and session over Home; tapping it opens
@@ -3534,7 +3534,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(sessionsSheet.waitForExistence(timeout: 5))
         try requestLiveHerdrStep("attention", in: configuration)
         XCTAssertTrue(banner.waitForExistence(timeout: 20), "No banner for the agent waiting in the other tab.")
-        XCTAssertEqual(banner.label, "claude waiting, remux › build")
+        XCTAssertEqual(banner.label, "claude waiting, voicemux › build")
         captureLiveHerdrStep("n2-banner-over-sessions-sheet", in: configuration)
         banner.tap()
         XCTAssertTrue(sessionsSheet.waitForNonExistence(timeout: 5), "The tap didn't close the Sessions sheet.")
@@ -3549,7 +3549,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         openHomeFromTerminal()
         try requestLiveHerdrStep("finished", in: configuration)
         XCTAssertTrue(banner.waitForExistence(timeout: 20), "No banner over Home for the agent that finished.")
-        XCTAssertEqual(banner.label, "claude done, Herdr live · remux-ui · remux › 1")
+        XCTAssertEqual(banner.label, "claude done, Herdr live · voicemux-ui · voicemux › 1")
         captureLiveHerdrStep("n4-banner-over-home", in: configuration)
         banner.tap()
         waitForLiveTerminalReady(timeout: 30, expectedHostKey: configuration.expectedHostKey)
@@ -3583,7 +3583,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         serverName.typeText("Draft server")
         try requestLiveHerdrStep("attention-form", in: configuration)
         XCTAssertTrue(banner.waitForExistence(timeout: 20), "No banner over the server form.")
-        XCTAssertEqual(banner.label, "claude waiting, Herdr live · remux-ui · remux › build")
+        XCTAssertEqual(banner.label, "claude waiting, Herdr live · voicemux-ui · voicemux › build")
         captureLiveHerdrStep("n7-banner-over-server-form", in: configuration)
         banner.tap()
         XCTAssertTrue(banner.waitForNonExistence(timeout: 5), "The tap didn't put the banner away.")
@@ -3597,7 +3597,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(serverName.waitForNonExistence(timeout: 5))
     }
 
-    /// Herdr's agents on a live server whose session has the fixture's three-pane tab (workspace `remux`),
+    /// Herdr's agents on a live server whose session has the fixture's three-pane tab (workspace `voicemux`),
     /// with agent `claude` working in it, and a second tab, `build`, whose two panes each have an agent: one
     /// blocked, and one working that finishes when the test asks (`finish`). Panes adds the agent's state to
     /// its tile, Tabs shows the tab's agent, and Sessions the session's most urgent one. The fixture also has
@@ -3636,12 +3636,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             }
             return false
         }
-        let blocked = "Run eval sweep 3 on both GPUs, blocked, remux › build"
-        let done = "data | Deduplicate training shards, done, remux › build"
-        let fixing = "Fixing tests, working, remux › 1"
+        let blocked = "Run eval sweep 3 on both GPUs, blocked, voicemux › build"
+        let done = "data | Deduplicate training shards, done, voicemux › build"
+        let fixing = "Fixing tests, working, voicemux › 1"
         let review = "Review SSH pool sharing across every session the phone has open"
-        let changelog = "site | Write the changelog, idle, remux › docs"
-        let untitled = "claude, idle, remux › docs"
+        let changelog = "site | Write the changelog, idle, voicemux › docs"
+        let untitled = "claude, idle, voicemux › docs"
 
         openFirstSavedSession()
         waitForLiveTerminalReady(timeout: 60, expectedHostKey: configuration.expectedHostKey)
@@ -3660,7 +3660,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             element("terminal.window.tile.", labelContaining: "agent working").waitForExistence(timeout: 10),
             "The tab's tile didn't show its agent."
         )
-        XCTAssertEqual(app.buttons["terminal.windows.group.1"].label, "Workspace remux, agent blocked")
+        XCTAssertEqual(app.buttons["terminal.windows.group.1"].label, "Workspace voicemux, agent blocked")
         XCTAssertFalse(app.buttons["terminal.windows.group.more"].exists, "One workspace offered More.")
         let newWorkspace = app.buttons["terminal.windows.group.new"]
         XCTAssertTrue(newWorkspace.isHittable, "New Workspace doesn't follow the workspace's capsule.")
@@ -3694,7 +3694,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         home.tap()
         let homeRows = app.descendants(matching: .any).matching(identifier: "library.agents.agent")
         XCTAssertTrue(
-            wait(for: homeRows, toShow: [blocked, done, "\(review), working, remux › api"]),
+            wait(for: homeRows, toShow: [blocked, done, "\(review), working, voicemux › api"]),
             "Home didn't show the first three agents, the most urgent first: \(labels(homeRows))"
         )
         let all = app.buttons["library.agents.all"]
@@ -3706,7 +3706,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         all.tap()
         let rows = app.descendants(matching: .any).matching(identifier: "agents.agent")
         XCTAssertTrue(
-            wait(for: rows, toShow: [blocked, done, "\(review), working, remux › api", fixing, untitled, changelog]),
+            wait(for: rows, toShow: [blocked, done, "\(review), working, voicemux › api", fixing, untitled, changelog]),
             "The Agents page didn't list every agent by state: \(labels(rows))"
         )
         for (section, count) in [("blocked", "1 agent"), ("done", "1 agent"), ("working", "2 agents"), ("idle", "2 agents")] {
@@ -3718,7 +3718,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // empty middle included.
         app.buttons["agents.section.idle"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(
-            wait(for: rows, toShow: [blocked, done, "\(review), working, remux › api", fixing]),
+            wait(for: rows, toShow: [blocked, done, "\(review), working, voicemux › api", fixing]),
             "Folding Idle didn't hide its agents: \(labels(rows))"
         )
         XCTAssertEqual(app.buttons["agents.section.idle"].value as? String, "2 agents")
@@ -3727,7 +3727,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // An agent that changes state while the page is open goes to the top of its new section.
         try requestLiveHerdrStep("block", in: configuration)
         XCTAssertTrue(
-            wait(for: rows, toShow: ["\(review), blocked, remux › api", blocked, done, fixing]),
+            wait(for: rows, toShow: ["\(review), blocked, voicemux › api", blocked, done, fixing]),
             "The agent that got blocked didn't move to the top of Blocked: \(labels(rows))"
         )
         XCTAssertEqual(app.buttons["agents.section.blocked"].value as? String, "2 agents")
@@ -3757,7 +3757,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // The Home button goes to Home, where the seen agent no longer shows as done.
         home.tap()
         XCTAssertTrue(
-            wait(for: homeRows, toShow: ["\(review), blocked, remux › api", blocked, fixing]),
+            wait(for: homeRows, toShow: ["\(review), blocked, voicemux › api", blocked, fixing]),
             "Home didn't drop the seen agent from the first three: \(labels(homeRows))"
         )
         XCTAssertEqual(all.value as? String, "2 blocked · 1 working · 3 idle")
@@ -3831,7 +3831,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         captureLiveHerdrStep("r4-reconnected-at-the-agent", in: configuration)
     }
 
-    /// Herdr's workspaces on a live server, each showing its most urgent agent: the fixture's `remux`, with
+    /// Herdr's workspaces on a live server, each showing its most urgent agent: the fixture's `voicemux`, with
     /// agent `claude` working, then `api`, whose agent works and finishes when the test asks (`finish`),
     /// `web`, with none, `notes`, whose agent is idle, and `infra`, whose agent is blocked. Sessions shows
     /// each workspace's agent on its row, and collapses the session to one row that says it's current; Tabs
@@ -3874,7 +3874,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(workspaceRows.firstMatch.waitForExistence(timeout: 5), "The session didn't list its workspaces.")
         captureLiveHerdrStep("w1-sessions", in: configuration)
         XCTAssertEqual(listedWorkspaceRows(), [
-            "Workspace remux, 1 tab, agent working, current workspace",
+            "Workspace voicemux, 1 tab, agent working, current workspace",
             "Workspace api, 1 tab, agent done",
             "Workspace web, 1 tab",
             "Workspace notes, 1 tab, agent idle",
@@ -3900,7 +3900,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         openWindowsSheet()
         XCTAssertTrue(
-            waitForLabel(of: app.buttons["terminal.windows.group.1"], "Workspace remux, agent working", timeout: 10),
+            waitForLabel(of: app.buttons["terminal.windows.group.1"], "Workspace voicemux, agent working", timeout: 10),
             "The capsule of the workspace on screen didn't show its agent."
         )
         XCTAssertEqual(app.buttons["terminal.windows.group.2"].label, "Workspace api, agent done")
@@ -3938,7 +3938,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(more.waitForNonExistence(timeout: 15), "Three workspaces still offered More.")
         XCTAssertEqual(
             (1...3).map { app.buttons["terminal.windows.group.\($0)"].label },
-            ["Workspace remux, agent working", "Workspace api, agent done", "Workspace web"]
+            ["Workspace voicemux, agent working", "Workspace api, agent done", "Workspace web"]
         )
         let newWorkspace = app.buttons["terminal.windows.group.new"]
         XCTAssertTrue(newWorkspace.isHittable, "New Workspace doesn't end the capsules.")
@@ -4602,7 +4602,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // scroll case): wheel gestures forward to the app instead of
         // scrolling local scrollback.
         sendTerminalCommand(
-            "seq -f 'VOICEMUX_MOUSE_LINE_%g' 300 > /tmp/remux-scroll.txt; vim --clean -n -c 'set mouse=a' /tmp/remux-scroll.txt"
+            "seq -f 'VOICEMUX_MOUSE_LINE_%g' 300 > /tmp/voicemux-scroll.txt; vim --clean -n -c 'set mouse=a' /tmp/voicemux-scroll.txt"
         )
         hideKeyboardIfPresent()
         guard let before = waitForStableLiveTerminalScreenshot(
@@ -4648,7 +4648,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // wheel deltas to cursor keys. Physics momentum applies there
         // exactly as on the mouse-report route.
         sendTerminalCommand(
-            "seq -f 'VOICEMUX_ALT_LINE_%g' 400 > /tmp/remux-altscroll.txt; less /tmp/remux-altscroll.txt"
+            "seq -f 'VOICEMUX_ALT_LINE_%g' 400 > /tmp/voicemux-altscroll.txt; less /tmp/voicemux-altscroll.txt"
         )
         hideKeyboardIfPresent()
         guard let before = waitForStableLiveTerminalScreenshot(
@@ -4990,7 +4990,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalReady(timeout: 90)
 
         sendTerminalCommand(
-            "i=2; while [ $i -le 10 ]; do tmux new-window -d -n remuxw$i; i=$((i+1)); done; printf 'VOICEMUX_DENSE_WINDOWS_READY\\n'"
+            "i=2; while [ $i -le 10 ]; do tmux new-window -d -n voicemuxw$i; i=$((i+1)); done; printf 'VOICEMUX_DENSE_WINDOWS_READY\\n'"
         )
         hideKeyboardIfPresent()
 
@@ -5769,7 +5769,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     }
 
     private func cleanupGeneratedLiveLatencySessionIfPossible(_ sessionName: String) {
-        guard sessionName.hasPrefix("remux-latency-") else { return }
+        guard sessionName.hasPrefix("voicemux-latency-") else { return }
 
         closeActiveSessionFromLibraryIfPossible()
     }
@@ -5781,7 +5781,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         if let assigned = liveHarnessTestValue("session") {
             XCTAssertTrue(
                 assigned.range(
-                    of: #"^remux-latency-[A-Za-z0-9._-]+$"#,
+                    of: #"^voicemux-latency-[A-Za-z0-9._-]+$"#,
                     options: .regularExpression
                 ) != nil,
                 "Refusing to use non-allowlisted harness-assigned live tmux session \(assigned)."
@@ -5795,7 +5795,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             with: "-",
             options: .regularExpression
         )
-        let sessionName = "remux-latency-\(safePurpose)-\(UUID().uuidString.prefix(8))"
+        let sessionName = "voicemux-latency-\(safePurpose)-\(UUID().uuidString.prefix(8))"
         recordGeneratedLiveLatencySession(sessionName, manifestPath: manifestPath)
         return sessionName
     }
@@ -5803,7 +5803,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     private func liveGeneratedSessionManifestPath() throws -> String {
         guard liveCleanupHarnessEnabled(), let path = liveHarnessTestRecordPath("sessions") else {
             throw LiveSSHCleanupHarnessError(
-                description: "Live SSH UI tests that create remux-latency-* tmux sessions must run through scripts/remux_live_ui_test_with_cleanup.sh; refusing to create a remote tmux session without remote kill-session cleanup."
+                description: "Live SSH UI tests that create voicemux-latency-* tmux sessions must run through scripts/remux_live_ui_test_with_cleanup.sh; refusing to create a remote tmux session without remote kill-session cleanup."
             )
         }
 
@@ -5897,7 +5897,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     private func recordGeneratedLiveLatencySession(_ sessionName: String, manifestPath: String) {
         XCTAssertTrue(
             sessionName.range(
-                of: #"^remux-latency-[A-Za-z0-9._-]+$"#,
+                of: #"^voicemux-latency-[A-Za-z0-9._-]+$"#,
                 options: .regularExpression
             ) != nil,
             "Refusing to record non-allowlisted generated live tmux session \(sessionName)."
@@ -6238,7 +6238,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             from: Data(contentsOf: URL(fileURLWithPath: configurationPath))
         )
         let displayName = configuration.displayName ?? "Live SSH"
-        let sessionName = sessionNameOverride ?? configuration.sessionName ?? "remux-live-e2e"
+        let sessionName = sessionNameOverride ?? configuration.sessionName ?? "voicemux-live-e2e"
 
         app.launchEnvironment["VOICEMUX_DEBUG_SEED_CONNECTION"] = "1"
         app.launchEnvironment["VOICEMUX_DEBUG_SERVER_NAME"] = displayName
