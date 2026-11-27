@@ -14,7 +14,7 @@ final class TmuxSessionDiscoveryTests: XCTestCase {
 
         XCTAssertTrue(command.hasPrefix("exec /bin/sh -c '"))
         XCTAssertTrue(command.contains("LC_ALL=C; export LC_ALL"))
-        XCTAssertTrue(command.contains(##"printf "%s\n" "$resolved"; exec "$resolved" list-sessions -F "#{session_name}""##))
+        XCTAssertTrue(command.contains(##"printf "%s\n" "$resolved"; exec "$resolved" list-sessions -F "#{session_windows} #{session_name}""##))
         XCTAssertFalse(command.contains(executable))
         XCTAssertFalse(command.contains("touch pwned"))
     }
@@ -22,13 +22,16 @@ final class TmuxSessionDiscoveryTests: XCTestCase {
     func testListsTheSessionsAndWhereTmuxIs() throws {
         let listing = try TmuxSessionDiscovery.listing(from: result(
             exitStatus: 0,
-            stdout: "\nremux-ready:1\n/usr/local/bin/tmux\nmain\nwork\n",
+            stdout: "\nremux-ready:1\n/usr/local/bin/tmux\n3 main\n1 work\n",
             stderr: "\nremux-ready:1\n"
         ))
 
         XCTAssertEqual(listing, SessionListing(
             executablePath: "/usr/local/bin/tmux",
-            sessions: [DiscoveredSession(name: "main", isRunning: true), DiscoveredSession(name: "work", isRunning: true)]
+            sessions: [
+                DiscoveredSession(name: "main", isRunning: true, windowCount: 3),
+                DiscoveredSession(name: "work", isRunning: true, windowCount: 1),
+            ]
         ))
     }
 
@@ -36,7 +39,7 @@ final class TmuxSessionDiscoveryTests: XCTestCase {
     func testStartupOutputIsNotASession() throws {
         let listing = try TmuxSessionDiscovery.listing(from: result(
             exitStatus: 0,
-            stdout: "Welcome to Ubuntu\nlast login yesterday\n\nremux-ready:1\n/usr/bin/tmux\nmain\n"
+            stdout: "Welcome to Ubuntu\nlast login yesterday\n\nremux-ready:1\n/usr/bin/tmux\n2 main\n"
         ))
 
         XCTAssertEqual(listing.sessions.map(\.name), ["main"])
@@ -45,10 +48,21 @@ final class TmuxSessionDiscoveryTests: XCTestCase {
     func testNamesKeepTheirWhitespaceOnceEachAndAcceptCRLF() throws {
         let listing = try TmuxSessionDiscovery.listing(from: result(
             exitStatus: 0,
-            stdout: "\nremux-ready:1\n/usr/bin/tmux\nmain\r\n  spaced  \nmain\n\nops\r\n"
+            stdout: "\nremux-ready:1\n/usr/bin/tmux\n1 main\r\n2   spaced  \n1 main\n\n4 ops\r\n"
         ))
 
         XCTAssertEqual(listing.sessions.map(\.name), ["main", "  spaced  ", "ops"])
+        XCTAssertEqual(listing.sessions.map(\.windowCount), [1, 2, 4])
+    }
+
+    /// A line without a window count before its name is not a session.
+    func testALineWithoutAWindowCountIsNotASession() throws {
+        let listing = try TmuxSessionDiscovery.listing(from: result(
+            exitStatus: 0,
+            stdout: "\nremux-ready:1\n/usr/bin/tmux\nmain\n2 work\n"
+        ))
+
+        XCTAssertEqual(listing.sessions.map(\.name), ["work"])
     }
 
     func testInvalidUTF8IsAnError() {

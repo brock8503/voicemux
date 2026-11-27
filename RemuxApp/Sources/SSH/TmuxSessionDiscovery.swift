@@ -54,15 +54,12 @@ enum TmuxSessionDiscovery {
             }
             return SessionListing(executablePath: try output(result.stdout).path, sessions: [])
         }
-        let (path, names) = try output(result.stdout)
-        return SessionListing(
-            executablePath: path,
-            sessions: names.map { DiscoveredSession(name: $0, isRunning: true) }
-        )
+        let (path, sessions) = try output(result.stdout)
+        return SessionListing(executablePath: path, sessions: sessions)
     }
 
-    /// After the ready marker: where the script found tmux, then one session name per line.
-    private static func output(_ stdout: Data) throws -> (path: String, names: [String]) {
+    /// After the ready marker: where the script found tmux, then one line per session, "<windows> <name>".
+    private static func output(_ stdout: Data) throws -> (path: String, sessions: [DiscoveredSession]) {
         var readyLine = RemoteProgramCommand.ReadyLine()
         let output = readyLine.output(from: stdout)
         guard readyLine.isFound else { throw TmuxSessionDiscoveryError.incompleteOutput }
@@ -72,14 +69,15 @@ enum TmuxSessionDiscovery {
         let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
         guard let path = lines.first, !path.isEmpty else { throw TmuxSessionDiscoveryError.incompleteOutput }
 
-        var names: [String] = []
+        var sessions: [DiscoveredSession] = []
         var seen = Set<String>()
         for line in lines.dropFirst() {
-            let name = String(line)
+            guard let space = line.firstIndex(of: " "), let windows = Int(line[..<space]) else { continue }
+            let name = String(line[line.index(after: space)...])
             guard !name.isEmpty, seen.insert(name).inserted else { continue }
-            names.append(name)
+            sessions.append(DiscoveredSession(name: name, isRunning: true, windowCount: windows))
         }
-        return (String(path), names)
+        return (String(path), sessions)
     }
 
     private static func isMissingTmuxServer(exitStatus: Int, message: String) -> Bool {

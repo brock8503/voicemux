@@ -27,13 +27,13 @@ enum SSHTmuxControlCommandBuilder {
     }
 
     /// Discovery runs on an ordinary SSH exec channel, never the control-mode channel. After the ready marker
-    /// it prints where it found tmux, then one session name per line.
+    /// it prints where it found tmux, then one line per session: its window count, a space, and its name.
     static func listSessionsCommand(tmuxExecutable: String) -> String {
         RemoteProgramCommand.command(program: tmuxExecutable, body: [
             "LC_ALL=C",
             "export LC_ALL",
             #"printf "%s\n" "$resolved""#,
-            "exec \"$resolved\" list-sessions -F \"#{session_name}\"",
+            "exec \"$resolved\" list-sessions -F \"#{session_windows} #{session_name}\"",
         ])
     }
 }

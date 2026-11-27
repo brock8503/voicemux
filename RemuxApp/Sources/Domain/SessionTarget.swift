@@ -208,6 +208,8 @@ struct DiscoveredSession: Equatable, Sendable {
     /// Why Herdr can't reach a session it lists, as its `connection_error` says; such a session isn't
     /// offered, since opening it would try to start it.
     var unavailableReason: String? = nil
+    /// How many windows the session has, when the backend's list says; nil when it doesn't.
+    var windowCount: Int? = nil
 }
 
 /// What a backend's discovery found on a server: where its program is, and its sessions.
