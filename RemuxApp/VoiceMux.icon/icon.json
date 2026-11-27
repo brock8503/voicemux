@@ -5,7 +5,63 @@
   },
   "groups": [
     {
-      "name": "Highlight",
+      "name": "Bottom Pane",
+      "lighting": "individual",
+      "layers": [
+        {
+          "name": "pane-bottom",
+          "image-name": "pane-bottom.svg",
+          "hidden": false,
+          "blend-mode": "normal",
+          "fill": "automatic",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.18
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "Top Pane",
+      "lighting": "individual",
+      "layers": [
+        {
+          "name": "pane-top",
+          "image-name": "pane-top.svg",
+          "hidden": false,
+          "blend-mode": "normal",
+          "fill": "automatic",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.18
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "Left Pane",
       "lighting": "individual",
       "layers": [
         {
@@ -21,67 +77,53 @@
               0
             ]
           }
+        },
+        {
+          "name": "pane-left",
+          "image-name": "pane-left.svg",
+          "hidden": false,
+          "blend-mode": "normal",
+          "fill": "automatic",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.18
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "Glow",
+      "lighting": "individual",
+      "layers": [
+        {
+          "name": "glow",
+          "image-name": "glow.svg",
+          "hidden": false,
+          "blend-mode": "normal",
+          "fill": "automatic",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
         }
       ],
       "shadow": {
         "kind": "neutral",
         "opacity": 0.0
-      },
-      "translucency": {
-        "enabled": false,
-        "value": 0.5
-      }
-    },
-    {
-      "name": "Warm",
-      "lighting": "individual",
-      "layers": [
-        {
-          "name": "warm",
-          "image-name": "warm.svg",
-          "hidden": false,
-          "blend-mode": "normal",
-          "fill": "automatic",
-          "position": {
-            "scale": 1,
-            "translation-in-points": [
-              0,
-              0
-            ]
-          }
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.08
-      },
-      "translucency": {
-        "enabled": false,
-        "value": 0.5
-      }
-    },
-    {
-      "name": "Orb",
-      "lighting": "individual",
-      "layers": [
-        {
-          "name": "orb",
-          "image-name": "orb.svg",
-          "hidden": false,
-          "blend-mode": "normal",
-          "fill": "automatic",
-          "position": {
-            "scale": 1,
-            "translation-in-points": [
-              0,
-              0
-            ]
-          }
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.12
       },
       "translucency": {
         "enabled": false,
