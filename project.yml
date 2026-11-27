@@ -38,7 +38,7 @@ targets:
         buildPhase: resources
       - path: RemuxApp/Resources/install_authorized_key.sh
         buildPhase: resources
-      - path: RemuxApp/Resources/ThirdPartyNotices.txt
+      - path: RemuxApp/Resources/Acknowledgements.json
         buildPhase: resources
       - path: RemuxApp/Resources/Fonts
         buildPhase: resources

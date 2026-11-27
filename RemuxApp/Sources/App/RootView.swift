@@ -2638,6 +2638,14 @@ private struct TerminalSettingsView: View {
                 )
             }
             .libraryHomeListRowSurface()
+
+            Section("About") {
+                NavigationLink("Acknowledgements") {
+                    AcknowledgementsView()
+                }
+                .accessibilityIdentifier("settings.acknowledgements")
+            }
+            .libraryHomeListRowSurface()
         }
         .libraryHomeGroupedScrollBackground()
         .navigationTitle("Settings")
