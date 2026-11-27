@@ -549,6 +549,12 @@ final class GhosttyKitControlSurface {
         ))
     }
 
+    /// Rows Ghostty draws below the tmux grid, under the toolbar: blank at the bottom, history when scrolled.
+    func setBottomOverscanRows(_ rows: UInt16) -> Bool {
+        guard !invalidated else { return false }
+        return report(ghostty_terminal_surface_set_bottom_overscan_rows(handle, rows))
+    }
+
     @discardableResult
     func setFocused(_ focused: Bool) -> Bool {
         guard !invalidated else { return false }

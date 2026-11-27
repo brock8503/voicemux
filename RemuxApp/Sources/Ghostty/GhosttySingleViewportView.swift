@@ -203,8 +203,13 @@ private final class GhosttyCompositeViewportContainerView: UIView,
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        clipsToBounds = true
+        // Bottom panes run past the bounds, under the toolbar (`TerminalBottomOverscan`).
+        clipsToBounds = false
         addSubview(linesView)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(bottomOverscanDidChange),
+            name: TerminalBottomOverscan.didChange, object: nil
+        )
         panRecognizer.delegate = self
         surfaceTapRecognizer.require(toFail: selectionLongPressRecognizer)
         surfaceTapRecognizer.require(toFail: arrowRegripRecognizer)
@@ -404,6 +409,10 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         popupView.removeFromSuperview()
     }
 
+    @objc private func bottomOverscanDidChange() {
+        setNeedsLayout()
+    }
+
     private func layoutVisibleSurfaces() {
         let startedAt = GhosttyRuntimeTrace.perfEnabled
             ? GhosttyRuntimeTrace.nowNanos()
@@ -436,7 +445,12 @@ private final class GhosttyCompositeViewportContainerView: UIView,
                 else { continue }
                 // The agent's highlight outlines panes with this same `frame(for:)`
                 // (`AgentHighlightViewportAnchors`); keep the two on one layout.
-                let targetFrame = layout.frame(for: visibleFrame)
+                var targetFrame = layout.frame(for: visibleFrame)
+                if visibleFrame.y + visibleFrame.rows >= grid.rows {
+                    targetFrame.size.height += CGFloat(
+                        TerminalBottomOverscan.rows(cellHeight: layout.cellSize.height)
+                    ) * layout.cellSize.height
+                }
                 guard container.frame != targetFrame else { continue }
                 container.frame = targetFrame
                 container.layoutIfNeeded()

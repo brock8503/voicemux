@@ -1627,6 +1627,82 @@ final class RemuxAppUITests: RemuxUITestCase {
         assertLiveTerminalScreenshotContainsRenderedContent(minNonBackgroundPixels: 30_000)
     }
 
+    /// The bottom pane draws past tmux's grid, under the toolbar: blank there while at the bottom, so the
+    /// prompt rests above the toolbar, and filled with history once scrolled back.
+    func testLiveBottomOverscanShowsHistoryUnderToolbarWhenConfigured() throws {
+        let sessionName = try generatedLiveLatencySessionName("overscan")
+        defer {
+            cleanupGeneratedLiveLatencySessionIfPossible(sessionName)
+        }
+
+        try launchLiveSSHAppIfConfigured(sessionNameOverride: sessionName)
+        openFirstSavedSession()
+        waitForLiveTerminalReady(timeout: 60)
+        waitForLiveTerminalInputReady(timeout: 10)
+        // Open the keyboard first: its first-run card appears with it and would swallow the Return.
+        if !app.keyboards.firstMatch.exists { app.buttons["terminal.keyboard"].tap() }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        dismissSystemKeyboardTutorialIfShown()
+        sendTerminalCommand("clear; seq -f 'OVERSCAN%06g' 1 600")
+        // tmux itself must hold the output, whatever the app draws.
+        recordLiveTmuxPaneCaptureExpectation(sessionName: sessionName, paneIndex: 1, marker: "OVERSCAN000600")
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        // The strip under the toolbar is only terminal with the keyboard down.
+        if isSoftwareKeyboardOnScreen(app.keyboards.firstMatch) { app.buttons["terminal.keyboard"].tap() }
+        XCTAssertTrue(waitForElementToDisappear(app.keyboards.firstMatch, timeout: 5))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+
+        let key = app.buttons["terminal.toolbar-key.0"]
+        XCTAssertTrue(key.waitForExistence(timeout: 5))
+        // The strip from just below the toolbar keys to the screen's bottom edge: only overscan rows draw there.
+        let strip = CGRect(
+            x: app.frame.minX, y: key.frame.maxY + 12,
+            width: app.frame.width, height: max(1, app.frame.maxY - key.frame.maxY - 12)
+        )
+        let atRest = XCUIScreen.main.screenshot()
+        attach(atRest, named: "overscan-at-rest")
+        let restStats = try XCTUnwrap(stripPixelStats(atRest, strip))
+
+        let terminal = app.otherElements["terminal.screen"].firstMatch
+        terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            .press(forDuration: 0.05, thenDragTo: terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        let scrolled = XCUIScreen.main.screenshot()
+        attach(scrolled, named: "overscan-scrolled")
+        let scrolledStats = try XCTUnwrap(stripPixelStats(scrolled, strip))
+
+        // The edge fade tints the strip either way; text adds its many anti-aliased shades.
+        XCTAssertGreaterThan(
+            scrolledStats.distinctColors, restStats.distinctColors + 10,
+            "Scrolled-back history should draw under the toolbar. rest=\(restStats) scrolled=\(scrolledStats)"
+        )
+    }
+
+    /// The simulator's first-run swipe-typing card covers the keyboard and swallows keys.
+    private func dismissSystemKeyboardTutorialIfShown() {
+        let continueButton = app.buttons["Continue"]
+        if continueButton.waitForExistence(timeout: 1) { continueButton.tap() }
+    }
+
+    private func attach(_ screenshot: XCUIScreenshot, named name: String) {
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func stripPixelStats(
+        _ screenshot: XCUIScreenshot, _ frame: CGRect
+    ) -> (distinctColors: Int, nonBackgroundPixels: Int)? {
+        guard let cgImage = screenshot.image.cgImage, app.frame.width > 0, app.frame.height > 0 else { return nil }
+        let scaleX = CGFloat(cgImage.width) / app.frame.width
+        let scaleY = CGFloat(cgImage.height) / app.frame.height
+        let crop = CGRect(x: frame.minX * scaleX, y: frame.minY * scaleY,
+                          width: frame.width * scaleX, height: frame.height * scaleY)
+        guard let snapshot = renderedPixels(cgImage: cgImage, crop: crop) else { return nil }
+        return pixelStats(snapshot)
+    }
+
     func testLiveCreatedShortcutExecutesInTmuxWhenConfigured() throws {
         let sessionName = try generatedLiveLatencySessionName("shortcut")
         defer {

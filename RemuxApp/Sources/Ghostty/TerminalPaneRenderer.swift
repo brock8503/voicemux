@@ -188,6 +188,9 @@ final class TerminalPaneRenderer {
     private let previewRelay = PreviewRelay()
     private var currentTheme: TerminalTheme
     private var canonicalViewportMetrics: GhosttySurfaceDisplayMetrics
+    /// Rows past the canonical grid that `canonicalViewportMetrics` includes, drawn under the toolbar.
+    var bottomOverscanRows: UInt16 = 0
+    private var appliedBottomOverscanRows: UInt16?
     private var appliedDisplayMetrics: GhosttySurfaceDisplayMetrics
 
     enum CreateError: Error {
@@ -524,6 +527,8 @@ final class TerminalPaneRenderer {
             )
             view.contentScaleFactor = metrics.contentScale
             appliedDisplayMetrics = metrics
+            // A replacement native surface starts without overscan.
+            appliedBottomOverscanRows = nil
             var config = Self.configured(
                 baseConfig, view: view, metrics: metrics, callbackBox: callbackBox,
                 visible: false, focused: false
@@ -885,6 +890,10 @@ final class TerminalPaneRenderer {
         guard let renderer,
               metrics.contentScale == canonicalViewportMetrics.contentScale
         else { return false }
+        if appliedBottomOverscanRows != bottomOverscanRows {
+            guard renderer.control.setBottomOverscanRows(bottomOverscanRows) else { return false }
+            appliedBottomOverscanRows = bottomOverscanRows
+        }
         if metrics == appliedDisplayMetrics { return true }
         view.frame.size = CGSize(
             width: Double(metrics.pixelWidth) / metrics.contentScale,

@@ -19,6 +19,7 @@
 		03DF1618812075C8E5C9B353 /* GhosttyTerminalInputCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DA264E3527C3F2FC33AF435 /* GhosttyTerminalInputCoordinatorTests.swift */; };
 		0494A11A7D6207165CFCDAD7 /* TerminalSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 902AC3DF91A828A0CCB5FCB2 /* TerminalSettings.swift */; };
 		05E9EBEEBB140213512B59E2 /* HerdrLiveFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 711CC4F33952FCB2D3B068BC /* HerdrLiveFixture.swift */; };
+		06543FAAB04A28B27D97E6C2 /* TerminalBottomOverscan.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8D0FC99AC2D7FE4EAE59EB2 /* TerminalBottomOverscan.swift */; };
 		06F0AA3040EBCD8B9229B237 /* RemuxRootModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20F57C8C6D3F75E3E07DDC9 /* RemuxRootModel.swift */; };
 		077974905B6ABD611204F949 /* RemuxPreparedTransportCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB62707ACD4905DCE40ECBFA /* RemuxPreparedTransportCoordinator.swift */; };
 		07DD03894A054742E640678B /* AgentAccent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67A2DEAD316CF64E00CC4D68 /* AgentAccent.swift */; };
@@ -90,6 +91,7 @@
 		24F364DBCE26024831B6F42D /* HerdrWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1356EA036D03B39B6861B039 /* HerdrWire.swift */; };
 		250A230F9F76DB5DA59E20E3 /* RemuxNetworkPathObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49421C9E4CC014FA42705DAA /* RemuxNetworkPathObserver.swift */; };
 		2521091156DB41132937296A /* GhosttySurfaceScrollGesture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23F3CE22CD66E574D1A7196E /* GhosttySurfaceScrollGesture.swift */; };
+		264AFC1CBE0C8157A93CC57F /* TerminalEdgeFade.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EC4C66373AD18724A836D68 /* TerminalEdgeFade.swift */; };
 		26B128E0B5B746075ECEEE32 /* AgentWidgetReferenceOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3338DC8809CFA1939FD9FC98 /* AgentWidgetReferenceOverlay.swift */; };
 		26CBD4C5BF86282DE8003134 /* AgentKeyParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11D206F1BB66848288CD07D0 /* AgentKeyParser.swift */; };
 		27332B6E6881564018362A82 /* AgentApprovalCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFDA9BBDC08038DBCE324275 /* AgentApprovalCopy.swift */; };
@@ -914,6 +916,7 @@
 		8D72CC4AC5555849D22D9A6E /* direct-terminal-0.9.5-02-refused.c2s.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = "direct-terminal-0.9.5-02-refused.c2s.bin"; sourceTree = "<group>"; };
 		8E736D7E0F5EB3BE9F2626FC /* direct-terminal-0.9.3-03-missing.s2c.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = "direct-terminal-0.9.3-03-missing.s2c.bin"; sourceTree = "<group>"; };
 		8EA191366F07012EFA93273F /* direct-terminal-0.9.3-06-grapheme.expected.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "direct-terminal-0.9.3-06-grapheme.expected.json"; sourceTree = "<group>"; };
+		8EC4C66373AD18724A836D68 /* TerminalEdgeFade.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalEdgeFade.swift; sourceTree = "<group>"; };
 		8ECDF46DC2F389505455C283 /* GhosttySingleViewportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttySingleViewportView.swift; sourceTree = "<group>"; };
 		8F16DA3CB21D24DE79D6F717 /* GhosttyKeyboardCursorTrackpadStick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyKeyboardCursorTrackpadStick.swift; sourceTree = "<group>"; };
 		90179C96FDCDCE2F5E010153 /* herdr-wide-cells-patch-A.expected.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "herdr-wide-cells-patch-A.expected.json"; sourceTree = "<group>"; };
@@ -1154,6 +1157,7 @@
 		F7AB8F43CB771795CF5DA0CB /* install_authorized_key.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = install_authorized_key.sh; sourceTree = "<group>"; };
 		F808B2E20D6C815316D71E98 /* RemoteShellArgument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteShellArgument.swift; sourceTree = "<group>"; };
 		F8BB902C4C82C3162C8E0C4B /* herdr-02-handshake-no-caps-A.expected.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "herdr-02-handshake-no-caps-A.expected.json"; sourceTree = "<group>"; };
+		F8D0FC99AC2D7FE4EAE59EB2 /* TerminalBottomOverscan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalBottomOverscan.swift; sourceTree = "<group>"; };
 		F93F23D523764FF038AC9014 /* HerdrClientMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrClientMessage.swift; sourceTree = "<group>"; };
 		F94DE6B4FA428C0684F1352C /* GhosttyComposerTextViewPasteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyComposerTextViewPasteTests.swift; sourceTree = "<group>"; };
 		FAD50A96A7A00BCE29EAB82D /* HerdrSurfaceDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrSurfaceDecoder.swift; sourceTree = "<group>"; };
@@ -1964,7 +1968,9 @@
 				60FE6CB3913B2DD433F57472 /* ShortcutExecutor.swift */,
 				BC76333B637D49B9A27CB798 /* ShortcutPalette.swift */,
 				CFE401B861C30DA18E8BE1C9 /* ShortcutsSettingsSheet.swift */,
+				F8D0FC99AC2D7FE4EAE59EB2 /* TerminalBottomOverscan.swift */,
 				2DEB119004C13281B70C20A4 /* TerminalClipboard.swift */,
+				8EC4C66373AD18724A836D68 /* TerminalEdgeFade.swift */,
 				79DE13EC600C6EAB1550176E /* TerminalFindBar.swift */,
 				2D92116210ECB209AE34F18B /* TerminalPaneRenderer.swift */,
 				BBFB3839D169808DACE1125F /* TerminalSelectionSheetStyle.swift */,
@@ -2487,7 +2493,9 @@
 				F3D86609FC6D581EA97AB5E9 /* TailscaleSSHCheckChallenge.swift in Sources */,
 				7E4932D28DA444736766F801 /* TerminalAgentStatus.swift in Sources */,
 				DCEEA709FF6E9E0485FAD9F3 /* TerminalAgentStatusViews.swift in Sources */,
+				06543FAAB04A28B27D97E6C2 /* TerminalBottomOverscan.swift in Sources */,
 				ADFB0B600A25CD9753319C49 /* TerminalClipboard.swift in Sources */,
+				264AFC1CBE0C8157A93CC57F /* TerminalEdgeFade.swift in Sources */,
 				D50AA8CE0603BA1D0296A35C /* TerminalFindBar.swift in Sources */,
 				5F53740C6D2792E2DCDA0BDC /* TerminalNavigationMenu.swift in Sources */,
 				9A4566B0F3270AB498791E05 /* TerminalPaneRenderer.swift in Sources */,

@@ -495,6 +495,28 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         )
                     }
                 }
+                // The terminal runs the full screen height; the top bar floats over its head.
+                .ignoresSafeArea(.container, edges: .top)
+                // Bottom panes draw on under the toolbar, down to the screen's edge. Measured without the
+                // keyboard: rows under it can't be seen, and resizing every pane as a keyboard comes and goes,
+                // a sheet's included, pulls the keyboard back to the terminal.
+                .onChange(of: bottomChromeHeight, initial: true) { _, chrome in
+                    TerminalBottomOverscan.points = chrome + Self.windowSafeAreaBottom
+                }
+            }
+            // Text fades softly under the status bar and top bar, and under the toolbar. Overlays, so the
+            // terminal's layout doesn't change; the bars draw above them.
+            .overlay(alignment: .top) {
+                TerminalEdgeFade(edge: .top, height: (screenProxy.safeAreaInsets.top + 20) / 2,
+                                 tint: presentation.terminalTheme.terminalSurfaceBackground)
+            }
+            .overlay(alignment: .bottom) {
+                // This overlay ends where the toolbar's space begins, so the fade is moved down to the screen's
+                // bottom edge, where it covers only the strip below the toolbar.
+                let reach = bottomChromeHeight + screenProxy.safeAreaInsets.bottom
+                TerminalEdgeFade(edge: .bottom, height: (screenProxy.safeAreaInsets.bottom + 24) / 2,
+                                 tint: presentation.terminalTheme.terminalSurfaceBackground)
+                    .offset(y: reach)
             }
             .overlay(alignment: .bottom) {
                 shortcutPaletteLayer()
@@ -502,8 +524,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             .overlay(alignment: .bottom) {
                 attachmentNoticeLayer()
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                // Home's close button and the sessions, tabs and panes buttons, over the terminal's head.
+            .overlay(alignment: .top) {
+                // The location title and the navigation button, floating over the terminal's head.
                 keyboardChrome(.top, isCompact: chrome.isCompact)
                     .padding(.horizontal, chrome.surfaceHorizontalPadding)
                     .padding(.bottom, 4)
@@ -1810,6 +1832,13 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             break
         }
         return consumesDraft || sendTerminalKeyEvent(event)
+    }
+
+    /// The window's own bottom inset, the home indicator's, which a keyboard never changes.
+    @MainActor private static var windowSafeAreaBottom: CGFloat {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom }
+            .first ?? 0
     }
 
     // MARK: Navigation menu

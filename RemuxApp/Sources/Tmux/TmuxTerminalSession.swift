@@ -74,6 +74,7 @@ final class TmuxTerminalSession: ObservableObject {
     /// Renderers whose surfaces aren't freed yet. Ghostty requires the app to outlive every surface,
     /// so a shutdown returns, and its owner frees the app, only once this is back to zero.
     private var closingRenderers = 0
+    private var bottomOverscanObserver: NSObjectProtocol?
     private var closesDrainedContinuation: CheckedContinuation<Void, Never>?
 
     private final class Relay: @unchecked Sendable {
@@ -124,6 +125,11 @@ final class TmuxTerminalSession: ObservableObject {
         self.controller = controller
         self.link = TmuxSessionLink(controller: controller, transport: transport)
         relay.target = self
+        bottomOverscanObserver = NotificationCenter.default.addObserver(
+            forName: TerminalBottomOverscan.didChange, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { relay.target?.reconcileSurfaceDisplayMetrics() }
+        }
     }
 
     // MARK: Connection
@@ -431,10 +437,21 @@ final class TmuxTerminalSession: ObservableObject {
               let window = topology.windows.first(where: { $0.id == pane.windowID })
         else { return nil }
         let isVisibleZoomPane = window.zoomed && window.activePaneID == paneID
+        let rows = isVisibleZoomPane ? window.height : pane.height
+        let overscan = bottomOverscanRows(
+            reachesBottom: isVisibleZoomPane || pane.y + pane.height >= window.height
+        )
+        surfacesByPaneID[paneID]?.renderer.bottomOverscanRows = overscan
         return viewportMeasurement.displayMetrics(
             columns: isVisibleZoomPane ? window.width : pane.width,
-            rows: isVisibleZoomPane ? window.height : pane.height
+            rows: rows + UInt32(overscan)
         )
+    }
+
+    /// A pane on the window's bottom edge draws under the toolbar (`TerminalBottomOverscan`).
+    private func bottomOverscanRows(reachesBottom: Bool) -> UInt16 {
+        guard reachesBottom, let cell = viewportMeasurement?.cellMetrics, cell.contentScale > 0 else { return 0 }
+        return TerminalBottomOverscan.rows(cellHeight: CGFloat(cell.pixelHeight) / CGFloat(cell.contentScale))
     }
 
     /// Runs one raw tmux command (not a shell command typed into a pane) and
