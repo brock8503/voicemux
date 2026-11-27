@@ -107,12 +107,17 @@ final class GhosttyComposerModel: ObservableObject {
         }
     }
 
-    isolated deinit {
-        submissionTask?.cancel()
-        for job in attachmentPreparationJobs.values {
-            job.task?.cancel()
+    // Not `isolated deinit`: below iOS 26 that goes through Swift's back-deploy shim
+    // (swift_task_deinitOnExecutorMainActorBackDeploy), which frees a pointer it never allocated on the
+    // iOS 26 runtime and aborts. The model is only ever released on the main thread.
+    deinit {
+        MainActor.assumeIsolated {
+            submissionTask?.cancel()
+            for job in attachmentPreparationJobs.values {
+                job.task?.cancel()
+            }
+            GhosttyAttachmentStagingStore.cleanup(attachments)
         }
-        GhosttyAttachmentStagingStore.cleanup(attachments)
     }
 
     var snapshot: GhosttyComposerSessionState {
