@@ -183,7 +183,6 @@ private struct RemuxWorkspaceShell: View {
         .remuxAppTheme(shownTerminalTheme)
         .onChange(of: shownTerminalTheme, initial: true) { _, theme in
             RemuxAccent.theme = theme
-            RemuxAccent.applyToWindows()
         }
         .remuxAppFont()
         .onChange(of: terminalFontSizeInputs, initial: true) { _, _ in

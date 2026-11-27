@@ -88,7 +88,6 @@ extension View {
     func remuxAppTheme(_ theme: TerminalTheme) -> some View {
         RemuxAccent.theme = theme
         return environment(\.remuxAppTheme, theme)
-            .tint(RemuxAccent.color(for: theme))
             .preferredColorScheme(theme.isLight ? .light : .dark)
     }
 }
@@ -132,14 +131,6 @@ enum RemuxAccent {
     }
 
     nonisolated static func color(for theme: TerminalTheme) -> Color { Color(uiColor: uiColor(for: theme)) }
-
-    /// UIKit's own chrome (alerts, menus, the edit-mode checkmarks) tints from its window.
-    static func applyToWindows() {
-        for scene in UIApplication.shared.connectedScenes {
-            guard let windowScene = scene as? UIWindowScene else { continue }
-            for window in windowScene.windows { window.tintColor = uiFill }
-        }
-    }
 }
 
 extension View {

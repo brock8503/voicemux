@@ -243,6 +243,8 @@ struct TerminalNavigationMenu: View {
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
         .ghosttyChromeGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous), isInteractive: false)
+        // The menu's icons and actions are the theme's accent; the app's toolbars stay white.
+        .tint(RemuxAccent.fill)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("terminal.navigation.menu")
         .animation(.snappy(duration: 0.22), value: level)
