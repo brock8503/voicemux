@@ -782,76 +782,14 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 allowsMultipleSelection: true,
                 onCompletion: handleAttachmentFileSelection
             )
-            .onChange(of: paneSelectionSheetTopologyProjection) { _, projection in
-                guard projection.shouldDismissPaneSheet else { return }
-                dismissSelectionSheet()
+            .applying {
+                observingTerminalState(
+                    $0,
+                    screenProjection: screenProjection,
+                    interactionProjection: interactionProjection,
+                    paneSelectionSheetTopologyProjection: paneSelectionSheetTopologyProjection
+                )
             }
-            .onChange(of: screenProjection.viewport.popup?.id) { _, popupID in
-                // The Tabs and Panes sheets act on the tab a popup holds.
-                guard popupID != nil, selectionSheet != nil else { return }
-                dismissSelectionSheet()
-            }
-            .onChange(of: attachmentPhotoSelections) { _, items in
-                guard !items.isEmpty else { return }
-                attachmentPhotoSelections = []
-                handleAttachmentPhotoSelection(items)
-            }
-            .onChange(of: composer.attachments) { _, attachments in
-                guard isSelected else { return }
-                composer.clearStatusMessage()
-                if attachments.isEmpty {
-                    attachmentPreviewRequest = nil
-                }
-            }
-            .onChange(of: interactionProjection.selectedActiveLeafID) { _, activeLeafID in
-                handleActiveLeafChange(activeLeafID)
-            }
-            .onReceive(composerUpdates) { _ in
-                composerRevision &+= 1
-#if DEBUG
-                GhosttySurfaceScreenPerfProbe.beginComposerUpdatePassIfNeeded()
-#endif
-            }
-            .onChange(of: interactionProjection.isInputAvailable) { _, isInputAvailable in
-                handleTerminalCoverInputAvailabilityChange(isInputAvailable)
-            }
-            .onChange(of: inputCoordinator.keyboardMode) { _, mode in
-                // Sizes reported while the software keyboard is up are
-                // transient; flag them so reconnects carry the settled
-                // viewport (the mode flips before the layout changes,
-                // so the hint always precedes the affected report).
-                model.setViewportStabilityHint(stable: mode == .hidden)
-                if mode == .hidden, terminalCoverPhase.isRestoringKeyboard {
-                    cancelTerminalCoverKeyboardRestoration(reason: "keyboardHidden")
-                }
-            }
-            .onChange(of: model.paneFindPresentation == nil) { _, ended in
-                if ended, isFindPresented { closeFind() }
-            }
-            .onChange(of: isSelected) { _, selected in
-                if !selected, isFindPresented { closeFind() }
-            }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .background, isFindPresented { closeFind() }
-            }
-            .onDisappear { if isFindPresented { closeFind() } }
-            .onChange(of: model.commandFailureEvent) { _, event in
-                handleCommandFailureEvent(event)
-            }
-#if DEBUG
-            .task {
-                if CommandLine.arguments.contains("--open-panes-after-warmup") {
-                    for _ in 0..<60 {
-                        if model.terminalInteractionProjection.paneCount > 0 {
-                            try? await Task.sleep(nanoseconds: 3_000_000_000)
-                            showPanes()
-                            return
-                        }
-                        try? await Task.sleep(nanoseconds: 500_000_000)
-                    }
-                }
-            }
-#endif
         }
         .onAppear {
             GhosttyRuntimeTrace.flowEvent(
@@ -870,6 +808,88 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         .onChange(of: isSelected) { _, selected in
             handleTerminalCoverSelectionChange(selected)
         }
+    }
+
+    /// The screen's state observers, kept out of `body`'s modifier chain so each half type-checks
+    /// in reasonable time on slower machines.
+    @ViewBuilder
+    private func observingTerminalState(
+        _ content: some View,
+        screenProjection: GhosttyTerminalScreenPresentationProjection,
+        interactionProjection: GhosttyTerminalInteractionProjection,
+        paneSelectionSheetTopologyProjection: GhosttyPaneSelectionSheetTopologyProjection
+    ) -> some View {
+        content
+        .onChange(of: paneSelectionSheetTopologyProjection) { _, projection in
+            guard projection.shouldDismissPaneSheet else { return }
+            dismissSelectionSheet()
+        }
+        .onChange(of: screenProjection.viewport.popup?.id) { _, popupID in
+            // The Tabs and Panes sheets act on the tab a popup holds.
+            guard popupID != nil, selectionSheet != nil else { return }
+            dismissSelectionSheet()
+        }
+        .onChange(of: attachmentPhotoSelections) { _, items in
+            guard !items.isEmpty else { return }
+            attachmentPhotoSelections = []
+            handleAttachmentPhotoSelection(items)
+        }
+        .onChange(of: composer.attachments) { _, attachments in
+            guard isSelected else { return }
+            composer.clearStatusMessage()
+            if attachments.isEmpty {
+                attachmentPreviewRequest = nil
+            }
+        }
+        .onChange(of: interactionProjection.selectedActiveLeafID) { _, activeLeafID in
+            handleActiveLeafChange(activeLeafID)
+        }
+        .onReceive(composerUpdates) { _ in
+            composerRevision &+= 1
+#if DEBUG
+            GhosttySurfaceScreenPerfProbe.beginComposerUpdatePassIfNeeded()
+#endif
+        }
+        .onChange(of: interactionProjection.isInputAvailable) { _, isInputAvailable in
+            handleTerminalCoverInputAvailabilityChange(isInputAvailable)
+        }
+        .onChange(of: inputCoordinator.keyboardMode) { _, mode in
+            // Sizes reported while the software keyboard is up are
+            // transient; flag them so reconnects carry the settled
+            // viewport (the mode flips before the layout changes,
+            // so the hint always precedes the affected report).
+            model.setViewportStabilityHint(stable: mode == .hidden)
+            if mode == .hidden, terminalCoverPhase.isRestoringKeyboard {
+                cancelTerminalCoverKeyboardRestoration(reason: "keyboardHidden")
+            }
+        }
+        .onChange(of: model.paneFindPresentation == nil) { _, ended in
+            if ended, isFindPresented { closeFind() }
+        }
+        .onChange(of: isSelected) { _, selected in
+            if !selected, isFindPresented { closeFind() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background, isFindPresented { closeFind() }
+        }
+        .onDisappear { if isFindPresented { closeFind() } }
+        .onChange(of: model.commandFailureEvent) { _, event in
+            handleCommandFailureEvent(event)
+        }
+#if DEBUG
+        .task {
+            if CommandLine.arguments.contains("--open-panes-after-warmup") {
+                for _ in 0..<60 {
+                    if model.terminalInteractionProjection.paneCount > 0 {
+                        try? await Task.sleep(nanoseconds: 3_000_000_000)
+                        showPanes()
+                        return
+                    }
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                }
+            }
+        }
+#endif
     }
 
     private var shouldHandleTerminalKeyboardNotification: Bool {
@@ -3175,5 +3195,13 @@ private struct GhosttyAgentHighlightLayers: ViewModifier {
                     anchors: { $0.anchor(panes: frames.panes, windows: frames.windows, others: frames.others) }
                 )
             }
+    }
+}
+
+
+extension View {
+    /// Applies `transform` to the view, to split a long modifier chain into parts.
+    func applying<Result: View>(@ViewBuilder _ transform: (Self) -> Result) -> Result {
+        transform(self)
     }
 }
