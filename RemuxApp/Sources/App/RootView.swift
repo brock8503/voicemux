@@ -1381,12 +1381,17 @@ private struct ConnectionLibraryView: View {
                 LibraryEmptyState(onAddServer: onAddServer)
             } else {
                 List {
-                    agentsSection(agents)
-                    activeSessionsSection
-                    recentSessionsSection
-                    serversSection(sessionProjection: sessionProjection)
+                    // A line under each item, none above a section.
+                    Group {
+                        agentsSection(agents)
+                        activeSessionsSection
+                        recentSessionsSection
+                        serversSection(sessionProjection: sessionProjection)
+                    }
+                    .listSectionSeparator(.hidden, edges: .top)
                 }
-                .listStyle(.insetGrouped)
+                // Rows on the screen itself, split by inset hairlines, with no grouped cards.
+                .listStyle(.plain)
                 .environment(\.editMode, $serverEditMode)
                 .animation(.default, value: agents.homeEntries.map(\.id))
                 .accessibilityIdentifier("library.list")
@@ -2086,7 +2091,7 @@ private struct AvailableServerSessionRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            SessionBackendLogo(backend: session.id.locator.backend)
+            LibraryHomeRowIcon(systemName: session.id.locator.backend.homeRowSymbol)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(sessionName)
@@ -2200,6 +2205,29 @@ private struct DeviceKeyInfoButton: View {
     }
 }
 
+/// Home's row icon: one small rounded square for sessions and servers alike.
+private struct LibraryHomeRowIcon: View {
+    let systemName: String
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(RemuxFont.font(.callout, weight: .semibold))
+            .foregroundStyle(LibraryHomePalette.rowIconForeground)
+            .frame(width: 30, height: 30)
+            .background(LibraryHomePalette.rowIconSurface, in: RoundedRectangle(cornerRadius: 7))
+    }
+}
+
+private extension SessionBackend {
+    /// A session's glyph on Home, which names its backend for VoiceOver through the row's label.
+    var homeRowSymbol: String {
+        switch self {
+        case .tmux: "rectangle.split.3x1"
+        case .herdr: "square.grid.2x2"
+        }
+    }
+}
+
 private struct LibraryEmptyState: View {
     let onAddServer: () -> Void
 
@@ -2255,7 +2283,7 @@ private struct ActiveSessionLibraryRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            SessionBackendLogo(backend: session.target.workspace.backend)
+            LibraryHomeRowIcon(systemName: session.target.workspace.backend.homeRowSymbol)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(session.target.workspace.sessionName)
@@ -2324,7 +2352,7 @@ private struct SessionLibraryRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            SessionBackendLogo(backend: workspace.backend)
+            LibraryHomeRowIcon(systemName: workspace.backend.homeRowSymbol)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(workspace.sessionName)
@@ -2406,12 +2434,8 @@ private struct ServerLibraryRow: View {
     let latestWorkspace: SavedWorkspace?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "server.rack")
-                .font(RemuxFont.font(.callout, weight: .semibold))
-                .foregroundStyle(LibraryHomePalette.rowIconForeground)
-                .frame(width: 30, height: 30)
-                .background(LibraryHomePalette.rowIconSurface, in: RoundedRectangle(cornerRadius: 7))
+        HStack(alignment: .center, spacing: 12) {
+            LibraryHomeRowIcon(systemName: "server.rack")
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(server.displayName)

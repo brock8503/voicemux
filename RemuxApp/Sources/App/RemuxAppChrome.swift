@@ -152,8 +152,9 @@ extension View {
         }
     }
 
+    /// Home's rows have no surface of their own: they sit on the screen, split by inset hairlines.
     func libraryHomeListRowSurface() -> some View {
-        remuxAppListRowSurface()
+        modifier(LibraryHomeRowSurface())
     }
 
     /// The row surface, outlined in the agent's accent along the cell's own edge while the agent opens
@@ -313,6 +314,16 @@ extension View {
     }
 }
 
+private struct LibraryHomeRowSurface: ViewModifier {
+    @Environment(\.remuxAppTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .listRowBackground(Color.clear)
+            .listRowSeparatorTint(RemuxAppPalette.separator.color(for: theme))
+    }
+}
+
 private struct LibraryHomeOpeningRowSurface: ViewModifier {
     let serverID: SavedServer.ID
     let session: String
@@ -324,12 +335,14 @@ private struct LibraryHomeOpeningRowSurface: ViewModifier {
         let isOpening = highlight?.matches(serverID: serverID, session: session) ?? false
         content
             .listRowBackground(
-                RemuxAppPalette.rowSurface.color(for: theme)
+                Color.clear
                     .overlay {
                         if isOpening {
-                            // The inset-grouped cell's own corner radius, so the stroke follows its edge.
-                            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                            // With no cell surface, the row being opened is outlined on its own.
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .strokeBorder(AgentAccent.fill, lineWidth: 1.5)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
                         }
                     }
             )
