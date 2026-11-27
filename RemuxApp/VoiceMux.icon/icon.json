@@ -1,33 +1,16 @@
 {
   "color-space-for-untagged-svg-colors": "display-p3",
   "fill": {
-    "linear-gradient": [
-      "display-p3:0.04314,0.09020,0.07843,1.00000",
-      "display-p3:0.01176,0.03137,0.02353,1.00000"
-    ]
+    "solid": "display-p3:0.16471,0.17255,0.20000,1.00000"
   },
   "groups": [
     {
-      "name": "Foreground Details",
+      "name": "Highlight",
       "lighting": "individual",
       "layers": [
         {
-          "name": "cursor",
-          "image-name": "cursor.png",
-          "hidden": false,
-          "blend-mode": "normal",
-          "fill": "automatic",
-          "position": {
-            "scale": 1,
-            "translation-in-points": [
-              0,
-              0
-            ]
-          }
-        },
-        {
-          "name": "live-signal",
-          "image-name": "live-dot.png",
+          "name": "highlight",
+          "image-name": "highlight.svg",
           "hidden": false,
           "blend-mode": "normal",
           "fill": "automatic",
@@ -42,7 +25,7 @@
       ],
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.18
+        "opacity": 0.0
       },
       "translucency": {
         "enabled": false,
@@ -50,68 +33,12 @@
       }
     },
     {
-      "name": "Active Glass Pane",
+      "name": "Warm",
       "lighting": "individual",
       "layers": [
         {
-          "name": "active-pane",
-          "image-name": "active-pane.png",
-          "hidden": false,
-          "blend-mode": "normal",
-          "fill": "automatic",
-          "position": {
-            "scale": 1,
-            "translation-in-points": [
-              0,
-              0
-            ]
-          }
-        }
-      ],
-      "shadow": {
-        "kind": "layer-color",
-        "opacity": 0.14
-      },
-      "translucency": {
-        "enabled": true,
-        "value": 0.28
-      }
-    },
-    {
-      "name": "Inactive Glass Panes",
-      "lighting": "individual",
-      "layers": [
-        {
-          "name": "inactive-panes",
-          "image-name": "inactive-panes.png",
-          "hidden": false,
-          "blend-mode": "normal",
-          "fill": "automatic",
-          "position": {
-            "scale": 1,
-            "translation-in-points": [
-              0,
-              0
-            ]
-          }
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.2
-      },
-      "translucency": {
-        "enabled": true,
-        "value": 0.18
-      }
-    },
-    {
-      "name": "Matte Terminal Field",
-      "lighting": "individual",
-      "layers": [
-        {
-          "name": "field",
-          "image-name": "field.png",
+          "name": "warm",
+          "image-name": "warm.svg",
           "hidden": false,
           "blend-mode": "normal",
           "fill": "automatic",
@@ -127,6 +54,34 @@
       "shadow": {
         "kind": "neutral",
         "opacity": 0.08
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "Orb",
+      "lighting": "individual",
+      "layers": [
+        {
+          "name": "orb",
+          "image-name": "orb.svg",
+          "hidden": false,
+          "blend-mode": "normal",
+          "fill": "automatic",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.12
       },
       "translucency": {
         "enabled": false,

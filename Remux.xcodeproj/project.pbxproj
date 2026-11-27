@@ -42,6 +42,7 @@
 		10209186B1586F92DC9A345A /* herdr-09-resize-A.c2s.bin in Resources */ = {isa = PBXBuildFile; fileRef = BDF01FC6C1A14561748440B0 /* herdr-09-resize-A.c2s.bin */; };
 		102B61DCB8B8AC70533126A5 /* herdr-06-scroll-A.c2s.bin in Resources */ = {isa = PBXBuildFile; fileRef = 7B5C135117C81333537793C1 /* herdr-06-scroll-A.c2s.bin */; };
 		118C97309E84B4B08418A656 /* AgentApprovalCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEE63D047FD433E5B653FA5C /* AgentApprovalCoordinatorTests.swift */; };
+		11EFC0EBA6C211DEBB569727 /* VoiceMux.icon in Resources */ = {isa = PBXBuildFile; fileRef = 39B83745CAF56B7034A8EEEE /* VoiceMux.icon */; };
 		12D92BE2A4D3EF5666A6686B /* GhosttySpeechAnalyzerComposerDictationBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F5DFFCFEE03768DB9B6E879 /* GhosttySpeechAnalyzerComposerDictationBackend.swift */; };
 		1347B5293D02EE839BECE2F3 /* HerdrTerminalEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32493CBF3B59BA2B558D2CB7 /* HerdrTerminalEngineTests.swift */; };
 		1378681F54924A5F33A2EF8C /* RemuxActiveSessionCollectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01FC67667E36CB7A186EFC68 /* RemuxActiveSessionCollectionTests.swift */; };
@@ -414,7 +415,6 @@
 		B781685DD2926C3C37781ACC /* RemuxSSHExecSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 810D178FA878A5BEA4265D7E /* RemuxSSHExecSession.swift */; };
 		B820C559D6A916B1172DE76B /* SSHPublicKeyRemoteInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFD16711790E09A2358816EA /* SSHPublicKeyRemoteInstaller.swift */; };
 		B8699398CD17CF10584CC734 /* GhosttyWindowRowListTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 736C05D84F56E415E5A6C582 /* GhosttyWindowRowListTests.swift */; };
-		B873DB650FFEFC4B6291A395 /* Remux.icon in Resources */ = {isa = PBXBuildFile; fileRef = 0F0F72BD893CB5432182C6A6 /* Remux.icon */; };
 		B87EC6FA04ECF05EE36E1A5D /* SSHTmuxControlTransportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1924BBDC472F66719D23106 /* SSHTmuxControlTransportTests.swift */; };
 		B8958153BB3350EBC0F8A55A /* herdr-06-scroll-A.expected.json in Resources */ = {isa = PBXBuildFile; fileRef = 880BA533593DDB9B9C87EFC0 /* herdr-06-scroll-A.expected.json */; };
 		BA665B3813F9A073C42F7B50 /* direct-terminal-0.9.3-03-missing.s2c.bin in Resources */ = {isa = PBXBuildFile; fileRef = 8E736D7E0F5EB3BE9F2626FC /* direct-terminal-0.9.3-03-missing.s2c.bin */; };
@@ -635,7 +635,6 @@
 		0DA264E3527C3F2FC33AF435 /* GhosttyTerminalInputCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyTerminalInputCoordinatorTests.swift; sourceTree = "<group>"; };
 		0F0382609316E8A933DB5C50 /* HerdrPopupController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrPopupController.swift; sourceTree = "<group>"; };
 		0F070F07073374BCF934B6D0 /* TmuxSessionControllerCommandRunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxSessionControllerCommandRunnerTests.swift; sourceTree = "<group>"; };
-		0F0F72BD893CB5432182C6A6 /* Remux.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Remux.icon; sourceTree = "<group>"; };
 		106E4825FBE14F546980E96A /* HerdrModelTestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrModelTestSupport.swift; sourceTree = "<group>"; };
 		11D206F1BB66848288CD07D0 /* AgentKeyParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentKeyParser.swift; sourceTree = "<group>"; };
 		12398BF9373F42BEB01C099E /* TmuxIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxIdentity.swift; sourceTree = "<group>"; };
@@ -733,6 +732,7 @@
 		3946EC0FFAF1FDB73056471C /* SSHPublicKeyInstallSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHPublicKeyInstallSheet.swift; sourceTree = "<group>"; };
 		3952803B4C0F5E847EEDEB75 /* TmuxScreenModelForegroundActiveCheckTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxScreenModelForegroundActiveCheckTests.swift; sourceTree = "<group>"; };
 		399D92906CFF34B95159B66A /* direct-terminal-0.9.5-01-shell.s2c.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = "direct-terminal-0.9.5-01-shell.s2c.bin"; sourceTree = "<group>"; };
+		39B83745CAF56B7034A8EEEE /* VoiceMux.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = VoiceMux.icon; sourceTree = "<group>"; };
 		39D4DF6907234A571C3438F4 /* TouchPath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchPath.swift; sourceTree = "<group>"; };
 		3A30CC244E7E9AB1756DFE6C /* direct-terminal-0.9.5-03-missing.expected.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "direct-terminal-0.9.5-03-missing.expected.json"; sourceTree = "<group>"; };
 		3AD4C7AC962EA4CD349D3E47 /* RemoteProgramCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteProgramCommand.swift; sourceTree = "<group>"; };
@@ -1579,7 +1579,7 @@
 			children = (
 				693A617C3861CAF780D14828 /* Assets.xcassets */,
 				21B59E540592993567162928 /* PrivacyInfo.xcprivacy */,
-				0F0F72BD893CB5432182C6A6 /* Remux.icon */,
+				39B83745CAF56B7034A8EEEE /* VoiceMux.icon */,
 			);
 			path = RemuxApp;
 			sourceTree = "<group>";
@@ -2243,8 +2243,8 @@
 				20BF555E32360F86CFF34DE5 /* JetBrainsMono-SemiBold.ttf in Resources */,
 				FF5C1A73B4D52DBE96E61B65 /* OFL.txt in Resources */,
 				F449EE977979EE035E476622 /* PrivacyInfo.xcprivacy in Resources */,
-				B873DB650FFEFC4B6291A395 /* Remux.icon in Resources */,
 				C2DB68E1BD2D2BCC2B5FB34B /* ThirdPartyNotices.txt in Resources */,
+				11EFC0EBA6C211DEBB569727 /* VoiceMux.icon in Resources */,
 				35C7A5E387EAF292214113A2 /* install_authorized_key.sh in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2768,7 +2768,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.remux.appUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.brock8503.voicemux.uitests;
 				PRODUCT_MODULE_NAME = RemuxUITests;
 				PRODUCT_NAME = RemuxUITests;
 				SDKROOT = iphoneos;
@@ -2838,7 +2838,7 @@
 				OTHER_LDFLAGS = (
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.remux.app;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.brock8503.voicemux;
 				PRODUCT_NAME = Remux;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
@@ -2864,7 +2864,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.remux.appTests;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.brock8503.voicemux.tests;
 				PRODUCT_MODULE_NAME = RemuxTests;
 				PRODUCT_NAME = RemuxTests;
 				SDKROOT = iphoneos;
@@ -2888,7 +2888,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.remux.appTests;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.brock8503.voicemux.tests;
 				PRODUCT_MODULE_NAME = RemuxTests;
 				PRODUCT_NAME = RemuxTests;
 				SDKROOT = iphoneos;
@@ -2951,7 +2951,7 @@
 				OTHER_LDFLAGS = (
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.remux.app;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.brock8503.voicemux;
 				PRODUCT_NAME = Remux;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
@@ -2965,7 +2965,7 @@
 		A8EBDFB043CD42C757E3F876 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = Remux;
+				ASSETCATALOG_COMPILER_APPICON_NAME = VoiceMux;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(inherited)",
@@ -2994,7 +2994,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.remux.appUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.brock8503.voicemux.uitests;
 				PRODUCT_MODULE_NAME = RemuxUITests;
 				PRODUCT_NAME = RemuxUITests;
 				SDKROOT = iphoneos;
@@ -3006,7 +3006,7 @@
 		C0E5593BA2CFEE44A2B659DC /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = Remux;
+				ASSETCATALOG_COMPILER_APPICON_NAME = VoiceMux;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(inherited)",
