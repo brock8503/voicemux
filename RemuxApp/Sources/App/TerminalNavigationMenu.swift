@@ -24,6 +24,8 @@ struct TerminalNavigationSession: Identifiable, Equatable {
     let isCurrent: Bool
     /// Why it can't be opened, as its server's newest list says; nil when it can.
     var unavailableReason: String? = nil
+    /// How many windows it has, as its server's newest list says; nil when the list doesn't say.
+    var windowCount: Int? = nil
 }
 
 struct TerminalNavigationWindow: Identifiable, Equatable {
@@ -127,11 +129,19 @@ enum TerminalNavigationProjection {
             selectedSessionID: selectedSessionID
         )
         let activeServerIDs = Dictionary(activeSessions.map { ($0.id, $0.target.server.id) }, uniquingKeysWith: { a, _ in a })
+        let discovery = discoveries[serverID]
+        func windowCount(_ backend: SessionBackend, _ name: String) -> Int? {
+            discovery?[backend].sessions.first { $0.name == name }?.windowCount
+        }
+        func windowCount(ofWorkspace id: SavedWorkspace.ID) -> Int? {
+            snapshot.workspace(id: id).flatMap { windowCount($0.backend, $0.sessionName) }
+        }
         let active = projection.activeSessions
             .filter { activeServerIDs[$0.id] == serverID }
             .map {
                 TerminalNavigationSession(
-                    id: .active($0.id), name: $0.sessionName, isConnected: true, isCurrent: $0.isSelected
+                    id: .active($0.id), name: $0.sessionName, isConnected: true, isCurrent: $0.isSelected,
+                    windowCount: windowCount(ofWorkspace: $0.id)
                 )
             }
         let recent = projection.recentSessions
@@ -139,13 +149,15 @@ enum TerminalNavigationProjection {
             .map {
                 TerminalNavigationSession(
                     id: .recent($0.id), name: $0.sessionName, isConnected: false, isCurrent: false,
-                    unavailableReason: $0.unavailableReason
+                    unavailableReason: $0.unavailableReason,
+                    windowCount: windowCount(ofWorkspace: $0.id)
                 )
             }
         let available = projection.availableSessions(on: serverID).map {
             TerminalNavigationSession(
                 id: .available($0.id), name: $0.id.locator.name, isConnected: false, isCurrent: false,
-                unavailableReason: $0.unavailableReason
+                unavailableReason: $0.unavailableReason,
+                windowCount: windowCount($0.id.locator.backend, $0.id.locator.name)
             )
         }
         return active + recent + available
@@ -214,9 +226,9 @@ struct TerminalNavigationMenu: View {
         let confirmation: GhosttyCloseConfirmation
     }
 
-    static let width: CGFloat = 288
-    static let rowHeight: CGFloat = 48
-    static let iconColumn: CGFloat = 44
+    static let width: CGFloat = 340
+    static let rowHeight: CGFloat = 58
+    static let iconColumn: CGFloat = 48
     static let indicatorColumn: CGFloat = 16
 
     var body: some View {
@@ -259,12 +271,15 @@ struct TerminalNavigationMenu: View {
         HStack(spacing: 6) {
             if let back = backLink {
                 Button(action: back.action) {
-                    HStack(spacing: 3) {
-                        Image(systemName: "chevron.left").font(.system(size: 14, weight: .semibold))
-                        Text(back.title).lineLimit(1)
+                    HStack(spacing: 14) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.tint)
+                        Text(back.title)
+                            .lineLimit(1)
+                            .foregroundStyle(.primary)
                     }
-                    .font(RemuxFont.font(.subheadline, weight: .medium))
-                    .foregroundStyle(.tint)
+                    .font(RemuxFont.font(.subheadline, weight: .semibold))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -276,9 +291,9 @@ struct TerminalNavigationMenu: View {
                 .textCase(.uppercase)
                 .foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 8)
+        .padding(.horizontal, 18)
+        .padding(.top, 16)
+        .padding(.bottom, 10)
     }
 
     private var backLink: (title: String, action: () -> Void)? {
@@ -357,7 +372,7 @@ struct TerminalNavigationMenu: View {
             TerminalNavigationRow(
                 identifier: "terminal.navigation.session.\(session.name)",
                 title: session.name,
-                detail: session.unavailableReason ?? (session.isCurrent ? "\(topology.windows.count) \(windowNounWord(topology.windows.count))" : nil),
+                detail: session.unavailableReason ?? sessionWindowCount(session).map { "\($0) \(windowNounWord($0))" },
                 isCurrent: session.isCurrent,
                 indicator: session.isConnected ? .connected : nil,
                 // Only the session on screen has live windows to list.
@@ -424,6 +439,7 @@ struct TerminalNavigationMenu: View {
                 isCurrent: pane.isCurrent,
                 indicator: pane.agentStatus.map { .agent($0) },
                 hasChildren: true,
+                clampsText: true,
                 onConnect: { onClose(); topology.selectWindow(windowID); topology.selectPane(pane.id) },
                 onOpen: { level = .pane(windowID: windowID, paneID: pane.id) }
             )
@@ -463,6 +479,11 @@ struct TerminalNavigationMenu: View {
 
     private func windowName(_ id: UUID) -> String {
         topology.windows.first { $0.id == id }?.name ?? topology.windowNoun.singular
+    }
+
+    /// The session on screen counts its live windows; the others, what their server's list said.
+    private func sessionWindowCount(_ session: TerminalNavigationSession) -> Int? {
+        session.isCurrent ? topology.windows.count : session.windowCount
     }
 
     private func windowNounWord(_ count: Int) -> String {
@@ -514,6 +535,8 @@ private struct TerminalNavigationRow: View {
     let isCurrent: Bool
     let indicator: TerminalNavigationIndicator?
     let hasChildren: Bool
+    /// One line each for the name and its detail, cut short with "…"; otherwise the name wraps.
+    var clampsText = false
     var isEnabled = true
     let onConnect: () -> Void
     let onOpen: () -> Void
@@ -524,7 +547,8 @@ private struct TerminalNavigationRow: View {
                 Image(systemName: "arrow.right.to.line")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.tint)
-                    .frame(width: TerminalNavigationMenu.iconColumn, height: TerminalNavigationMenu.rowHeight)
+                    .frame(width: TerminalNavigationMenu.iconColumn)
+                    .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -535,35 +559,35 @@ private struct TerminalNavigationRow: View {
             indicatorView
                 .frame(width: TerminalNavigationMenu.indicatorColumn)
 
-            // The name and its detail slide sideways when they're longer than the row; the indicator before
-            // them and the chevron after them stay put.
+            // The detail sits under the name. The indicator before them and the chevron after them stay put.
             HStack(spacing: 4) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        Text(title)
-                            .font(RemuxFont.font(.body, weight: isCurrent ? .semibold : .regular))
-                            .foregroundStyle(.primary)
-                        if let detail {
-                            Text(detail)
-                                .font(RemuxFont.font(.caption))
-                                .foregroundStyle(.secondary)
-                        }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(RemuxFont.font(.body, weight: isCurrent ? .semibold : .regular))
+                        .foregroundStyle(.primary)
+                        .lineLimit(clampsText ? 1 : nil)
+                        .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: !clampsText)
+                    if let detail {
+                        Text(detail)
+                            .font(RemuxFont.font(.footnote))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                     }
-                    .fixedSize()
-                    .padding(.leading, 6)
-                    .padding(.trailing, 4)
-                    .frame(height: TerminalNavigationMenu.rowHeight)
-                    .contentShape(Rectangle())
                 }
-                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .padding(.leading, 6)
+                .padding(.trailing, 4)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if hasChildren {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.tertiary)
                 }
             }
-            .padding(.trailing, 14)
-            .frame(height: TerminalNavigationMenu.rowHeight)
+            .padding(.trailing, 16)
+            .frame(minHeight: TerminalNavigationMenu.rowHeight)
             .contentShape(Rectangle())
             .onTapGesture(perform: onOpen)
             .accessibilityElement(children: .ignore)
@@ -573,6 +597,7 @@ private struct TerminalNavigationRow: View {
             .accessibilityAction { onOpen() }
             .accessibilityIdentifier(identifier)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.45)
         .overlay(alignment: .top) { TerminalNavigationDivider() }
@@ -653,23 +678,16 @@ private struct TerminalNavigationCenteredRow<Glyph: View>: View {
     }
 }
 
-/// One split button; a tap shows its two directions in its place.
+/// The two ways to add a pane to the window, side by side and always shown.
 private struct TerminalNavigationSplitRow: View {
     let onSplitRight: () -> Void
     let onSplitDown: () -> Void
-    @State private var isShowingDirections = false
 
     var body: some View {
         HStack(spacing: 0) {
-            if isShowingDirections {
-                direction("rectangle.split.2x1", label: "Split Right", identifier: "terminal.navigation.split-right", action: onSplitRight)
-                Rectangle().fill(Color.primary.opacity(0.08)).frame(width: 0.5, height: 24)
-                direction("rectangle.split.1x2", label: "Split Down", identifier: "terminal.navigation.split-down", action: onSplitDown)
-            } else {
-                direction("square.split.2x1", label: "Split", identifier: "terminal.navigation.split") {
-                    withAnimation(.snappy(duration: 0.18)) { isShowingDirections = true }
-                }
-            }
+            direction("rectangle.split.2x1", label: "Split Right", identifier: "terminal.navigation.split-right", action: onSplitRight)
+            Rectangle().fill(Color.primary.opacity(0.08)).frame(width: 0.5)
+            direction("rectangle.split.1x2", label: "Split Down", identifier: "terminal.navigation.split-down", action: onSplitDown)
         }
         .frame(height: TerminalNavigationMenu.rowHeight)
         .overlay(alignment: .top) { TerminalNavigationDivider(inset: 0) }
@@ -677,15 +695,14 @@ private struct TerminalNavigationSplitRow: View {
 
     private func direction(_ systemImage: String, label: String, identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 17, weight: .semibold))
+            Label(label, systemImage: systemImage)
+                .font(RemuxFont.font(.subheadline, weight: .medium))
                 .foregroundStyle(.tint)
                 .frame(maxWidth: .infinity)
                 .frame(height: TerminalNavigationMenu.rowHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(label)
         .accessibilityIdentifier(identifier)
     }
 }

@@ -22,11 +22,10 @@ final class NavigationMenuUITests: RemuxUITestCase {
 
         // The title opens the window's panes; back returns to the windows.
         window.tap()
-        let split = app.buttons["terminal.navigation.split"]
-        XCTAssertTrue(split.waitForExistence(timeout: 2))
-        split.tap()
+        // Both ways to split show at once, as the last row.
         XCTAssertTrue(app.buttons["terminal.navigation.split-right"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["terminal.navigation.split-down"].exists)
+        XCTAssertFalse(app.buttons["terminal.navigation.split"].exists, "split no longer takes a tap to show its directions")
         attach(app.screenshot(), name: "menu-panes")
         app.buttons["terminal.navigation.back"].tap()
         XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitForExistence(timeout: 2))
@@ -64,7 +63,7 @@ final class NavigationMenuUITests: RemuxUITestCase {
         let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
         XCTAssertLessThanOrEqual(long.frame.maxX, menu.frame.maxX + 1, "the long name pushed past the menu: \(long.frame)")
         logs.tap()
-        XCTAssertTrue(app.buttons["terminal.navigation.split"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["terminal.navigation.split-right"].waitForExistence(timeout: 2))
         XCTAssertTrue(title.label.hasSuffix("window-0"), "opening a window's panes went to it: \(title.label)")
         app.buttons["terminal.navigation.back"].tap()
 
