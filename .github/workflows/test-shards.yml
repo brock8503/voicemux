@@ -58,8 +58,12 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
 
+      # A simulator to build against: a generic destination builds binaries coverage can't map back to sources.
       - name: Set up VoiceMux
+        id: setup
         uses: ./.github/actions/voicemux-setup
+        with:
+          simulator-name: VoiceMux build ${{ github.run_id }}
 
       # The unit tests' products build with coverage for the agent coverage gate; the UI-only scheme builds the
       # UI tests. Each scheme gets its own derived data: building the second into the first's would copy the app
@@ -70,7 +74,7 @@ jobs:
           set -euo pipefail
           for scheme in VoiceMux; do
             xcodebuild build-for-testing -project VoiceMux.xcodeproj -scheme "${scheme}" \
-              -destination "generic/platform=iOS Simulator" \
+              -destination "platform=iOS Simulator,id=${{ steps.setup.outputs.simulator-udid }}" \
               -derivedDataPath "${RUNNER_TEMP}/DerivedData-${scheme}" \
               -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" \
               -enableCodeCoverage YES \
