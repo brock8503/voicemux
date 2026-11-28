@@ -213,6 +213,21 @@ jobs:
             wait "${pid}"
           }
 
+          # Every 2 minutes, a few seconds' stack samples of each running app, so a failure that comes from a busy
+          # main thread shows what it was doing. The newest 20 are kept and uploaded when the shard fails.
+          samples="${RUNNER_TEMP}/samples"
+          mkdir -p "${samples}"
+          (
+            while sleep 120; do
+              for pid in $(pgrep -f 'VoiceMux.app/VoiceMux$' || true); do
+                sample "${pid}" 3 -file "${samples}/$(date -u +%H%M%S)-${pid}.txt" >/dev/null 2>&1 || true
+              done
+              find "${samples}" -name '*.txt' | sort -r | tail -n +21 | xargs rm -f 2>/dev/null || true
+            done
+          ) &
+          sampler_pid=$!
+          trap 'kill "${sampler_pid}" 2>/dev/null || true' EXIT
+
           status=0
           run_once || status=$?
           if [[ "${status}" == 124 ]]; then
@@ -233,6 +248,15 @@ jobs:
         if: always() && steps.setup.outputs.simulator-udid != ''
         shell: bash
         run: xcrun simctl delete "${{ steps.setup.outputs.simulator-udid }}"
+
+      - name: Upload stack samples
+        if: failure()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: test-samples-${{ inputs.round }}-${{ matrix.name }}
+          path: ${{ runner.temp }}/samples
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload results
         if: always()
