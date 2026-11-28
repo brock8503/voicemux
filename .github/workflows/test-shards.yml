@@ -61,7 +61,8 @@ jobs:
         uses: ./.github/actions/voicemux-setup
 
       # The unit tests' products build with coverage for the agent coverage gate; the UI-only scheme builds the
-      # UI tests. Both land in one derived data folder, so the second build reuses the first.
+      # UI tests. Each scheme gets its own derived data: building the second into the first's would copy the app
+      # again without the unit test bundle inside it.
       - name: Build for testing
         shell: bash
         run: |
@@ -69,7 +70,7 @@ jobs:
           for scheme in VoiceMux VoiceMuxUIOnly; do
             xcodebuild build-for-testing -project VoiceMux.xcodeproj -scheme "${scheme}" \
               -destination "generic/platform=iOS Simulator" \
-              -derivedDataPath "${RUNNER_TEMP}/DerivedData" \
+              -derivedDataPath "${RUNNER_TEMP}/DerivedData-${scheme}" \
               -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" \
               -enableCodeCoverage YES \
               COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_LIMIT_SIZE=2G 2>&1 | tee -a "${RUNNER_TEMP}/build.log"
@@ -78,7 +79,13 @@ jobs:
       # Artifacts drop file modes and symlinks, which the apps and frameworks need, so they travel as a tar.
       - name: Pack products
         shell: bash
-        run: tar -cf "${RUNNER_TEMP}/products.tar" -C "${RUNNER_TEMP}/DerivedData/Build" Products
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/Products"
+          for scheme in VoiceMux VoiceMuxUIOnly; do
+            mv "${RUNNER_TEMP}/DerivedData-${scheme}/Build/Products" "${RUNNER_TEMP}/Products/${scheme}"
+          done
+          tar -cf "${RUNNER_TEMP}/products.tar" -C "${RUNNER_TEMP}" Products
 
       - name: Upload products
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
@@ -175,7 +182,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          xctestrun="$(find "${RUNNER_TEMP}/Products" -maxdepth 1 -name "${SCHEME}_*.xctestrun" | head -1)"
+          xctestrun="$(find "${RUNNER_TEMP}/Products/${SCHEME}" -maxdepth 1 -name "${SCHEME}_*.xctestrun" | head -1)"
           test -n "${xctestrun}"
           read -r -a only <<< "${ONLY}"
           read -r -a retry <<< "${RETRY}"
