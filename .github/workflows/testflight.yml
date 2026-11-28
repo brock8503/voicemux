@@ -1,9 +1,20 @@
 name: TestFlight
 
 # Archives a Release build, signs it with Apple's cloud-managed certificates through the App Store
-# Connect API key, and uploads it to TestFlight. Run it from the Actions tab.
+# Connect API key, and uploads it to TestFlight. Run it from the Actions tab, or autopilot calls it with the SHA
+# it landed.
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to build.
+        type: string
+        required: true
+    outputs:
+      build_number:
+        description: The build number uploaded.
+        value: ${{ jobs.upload.outputs.build_number }}
 
 permissions:
   contents: read
@@ -20,6 +31,9 @@ jobs:
     name: Archive and upload
     runs-on: macos-26
     timeout-minutes: 60
+    environment: autopilot
+    outputs:
+      build_number: ${{ steps.build-number.outputs.build_number }}
     env:
       ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
@@ -28,6 +42,20 @@ jobs:
     steps:
       - name: Check out VoiceMux
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      # Minutes since 2026, so every upload's number is higher than the last, whichever workflow made it.
+      - name: Choose build number
+        id: build-number
+        shell: bash
+        run: |
+          set -euo pipefail
+          epoch_2026=1767225600
+          build_number="$(( ($(date -u +%s) - epoch_2026) / 60 ))"
+          (( build_number > 103 )) || { echo "build number ${build_number} is not above the last upload (103)" >&2; exit 1; }
+          printf 'build_number=%s\n' "${build_number}" >> "${GITHUB_OUTPUT}"
 
       - name: Select Xcode
         shell: bash
@@ -69,23 +97,11 @@ jobs:
         shell: bash
         run: xcodegen generate
 
-      - name: Write API key
-        env:
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          key_path="${RUNNER_TEMP}/AuthKey_${ASC_KEY_ID}.p8"
-          printf '%s\n' "${ASC_KEY_P8}" > "${key_path}"
-          printf 'ASC_KEY_PATH=%s\n' "${key_path}" >> "${GITHUB_ENV}"
-
       - name: Archive
         shell: bash
         run: |
           set -euo pipefail
-          # Each upload needs a build number above the last one.
-          build_number="$((100 + GITHUB_RUN_NUMBER))"
+          build_number="${{ steps.build-number.outputs.build_number }}"
           # Unsigned: automatic signing would sign the archive for development, which needs a
           # registered device. The export step signs it for App Store distribution instead.
           xcodebuild archive \
@@ -102,6 +118,18 @@ jobs:
       - name: Check Release has no debug hooks
         shell: bash
         run: scripts/check_release_has_no_debug_hooks.sh "${RUNNER_TEMP}/VoiceMux.xcarchive/Products/Applications/VoiceMux.app"
+
+      # Only now, so nothing the archive ran had the key on disk.
+      - name: Write API key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          key_path="${RUNNER_TEMP}/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "${ASC_KEY_P8}" > "${key_path}"
+          printf 'ASC_KEY_PATH=%s\n' "${key_path}" >> "${GITHUB_ENV}"
 
       - name: Upload to TestFlight
         shell: bash
