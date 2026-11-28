@@ -168,6 +168,7 @@
 		45169CD8D2B104A681A0CD5D /* HerdrNoticePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 444D496C081C82A8FFD31B06 /* HerdrNoticePolicy.swift */; };
 		4582E7995DA15C39CE7606A5 /* TerminalClipboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 507614928D82488A039C6264 /* TerminalClipboardTests.swift */; };
 		45987FB9B2F5006C93CCD1F5 /* AgentTranscriptMapperTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D91F9372624DA9DC46938F92 /* AgentTranscriptMapperTests.swift */; };
+		46B26DEADA7FFC650DC83089 /* ConversationJourneyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C799FD5E560DC38B505F42B /* ConversationJourneyTests.swift */; };
 		46D6BA43FD0721FD86417144 /* herdr-07-surface-set-A.expected.json in Resources */ = {isa = PBXBuildFile; fileRef = A227142BAE67E95B2E551EB7 /* herdr-07-surface-set-A.expected.json */; };
 		46FC2327623B0DA6ECE69285 /* HerdrPaneImagesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12DA5D62ED4843C87043C76F /* HerdrPaneImagesTests.swift */; };
 		470B633C04FC6FB218B76E16 /* TerminalNavigationMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2004035C66178FBB0CBFC41 /* TerminalNavigationMenu.swift */; };
@@ -829,6 +830,7 @@
 		5BF2331931D521E58C54893F /* AgentDockSummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDockSummaryTests.swift; sourceTree = "<group>"; };
 		5C1315C3D6120AB2074A0E11 /* GhosttyTopLevelSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyTopLevelSurface.swift; sourceTree = "<group>"; };
 		5C1B1597D5379FFC95879A75 /* TerminalSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalSettingsTests.swift; sourceTree = "<group>"; };
+		5C799FD5E560DC38B505F42B /* ConversationJourneyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationJourneyTests.swift; sourceTree = "<group>"; };
 		5C8603ACDE11E09BB5FD6780 /* herdr-17-agent-view-A.c2s.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = "herdr-17-agent-view-A.c2s.bin"; sourceTree = "<group>"; };
 		5D1FAB37B6D771BE02FAF280 /* VoiceMuxSFTPUploadWindowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxSFTPUploadWindowTests.swift; sourceTree = "<group>"; };
 		5D44624986844F3D99525815 /* AgentLiveE2ETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentLiveE2ETests.swift; sourceTree = "<group>"; };
@@ -1217,6 +1219,7 @@
 			children = (
 				708BB7A515912FA8A54BE679 /* AgentJourneyHarness.swift */,
 				80F61FEAABCE8BAC477B5B38 /* ApprovalJourneyTests.swift */,
+				5C799FD5E560DC38B505F42B /* ConversationJourneyTests.swift */,
 			);
 			path = AgentJourneys;
 			sourceTree = "<group>";
@@ -2614,6 +2617,7 @@
 				8D26D20A916638DEE6C65061 /* ApprovalJourneyTests.swift in Sources */,
 				49086414247B71E6B8084DC6 /* BackendProblemTests.swift in Sources */,
 				1B1DA06ADDA16782E367F346 /* ConnectionProfileRepositoryTests.swift in Sources */,
+				46B26DEADA7FFC650DC83089 /* ConversationJourneyTests.swift in Sources */,
 				3F9B6916F2DC6599BE230F39 /* DebugConnectionProfileSeederTests.swift in Sources */,
 				5CA596E04371CD434D62271A /* DevAgentSeededCredentialStoreTests.swift in Sources */,
 				F1DFA69807E3AC76129CA421 /* ElevenLabsAgentTransportContractTests.swift in Sources */,

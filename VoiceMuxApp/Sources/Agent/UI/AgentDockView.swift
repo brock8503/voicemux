@@ -172,11 +172,17 @@ struct AgentDockView: View {
     /// A tap or a swipe up: before any conversation, a text one in the drawer with the keyboard, as Home's bar
     /// does; otherwise the drawer, at the card when the bar reads "Tap to review".
     private func activate(_ summary: AgentDockSummary) {
-        guard Self.showsPlaceholder(phase: session.phase, presentation: session.presentation) else {
-            expand(reviewing: summary.reviewTargetID)
+        Self.activate(session: session, summary: summary, launchesDocked: Self.launchesDocked)
+    }
+
+    /// What a tap on the bar does to `session`, for the view and its tests. `launchesDocked` starts the
+    /// conversation docked instead, for UI tests that watch the bar from its first moments.
+    static func activate(session: AgentSession, summary: AgentDockSummary, launchesDocked: Bool) {
+        guard showsPlaceholder(phase: session.phase, presentation: session.presentation) else {
+            expand(session: session, reviewing: summary.reviewTargetID)
             return
         }
-        if Self.launchesDocked {
+        if launchesDocked {
             Task { await session.launch(mode: .text, presentation: .docked) }
             return
         }
@@ -238,6 +244,10 @@ struct AgentDockView: View {
     /// Expands the bar; while it reads "Tap to review", the drawer opens at the card for `reviewing`. When the
     /// drawer can't be shown yet, it opens there once it can.
     private func expand(reviewing: String? = nil) {
+        Self.expand(session: session, reviewing: reviewing)
+    }
+
+    static func expand(session: AgentSession, reviewing: String? = nil) {
         if let reviewing { session.reviewTargetID = reviewing }
         session.presentation = .expanded
     }

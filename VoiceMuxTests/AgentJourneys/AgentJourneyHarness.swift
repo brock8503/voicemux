@@ -9,7 +9,7 @@ struct AgentJourney {
     let model: VoiceMuxRootModel
     let workspace: SavedWorkspace
     let control: VoiceMuxAppControl
-    private let transports: () -> [ScriptedAgentTransport]
+    private let allTransports: () -> [ScriptedAgentTransport]
 
     /// What the agent's tools asked of the app, as the UI tests' `agent.debug.calls` shows.
     var controlCalls: [String] { (model.router.control as? RecordingVoiceMuxAppControl)?.calls ?? [] }
@@ -32,7 +32,7 @@ struct AgentJourney {
     var isHighlighting: Bool { !model.agentHighlights.highlights.isEmpty }
 
     /// The transport of the conversation that started first.
-    var transport: ScriptedAgentTransport? { transports().first }
+    var transport: ScriptedAgentTransport? { transports.first }
 
     fileprivate init(
         model: VoiceMuxRootModel, workspace: SavedWorkspace, transports: @escaping () -> [ScriptedAgentTransport]
@@ -40,8 +40,11 @@ struct AgentJourney {
         self.model = model
         self.workspace = workspace
         self.control = VoiceMuxAppControl(model: model)
-        self.transports = transports
+        self.allTransports = transports
     }
+
+    /// Each conversation's transport, in the order they started.
+    var transports: [ScriptedAgentTransport] { allTransports() }
 
     /// Waits for `condition`, checking every few milliseconds, for up to `timeout`.
     func waitUntil(timeout: Duration = .seconds(2), _ condition: () -> Bool) async -> Bool {
@@ -63,8 +66,8 @@ struct AgentJourney {
         XCTAssertTrue(shown, "the session never listed its windows", file: file, line: line)
     }
 
-    func launch(_ mode: AgentMode = .text) async {
-        await model.agent.launch(mode: mode)
+    func launch(_ mode: AgentMode = .text, presentation: AgentPresentation? = nil) async {
+        await model.agent.launch(mode: mode, presentation: presentation)
     }
 }
 
@@ -78,7 +81,8 @@ extension XCTestCase {
         windows: [SimulatedTmuxServer.Window]? = nil,
         environment: [String: String] = [:],
         controlReplies: [String: Any]? = nil,
-        hostServerName: String? = nil
+        hostServerName: String? = nil,
+        extraSessions: [String] = []
     ) async throws -> AgentJourney {
         var environment = environment
         if let controlReplies {
@@ -98,6 +102,8 @@ extension XCTestCase {
                 server.sessionName = target.workspace.sessionName
                 return SimulatedTmuxControlTransport(server: server)
             },
+            // The server lists the seeded session and any extra ones, as VOICEMUX_UI_TEST_EXTRA_TMUX_SESSIONS adds.
+            tmuxSessionDiscoverer: { _, _, _ in ["ui-test"] + extraSessions },
             agentConfiguration: AgentConfiguration(
                 agentID: "test-agent", tokenEndpoint: nil, voiceEnabled: true, hostServerName: hostServerName
             ),
