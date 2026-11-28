@@ -45,6 +45,13 @@ jobs:
     permissions:
       contents: read
     steps:
+      # A re-run of this job doesn't re-run autopilot's guard, so it checks again before the secrets are used.
+      - name: Check who started it
+        env:
+          ACTOR: ${{ github.triggering_actor }}
+        shell: bash
+        run: '[[ "${ACTOR}" == brock8503 ]] || { printf "Only the owner can run autopilot (%s).\n" "${ACTOR}" >&2; exit 1; }'
+
       - name: Check out VoiceMux
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:

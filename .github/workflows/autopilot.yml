@@ -82,6 +82,7 @@ jobs:
     uses: ./.github/workflows/test-shards.yml
     with:
       ref: ${{ needs.guard.outputs.branch }}
+      trusted_ref: ${{ needs.guard.outputs.base_sha }}
       round: 1
 
   fix1:
@@ -106,6 +107,7 @@ jobs:
     uses: ./.github/workflows/test-shards.yml
     with:
       ref: ${{ needs.guard.outputs.branch }}
+      trusted_ref: ${{ needs.guard.outputs.base_sha }}
       round: 2
 
   fix2:
@@ -130,6 +132,7 @@ jobs:
     uses: ./.github/workflows/test-shards.yml
     with:
       ref: ${{ needs.guard.outputs.branch }}
+      trusted_ref: ${{ needs.guard.outputs.base_sha }}
       round: 3
 
   fix3:
@@ -154,6 +157,7 @@ jobs:
     uses: ./.github/workflows/test-shards.yml
     with:
       ref: ${{ needs.guard.outputs.branch }}
+      trusted_ref: ${{ needs.guard.outputs.base_sha }}
       round: 4
 
   land:
@@ -172,11 +176,26 @@ jobs:
     outputs:
       sha: ${{ steps.land.outputs.sha }}
     steps:
+      # A re-run of this job doesn't re-run the guard, so it checks again.
+      - name: Check who started it
+        env:
+          ACTOR: ${{ github.triggering_actor }}
+        shell: bash
+        run: '[[ "${ACTOR}" == brock8503 ]] || { printf "Only the owner can land autopilot runs (%s).\n" "${ACTOR}" >&2; exit 1; }'
+
       - name: Check out VoiceMux
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           ref: ${{ needs.guard.outputs.branch }}
           fetch-depth: 0
+
+      # The check runs as main had it when the run started: the branch's own copy is agent-written.
+      - name: Check out the trusted check
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ needs.guard.outputs.base_sha }}
+          path: .autopilot/base
+          persist-credentials: false
 
       - name: Land
         id: land
@@ -189,7 +208,7 @@ jobs:
         run: |
           set -euo pipefail
           sha="$(git rev-parse HEAD)"
-          scripts/autopilot_land_check.sh "${BASE}" "${sha}" "autopilot/runs/${RUN_ID}/ledger.md" "${PLAN}"
+          .autopilot/base/scripts/autopilot_land_check.sh "${BASE}" "${sha}" "autopilot/runs/${RUN_ID}/ledger.md" "${PLAN}"
           # No force: if main moved during the run this is rejected, and main stays as it is.
           git push origin "${sha}:refs/heads/main"
           printf 'sha=%s\n' "${sha}" >> "${GITHUB_OUTPUT}"
@@ -211,7 +230,9 @@ jobs:
   ship:
     name: Ship
     needs: land
-    if: inputs.ship && needs.land.result == 'success'
+    # !cancelled(): when the first test round passes, the later rounds are skipped, and a plain condition would
+    # skip this job too.
+    if: ${{ !cancelled() && inputs.ship && needs.land.result == 'success' }}
     uses: ./.github/workflows/testflight.yml
     secrets: inherit
     with:

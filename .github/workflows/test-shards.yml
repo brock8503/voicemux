@@ -10,6 +10,12 @@ on:
         description: Branch, tag or SHA to test.
         type: string
         required: true
+      trusted_ref:
+        description: >-
+          Where the gate's own scripts (the coverage gate and the results merge) come from, so the code under test
+          can't change them. Autopilot passes the main commit its run started from.
+        type: string
+        required: true
       round:
         description: Which test round this is, for artifact names.
         type: number
@@ -24,6 +30,10 @@ on:
         description: Branch, tag or SHA to test.
         type: string
         required: true
+      trusted_ref:
+        description: Where the gate's own scripts come from.
+        type: string
+        default: main
       round:
         description: Which test round this is, for artifact names.
         type: number
@@ -65,11 +75,16 @@ jobs:
               COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_LIMIT_SIZE=2G 2>&1 | tee -a "${RUNNER_TEMP}/build.log"
           done
 
+      # Artifacts drop file modes and symlinks, which the apps and frameworks need, so they travel as a tar.
+      - name: Pack products
+        shell: bash
+        run: tar -cf "${RUNNER_TEMP}/products.tar" -C "${RUNNER_TEMP}/DerivedData/Build" Products
+
       - name: Upload products
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: test-products-${{ inputs.round }}
-          path: ${{ runner.temp }}/DerivedData/Build/Products
+          path: ${{ runner.temp }}/products.tar
           retention-days: 1
 
       - name: Upload build log
@@ -133,7 +148,18 @@ jobs:
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: test-products-${{ inputs.round }}
-          path: ${{ runner.temp }}/Products
+          path: ${{ runner.temp }}/products-download
+
+      - name: Unpack products
+        shell: bash
+        run: tar -xf "${RUNNER_TEMP}/products-download/products.tar" -C "${RUNNER_TEMP}"
+
+      - name: Check out the gate's scripts
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ inputs.trusted_ref }}
+          path: .gate
+          persist-credentials: false
 
       - name: Wait for simulator
         shell: bash
@@ -161,7 +187,7 @@ jobs:
       - name: Check voice agent coverage
         if: matrix.coverage
         shell: bash
-        run: scripts/agent_coverage.sh "${RUNNER_TEMP}/${{ matrix.name }}.xcresult" 85
+        run: .gate/scripts/agent_coverage.sh "${RUNNER_TEMP}/${{ matrix.name }}.xcresult" 85
 
       - name: Delete simulator
         if: always() && steps.setup.outputs.simulator-udid != ''
@@ -264,13 +290,15 @@ jobs:
     outputs:
       passed: ${{ steps.merge.outputs.passed }}
     steps:
-      - name: Check out VoiceMux
+      - name: Check out the gate's scripts
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.trusted_ref }}
           persist-credentials: false
 
+      # Nothing to download when the build failed; the merge then reports that.
       - name: Download results
+        continue-on-error: true
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           pattern: test-results-${{ inputs.round }}-*
@@ -294,7 +322,7 @@ jobs:
         run: |
           set -euo pipefail
           out="${RUNNER_TEMP}/failures"
-          mapfile -t bundles < <(find "${RUNNER_TEMP}/results" -name '*.xcresult' -maxdepth 2 -type d)
+          mapfile -t bundles < <(find "${RUNNER_TEMP}/results" -maxdepth 2 -name '*.xcresult' -type d)
           status=0
           if (( ${#bundles[@]} > 0 )); then
             scripts/merge_test_results.sh "${out}" "${bundles[@]}" || status=$?
