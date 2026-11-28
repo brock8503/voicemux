@@ -22,6 +22,12 @@ struct AgentComposerView: View {
     static let enabledPlaceholder = "Ask about this session\u{2026}"
     static let disabledPlaceholder = "Start the conversation to type"
 
+    /// Whether the composer takes a message: only while the conversation is live.
+    static func isEnabled(phase: AgentPhase) -> Bool { phase == .live }
+
+    /// What the empty field says, enabled or not.
+    static func placeholder(isEnabled: Bool) -> String { isEnabled ? enabledPlaceholder : disabledPlaceholder }
+
     /// The draft as it would be sent, or nil when there is nothing to send.
     static func message(_ draft: String) -> String? {
         let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -55,7 +61,7 @@ struct AgentComposerView: View {
             onSend: send,
             options: GhosttyComposeBarOptions(
                 identifierPrefix: "agent.composer",
-                placeholder: isEnabled ? Self.enabledPlaceholder : Self.disabledPlaceholder,
+                placeholder: Self.placeholder(isEnabled: isEnabled),
                 allowsAttachments: false,
                 showsClose: isFocused && isEnabled,
                 // ⌄ and dragging the transcript already put the keyboard away.

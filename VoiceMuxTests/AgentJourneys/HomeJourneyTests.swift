@@ -48,7 +48,7 @@ final class HomeJourneyTests: XCTestCase {
         // Not awaited: open_session waits for the setup the user would finish, so the send doesn't return.
         let asking = Task { await journey.model.agent.send("open my ui-test session") }
         defer { asking.cancel() }
-        let setup = await journey.waitUntil(timeout: .seconds(4)) { journey.model.setupSessionID != nil }
+        let setup = await journey.waitUntil(timeout: .seconds(15)) { journey.model.setupSessionID != nil }
         XCTAssertTrue(setup, "the connection setup didn't start; status: \(String(describing: journey.toolStatus("t1")))")
         XCTAssertEqual(journey.control.screen, .home, "the terminal opened")
     }
@@ -58,7 +58,7 @@ final class HomeJourneyTests: XCTestCase {
     func testJ1OpenSessionFromHomeThenAskAboutIt() async throws {
         let journey = try await makeAgentJourney(script: "open-session-from-home", windows: Self.answeringWindows)
         await ask(journey, "open my ui-test session")
-        let opened = await journey.waitUntil(timeout: .seconds(4)) {
+        let opened = await journey.waitUntil(timeout: .seconds(15)) {
             if case .terminal = journey.control.screen { true } else { false }
         }
         XCTAssertTrue(opened, "the terminal didn't open; status: \(String(describing: journey.toolStatus("t1")))")

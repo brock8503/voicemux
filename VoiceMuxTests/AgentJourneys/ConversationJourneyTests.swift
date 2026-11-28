@@ -49,7 +49,8 @@ final class ConversationJourneyTests: XCTestCase {
     func testDockShowsToolCaptionThenAnswer() async throws {
         let journey = try await makeAgentJourney(
             script: "read-pane-on-start",
-            environment: ["VOICEMUX_UI_TEST_AGENT_CONTROL_REPLY_DELAY_MS": "300"],
+            // Long enough for a loaded runner to see the call running; the original holds it four seconds.
+            environment: ["VOICEMUX_UI_TEST_AGENT_CONTROL_REPLY_DELAY_MS": "1000"],
             controlReplies: ["readPane": ["pane": "%0", "text": "Test Case DrainTests failed", "truncated": false]]
         )
         await journey.openSession()
@@ -93,14 +94,15 @@ final class ConversationJourneyTests: XCTestCase {
         XCTAssertEqual(userTexts(journey).count, 1, "\(userTexts(journey))")
     }
 
-    /// AgentUITests.testComposerDisabledWhenNotLive: once the conversation fails, the composer is off and the
-    /// drawer says it ended. (The composer is enabled exactly while the phase is live; its placeholder and the
-    /// status pill's wording are the UI test's.)
+    /// AgentUITests.testComposerDisabledWhenNotLive: once the conversation fails, the composer is off and says to
+    /// start the conversation, through the rule and placeholder the drawer's composer uses. (The status pill's
+    /// wording is the UI test's.)
     func testComposerDisabledWhenNotLive() async throws {
         let journey = try await makeAgentJourney(script: "fail-on-text")
         await journey.openSession()
         await journey.launch()
         XCTAssertEqual(journey.model.agent.phase, .live)
+        XCTAssertTrue(AgentComposerView.isEnabled(phase: journey.model.agent.phase))
         await journey.model.agent.send("boom")
         let ended = await journey.waitUntil {
             if case .ended = journey.model.agent.phase { return true }
@@ -108,7 +110,9 @@ final class ConversationJourneyTests: XCTestCase {
             return false
         }
         XCTAssertTrue(ended, "phase: \(journey.model.agent.phase)")
-        XCTAssertNotEqual(journey.model.agent.phase, .live)
+        let enabled = AgentComposerView.isEnabled(phase: journey.model.agent.phase)
+        XCTAssertFalse(enabled, "the composer still takes a message")
+        XCTAssertEqual(AgentComposerView.placeholder(isEnabled: enabled), "Start the conversation to type")
     }
 
     /// AgentE2ETests.testJ2ReadPaneAndAnswer: the agent reads the pane and answers from it.

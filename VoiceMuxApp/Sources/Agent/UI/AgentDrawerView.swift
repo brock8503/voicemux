@@ -88,7 +88,7 @@ struct AgentDrawerView: View {
             AgentContextChips(context: context)
             AgentTranscriptView(session: session, approvalCard: approvalCard)
             AgentComposerView(
-                text: $session.composerDraft, isEnabled: session.phase == .live,
+                text: $session.composerDraft, isEnabled: AgentComposerView.isEnabled(phase: session.phase),
                 focusRequest: $session.composerFocusRequested,
                 isDictationBlocked: session.mode == .voice
             ) { text in

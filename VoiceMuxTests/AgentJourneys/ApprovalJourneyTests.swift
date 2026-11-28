@@ -69,6 +69,8 @@ final class ApprovalJourneyTests: XCTestCase {
         XCTAssertTrue(journey.transport?.log.contains { $0.hasPrefix("toolResult(t1)") } == true, "log: \(journey.transport?.log ?? [])")
         XCTAssertFalse(journey.controlCalls.contains { $0.hasPrefix("closeWindow") }, "calls: \(journey.controlCalls)")
         XCTAssertTrue(journey.model.approvals.pending.isEmpty, "the card still waits")
+        let record = try XCTUnwrap(journey.model.agent.toolRecord("t1"))
+        XCTAssertNil(journey.model.approvalCards.state(for: record), "the drawer would still draw the card")
     }
 
     /// AgentUITests.testMCPApprovalRunAnswersTheHostServer: a call the host server holds gets a card naming the
@@ -157,6 +159,8 @@ final class ApprovalJourneyTests: XCTestCase {
         let request = try await pending(journey, "t1")
         await journey.model.approvalCoordinator.deny(AgentApprovalCoordinator.Expected(request))
         XCTAssertTrue(journey.toolStatus("t1")?.contains("denied") == true, "status: \(String(describing: journey.toolStatus("t1")))")
+        let denied = try XCTUnwrap(journey.model.agent.toolRecord("t1"))
+        XCTAssertNil(journey.model.approvalCards.state(for: denied), "the drawer would still draw the card")
 
         journey.model.router.policy.typeFreely = true
         await journey.model.agent.send("type make test")
