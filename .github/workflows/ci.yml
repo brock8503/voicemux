@@ -120,20 +120,12 @@ jobs:
       - name: Check out VoiceMux
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
 
-      - name: Select Xcode
-        id: xcode
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -d "${XCODE_DEVELOPER_DIR}"
-          sudo xcode-select --switch "${XCODE_DEVELOPER_DIR}"
-          xcodebuild -version
-          printf 'build=%s\n' "$(xcodebuild -version | awk '/Build version/ {print $3}')" >> "${GITHUB_OUTPUT}"
-
-      # ElevenLabsWidget compiles a Metal shader, and Xcode 26 ships the Metal toolchain separately.
-      - name: Install Metal toolchain
-        shell: bash
-        run: xcodebuild -downloadComponent MetalToolchain
+      - name: Set up VoiceMux
+        id: setup
+        uses: ./.github/actions/voicemux-setup
+        with:
+          simulator-name: VoiceMux CI ${{ github.run_id }}
+          verify-release-mode: ${{ needs.changes.outputs.ghosttykit }}
 
       - name: Test authorized-key installer
         shell: bash
@@ -153,83 +145,9 @@ jobs:
         shell: bash
         run: scripts/test_agent_coverage.sh
 
-      - name: Install XcodeGen
-        env:
-          XCODEGEN_VERSION: 2.46.0
-          XCODEGEN_SHA256: 4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806
+      - name: Test test-results merge
         shell: bash
-        run: |
-          set -euo pipefail
-          zip_path="${RUNNER_TEMP}/xcodegen.zip"
-          curl --fail --location --silent --show-error --output "${zip_path}" \
-            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
-
-          actual_sha256="$(shasum -a 256 "${zip_path}" | awk '{print $1}')"
-          if [[ "${actual_sha256}" != "${XCODEGEN_SHA256}" ]]; then
-            printf 'Checksum mismatch for XcodeGen %s.\n  expected: %s\n  actual:   %s\n' \
-              "${XCODEGEN_VERSION}" "${XCODEGEN_SHA256}" "${actual_sha256}" >&2
-            exit 1
-          fi
-
-          ditto -x -k "${zip_path}" "${RUNNER_TEMP}"
-          printf '%s\n' "${RUNNER_TEMP}/xcodegen/bin" >> "${GITHUB_PATH}"
-          "${RUNNER_TEMP}/xcodegen/bin/xcodegen" --version
-
-      - name: Fetch GhosttyKit
-        shell: bash
-        run: scripts/fetch_ghosttykit.sh
-
-      - name: Verify GhosttyKit
-        shell: bash
-        run: scripts/fetch_ghosttykit.sh --verify
-
-      # The pinned checksum fixes the framework's bytes, so its build mode can
-      # only change with the pin, the check itself, or this workflow.
-      - name: Verify GhosttyKit build mode
-        if: needs.changes.outputs.ghosttykit == 'true'
-        env:
-          CONFIGURATION: Release
-          GHOSTTYKIT_XCFRAMEWORK: ${{ github.workspace }}/../ghostty-remux-upstream-rebuild/macos/GhosttyKit.xcframework
-        shell: bash
-        run: scripts/verify_ghosttykit_release_mode.sh
-
-      - name: Verify generated Xcode project
-        shell: bash
-        run: |
-          set -euo pipefail
-          xcodegen generate
-          git diff --exit-code -- VoiceMux.xcodeproj
-
-      - name: Restore Swift packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/SourcePackages
-          key: swift-packages-${{ runner.os }}-${{ hashFiles('VoiceMux.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
-          restore-keys: swift-packages-${{ runner.os }}-
-
-      # Pull requests restore the newest cache from main and never save one, so
-      # they don't fill the repository's cache space.
-      - name: Restore compilation cache
-        id: compilation-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
-          key: compilation-cache-${{ runner.os }}-${{ steps.xcode.outputs.build }}-${{ github.sha }}
-          restore-keys: compilation-cache-${{ runner.os }}-${{ steps.xcode.outputs.build }}-
-
-      # A new simulator's first boot keeps the runner busy for minutes. Booting
-      # it here overlaps that work with the build instead of stalling the short
-      # setup steps above.
-      - name: Create simulator
-        id: simulator
-        shell: bash
-        run: |
-          set -euo pipefail
-          runtime_id="$(xcrun simctl list runtimes --json | jq -r '[.runtimes[] | select(.isAvailable == true and .platform == "iOS")] | sort_by(.version | split(".") | map(tonumber)) | last.identifier')"
-          test -n "${runtime_id}"
-          udid="$(xcrun simctl create "VoiceMux CI ${GITHUB_RUN_ID}" com.apple.CoreSimulator.SimDeviceType.iPhone-17e "${runtime_id}")"
-          printf 'udid=%s\n' "${udid}" >> "${GITHUB_OUTPUT}"
-          xcrun simctl boot "${udid}"
+        run: scripts/test_merge_test_results.sh
 
       # The VoiceMux scheme builds the UI tests for testing too, so this one build
       # compiles everything the job checks. The size limit makes Xcode prune the
@@ -238,25 +156,25 @@ jobs:
       # limit, so half of it holds a full build's cache with room to grow.
       - name: Build for testing
         shell: bash
-        run: xcodebuild build-for-testing -project VoiceMux.xcodeproj -scheme VoiceMux -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" -enableCodeCoverage YES COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_LIMIT_SIZE=2G
+        run: xcodebuild build-for-testing -project VoiceMux.xcodeproj -scheme VoiceMux -destination "platform=iOS Simulator,id=${{ steps.setup.outputs.simulator-udid }}" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" -enableCodeCoverage YES COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_LIMIT_SIZE=2G
 
       - name: Save compilation cache
-        if: github.event_name != 'pull_request' && steps.compilation-cache.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && steps.setup.outputs.compilation-cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
-          key: ${{ steps.compilation-cache.outputs.cache-primary-key }}
+          key: ${{ steps.setup.outputs.compilation-cache-key }}
 
       - name: Wait for simulator
         shell: bash
-        run: xcrun simctl bootstatus "${{ steps.simulator.outputs.udid }}" -b
+        run: xcrun simctl bootstatus "${{ steps.setup.outputs.simulator-udid }}" -b
 
       - name: Run unit tests
         shell: bash
         run: |
           set -euo pipefail
           rm -rf "${RUNNER_TEMP}/VoiceMuxUnitTests.xcresult"
-          xcodebuild test-without-building -project VoiceMux.xcodeproj -scheme VoiceMux -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -only-testing:VoiceMuxTests -resultBundlePath "${RUNNER_TEMP}/VoiceMuxUnitTests.xcresult" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" -enableCodeCoverage YES
+          xcodebuild test-without-building -project VoiceMux.xcodeproj -scheme VoiceMux -destination "platform=iOS Simulator,id=${{ steps.setup.outputs.simulator-udid }}" -only-testing:VoiceMuxTests -resultBundlePath "${RUNNER_TEMP}/VoiceMuxUnitTests.xcresult" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" -enableCodeCoverage YES
 
       - name: Check voice agent coverage
         shell: bash
@@ -268,13 +186,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          xcodebuild build -project VoiceMux.xcodeproj -scheme VoiceMux -configuration Release -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -derivedDataPath "${RUNNER_TEMP}/ReleaseDerivedData" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" CODE_SIGNING_ALLOWED=NO
+          xcodebuild build -project VoiceMux.xcodeproj -scheme VoiceMux -configuration Release -destination "platform=iOS Simulator,id=${{ steps.setup.outputs.simulator-udid }}" -derivedDataPath "${RUNNER_TEMP}/ReleaseDerivedData" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" CODE_SIGNING_ALLOWED=NO
           scripts/check_release_has_no_debug_hooks.sh "${RUNNER_TEMP}/ReleaseDerivedData/Build/Products/Release-iphonesimulator/VoiceMux.app"
 
       - name: Delete simulator
-        if: always() && steps.simulator.outputs.udid != ''
+        if: always() && steps.setup.outputs.simulator-udid != ''
         shell: bash
-        run: xcrun simctl delete "${{ steps.simulator.outputs.udid }}"
+        run: xcrun simctl delete "${{ steps.setup.outputs.simulator-udid }}"
 
       - name: Upload test results
         if: failure()
@@ -296,61 +214,20 @@ jobs:
       - name: Check out VoiceMux
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
 
-      - name: Select Xcode
-        id: xcode
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -d "${XCODE_DEVELOPER_DIR}"
-          sudo xcode-select --switch "${XCODE_DEVELOPER_DIR}"
-          xcodebuild -version
-          printf 'build=%s\n' "$(xcodebuild -version | awk '/Build version/ {print $3}')" >> "${GITHUB_OUTPUT}"
-
-      - name: Install Metal toolchain
-        shell: bash
-        run: xcodebuild -downloadComponent MetalToolchain
-
-      - name: Fetch GhosttyKit
-        shell: bash
-        run: scripts/fetch_ghosttykit.sh
-
-      - name: Verify GhosttyKit
-        shell: bash
-        run: scripts/fetch_ghosttykit.sh --verify
-
-      - name: Restore Swift packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Set up VoiceMux
+        id: setup
+        uses: ./.github/actions/voicemux-setup
         with:
-          path: ${{ runner.temp }}/SourcePackages
-          key: swift-packages-${{ runner.os }}-${{ hashFiles('VoiceMux.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
-          restore-keys: swift-packages-${{ runner.os }}-
-
-      # Restores the cache the App job saves on main; this job never saves one.
-      - name: Restore compilation cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
-          key: compilation-cache-${{ runner.os }}-${{ steps.xcode.outputs.build }}-${{ github.sha }}
-          restore-keys: compilation-cache-${{ runner.os }}-${{ steps.xcode.outputs.build }}-
-
-      - name: Create simulator
-        id: simulator
-        shell: bash
-        run: |
-          set -euo pipefail
-          runtime_id="$(xcrun simctl list runtimes --json | jq -r '[.runtimes[] | select(.isAvailable == true and .platform == "iOS")] | sort_by(.version | split(".") | map(tonumber)) | last.identifier')"
-          test -n "${runtime_id}"
-          udid="$(xcrun simctl create "VoiceMux Agent UI ${GITHUB_RUN_ID}" com.apple.CoreSimulator.SimDeviceType.iPhone-17e "${runtime_id}")"
-          printf 'udid=%s\n' "${udid}" >> "${GITHUB_OUTPUT}"
-          xcrun simctl boot "${udid}"
+          simulator-name: VoiceMux Agent UI ${{ github.run_id }}
+          verify-release-mode: "false"
 
       - name: Build for testing
         shell: bash
-        run: xcodebuild build-for-testing -project VoiceMux.xcodeproj -scheme VoiceMuxUIOnly -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_LIMIT_SIZE=2G
+        run: xcodebuild build-for-testing -project VoiceMux.xcodeproj -scheme VoiceMuxUIOnly -destination "platform=iOS Simulator,id=${{ steps.setup.outputs.simulator-udid }}" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_LIMIT_SIZE=2G
 
       - name: Wait for simulator
         shell: bash
-        run: xcrun simctl bootstatus "${{ steps.simulator.outputs.udid }}" -b
+        run: xcrun simctl bootstatus "${{ steps.setup.outputs.simulator-udid }}" -b
 
       # The scripted journeys drive the app through the simulated agent; a test that fails once is
       # retried once before it fails the job.
@@ -359,12 +236,12 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf "${RUNNER_TEMP}/VoiceMuxAgentUITests.xcresult"
-          xcodebuild test-without-building -project VoiceMux.xcodeproj -scheme VoiceMuxUIOnly -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -only-testing:VoiceMuxUITests/AgentUITests -only-testing:VoiceMuxUITests/AgentE2ETests -retry-tests-on-failure -test-iterations 2 -resultBundlePath "${RUNNER_TEMP}/VoiceMuxAgentUITests.xcresult" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages"
+          xcodebuild test-without-building -project VoiceMux.xcodeproj -scheme VoiceMuxUIOnly -destination "platform=iOS Simulator,id=${{ steps.setup.outputs.simulator-udid }}" -only-testing:VoiceMuxUITests/AgentUITests -only-testing:VoiceMuxUITests/AgentE2ETests -retry-tests-on-failure -test-iterations 2 -resultBundlePath "${RUNNER_TEMP}/VoiceMuxAgentUITests.xcresult" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages"
 
       - name: Delete simulator
-        if: always() && steps.simulator.outputs.udid != ''
+        if: always() && steps.setup.outputs.simulator-udid != ''
         shell: bash
-        run: xcrun simctl delete "${{ steps.simulator.outputs.udid }}"
+        run: xcrun simctl delete "${{ steps.setup.outputs.simulator-udid }}"
 
       # Always uploaded: the bundle holds the journeys' screenshots as well as any failures.
       - name: Upload test results

@@ -1,0 +1,327 @@
+name: Test shards
+
+# Everything CI requires, split across runners: one build for testing, test shards that run on it in parallel,
+# and the checks beside them. Autopilot calls it on its branch after each implement or fix round; it can also be
+# run by hand. It gets no secrets: the code it tests may be agent-written.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Branch, tag or SHA to test.
+        type: string
+        required: true
+      round:
+        description: Which test round this is, for artifact names.
+        type: number
+        required: true
+    outputs:
+      passed:
+        description: "'true' when every check and test passed."
+        value: ${{ jobs.result.outputs.passed }}
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or SHA to test.
+        type: string
+        required: true
+      round:
+        description: Which test round this is, for artifact names.
+        type: number
+        default: 1
+
+permissions:
+  contents: read
+
+env:
+  XCODE_DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+
+jobs:
+  build:
+    name: Build for testing
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Check out VoiceMux
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Set up VoiceMux
+        uses: ./.github/actions/voicemux-setup
+
+      # The unit tests' products build with coverage for the agent coverage gate; the UI-only scheme builds the
+      # UI tests. Both land in one derived data folder, so the second build reuses the first.
+      - name: Build for testing
+        shell: bash
+        run: |
+          set -euo pipefail
+          for scheme in VoiceMux VoiceMuxUIOnly; do
+            xcodebuild build-for-testing -project VoiceMux.xcodeproj -scheme "${scheme}" \
+              -destination "generic/platform=iOS Simulator" \
+              -derivedDataPath "${RUNNER_TEMP}/DerivedData" \
+              -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" \
+              -enableCodeCoverage YES \
+              COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_LIMIT_SIZE=2G 2>&1 | tee -a "${RUNNER_TEMP}/build.log"
+          done
+
+      - name: Upload products
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: test-products-${{ inputs.round }}
+          path: ${{ runner.temp }}/DerivedData/Build/Products
+          retention-days: 1
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: test-build-log-${{ inputs.round }}
+          path: ${{ runner.temp }}/build.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  shard:
+    name: Tests (${{ matrix.name }})
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: unit
+            scheme: VoiceMux
+            only: -only-testing:VoiceMuxTests
+            retry: ""
+            coverage: true
+          - name: agent-ui
+            scheme: VoiceMuxUIOnly
+            only: -only-testing:VoiceMuxUITests/AgentUITests
+            retry: -retry-tests-on-failure -test-iterations 2
+            coverage: false
+          - name: agent-e2e
+            scheme: VoiceMuxUIOnly
+            only: -only-testing:VoiceMuxUITests/AgentE2ETests
+            retry: -retry-tests-on-failure -test-iterations 2
+            coverage: false
+          - name: app-ui
+            scheme: VoiceMuxUIOnly
+            only: -only-testing:VoiceMuxUITests/VoiceMuxAppUITests
+            retry: ""
+            coverage: false
+          - name: menus-ui
+            scheme: VoiceMuxUIOnly
+            only: -only-testing:VoiceMuxUITests/NavigationMenuUITests -only-testing:VoiceMuxUITests/ShortcutPaletteUITests
+            retry: ""
+            coverage: false
+    steps:
+      - name: Check out VoiceMux
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Set up VoiceMux
+        id: setup
+        uses: ./.github/actions/voicemux-setup
+        with:
+          build: "false"
+          simulator-name: VoiceMux ${{ matrix.name }} ${{ github.run_id }}
+
+      - name: Download products
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: test-products-${{ inputs.round }}
+          path: ${{ runner.temp }}/Products
+
+      - name: Wait for simulator
+        shell: bash
+        run: xcrun simctl bootstatus "${{ steps.setup.outputs.simulator-udid }}" -b
+
+      - name: Run tests
+        env:
+          SCHEME: ${{ matrix.scheme }}
+          ONLY: ${{ matrix.only }}
+          RETRY: ${{ matrix.retry }}
+          UDID: ${{ steps.setup.outputs.simulator-udid }}
+          SHARD: ${{ matrix.name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          xctestrun="$(find "${RUNNER_TEMP}/Products" -maxdepth 1 -name "${SCHEME}_*.xctestrun" | head -1)"
+          test -n "${xctestrun}"
+          read -r -a only <<< "${ONLY}"
+          read -r -a retry <<< "${RETRY}"
+          xcodebuild test-without-building -xctestrun "${xctestrun}" \
+            -destination "platform=iOS Simulator,id=${UDID}" \
+            "${only[@]}" ${RETRY:+"${retry[@]}"} \
+            -resultBundlePath "${RUNNER_TEMP}/${SHARD}.xcresult"
+
+      - name: Check voice agent coverage
+        if: matrix.coverage
+        shell: bash
+        run: scripts/agent_coverage.sh "${RUNNER_TEMP}/${{ matrix.name }}.xcresult" 85
+
+      - name: Delete simulator
+        if: always() && steps.setup.outputs.simulator-udid != ''
+        shell: bash
+        run: xcrun simctl delete "${{ steps.setup.outputs.simulator-udid }}"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: test-results-${{ inputs.round }}-${{ matrix.name }}
+          path: ${{ runner.temp }}/${{ matrix.name }}.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
+
+  checks:
+    name: Script tests and Release build
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Check out VoiceMux
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Set up VoiceMux
+        uses: ./.github/actions/voicemux-setup
+
+      - name: Script tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          scripts/test_install_authorized_key.sh
+          scripts/test_remote_program_command.sh
+          python3 scripts/test_sync_agent_tools.py
+          scripts/test_agent_coverage.sh
+          scripts/test_merge_test_results.sh
+          for test in scripts/test_autopilot_*.sh; do
+            [[ -e "${test}" ]] && "${test}"
+          done
+
+      # Release compiles out the DEBUG-only test and probe hooks: it must build without them, and none of them may
+      # be left in what it built.
+      - name: Build Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild build -project VoiceMux.xcodeproj -scheme VoiceMux -configuration Release \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "${RUNNER_TEMP}/ReleaseDerivedData" \
+            -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" CODE_SIGNING_ALLOWED=NO
+          scripts/check_release_has_no_debug_hooks.sh "${RUNNER_TEMP}/ReleaseDerivedData/Build/Products/Release-iphonesimulator/VoiceMux.app"
+
+  mcp:
+    name: voicemux-mcp
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tools/voicemux-mcp
+    steps:
+      - name: Check out VoiceMux
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/voicemux-mcp/package-lock.json
+
+      - name: Install tmux
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y tmux
+
+      - name: Test
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run typecheck
+          npm test
+          VOICEMUX_MCP_INTEGRATION=1 npm test
+
+  result:
+    name: Result
+    needs: [build, shard, checks, mcp]
+    if: always()
+    runs-on: macos-26
+    timeout-minutes: 15
+    outputs:
+      passed: ${{ steps.merge.outputs.passed }}
+    steps:
+      - name: Check out VoiceMux
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Download results
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          pattern: test-results-${{ inputs.round }}-*
+          path: ${{ runner.temp }}/results
+
+      - name: Download build log
+        continue-on-error: true
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: test-build-log-${{ inputs.round }}
+          path: ${{ runner.temp }}/build-log
+
+      - name: Merge results
+        id: merge
+        env:
+          BUILD: ${{ needs.build.result }}
+          SHARD: ${{ needs.shard.result }}
+          CHECKS: ${{ needs.checks.result }}
+          MCP: ${{ needs.mcp.result }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="${RUNNER_TEMP}/failures"
+          mapfile -t bundles < <(find "${RUNNER_TEMP}/results" -name '*.xcresult' -maxdepth 2 -type d)
+          status=0
+          if (( ${#bundles[@]} > 0 )); then
+            scripts/merge_test_results.sh "${out}" "${bundles[@]}" || status=$?
+          else
+            mkdir -p "${out}"
+            printf '# Test failures\n\nNo test results were produced.\n' > "${out}/failures.md"
+          fi
+          {
+            printf '\n## Jobs\n\n'
+            printf -- '- build: %s\n- shards: %s\n- script tests and Release build: %s\n- voicemux-mcp: %s\n' \
+              "${BUILD}" "${SHARD}" "${CHECKS}" "${MCP}"
+            if [[ "${BUILD}" != success && -f "${RUNNER_TEMP}/build-log/build.log" ]]; then
+              printf '\n## Build errors\n\n```\n'
+              grep -E 'error:' "${RUNNER_TEMP}/build-log/build.log" | sort -u | head -50 || true
+              printf '```\n'
+            fi
+          } >> "${out}/failures.md"
+          passed=false
+          if [[ "${status}" == 0 && "${BUILD}" == success && "${SHARD}" == success && "${CHECKS}" == success && "${MCP}" == success ]]; then
+            passed=true
+          fi
+          printf 'passed=%s\n' "${passed}" >> "${GITHUB_OUTPUT}"
+          cat "${out}/failures.md" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload failures
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: test-failures-${{ inputs.round }}
+          path: ${{ runner.temp }}/failures/failures.md
+          retention-days: 7
