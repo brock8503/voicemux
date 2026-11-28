@@ -33,7 +33,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let servers = ["Alpha", "Beta", "Gamma"].map {
             SavedServer(displayName: $0, host: "server.example.test", username: "demo")
         }
-        let harness = makeHarness(servers: servers)
+        let harness = makeRootModelHarness(servers: servers)
         await harness.model.load()
         let firstOrder = [servers[1].id, servers[0].id, servers[2].id]
         let lastOrder = [servers[2].id, servers[1].id, servers[0].id]
@@ -65,7 +65,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let servers = ["Alpha", "Beta"].map {
             SavedServer(displayName: $0, host: "server.example.test", username: "demo")
         }
-        let harness = makeHarness(servers: servers)
+        let harness = makeRootModelHarness(servers: servers)
         await harness.model.load()
         let failed = expectation(description: "save failure presented")
         let observation = harness.model.$serverOrderSaveFailed.filter { $0 }.sink { _ in failed.fulfill() }
@@ -103,7 +103,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let stale = SavedWorkspace(serverID: pair.server.id, sessionName: "stale")
         let discoverer = RecordingTmuxSessionDiscoverer(results: [.success(["main", "ops", "ops"])])
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [existing, stale],
             identities: [pair.identity],
@@ -144,7 +144,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let discoverer = RecordingTmuxSessionDiscoverer(
             results: [.success(["ops"]), .success(["ops"]), .success(["ops"])]
         )
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [herdrOps],
             identities: [pair.identity],
@@ -176,7 +176,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
                 .success(["second"]),
             ]
         )
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [first.server, second.server],
             identities: [first.identity, second.identity],
             tmuxSessionDiscoverer: { target, _, _ in
@@ -209,7 +209,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
                 .success(["main", "ops"]),
             ]
         )
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity],
             tmuxSessionDiscoverer: { target, _, _ in
@@ -258,7 +258,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             DiscoveredSession(name: "default", isRunning: true),
             DiscoveredSession(name: "agents", isRunning: false),
         ]
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [],
             identities: [pair.identity],
@@ -283,7 +283,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testAMissingHerdrIsHerdrsProblemAlone() async throws {
         let pair = makePasswordBackedServer()
         let saved = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "default")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [saved],
             identities: [pair.identity],
@@ -318,7 +318,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let pair = makePasswordBackedServer()
         var server = pair.server
         server.tmuxExecutablePath = "/opt/tools/tmux"
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             identities: [pair.identity],
             tmuxSessionDiscoverer: { _, _, _ in throw RemoteProgramFailure.notFound }
@@ -340,7 +340,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testAServerNeitherBackendCouldCheckIsAFailedCheck() async throws {
         struct Unreachable: Error {}
         let pair = makePasswordBackedServer()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [],
             identities: [pair.identity],
@@ -433,7 +433,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let gone = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "gone")
         let listed = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "default")
         let tmuxNamedLikeHerdr = SavedWorkspace(serverID: pair.server.id, backend: .tmux, sessionName: "default")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [gone, listed, tmuxNamedLikeHerdr],
             identities: [pair.identity],
@@ -456,7 +456,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     func testADiscoveredHerdrSessionOpensAsHerdr() async throws {
         let pair = makePasswordBackedServer()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [],
             identities: [pair.identity],
@@ -484,7 +484,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let pair = makePasswordBackedServer()
         let workspace = SavedWorkspace(serverID: pair.server.id, sessionName: "main")
         let discoverer = SuspendingTmuxSessionDiscoverer()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [workspace],
             identities: [pair.identity],
@@ -519,7 +519,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
                 .success(["main"]),
             ]
         )
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity],
             tmuxSessionDiscoverer: { target, _, _ in
@@ -566,7 +566,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
                 .success(["main", "ops"]),
             ]
         )
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [workspace],
             identities: [pair.identity],
@@ -609,7 +609,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let pair = makePasswordBackedServer()
         let workspace = SavedWorkspace(serverID: pair.server.id, sessionName: "main")
         let herdrDiscoverer = FirstSuspendingTmuxSessionDiscoverer(laterNames: ["agents"])
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [workspace],
             identities: [pair.identity],
@@ -655,7 +655,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testReturningToTheAppResumesACheckTheBackgroundCutShort() async throws {
         let pair = makePasswordBackedServer()
         let tmuxDiscoverer = FirstSuspendingTmuxSessionDiscoverer(laterNames: ["main"])
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity],
             tmuxSessionDiscoverer: { target, _, _ in
@@ -681,7 +681,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     /// once, and an activation without a trip to the background (a notification pulled down) doesn't.
     func testReturningFromTheBackgroundChecksConnectionsOnce() async throws {
         let reasons = NIOLockedValueBox<[String]>([])
-        let harness = makeHarness(sshConnectionChecker: { reason, _ in
+        let harness = makeRootModelHarness(sshConnectionChecker: { reason, _ in
             reasons.withLockedValue { $0.append(reason) }
         })
         await harness.model.load()
@@ -704,7 +704,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testReturningOfflineChecksConnectionsWhenTheNetworkComesBack() async throws {
         let reasons = NIOLockedValueBox<[String]>([])
         let networkPath = TestNetworkPath(isUsable: false)
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             sshConnectionChecker: { reason, _ in reasons.withLockedValue { $0.append(reason) } },
             networkPath: networkPath
         )
@@ -728,7 +728,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
                 .success(["main"]),
             ]
         )
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity],
             tmuxSessionDiscoverer: { target, _, _ in
@@ -764,7 +764,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testDeletedServerRejectsStaleTmuxRefreshResult() async throws {
         let pair = makePasswordBackedServer()
         let discoverer = SuspendingTmuxSessionDiscoverer()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity],
             tmuxSessionDiscoverer: { target, _, _ in
@@ -898,7 +898,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     func testInstallTargetUsesDraftStableIDAndNormalizedEndpoint() throws {
-        let harness = makeHarness()
+        let harness = makeRootModelHarness()
         var draft = makePublicKeyInstallDraft()
         draft.host = " \nserver.example.test\t "
         draft.port = "2222"
@@ -925,7 +925,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     func testInstallTargetIgnoresDisplayNameSessionAndTmuxValidation() throws {
-        let harness = makeHarness()
+        let harness = makeRootModelHarness()
         var draft = makePublicKeyInstallDraft()
         draft.displayName = ""
         draft.tmuxExecutablePath = "relative/tmux"
@@ -942,7 +942,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     func testInstallTargetRejectsMissingEndpointOrInvalidKey() {
-        let harness = makeHarness()
+        let harness = makeRootModelHarness()
 
         assertPublicKeyInstallTargetError(.invalidHost, model: harness.model) {
             $0.host = " \n "
@@ -968,7 +968,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let recorder = RootModelPublicKeyInstallerRecorder(
             results: [.success(VoiceMuxSSHExecResult(exitStatus: 0, stdout: Data(), stderr: Data()))]
         )
-        let harness = makeHarness(publicKeyInstaller: makePublicKeyInstaller(recorder: recorder))
+        let harness = makeRootModelHarness(publicKeyInstaller: makePublicKeyInstaller(recorder: recorder))
         let draft = makePublicKeyInstallDraft()
         let expectedTarget = try harness.model.publicKeyInstallTarget(for: draft)
         harness.model.beginNewServer()
@@ -989,7 +989,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let recorder = RootModelPublicKeyInstallerRecorder(
             results: [.success(VoiceMuxSSHExecResult(exitStatus: 0, stdout: Data(), stderr: Data()))]
         )
-        let harness = makeHarness(publicKeyInstaller: makePublicKeyInstaller(recorder: recorder))
+        let harness = makeRootModelHarness(publicKeyInstaller: makePublicKeyInstaller(recorder: recorder))
         var draft = makePublicKeyInstallDraft()
         draft.password = "normal connection password"
         harness.model.beginNewServer()
@@ -1015,7 +1015,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let recorder = RootModelPublicKeyInstallerRecorder(
             results: [.success(VoiceMuxSSHExecResult(exitStatus: 0, stdout: Data(), stderr: Data()))]
         )
-        let harness = makeHarness(publicKeyInstaller: makePublicKeyInstaller(recorder: recorder))
+        let harness = makeRootModelHarness(publicKeyInstaller: makePublicKeyInstaller(recorder: recorder))
         let draft = makePublicKeyInstallDraft()
         let expectedTarget = try harness.model.publicKeyInstallTarget(for: draft)
         harness.model.beginNewServer()
@@ -1034,7 +1034,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     func testSetupHasChangesOnlyWhileTheDraftDiffersFromItsStart() {
-        let harness = makeHarness()
+        let harness = makeRootModelHarness()
         harness.model.beginNewServer()
         XCTAssertEqual(harness.model.connectionSetup?.hasChanges, false)
 
@@ -1046,7 +1046,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     func testTrustSetupHostKeyStoresChallengeForDraftServerID() throws {
-        let harness = makeHarness()
+        let harness = makeRootModelHarness()
         harness.model.beginNewServer()
         let draft = try setupDraft(from: harness.model)
         let challenge = makeHostKeyChallenge(serverID: draft.serverID, host: "setup.example.test")
@@ -1065,7 +1065,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     func testCancelNewServerRemovesProvisionalTrust() async throws {
-        let harness = makeHarness()
+        let harness = makeRootModelHarness()
         await harness.model.load()
         harness.model.beginNewServer()
         let draft = try setupDraft(from: harness.model)
@@ -1084,7 +1084,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let recorder = RootModelPublicKeyInstallerRecorder(
             results: [.success(VoiceMuxSSHExecResult(exitStatus: 0, stdout: Data(), stderr: Data()))]
         )
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             publicKeyInstaller: makePublicKeyInstaller(recorder: recorder)
         )
         await harness.model.load()
@@ -1142,7 +1142,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     func testCancelEditServerRestoresExactPriorTrustIdentity() async throws {
         let pair = makePasswordBackedServer()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity]
         )
@@ -1188,7 +1188,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     func testCancelEditServerRestoresOriginalTrustAbsence() async throws {
         let pair = makePasswordBackedServer()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity]
         )
@@ -1217,7 +1217,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let recorder = RootModelPublicKeyInstallerRecorder(
             results: [.success(VoiceMuxSSHExecResult(exitStatus: 0, stdout: Data(), stderr: Data()))]
         )
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity],
             publicKeyInstaller: makePublicKeyInstaller(recorder: recorder)
@@ -1292,7 +1292,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     func testEditServerSaveFailureRestoresExactPriorTrustAndPreservesUnrelatedTrust() async throws {
         let pair = makePasswordBackedServer()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity]
         )
@@ -1347,7 +1347,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     func testEditServerSaveFailureRestoresTrustAbsenceAndPreservesUnrelatedTrust() async throws {
         let pair = makePasswordBackedServer()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity]
         )
@@ -1390,7 +1390,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     func testEditServerTrustRollbackFailurePreservesPrimarySaveError() async throws {
         let pair = makePasswordBackedServer()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity]
         )
@@ -1438,7 +1438,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     func testBeginEditServerSnapshotsTrustAfterCredentialLoad() async throws {
         let pair = makePasswordBackedServer()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity]
         )
@@ -1488,7 +1488,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     func testSuccessfulEditServerRetainsAcceptedUpdatedTrust() async throws {
         let pair = makePasswordBackedServer()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity]
         )
@@ -1533,7 +1533,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     func testEditServerSaveSerializesConcurrentCancellation() async throws {
         let pair = makePasswordBackedServer()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity]
         )
@@ -1600,7 +1600,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     func testPostCommitEditServerFailureCannotResumeAcrossConcurrentCancellation() async throws {
         let pair = makePasswordBackedServer()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity]
         )
@@ -1668,7 +1668,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testWorkspaceSetupCancellationPreservesAcceptedTrust() async throws {
         let pair = makePasswordBackedServer()
         let workspace = SavedWorkspace(serverID: pair.server.id, sessionName: "base")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [workspace],
             identities: [pair.identity]
@@ -1731,7 +1731,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testSaveNewServerPersistsNoWorkspaceAndReturnsToLibrary() async throws {
         let verifier = RecordingSSHAccessVerifier(results: [.success(())])
         let discoverer = RecordingTmuxSessionDiscoverer(results: [.success(["base", "ops"])])
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             tmuxSessionDiscoverer: { target, _, _ in
                 try await discoverer.discover(target)
             },
@@ -1786,7 +1786,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
                 ),
             ]
         )
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             tmuxSessionDiscoverer: { target, _, _ in
                 try await discoverer.discover(target)
             }
@@ -1822,7 +1822,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let discoverer = RecordingTmuxSessionDiscoverer(
             results: [.failure(SSHAccessVerificationError.commandFailed(status: 1))]
         )
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity],
             tmuxSessionDiscoverer: { target, _, _ in
@@ -1840,7 +1840,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     func testNewServerVerificationFailureKeepsDraftWithoutPersistingProfile() async throws {
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             sshAccessVerifier: { _, _, _ in
                 throw SSHAccessVerificationError.commandFailed(status: 1)
             }
@@ -1876,7 +1876,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     /// with the key, not that the server rejected it.
     func testNewServerWithADeviceKeyThatCantSignSaysWhyNotThatTheServerRejectedIt() async throws {
         let key = SecureEnclaveSSHKey(representation: Data([1]), publicKey: P256.Signing.PrivateKey().publicKey.x963Representation)
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             sshAccessVerifier: { _, _, _ in
                 throw SecureEnclaveSSHError.keyUnusable
             }
@@ -1904,7 +1904,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testNewServerHostKeyTrustRetriesVerificationBeforePersistence() async throws {
         let verifier = RecordingSSHAccessVerifier(results: [])
         let discoverer = RecordingTmuxSessionDiscoverer(results: [.success(["base"])])
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             tmuxSessionDiscoverer: { target, _, _ in
                 try await discoverer.discover(target)
             },
@@ -1959,7 +1959,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     func testNewServerPersistenceFailureKeepsDraftAndTrustUntilCancel() async throws {
         let verifier = RecordingSSHAccessVerifier(results: [])
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             sshAccessVerifier: { target, _, _ in
                 try await verifier.verify(target)
             }
@@ -2018,7 +2018,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     func testSaveNewServerPersistsNoneAuthenticationWithoutCredential() async throws {
         let verifier = RecordingSSHAccessVerifier(results: [.success(())])
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             sshAccessVerifier: { target, _, _ in
                 try await verifier.verify(target)
             }
@@ -2056,7 +2056,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let key = SecureEnclaveSSHKey(representation: Data([1]), publicKey: P256.Signing.PrivateKey().publicKey.x963Representation)
         let credential = SSHPrivateKeyCredential(privateKeyPEM: "", secureEnclaveKey: key)
         let verifier = RecordingSSHAccessVerifier(results: [.success(())])
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             sshAccessVerifier: { target, _, _ in
                 try await verifier.verify(target)
             }
@@ -2102,7 +2102,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let identity = SSHIdentity(name: "Mac mini", authenticationKind: .privateKey)
         let server = SavedServer(displayName: "Mac mini", host: "mac-mini.local", username: "test", identityID: identity.id)
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(servers: [server], workspaces: [workspace], identities: [identity])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [workspace], identities: [identity])
 
         await harness.model.load()
         await harness.model.connect(to: workspace.id)
@@ -2192,7 +2192,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             username: "builder"
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(servers: [server], workspaces: [workspace])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [workspace])
         try await harness.credentialHelper.savePassword("demo-password", for: server.id)
 
         await harness.model.load()
@@ -2231,7 +2231,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let prewarmer = RecordingSSHConnectionPrewarmer()
         let transportFactory = RecordingRootTransportFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [firstServer, secondServer],
             workspaces: [
                 olderFirstWorkspace,
@@ -2303,7 +2303,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let prewarmer = RecordingSSHConnectionPrewarmer()
         let transportFactory = RecordingRootTransportFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [activeServer],
             workspaces: [activeWorkspace],
             identities: [activePasswordBackedServer.identity],
@@ -2376,7 +2376,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let prewarmer = SuspendingSSHConnectionPrewarmer()
         let transportFactory = RecordingRootTransportFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             transportFactory: { target, trustedHostStore, sshConnectionPool in
@@ -2417,7 +2417,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let prewarmer = SuspendingSSHConnectionPrewarmer()
         let transportFactory = RecordingRootTransportFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             identities: [passwordBackedServer.identity],
@@ -2478,7 +2478,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let prewarmer = SuspendingSSHConnectionPrewarmer()
         let transportFactory = RecordingRootTransportFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             transportFactory: { target, trustedHostStore, sshConnectionPool in
@@ -2530,7 +2530,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let prewarmer = RecordingSSHConnectionPrewarmer()
         let transportFactory = RecordingRootTransportFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [warmedWorkspace, activatedWorkspace],
             transportFactory: { target, trustedHostStore, sshConnectionPool in
@@ -2580,7 +2580,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             identities: [passwordBackedServer.identity]
@@ -2614,7 +2614,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
         let other = SavedServer(displayName: "Other", host: "other.example.com", username: "demo", identityID: UUID())
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server, other],
             workspaces: [
                 SavedWorkspace(serverID: server.id, sessionName: "build", lastOpenedAt: Date(timeIntervalSince1970: 100)),
@@ -2645,7 +2645,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     func testBeginNewWorkspaceReportsFailureWhileAnotherSetupOwnsTheModel() async throws {
         let passwordBackedServer = makePasswordBackedServer()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [passwordBackedServer.server],
             identities: [passwordBackedServer.identity]
         )
@@ -2663,7 +2663,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let server = passwordBackedServer.server
         let base = SavedWorkspace(serverID: server.id, sessionName: "base")
         let generated = SavedWorkspace(serverID: server.id, sessionName: "session-2")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [base, generated],
             identities: [passwordBackedServer.identity]
@@ -2690,7 +2690,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             identities: [passwordBackedServer.identity]
@@ -2716,7 +2716,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             identities: [passwordBackedServer.identity]
@@ -2739,7 +2739,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testCancelNewWorkspaceFromLibraryReturnsToLibrary() async throws {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [],
             identities: [passwordBackedServer.identity]
@@ -2758,7 +2758,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testNewWorkspaceSavesTypedSessionNameAndConnectsExistingServer() async throws {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [],
             identities: [passwordBackedServer.identity]
@@ -2795,7 +2795,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testNewWorkspaceValidationDoesNotRequireHiddenServerFields() async throws {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [],
             identities: [passwordBackedServer.identity]
@@ -2843,7 +2843,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             sessionName: "logs",
             lastOpenedAt: Date(timeIntervalSince1970: 200)
         )
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [base, logs],
             identities: [passwordBackedServer.identity]
@@ -2871,7 +2871,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testBeginEditServerWorksWithoutExistingWorkspaces() async throws {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [],
             identities: [passwordBackedServer.identity]
@@ -2907,7 +2907,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             username: "demo",
             identityID: identity.id
         )
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [],
             identities: [identity]
@@ -2930,7 +2930,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             identities: [passwordBackedServer.identity]
@@ -2959,7 +2959,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             identities: [passwordBackedServer.identity]
@@ -3002,7 +3002,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             identities: [passwordBackedServer.identity]
@@ -3031,7 +3031,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             identities: [passwordBackedServer.identity]
@@ -3072,7 +3072,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let server = passwordBackedServer.server
         let base = SavedWorkspace(serverID: server.id, sessionName: "base")
         let logs = SavedWorkspace(serverID: server.id, sessionName: "logs")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [base, logs],
             identities: [passwordBackedServer.identity]
@@ -3100,7 +3100,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testEditServerSavesServerWithoutCreatingWorkspaceOrOpeningTerminal() async throws {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [],
             identities: [passwordBackedServer.identity]
@@ -3141,7 +3141,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             ),
             .success(["base"]),
         ])
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             identities: [passwordBackedServer.identity],
             tmuxSessionDiscoverer: { target, _, _ in
@@ -3176,7 +3176,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
         let discoverer = FirstSuspendingTmuxSessionDiscoverer(laterNames: ["new"])
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             identities: [passwordBackedServer.identity],
             tmuxSessionDiscoverer: { target, _, _ in
@@ -3215,7 +3215,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             .success(["base"]),
             .success(["base"]),
         ])
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             identities: [passwordBackedServer.identity],
             tmuxSessionDiscoverer: { target, _, _ in
@@ -3259,7 +3259,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testEditServerFromPasswordToNoneDeletesCredential() async throws {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [],
             identities: [passwordBackedServer.identity]
@@ -3290,7 +3290,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testEditServerFromPasswordToNoneRestoresCredentialWhenServerSaveFails() async throws {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [],
             identities: [passwordBackedServer.identity]
@@ -3323,7 +3323,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testEditServerRestoresIdentityAndCredentialWhenServerSaveFails() async throws {
         let passwordBackedServer = makePasswordBackedServer()
         let server = passwordBackedServer.server
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [],
             identities: [passwordBackedServer.identity]
@@ -3359,7 +3359,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let modelFactory = RecordingTerminalScreenModelFactory()
         let transportFactory = RecordingRootTransportFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             identities: [passwordBackedServer.identity],
@@ -3417,7 +3417,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let modelFactory = RecordingTerminalScreenModelFactory()
         let attachmentFactory = RecordingAttachmentTransferServiceFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             identities: [passwordBackedServer.identity],
@@ -3470,7 +3470,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             sessionName: "base",
             lastOpenedAt: lastOpenedAt
         )
-        let harness = makeHarness(servers: [server], workspaces: [workspace])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [workspace])
         try await harness.credentialHelper.savePassword("demo-password", for: server.id)
         await harness.model.load()
         await harness.model.beginEditWorkspace(serverID: server.id, workspaceID: workspace.id)
@@ -3496,7 +3496,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let modelFactory = RecordingTerminalScreenModelFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             settings: settings,
@@ -3535,7 +3535,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let base = SavedWorkspace(serverID: server.id, sessionName: "base")
         let logs = SavedWorkspace(serverID: server.id, sessionName: "logs")
-        let harness = makeHarness(servers: [server], workspaces: [base, logs])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [base, logs])
         try await harness.credentialHelper.savePassword("demo-password", for: server.id)
 
         await harness.model.load()
@@ -3564,7 +3564,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let modelFactory = RecordingTerminalScreenModelFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             terminalScreenModelFactory: modelFactory.factory
@@ -3595,7 +3595,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             identityID: identity.id
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             identities: [identity]
@@ -3622,7 +3622,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             username: "builder",
             identityID: identity.id
         )
-        let harness = makeHarness(servers: [server], identities: [identity])
+        let harness = makeRootModelHarness(servers: [server], identities: [identity])
         try await harness.credentialStore.saveCredential(.password("identity-secret"), identityID: identity.id)
 
         await harness.model.load()
@@ -3651,7 +3651,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             identityID: identity.id
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             identities: [identity]
@@ -3676,7 +3676,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let base = SavedWorkspace(serverID: server.id, sessionName: "base")
         let logs = SavedWorkspace(serverID: server.id, sessionName: "logs")
         let modelFactory = RecordingTerminalScreenModelFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [base, logs],
             terminalScreenModelFactory: modelFactory.factory
@@ -3711,7 +3711,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let modelFactory = RecordingTerminalScreenModelFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             terminalScreenModelFactory: modelFactory.factory
@@ -3737,7 +3737,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let modelFactory = RecordingTerminalScreenModelFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             terminalScreenModelFactory: modelFactory.factory
@@ -3765,7 +3765,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let modelFactory = RecordingTerminalScreenModelFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             terminalScreenModelFactory: modelFactory.factory
@@ -3807,7 +3807,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let modelFactory = RecordingTerminalScreenModelFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             terminalScreenModelFactory: modelFactory.factory
@@ -3836,7 +3836,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let modelFactory = RecordingTerminalScreenModelFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             terminalScreenModelFactory: modelFactory.factory
@@ -3869,7 +3869,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let modelFactory = RecordingTerminalScreenModelFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             terminalScreenModelFactory: modelFactory.factory
@@ -3904,7 +3904,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let modelFactory = RecordingTerminalScreenModelFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             terminalScreenModelFactory: modelFactory.factory
@@ -3934,7 +3934,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let modelFactory = RecordingTerminalScreenModelFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             terminalScreenModelFactory: modelFactory.factory
@@ -3960,7 +3960,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let base = SavedWorkspace(serverID: server.id, sessionName: "base")
         let logs = SavedWorkspace(serverID: server.id, sessionName: "logs")
         let modelFactory = RecordingTerminalScreenModelFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [base, logs],
             identities: [passwordBackedServer.identity],
@@ -3998,7 +3998,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let transportFactory = RecordingRootTransportFactory()
         let modelFactory = RecordingTerminalScreenModelFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             settingsRepository: FailingSaveTerminalSettingsRepository(),
@@ -4045,7 +4045,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             username: "builder"
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(servers: [server], workspaces: [workspace])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [workspace])
         try await harness.credentialHelper.savePassword("secret", for: server.id)
         await harness.model.load()
         await harness.model.connect(to: workspace.id)
@@ -4072,7 +4072,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     func testRuntimeUpdateOutcomeReportsMissingSessionWithoutMutation() {
-        let harness = makeHarness()
+        let harness = makeRootModelHarness()
         let update = TerminalRuntimeStateUpdate(
             workspaceID: UUID(),
             instanceID: UUID(),
@@ -4094,7 +4094,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             username: "builder"
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(servers: [server], workspaces: [workspace])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [workspace])
         try await harness.credentialHelper.savePassword("secret", for: server.id)
         await harness.model.load()
         await harness.model.connect(to: workspace.id)
@@ -4122,7 +4122,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             username: "builder"
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(servers: [server], workspaces: [workspace])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [workspace])
         try await harness.credentialHelper.savePassword("secret", for: server.id)
         await harness.model.load()
         await harness.model.connect(to: workspace.id)
@@ -4155,7 +4155,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let pair = makePasswordBackedServer()
         let workspace = SavedWorkspace(serverID: pair.server.id, sessionName: "base")
         let factory = RecordingTerminalScreenModelFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [workspace],
             identities: [pair.identity],
@@ -4175,7 +4175,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testNewSessionCreatesTheSession() async throws {
         let pair = makePasswordBackedServer()
         let factory = RecordingTerminalScreenModelFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             identities: [pair.identity],
             terminalScreenModelFactory: factory.factory
@@ -4195,7 +4195,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let pair = makePasswordBackedServer()
         let server = pair.server
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             identities: [pair.identity]
@@ -4262,7 +4262,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             username: "builder"
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(servers: [server], workspaces: [workspace])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [workspace])
         try await harness.credentialHelper.savePassword("secret", for: server.id)
         await harness.model.load()
         await harness.model.connect(to: workspace.id)
@@ -4316,7 +4316,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             username: "builder"
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(servers: [server], workspaces: [workspace])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [workspace])
         try await harness.credentialHelper.savePassword("secret", for: server.id)
         await harness.model.load()
         await harness.model.connect(to: workspace.id)
@@ -4352,7 +4352,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             username: "builder"
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(servers: [server], workspaces: [workspace])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [workspace])
         try await harness.credentialHelper.savePassword("secret", for: server.id)
         await harness.model.load()
         await harness.model.connect(to: workspace.id)
@@ -4413,7 +4413,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
                 username: "builder"
             )
             let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-            let harness = makeHarness(servers: [server], workspaces: [workspace])
+            let harness = makeRootModelHarness(servers: [server], workspaces: [workspace])
             try await harness.credentialHelper.savePassword("secret", for: server.id)
             await harness.model.load()
             await harness.model.connect(to: workspace.id)
@@ -4443,7 +4443,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             username: "builder"
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(servers: [server], workspaces: [workspace])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [workspace])
         try await harness.credentialHelper.savePassword("secret", for: server.id)
         await harness.model.load()
         await harness.model.connect(to: workspace.id)
@@ -4481,7 +4481,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let transportFactory = RecordingRootTransportFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             transportFactory: { target, trustedHostStore, sshConnectionPool in
@@ -4526,7 +4526,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let base = SavedWorkspace(serverID: server.id, sessionName: "base")
         let logs = SavedWorkspace(serverID: server.id, sessionName: "logs")
-        let harness = makeHarness(servers: [server], workspaces: [base, logs])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [base, logs])
         try await harness.credentialHelper.savePassword("demo-password", for: server.id)
 
         await harness.model.load()
@@ -4548,7 +4548,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let zeta = SavedWorkspace(serverID: server.id, sessionName: "zeta")
         let mid = SavedWorkspace(serverID: server.id, sessionName: "mid")
         let alpha = SavedWorkspace(serverID: server.id, sessionName: "alpha")
-        let harness = makeHarness(servers: [server], workspaces: [zeta, mid, alpha])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [zeta, mid, alpha])
         try await harness.credentialHelper.savePassword("demo-password", for: server.id)
 
         await harness.model.load()
@@ -4565,7 +4565,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     func testUpdateTerminalSettingsPersistsSettings() async throws {
-        let harness = makeHarness()
+        let harness = makeRootModelHarness()
         await harness.model.load()
         let updated = TerminalSettings(fontSize: 18, theme: .voicemuxLight)
 
@@ -4586,7 +4586,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
         let factory = RecordingTerminalScreenModelFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
             settings: TerminalSettings(fontSize: nil, theme: .voicemuxDark),
@@ -4655,7 +4655,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     // MARK: - Agent
 
     func testScenePhaseBackgroundEndsTextConversation() async throws {
-        let harness = makeHarness()
+        let harness = makeRootModelHarness()
         await harness.model.load()
         await harness.model.agent.launch(mode: .text)
         XCTAssertEqual(harness.model.agent.phase, .live)
@@ -4672,7 +4672,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     func testScenePhaseBackgroundLeavesVoiceConversation() async throws {
-        let harness = makeHarness()
+        let harness = makeRootModelHarness()
         await harness.model.load()
         await harness.model.agent.launch(mode: .voice)
         XCTAssertEqual(harness.model.agent.phase, .live)
@@ -4702,7 +4702,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     /// plan 02 rule), so an MCP approval that arrives meanwhile is queued as it arrives and its card is up,
     /// waiting, when the app returns; Run then answers the host server.
     func testMCPApprovalShownAfterReturningToForeground() async throws {
-        let harness = makeHarness(agentConfiguration: Self.hostServerConfiguration, agentScript: Self.mcpApprovalScript)
+        let harness = makeRootModelHarness(agentConfiguration: Self.hostServerConfiguration, agentScript: Self.mcpApprovalScript)
         await harness.model.load()
         await harness.model.agent.launch(mode: .voice)
         XCTAssertEqual(harness.model.agent.phase, .live)
@@ -4726,7 +4726,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     /// Text: a text conversation ends when the app goes to the background (plan 02), so an MCP approval waiting
     /// in it shows cancelled on return and the host server is never answered.
     func testMCPApprovalInATextConversationIsCancelledByTheBackground() async throws {
-        let harness = makeHarness(agentConfiguration: Self.hostServerConfiguration, agentScript: Self.mcpApprovalScript)
+        let harness = makeRootModelHarness(agentConfiguration: Self.hostServerConfiguration, agentScript: Self.mcpApprovalScript)
         await harness.model.load()
         await harness.model.agent.launch(mode: .text)
         await harness.model.agent.send("host")
@@ -4743,48 +4743,6 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(harness.agentTransports.created.first?.mcpApprovals, [:])
     }
 
-    /// Denying the agent's close_window card runs nothing and tells the agent, on the UI tests' simulated tmux and
-    /// their bundled script: AgentUITests.testDenyNeverRunsAndAgentIsTold's journey, in-process.
-    func testDeniedCloseWindowNeverRunsAndTheAgentIsTold() async throws {
-        let server = SavedServer(displayName: "UI Test Server", host: "example.com", username: "tester")
-        let workspace = SavedWorkspace(serverID: server.id, sessionName: "ui-test")
-        let harness = makeHarness(
-            servers: [server],
-            workspaces: [workspace],
-            transportFactory: { _, _, _ in
-                SimulatedTmuxControlTransport(server: SimulatedTmuxServer(windows: [
-                    .init(id: 0, index: 0, name: "window-0", panes: [0]),
-                ]))
-            },
-            agentScript: .fixture("close-window-approval")
-        )
-        try await harness.credentialHelper.savePassword("demo-password", for: server.id)
-        await harness.model.load()
-        await harness.model.connect(to: workspace.id)
-        // As in the UI test, the session is on screen, its windows listed, before the agent starts.
-        let control = VoiceMuxAppControl(model: harness.model)
-        let shown = await waitUntil {
-            if case .terminal(let terminal) = control.screen { return !terminal.windows.isEmpty }
-            return false
-        }
-        XCTAssertTrue(shown, "the session never listed its windows")
-        await harness.model.agent.launch(mode: .text)
-
-        let request = try XCTUnwrap(
-            harness.model.approvals.pending.first,
-            "no approval card for close_window; t1: \(String(describing: harness.model.agent.toolRecord("t1")?.status))"
-        )
-        XCTAssertEqual(request.id, "t1")
-        XCTAssertEqual(harness.model.agent.toolRecord("t1")?.status, .awaitingApproval)
-
-        await harness.model.approvalCoordinator.deny(AgentApprovalCoordinator.Expected(request))
-
-        let record = try XCTUnwrap(harness.model.agent.toolRecord("t1"))
-        guard case .denied = record.status else { return XCTFail("t1 is \(record.status), not denied") }
-        XCTAssertEqual(harness.agentTransports.created.first?.sentToolResults, ["t1"])
-        XCTAssertTrue(harness.model.approvals.pending.isEmpty)
-    }
-
 #if DEBUG
     func testScenePhaseBackgroundFinishesDictation() async throws {
         let composer = GhosttyComposerModel(
@@ -4795,7 +4753,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
                 authorizationClient: .debugAuthorized
             )
         )
-        let harness = makeHarness(composer: composer)
+        let harness = makeRootModelHarness(composer: composer)
         await harness.model.load()
         composer.draft = "Please"
         composer.startDictation()
@@ -4811,7 +4769,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 #endif
 
     func testAgentLaunchFailsWithoutConfiguredAgent() async throws {
-        let harness = makeHarness(agentConfiguration: nil)
+        let harness = makeRootModelHarness(agentConfiguration: nil)
         await harness.model.load()
 
         await harness.model.agent.launch(mode: .text)
@@ -4824,7 +4782,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     func testReloadAgentConfigurationPicksUpSavedAgent() async throws {
-        let harness = makeHarness(agentConfiguration: nil)
+        let harness = makeRootModelHarness(agentConfiguration: nil)
         await harness.model.load()
         XCTAssertNil(harness.model.agentConfiguration)
         let saved = AgentConfiguration(agentID: "saved-agent", tokenEndpoint: nil, voiceEnabled: false)
@@ -4839,7 +4797,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     func testSaveAgentConfigurationPersistsAndReloads() async throws {
-        let harness = makeHarness(agentConfiguration: nil)
+        let harness = makeRootModelHarness(agentConfiguration: nil)
         await harness.model.load()
         let hadSecretBefore = await harness.model.hasStoredAgentSecret()
         XCTAssertFalse(hadSecretBefore)
@@ -4861,7 +4819,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     func testAgentSecretEditKeepSetAndClear() async throws {
-        let harness = makeHarness(agentConfiguration: nil)
+        let harness = makeRootModelHarness(agentConfiguration: nil)
         await harness.model.load()
         let saved = AgentConfiguration(agentID: "a", tokenEndpoint: nil, voiceEnabled: true)
         try await harness.model.saveAgentConfiguration(saved, secret: .set("first"))
@@ -4885,7 +4843,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     func testRemoveAgentSecretKeepsStoredConfiguration() async throws {
-        let harness = makeHarness(agentConfiguration: nil)
+        let harness = makeRootModelHarness(agentConfiguration: nil)
         await harness.model.load()
         let saved = AgentConfiguration(
             agentID: "kept-agent",
@@ -4919,7 +4877,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     func testAgentContextStartsOnHomeAndPassesDynamicVariables() async throws {
-        let harness = makeHarness()
+        let harness = makeRootModelHarness()
         await harness.model.load()
 
         XCTAssertEqual(harness.model.agentContext, AgentContextSnapshot(screen: "home"))
@@ -4935,7 +4893,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let base = SavedWorkspace(serverID: server.id, sessionName: "base")
         let logs = SavedWorkspace(serverID: server.id, sessionName: "logs")
-        let harness = makeHarness(servers: [server], workspaces: [base, logs])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [base, logs])
         try await harness.credentialHelper.savePassword("demo-password", for: server.id)
         await harness.model.load()
         await harness.model.connect(to: base.id)
@@ -4973,7 +4931,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             username: "builder"
         )
         let main = SavedWorkspace(serverID: server.id, sessionName: "main")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [main],
             transportFactory: { _, _, _ in
@@ -5004,7 +4962,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
     func testAgentHighlightsFollowAFocusOnlyWindowChange() async throws {
         let server = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
         let main = SavedWorkspace(serverID: server.id, sessionName: "main")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [main],
             transportFactory: { _, _, _ in
@@ -5055,7 +5013,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     func testEnablingWidgetEndsVoiceMuxConversation() async throws {
         addTeardownBlock { UserDefaults.standard.removeObject(forKey: VoiceMuxRootModel.useSDKWidgetDefaultsKey) }
-        let harness = makeHarness(servers: [], workspaces: [])
+        let harness = makeRootModelHarness(servers: [], workspaces: [])
         await harness.model.load()
         await harness.model.agent.launch(mode: .text)
         XCTAssertEqual(harness.model.agent.phase, .live)
@@ -5070,7 +5028,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     func testEnablingWidgetSetsTheFlagBeforeTheConversationEnds() async throws {
         addTeardownBlock { UserDefaults.standard.removeObject(forKey: VoiceMuxRootModel.useSDKWidgetDefaultsKey) }
-        let harness = makeHarness(servers: [], workspaces: [])
+        let harness = makeRootModelHarness(servers: [], workspaces: [])
         await harness.model.load()
         await harness.model.agent.launch(mode: .text)
         let transport = try XCTUnwrap(harness.agentTransports.created.first)
@@ -5090,7 +5048,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     func testNoVoiceMuxConversationStartsWhileWidgetIsOn() async throws {
         addTeardownBlock { UserDefaults.standard.removeObject(forKey: VoiceMuxRootModel.useSDKWidgetDefaultsKey) }
-        let harness = makeHarness(servers: [], workspaces: [])
+        let harness = makeRootModelHarness(servers: [], workspaces: [])
         await harness.model.load()
         await harness.model.setUsesSDKWidget(true)
 
@@ -5113,7 +5071,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             username: "builder"
         )
         let base = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(servers: [server], workspaces: [base])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [base])
         try await harness.credentialHelper.savePassword("demo-password", for: server.id)
         await harness.model.load()
         await harness.model.agent.launch(mode: .text)
@@ -5136,7 +5094,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let base = SavedWorkspace(serverID: server.id, sessionName: "base")
         let logs = SavedWorkspace(serverID: server.id, sessionName: "logs")
-        let harness = makeHarness(servers: [server], workspaces: [base, logs])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [base, logs])
         try await harness.credentialHelper.savePassword("demo-password", for: server.id)
         await harness.model.load()
         await harness.model.connect(to: base.id)
@@ -5171,7 +5129,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
             username: "builder"
         )
         let base = SavedWorkspace(serverID: server.id, sessionName: "base")
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [base],
             agentScript: .fixture("tool-while-connecting")
@@ -5201,7 +5159,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let base = SavedWorkspace(serverID: server.id, sessionName: "base")
         let logs = SavedWorkspace(serverID: server.id, sessionName: "logs")
-        let harness = makeHarness(servers: [server], workspaces: [base, logs])
+        let harness = makeRootModelHarness(servers: [server], workspaces: [base, logs])
         try await harness.credentialHelper.savePassword("demo-password", for: server.id)
         await harness.model.load()
         await harness.model.connect(to: base.id)
@@ -5232,8 +5190,8 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     /// Where the harness's discovery finds tmux and Herdr.
-    fileprivate nonisolated static let tmuxPath = "/usr/bin/tmux"
-    fileprivate nonisolated static let herdrPath = "/usr/local/bin/herdr"
+    nonisolated static let tmuxPath = "/usr/bin/tmux"
+    nonisolated static let herdrPath = "/usr/local/bin/herdr"
 
     /// `TmuxScreenModel` starts connecting in `init`.
     private func waitForConnecting(
@@ -5379,7 +5337,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let workspace = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "agents")
         let opener = RecordingHerdrBridgeOpener()
         let transportFactory = RecordingRootTransportFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [workspace],
             identities: [pair.identity],
@@ -5426,7 +5384,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let pair = makePasswordBackedServer()
         let workspace = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "agents")
         let opener = RecordingHerdrBridgeOpener()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [workspace],
             identities: [pair.identity],
@@ -5460,7 +5418,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let pair = makePasswordBackedServer()
         let workspace = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "agents")
         let opener = RecordingHerdrBridgeOpener()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [workspace],
             identities: [pair.identity],
@@ -5495,7 +5453,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let pair = makePasswordBackedServer()
         let workspace = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "agents")
         let opener = RecordingHerdrBridgeOpener()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [workspace],
             identities: [pair.identity],
@@ -5730,7 +5688,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         addTeardownBlock { @MainActor in Haptic.follow(.default) }
         var saved = TerminalSettings.default
         saved.vibratesForBellsAndAgents = false
-        let harness = makeHarness(settings: saved)
+        let harness = makeRootModelHarness(settings: saved)
         await harness.model.load()
         XCTAssertFalse(Haptic.rules.allows(.bellsAndAgents))
         XCTAssertTrue(Haptic.rules.allows(.keysAndButtons))
@@ -5758,7 +5716,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let pair = makePasswordBackedServer()
         let workspace = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "agents")
         let opener = RecordingHerdrBridgeOpener()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [workspace],
             identities: [pair.identity],
@@ -5800,7 +5758,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let workspace = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "agents")
         let discoverer = SuspendingTmuxSessionDiscoverer()
         let opener = RecordingHerdrBridgeOpener()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [pair.server],
             workspaces: [workspace],
             identities: [pair.identity],
@@ -5842,7 +5800,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         let prewarmer = RecordingSSHConnectionPrewarmer()
         let transportFactory = RecordingRootTransportFactory()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: [herdrServer, tmuxServer],
             workspaces: [herdrWorkspace, tmuxWorkspace],
             transportFactory: { target, trustedHostStore, _ in
@@ -5921,162 +5879,6 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 }
 
-/// The harness builder lives on every test case so `makeRootModelFixture` can offer it to tests in
-/// other files.
-@MainActor
-extension XCTestCase {
-    fileprivate func makeHarness(
-        servers: [SavedServer] = [],
-        workspaces: [SavedWorkspace] = [],
-        identities: [SSHIdentity] = [],
-        settings: TerminalSettings = .default,
-        settingsRepository: (any TerminalSettingsRepository)? = nil,
-        transportFactory: (@Sendable (
-            SessionTarget,
-            TrustedHostStore,
-            VoiceMuxSSHRootService
-        ) -> any TmuxControlTransport)? = nil,
-        sshConnectionPrewarmer: (@Sendable (
-            SessionTarget,
-            TrustedHostStore,
-            VoiceMuxSSHRootService
-        ) async -> Void)? = nil,
-        sshConnectionChecker: (@Sendable (String, VoiceMuxSSHRootService) async -> Void)? = nil,
-        networkPath: TestNetworkPath = TestNetworkPath(),
-        attachmentTransferServiceFactory: (@Sendable (
-            SessionTarget,
-            TrustedHostStore,
-            VoiceMuxSSHRootService
-        ) -> any GhosttyAttachmentTransferService)? = nil,
-        tmuxSessionDiscoverer: (@Sendable (
-            SessionTarget,
-            TrustedHostStore,
-            VoiceMuxSSHRootService
-        ) async throws -> [String])? = nil,
-        sshAccessVerifier: (@Sendable (
-            SessionTarget,
-            TrustedHostStore,
-            VoiceMuxSSHRootService
-        ) async throws -> Void)? = nil,
-        publicKeyInstaller: SSHPublicKeyInstaller? = nil,
-        herdrBridgeOpener: (@Sendable (
-            SessionTarget,
-            HerdrBridgeKind,
-            TrustedHostStore,
-            VoiceMuxSSHRootService
-        ) async throws -> any HerdrBridgeTransport)? = nil,
-        herdrSessionDiscoverer: (@Sendable (
-            SessionTarget,
-            TrustedHostStore,
-            VoiceMuxSSHRootService
-        ) async throws -> [DiscoveredSession])? = nil,
-        terminalScreenModelFactory: VoiceMuxRootModel.TerminalScreenModelFactory? = nil,
-        agentConfiguration: AgentConfiguration? = AgentConfiguration(
-            agentID: "test-agent",
-            tokenEndpoint: nil,
-            voiceEnabled: true
-        ),
-        agentScript: AgentScript = .liveOnStart,
-        composer: GhosttyComposerModel? = nil
-    ) -> VoiceMuxRootModelHarness {
-        let profileRepository = TestConnectionProfileRepository(
-            servers: servers,
-            workspaces: workspaces,
-            identities: identities
-        )
-        let settingsRepository = settingsRepository ?? TestTerminalSettingsRepository(settings: settings)
-        let shortcutRepository = FileBackedShortcutRepository(rootURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true))
-        let credentialStore = TestSSHCredentialStore()
-        let credentialHelper = TestServerCredentialStore(
-            profileRepository: profileRepository,
-            credentialStore: credentialStore
-        )
-        let trustedHostRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let trustedHostStore = TrustedHostStore(rootURL: trustedHostRoot)
-        let resolvedTransportFactory = transportFactory ?? { _, _, _ in
-            DeterministicTmuxControlTransport(chunks: [])
-        }
-        let resolvedSSHConnectionPrewarmer = sshConnectionPrewarmer ?? { _, _, _ in }
-        let resolvedAttachmentTransferServiceFactory = attachmentTransferServiceFactory ?? { _, _, _ in
-            FailingGhosttyAttachmentTransferService()
-        }
-        let resolvedTmuxSessionDiscoverer = tmuxSessionDiscoverer ?? { _, _, _ in [] }
-        let resolvedHerdrSessionDiscoverer = herdrSessionDiscoverer ?? { _, _, _ in [] }
-        let resolvedPublicKeyInstaller = publicKeyInstaller ?? makePublicKeyInstaller(
-            recorder: RootModelPublicKeyInstallerRecorder(results: [])
-        )
-        let resolvedTerminalScreenModelFactory = terminalScreenModelFactory ?? makeTestTerminalScreenModel
-        let agentCredentialStore = InMemoryAgentCredentialStore(configuration: agentConfiguration)
-        let agentTransports = RecordingAgentTransportFactory(script: agentScript)
-        let dependencies = VoiceMuxAppDependencies(
-            profileRepository: profileRepository,
-            settingsRepository: settingsRepository,
-            shortcutRepository: shortcutRepository,
-            credentialStore: credentialStore,
-            trustedHostStore: trustedHostStore,
-            publicKeyInstaller: resolvedPublicKeyInstaller,
-            transportFactory: resolvedTransportFactory,
-            sshConnectionPrewarmer: resolvedSSHConnectionPrewarmer,
-            sshConnectionChecker: sshConnectionChecker ?? { _, _ in },
-            attachmentTransferServiceFactory: resolvedAttachmentTransferServiceFactory,
-            tmuxSessionDiscoverer: { target, trustedHostStore, sshRootService in
-                SessionListing(
-                    executablePath: VoiceMuxRootModelTests.tmuxPath,
-                    sessions: try await resolvedTmuxSessionDiscoverer(target, trustedHostStore, sshRootService)
-                        .map { DiscoveredSession(name: $0, isRunning: true) }
-                )
-            },
-            herdrSessionDiscoverer: { target, trustedHostStore, sshRootService in
-                SessionListing(
-                    executablePath: VoiceMuxRootModelTests.herdrPath,
-                    sessions: try await resolvedHerdrSessionDiscoverer(target, trustedHostStore, sshRootService)
-                )
-            },
-            sshAccessVerifier: sshAccessVerifier ?? { _, _, _ in },
-            herdrBridgeOpener: herdrBridgeOpener ?? { _, _, _, _ in
-                throw HerdrBridgeError.channel("this test opens no Herdr bridge")
-            },
-            debugConnectionSeeder: { _, _ in false },
-            agentCredentialStore: agentCredentialStore,
-            agentTransportFactory: { configuration in agentTransports.make(configuration) }
-        )
-
-        return VoiceMuxRootModelHarness(
-            model: VoiceMuxRootModel(
-                dependencies: dependencies,
-                terminalScreenModelFactory: resolvedTerminalScreenModelFactory,
-                composer: composer ?? GhosttyComposerModel(),
-                makeNetworkPathObserver: { onUsablePathChange in
-                    networkPath.attach(onUsablePathChange)
-                    return networkPath
-                }
-            ),
-            profileRepository: profileRepository,
-            settingsRepository: settingsRepository,
-            credentialHelper: credentialHelper,
-            credentialStore: credentialStore,
-            trustedHostRoot: trustedHostRoot,
-            agentCredentialStore: agentCredentialStore,
-            agentTransports: agentTransports
-        )
-    }
-
-    fileprivate func makePublicKeyInstaller(
-        recorder: RootModelPublicKeyInstallerRecorder
-    ) -> SSHPublicKeyInstaller {
-        SSHPublicKeyInstaller(
-            installationCommand: "fixture installation command",
-            commandRunner: { target, credential, command, stdin in
-                try await recorder.run(
-                    target: target,
-                    credential: credential,
-                    command: command,
-                    stdin: stdin
-                )
-            }
-        )
-    }
-}
 
 /// A root model over the root-model tests' dependencies, for tests in other files.
 @MainActor
@@ -6104,7 +5906,7 @@ extension XCTestCase {
         onTmuxDiscovery: @escaping @Sendable () async -> Void = {}
     ) -> RootModelFixture {
         let opener = RecordingHerdrBridgeOpener()
-        let harness = makeHarness(
+        let harness = makeRootModelHarness(
             servers: servers,
             workspaces: workspaces,
             transportFactory: { target, _, _ in tmuxTransport(target.workspace.sessionName) },
@@ -6125,35 +5927,7 @@ extension XCTestCase {
     }
 }
 
-private struct VoiceMuxRootModelHarness {
-    let model: VoiceMuxRootModel
-    let profileRepository: TestConnectionProfileRepository
-    let settingsRepository: any TerminalSettingsRepository
-    let credentialHelper: TestServerCredentialStore
-    let credentialStore: TestSSHCredentialStore
-    let trustedHostRoot: URL
-    let agentCredentialStore: InMemoryAgentCredentialStore
-    let agentTransports: RecordingAgentTransportFactory
-}
 
-/// Makes a scripted agent transport for each launch and keeps them, with the configurations asked for.
-@MainActor
-private final class RecordingAgentTransportFactory {
-    private let script: AgentScript
-    private(set) var created: [ScriptedAgentTransport] = []
-    private(set) var configurations: [AgentConfiguration] = []
-
-    init(script: AgentScript) {
-        self.script = script
-    }
-
-    func make(_ configuration: AgentConfiguration) -> any AgentTransport {
-        let transport = ScriptedAgentTransport(script: script)
-        created.append(transport)
-        configurations.append(configuration)
-        return transport
-    }
-}
 
 private enum RootModelSetupTestError: Error {
     case expectedSetup
@@ -6292,7 +6066,7 @@ private actor FirstSuspendingTmuxSessionDiscoverer {
     }
 }
 
-private actor RootModelPublicKeyInstallerRecorder {
+actor RootModelPublicKeyInstallerRecorder {
     private var results: [Result<VoiceMuxSSHExecResult, Error>]
     private var targets: [SSHPublicKeyInstallTarget] = []
     private var credentials: [SSHCredential] = []
@@ -6323,22 +6097,6 @@ private actor RootModelPublicKeyInstallerRecorder {
     }
 }
 
-@MainActor
-private func makeTestTerminalScreenModel(
-    target: SessionTarget,
-    sessionInstanceID: UUID,
-    transportFactory: @escaping TmuxScreenModel.TransportFactory,
-    onRuntimeStateChange: @escaping (TerminalRuntimeStateUpdate) -> Void,
-    initialClientSize: TmuxSessionController.ClientSize?
-) -> TmuxScreenModel {
-    TmuxScreenModel(
-        target: target,
-        sessionInstanceID: sessionInstanceID,
-        transportFactory: transportFactory,
-        onRuntimeStateChange: onRuntimeStateChange,
-        initialClientSize: initialClientSize ?? .rootModelTestViewport
-    )
-}
 
 private extension TerminalRuntime {
     /// These tests' sessions are tmux sessions.
@@ -6399,9 +6157,6 @@ private final class RecordingTerminalScreenModelFactory: @unchecked Sendable {
     }
 }
 
-private extension TmuxSessionController.ClientSize {
-    static let rootModelTestViewport = Self(cols: 47, rows: 38)
-}
 
 private final class RecordingAttachmentTransferServiceFactory: @unchecked Sendable {
     private(set) var targets: [SessionTarget] = []
@@ -6414,18 +6169,6 @@ private final class RecordingAttachmentTransferServiceFactory: @unchecked Sendab
     }
 }
 
-private struct FailingGhosttyAttachmentTransferService: GhosttyAttachmentTransferService {
-    func prepare() async {}
-
-    func transfer(
-        _ job: GhosttyAttachmentTransferJob,
-        progress: @escaping GhosttyAttachmentTransferProgressHandler
-    ) async throws -> GhosttyAttachmentTransferResult {
-        _ = job
-        _ = progress
-        throw GhosttyAttachmentTransferError.noSources
-    }
-}
 
 private enum RecordingRootTransportEvent: Equatable {
     case created(UUID)
@@ -6596,172 +6339,7 @@ private actor RecordingRootTmuxControlTransport: TmuxControlTransport {
     }
 }
 
-private actor TestConnectionProfileRepository: ConnectionProfileRepository {
-    private var servers: [SavedServer]
-    private var workspaces: [SavedWorkspace]
-    private var identities: [SSHIdentity]
-    private var saveServerError: Error?
-    private var suspendedLoadError: Error?
-    private var suspendedLoadContinuation: CheckedContinuation<Void, Never>?
-    private var suspendedLoadWaiters: [CheckedContinuation<Void, Never>] = []
 
-    init(
-        servers: [SavedServer] = [],
-        workspaces: [SavedWorkspace] = [],
-        identities: [SSHIdentity] = []
-    ) {
-        self.servers = servers
-        self.workspaces = workspaces
-        let existingIdentityIDs = Set(identities.map(\.id))
-        self.identities = identities + servers.compactMap { server in
-            guard !existingIdentityIDs.contains(server.identityID) else { return nil }
-            return SSHIdentity(
-                id: server.identityID,
-                name: server.displayName,
-                authenticationKind: .password
-            )
-        }
-    }
-
-    func loadSnapshot() async throws -> ConnectionLibrarySnapshot {
-        if let suspendedLoadError {
-            self.suspendedLoadError = nil
-            let waiters = suspendedLoadWaiters
-            suspendedLoadWaiters.removeAll()
-            await withCheckedContinuation { continuation in
-                suspendedLoadContinuation = continuation
-                for waiter in waiters {
-                    waiter.resume()
-                }
-            }
-            throw suspendedLoadError
-        }
-        let serverIDs = Set(servers.map(\.id))
-        return ConnectionLibrarySnapshot(
-            servers: serverOrder.isEmpty ? servers.sorted {
-                $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending
-            } : servers,
-            workspaces: workspaces.filter { serverIDs.contains($0.serverID) },
-            identities: identities.sorted {
-                $0.name.localizedStandardCompare($1.name) == .orderedAscending
-            }
-        ).orderingServers(by: serverOrder)
-    }
-
-    func loadProfile() async throws -> (SavedServer, SavedWorkspace)? {
-        try await loadSnapshot().latestProfile
-    }
-
-    func saveServerOrder(_ ids: [SavedServer.ID]) async throws {
-        try await beforeServerOrderSave?(ids)
-        serverOrder = ids
-        afterServerOrderSave?(ids)
-    }
-
-    private var serverOrder: [SavedServer.ID] = []
-    private var beforeServerOrderSave: (@Sendable ([SavedServer.ID]) async throws -> Void)?
-    private var afterServerOrderSave: (@Sendable ([SavedServer.ID]) -> Void)?
-
-    func observeServerOrderSaves(
-        before: @escaping @Sendable ([SavedServer.ID]) async throws -> Void,
-        after: @escaping @Sendable ([SavedServer.ID]) -> Void
-    ) {
-        beforeServerOrderSave = before
-        afterServerOrderSave = after
-    }
-
-    func saveServer(_ server: SavedServer) async throws {
-        if let saveServerError {
-            self.saveServerError = nil
-            throw saveServerError
-        }
-        upsert(server, into: &servers)
-    }
-
-    func failNextSaveServer(with error: Error) {
-        saveServerError = error
-    }
-
-    func suspendNextLoad(thenThrow error: Error) {
-        suspendedLoadError = error
-    }
-
-    func waitForSuspendedLoad() async {
-        guard suspendedLoadContinuation == nil else { return }
-        await withCheckedContinuation { continuation in
-            suspendedLoadWaiters.append(continuation)
-        }
-    }
-
-    func resumeSuspendedLoad() {
-        suspendedLoadContinuation?.resume()
-        suspendedLoadContinuation = nil
-    }
-
-    func saveWorkspace(_ workspace: SavedWorkspace) async throws {
-        guard servers.contains(where: { $0.id == workspace.serverID }) else {
-            throw ConnectionProfileRepositoryError.missingServer(workspace.serverID)
-        }
-
-        upsert(workspace, into: &workspaces)
-    }
-
-    func saveIdentity(_ identity: SSHIdentity) async throws {
-        upsert(identity, into: &identities)
-    }
-
-    func saveIdentityProfile(
-        identity: SSHIdentity,
-        server: SavedServer,
-        workspace: SavedWorkspace
-    ) async throws {
-        upsert(identity, into: &identities)
-        upsert(server, into: &servers)
-        upsert(workspace, into: &workspaces)
-    }
-
-    func saveProfile(server: SavedServer, workspace: SavedWorkspace) async throws {
-        upsert(server, into: &servers)
-        upsert(workspace, into: &workspaces)
-    }
-
-    func deleteServer(id: SavedServer.ID) async throws {
-        servers.removeAll { $0.id == id }
-        workspaces.removeAll { $0.serverID == id }
-    }
-
-    func deleteWorkspace(id: SavedWorkspace.ID) async throws {
-        workspaces.removeAll { $0.id == id }
-    }
-
-    func deleteIdentity(id: SSHIdentity.ID) async throws {
-        identities.removeAll { $0.id == id }
-    }
-
-    private func upsert<Element: Identifiable>(_ element: Element, into elements: inout [Element]) where Element.ID: Equatable {
-        if let index = elements.firstIndex(where: { $0.id == element.id }) {
-            elements[index] = element
-        } else {
-            elements.append(element)
-        }
-    }
-}
-
-private actor TestTerminalSettingsRepository: TerminalSettingsRepository {
-    private var settings: TerminalSettings
-
-    init(settings: TerminalSettings = .default) {
-        self.settings = settings
-    }
-
-    func loadSettings() async throws -> TerminalSettings {
-        settings
-    }
-
-    func saveSettings(_ settings: TerminalSettings) async throws {
-        self.settings = settings
-    }
-}
 
 private actor FailingSaveTerminalSettingsRepository: TerminalSettingsRepository {
     enum Failure: Error {
@@ -6780,105 +6358,7 @@ private actor FailingSaveTerminalSettingsRepository: TerminalSettingsRepository 
     }
 }
 
-private actor TestServerCredentialStore {
-    private let profileRepository: TestConnectionProfileRepository
-    private let credentialStore: TestSSHCredentialStore
 
-    init(
-        profileRepository: TestConnectionProfileRepository,
-        credentialStore: TestSSHCredentialStore
-    ) {
-        self.profileRepository = profileRepository
-        self.credentialStore = credentialStore
-    }
-
-    func loadPassword(for serverID: SavedServer.ID) async throws -> String? {
-        let snapshot = try await profileRepository.loadSnapshot()
-        guard
-            let server = snapshot.server(id: serverID),
-            let identity = snapshot.identity(id: server.identityID),
-            case .password(let password) = try await credentialStore.loadCredential(identityID: identity.id)
-        else {
-            return nil
-        }
-        return password
-    }
-
-    func savePassword(_ password: String, for serverID: SavedServer.ID) async throws {
-        let snapshot = try await profileRepository.loadSnapshot()
-        guard
-            let server = snapshot.server(id: serverID),
-            let identity = snapshot.identity(id: server.identityID)
-        else {
-            return
-        }
-        try await credentialStore.saveCredential(
-            .password(password),
-            identityID: identity.id
-        )
-    }
-
-    func deletePassword(for serverID: SavedServer.ID) async throws {
-        let snapshot = try await profileRepository.loadSnapshot()
-        guard
-            let server = snapshot.server(id: serverID),
-            let identity = snapshot.identity(id: server.identityID)
-        else {
-            return
-        }
-        try await credentialStore.deleteCredential(identityID: identity.id)
-    }
-}
-
-private actor TestSSHCredentialStore: SSHCredentialStore {
-    private var credentials: [UUID: SSHCredential] = [:]
-    private var shouldSuspendNextLoad = false
-    private var suspendedLoadContinuation: CheckedContinuation<Void, Never>?
-    private var suspendedLoadWaiters: [CheckedContinuation<Void, Never>] = []
-
-    func loadCredential(identityID: UUID) async throws -> SSHCredential? {
-        if shouldSuspendNextLoad {
-            shouldSuspendNextLoad = false
-            let waiters = suspendedLoadWaiters
-            suspendedLoadWaiters.removeAll()
-            await withCheckedContinuation { continuation in
-                suspendedLoadContinuation = continuation
-                for waiter in waiters {
-                    waiter.resume()
-                }
-            }
-        }
-        return credentials[identityID]
-    }
-
-    func saveCredential(_ credential: SSHCredential, identityID: UUID) async throws {
-        credentials[identityID] = credential
-    }
-
-    func deleteCredential(identityID: UUID) async throws {
-        credentials.removeValue(forKey: identityID)
-    }
-
-    func credentialsSnapshot() -> [UUID: SSHCredential] {
-        credentials
-    }
-
-    func suspendNextLoad() {
-        shouldSuspendNextLoad = true
-    }
-
-    func waitForSuspendedLoad() async {
-        guard suspendedLoadContinuation == nil else { return }
-        await withCheckedContinuation { continuation in
-            suspendedLoadWaiters.append(continuation)
-        }
-    }
-
-    func resumeSuspendedLoad() {
-        suspendedLoadContinuation?.resume()
-        suspendedLoadContinuation = nil
-    }
-}
 
 /// A network path the test controls: usable or not, and a usable change on demand.
 final class TestNetworkPath: VoiceMuxNetworkPathObserving, @unchecked Sendable {
