@@ -717,7 +717,7 @@ final class HerdrModelHarness {
     var states: [TerminalRuntimeState] { stateLog.updates.map(\.state) }
 
     /// The bridge the model opened `index`th, waiting up to `timeout` for it.
-    func bridge(_ index: Int = 0, timeout: Duration = .seconds(3)) async throws -> FakeBridgeTransport {
+    func bridge(_ index: Int = 0, timeout: Duration = .seconds(15)) async throws -> FakeBridgeTransport {
         try await waitUntil("bridge \(index) wasn't opened", timeout: timeout) {
             await self.bridges.opened.count > index
         }
@@ -791,9 +791,11 @@ final class HerdrModelHarness {
         }
     }
 
+    /// Returns as soon as `condition` holds; the timeout only caps a wait that never ends, so it's generous for
+    /// slow CI runners.
     func waitUntil(
         _ failure: String,
-        timeout: Duration = .seconds(3),
+        timeout: Duration = .seconds(15),
         _ condition: () async -> Bool
     ) async throws {
         let deadline = ContinuousClock.now + timeout
