@@ -67,9 +67,12 @@ fi
 
 status="$(run "${test_root}/c" "${test_root}/retried.json")"
 [[ "${status}" == 0 ]] || fail "passed on retry: expected exit 0, got ${status}"
-if grep -q "testE()" "${test_root}/c/failures.md"; then
-  fail "passed on retry: testE should not be listed"
+if sed -n '/^## Retried/q;p' "${test_root}/c/failures.md" | grep -q "testE()"; then
+  fail "passed on retry: testE should not be listed as a failure"
 fi
+grep -A5 "^## Retried" "${test_root}/c/failures.md" | grep -q "AgentUITests/testE()" \
+  || fail "passed on retry: testE should be listed under Retried"
+grep -q "flaked" "${test_root}/c/failures.md" || fail "passed on retry: the first run's message should be kept"
 
 status="$(run "${test_root}/e" "${test_root}/repeated.json")"
 [[ "${status}" == 1 ]] || fail "failed repetitions: expected exit 1, got ${status}"

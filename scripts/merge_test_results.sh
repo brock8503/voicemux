@@ -45,6 +45,7 @@ import sys
 
 out_path, paths = sys.argv[1], sys.argv[2:]
 failures = []
+retried = []
 
 
 def messages(node):
@@ -63,8 +64,13 @@ def walk(node, suite):
     if kind == "Test Suite":
         suite = node.get("name", suite)
     if kind == "Test Case":
+        name = f"{suite}/{node.get('name', '?')}"
         if node.get("result") == "Failed":
-            failures.append((f"{suite}/{node.get('name', '?')}", messages(node)))
+            failures.append((name, messages(node)))
+        else:
+            flaked = [r for r in node.get("children", []) if r.get("nodeType") == "Repetition" and r.get("result") == "Failed"]
+            if flaked:
+                retried.append((name, [m for r in flaked for m in messages(r)]))
         return
     for child in node.get("children", []):
         walk(child, suite)
@@ -78,11 +84,16 @@ for path in paths:
 with open(out_path, "w", encoding="utf-8") as out:
     out.write("# Test failures\n\n")
     if not failures:
-        out.write("No failures.\n")
+        out.write("No failures.\n\n")
     for name, lines in failures:
         out.write(f"## {name}\n\n")
         for line in lines or ["(no message)"]:
             out.write(f"- {line}\n")
+        out.write("\n")
+    if retried:
+        out.write("## Retried\n\nThese failed, then passed on retry. They're flaky and need a root-cause fix.\n\n")
+        for name, lines in retried:
+            out.write(f"- {name}: {'; '.join(lines) or '(no message)'}\n")
         out.write("\n")
 
 sys.exit(1 if failures else 0)
