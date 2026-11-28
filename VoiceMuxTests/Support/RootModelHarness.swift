@@ -66,6 +66,7 @@ extension XCTestCase {
         ),
         agentScript: AgentScript = .liveOnStart,
         agentTestEnvironment: [String: String] = [:],
+        agentMicrophonePermission: (any AgentMicrophonePermission)? = nil,
         composer: GhosttyComposerModel? = nil
     ) -> VoiceMuxRootModelHarness {
         let profileRepository = TestConnectionProfileRepository(
@@ -127,7 +128,8 @@ extension XCTestCase {
             },
             debugConnectionSeeder: { _, _ in false },
             agentCredentialStore: agentCredentialStore,
-            agentTransportFactory: { configuration in agentTransports.make(configuration) }
+            agentTransportFactory: { configuration in agentTransports.make(configuration) },
+            agentMicrophonePermission: agentMicrophonePermission ?? LiveAgentMicrophonePermission()
         )
         dependencies.agentTestEnvironment = agentTestEnvironment
 

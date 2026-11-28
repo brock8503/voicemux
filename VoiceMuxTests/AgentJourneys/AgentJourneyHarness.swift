@@ -82,7 +82,8 @@ extension XCTestCase {
         environment: [String: String] = [:],
         controlReplies: [String: Any]? = nil,
         hostServerName: String? = nil,
-        extraSessions: [String] = []
+        extraSessions: [String] = [],
+        microphoneGranted: Bool = true
     ) async throws -> AgentJourney {
         var environment = environment
         if let controlReplies {
@@ -114,7 +115,8 @@ extension XCTestCase {
             agentTestEnvironment: [
                 "VOICEMUX_UI_TEST_AGENT_CONTROL": "recording", "VOICEMUX_UI_TEST_AGENT_SCRIPT": script,
                 AgentHighlightModel.lingerEnvironmentKey: "50",
-            ].merging(environment) { $1 }
+            ].merging(environment) { $1 },
+            agentMicrophonePermission: FixedAgentMicrophonePermission(granted: microphoneGranted)
         )
         try await harness.credentialHelper.savePassword("demo-password", for: server.id)
         await harness.model.load()
