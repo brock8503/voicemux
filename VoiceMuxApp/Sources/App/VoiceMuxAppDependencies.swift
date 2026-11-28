@@ -24,6 +24,12 @@ enum SSHAccessVerificationError: Error, Equatable, LocalizedError {
 }
 
 struct VoiceMuxAppDependencies: Sendable {
+#if DEBUG || VOICEMUX_LIVE_UI_TESTING
+    /// The UI-test settings (`VOICEMUX_UI_TEST_AGENT_*`) the root model's agent reads: the app's process environment,
+    /// or a test's own.
+    var agentTestEnvironment = ProcessInfo.processInfo.environment
+#endif
+
     private struct TailscaleSSHCheckConfiguration {
         let authenticationTimeout: TimeAmount
         let onEvent: (@Sendable (TailscaleSSHCheckEvent) -> Void)?

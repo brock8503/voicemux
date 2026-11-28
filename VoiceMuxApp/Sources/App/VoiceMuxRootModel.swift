@@ -556,12 +556,16 @@ final class VoiceMuxRootModel: ObservableObject {
     /// The newest context update, which the next one waits for.
     private var agentContextPush: Task<Void, Never>?
     private var agentPhaseObservation: AnyCancellable?
+#if DEBUG || VOICEMUX_LIVE_UI_TESTING
+    /// The UI-test settings (`VOICEMUX_UI_TEST_AGENT_*`) the agent's router and policy read, from the dependencies.
+    private var agentTestEnvironment: [String: String] { dependencies.agentTestEnvironment }
+#endif
     /// The tool calls waiting for the user, for the approval UI.
     let approvals = AgentApprovalCenter()
     /// Runs the agent's tool calls against this model.
     private(set) lazy var router = VoiceMuxToolRouter(
         control: makeAgentControl(),
-        policy: Self.agentApprovalPolicy(),
+        policy: agentApprovalPolicy(),
         approvals: approvals,
         redactor: AgentSecretRedactor()
     )
@@ -570,7 +574,7 @@ final class VoiceMuxRootModel: ObservableObject {
         center: approvals,
         router: router,
         session: agent,
-        typeFreelyDefault: Self.agentApprovalPolicy().typeFreely
+        typeFreelyDefault: agentApprovalPolicy().typeFreely
     )
 
     /// What the terminal on screen outlines for the agent: the request under review and the tools it runs.
@@ -606,10 +610,10 @@ final class VoiceMuxRootModel: ObservableObject {
 
     /// The default policy, except that UI tests can let the agent type freely with
     /// `VOICEMUX_UI_TEST_AGENT_TYPE_FREELY=1`, so act tools run without an approval UI.
-    private static func agentApprovalPolicy() -> AgentApprovalPolicy {
+    private func agentApprovalPolicy() -> AgentApprovalPolicy {
         var policy = AgentApprovalPolicy()
 #if DEBUG || VOICEMUX_LIVE_UI_TESTING
-        if ProcessInfo.processInfo.environment["VOICEMUX_UI_TEST_AGENT_TYPE_FREELY"] == "1" {
+        if agentTestEnvironment["VOICEMUX_UI_TEST_AGENT_TYPE_FREELY"] == "1" {
             policy.typeFreely = true
         }
 #endif
@@ -619,8 +623,8 @@ final class VoiceMuxRootModel: ObservableObject {
     private func makeAgentControl() -> any VoiceMuxAppControlling {
         let live = VoiceMuxAppControl(model: self)
 #if DEBUG || VOICEMUX_LIVE_UI_TESTING
-        if ProcessInfo.processInfo.environment["VOICEMUX_UI_TEST_AGENT_CONTROL"] == "recording" {
-            return RecordingVoiceMuxAppControl(wrapping: live)
+        if agentTestEnvironment["VOICEMUX_UI_TEST_AGENT_CONTROL"] == "recording" {
+            return RecordingVoiceMuxAppControl(wrapping: live, environment: agentTestEnvironment)
         }
 #endif
         return live

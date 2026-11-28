@@ -65,6 +65,7 @@ extension XCTestCase {
             voiceEnabled: true
         ),
         agentScript: AgentScript = .liveOnStart,
+        agentTestEnvironment: [String: String] = [:],
         composer: GhosttyComposerModel? = nil
     ) -> VoiceMuxRootModelHarness {
         let profileRepository = TestConnectionProfileRepository(
@@ -96,7 +97,7 @@ extension XCTestCase {
         let resolvedTerminalScreenModelFactory = terminalScreenModelFactory ?? makeTestTerminalScreenModel
         let agentCredentialStore = InMemoryAgentCredentialStore(configuration: agentConfiguration)
         let agentTransports = RecordingAgentTransportFactory(script: agentScript)
-        let dependencies = VoiceMuxAppDependencies(
+        var dependencies = VoiceMuxAppDependencies(
             profileRepository: profileRepository,
             settingsRepository: settingsRepository,
             shortcutRepository: shortcutRepository,
@@ -128,6 +129,7 @@ extension XCTestCase {
             agentCredentialStore: agentCredentialStore,
             agentTransportFactory: { configuration in agentTransports.make(configuration) }
         )
+        dependencies.agentTestEnvironment = agentTestEnvironment
 
         return VoiceMuxRootModelHarness(
             model: VoiceMuxRootModel(

@@ -11,6 +11,9 @@ struct AgentJourney {
     let control: VoiceMuxAppControl
     private let transports: () -> [ScriptedAgentTransport]
 
+    /// What the agent's tools asked of the app, as the UI tests' `agent.debug.calls` shows.
+    var controlCalls: [String] { (model.router.control as? RecordingVoiceMuxAppControl)?.calls ?? [] }
+
     /// The transport of the conversation that started first.
     var transport: ScriptedAgentTransport? { transports().first }
 
@@ -54,7 +57,8 @@ extension XCTestCase {
     @MainActor
     func makeAgentJourney(
         script: String,
-        windows: [SimulatedTmuxServer.Window] = [.init(id: 0, index: 0, name: "window-0", panes: [0])]
+        windows: [SimulatedTmuxServer.Window] = [.init(id: 0, index: 0, name: "window-0", panes: [0])],
+        environment: [String: String] = [:]
     ) async throws -> AgentJourney {
         let server = SavedServer(displayName: "UI Test Server", host: "example.com", username: "tester")
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "ui-test")
@@ -62,7 +66,9 @@ extension XCTestCase {
             servers: [server],
             workspaces: [workspace],
             transportFactory: { _, _, _ in SimulatedTmuxControlTransport(server: SimulatedTmuxServer(windows: windows)) },
-            agentScript: .fixture(script)
+            agentScript: .fixture(script),
+            // The UI tests' VOICEMUX_UI_TEST_AGENT_* settings; control calls are always recorded, as the UI tests ask.
+            agentTestEnvironment: ["VOICEMUX_UI_TEST_AGENT_CONTROL": "recording"].merging(environment) { $1 }
         )
         try await harness.credentialHelper.savePassword("demo-password", for: server.id)
         await harness.model.load()

@@ -22,6 +22,18 @@ final class ApprovalJourneyTests: XCTestCase {
         let record = try XCTUnwrap(journey.model.agent.toolRecord("t1"))
         guard case .denied = record.status else { return XCTFail("t1 is \(record.status), not denied") }
         XCTAssertEqual(journey.transport?.sentToolResults, ["t1"])
+        XCTAssertFalse(journey.controlCalls.contains { $0.hasPrefix("closeWindow") }, "calls: \(journey.controlCalls)")
         XCTAssertTrue(journey.model.approvals.pending.isEmpty)
+    }
+
+    /// The journey records what the agent's tools ask of the app and lets UI-test settings through.
+    func testJourneyRecordsControlCallsAndTakesUITestSettings() async throws {
+        let journey = try await makeAgentJourney(
+            script: "close-window-approval", environment: ["VOICEMUX_UI_TEST_AGENT_TYPE_FREELY": "1"]
+        )
+        await journey.openSession()
+        await journey.launch()
+        XCTAssertTrue(journey.model.router.control is RecordingVoiceMuxAppControl)
+        XCTAssertTrue(journey.model.router.policy.typeFreely)
     }
 }
