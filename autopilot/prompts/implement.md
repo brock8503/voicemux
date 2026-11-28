@@ -19,7 +19,7 @@ Execute the plan at `$PLAN` with the `superpowers:subagent-driven-development` s
 
 ## Rules for every change
 
-- Do not change anything under `.github/`, `autopilot/prompts/`, or the signing settings in `project.yml`
+- Do not change anything under `.github/`, `autopilot/prompts/`, `autopilot/plans/`, or the signing settings in `project.yml`
   (`DEVELOPMENT_TEAM`, `CODE_SIGN_*`, `PRODUCT_BUNDLE_IDENTIFIER`). The run refuses to land a branch that does.
 - Do not delete, skip or weaken tests, the coverage threshold, or any check, to make something pass.
 - Atomic commits: one change per commit, complete with its tests, building and passing after each one.

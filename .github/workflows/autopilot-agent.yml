@@ -1,0 +1,191 @@
+name: Autopilot agent round
+
+# One agent round for autopilot.yml: Claude implements the plan, or fixes what the last test round found, on the
+# run's branch. The agent's job can only read the repository; it commits locally and hands its commits over as a
+# git bundle, which a separate job pushes. That way the agent never holds a token that could push to main.
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: "'implement' or 'fix'."
+        type: string
+        required: true
+      round:
+        description: The fix round (0 for implement).
+        type: number
+        required: true
+      plan:
+        type: string
+        required: true
+      branch:
+        type: string
+        required: true
+      base_sha:
+        description: The main commit the run started from.
+        type: string
+        required: true
+      timeout_minutes:
+        type: number
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  XCODE_DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+  # superpowers v7.0.2.
+  SUPERPOWERS_SHA: 22f0b463e7a5e579904dd6211a520321035526f7
+
+jobs:
+  agent:
+    name: Claude (${{ inputs.mode }} ${{ inputs.round }})
+    runs-on: macos-26
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+    environment: autopilot
+    permissions:
+      contents: read
+    steps:
+      - name: Check out VoiceMux
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ inputs.mode == 'implement' && inputs.base_sha || inputs.branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Start the branch
+        env:
+          BRANCH: ${{ inputs.branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git switch -C "${BRANCH}"
+          git config user.name "VoiceMux Autopilot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          printf 'git_start=%s\n' "$(git rev-parse HEAD)" >> "${GITHUB_ENV}"
+
+      - name: Set up VoiceMux
+        id: setup
+        uses: ./.github/actions/voicemux-setup
+        with:
+          simulator-name: VoiceMux Autopilot ${{ github.run_id }}
+
+      - name: Check out superpowers
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          repository: obra/superpowers
+          ref: ${{ env.SUPERPOWERS_SHA }}
+          path: .autopilot/superpowers
+          persist-credentials: false
+
+      - name: Keep tool folders out of commits
+        shell: bash
+        run: printf '.autopilot/\nbuild/\n' >> .git/info/exclude
+
+      - name: Download failures
+        if: inputs.mode == 'fix'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: test-failures-${{ inputs.round }}
+          path: .autopilot/failures
+
+      - name: Write the prompt
+        id: prompt
+        env:
+          MODE: ${{ inputs.mode }}
+          PLAN: ${{ inputs.plan }}
+          BRANCH: ${{ inputs.branch }}
+          RUN_ID: ${{ github.run_id }}
+          ROUND: ${{ inputs.round }}
+          SIMULATOR_UDID: ${{ steps.setup.outputs.simulator-udid }}
+          FAILURES: .autopilot/failures/failures.md
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only these names are filled in; anything else that looks like a variable stays as written.
+          text="$(perl -pe 's/\$(PLAN|BRANCH|RUN_ID|ROUND|SIMULATOR_UDID|FAILURES)\b/$ENV{$1}/g' "autopilot/prompts/${MODE}.md")"
+          delimiter="PROMPT_$(uuidgen)"
+          printf 'text<<%s\n%s\n%s\n' "${delimiter}" "${text}" "${delimiter}" >> "${GITHUB_OUTPUT}"
+
+      - name: Run Claude
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        env:
+          SIMULATOR_UDID: ${{ steps.setup.outputs.simulator-udid }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: ${{ steps.prompt.outputs.text }}
+          claude_args: >-
+            --model claude-opus-5-5
+            --plugin-dir .autopilot/superpowers
+            --allowedTools Bash,Read,Edit,Write,Glob,Grep,Agent,TodoWrite,Skill
+            --disallowedTools WebFetch,WebSearch
+
+      # Runs even when the job timed out or Claude failed, so finished commits are kept.
+      - name: Bundle the commits
+        if: always()
+        env:
+          BRANCH: ${{ inputs.branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(git rev-list --count "${git_start}..HEAD")" == 0 ]]; then
+            printf 'No new commits.\n'
+            exit 0
+          fi
+          git bundle create "${RUNNER_TEMP}/work.bundle" "refs/heads/${BRANCH}" "^${git_start}"
+          git log --oneline "${git_start}..HEAD"
+
+      - name: Upload the commits
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: autopilot-commits-${{ inputs.mode }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/work.bundle
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Delete simulator
+        if: always() && steps.setup.outputs.simulator-udid != ''
+        shell: bash
+        run: xcrun simctl delete "${{ steps.setup.outputs.simulator-udid }}"
+
+  push:
+    name: Push ${{ inputs.mode }} ${{ inputs.round }}
+    needs: agent
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out VoiceMux
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ inputs.base_sha }}
+          fetch-depth: 0
+
+      - name: Download the commits
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: autopilot-commits-${{ inputs.mode }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/commits
+
+      # A fast-forward of the run's branch only; this job never touches main.
+      - name: Push to the run's branch
+        env:
+          BRANCH: ${{ inputs.branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="${RUNNER_TEMP}/commits/work.bundle"
+          if [[ ! -f "${bundle}" ]]; then
+            printf 'The agent made no commits this round.\n'
+            [[ "${{ needs.agent.result }}" == success ]] || exit 1
+            exit 0
+          fi
+          git bundle verify "${bundle}"
+          git fetch "${bundle}" "refs/heads/${BRANCH}:refs/remotes/bundle/${BRANCH}"
+          git push origin "refs/remotes/bundle/${BRANCH}:refs/heads/${BRANCH}"
+          [[ "${{ needs.agent.result }}" == success ]] || { printf 'Pushed what the agent finished, but the agent job %s.\n' "${{ needs.agent.result }}"; exit 1; }

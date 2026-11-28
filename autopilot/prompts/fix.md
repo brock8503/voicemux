@@ -19,7 +19,7 @@ every one of them pass.
 
 ## Rules for every change
 
-- Do not change anything under `.github/`, `autopilot/prompts/`, or the signing settings in `project.yml`
+- Do not change anything under `.github/`, `autopilot/prompts/`, `autopilot/plans/`, or the signing settings in `project.yml`
   (`DEVELOPMENT_TEAM`, `CODE_SIGN_*`, `PRODUCT_BUNDLE_IDENTIFIER`). The run refuses to land a branch that does.
 - Commit messages: a short imperative subject, a body that says why, and the trailer
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Never use em-dashes.

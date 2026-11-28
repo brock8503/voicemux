@@ -149,6 +149,10 @@ jobs:
         shell: bash
         run: scripts/test_merge_test_results.sh
 
+      - name: Test autopilot landing check
+        shell: bash
+        run: scripts/test_autopilot_land_check.sh
+
       # The VoiceMux scheme builds the UI tests for testing too, so this one build
       # compiles everything the job checks. The size limit makes Xcode prune the
       # restored compilation cache, which otherwise grows with every save. Xcode

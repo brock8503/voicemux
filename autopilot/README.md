@@ -28,7 +28,7 @@ TestFlight build, with no pull request. Only the repository owner can start it, 
    `autopilot/<run id>`, recording its decisions in `autopilot/runs/<run id>/ledger.md`.
 3. **Test:** the full CI gate on parallel runners (`test-shards.yml`). On failure, a **fix** round gets the
    failures and the branch is tested again, up to `max_fix_rounds` times.
-4. **Land:** checks that the branch has commits, left workflows, prompts and signing settings alone, and
+4. **Land:** checks that the branch has commits, left workflows, prompts, plans and signing settings alone, and
    finished every task, then fast-forwards `main` to it. If `main` moved during the run, it stops instead.
 5. **Ship:** uploads to TestFlight.
 6. **Summary:** the run page lists the commits, each round's results, the agent's rulings, and the build number

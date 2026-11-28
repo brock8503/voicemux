@@ -1,0 +1,270 @@
+name: Autopilot
+
+# Implements a committed plan with Claude, tests it with the full CI gate, lets Claude fix what fails, then
+# fast-forwards main and uploads to TestFlight. No pull request. Only the owner can run it, only from main.
+# See autopilot/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      plan:
+        description: The plan to run, under autopilot/plans/.
+        type: string
+        required: true
+      max_fix_rounds:
+        description: How many times the agent may fix failing checks.
+        type: choice
+        options: ["3", "2", "1", "0"]
+        default: "3"
+      ship:
+        description: Upload to TestFlight after landing.
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autopilot
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: Guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      base_sha: ${{ github.sha }}
+      branch: autopilot/${{ github.run_id }}
+    steps:
+      - name: Check who started it, and where
+        env:
+          ACTOR: ${{ github.triggering_actor }}
+          REF: ${{ github.ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${ACTOR}" == brock8503 ]] || { printf 'Only the owner can run autopilot (started by %s).\n' "${ACTOR}" >&2; exit 1; }
+          [[ "${REF}" == refs/heads/main ]] || { printf 'Autopilot runs only from main (started from %s).\n' "${REF}" >&2; exit 1; }
+
+      - name: Check out VoiceMux
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the plan
+        env:
+          PLAN: ${{ inputs.plan }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${PLAN}" =~ ^autopilot/plans/[A-Za-z0-9._-]+\.md$ ]] || { printf 'The plan must be a .md file directly under autopilot/plans/.\n' >&2; exit 1; }
+          [[ -f "${PLAN}" ]] || { printf 'No plan at %s on main.\n' "${PLAN}" >&2; exit 1; }
+          grep -Eq '^### Task [0-9]+:' "${PLAN}" || { printf '%s has no "### Task <N>:" headings.\n' "${PLAN}" >&2; exit 1; }
+
+  implement:
+    name: Implement
+    needs: guard
+    permissions:
+      contents: write
+    uses: ./.github/workflows/autopilot-agent.yml
+    secrets: inherit
+    with:
+      mode: implement
+      round: 0
+      plan: ${{ inputs.plan }}
+      branch: ${{ needs.guard.outputs.branch }}
+      base_sha: ${{ needs.guard.outputs.base_sha }}
+      timeout_minutes: 330
+
+  test1:
+    name: Test 1
+    needs: [guard, implement]
+    uses: ./.github/workflows/test-shards.yml
+    with:
+      ref: ${{ needs.guard.outputs.branch }}
+      round: 1
+
+  fix1:
+    name: Fix 1
+    needs: [guard, test1]
+    if: always() && needs.test1.result != 'skipped' && needs.test1.outputs.passed == 'false' && fromJSON(inputs.max_fix_rounds) >= 1
+    permissions:
+      contents: write
+    uses: ./.github/workflows/autopilot-agent.yml
+    secrets: inherit
+    with:
+      mode: fix
+      round: 1
+      plan: ${{ inputs.plan }}
+      branch: ${{ needs.guard.outputs.branch }}
+      base_sha: ${{ needs.guard.outputs.base_sha }}
+      timeout_minutes: 90
+
+  test2:
+    name: Test 2
+    needs: [guard, fix1]
+    uses: ./.github/workflows/test-shards.yml
+    with:
+      ref: ${{ needs.guard.outputs.branch }}
+      round: 2
+
+  fix2:
+    name: Fix 2
+    needs: [guard, test2]
+    if: always() && needs.test2.result != 'skipped' && needs.test2.outputs.passed == 'false' && fromJSON(inputs.max_fix_rounds) >= 2
+    permissions:
+      contents: write
+    uses: ./.github/workflows/autopilot-agent.yml
+    secrets: inherit
+    with:
+      mode: fix
+      round: 2
+      plan: ${{ inputs.plan }}
+      branch: ${{ needs.guard.outputs.branch }}
+      base_sha: ${{ needs.guard.outputs.base_sha }}
+      timeout_minutes: 90
+
+  test3:
+    name: Test 3
+    needs: [guard, fix2]
+    uses: ./.github/workflows/test-shards.yml
+    with:
+      ref: ${{ needs.guard.outputs.branch }}
+      round: 3
+
+  fix3:
+    name: Fix 3
+    needs: [guard, test3]
+    if: always() && needs.test3.result != 'skipped' && needs.test3.outputs.passed == 'false' && fromJSON(inputs.max_fix_rounds) >= 3
+    permissions:
+      contents: write
+    uses: ./.github/workflows/autopilot-agent.yml
+    secrets: inherit
+    with:
+      mode: fix
+      round: 3
+      plan: ${{ inputs.plan }}
+      branch: ${{ needs.guard.outputs.branch }}
+      base_sha: ${{ needs.guard.outputs.base_sha }}
+      timeout_minutes: 90
+
+  test4:
+    name: Test 4
+    needs: [guard, fix3]
+    uses: ./.github/workflows/test-shards.yml
+    with:
+      ref: ${{ needs.guard.outputs.branch }}
+      round: 4
+
+  land:
+    name: Land on main
+    needs: [guard, test1, test2, test3, test4]
+    if: >-
+      always() && needs.guard.result == 'success' &&
+      (needs.test1.outputs.passed == 'true' || needs.test2.outputs.passed == 'true' ||
+       needs.test3.outputs.passed == 'true' || needs.test4.outputs.passed == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: autopilot
+    permissions:
+      contents: write
+      actions: write
+    outputs:
+      sha: ${{ steps.land.outputs.sha }}
+    steps:
+      - name: Check out VoiceMux
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ needs.guard.outputs.branch }}
+          fetch-depth: 0
+
+      - name: Land
+        id: land
+        env:
+          BASE: ${{ needs.guard.outputs.base_sha }}
+          BRANCH: ${{ needs.guard.outputs.branch }}
+          PLAN: ${{ inputs.plan }}
+          RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          scripts/autopilot_land_check.sh "${BASE}" "${sha}" "autopilot/runs/${RUN_ID}/ledger.md" "${PLAN}"
+          # No force: if main moved during the run this is rejected, and main stays as it is.
+          git push origin "${sha}:refs/heads/main"
+          printf 'sha=%s\n' "${sha}" >> "${GITHUB_OUTPUT}"
+          printf 'Landed %s on main.\n' "${sha}" >> "${GITHUB_STEP_SUMMARY}"
+
+      # A push from this workflow doesn't start other workflows, so Pages is started by hand.
+      - name: Deploy the site
+        env:
+          BASE: ${{ needs.guard.outputs.base_sha }}
+          SHA: ${{ steps.land.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --name-only "${BASE}" "${SHA}" | grep -q '^site/'; then
+            gh workflow run pages.yml --ref main
+          fi
+
+  ship:
+    name: Ship
+    needs: land
+    if: inputs.ship && needs.land.result == 'success'
+    uses: ./.github/workflows/testflight.yml
+    secrets: inherit
+    with:
+      ref: ${{ needs.land.outputs.sha }}
+
+  summary:
+    name: Summary
+    needs: [guard, implement, test1, fix1, test2, fix2, test3, fix3, test4, land, ship]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the run's branch
+        continue-on-error: true
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ needs.guard.outputs.branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Write the summary
+        env:
+          BASE: ${{ needs.guard.outputs.base_sha }}
+          BRANCH: ${{ needs.guard.outputs.branch }}
+          PLAN: ${{ inputs.plan }}
+          RUN_ID: ${{ github.run_id }}
+          RESULTS: |
+            Guard: ${{ needs.guard.result }}
+            Implement: ${{ needs.implement.result }}
+            Test 1: ${{ needs.test1.result }} (passed: ${{ needs.test1.outputs.passed }})
+            Fix 1: ${{ needs.fix1.result }}
+            Test 2: ${{ needs.test2.result }} (passed: ${{ needs.test2.outputs.passed }})
+            Fix 2: ${{ needs.fix2.result }}
+            Test 3: ${{ needs.test3.result }} (passed: ${{ needs.test3.outputs.passed }})
+            Fix 3: ${{ needs.fix3.result }}
+            Test 4: ${{ needs.test4.result }} (passed: ${{ needs.test4.outputs.passed }})
+            Land: ${{ needs.land.result }}
+            Ship: ${{ needs.ship.result }} (build ${{ needs.ship.outputs.build_number }})
+        shell: bash
+        run: |
+          set -euo pipefail
+          tick=$'\x60'
+          {
+            printf '# Autopilot: %s\n\nBranch %s%s%s, from main at %s%s%s.\n\n## Jobs\n\n' \
+              "${PLAN}" "${tick}" "${BRANCH}" "${tick}" "${tick}" "${BASE:0:7}" "${tick}"
+            while IFS= read -r line; do [[ -n "${line}" ]] && printf -- '- %s\n' "${line}"; done <<< "${RESULTS}"
+            if git rev-parse --verify -q HEAD >/dev/null && [[ -n "${BASE}" ]]; then
+              printf '\n## Commits\n\n'
+              git log --format="- ${tick}%h${tick} %s" "${BASE}..HEAD" || true
+              ledger="autopilot/runs/${RUN_ID}/ledger.md"
+              if [[ -f "${ledger}" ]]; then
+                printf '\n## Rulings and task status\n\n'
+                grep -E '^(Task [0-9]+:|Fix round|.*Ruling:)' "${ledger}" | sed 's/^/- /' || true
+              fi
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
