@@ -308,6 +308,8 @@ jobs:
           python3 scripts/test_sync_agent_tools.py
           scripts/test_agent_coverage.sh
           scripts/test_merge_test_results.sh
+          scripts/test_check_agent_journey_map.sh
+          scripts/check_agent_journey_map.sh
           for test in scripts/test_autopilot_*.sh; do
             [[ -e "${test}" ]] && "${test}"
           done

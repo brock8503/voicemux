@@ -26,7 +26,8 @@ TestFlight build, with no pull request. Only the repository owner can start it, 
 1. **Guard:** stops unless the owner started it from `main` and the plan exists.
 2. **Implement** (up to 5.5 hours): Claude works through the plan with subagent-driven development on
    `autopilot/<run id>`, recording its decisions in `autopilot/runs/<run id>/ledger.md`.
-3. **Test:** the full CI gate on parallel runners (`test-shards.yml`). On failure, a **fix** round gets the
+3. **Test:** the full CI gate on parallel runners (`test-shards.yml`). Agent UI behaviour is checked there by the fast
+   in-process twins in `VoiceMuxTests/AgentJourneys`; the slow XCUITest originals run nightly. On failure, a **fix** round gets the
    failures and the branch is tested again, up to `max_fix_rounds` times.
 4. **Land:** checks that the branch has commits, left workflows, prompts, plans and signing settings alone, and
    finished every task, then fast-forwards `main` to it. If `main` moved during the run, it stops instead.

@@ -153,6 +153,13 @@ jobs:
         shell: bash
         run: scripts/test_autopilot_land_check.sh
 
+      - name: Check the agent journey map
+        shell: bash
+        run: |
+          set -euo pipefail
+          scripts/test_check_agent_journey_map.sh
+          scripts/check_agent_journey_map.sh
+
       # The VoiceMux scheme builds the UI tests for testing too, so this one build
       # compiles everything the job checks. The size limit makes Xcode prune the
       # restored compilation cache, which otherwise grows with every save. Xcode
