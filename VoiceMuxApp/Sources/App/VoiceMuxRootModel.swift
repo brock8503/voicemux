@@ -556,10 +556,15 @@ final class VoiceMuxRootModel: ObservableObject {
     /// The newest context update, which the next one waits for.
     private var agentContextPush: Task<Void, Never>?
     private var agentPhaseObservation: AnyCancellable?
+    /// The UI-test settings (`VOICEMUX_UI_TEST_AGENT_*`) the agent's router, policy and highlights read, from the
+    /// dependencies; none in Release.
+    private var agentTestEnvironment: [String: String] {
 #if DEBUG || VOICEMUX_LIVE_UI_TESTING
-    /// The UI-test settings (`VOICEMUX_UI_TEST_AGENT_*`) the agent's router and policy read, from the dependencies.
-    private var agentTestEnvironment: [String: String] { dependencies.agentTestEnvironment }
+        dependencies.agentTestEnvironment
+#else
+        [:]
 #endif
+    }
     /// The tool calls waiting for the user, for the approval UI.
     let approvals = AgentApprovalCenter()
     /// Runs the agent's tool calls against this model.
@@ -582,7 +587,7 @@ final class VoiceMuxRootModel: ObservableObject {
         tracker: router.activity,
         approvals: approvalCoordinator,
         screen: { [weak self] in self?.router.control.screen ?? .home },
-        linger: AgentHighlightModel.linger()
+        linger: AgentHighlightModel.linger(environment: agentTestEnvironment)
     )
 
     /// Tells VoiceOver what the agent did as each tool call it runs ends.

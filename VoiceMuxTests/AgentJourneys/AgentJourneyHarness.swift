@@ -14,6 +14,23 @@ struct AgentJourney {
     /// What the agent's tools asked of the app, as the UI tests' `agent.debug.calls` shows.
     var controlCalls: [String] { (model.router.control as? RecordingVoiceMuxAppControl)?.calls ?? [] }
 
+    /// What the dock reads now, as `AgentDockView` computes it (`agent.dock.caption`, `agent.dock.line`).
+    var dock: AgentDockSummary {
+        AgentDockSummary.make(
+            phase: model.agent.phase, activity: model.agent.activity, transcript: model.agent.transcript,
+            approvals: model.approvalCoordinator.dockApprovals
+        )
+    }
+
+    /// The approval card for call `id` (`agent.approval.<id>`), as `AgentApprovalCardView` draws it.
+    func card(_ id: String) -> AgentApprovalCardStore.Content? { model.approvalCards.content(for: id) }
+
+    /// The status the tool card for call `id` shows (`agent.tool.<id>.status`).
+    func toolStatus(_ id: String) -> String? { model.agent.toolRecord(id).map { AgentToolCardModel($0).statusLabel } }
+
+    /// Whether anything in the terminal is outlined (`agent.highlight`).
+    var isHighlighting: Bool { !model.agentHighlights.highlights.isEmpty }
+
     /// The transport of the conversation that started first.
     var transport: ScriptedAgentTransport? { transports().first }
 
@@ -52,23 +69,46 @@ struct AgentJourney {
 }
 
 extension XCTestCase {
-    /// A journey on the bundled agent script `script` (VoiceMuxApp/Resources/AgentScripts), with the simulated tmux
-    /// showing `windows`.
+    /// A journey on the bundled agent script `script` (VoiceMuxApp/Resources/AgentScripts). Its session attaches as
+    /// the UI tests' seeded one does (`uiTestingTmuxTranscript`), or to the simulated tmux showing `windows`, as a UI
+    /// test with `VOICEMUX_UI_TEST_TMUX_WINDOWS` does. `hostServerName` is Settings' host server name.
     @MainActor
     func makeAgentJourney(
         script: String,
-        windows: [SimulatedTmuxServer.Window] = [.init(id: 0, index: 0, name: "window-0", panes: [0])],
-        environment: [String: String] = [:]
+        windows: [SimulatedTmuxServer.Window]? = nil,
+        environment: [String: String] = [:],
+        controlReplies: [String: Any]? = nil,
+        hostServerName: String? = nil
     ) async throws -> AgentJourney {
+        var environment = environment
+        if let controlReplies {
+            let data = try JSONSerialization.data(withJSONObject: controlReplies)
+            environment["VOICEMUX_UI_TEST_AGENT_CONTROL_REPLIES"] = String(decoding: data, as: UTF8.self)
+        }
         let server = SavedServer(displayName: "UI Test Server", host: "example.com", username: "tester")
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "ui-test")
         let harness = makeRootModelHarness(
             servers: [server],
             workspaces: [workspace],
-            transportFactory: { _, _, _ in SimulatedTmuxControlTransport(server: SimulatedTmuxServer(windows: windows)) },
+            transportFactory: { target, _, _ in
+                guard let windows else {
+                    return DeterministicTmuxControlTransport(chunks: [VoiceMuxAppDependencies.uiTestingTmuxTranscript()])
+                }
+                var server = SimulatedTmuxServer(windows: windows)
+                server.sessionName = target.workspace.sessionName
+                return SimulatedTmuxControlTransport(server: server)
+            },
+            agentConfiguration: AgentConfiguration(
+                agentID: "test-agent", tokenEndpoint: nil, voiceEnabled: true, hostServerName: hostServerName
+            ),
             agentScript: .fixture(script),
-            // The UI tests' VOICEMUX_UI_TEST_AGENT_* settings; control calls are always recorded, as the UI tests ask.
-            agentTestEnvironment: ["VOICEMUX_UI_TEST_AGENT_CONTROL": "recording"].merging(environment) { $1 }
+            // The UI tests' VOICEMUX_UI_TEST_AGENT_* settings. Control calls are recorded, as the UI tests ask; the
+            // recorder writes them down only while an agent script is named.
+            // Outlines linger 50 ms, not a second, so a journey that waits for one to go doesn't wait long.
+            agentTestEnvironment: [
+                "VOICEMUX_UI_TEST_AGENT_CONTROL": "recording", "VOICEMUX_UI_TEST_AGENT_SCRIPT": script,
+                AgentHighlightModel.lingerEnvironmentKey: "50",
+            ].merging(environment) { $1 }
         )
         try await harness.credentialHelper.savePassword("demo-password", for: server.id)
         await harness.model.load()

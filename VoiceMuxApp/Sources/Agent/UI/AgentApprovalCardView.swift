@@ -33,6 +33,9 @@ import SwiftUI
         let location: String?
         let confirmVerb: String
         let isMCP: Bool
+
+        /// What VoiceOver and UI tests read on the Run button: the verb and the exact text it runs.
+        var runLabel: String { detail.isEmpty ? confirmVerb : "\(confirmVerb): \(detail)" }
     }
 
     enum State: Equatable {
@@ -343,7 +346,7 @@ struct AgentApprovalCardView: View {
                     .background(buttonShape.fill(accent))
                     .contentShape(buttonShape)
             }
-            .accessibilityLabel(content.detail.isEmpty ? content.confirmVerb : "\(content.confirmVerb): \(content.detail)")
+            .accessibilityLabel(content.runLabel)
             .accessibilityIdentifier("\(id).run")
         }
         .buttonStyle(.plain)
