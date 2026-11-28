@@ -4743,6 +4743,48 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(harness.agentTransports.created.first?.mcpApprovals, [:])
     }
 
+    /// Denying the agent's close_window card runs nothing and tells the agent, on the UI tests' simulated tmux and
+    /// their bundled script: AgentUITests.testDenyNeverRunsAndAgentIsTold's journey, in-process.
+    func testDeniedCloseWindowNeverRunsAndTheAgentIsTold() async throws {
+        let server = SavedServer(displayName: "UI Test Server", host: "example.com", username: "tester")
+        let workspace = SavedWorkspace(serverID: server.id, sessionName: "ui-test")
+        let harness = makeHarness(
+            servers: [server],
+            workspaces: [workspace],
+            transportFactory: { _, _, _ in
+                SimulatedTmuxControlTransport(server: SimulatedTmuxServer(windows: [
+                    .init(id: 0, index: 0, name: "window-0", panes: [0]),
+                ]))
+            },
+            agentScript: .fixture("close-window-approval")
+        )
+        try await harness.credentialHelper.savePassword("demo-password", for: server.id)
+        await harness.model.load()
+        await harness.model.connect(to: workspace.id)
+        // As in the UI test, the session is on screen, its windows listed, before the agent starts.
+        let control = VoiceMuxAppControl(model: harness.model)
+        let shown = await waitUntil {
+            if case .terminal(let terminal) = control.screen { return !terminal.windows.isEmpty }
+            return false
+        }
+        XCTAssertTrue(shown, "the session never listed its windows")
+        await harness.model.agent.launch(mode: .text)
+
+        let request = try XCTUnwrap(
+            harness.model.approvals.pending.first,
+            "no approval card for close_window; t1: \(String(describing: harness.model.agent.toolRecord("t1")?.status))"
+        )
+        XCTAssertEqual(request.id, "t1")
+        XCTAssertEqual(harness.model.agent.toolRecord("t1")?.status, .awaitingApproval)
+
+        await harness.model.approvalCoordinator.deny(AgentApprovalCoordinator.Expected(request))
+
+        let record = try XCTUnwrap(harness.model.agent.toolRecord("t1"))
+        guard case .denied = record.status else { return XCTFail("t1 is \(record.status), not denied") }
+        XCTAssertEqual(harness.agentTransports.created.first?.sentToolResults, ["t1"])
+        XCTAssertTrue(harness.model.approvals.pending.isEmpty)
+    }
+
 #if DEBUG
     func testScenePhaseBackgroundFinishesDictation() async throws {
         let composer = GhosttyComposerModel(
