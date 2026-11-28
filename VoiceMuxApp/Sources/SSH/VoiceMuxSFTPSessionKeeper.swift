@@ -117,6 +117,8 @@ actor VoiceMuxSFTPSessionKeeper<Key: Hashable & Sendable, Client: Sendable> {
                 } catch {
                     return
                 }
+                // A sleep can end normally as a new user cancels it; that user's own timer decides now.
+                guard !Task.isCancelled else { return }
                 self.closeIfIdle(key, entryID: entryID)
             }
         }

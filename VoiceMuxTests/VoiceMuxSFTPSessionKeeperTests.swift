@@ -86,6 +86,23 @@ final class VoiceMuxSFTPSessionKeeperTests: XCTestCase {
         try await waitUntil { sessions.closeCount(of: 1) == 1 }
     }
 
+    /// A timer whose sleep ends just as a new user cancels it must not close the session that user now holds.
+    func testACancelledIdleTimerThatWakesLateDoesNotClose() async throws {
+        let clock = ReleasedClock()
+        let keeper = Keeper(idleTimeout: .seconds(60), clock: clock)
+        let sessions = FakeSFTPSessions()
+
+        try await keeper.lease(for: "server", open: sessions.opener()).close()
+        try await clock.waitForSleepers(1)
+        // The second user cancels the first timer and, leaving, starts its own.
+        try await keeper.lease(for: "server", open: sessions.opener()).close()
+        try await clock.waitForSleepers(2)
+        clock.releaseFirst()
+        try await Task.sleep(for: .milliseconds(30))
+
+        XCTAssertEqual(sessions.closeCount(of: 1), 0, "the cancelled timer closed a session still in its idle time")
+    }
+
     func testClosingALeaseTwiceGivesBackOnePlace() async throws {
         let clock = ManualClock()
         let keeper = Keeper(idleTimeout: .seconds(60), clock: clock)
@@ -330,5 +347,37 @@ private actor AsyncSignal {
         isOpen = true
         for waiter in waiters { waiter.resume() }
         waiters.removeAll()
+    }
+}
+
+/// A clock whose sleeps end only when released, and then return normally even if their task was cancelled: the way
+/// a real sleep can finish at the moment a cancellation arrives.
+private final class ReleasedClock: Clock, Sendable {
+    private let state = Mutex<(sleepers: Int, released: Int)>((0, 0))
+
+    var now: ContinuousClock.Instant { .now }
+    var minimumResolution: Duration { .zero }
+
+    func sleep(until deadline: ContinuousClock.Instant, tolerance: Duration? = nil) async throws {
+        let number = state.withLock { state -> Int in
+            state.sleepers += 1
+            return state.sleepers
+        }
+        while state.withLock({ $0.released }) < number {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+    }
+
+    /// Ends the earliest sleep still waiting.
+    func releaseFirst() {
+        state.withLock { $0.released += 1 }
+    }
+
+    func waitForSleepers(_ count: Int, timeout: Duration = .seconds(2)) async throws {
+        let deadline = ContinuousClock.now + timeout
+        while state.withLock({ $0.sleepers }) < count, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        XCTAssertGreaterThanOrEqual(state.withLock { $0.sleepers }, count)
     }
 }
