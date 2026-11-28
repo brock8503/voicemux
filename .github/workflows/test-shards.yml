@@ -182,6 +182,7 @@ jobs:
           RETRY: ${{ matrix.retry }}
           UDID: ${{ steps.setup.outputs.simulator-udid }}
           SHARD: ${{ matrix.name }}
+          COVERAGE: ${{ matrix.coverage }}
         shell: bash
         run: |
           set -euo pipefail
@@ -189,6 +190,9 @@ jobs:
           test -n "${xctestrun}"
           read -r -a only <<< "${ONLY}"
           read -r -a retry <<< "${RETRY}"
+          # Coverage is collected at test time too: the agent coverage gate reads it from the result bundle.
+          coverage=()
+          [[ "${COVERAGE}" == true ]] && coverage=(-enableCodeCoverage YES)
           bundle="${RUNNER_TEMP}/${SHARD}.xcresult"
           log="${RUNNER_TEMP}/${SHARD}.log"
 
@@ -199,7 +203,7 @@ jobs:
             : > "${log}"
             xcodebuild test-without-building -xctestrun "${xctestrun}" \
               -destination "platform=iOS Simulator,id=${UDID}" \
-              "${only[@]}" ${RETRY:+"${retry[@]}"} \
+              "${only[@]}" ${RETRY:+"${retry[@]}"} ${coverage[@]+"${coverage[@]}"} \
               -resultBundlePath "${bundle}" > "${log}" 2>&1 &
             local pid=$! last_size=-1 quiet=0 size
             tail -f "${log}" & local tail_pid=$!
