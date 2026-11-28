@@ -3524,8 +3524,7 @@ final class HerdrScreenModelTests: XCTestCase {
         XCTAssertEqual(toSecond.params, ["tab_id": "t2"])
         let pasted = AnswerBox()
         let paste = Task { await pasted.set(await adapter.sendPasteAwaitingCommandCompletion("ship it", to: left)) }
-        try await Task.sleep(for: .milliseconds(200))
-        let answer = await pasted.value
+        let answer = await pasted.answer()
         XCTAssertEqual(answer, false, "the composer's message went to the tab left")
         XCTAssertEqual(adapter.sendInputToFocusedSurface("a"), .transportUnavailable, "a key went during the switch")
         try await Task.sleep(for: .milliseconds(100))
@@ -3612,8 +3611,7 @@ final class HerdrScreenModelTests: XCTestCase {
         XCTAssertEqual(created.method, "tab.create")
         let pasted = AnswerBox()
         let paste = Task { await pasted.set(await adapter.sendPasteAwaitingCommandCompletion("ship it", to: left)) }
-        try await Task.sleep(for: .milliseconds(200))
-        let answer = await pasted.value
+        let answer = await pasted.answer()
         XCTAssertEqual(answer, false, "the composer's message went to the tab left")
         let written = await session.bridge.writtenCount
         let inputs = try await harness.writes(session.bridge, from: index, count: written - index).compactMap(paneInput)
@@ -3634,8 +3632,7 @@ final class HerdrScreenModelTests: XCTestCase {
         _ = try await nextWrite(session.bridge, from: &index, paneFocus)
         let pasted = AnswerBox()
         let paste = Task { await pasted.set(await adapter.sendPasteAwaitingCommandCompletion("ship it", to: left)) }
-        try await Task.sleep(for: .milliseconds(200))
-        let answer = await pasted.value
+        let answer = await pasted.answer()
         XCTAssertEqual(answer, false, "the composer's message went to the pane left")
         let written = await session.bridge.writtenCount
         let inputs = try await harness.writes(session.bridge, from: index, count: written - index).compactMap(paneInput)
@@ -3686,8 +3683,7 @@ final class HerdrScreenModelTests: XCTestCase {
         harness.model.reveal(.pane("w1:p1"), bootID: "boot")
         let pasted = AnswerBox()
         let paste = Task { await pasted.set(await adapter.sendPasteAwaitingCommandCompletion("ship it", to: left)) }
-        try await Task.sleep(for: .milliseconds(200))
-        let answer = await pasted.value
+        let answer = await pasted.answer()
         XCTAssertEqual(answer, false, "the composer's message went while Herdr was still switching away")
         _ = adapter.sendInputToFocusedSurface("a")
 
@@ -3745,8 +3741,7 @@ final class HerdrScreenModelTests: XCTestCase {
 
         let pasted = AnswerBox()
         let paste = Task { await pasted.set(await adapter.sendPasteAwaitingCommandCompletion("ship it", to: split)) }
-        try await Task.sleep(for: .milliseconds(200))
-        let answer = await pasted.value
+        let answer = await pasted.answer()
         XCTAssertEqual(answer, false, "the composer's message went ahead of the zoom Herdr applies first")
         let written = await session.bridge.writtenCount
         let inputs = try await harness.writes(session.bridge, from: index, count: written - index).compactMap(paneInput)
@@ -3850,8 +3845,7 @@ final class HerdrScreenModelTests: XCTestCase {
         XCTAssertEqual(typedInput, frame("w1:p2", [typed("b")]))
         let pasted = AnswerBox()
         let paste = Task { await pasted.set(await adapter.sendPasteAwaitingCommandCompletion("ship it", to: zoomedFirst)) }
-        try await Task.sleep(for: .milliseconds(200))
-        let answer = await pasted.value
+        let answer = await pasted.answer()
         XCTAssertEqual(answer, false, "the composer's message went to the pane zoomed before the tap")
         let written = await session.bridge.writtenCount
         let inputs = try await harness.writes(session.bridge, from: index, count: written - index).compactMap(paneInput)

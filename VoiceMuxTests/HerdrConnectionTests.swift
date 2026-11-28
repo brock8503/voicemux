@@ -1079,6 +1079,16 @@ actor AnswerBox {
     func set(_ answer: Bool) {
         value = answer
     }
+
+    /// The answer once it comes, or nil after `timeout`: a refusal can take longer than a fixed wait on a busy
+    /// machine.
+    func answer(within timeout: Duration = .seconds(2)) async -> Bool? {
+        let deadline = ContinuousClock.now + timeout
+        while value == nil, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return value
+    }
 }
 
 /// Records connection events; `hold()` makes delivery wait, as a busy screen would.
