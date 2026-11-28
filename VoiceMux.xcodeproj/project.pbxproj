@@ -88,6 +88,7 @@
 		21CD793A87651B0E5AF056FB /* VoiceMuxSFTPSessionKeeper.swift in Sources */ = {isa = PBXBuildFile; fileRef = C58268B10A6F1ECA838FCAB9 /* VoiceMuxSFTPSessionKeeper.swift */; };
 		228F21B3554F6C031C19403A /* SessionSwitcherView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1B09B6ABA50643ECF05C8BA /* SessionSwitcherView.swift */; };
 		236FFF9C8F47F6B3C1C1CBA8 /* GhosttyKeyboardChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80DDC96B7EDCDCC1A759F6D5 /* GhosttyKeyboardChrome.swift */; };
+		23DA8D2300C591F1E78D85F3 /* HomeJourneyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0549543B6F001914BE4822D8 /* HomeJourneyTests.swift */; };
 		23FF83F9FA629D29EB4798CC /* VoiceMuxAppUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F88BB1E560CEC5D5B2779E6 /* VoiceMuxAppUITests.swift */; };
 		24A284D6216105A135C3D59B /* GhosttyTerminalDebugLatencyProbeControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA7D5A1AB0F6C2AF6A9D045A /* GhosttyTerminalDebugLatencyProbeControllerTests.swift */; };
 		256928D5FC2C0CC62395D3AC /* AgentLiveE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D44624986844F3D99525815 /* AgentLiveE2ETests.swift */; };
@@ -536,6 +537,7 @@
 		EB3CFCF36129C1DB28CBB630 /* GhosttyTerminalViewportCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F6B2487D7B54DE27A73943F /* GhosttyTerminalViewportCoordinator.swift */; };
 		EBB73D0607FD4C2209D7DF5C /* PaneTopologyLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FABE45691351201346AA5AE2 /* PaneTopologyLayoutTests.swift */; };
 		EBED67A79CAEAE726792CCEC /* direct-terminal-0.9.5-06-grapheme.expected.json in Resources */ = {isa = PBXBuildFile; fileRef = BEFA205C522B18260F2CBC27 /* direct-terminal-0.9.5-06-grapheme.expected.json */; };
+		EBF5A80429C8D218FCF6253F /* HighlightJourneyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C169D74EF8D52E33C2ECC7 /* HighlightJourneyTests.swift */; };
 		EBF9A8EB667FE77C024957B6 /* herdr-08-connect-inactive-A.expected.json in Resources */ = {isa = PBXBuildFile; fileRef = A07BC270F912481EEF3DF66F /* herdr-08-connect-inactive-A.expected.json */; };
 		ECB05A8C312EECC5E4929B6A /* VoiceMuxPreparedTransportCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24B6D504ADA9764FC8E6F758 /* VoiceMuxPreparedTransportCoordinatorTests.swift */; };
 		ECBA33C5A01A8D0E91B769F9 /* direct-terminal-0.9.3-06-grapheme.expected.json in Resources */ = {isa = PBXBuildFile; fileRef = 89FCCBAF879287C2E1475C83 /* direct-terminal-0.9.3-06-grapheme.expected.json */; };
@@ -621,6 +623,7 @@
 		037CA039153CBB4332EFA326 /* AgentCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentCredentialStore.swift; sourceTree = "<group>"; };
 		04D1F075963177CB4D082632 /* VoiceMuxAppChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxAppChrome.swift; sourceTree = "<group>"; };
 		04F2296A9AC95F9D3AED6B38 /* SessionBackendLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionBackendLogo.swift; sourceTree = "<group>"; };
+		0549543B6F001914BE4822D8 /* HomeJourneyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeJourneyTests.swift; sourceTree = "<group>"; };
 		0596B8C92B8E16D8893F6097 /* GhosttyComposerSubmissionControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyComposerSubmissionControllerTests.swift; sourceTree = "<group>"; };
 		05A0F6B164EC9E3EFDB48C4D /* direct-terminal-0.9.3-02-refused.c2s.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = "direct-terminal-0.9.3-02-refused.c2s.bin"; sourceTree = "<group>"; };
 		05A79951934FA503E5477DFB /* ElevenLabsAgentTransportMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElevenLabsAgentTransportMappingTests.swift; sourceTree = "<group>"; };
@@ -988,6 +991,7 @@
 		A5D095E8C7AEA4AB37B479B5 /* ShortcutsSettingsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsSettingsSheet.swift; sourceTree = "<group>"; };
 		A69365700F171EC975C7F9B1 /* direct-terminal-0.9.3-05-keyboard.c2s.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = "direct-terminal-0.9.3-05-keyboard.c2s.bin"; sourceTree = "<group>"; };
 		A6B8BE8D9325D5C91DA5F3F6 /* GhosttyPendingAttachment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyPendingAttachment.swift; sourceTree = "<group>"; };
+		A6C169D74EF8D52E33C2ECC7 /* HighlightJourneyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightJourneyTests.swift; sourceTree = "<group>"; };
 		A770390F58349267C9950DE8 /* GhosttySpeechAnalyzerComposerDictationBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttySpeechAnalyzerComposerDictationBackend.swift; sourceTree = "<group>"; };
 		A7801DABCBA4903B83754775 /* AgentKeyParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentKeyParserTests.swift; sourceTree = "<group>"; };
 		A7B3EB93BCCB130AFE305820 /* GhosttySurfaceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttySurfaceScreen.swift; sourceTree = "<group>"; };
@@ -1222,6 +1226,8 @@
 				708BB7A515912FA8A54BE679 /* AgentJourneyHarness.swift */,
 				80F61FEAABCE8BAC477B5B38 /* ApprovalJourneyTests.swift */,
 				5C799FD5E560DC38B505F42B /* ConversationJourneyTests.swift */,
+				A6C169D74EF8D52E33C2ECC7 /* HighlightJourneyTests.swift */,
+				0549543B6F001914BE4822D8 /* HomeJourneyTests.swift */,
 				537EB1F4D4BC079F613C0F5A /* VoiceJourneyTests.swift */,
 			);
 			path = AgentJourneys;
@@ -2697,6 +2703,8 @@
 				81733BE5928CB8B81550D788 /* HerdrTerminalAttachmentTests.swift in Sources */,
 				91DF8278303A73D45E56A14F /* HerdrTerminalEngineTests.swift in Sources */,
 				31E2DD64FC27402EA2B104AC /* HerdrWireTests.swift in Sources */,
+				EBF5A80429C8D218FCF6253F /* HighlightJourneyTests.swift in Sources */,
+				23DA8D2300C591F1E78D85F3 /* HomeJourneyTests.swift in Sources */,
 				B32FFD6944224BE06D37B2D9 /* LiveAgentConfigurationTests.swift in Sources */,
 				B9A6A42B0CD3BB408F912263 /* ManualClock.swift in Sources */,
 				A3A669F75E9193026D83F463 /* PanePreviewLayoutTests.swift in Sources */,

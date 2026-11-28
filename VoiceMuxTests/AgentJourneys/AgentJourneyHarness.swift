@@ -83,7 +83,9 @@ extension XCTestCase {
         controlReplies: [String: Any]? = nil,
         hostServerName: String? = nil,
         extraSessions: [String] = [],
-        microphoneGranted: Bool = true
+        microphoneGranted: Bool = true,
+        seedsServer: Bool = true,
+        losesPasswordAfterDiscovery: Bool = false
     ) async throws -> AgentJourney {
         var environment = environment
         if let controlReplies {
@@ -92,9 +94,10 @@ extension XCTestCase {
         }
         let server = SavedServer(displayName: "UI Test Server", host: "example.com", username: "tester")
         let workspace = SavedWorkspace(serverID: server.id, sessionName: "ui-test")
+        let lostPassword = LostPassword()
         let harness = makeRootModelHarness(
-            servers: [server],
-            workspaces: [workspace],
+            servers: seedsServer ? [server] : [],
+            workspaces: seedsServer ? [workspace] : [],
             transportFactory: { target, _, _ in
                 guard let windows else {
                     return DeterministicTmuxControlTransport(chunks: [VoiceMuxAppDependencies.uiTestingTmuxTranscript()])
@@ -104,7 +107,11 @@ extension XCTestCase {
                 return SimulatedTmuxControlTransport(server: server)
             },
             // The server lists the seeded session and any extra ones, as VOICEMUX_UI_TEST_EXTRA_TMUX_SESSIONS adds.
-            tmuxSessionDiscoverer: { _, _, _ in ["ui-test"] + extraSessions },
+            tmuxSessionDiscoverer: { _, _, _ in
+                // As VOICEMUX_UI_TEST_CREDENTIAL_LOST_AFTER_DISCOVERY: the session lists, then its password is gone.
+                if losesPasswordAfterDiscovery { await lostPassword.lose() }
+                return ["ui-test"] + extraSessions
+            },
             agentConfiguration: AgentConfiguration(
                 agentID: "test-agent", tokenEndpoint: nil, voiceEnabled: true, hostServerName: hostServerName
             ),
@@ -118,9 +125,19 @@ extension XCTestCase {
             ].merging(environment) { $1 },
             agentMicrophonePermission: FixedAgentMicrophonePermission(granted: microphoneGranted)
         )
-        try await harness.credentialHelper.savePassword("demo-password", for: server.id)
+        if seedsServer { try await harness.credentialHelper.savePassword("demo-password", for: server.id) }
+        let credentials = harness.credentialHelper
+        await lostPassword.set { try? await credentials.deletePassword(for: server.id) }
         await harness.model.load()
         let transports = harness.agentTransports
         return AgentJourney(model: harness.model, workspace: workspace, transports: { transports.created })
     }
+}
+
+/// Deletes the seeded server's password when asked, once the journey has its credential store.
+private actor LostPassword {
+    private var delete: (@Sendable () async -> Void)?
+
+    func set(_ delete: @escaping @Sendable () async -> Void) { self.delete = delete }
+    func lose() async { await delete?() }
 }
