@@ -25,7 +25,7 @@ struct AgentTypingIndicator: View {
     /// Three dots that rise in turn; still under Reduce Motion.
     @ViewBuilder
     private var dots: some View {
-        if reduceMotion {
+        if reduceMotion || AgentUITestMotion.holdsStill {
             Text("•••")
         } else {
             TimelineView(.periodic(from: .now, by: 0.2)) { context in

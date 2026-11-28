@@ -64,6 +64,9 @@ struct AgentOrb: View {
 
     @State private var isBreathing = false
 
+    /// The breathing never ends, so it stops under Reduce Motion and under UI tests (`AgentUITestMotion`).
+    private var breathingStill: Bool { reduceMotion || AgentUITestMotion.holdsStill }
+
     var body: some View {
         Circle()
             .fill(
@@ -76,9 +79,9 @@ struct AgentOrb: View {
             )
             .frame(width: diameter, height: diameter)
             .shadow(color: AgentAccent.color(.fill, theme: theme).opacity(0.55), radius: max(diameter * 0.18, 4))
-            .scaleEffect(reduceMotion || !isBreathing ? 1 : 1.04)
+            .scaleEffect(breathingStill || !isBreathing ? 1 : 1.04)
             .animation(
-                reduceMotion ? nil : .easeInOut(duration: 1.8).repeatForever(autoreverses: true),
+                breathingStill ? nil : .easeInOut(duration: 1.8).repeatForever(autoreverses: true),
                 value: isBreathing
             )
             .scaleEffect(reduceMotion ? 1 : 1 + clampedLevel * 0.08)
