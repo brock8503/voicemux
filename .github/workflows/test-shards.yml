@@ -87,6 +87,8 @@ jobs:
             mv "${RUNNER_TEMP}/DerivedData-${scheme}/Build/Products" "${RUNNER_TEMP}/Products/${scheme}"
           done
           tar -cf "${RUNNER_TEMP}/products.tar" -C "${RUNNER_TEMP}" Products
+          # Read it back, so a bad archive fails here rather than in every shard.
+          tar -tf "${RUNNER_TEMP}/products.tar" > /dev/null
 
       - name: Upload products
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
@@ -140,9 +142,27 @@ jobs:
           name: test-products-${{ inputs.round }}
           path: ${{ runner.temp }}/products-download
 
+      # A download can arrive truncated; one bad copy is fetched again rather than failing the shard.
       - name: Unpack products
+        id: unpack
+        continue-on-error: true
         shell: bash
         run: tar -xf "${RUNNER_TEMP}/products-download/products.tar" -C "${RUNNER_TEMP}"
+
+      - name: Download products again
+        if: steps.unpack.outcome == 'failure'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: test-products-${{ inputs.round }}
+          path: ${{ runner.temp }}/products-retry
+
+      - name: Unpack products again
+        if: steps.unpack.outcome == 'failure'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "${RUNNER_TEMP}/Products"
+          tar -xf "${RUNNER_TEMP}/products-retry/products.tar" -C "${RUNNER_TEMP}"
 
       - name: Check out the gate's scripts
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
