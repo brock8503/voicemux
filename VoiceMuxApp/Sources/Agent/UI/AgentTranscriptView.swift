@@ -74,8 +74,13 @@ struct AgentTranscriptView: View {
                 }
             }
             // Any growth or change while following, from a new item to a streaming reply to a tool's status.
-            .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentSize.height }) { _, _ in
-                if isFollowing { scrollToBottom(proxy, animated: false) }
+            // Growth only, and after this layout pass: scrolling inside the pass changes the lazy stack's
+            // estimated height, which would call this again and never let layout settle (a drag of the drawer
+            // hung the app this way). Shrinking needs no scroll; the bottom anchor holds.
+            .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentSize.height }) { old, new in
+                guard isFollowing, new > old else { return }
+                // Asked again when it runs: a review in between stops following and goes to its card.
+                Task { @MainActor in if isFollowing { scrollToBottom(proxy, animated: false) } }
             }
             .onAppear {
                 seenIDs = Set(AgentAutoScrollPolicy.shownIDs(session.transcript))
