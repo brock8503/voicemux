@@ -33,7 +33,7 @@ VoiceMux connects to your servers over SSH and attaches to the tmux sessions run
 ## Requirements
 
 - An iPhone with iOS 18 or later
-- A server you can reach over SSH, with tmux 3.1 or later
+- A server you can reach over SSH, with tmux 3.2 or later recommended (3.1 works without flow control)
 
 ## Install
 
