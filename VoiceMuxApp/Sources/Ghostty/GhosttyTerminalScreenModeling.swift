@@ -246,6 +246,10 @@ protocol GhosttyTerminalActionModeling: ObservableObject {
     @discardableResult
     func pinchZoom(_ zoomIn: Bool) -> GhosttyTerminalActionOutcome
 
+    /// Sets pane `id`'s width or height to `cells`, moving its border with the next pane.
+    @discardableResult
+    func resizePane(_ id: UUID, axis: GhosttyPaneResizeAxis, cells: UInt32) -> GhosttyTerminalActionOutcome
+
     @discardableResult
     func closePane(_ id: UUID) -> GhosttyTerminalActionOutcome
 

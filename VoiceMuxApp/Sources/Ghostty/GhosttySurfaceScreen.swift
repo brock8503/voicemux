@@ -279,6 +279,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             onPreviewSelection: onPreviewSelection,
                             onWindowSwipe: handleWindowSwipe,
                             onPinchZoom: pinchZoomHandler,
+                            onResizePane: resizePaneHandler,
                             sendKeyEventToSurface: { event, surfaceID in
                                 // The terminal trackpad steers the cursor, so a draft is finished first.
                                 guard keyboardResponderHandoff.resolveTerminalComposition(
@@ -2600,6 +2601,11 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     /// tmux only: a backend without the pane overview has no pinch.
     private var pinchZoomHandler: ((Bool) -> Void)? {
         model.supportsPaneOverview ? { handlePinchZoom($0) } : nil
+    }
+
+    /// tmux only: a backend without the pane overview has no resize handles.
+    private var resizePaneHandler: ((UUID, GhosttyPaneResizeAxis, UInt32) -> Void)? {
+        model.supportsPaneOverview ? { _ = model.resizePane($0, axis: $1, cells: $2) } : nil
     }
 
     /// Pinch never changes the font size; it zooms the selected pane in, or out to every pane.

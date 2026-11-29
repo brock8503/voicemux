@@ -561,6 +561,9 @@ struct GhosttyTerminalViewportPresentationProjection: Equatable {
     let focusedSurfaceID: UUID?
     let isServerZoomed: Bool
     let windowCount: Int
+    /// The borders between the panes shown, where the overview's resize handles sit. Empty when nothing
+    /// is split.
+    var paneSeparators: [GhosttyPaneSeparatorSegment] = []
 
     /// A split window shown whole, each pane in its own frame: not zoomed, more than one pane visible.
     var isOverview: Bool {

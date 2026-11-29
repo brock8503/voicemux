@@ -105,6 +105,7 @@ final class TmuxSessionController: @unchecked Sendable {
         case selectWindow
         case selectPane
         case zoomPane
+        case resizePane
         case copyMode
         case setClientSize
         case sendInput
@@ -1124,6 +1125,15 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
+    /// Sets `paneID`'s width or height to `cells`; tmux moves the border and reports the new layout.
+    func requestResizePane(paneID: TmuxPaneID, axis: GhosttyPaneResizeAxis, cells: UInt32) {
+        let flag = axis == .width ? "-x" : "-y"
+        let command = "resize-pane -t %\(paneID.rawValue) \(flag) \(cells)"
+        queue.async { [self] in
+            enqueueOnWriter(command: command, request: .resizePane)
+        }
+    }
+
     func requestSelectPane(paneID: TmuxPaneID) {
         queue.async { [self] in
             submitNavigation(.pane(paneID))
@@ -1712,7 +1722,7 @@ final class TmuxSessionController: @unchecked Sendable {
         case .newWindow, .splitPane, .closePane, .closeWindow,
              .selectWindow, .selectPane, .zoomPane:
             true
-        case .copyMode, .setClientSize, .sendInput, .renameWindow:
+        case .copyMode, .setClientSize, .sendInput, .renameWindow, .resizePane:
             false
         }
     }

@@ -24,6 +24,8 @@ struct GhosttyCompositeViewportView: View {
     let onWindowSwipe: ((GhosttyRuntimeSelectionDirection) -> Void)?
     /// A pinch on a split window: true zooms its selected pane, false shows every pane. Nil turns pinch off.
     var onPinchZoom: ((Bool) -> Void)? = nil
+    /// A finished drag of an overview resize handle: the pane, the extent, its new size in cells. Nil hides the handles.
+    var onResizePane: ((UUID, GhosttyPaneResizeAxis, UInt32) -> Void)? = nil
     let sendKeyEventToSurface: (GhosttySurfaceKeyEvent, UUID) -> Bool
     let isMouseCaptured: (UUID) -> Bool
     let submitMouseButton: ((UUID, GhosttySurfaceMouseButtonEvent) -> GhosttyMouseInputSubmissionOutcome)?
@@ -41,6 +43,7 @@ struct GhosttyCompositeViewportView: View {
             onPreviewSelection: onPreviewSelection,
             onWindowSwipe: onWindowSwipe,
             onPinchZoom: onPinchZoom,
+            onResizePane: onResizePane,
             sendKeyEventToSurface: sendKeyEventToSurface,
             isMouseCaptured: isMouseCaptured,
             submitMouseButton: submitMouseButton,
@@ -62,6 +65,8 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
     let onWindowSwipe: ((GhosttyRuntimeSelectionDirection) -> Void)?
     /// A pinch on a split window: true zooms its selected pane, false shows every pane. Nil turns pinch off.
     var onPinchZoom: ((Bool) -> Void)? = nil
+    /// A finished drag of an overview resize handle: the pane, the extent, its new size in cells. Nil hides the handles.
+    var onResizePane: ((UUID, GhosttyPaneResizeAxis, UInt32) -> Void)? = nil
     let sendKeyEventToSurface: (GhosttySurfaceKeyEvent, UUID) -> Bool
     let isMouseCaptured: (UUID) -> Bool
     let submitMouseButton: ((UUID, GhosttySurfaceMouseButtonEvent) -> GhosttyMouseInputSubmissionOutcome)?
@@ -87,6 +92,7 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
             onPreviewSelection: onPreviewSelection,
             onWindowSwipe: onWindowSwipe,
             onPinchZoom: onPinchZoom,
+            onResizePane: onResizePane,
             sendKeyEventToSurface: sendKeyEventToSurface,
             isMouseCaptured: isMouseCaptured,
             submitMouseButton: submitMouseButton,
@@ -120,6 +126,9 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     private var onPreviewSelection: ((UUID, TerminalPreviewCandidate) -> Void)?
     private var onWindowSwipe: ((GhosttyRuntimeSelectionDirection) -> Void)?
     private var onPinchZoom: ((Bool) -> Void)?
+    private var onResizePane: ((UUID, GhosttyPaneResizeAxis, UInt32) -> Void)?
+    /// The overview's resize handles, over the panes.
+    private let resizeHandlesView = GhosttyPaneResizeHandlesUIView()
     private var pinchZoomGesture = GhosttyPinchZoomGesture()
     private var sendKeyEventToSurface: ((GhosttySurfaceKeyEvent, UUID) -> Bool)?
     private var isMouseCaptured: (UUID) -> Bool = { _ in false }
@@ -236,6 +245,10 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         addGestureRecognizer(arrowRegripRecognizer)
         addGestureRecognizer(surfaceTapRecognizer)
         addInteraction(selectionEditMenuInteraction)
+        addSubview(resizeHandlesView)
+        resizeHandlesView.onResize = { [weak self] paneID, axis, cells in
+            self?.onResizePane?(paneID, axis, cells)
+        }
         addSubview(startSelectionHandle)
         addSubview(endSelectionHandle)
     }
@@ -275,6 +288,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         onPreviewSelection: ((UUID, TerminalPreviewCandidate) -> Void)?,
         onWindowSwipe: ((GhosttyRuntimeSelectionDirection) -> Void)?,
         onPinchZoom: ((Bool) -> Void)?,
+        onResizePane: ((UUID, GhosttyPaneResizeAxis, UInt32) -> Void)?,
         sendKeyEventToSurface: @escaping (GhosttySurfaceKeyEvent, UUID) -> Bool,
         isMouseCaptured: @escaping (UUID) -> Bool,
         submitMouseButton: ((UUID, GhosttySurfaceMouseButtonEvent) -> GhosttyMouseInputSubmissionOutcome)?,
@@ -293,7 +307,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         self.onPreviewSelection = onPreviewSelection
         self.onWindowSwipe = onWindowSwipe
         self.onPinchZoom = onPinchZoom
-        let pinchEnabled = onPinchZoom != nil && projection.panes.count > 1 && projection.popup == nil
+        self.onResizePane = onResizePane
+        let pinchEnabled = onPinchZoom != nil && projection.panes.count > 1
         if pinchRecognizer.isEnabled != pinchEnabled {
             pinchRecognizer.isEnabled = pinchEnabled
             pinchZoomGesture = GhosttyPinchZoomGesture()
@@ -342,6 +357,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         onSurfaceTap = nil
         onPreviewSelection = nil
         onWindowSwipe = nil
+        onResizePane = nil
         sendKeyEventToSurface = nil
         isMouseCaptured = { _ in false }
         submitMouseButton = nil
@@ -429,6 +445,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
               )
         else {
             linesView.update(lines: [], layout: nil, inks: inks)
+            resizeHandlesView.update(projection: .empty, origin: .zero, cellSize: .zero, enabled: false)
             return
         }
         var changed = false
@@ -457,12 +474,25 @@ private final class GhosttyCompositeViewportContainerView: UIView,
                 container.layoutIfNeeded()
                 changed = true
             }
+            placeResizeHandles(layout: layout)
         }
         if let startedAt {
             GhosttyRuntimeTrace.perf(
                 "viewport.layout bounds=\(ghosttyDiagnosticRect(bounds)) panes=\(containersBySurfaceID.count) changed=\(changed) elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt))"
             )
         }
+    }
+
+    /// Above the panes.
+    private func placeResizeHandles(layout: GhosttyCompositeViewportLayout) {
+        resizeHandlesView.frame = bounds
+        resizeHandlesView.update(
+            projection: projection,
+            origin: layout.origin,
+            cellSize: layout.cellSize,
+            enabled: onResizePane != nil
+        )
+        insertSubview(resizeHandlesView, belowSubview: startSelectionHandle)
     }
 
     private func flushLayoutIfPossible() {
@@ -979,7 +1009,9 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     ) -> Bool {
         _ = gestureRecognizer
         guard let touchedView = touch.view else { return true }
-        return !touchedView.isDescendant(of: startSelectionHandle)
+        // A touch on a resize handle is the handle's own drag, not a tap, swipe or selection.
+        return !touchedView.isDescendant(of: resizeHandlesView)
+            && !touchedView.isDescendant(of: startSelectionHandle)
             && !touchedView.isDescendant(of: endSelectionHandle)
     }
 

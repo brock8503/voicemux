@@ -214,7 +214,10 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
             paneLines: GhosttyPaneSeparatorLayout.lines(for: panes, outlinesFocusedPane: true),
             focusedSurfaceID: activeManagedSurface?.id,
             isServerZoomed: window.zoomed,
-            windowCount: topology.windows.count
+            windowCount: topology.windows.count,
+            paneSeparators: GhosttyPaneSeparatorLayout.segments(for: panes.compactMap { pane in
+                pane.visibleFrame.map { GhosttyPaneSeparatorLayout.Pane(id: pane.id, frame: $0) }
+            })
         )
     }
 
@@ -409,6 +412,7 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
         case .selectWindow: "select window"
         case .selectPane: "select pane"
         case .zoomPane: "zoom pane"
+        case .resizePane: "resize pane"
         case .copyMode: "copy mode"
         case .setClientSize: "resize"
         case .sendInput: "input"
@@ -813,6 +817,14 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
             return .missingTarget(.focusedPane)
         }
         controller.requestUserZoom(paneID: activeManagedPaneID, zoomed: zoomIn)
+        return .queued
+    }
+
+    func resizePane(_ id: UUID, axis: GhosttyPaneResizeAxis, cells: UInt32) -> GhosttyTerminalActionOutcome {
+        guard let paneID = identities.paneID(for: id), let controller else {
+            return .missingTarget(.pane(id))
+        }
+        controller.requestResizePane(paneID: paneID, axis: axis, cells: cells)
         return .queued
     }
 

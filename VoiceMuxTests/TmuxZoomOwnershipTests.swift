@@ -795,6 +795,30 @@ final class TmuxZoomOwnershipTests: XCTestCase {
         await t.tearDown()
     }
 
+    // MARK: Resize handles
+
+    func testResizeSendsResizePaneForTheFirstPane() async throws {
+        let t = try await ZoomTranscript.attach(
+            version: "3.5a",
+            zoomsByDefault: false,
+            windows: Self.window(1, active: true, pane: 1, layout: Self.split(1, 2))
+        )
+        _ = t.sent()
+        await t.answer()
+        let viewport = t.adapter.terminalScreenPresentationProjection.viewport
+        let left = try XCTUnwrap(viewport.panes.first { $0.normalFrame.x == 0 })
+        XCTAssertEqual(viewport.paneSeparators.map(\.firstPaneID), [left.id], "the overview's separators reach the view")
+
+        XCTAssertEqual(t.adapter.resizePane(left.id, axis: .width, cells: 43), .queued)
+        XCTAssertEqual(t.adapter.resizePane(left.id, axis: .height, cells: 20), .queued)
+        await t.settle()
+        let sent = t.sent()
+        XCTAssertTrue(sent.contains("resize-pane -t %1 -x 43\n"), sent)
+        XCTAssertTrue(sent.contains("resize-pane -t %1 -y 20\n"), sent)
+        XCTAssertNotEqual(t.adapter.resizePane(UUID(), axis: .width, cells: 3), .queued, "an unknown pane sends nothing")
+        await t.tearDown()
+    }
+
     // MARK: Pinch zoom
 
     func testUserZoomNeverClaimsAndClearsTheMark() {
