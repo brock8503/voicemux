@@ -148,8 +148,7 @@ enum PaneTopologyLayout {
                 let secondStart = second.map {
                     axis == .horizontal ? $0.frame.x : $0.frame.y
                 }.min() ?? 0
-                // Panes may touch: Herdr leaves no space between panes when its borders and gaps are
-                // off.
+                // Panes may touch, with no cell between them.
                 if firstEnd <= UInt64(secondStart) {
                     return (first, second)
                 }

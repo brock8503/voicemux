@@ -387,8 +387,7 @@ final class TerminalPaneRenderer {
 
     var rawSurface: ghostty_terminal_surface_t? { renderer?.handle }
 
-    /// The pane's managed surface, made once by its backend: when Herdr admits the renderer, or when
-    /// tmux first shows the pane's window. An existing one is returned as it is.
+    /// The pane's managed surface, made once, when tmux first shows the pane's window. An existing one is returned as it is.
     func screenSurface(id: UUID, inputSink: any TerminalPaneInputSink) -> GhosttyManagedSurface {
         if let managedSurface {
             precondition(

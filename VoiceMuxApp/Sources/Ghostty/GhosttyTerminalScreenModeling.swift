@@ -108,7 +108,7 @@ protocol GhosttyTerminalRenderingModeling: ObservableObject {
     /// viewport is safe to carry into a reconnect.
     func setViewportStabilityHint(stable: Bool)
 
-    /// Where this terminal shows `target` (an agent's tmux or Herdr pane or window id), for the agent's
+    /// Where this terminal shows `target` (an agent's tmux pane or window id), for the agent's
     /// highlight; nil when it isn't in this session.
     func agentHighlightRegion(for target: AgentApprovalTarget) -> AgentHighlightRegion?
 }
@@ -268,8 +268,7 @@ protocol GhosttyTerminalActionModeling: ObservableObject {
     ) -> GhosttyTopologyActionInteractionEffect
 }
 
-/// What a backend calls its top-level groups of panes, as the screen shows it:
-/// a tmux window, a Herdr tab.
+/// What the screen calls its top-level groups of panes: a tmux window.
 struct GhosttyTopLevelNoun: Equatable, Sendable {
     let singular: String
     let plural: String

@@ -9,7 +9,7 @@ import NIOConcurrencyHelpers
 /// channel down one TCP stream in order, so an upload's queued megabytes would sit ahead of each keystroke, and a
 /// preview's download ahead of each screen update.
 enum VoiceMuxSSHConnectionPurpose: String, Hashable, Sendable {
-    /// tmux control, Herdr bridges and popups, discovery, access checks.
+    /// tmux control, discovery, access checks.
     case interactive
     /// Attachment uploads, file and page previews, live-web forwards.
     case transfer
@@ -138,7 +138,7 @@ struct VoiceMuxSSHRootServiceSnapshot: Equatable, Sendable {
 
 final class VoiceMuxSSHRoot: @unchecked Sendable {
     /// How long a session open may wait while nothing at all arrives from the server before the connection counts
-    /// as dead; the same window Herdr's client gives an unanswered ping. An open can wait longer on a connection
+    /// as dead. An open can wait longer on a connection
     /// that is busy (behind a slow link's queued upload, say), but bytes keep arriving there, so it isn't cut off.
     static let channelOpenDeadline: TimeAmount = .seconds(10)
 
@@ -1548,7 +1548,7 @@ enum VoiceMuxSSHAlgorithmRegistration {
 
 enum VoiceMuxSSHRootBootstrap {
     /// OpenSSH's channel packet size. swift-nio-ssh sizes each channel's receive window at 64
-    /// packets, so this gives every channel the 2 MiB window OpenSSH (and so Herdr's own client)
+    /// packets, so this gives every channel the 2 MiB window OpenSSH
     /// uses, which also bounds what a channel that stops reading can queue on the phone.
     static let channelMaximumPacketSize = 32768
 

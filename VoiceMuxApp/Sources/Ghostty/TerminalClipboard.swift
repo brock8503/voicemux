@@ -9,9 +9,9 @@ protocol TerminalPasteboard: AnyObject {
 extension UIPasteboard: TerminalPasteboard {}
 
 /// The iPhone clipboard as programs in a session's panes write it (OSC 52), one for the app, as the
-/// clipboard is. As Herdr's client skips a write the clipboard already holds, a write of the text the last
-/// one left there, untouched since, isn't written again. The pasteboard's change count tells that without
-/// reading the pasteboard, which iOS asks the user to allow when another app wrote it.
+/// clipboard is. A write of the text the last one left there, untouched since, isn't written again. The
+/// pasteboard's change count tells that without reading the pasteboard, which iOS asks the user to allow
+/// when another app wrote it.
 @MainActor
 final class TerminalClipboard {
     static let general = TerminalClipboard(pasteboard: UIPasteboard.general)

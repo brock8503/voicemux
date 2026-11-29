@@ -231,8 +231,8 @@ struct GhosttyTerminalGridRect: Equatable, Sendable {
     let rows: UInt32
 }
 
-/// A line the screen draws over the space between or around panes, in window-grid cells. The backend
-/// lays its lines out: tmux's between panes, Herdr's where Herdr draws its pane borders.
+/// A line the screen draws over the space between or around panes, in window-grid cells, laid out as
+/// tmux lays out the lines between its panes.
 struct GhosttyPaneLine: Equatable, Sendable {
     enum Orientation: Equatable, Sendable {
         case vertical

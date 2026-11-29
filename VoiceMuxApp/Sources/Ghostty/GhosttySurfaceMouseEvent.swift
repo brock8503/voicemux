@@ -144,8 +144,8 @@ struct GhosttySurfaceMouseScrollEvent: Equatable {
 
 /// What a tap on a pane does. It focuses the pane, and a tap on the pane that is focused, or the only one
 /// drawn, brings the keyboard up. In a pane whose program reads the mouse it is also a left click there,
-/// as both servers' own clients make a click on any pane: tmux's default `MouseDown1Pane` binding selects
-/// the pane and sends the click, and Herdr's client focuses the pane and sends it.
+/// as tmux's own client makes a click on any pane: its default `MouseDown1Pane` binding selects the pane
+/// and sends the click.
 struct GhosttySurfaceTapGesture {
     enum Action: Equatable {
         /// Focuses the pane and brings the keyboard up.
