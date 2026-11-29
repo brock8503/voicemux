@@ -48,8 +48,7 @@ struct TerminalNavigationPane: Identifiable, Equatable {
 struct TerminalLocationTitle: Equatable {
     let session: String
     let window: String?
-    /// The current pane's place in its window, counted from 1, and its title; nil when the backend has no
-    /// pane segment.
+    /// The current pane's title; nil when the backend has no pane segment.
     let pane: String?
 
     static func make(
@@ -59,7 +58,7 @@ struct TerminalLocationTitle: Equatable {
         showsPane: Bool
     ) -> TerminalLocationTitle {
         let pane = showsPane
-            ? panes.firstIndex(where: \.isCurrent).map { "\($0 + 1) \(panes[$0].title)" }
+            ? panes.first(where: \.isCurrent)?.title
             : nil
         return TerminalLocationTitle(session: sessionName, window: window?.name, pane: pane)
     }
