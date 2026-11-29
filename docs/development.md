@@ -65,9 +65,11 @@ scripts/voicemux_netem.sh off
 ```
 
 `--port` is required; `--delay-ms`, `--loss` (percent), and `--bw` (kbit/s) are
-optional. `on` loads the system `/etc/pf.conf` plus a reference to the anchor and
-takes a `pfctl -E` reference token (saved to `$TMPDIR/voicemux_netem.token`);
-`off` flushes the anchor and pipes, restores `/etc/pf.conf`, and releases the token.
+optional. Rules go into the nested anchor `com.apple/voicemux_netem`, which the
+stock `/etc/pf.conf` already evaluates, so the main pf ruleset is never reloaded;
+`on` refuses to run if those `com.apple/*` anchors are missing. `on` takes a
+`pfctl -E` reference token (saved to `$TMPDIR/voicemux_netem.token`) and refuses
+to run twice; `off` flushes the anchor and pipes and releases the token.
 
 Check it against the test sshd (the `SSHPublicKeyLiveTestServer` port, or local
 sshd): with `on --port <port> --delay-ms 200`, `time ssh -p <port> localhost true`

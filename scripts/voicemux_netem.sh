@@ -3,7 +3,10 @@
 # Rules live in their own pf anchor (voicemux_netem); `off` removes them.
 set -euo pipefail
 
-anchor="voicemux_netem"
+# Nested under com.apple so the stock /etc/pf.conf (which already has
+# `dummynet-anchor "com.apple/*"` and `anchor "com.apple/*"`) evaluates it
+# without us reloading the main ruleset.
+anchor="com.apple/voicemux_netem"
 pipe_id=1
 token_file="${TMPDIR:-/tmp}/voicemux_netem.token"
 
@@ -35,6 +38,15 @@ run_with_stdin() {
   fi
 }
 
+require_system_anchor() {
+  [ -z "${VOICEMUX_NETEM_DRY_RUN:-}" ] || return 0
+  if ! sudo pfctl -sr 2>/dev/null | grep -q 'com.apple/\*' ||
+    ! grep -q 'dummynet-anchor "com.apple/\*"' /etc/pf.conf; then
+    printf 'error: the main pf ruleset lacks the com.apple/* anchors; refusing to alter it\n' >&2
+    exit 1
+  fi
+}
+
 cmd_on() {
   local port="" delay="" loss="" bw=""
   while [ "$#" -gt 0 ]; do
@@ -58,11 +70,11 @@ cmd_on() {
 
   run dnctl pipe "${pipe_id}" config "${pipe_args[@]}"
 
-  # The anchor only takes effect when the main ruleset references it, so load
-  # the system ruleset plus a reference to our anchor. `off` restores it.
-  { cat /etc/pf.conf
-    printf 'dummynet-anchor "%s"\nanchor "%s"\n' "${anchor}" "${anchor}"
-  } | run_with_stdin pfctl -f -
+  if [ -s "${token_file}" ]; then
+    printf 'error: netem already on (token file %s exists); run off first\n' "${token_file}" >&2
+    exit 1
+  fi
+  require_system_anchor
 
   printf '%s\n' \
     "dummynet in proto tcp from any to any port ${port} pipe ${pipe_id}" \
@@ -72,18 +84,23 @@ cmd_on() {
   if [ -n "${VOICEMUX_NETEM_DRY_RUN:-}" ]; then
     printf '%s\n' "pfctl -E (token saved to ${token_file})"
   else
-    sudo pfctl -E 2>&1 | sed -n 's/^Token : //p' >"${token_file}"
+    local token
+    token="$(sudo pfctl -E 2>&1 | sed -n 's/^Token : //p')"
+    if [ -z "${token}" ]; then
+      printf 'warning: could not parse a pfctl -E token; run off to clean up\n' >&2
+    fi
+    printf '%s\n' "${token}" >"${token_file}"
   fi
 }
 
+# Best-effort: every step runs, and the token is always released.
 cmd_off() {
-  run pfctl -a "${anchor}" -F all
-  run dnctl -q flush
-  run pfctl -f /etc/pf.conf
+  run pfctl -a "${anchor}" -F all || printf 'warning: anchor flush failed\n' >&2
+  run dnctl -q flush || printf 'warning: dnctl flush failed\n' >&2
   if [ -n "${VOICEMUX_NETEM_DRY_RUN:-}" ]; then
     printf '%s\n' "pfctl -X <token from ${token_file}>"
   elif [ -s "${token_file}" ]; then
-    sudo pfctl -X "$(cat "${token_file}")"
+    sudo pfctl -X "$(cat "${token_file}")" || printf 'warning: pfctl -X failed\n' >&2
     rm -f "${token_file}"
   fi
 }
