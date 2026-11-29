@@ -64,6 +64,7 @@ jobs:
         uses: ./.github/actions/voicemux-setup
         with:
           simulator-name: VoiceMux build ${{ github.run_id }}
+          boot-simulator: "false"
 
       # The unit tests' products build with coverage for the agent coverage gate; the UI-only scheme builds the
       # UI tests. Each scheme gets its own derived data: building the second into the first's would copy the app

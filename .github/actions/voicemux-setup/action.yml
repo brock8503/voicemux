@@ -11,6 +11,11 @@ inputs:
   verify-release-mode:
     description: Whether to check that GhosttyKit was built in release mode.
     default: "true"
+  boot-simulator:
+    description: >-
+      Whether to boot the simulator it creates: "false" for a job that only builds against it, so the boot doesn't
+      compete with the compile for the runner's cores.
+    default: "true"
   build:
     description: >-
       Whether this job builds: "false" skips XcodeGen, GhosttyKit and the caches, for a job that only runs tests
@@ -122,6 +127,7 @@ runs:
       if: inputs.simulator-name != ''
       env:
         SIMULATOR_NAME: ${{ inputs.simulator-name }}
+        BOOT_SIMULATOR: ${{ inputs.boot-simulator }}
       shell: bash
       run: |
         set -euo pipefail
@@ -129,4 +135,4 @@ runs:
         test -n "${runtime_id}"
         udid="$(xcrun simctl create "${SIMULATOR_NAME}" com.apple.CoreSimulator.SimDeviceType.iPhone-17e "${runtime_id}")"
         printf 'udid=%s\n' "${udid}" >> "${GITHUB_OUTPUT}"
-        xcrun simctl boot "${udid}"
+        if [[ "${BOOT_SIMULATOR}" == true ]]; then xcrun simctl boot "${udid}"; fi
