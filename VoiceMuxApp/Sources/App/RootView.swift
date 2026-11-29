@@ -2443,11 +2443,12 @@ private struct TerminalSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.typeface")
 
-                ForEach(settings.importedFonts, id: \.self) { font in
-                    Text(font.familyName)
-                        .foregroundStyle(.secondary)
+                if let font = settings.font, settings.importedFonts.contains(font) {
+                    Button("Remove \(font.familyName)", role: .destructive) {
+                        removeImportedFont(font)
+                    }
+                    .accessibilityIdentifier("settings.typeface.remove")
                 }
-                .onDelete(perform: removeImportedFonts)
 
                 Button("Import Font\u{2026}") {
                     isImportingFont = true
@@ -2639,16 +2640,15 @@ private struct TerminalSettingsView: View {
         }
     }
 
-    private func removeImportedFonts(at offsets: IndexSet) {
-        for font in offsets.map({ settings.importedFonts[$0] }) {
-            do {
-                try CustomFontStore.shared.remove(font)
-            } catch {
-                NSLog("VoiceMux font removal failed: %@", String(describing: error))
-            }
-            if settings.font == font { settings.font = nil }
+    /// Unregisters and deletes `font`, falling back to JetBrains Mono when it was the typeface.
+    private func removeImportedFont(_ font: TerminalFontChoice) {
+        do {
+            try CustomFontStore.shared.remove(font)
+        } catch {
+            NSLog("VoiceMux font removal failed: %@", String(describing: error))
         }
-        settings.importedFonts.remove(atOffsets: offsets)
+        if settings.font == font { settings.font = nil }
+        settings.importedFonts.removeAll { $0 == font }
         sourceSettings = settings
     }
 
