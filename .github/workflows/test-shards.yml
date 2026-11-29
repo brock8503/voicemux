@@ -203,8 +203,12 @@ jobs:
           xctestrun="$(find "${RUNNER_TEMP}/Products/${SCHEME}" -maxdepth 1 -name "${SCHEME}_*.xctestrun" | head -1)"
           test -n "${xctestrun}"
           # The trusted copy picks the classes, so the code under test can't leave its own tests out.
-          mapfile -t only < <(python3 -I .gate/scripts/select_test_shard.py --timings .gate/scripts/test_timings.json \
-            --tests VoiceMuxTests --target VoiceMuxTests --shard "${SHARD_NUMBER}" --of 4)
+          # Read line by line: macOS's bash is 3.2, without mapfile.
+          only=()
+          while IFS= read -r line; do only+=("${line}"); done < <(
+            python3 -I .gate/scripts/select_test_shard.py --timings .gate/scripts/test_timings.json \
+              --tests VoiceMuxTests --target VoiceMuxTests --shard "${SHARD_NUMBER}" --of 4
+          )
           printf '%s\n' "${only[@]}"
           if (( ${#only[@]} == 0 )); then
             printf 'No test classes in this shard.\n'
@@ -423,13 +427,16 @@ jobs:
         run: |
           set -euo pipefail
           out="${RUNNER_TEMP}/failures"
-          mapfile -t bundles < <(find "${RUNNER_TEMP}/results" -maxdepth 2 -name '*.xcresult' -type d)
+          # Read line by line: macOS's bash is 3.2, without mapfile.
+          bundles=()
+          while IFS= read -r line; do bundles+=("${line}"); done < <(find "${RUNNER_TEMP}/results" -maxdepth 2 -name '*.xcresult' -type d)
           status=0
           coverage=skipped
           if (( ${#bundles[@]} > 0 )); then
             scripts/merge_test_results.sh "${out}" "${bundles[@]}" || status=$?
             # The agent coverage gate, over the whole suite: the unit shards' bundles merged into one.
-            mapfile -t units < <(printf '%s\n' "${bundles[@]}" | grep '/unit-[0-9]*\.xcresult$' || true)
+            units=()
+            while IFS= read -r line; do units+=("${line}"); done < <(printf '%s\n' "${bundles[@]}" | grep '/unit-[0-9]*\.xcresult$' || true)
             if (( ${#units[@]} > 0 )); then
               xcrun xcresulttool merge --output-path "${RUNNER_TEMP}/unit-merged.xcresult" "${units[@]}"
               if scripts/agent_coverage.sh "${RUNNER_TEMP}/unit-merged.xcresult" 85 > "${RUNNER_TEMP}/coverage.txt" 2>&1; then
