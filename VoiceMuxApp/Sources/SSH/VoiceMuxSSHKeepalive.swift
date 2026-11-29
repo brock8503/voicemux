@@ -1,0 +1,43 @@
+import Foundation
+
+/// A connection the keepalive watches.
+protocol VoiceMuxSSHKeepaliveTarget: AnyObject, Sendable {
+    /// Whether the connection is still open; the keepalive stops once it isn't.
+    var isOpen: Bool { get }
+    /// How long since bytes last arrived from the server.
+    var timeSinceInbound: Duration { get }
+    /// Probes the connection and closes it as dead when the probe goes unanswered.
+    func probeForKeepalive() async
+}
+
+/// Notices a connection that went silent: one that has heard nothing for `keepaliveIdleInterval` is probed, and a
+/// probe left unanswered for `VoiceMuxSSHRoot.channelOpenDeadline` closes it, so its sessions reconnect within about
+/// 20 s instead of waiting minutes for TCP to give up. A connection with traffic arriving is never probed.
+struct VoiceMuxSSHKeepalive {
+    static let keepaliveIdleInterval: Duration = .seconds(10)
+
+    static func shouldProbe(lastInbound: ContinuousClock.Instant, now: ContinuousClock.Instant) -> Bool {
+        now - lastInbound >= keepaliveIdleInterval
+    }
+
+    /// Runs until the target closes or the task is cancelled. Each wait is measured from when the last one ended,
+    /// so a clock that jumps ahead (the app resumed after a long suspension) wakes the loop once, not once per
+    /// interval missed.
+    static func run<C: Clock>(
+        on target: some VoiceMuxSSHKeepaliveTarget,
+        clock: C
+    ) async where C.Instant == ContinuousClock.Instant {
+        while target.isOpen {
+            do {
+                try await clock.sleep(for: keepaliveIdleInterval)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, target.isOpen else { return }
+            let now = clock.now
+            if shouldProbe(lastInbound: now - target.timeSinceInbound, now: now) {
+                await target.probeForKeepalive()
+            }
+        }
+    }
+}

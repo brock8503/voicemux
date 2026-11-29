@@ -166,6 +166,8 @@ enum SSHTmuxControlTransportError: LocalizedError, Equatable, CustomStringConver
     case controlSessionNoResponse(TimeAmount)
     /// A channel open on the connection got no answer, so the connection was closed as dead.
     case connectionUnresponsive
+    /// The keepalive closed the connection: it went quiet and didn't answer a probe.
+    case keepaliveTimeout
 
     var description: String {
         switch self {
@@ -191,6 +193,8 @@ enum SSHTmuxControlTransportError: LocalizedError, Equatable, CustomStringConver
             return "tmux control session produced no output within \(timeout)"
         case .connectionUnresponsive:
             return "connectionUnresponsive"
+        case .keepaliveTimeout:
+            return "keepaliveTimeout"
         }
     }
 
@@ -210,7 +214,7 @@ enum SSHTmuxControlTransportError: LocalizedError, Equatable, CustomStringConver
             return "The prepared SSH root reservation is no longer valid."
         case .controlSessionNoResponse(let timeout):
             return "The remote tmux control session produced no output within \(timeout)."
-        case .connectionUnresponsive:
+        case .connectionUnresponsive, .keepaliveTimeout:
             return "The server stopped answering."
         }
     }
@@ -309,8 +313,13 @@ actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenes
                 onOutput: { [inboundStream] data in
                     inboundStream.yield(data)
                 },
-                onFinish: { [inboundStream] error in
-                    inboundStream.finish(error)
+                onFinish: { [inboundStream, claimedConnection] error in
+                    // Tell a keepalive close apart, so the reconnect after it is reported as one.
+                    if claimedConnection.sshRoot.closedByKeepalive {
+                        inboundStream.finish(SSHTmuxControlTransportError.keepaliveTimeout)
+                    } else {
+                        inboundStream.finish(error)
+                    }
                 }
             )
             startedConnection = establishedConnection

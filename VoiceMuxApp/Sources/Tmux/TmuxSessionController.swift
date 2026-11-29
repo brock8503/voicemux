@@ -54,6 +54,8 @@ final class TmuxSessionController: @unchecked Sendable {
         case channelAborted
         case outOfMemory
         case transportClosed
+        /// The keepalive closed the connection: it went quiet and didn't answer a probe.
+        case keepaliveTimeout
         /// tmux refused to attach: the server doesn't have the session.
         case sessionEnded
     }
@@ -383,7 +385,7 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    func transportClosed() {
+    func transportClosed(_ reason: DetachReason = .transportClosed) {
         queue.async { [self] in
             guard !shuttingDown else { return }
             failOutstandingPaneDirectoryQueries(with: .sessionUnavailable)
@@ -397,7 +399,7 @@ final class TmuxSessionController: @unchecked Sendable {
             // %exit; the channel closing after it is part of that ending, not a
             // lost connection to reconnect.
             if case .detached(.some) = state { return }
-            publishState(.detached(.transportClosed))
+            publishState(.detached(reason))
         }
     }
 

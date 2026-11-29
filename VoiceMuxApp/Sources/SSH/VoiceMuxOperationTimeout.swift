@@ -69,6 +69,11 @@ final class VoiceMuxLastActivity: Sendable {
     func hasRecorded(since start: NIODeadline) -> Bool {
         last.withLock { $0 > start }
     }
+
+    /// When something was last heard; creation counts as heard.
+    var lastRecorded: NIODeadline {
+        last.withLock { $0 }
+    }
 }
 
 final class VoiceMuxOperationTimeoutGate<Value: Sendable>: @unchecked Sendable {

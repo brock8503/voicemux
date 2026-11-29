@@ -352,17 +352,21 @@ struct TerminalDisconnectReason: Equatable, Sendable {
     /// The server's own words, shown under `message`.
     let detail: String?
     let hostKeyChallenge: SSHHostKeyTrustChallenge?
+    /// The keepalive closed the connection after it went quiet and didn't answer a probe.
+    let closedByKeepalive: Bool
 
     init(
         kind: Kind,
         message: String,
         detail: String? = nil,
-        hostKeyChallenge: SSHHostKeyTrustChallenge? = nil
+        hostKeyChallenge: SSHHostKeyTrustChallenge? = nil,
+        closedByKeepalive: Bool = false
     ) {
         self.kind = kind
         self.message = message
         self.detail = detail
         self.hostKeyChallenge = hostKeyChallenge
+        self.closedByKeepalive = closedByKeepalive
     }
 
     var allowsAutomaticReconnect: Bool {
@@ -390,12 +394,14 @@ enum TerminalReconnectSource: Equatable, Hashable, Sendable {
     case foreground
     case manualButton
     case transportLoss
+    /// The connection went quiet and didn't answer the keepalive's probe, so it was closed as dead.
+    case keepaliveTimeout
     /// Restart on an ended session: a new, empty one with its name.
     case restart
 
     var isAutomatic: Bool {
         switch self {
-        case .foreground, .transportLoss:
+        case .foreground, .transportLoss, .keepaliveTimeout:
             true
         case .activeSessionTap, .manualButton, .restart:
             false
@@ -412,6 +418,8 @@ enum TerminalReconnectSource: Equatable, Hashable, Sendable {
             "manual_button"
         case .transportLoss:
             "transport_loss"
+        case .keepaliveTimeout:
+            "keepalive_timeout"
         case .restart:
             "restart"
         }

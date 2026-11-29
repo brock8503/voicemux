@@ -89,6 +89,7 @@ actor TmuxSessionLink {
         guard !stopped else { throw LinkError.stopped }
 
         readTask = Task { [weak self, transport, controller, inbound] in
+            var detachReason = TmuxSessionController.DetachReason.transportClosed
             do {
                 for try await data in transport.receivedBytes {
                     // Once teardown starts, the remaining output only has to
@@ -96,11 +97,13 @@ actor TmuxSessionLink {
                     guard inbound.feedsController else { continue }
                     controller.pump(data)
                 }
+            } catch SSHTmuxControlTransportError.keepaliveTimeout {
+                detachReason = .keepaliveTimeout
             } catch {
                 // Fall through: any stream end is a transport loss.
             }
             guard !Task.isCancelled, inbound.feedsController else { return }
-            await self?.invalidateTransportAfterReadEnd()
+            await self?.invalidateTransportAfterReadEnd(detachReason)
         }
     }
 
@@ -172,9 +175,9 @@ actor TmuxSessionLink {
         controller.transportClosed()
     }
 
-    private func invalidateTransportAfterReadEnd() async {
+    private func invalidateTransportAfterReadEnd(_ reason: TmuxSessionController.DetachReason) async {
         await closeTransport(disposition: .invalidated)
-        controller.transportClosed()
+        controller.transportClosed(reason)
     }
 
     private func closeTransport(disposition: TmuxControlTransportCloseDisposition) async {

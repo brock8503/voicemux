@@ -146,6 +146,13 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
     private let childChannelOpener: VoiceMuxSSHChildChannelOpener
     /// When bytes last arrived from the server on this connection, whatever channel they were for.
     private let inboundActivity: VoiceMuxLastActivity
+    private let keepaliveTask = NIOLockedValueBox<Task<Void, Never>?>(nil)
+    private let keepaliveClosed = NIOLockedValueBox(false)
+
+    /// Whether the keepalive closed this connection: it went quiet and didn't answer a probe.
+    var closedByKeepalive: Bool {
+        keepaliveClosed.withLockedValue { $0 }
+    }
 
     fileprivate init(
         rootChannel: Channel,
@@ -157,7 +164,23 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
         self.inboundActivity = inboundActivity
     }
 
+    /// Starts probing the connection whenever it goes quiet (`VoiceMuxSSHKeepalive`), until it closes.
+    func startKeepalive<C: Clock>(clock: C) where C.Instant == ContinuousClock.Instant {
+        let task = Task { [self] in
+            await VoiceMuxSSHKeepalive.run(on: self, clock: clock)
+        }
+        let previous = keepaliveTask.withLockedValue { current in
+            defer { current = task }
+            return current
+        }
+        previous?.cancel()
+    }
+
     func close() async {
+        keepaliveTask.withLockedValue { task in
+            task?.cancel()
+            task = nil
+        }
         do {
             try await rootChannel.close()
         } catch {
@@ -206,7 +229,8 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
     /// after that goes to `cleanupLateSuccess`.
     func withOpenDeadline<Value: Sendable>(
         _ open: @escaping @Sendable () async throws -> Value,
-        cleanupLateSuccess: @escaping @Sendable (Value) async -> Void
+        cleanupLateSuccess: @escaping @Sendable (Value) async -> Void,
+        closingForKeepalive: Bool = false
     ) async throws -> Value {
         do {
             return try await VoiceMuxOperationTimeout.run(
@@ -218,6 +242,10 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
             )
         } catch let error as VoiceMuxSSHRootServiceError where error == .channelOpenTimedOut {
             GhosttyRuntimeTrace.latency("sshRoot.open.unanswered closing")
+            // Marked before closing, so sessions see it when their channels end.
+            if closingForKeepalive {
+                keepaliveClosed.withLockedValue { $0 = true }
+            }
             await close()
             throw error
         }
@@ -226,15 +254,44 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
     /// Whether the connection still answers: opens and closes a session channel. Any answer proves it alive,
     /// including a refusal (the server is at its session limit); an unanswered open closes the connection.
     func checkAlive(reason: String) async {
+        await checkAlive(reason: reason, isKeepalive: false)
+    }
+
+    private func checkAlive(reason: String, isKeepalive: Bool) async {
         guard rootChannel.isActive else { return }
         do {
-            let channel = try await openSessionChannel(trace: VoiceMuxTransportStartupTrace(flowID: nil))
+            let trace = VoiceMuxTransportStartupTrace(flowID: nil)
+            let channel = try await withOpenDeadline(
+                { [childChannelOpener, rootChannel] in
+                    try await childChannelOpener.openSessionChannel(
+                        on: rootChannel,
+                        trace: trace,
+                        readsOnDemand: false
+                    )
+                },
+                cleanupLateSuccess: { channel in channel.close(promise: nil) },
+                closingForKeepalive: isKeepalive
+            )
             channel.close(promise: nil)
         } catch let error as VoiceMuxSSHRootServiceError where error == .channelOpenTimedOut {
             GhosttyRuntimeTrace.latency("sshRoot.check dead reason=\(reason)")
         } catch {
             // A refusal is an answer, and any other failure means the connection is already going away.
         }
+    }
+}
+
+extension VoiceMuxSSHRoot: VoiceMuxSSHKeepaliveTarget {
+    var isOpen: Bool {
+        rootChannel.isActive
+    }
+
+    var timeSinceInbound: Duration {
+        .nanoseconds((NIODeadline.now() - inboundActivity.lastRecorded).nanoseconds)
+    }
+
+    func probeForKeepalive() async {
+        await checkAlive(reason: "keepalive", isKeepalive: true)
     }
 }
 
@@ -1598,11 +1655,13 @@ enum VoiceMuxSSHRootBootstrap {
                 try await channel.pipeline.handler(type: NIOSSHHandler.self).get()
             }
 
-            return VoiceMuxSSHRoot(
+            let root = VoiceMuxSSHRoot(
                 rootChannel: channel,
                 childChannelOpener: VoiceMuxSSHChildChannelOpener(sshHandler: sshHandler),
                 inboundActivity: inboundActivity
             )
+            root.startKeepalive(clock: ContinuousClock())
+            return root
         } catch {
             if let rootChannel {
                 try? await rootChannel.close()

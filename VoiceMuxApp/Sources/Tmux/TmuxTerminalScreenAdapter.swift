@@ -1039,6 +1039,12 @@ extension TmuxSessionController.DetachReason {
                 kind: .transportIO,
                 message: "connection lost"
             )
+        case .keepaliveTimeout:
+            TerminalDisconnectReason(
+                kind: .transportIO,
+                message: "the server stopped answering",
+                closedByKeepalive: true
+            )
         case .channelAborted:
             TerminalDisconnectReason(
                 kind: .runtime,
