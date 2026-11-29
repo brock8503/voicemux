@@ -133,13 +133,12 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     private var selectionGeneration: UInt64 = 0
     private var preparedSelection: (context: SelectionMenuContext, text: String)?
 
-    /// History endpoints identify a server selection; the visible text also protects local selections
-    /// and the explicit hyperlink context from being reused after output or an edit.
+    /// The visible text protects local selections and the explicit hyperlink context from being reused
+    /// after output or an edit.
     private struct SelectionMenuContext {
         let generation: UInt64
         let surface: GhosttyManagedSurface
         let control: GhosttyKitControlSurface
-        let history: GhosttyHistorySelection?
         let visibleText: String
         let preview: TerminalPreviewSelectionContext
 
@@ -552,7 +551,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         else { return nil }
         return SelectionMenuContext(
             generation: selectionGeneration, surface: surface, control: control,
-            history: surface.historySelection, visibleText: text, preview: previewSelectionContext
+            visibleText: text, preview: previewSelectionContext
         )
     }
 
@@ -561,7 +560,6 @@ private final class GhosttyCompositeViewportContainerView: UIView,
               let (surface, control) = exactLocalSelectionSurface()
         else { return false }
         return surface === context.surface && control === context.control
-            && surface.historySelection == context.history
             && control.readSelection() == context.visibleText
             && previewSelectionContext == context.preview
     }

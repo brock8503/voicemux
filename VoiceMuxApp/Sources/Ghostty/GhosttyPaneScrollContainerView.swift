@@ -137,12 +137,6 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private static let maxMouseReportTicksPerSecond: Double = 60
     private static let maxAltScreenTicksPerSecond: Double = 150
 
-    /// When this view last forwarded a scroll. A server's history position that
-    /// changes soon after shows the scroll indicator; one that moves with new
-    /// output while nobody scrolls doesn't.
-    private var lastForwardedScrollAt: TimeInterval?
-    private var lastRemoteLinesFromBottom: UInt64?
-    private static let remoteScrollIndicatorWindow: TimeInterval = 1
 
 
     override init(frame: CGRect) {
@@ -379,7 +373,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         lastAppliedScrollRoute = route
         let usesNativeViewportScroll = route == .viewport
         scrollView.isScrollEnabled = usesNativeViewportScroll
-        scrollView.showsVerticalScrollIndicator = usesNativeViewportScroll || route == .remoteHistory
+        scrollView.showsVerticalScrollIndicator = usesNativeViewportScroll
         physicsScrollView.panGestureRecognizer.isEnabled = !usesNativeViewportScroll
         if usesNativeViewportScroll {
             haltPhysicsScroll()
@@ -424,22 +418,6 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             lastSentViewportScrollPosition = GhosttyPaneScrollGeometry.position(for: surface.scrollState)
             pinSurfaceToVisibleBounds()
         }
-        showRemoteScrollIndicatorIfScrolled(surface.scrollState)
-    }
-
-    private func showRemoteScrollIndicatorIfScrolled(_ state: GhosttySurfaceScrollState) {
-        guard surface?.scrollRoute == .remoteHistory else {
-            lastRemoteLinesFromBottom = nil
-            return
-        }
-        let linesFromBottom = state.maxRow - min(state.offset, state.maxRow)
-        defer { lastRemoteLinesFromBottom = linesFromBottom }
-        guard let lastRemoteLinesFromBottom, linesFromBottom != lastRemoteLinesFromBottom,
-              let lastForwardedScrollAt,
-              isPhysicsGestureActive
-                || CACurrentMediaTime() - lastForwardedScrollAt < Self.remoteScrollIndicatorWindow
-        else { return }
-        scrollView.flashScrollIndicators()
     }
 
     private func pinSurfaceToVisibleBounds() {
@@ -507,8 +485,6 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private func resetViewportScrollInteractionState() {
         isUserViewportScrolling = false
         lastSentViewportScrollPosition = nil
-        lastForwardedScrollAt = nil
-        lastRemoteLinesFromBottom = nil
         pendingContentOffset = nil
         invalidateDisplayLink()
     }
@@ -664,7 +640,6 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         for event in events {
             _ = submitRouteForwardedMouseScroll(surface.id, event)
         }
-        if !events.isEmpty { lastForwardedScrollAt = now }
     }
 
     private func endPhysicsGesture(phase: GhosttySurfacePanGesture.Phase) {
