@@ -761,7 +761,7 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         )
     }
 
-    func createTopLevel(inGroup group: UUID?) -> GhosttyTerminalActionOutcome {
+    func createTopLevel() -> GhosttyTerminalActionOutcome {
         guard let controller else { return .missingTarget(.host) }
         controller.requestNewWindow()
         return .queued
@@ -772,10 +772,6 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
     func createTopLevel(named name: String?) -> GhosttyTerminalActionOutcome {
         guard let controller, controller.requestNewWindow(name: name) else { return .missingTarget(.host) }
         return .queued
-    }
-
-    func createTopLevelGroup(from group: UUID?) -> GhosttyTerminalActionOutcome {
-        .missingTarget(.host)
     }
 
     func splitFocusedPane(
@@ -833,10 +829,6 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         return .queued
     }
 
-    /// tmux's server asks nothing before a close.
-    var askedCloseConfirmation: GhosttyCloseConfirmation? { nil }
-
-    func answerAskedCloseConfirmation(agreed: Bool) {}
 
     /// The screen offers no rename for a tmux window; the agent's rename_window uses this.
     func renameTopLevel(_ id: UUID, to name: String) -> Bool {
@@ -919,7 +911,7 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
     var topLevelNoun: GhosttyTopLevelNoun { .window }
 
     /// The windows, each asking before it closes with its panes.
-    func windowSelectionSheetRenderProjection(group: UUID?) -> GhosttyWindowSelectionSheetRenderProjection {
+    func windowSelectionSheetRenderProjection() -> GhosttyWindowSelectionSheetRenderProjection {
         let projection = GhosttyTerminalPresentationProjector.windowSelectionSheetRenderProjection(
             snapshot: topologySnapshot
         )

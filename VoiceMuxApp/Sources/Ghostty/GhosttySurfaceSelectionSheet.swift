@@ -42,26 +42,17 @@ struct GhosttyWindowSelectionSheet: View {
     let layout: PanePreviewLayout.Metrics
     let contentHeight: CGFloat
     let commandFailureMessage: String?
-    /// The close the backend's server asked about, which the sheet asks while it is open.
-    let askedCloseQuestion: GhosttyCloseQuestion?
     let onCreateWindow: (() -> Void)?
     let onSelect: (UUID) -> Void
     let onRemoveWindow: (UUID) -> Void
     let onRenameWindow: (UUID, String) -> Void
-    /// Picking a group changes only which windows the sheet lists.
-    let onShowGroup: (UUID) -> Void
-    let onCreateGroup: () -> Void
 
     var body: some View {
         NavigationStack {
             TerminalSelectionSheetContent {
-                if let grouping = projection.grouping {
-                    GhosttyWindowGroupPicker(grouping: grouping, onShow: onShowGroup, onCreate: onCreateGroup)
-                } else {
-                    TerminalSelectionSheetContextLabel(
-                        text: "\(sessionName) · \(projection.windows.count) \((projection.windows.count == 1 ? topLevelNoun.singular : topLevelNoun.plural).lowercased())"
-                    )
-                }
+                TerminalSelectionSheetContextLabel(
+                    text: "\(sessionName) · \(projection.windows.count) \((projection.windows.count == 1 ? topLevelNoun.singular : topLevelNoun.plural).lowercased())"
+                )
             } content: {
                 Group {
                     if let session {
@@ -176,9 +167,9 @@ struct GhosttyWindowSelectionSheet: View {
         ) { name in onRenameWindow(window.id, name) }
     }
 
-    /// The window's removal asked about, else the close the backend's server asked about.
+    /// The window's removal asked about.
     private var closeQuestion: GhosttyCloseQuestion? {
-        guard let window = removal.asked, let confirmation = window.closeConfirmation else { return askedCloseQuestion }
+        guard let window = removal.asked, let confirmation = window.closeConfirmation else { return nil }
         return GhosttyCloseQuestion(
             confirmation: confirmation,
             confirmIdentifier: "terminal.window.remove.confirm.\(window.displayIndex)"
@@ -198,8 +189,6 @@ struct GhosttyPaneSelectionSheet: View {
     let projection: GhosttyPaneSelectionSheetRenderProjection
     let topologySize: CGSize
     let commandFailureMessage: String?
-    /// The close the backend's server asked about, which the sheet asks while it is open.
-    let askedCloseQuestion: GhosttyCloseQuestion?
     let onSplitPane: (() -> Void)?
     let onStackPane: (() -> Void)?
     let onSetZoomed: (Bool) -> Void
@@ -317,7 +306,7 @@ struct GhosttyPaneSelectionSheet: View {
 
     /// The pane's removal asked about, else the close the backend's server asked about.
     private var closeQuestion: GhosttyCloseQuestion? {
-        guard let pane = removal.asked, let confirmation = pane.closeConfirmation else { return askedCloseQuestion }
+        guard let pane = removal.asked, let confirmation = pane.closeConfirmation else { return nil }
         return GhosttyCloseQuestion(confirmation: confirmation, confirmIdentifier: "terminal.pane.remove.confirm") { agreed in
             if agreed { onRemovePane(pane.id) }
             removal.end()
@@ -488,159 +477,6 @@ extension View {
         } message: { question in
             Text(question.confirmation.message)
         }
-    }
-}
-
-/// A backend's groups of windows, as Herdr's workspaces: the most recent as capsules, and the rest behind
-/// More, which shows the group it lists when that one is picked. A new group ends the capsules when they
-/// all fit, and ends More's menu otherwise. The order follows the backend's recency, so it holds as groups
-/// are added. Each group shows its most urgent agent's dot before its name.
-private struct GhosttyWindowGroupPicker: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    let grouping: GhosttyWindowSelectionSheetRenderProjection.Grouping
-    let onShow: (UUID) -> Void
-    let onCreate: () -> Void
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ForEach(Array(grouping.capsules.enumerated()), id: \.element.id) { index, group in
-                let isShown = group.id == grouping.shownGroupID
-                Button {
-                    Haptic.selection()
-                    onShow(group.id)
-                } label: {
-                    GhosttyWindowGroupCapsule(title: group.name, agentStatus: group.agentStatus, isShown: isShown)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(accessibilityName(of: group))
-                .accessibilityAddTraits(isShown ? [.isSelected, .isButton] : .isButton)
-                .accessibilityIdentifier("terminal.windows.group.\(index + 1)")
-            }
-
-            if grouping.overflow.isEmpty {
-                newGroupCapsule
-            } else {
-                more
-            }
-
-            Spacer(minLength: 0)
-        }
-        .frame(height: TerminalSelectionSheetLayout.groupPickerHeight)
-    }
-
-    private var newGroupCapsule: some View {
-        Button {
-            Haptic.tap()
-            onCreate()
-        } label: {
-            Image(systemName: "plus")
-                .windowGroupCapsule(isShown: false)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("New \(grouping.noun.singular)")
-        .accessibilityIdentifier("terminal.windows.group.new")
-    }
-
-    private var more: some View {
-        let shownInMore = grouping.overflow.first { $0.id == grouping.shownGroupID }
-        return Menu {
-            // A toggle for each group, which a menu draws as a checkmark, not a picker: the group shown may be
-            // a capsule, which the menu doesn't list.
-            Section {
-                ForEach(grouping.overflow) { group in
-                    Toggle(
-                        isOn: Binding(
-                            get: { group.id == grouping.shownGroupID },
-                            set: { isOn in if isOn { onShow(group.id) } }
-                        )
-                    ) {
-                        if let status = group.agentStatus {
-                            Label {
-                                Text(group.name)
-                            } icon: {
-                                Image(uiImage: status.dotImage(for: colorScheme))
-                            }
-                            .accessibilityLabel("\(group.name), agent \(status.word)")
-                        } else {
-                            Text(group.name)
-                        }
-                    }
-                }
-            }
-
-            Button {
-                onCreate()
-            } label: {
-                Label("New \(grouping.noun.singular)", systemImage: "plus")
-            }
-            .accessibilityIdentifier("terminal.windows.group.new")
-        } label: {
-            GhosttyWindowGroupCapsule(
-                title: shownInMore?.name ?? "More",
-                agentStatus: shownInMore?.agentStatus,
-                isShown: shownInMore != nil,
-                showsMenuIndicator: true
-            )
-        }
-        // Top to bottom in the groups' order, as the Sessions list has them, then a new group, whichever way
-        // the menu opens.
-        .menuOrder(.fixed)
-        .accessibilityLabel(
-            shownInMore.map { "\(accessibilityName(of: $0)), more \(grouping.noun.plural.lowercased())" }
-                ?? "More \(grouping.noun.plural.lowercased())"
-        )
-        .accessibilityIdentifier("terminal.windows.group.more")
-    }
-
-    private func accessibilityName(of group: GhosttyWindowSelectionSheetRenderProjection.Grouping.Group) -> String {
-        let agent = group.agentStatus.map { ", agent \($0.word)" } ?? ""
-        return "\(grouping.noun.singular) \(group.name)\(agent)"
-    }
-}
-
-private struct GhosttyWindowGroupCapsule: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    let title: String
-    let agentStatus: TerminalAgentStatus?
-    let isShown: Bool
-    var showsMenuIndicator = false
-
-    var body: some View {
-        HStack(spacing: 5) {
-            if let agentStatus {
-                TerminalAgentDot(status: agentStatus)
-                    // A shown capsule is filled in the opposite appearance's colours.
-                    .environment(\.colorScheme, isShown ? (colorScheme == .dark ? .light : .dark) : colorScheme)
-            }
-
-            Text(title)
-                .lineLimit(1)
-                .truncationMode(.tail)
-
-            if showsMenuIndicator {
-                Image(systemName: "chevron.down")
-                    .font(.caption.weight(.bold))
-                    .accessibilityHidden(true)
-            }
-        }
-        .windowGroupCapsule(isShown: isShown)
-    }
-}
-
-private extension View {
-    /// The group picker's capsule: a shown group's is filled in the opposite appearance.
-    func windowGroupCapsule(isShown: Bool) -> some View {
-        font(.subheadline.weight(.semibold))
-            .foregroundStyle(isShown ? Color(uiColor: .systemBackground) : TerminalSelectionSheetPalette.primary)
-            .padding(.horizontal, 14)
-            .frame(height: TerminalSelectionSheetLayout.groupPickerHeight)
-            .background(
-                isShown ? TerminalSelectionSheetPalette.primary : TerminalSelectionSheetPalette.controlFill,
-                in: Capsule()
-            )
-            .contentShape(Capsule())
     }
 }
 

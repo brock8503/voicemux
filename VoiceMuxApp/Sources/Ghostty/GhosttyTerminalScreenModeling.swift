@@ -230,13 +230,8 @@ protocol GhosttyTerminalActionModeling: ObservableObject {
         _ direction: GhosttyRuntimeSelectionDirection
     ) -> GhosttyTerminalActionOutcome
 
-    /// `group`, when the backend groups its top-levels, is the group the window sheet shows.
     @discardableResult
-    func createTopLevel(inGroup group: UUID?) -> GhosttyTerminalActionOutcome
-
-    /// A new group, as a Herdr workspace, made from `group`, the group the window sheet shows.
-    @discardableResult
-    func createTopLevelGroup(from group: UUID?) -> GhosttyTerminalActionOutcome
+    func createTopLevel() -> GhosttyTerminalActionOutcome
 
     @discardableResult
     func splitFocusedPane(
@@ -258,12 +253,6 @@ protocol GhosttyTerminalActionModeling: ObservableObject {
 
     @discardableResult
     func renamePane(_ id: UUID, to name: String) -> Bool
-
-    /// A close the backend's server asked the user to confirm, as Herdr's asks before a close that would
-    /// close a worktree group, until the user answers it (`answerAskedCloseConfirmation(agreed:)`).
-    var askedCloseConfirmation: GhosttyCloseConfirmation? { get }
-
-    func answerAskedCloseConfirmation(agreed: Bool)
 
     @discardableResult
     func enterFocusedTmuxCopyMode() -> GhosttyTerminalActionOutcome
@@ -304,8 +293,7 @@ protocol GhosttyTerminalSelectionModeling: ObservableObject {
     func paneSelectionSheetTopologyProjection(
         topLevelID: UUID?
     ) -> GhosttyPaneSelectionSheetTopologyProjection
-    /// The windows of `group`, or of the group on screen, for a backend that groups its top-levels.
-    func windowSelectionSheetRenderProjection(group: UUID?) -> GhosttyWindowSelectionSheetRenderProjection
+    func windowSelectionSheetRenderProjection() -> GhosttyWindowSelectionSheetRenderProjection
     func paneSelectionSheetRenderProjection(
         topLevelID: UUID
     ) -> GhosttyPaneSelectionSheetRenderProjection

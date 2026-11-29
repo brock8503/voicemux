@@ -25,7 +25,6 @@ enum TerminalSelectionSheetLayout {
     static let navigationToContextSpacing: CGFloat = 8
     static let contextHeight: CGFloat = 16
     /// The window sheet's group picker, in place of the context line.
-    static let groupPickerHeight: CGFloat = 34
     static let contextToContentSpacing: CGFloat = 12
     static let contentToActionsSpacing: CGFloat = 16
     static let actionBarHeight: CGFloat = 44

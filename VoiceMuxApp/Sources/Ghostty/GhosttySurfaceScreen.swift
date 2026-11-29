@@ -90,9 +90,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var navigationMenuLevel = TerminalNavigationMenuLevel.windows
     /// The selection sheets' navigation bar as drawn, once a sheet has shown it.
     @State private var measuredSelectionSheetNavigationBarHeight: CGFloat?
-    /// The group whose windows the window sheet lists, when the backend groups them; nil is the group on
-    /// screen.
-    @State private var shownWindowGroupID: UUID?
     @State private var bottomChromeReservation = GhosttyBottomChromeReservation()
     @State private var bottomChromeSettleFallback = GhosttyBottomChromeSettleFallback()
     @State private var softwareKeyboardOverlapHeight: CGFloat = 0
@@ -654,13 +651,11 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 let navigationBarHeight = measuredSelectionSheetNavigationBarHeight
                     ?? TerminalSelectionSheetLayout.nativeNavigationBarHeight(width: screenProxy.size.width)
                 let windowProjection: GhosttyWindowSelectionSheetRenderProjection? = if case .windows = sheet {
-                    model.windowSelectionSheetRenderProjection(group: shownWindowGroupID)
+                    model.windowSelectionSheetRenderProjection()
                 } else {
                     nil
                 }
-                let headerHeight = windowProjection?.grouping == nil
-                    ? TerminalSelectionSheetLayout.contextHeight
-                    : TerminalSelectionSheetLayout.groupPickerHeight
+                let headerHeight = TerminalSelectionSheetLayout.contextHeight
                 let maximumContentHeight = TerminalSelectionSheetLayout.maximumContentHeight(
                     availableHeight: screenProxy.size.height,
                     navigationBarHeight: navigationBarHeight,
@@ -713,7 +708,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         measuredSelectionSheetNavigationBarHeight = height
                     }
             }
-            .ghosttyCloseConfirmationDialog(selectionSheet == nil ? askedCloseQuestion : nil)
             .sheet(isPresented: $isShortcutsSettingsPresented) {
                 ShortcutsSettingsSheet(store: shortcutStore)
                     .presentationDetents([.large])
@@ -1830,7 +1824,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
 
     /// "session › window" for the top row's title.
     private var navigationLocationTitle: String {
-        let projection = model.windowSelectionSheetRenderProjection(group: nil)
+        let projection = model.windowSelectionSheetRenderProjection()
         guard let window = projection.windows.first(where: \.isSelected) else { return presentation.sessionName }
         return "\(presentation.sessionName) › \(window.displayName)"
     }
@@ -1839,7 +1833,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         presentAfterDockingAgent {
             guard !composer.isSubmitting else { return }
             model.claimActiveTmuxViewportIfNeeded()
-            if let windowID = model.windowSelectionSheetRenderProjection(group: nil).windows.first(where: \.isSelected)?.id {
+            if let windowID = model.windowSelectionSheetRenderProjection().windows.first(where: \.isSelected)?.id {
                 model.refreshPaneMetadata(inTopLevel: windowID)
             }
             navigationMenuLevel = level
@@ -1884,7 +1878,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private var navigationTopology: TerminalNavigationTopology {
-        let windows = TerminalNavigationProjection.windows(model.windowSelectionSheetRenderProjection(group: nil))
+        let windows = TerminalNavigationProjection.windows(model.windowSelectionSheetRenderProjection())
         let currentWindowID = windows.first(where: \.isCurrent)?.id
         return TerminalNavigationTopology(
             sessionName: presentation.sessionName,
@@ -1924,7 +1918,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         model.claimActiveTmuxViewportIfNeeded()
         guard let projection = model.windowSheetPresentationProjection() else { return }
         GhosttyRuntimeTrace.flowEventIfActive("tmux.newWindow", event: "ui.showWindows")
-        shownWindowGroupID = nil
         applySelectionSheetPresentation(
             .windows(model.makePanePreviewSession(leafIDs: projection.previewLeafIDs))
         )
@@ -2088,7 +2081,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
 
         attachmentPreviewRequest = nil
         attachmentNotice = nil
-        let selectedWindowName = model.windowSelectionSheetRenderProjection(group: nil)
+        let selectedWindowName = model.windowSelectionSheetRenderProjection()
             .windows.first(where: \.isSelected)?.displayName
         composer.submit(
             to: GhosttyComposerSubmissionDestination(
@@ -2542,14 +2535,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         )
         let effect = model.createTopLevelInteractionEffect()
         performTopologyActionInteraction(effect) {
-            model.createTopLevel(inGroup: shownWindowGroupID)
-        }
-    }
-
-    private func createTopLevelGroupFromSelectionSheet() {
-        let effect = model.createTopLevelInteractionEffect()
-        performTopologyActionInteraction(effect) {
-            model.createTopLevelGroup(from: shownWindowGroupID)
+            model.createTopLevel()
         }
     }
 
@@ -2634,7 +2620,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     ) -> CGFloat {
         switch sheet {
         case .windows(let session):
-            let count = windowProjection.map { $0.grouping?.largestWindowCount ?? $0.windows.count } ?? 0
+            let count = windowProjection?.windows.count ?? 0
             guard session != nil else {
                 return GhosttyWindowRowList.idealHeight(rowCount: count, maximumContentHeight: maximumContentHeight)
             }
@@ -2696,13 +2682,10 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     layout: windowLayout,
                     contentHeight: contentHeight,
                     commandFailureMessage: selectionSheetCommandFailureMessage,
-                    askedCloseQuestion: askedCloseQuestion,
                     onCreateWindow: createTopLevelFromSelectionSheet,
                     onSelect: selectTopLevelFromSelectionSheet,
                     onRemoveWindow: closeTopLevelFromSelectionSheet,
-                    onRenameWindow: { id, name in model.renameTopLevel(id, to: name) },
-                    onShowGroup: { shownWindowGroupID = $0 },
-                    onCreateGroup: createTopLevelGroupFromSelectionSheet
+                    onRenameWindow: { id, name in model.renameTopLevel(id, to: name) }
                 )
             }
 
@@ -2711,7 +2694,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 projection: model.paneSelectionSheetRenderProjection(topLevelID: topLevelID),
                 topologySize: paneTopologySize,
                 commandFailureMessage: selectionSheetCommandFailureMessage,
-                askedCloseQuestion: askedCloseQuestion,
                 onSplitPane: {
                     splitFocusedPaneFromSelectionSheet(
                         topLevelID: topLevelID,
@@ -2732,17 +2714,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     closePaneFromSelectionSheet(id, topLevelID: topLevelID)
                 },
                 onRenamePane: { id, name in model.renamePane(id, to: name) }
-            )
-        }
-    }
-
-    /// The close the backend's server asked about: the open selection sheet asks it, else the screen.
-    private var askedCloseQuestion: GhosttyCloseQuestion? {
-        model.askedCloseConfirmation.map {
-            GhosttyCloseQuestion(
-                confirmation: $0,
-                confirmIdentifier: "terminal.close.asked.confirm",
-                answer: model.answerAskedCloseConfirmation(agreed:)
             )
         }
     }
