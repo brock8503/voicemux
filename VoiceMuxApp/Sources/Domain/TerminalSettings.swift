@@ -1,4 +1,15 @@
 import Foundation
+import UIKit
+
+/// A font the user imported for the terminal and VoiceMux's UI.
+struct TerminalFontChoice: Hashable, Codable, Sendable {
+    let postScriptName: String
+    let familyName: String
+    let fileName: String
+
+    /// Whether the face is registered in this process, so it can be drawn.
+    var isAvailable: Bool { UIFont(name: postScriptName, size: 12) != nil }
+}
 
 enum TerminalTheme: String, CaseIterable, Codable, Identifiable, Sendable {
     case ghosttyDefault
@@ -464,6 +475,12 @@ struct TerminalSettings: Equatable, Codable, Sendable {
     /// Vibrate when the user presses toolbar keys and VoiceMux's buttons.
     var vibratesForKeysAndButtons: Bool
 
+    /// The typeface for the terminal and VoiceMux's UI; nil is the bundled JetBrains Mono.
+    var font: TerminalFontChoice?
+
+    /// Fonts the user imported, in import order.
+    var importedFonts: [TerminalFontChoice]
+
     init(
         fontSize: Float32?,
         theme: TerminalTheme,
@@ -471,7 +488,9 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         zoomMultipaneWindowsByDefault: Bool = false,
         toolbarKeys: TerminalToolbarKeys = .default,
         vibratesForBellsAndAgents: Bool = true,
-        vibratesForKeysAndButtons: Bool = true
+        vibratesForKeysAndButtons: Bool = true,
+        font: TerminalFontChoice? = nil,
+        importedFonts: [TerminalFontChoice] = []
     ) {
         self.fontSize = Self.normalizedFontSize(fontSize)
         self.theme = theme
@@ -480,6 +499,8 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         self.toolbarKeys = toolbarKeys
         self.vibratesForBellsAndAgents = vibratesForBellsAndAgents
         self.vibratesForKeysAndButtons = vibratesForKeysAndButtons
+        self.font = font
+        self.importedFonts = importedFonts
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -490,6 +511,8 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         case toolbarKeys
         case vibratesForBellsAndAgents
         case vibratesForKeysAndButtons
+        case font
+        case importedFonts
     }
 
     // Custom decoding keeps older persisted settings (written before these keys
@@ -515,12 +538,14 @@ struct TerminalSettings: Equatable, Codable, Sendable {
             vibratesForKeysAndButtons: try container.decodeIfPresent(
                 Bool.self,
                 forKey: .vibratesForKeysAndButtons
-            ) ?? true
+            ) ?? true,
+            font: try container.decodeIfPresent(TerminalFontChoice.self, forKey: .font),
+            importedFonts: try container.decodeIfPresent([TerminalFontChoice].self, forKey: .importedFonts) ?? []
         )
     }
 
     func hasSameTerminalAppearance(as other: TerminalSettings) -> Bool {
-        fontSize == other.fontSize && theme == other.theme
+        fontSize == other.fontSize && theme == other.theme && font == other.font
     }
 
     var ghosttyConfigContents: String? {
@@ -531,6 +556,10 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         var lines = theme.ghosttyConfigLines
         if let effectiveFontSize = effectiveFontSize ?? fontSize {
             lines.append("font-size = \(Self.configString(for: effectiveFontSize))")
+        }
+        // A font whose file is gone falls back to Ghostty's default rather than a missing family.
+        if let font, font.isAvailable {
+            lines.append("font-family = \(font.familyName)")
         }
 
         guard !lines.isEmpty else { return nil }

@@ -56,4 +56,28 @@ final class VoiceMuxFontTests: XCTestCase {
         let done = UINavigationBar.appearance().scrollEdgeAppearance?.doneButtonAppearance.normal.titleTextAttributes
         XCTAssertEqual((done?[.font] as? UIFont)?.fontName, "JetBrainsMono-SemiBold")
     }
+
+    override func tearDown() async throws {
+        await VoiceMuxFont.setChoice(nil)
+        try await super.tearDown()
+    }
+
+    @MainActor
+    func testSingleFaceFontMapsEveryWeightToItsFace() throws {
+        let store = CustomFontStore(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true))
+        let fixture = try XCTUnwrap(Bundle(for: VoiceMuxFontTests.self).url(forResource: "TestImport", withExtension: "ttf"))
+        let imported = try store.importFont(from: fixture)
+        VoiceMuxFont.setChoice(imported)
+        XCTAssertEqual(VoiceMuxFont.faceName(for: .regular), imported.postScriptName)
+        XCTAssertEqual(VoiceMuxFont.faceName(for: .bold), imported.postScriptName)
+        XCTAssertEqual(VoiceMuxFont.faceName(for: .semibold), imported.postScriptName)
+    }
+
+    @MainActor
+    func testMissingImportedFontFallsBackToJetBrainsMono() {
+        VoiceMuxFont.setChoice(TerminalFontChoice(postScriptName: "NoSuchFont-Semibold", familyName: "No Such", fileName: "gone.otf"))
+        XCTAssertEqual(VoiceMuxFont.faceName(for: .bold), "JetBrainsMono-Bold")
+        XCTAssertEqual(VoiceMuxFont.uiFont(.body).fontName, "JetBrainsMono-Regular")
+    }
 }

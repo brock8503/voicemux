@@ -143,7 +143,11 @@ private struct VoiceMuxWorkspaceShell: View {
 
     /// What the terminal's effective font size depends on, so app text follows it.
     private var terminalFontSizeInputs: [String] {
-        [model.terminalSettings.fontSize.map { "\($0)" } ?? "default", "\(rootDynamicTypeSize)"]
+        [
+            model.terminalSettings.fontSize.map { "\($0)" } ?? "default",
+            "\(rootDynamicTypeSize)",
+            model.terminalSettings.font?.postScriptName ?? "default",
+        ]
     }
     @ObservedObject var model: VoiceMuxRootModel
     let composer: GhosttyComposerModel
@@ -2395,6 +2399,10 @@ private struct TerminalSettingsView: View {
     private let shortcutStore: ShortcutStore
     @State private var settings: TerminalSettings
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var isImportingFont = false
+    @State private var fontImportFailed = false
+
+    private static let fontContentTypes: [UTType] = ["otf", "ttf"].compactMap { UTType(filenameExtension: $0) }
 
     init(
         settings: Binding<TerminalSettings>,
@@ -2426,7 +2434,26 @@ private struct TerminalSettingsView: View {
 
     var body: some View {
         Form {
-            Section(voiceMuxHeader: "Font") {
+            Section {
+                Picker("Typeface", selection: typefaceBinding) {
+                    Text("JetBrains Mono (default)").tag(TerminalFontChoice?.none)
+                    ForEach(settings.importedFonts, id: \.self) { font in
+                        Text(font.familyName).tag(Optional(font))
+                    }
+                }
+                .accessibilityIdentifier("settings.typeface")
+
+                ForEach(settings.importedFonts, id: \.self) { font in
+                    Text(font.familyName)
+                        .foregroundStyle(.secondary)
+                }
+                .onDelete(perform: removeImportedFonts)
+
+                Button("Import Font\u{2026}") {
+                    isImportingFont = true
+                }
+                .accessibilityIdentifier("settings.typeface.import")
+
                 Toggle("Use default size", isOn: useDefaultFontBinding)
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("settings.use-default-font")
@@ -2445,8 +2472,22 @@ private struct TerminalSettingsView: View {
                 }
                 .disabled(settings.fontSize == nil)
                 .accessibilityIdentifier("settings.font-size.stepper")
+            } header: {
+                Text("Font")
+                    .font(VoiceMuxFont.footnote)
+            } footer: {
+                if fontImportFailed {
+                    Text("That file isn't a font VoiceMux can use.")
+                        .font(VoiceMuxFont.footnote)
+                        .foregroundStyle(.red)
+                }
             }
             .libraryHomeListRowSurface()
+            .fileImporter(
+                isPresented: $isImportingFont,
+                allowedContentTypes: Self.fontContentTypes,
+                onCompletion: handleFontImport
+            )
 
             Section(voiceMuxHeader: "Theme") {
                 themePicker
@@ -2566,6 +2607,49 @@ private struct TerminalSettingsView: View {
             guard settings == previousSettings else { return }
             settings = updatedSettings
         }
+    }
+
+    private var typefaceBinding: Binding<TerminalFontChoice?> {
+        Binding(
+            get: { settings.font },
+            set: { value in
+                settings.font = value
+                sourceSettings = settings
+            }
+        )
+    }
+
+    private func handleFontImport(_ result: Result<URL, Error>) {
+        do {
+            let url = try result.get()
+            let hasScopedAccess = url.startAccessingSecurityScopedResource()
+            defer {
+                if hasScopedAccess {
+                    url.stopAccessingSecurityScopedResource()
+                }
+            }
+            let font = try CustomFontStore.shared.importFont(from: url)
+            fontImportFailed = false
+            settings.importedFonts.removeAll { $0.fileName == font.fileName }
+            settings.importedFonts.append(font)
+            settings.font = font
+            sourceSettings = settings
+        } catch {
+            fontImportFailed = true
+        }
+    }
+
+    private func removeImportedFonts(at offsets: IndexSet) {
+        for font in offsets.map({ settings.importedFonts[$0] }) {
+            do {
+                try CustomFontStore.shared.remove(font)
+            } catch {
+                NSLog("VoiceMux font removal failed: %@", String(describing: error))
+            }
+            if settings.font == font { settings.font = nil }
+        }
+        settings.importedFonts.remove(atOffsets: offsets)
+        sourceSettings = settings
     }
 
     private var useDefaultFontBinding: Binding<Bool> {

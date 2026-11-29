@@ -306,4 +306,45 @@ final class TerminalSettingsTests: XCTestCase {
 
         XCTAssertEqual(fontSize, 14)
     }
+
+    func testCustomFontWritesFontFamily() throws {
+        let store = CustomFontStore(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true))
+        let fixture = try XCTUnwrap(Bundle(for: TerminalSettingsTests.self).url(forResource: "TestImport", withExtension: "ttf"))
+        var settings = TerminalSettings(fontSize: 12, theme: .ghosttyDefault)
+        settings.font = try store.importFont(from: fixture)
+        XCTAssertTrue(settings.ghosttyConfigContents!.contains("font-family = VoiceMux Test Import\n"))
+    }
+
+    func testMissingCustomFontWritesNoFontFamily() {
+        var settings = TerminalSettings(fontSize: 12, theme: .ghosttyDefault)
+        settings.font = TerminalFontChoice(postScriptName: "SFMonoNF-Semibold", familyName: "SFMono Nerd Font", fileName: "x.otf")
+        XCTAssertFalse(settings.ghosttyConfigContents!.contains("font-family"))
+    }
+
+    func testDefaultFontWritesNoFontFamily() {
+        XCTAssertFalse((TerminalSettings(fontSize: 12, theme: .ghosttyDefault).ghosttyConfigContents ?? "").contains("font-family"))
+    }
+
+    func testSettingsWithoutFontKeysDecodeToTheDefault() throws {
+        let json = Data(#"{"fontSize":12,"theme":"ghosttyDefault"}"#.utf8)
+        let settings = try JSONDecoder().decode(TerminalSettings.self, from: json)
+        XCTAssertNil(settings.font)
+        XCTAssertEqual(settings.importedFonts, [])
+    }
+
+    func testFontChoiceRoundTrips() throws {
+        let choice = TerminalFontChoice(postScriptName: "P", familyName: "F", fileName: "f.otf")
+        let settings = TerminalSettings(fontSize: nil, theme: .ghosttyDefault, font: choice, importedFonts: [choice])
+        let decoded = try JSONDecoder().decode(TerminalSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(decoded, settings)
+    }
+
+    func testFontChangeIsATerminalAppearanceChange() {
+        let plain = TerminalSettings(fontSize: 12, theme: .ghosttyDefault)
+        var custom = plain
+        custom.font = TerminalFontChoice(postScriptName: "P", familyName: "F", fileName: "f.otf")
+        XCTAssertFalse(plain.hasSameTerminalAppearance(as: custom))
+        XCTAssertTrue(plain.hasSameTerminalAppearance(as: plain))
+    }
 }

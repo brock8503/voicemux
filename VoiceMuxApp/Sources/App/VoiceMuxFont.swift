@@ -61,8 +61,16 @@ enum VoiceMuxFont {
     static var caption: Font { font(.caption) }
     static var caption2: Font { font(.caption2) }
 
+    /// Uses the chosen font's one face for every weight (no synthesized bold), or JetBrains Mono when
+    /// nil or the face is not registered (its file is gone).
+    @MainActor
+    static func setChoice(_ font: TerminalFontChoice?) {
+        VoiceMuxFontScale.shared.update(customFace: font.flatMap { $0.isAvailable ? $0.postScriptName : nil })
+    }
+
     private static func faceName(for weight: Font.Weight) -> String {
-        switch weight {
+        if let custom = VoiceMuxFontScale.shared.customFace { return custom }
+        return switch weight {
         case .bold, .heavy, .black: "JetBrainsMono-Bold"
         case .semibold: "JetBrainsMono-SemiBold"
         case .medium: "JetBrainsMono-Medium"
@@ -70,8 +78,9 @@ enum VoiceMuxFont {
         }
     }
 
-    private static func faceName(for weight: UIFont.Weight) -> String {
-        switch weight {
+    static func faceName(for weight: UIFont.Weight) -> String {
+        if let custom = VoiceMuxFontScale.shared.customFace { return custom }
+        return switch weight {
         case .bold, .heavy, .black: "JetBrainsMono-Bold"
         case .semibold: "JetBrainsMono-SemiBold"
         case .medium: "JetBrainsMono-Medium"
@@ -112,7 +121,7 @@ enum VoiceMuxFont {
     }
 }
 
-/// The terminal's effective font size, which VoiceMux's body text matches; other text styles
+/// The terminal's effective font size and the chosen face, which VoiceMux's body text matches; other text styles
 /// keep their default proportions to body.
 ///
 /// Observable: views that build a `VoiceMuxFont` in `body` re-render when it changes.
@@ -123,6 +132,9 @@ final class VoiceMuxFontScale: @unchecked Sendable {
 
     /// Body point size, or nil to use the system text sizes (the terminal uses Ghostty's default).
     private(set) var bodySize: CGFloat?
+
+    /// PostScript name of the imported face drawing every weight, or nil for JetBrains Mono.
+    private(set) var customFace: String?
 
     /// Body text at the default content size category, the reference other styles scale from.
     static var referenceBodySize: CGFloat {
@@ -140,6 +152,11 @@ final class VoiceMuxFontScale: @unchecked Sendable {
     func update(terminalFontSize: Float32?) {
         let next = terminalFontSize.flatMap { $0 > 0 ? CGFloat($0) * Self.uiPointsPerTerminalPoint : nil }
         if next != bodySize { bodySize = next }
+    }
+
+    @MainActor
+    func update(customFace: String?) {
+        if customFace != self.customFace { self.customFace = customFace }
     }
 }
 

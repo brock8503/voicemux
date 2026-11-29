@@ -503,7 +503,22 @@ final class VoiceMuxRootModel: ObservableObject {
     @Published private(set) var library: ConnectionLibrarySnapshot = .empty
     @Published private(set) var serverOrderSaveFailed = false
     @Published private(set) var terminalSettings: TerminalSettings = .default {
-        didSet { Haptic.follow(terminalSettings) }
+        didSet {
+            Haptic.follow(terminalSettings)
+            // Imported fonts register when settings load, before any terminal writes its Ghostty config.
+            if terminalSettings.importedFonts != oldValue.importedFonts {
+                // Fonts whose file is gone (or no longer registers) leave the list and the selection.
+                let registered = CustomFontStore.shared.registerAll(terminalSettings.importedFonts)
+                if registered != terminalSettings.importedFonts {
+                    var pruned = terminalSettings
+                    pruned.importedFonts = registered
+                    if let font = pruned.font, !registered.contains(font) { pruned.font = nil }
+                    terminalSettings = pruned
+                    return
+                }
+            }
+            VoiceMuxFont.setChoice(terminalSettings.font)
+        }
     }
     @Published private(set) var terminalSettingsSaveFailed = false
     @Published private(set) var activeSessions: [ActiveTerminalSession] = [] {
