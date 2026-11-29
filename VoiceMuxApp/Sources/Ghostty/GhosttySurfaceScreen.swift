@@ -82,7 +82,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     private let shortcutStore: ShortcutStore
     @State private var inputCoordinator = GhosttyTerminalInputCoordinator()
     @State private var terminalInputController = GhosttyTerminalInputController()
-    /// The toolbar key page on show, kept while the keyboard, composer or find bar come and go.
+    /// The toolbar key page on show, kept while the keyboard or composer come and go.
     @State private var toolbarKeyPage = 0
     @State private var keyboardResponderHandoff = GhosttyKeyboardResponderHandoff()
     @State private var selectionSheet: GhosttySurfaceSelectionSheet?
@@ -90,11 +90,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var navigationMenuLevel = TerminalNavigationMenuLevel.windows
     /// The selection sheets' navigation bar as drawn, once a sheet has shown it.
     @State private var measuredSelectionSheetNavigationBarHeight: CGFloat?
-    @State private var isFindPresented = false
-    @State private var findQuery = ""
-    @State private var findWantsKeyboard = false
-    @State private var findSurfaceID: UUID?
-    @State private var isReadingAfterFind = false
     /// The group whose windows the window sheet lists, when the backend groups them; nil is the group on
     /// screen.
     @State private var shownWindowGroupID: UUID?
@@ -545,14 +540,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             // The agent's bar sits above the toolbar keys, inside the measured chrome, so the
                             // terminal gives up its height and the keyboard carries it up with the keys.
                             AgentDockSlot()
-                            if isFindPresented {
-                                TerminalFindBar(query: $findQuery, wantsKeyboard: $findWantsKeyboard,
-                                    presentation: model.paneFindPresentation ?? TerminalFindPresentation(),
-                                    onQuery: model.updateFind, onNavigate: model.navigateFind, onClose: closeFind)
-                                    .frame(height: 46)
-                            } else {
-                                keyboardChrome(.bottom, isCompact: chrome.isCompact)
-                            }
+                            keyboardChrome(.bottom, isCompact: chrome.isCompact)
                         }
                         .padding(.horizontal, chrome.surfaceHorizontalPadding)
                         .padding(.top, 4)
@@ -647,26 +635,19 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             }
             .onReceive(agentDrawerPresentedPublisher) { presented in
                 // SwiftUI subscribes again on each update and gets the current value, so only the drawer coming
-                // up counts. Any keyboard of the screen's own (the terminal's, its compose bar's, Find's) would
+                // up counts. Any keyboard of the screen's own (the terminal's or its compose bar's) would
                 // lift the drawer over the terminal; taking it back docks the drawer.
                 guard presented != isAgentDrawerPresented else { return }
                 isAgentDrawerPresented = presented
                 guard isSelected, presented else { return }
                 if inputCoordinator.keyboardOwner != .none { inputCoordinator.dismissKeyboard() }
-                if findWantsKeyboard { findWantsKeyboard = false }
             }
-            // The compose bar and Find taking the keyboard dock the drawer, as the terminal taking it does.
+            // The compose bar taking the keyboard docks the drawer, as the terminal taking it does.
             .onChange(of: inputCoordinator.keyboardOwner) { _, owner in
                 guard isSelected, owner == .composer else { return }
                 agentDrawerDocking?.dock()
             }
-            .onChange(of: findWantsKeyboard) { _, wantsKeyboard in
-                guard isSelected, wantsKeyboard else { return }
-                agentDrawerDocking?.dock()
-            }
-            .sheet(item: selectionSheetBinding, onDismiss: {
-                if isFindPresented { findWantsKeyboard = true }
-            }) { sheet in
+            .sheet(item: selectionSheetBinding) { sheet in
                 let windowLayout = PanePreviewLayout.windowMetrics(
                     availableSize: screenProxy.size
                 )
@@ -863,16 +844,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 cancelTerminalCoverKeyboardRestoration(reason: "keyboardHidden")
             }
         }
-        .onChange(of: model.paneFindPresentation == nil) { _, ended in
-            if ended, isFindPresented { closeFind() }
-        }
-        .onChange(of: isSelected) { _, selected in
-            if !selected, isFindPresented { closeFind() }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .background, isFindPresented { closeFind() }
-        }
-        .onDisappear { if isFindPresented { closeFind() } }
         .onChange(of: model.commandFailureEvent) { _, event in
             handleCommandFailureEvent(event)
         }
@@ -950,8 +921,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             onToggleModifier: toggleModifier,
             onShowShortcuts: showShortcutPalette,
             sendKey: performToolbarKey,
-            composerContent: { selectedComposerBar() },
-            allowsTerminalKeys: !isReadingAfterFind
+            composerContent: { selectedComposerBar() }
         )
     }
 
@@ -970,7 +940,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             || isShortcutsSettingsPresented
             || shortcutEditorRequest != nil
             || terminalCoverPhase.ownsTerminalInput
-            || isFindPresented || isReadingAfterFind
     }
 
     private var selectionSheetBinding: Binding<GhosttySurfaceSelectionSheet?> {
@@ -1018,7 +987,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private var isTerminalInputAvailable: Bool {
-        model.terminalInteractionProjection.isInputAvailable && !isFindPresented && !isReadingAfterFind
+        model.terminalInteractionProjection.isInputAvailable
     }
 
     private var isTerminalViewportFrozen: Bool {
@@ -1059,12 +1028,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     ) {
         // A field outside the screen (the agent's composer) gives the keyboard back to the terminal tapped.
         if isExternalTextInputEditing { VoiceMuxExternalTextInput.shared.endEditing() }
-        if isFindPresented {
-            if surfaceID != findSurfaceID { closeFind(); _ = model.focusPane(surfaceID) }
-            else { findWantsKeyboard = false }
-            return
-        }
-        if isReadingAfterFind { _ = model.focusPane(surfaceID); return }
         if surfaceID == model.terminalScreenPresentationProjection.viewport.popup?.id {
             handlePopupTap()
             return
@@ -1134,7 +1097,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private func toggleKeyboardChrome() {
-        if isReadingAfterFind { isReadingAfterFind = false; model.resumeFindInput() }
         let isInputAvailable = isTerminalInputAvailable
         GhosttyRuntimeTrace.flowBegin(
             "terminal.input",
@@ -1172,8 +1134,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private func openComposer() {
-        guard !isFindPresented, !composer.isSubmitting else { return }
-        if isReadingAfterFind { isReadingAfterFind = false; model.resumeFindInput() }
+        guard !composer.isSubmitting else { return }
         withAnimation(GhosttyKeyboardChromeAnimation.composerTransition) {
             composer.open()
         }
@@ -1682,7 +1643,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     /// Follows the external field's editing. When it starts, the terminal (or its composer) gives up the
-    /// keyboard as it does for Find, so it doesn't take it back once the field is done with it.
+    /// keyboard, so it doesn't take it back once the field is done with it.
     private func updateExternalTextInputEditing(_ editing: Bool) {
         guard editing != isExternalTextInputEditing else { return }
         isExternalTextInputEditing = editing
@@ -2025,7 +1986,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private func sendTerminalText(_ text: String, appliesModifiers: Bool = true) -> Bool {
-        guard !isFindPresented, !isReadingAfterFind else { return false }
         return terminalInputController.performTextInput(
             text,
             holdsTmuxPrefix: model.holdsTmuxPrefixKey,
@@ -2047,7 +2007,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private func submitTerminalText(_ outbound: String) -> Bool {
-        guard !isFindPresented, !isReadingAfterFind else { return false }
         let start = GhosttyRuntimeTrace.nowNanos()
         let submittedAt = GhosttyRuntimeTrace.latencyEnabled ? start : nil
         if let submittedAt {
@@ -2110,7 +2069,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private func sendTerminalPaste(_ text: String) -> Bool {
-        guard !isFindPresented, !isReadingAfterFind else { return false }
         return terminalInputController.performPaste(
             text,
             submitPendingPrefix: submitTerminalText(_:),
@@ -2195,7 +2153,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private func sendTerminalKeyEvent(_ event: GhosttySurfaceKeyEvent, appliesModifiers: Bool = true) -> Bool {
-        guard !isFindPresented, !isReadingAfterFind else { return false }
         return terminalInputController.performKeyEvent(
             event,
             appliesModifiers: appliesModifiers,
@@ -2249,7 +2206,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             var updatedCoordinator = inputCoordinator
             updatedCoordinator.updateSoftwareKeyboardVisibility(
                 true,
-                isInputCovered: isTerminalInputCovered || isFindPresented || isReadingAfterFind
+                isInputCovered: isTerminalInputCovered
                     || isExternalTextInputEditing
             )
             if updatedCoordinator == inputCoordinator {
@@ -2281,7 +2238,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             var updatedCoordinator = inputCoordinator
             updatedCoordinator.updateSoftwareKeyboardVisibility(
                 projection.isVisible,
-                isInputCovered: isTerminalInputCovered || isFindPresented || isReadingAfterFind
+                isInputCovered: isTerminalInputCovered
                     || isExternalTextInputEditing
             )
             if updatedCoordinator != inputCoordinator {
@@ -2628,33 +2585,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         }
     }
 
-    private var findPaneAction: ((UUID) -> Void)? {
-        guard model.canFindInPane else { return nil }
-        return { id in beginFind(id) }
-    }
-
-    private func beginFind(_ surfaceID: UUID) {
-        guard !composer.isSubmitting, model.beginFind(in: surfaceID) else { return }
-        isReadingAfterFind = true
-        isFindPresented = true; findSurfaceID = surfaceID
-        findQuery = ""; findWantsKeyboard = false
-        terminalInputController.clearModifiers()
-        _ = terminalInputController.flushPendingTmuxPrefixInput()
-        inputCoordinator.dismissKeyboard()
-        if let effect = topologyActionInputRefocusCoordinator.cancelForCommandFailure() {
-            _ = applyTopologyInputRefocusEffect(effect)
-        }
-        if terminalCoverPhase.ownsTerminalInput { terminalCoverPhase = .covered(restoreKeyboard: false) }
-        dismissSelectionSheet()
-    }
-
-    private func closeFind() {
-        findWantsKeyboard = false; isFindPresented = false; findSurfaceID = nil
-        isReadingAfterFind = true
-        inputCoordinator.dismissKeyboard()
-        model.endFind()
-    }
-
     private func selectPaneFromSelectionSheet(_ id: UUID) {
         GhosttyRuntimeTrace.flowBegin(
             GhosttyRuntimeTrace.paneSwitchFlow,
@@ -2801,8 +2731,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 onRemovePane: { id in
                     closePaneFromSelectionSheet(id, topLevelID: topLevelID)
                 },
-                onRenamePane: { id, name in model.renamePane(id, to: name) },
-                onFindPane: findPaneAction
+                onRenamePane: { id, name in model.renamePane(id, to: name) }
             )
         }
     }

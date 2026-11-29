@@ -266,7 +266,6 @@
 		9F4BE8508DF2322F86071B0C /* Acknowledgements.json in Resources */ = {isa = PBXBuildFile; fileRef = 160E0F63E136BC1476577DE9 /* Acknowledgements.json */; };
 		9F9995C69F897F74D0C016D9 /* AgentAudioLevelMeterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97CDE2C2F7453970642F4343 /* AgentAudioLevelMeterTests.swift */; };
 		9FEE1A8257FE552BD5DA3071 /* AgentWidgetToolBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15EA54F47167105B5EFE31DC /* AgentWidgetToolBridgeTests.swift */; };
-		A00C375DEACE3A0EFAE4C095 /* TerminalFindBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68CE8B170ACD5D6FA4946C63 /* TerminalFindBar.swift */; };
 		A054B91E54A143C89414B1A2 /* ShortcutPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FE72446113AA6A44610952A /* ShortcutPalette.swift */; };
 		A358F7A91CB7730BD6A9E5EC /* AgentKeyParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7801DABCBA4903B83754775 /* AgentKeyParserTests.swift */; };
 		A36B32E62D7AAC142DD682FC /* TouchPath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39FB3D18AEF8013A8F74949B /* TouchPath.swift */; };
@@ -618,7 +617,6 @@
 		66B52ADA4F330E6BE0F96A35 /* AgentUITestHygieneTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentUITestHygieneTests.swift; sourceTree = "<group>"; };
 		6797F01525EEAA30B33D5FC7 /* TerminalPreviewSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalPreviewSession.swift; sourceTree = "<group>"; };
 		67EF5D3AD0FFC534E0579842 /* SSHAuthenticationMethodFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHAuthenticationMethodFactory.swift; sourceTree = "<group>"; };
-		68CE8B170ACD5D6FA4946C63 /* TerminalFindBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalFindBar.swift; sourceTree = "<group>"; };
 		68E7B133BF71A745F4D21957 /* GhosttyKeyboardChromeNavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyKeyboardChromeNavigationTests.swift; sourceTree = "<group>"; };
 		69CA82D9DEB203B57F827C6B /* AgentTypingIndicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentTypingIndicator.swift; sourceTree = "<group>"; };
 		6A5226E2ABF9A428869991F4 /* GhosttyTerminalResponderViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyTerminalResponderViewTests.swift; sourceTree = "<group>"; };
@@ -1468,7 +1466,6 @@
 				E92CF443149CA09389B77532 /* TerminalBottomOverscan.swift */,
 				EB6CA00212EBC2BD33B4617B /* TerminalClipboard.swift */,
 				841D790A09FAAD52D7234E74 /* TerminalEdgeFade.swift */,
-				68CE8B170ACD5D6FA4946C63 /* TerminalFindBar.swift */,
 				D37F22A0CA86425BD09C82F7 /* TerminalPaneRenderer.swift */,
 				FA1A09DD7EE0FDF9C0993455 /* TerminalSelectionSheetStyle.swift */,
 				F13366391561169E9EACF358 /* TerminalThemePreviewRenderer.swift */,
@@ -1857,7 +1854,6 @@
 				BE2CD732F3252AB56040E031 /* TerminalBottomOverscan.swift in Sources */,
 				18AE5CA89A89302DD3049659 /* TerminalClipboard.swift in Sources */,
 				DED01D3B64BB867B1931DE23 /* TerminalEdgeFade.swift in Sources */,
-				A00C375DEACE3A0EFAE4C095 /* TerminalFindBar.swift in Sources */,
 				470B633C04FC6FB218B76E16 /* TerminalNavigationMenu.swift in Sources */,
 				57CD2B5664EB226491933F0B /* TerminalPaneRenderer.swift in Sources */,
 				65170BCF0710B4EFC9C2B8E1 /* TerminalPreviewCandidate.swift in Sources */,
