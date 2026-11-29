@@ -297,6 +297,11 @@ struct TerminalNavigationMenu: View {
         .padding(.bottom, 10)
     }
 
+    /// Disconnects and returns to Home.
+    private func goHome() {
+        onClose(); context.goHome()
+    }
+
     private var backLink: (title: String, action: () -> Void)? {
         switch level {
         case .servers:
@@ -356,13 +361,10 @@ struct TerminalNavigationMenu: View {
                 onOpen: { context.refreshSessions(server.id); level = .sessions(server.id) }
             )
         }
-        TerminalNavigationActionRow(
-            identifier: "terminal.navigation.home",
-            systemImage: "house",
-            title: "All Servers",
-            detail: "Disconnect and go home"
-        ) {
-            onClose(); context.goHome()
+        TerminalNavigationCenteredRow(identifier: "terminal.navigation.home", label: "Home") {
+            Image(systemName: "house")
+        } action: {
+            goHome()
         }
     }
 

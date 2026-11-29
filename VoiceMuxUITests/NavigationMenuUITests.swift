@@ -36,6 +36,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         attach(app.screenshot(), name: "menu-sessions")
         app.buttons["terminal.navigation.back"].tap()
         XCTAssertTrue(app.buttons["terminal.navigation.home"].waitForExistence(timeout: 2))
+        XCTAssertFalse(app.buttons["terminal.navigation.back"].exists)
         attach(app.screenshot(), name: "menu-servers")
 
         // A tap outside closes it.
