@@ -54,6 +54,25 @@ final class ConnectionProfileRepositoryTests: XCTestCase {
         XCTAssertEqual(snapshot.workspaces, [tmux])
     }
 
+    /// Only Herdr is retired: a backend VoiceMux doesn't know fails the load rather than being dropped.
+    func testAnUnknownBackendStillFailsTheLoad() async throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repository = FileBackedConnectionProfileRepository(rootURL: root)
+        let server = SavedServer(displayName: "Alpha", host: "alpha.example.test", username: "demo")
+        try await repository.saveProfile(server: server, workspace: SavedWorkspace(serverID: server.id, sessionName: "work"))
+        let workspacesURL = root.appendingPathComponent("workspaces.json")
+        var records = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(contentsOf: workspacesURL)) as? [[String: Any]]
+        )
+        records[0]["backend"] = "zellij"
+        try JSONSerialization.data(withJSONObject: records).write(to: workspacesURL)
+        do {
+            _ = try await FileBackedConnectionProfileRepository(rootURL: root).loadSnapshot()
+            XCTFail("A workspace on an unknown backend was dropped")
+        } catch {}
+    }
+
     /// A workspace that's damaged in another way still fails the load, so it isn't silently lost.
     func testAWorkspaceDamagedOtherwiseStillFailsTheLoad() async throws {
         let root = temporaryRoot()

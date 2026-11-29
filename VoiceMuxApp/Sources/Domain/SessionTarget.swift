@@ -205,10 +205,13 @@ struct SavedWorkspace: Identifiable, Equatable, Codable, Sendable {
         self.lastOpenedAt = lastOpenedAt
     }
 
-    /// A workspace saved on a backend VoiceMux no longer supports, such as Herdr: loading drops it.
+    /// A workspace saved on a backend VoiceMux no longer supports: loading drops it.
     struct RetiredBackendError: Error, Equatable {
         let backend: String
     }
+
+    /// Backends VoiceMux once supported and has removed. Any other unknown backend fails the load.
+    static let retiredBackends: Set<String> = ["herdr"]
 
     // Workspaces saved before backends existed have no backend and are tmux.
     init(from decoder: Decoder) throws {
@@ -217,7 +220,10 @@ struct SavedWorkspace: Identifiable, Equatable, Codable, Sendable {
         serverID = try container.decode(SavedServer.ID.self, forKey: .serverID)
         let rawBackend = try container.decodeIfPresent(String.self, forKey: .backend) ?? SessionBackend.tmux.rawValue
         guard let backend = SessionBackend(rawValue: rawBackend) else {
-            throw RetiredBackendError(backend: rawBackend)
+            if Self.retiredBackends.contains(rawBackend) { throw RetiredBackendError(backend: rawBackend) }
+            throw DecodingError.dataCorruptedError(
+                forKey: .backend, in: container, debugDescription: "Unknown backend \(rawBackend)"
+            )
         }
         self.backend = backend
         sessionName = try container.decode(String.self, forKey: .sessionName)
