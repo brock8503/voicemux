@@ -1,0 +1,13 @@
+{
+  "name": "voicemux-appetize-e2e",
+  "private": true,
+  "license": "MIT",
+  "description": "VoiceMux's UI journeys on Appetize's cloud iOS simulators (trial).",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@appetize/playwright": "latest",
+    "@playwright/test": "latest"
+  }
+}

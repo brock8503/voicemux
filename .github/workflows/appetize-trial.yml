@@ -1,0 +1,96 @@
+name: Appetize trial
+
+# The Appetize trial (.plans/2026-11-29-appetize-trial.md), started by hand. Task 1: check the API token and find how
+# Appetize's Playwright client signs in, against Appetize's demo build. It gates nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: The Appetize build to run against ("demo" is Appetize's sample app).
+        type: string
+        default: demo
+
+permissions:
+  contents: read
+
+concurrency:
+  group: appetize-trial
+  cancel-in-progress: false
+
+jobs:
+  account:
+    name: Check the API token
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: List the account's apps
+        env:
+          APPETIZE_TOKEN: ${{ secrets.APPETIZE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --output "${RUNNER_TEMP}/apps.json" --write-out '%{http_code}' \
+            --header "X-API-KEY: ${APPETIZE_TOKEN}" https://api.appetize.io/v1/apps)"
+          printf 'HTTP %s\n' "${status}"
+          # Counts and keys only: the listing can carry app notes.
+          python3 -c "import json,sys; d=json.load(open(sys.argv[1])); apps=d.get('data', d if isinstance(d, list) else []); print(len(apps), 'apps:', [a.get('publicKey') for a in apps][:10])" \
+            "${RUNNER_TEMP}/apps.json" || head -c 300 "${RUNNER_TEMP}/apps.json"
+          [[ "${status}" == 200 ]]
+
+  client:
+    name: Playwright client against ${{ inputs.build_id }}
+    needs: account
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: tools/appetize-e2e
+    steps:
+      - name: Check out VoiceMux
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Install
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npm ls @appetize/playwright @playwright/test
+
+      # The docs don't say how the client signs in; the package's own code does.
+      - name: Find how the client signs in
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -rhoE 'process\.env\.[A-Z_]+|APPETIZE_[A-Z_]+|X-API-KEY|apiKey|apiToken' node_modules/@appetize/playwright \
+            --include='*.js' --include='*.mjs' --include='*.cjs' --include='*.d.ts' | sort | uniq -c | sort -nr | head -20
+          sed -n '1,80p' node_modules/@appetize/playwright/README.md 2>/dev/null || true
+
+      - name: Run a session
+        env:
+          BUILD_ID: ${{ inputs.build_id }}
+          # Offered under the names such clients commonly read; the step above shows which one it uses.
+          APPETIZE_API_TOKEN: ${{ secrets.APPETIZE }}
+          APPETIZE_API_KEY: ${{ secrets.APPETIZE }}
+          APPETIZE_TOKEN: ${{ secrets.APPETIZE }}
+        shell: bash
+        run: npx playwright test
+
+      # The report holds a session token, so it stays a short-lived, private artifact.
+      - name: Upload the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: appetize-report
+          path: |
+            tools/appetize-e2e/playwright-report/
+            tools/appetize-e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 3
