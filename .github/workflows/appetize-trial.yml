@@ -1,14 +1,14 @@
 name: Appetize trial
 
-# The Appetize trial (.plans/2026-11-29-appetize-trial.md), started by hand. Task 1: check the API token and find how
-# Appetize's Playwright client signs in, against Appetize's demo build. It gates nothing.
+# The Appetize trial (.plans/2026-11-29-appetize-trial.md), started by hand; it gates nothing. It checks the API token,
+# builds a Debug simulator app and uploads it as a new build of the trial's Appetize app, then runs the Playwright
+# journeys against it.
+#
+# The app's key (APPETIZE_BUILD_ID) is a secret: anyone with it can start a session of this Debug build, and this repo's
+# logs are public, so nothing here prints it. The first run creates the app; copy its key from Appetize's dashboard into
+# the APPETIZE_BUILD_ID repo secret, and later runs update that app and test it.
 on:
   workflow_dispatch:
-    inputs:
-      build_id:
-        description: The Appetize build to run against ("demo" is Appetize's sample app).
-        type: string
-        default: demo
 
 permissions:
   contents: read
@@ -32,14 +32,83 @@ jobs:
           status="$(curl --silent --show-error --output "${RUNNER_TEMP}/apps.json" --write-out '%{http_code}' \
             --header "X-API-KEY: ${APPETIZE_TOKEN}" https://api.appetize.io/v1/apps)"
           printf 'HTTP %s\n' "${status}"
-          # Counts and keys only: the listing can carry app notes.
-          python3 -c "import json,sys; d=json.load(open(sys.argv[1])); apps=d.get('data', d if isinstance(d, list) else []); print(len(apps), 'apps:', [a.get('publicKey') for a in apps][:10])" \
-            "${RUNNER_TEMP}/apps.json" || head -c 300 "${RUNNER_TEMP}/apps.json"
+          # The count only: an app's key would let anyone start a session of it, and these logs are public.
+          python3 -c "import json,sys; d=json.load(open(sys.argv[1])); apps=d.get('data', d if isinstance(d, list) else []); print(len(apps), 'apps on the account')" \
+            "${RUNNER_TEMP}/apps.json"
           [[ "${status}" == 200 ]]
 
-  client:
-    name: Playwright client against ${{ inputs.build_id }}
+  upload:
+    name: Build and upload
     needs: account
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      XCODE_DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    outputs:
+      version: ${{ steps.upload.outputs.version }}
+      created: ${{ steps.upload.outputs.created }}
+    steps:
+      - name: Check out VoiceMux
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up VoiceMux
+        id: setup
+        uses: ./.github/actions/voicemux-setup
+        with:
+          simulator-name: VoiceMux Appetize ${{ github.run_id }}
+          boot-simulator: "false"
+
+      # Debug, for the UI-test hooks the journeys use; arm64 for Apple silicon simulators, as Appetize recommends.
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild build -project VoiceMux.xcodeproj -scheme VoiceMux -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.setup.outputs.simulator-udid }}" \
+            -derivedDataPath "${RUNNER_TEMP}/DerivedData" \
+            -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO COMPILATION_CACHE_ENABLE_CACHING=YES
+          ditto -c -k --keepParent "${RUNNER_TEMP}/DerivedData/Build/Products/Debug-iphonesimulator/VoiceMux.app" \
+            "${RUNNER_TEMP}/VoiceMux.zip"
+          ls -lh "${RUNNER_TEMP}/VoiceMux.zip"
+
+      # A new build of the trial's app, or the app itself on the first run. Nothing printed names its key.
+      - name: Upload to Appetize
+        id: upload
+        env:
+          APPETIZE_TOKEN: ${{ secrets.APPETIZE }}
+          APPETIZE_BUILD_ID: ${{ secrets.APPETIZE_BUILD_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          url=https://api.appetize.io/v1/apps
+          created=false
+          if [[ -n "${APPETIZE_BUILD_ID}" ]]; then
+            url="${url}/${APPETIZE_BUILD_ID}"
+          else
+            created=true
+          fi
+          status="$(curl --silent --show-error --output "${RUNNER_TEMP}/upload.json" --write-out '%{http_code}' \
+            --header "X-API-KEY: ${APPETIZE_TOKEN}" \
+            --form "file=@${RUNNER_TEMP}/VoiceMux.zip" --form platform=ios --form timeout=120 \
+            --form "note=VoiceMux trial, run ${GITHUB_RUN_ID}" "${url}")"
+          printf 'HTTP %s\n' "${status}"
+          [[ "${status}" == 200 ]] || { python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('message', ''))" "${RUNNER_TEMP}/upload.json" || true; exit 1; }
+          version="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('versionCode', ''))" "${RUNNER_TEMP}/upload.json")"
+          printf 'version=%s\ncreated=%s\n' "${version}" "${created}" >> "${GITHUB_OUTPUT}"
+          if [[ "${created}" == true ]]; then
+            printf 'Created the trial app on Appetize. Copy its key from the Appetize dashboard into the APPETIZE_BUILD_ID repo secret, then run this workflow again.\n' >> "${GITHUB_STEP_SUMMARY}"
+          else
+            printf 'Uploaded build %s of the trial app.\n' "${version}" >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+  journeys:
+    name: Journeys on Appetize
+    needs: upload
+    # Only against a build this run uploaded to the stored app; the first run only creates it.
+    if: needs.upload.outputs.created == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -64,33 +133,12 @@ jobs:
           npx playwright install --with-deps chromium
           npm ls @appetize/playwright @playwright/test
 
-      # The docs don't say how the client signs in; the package's own code does.
-      - name: Find how the client signs in
-        shell: bash
-        run: |
-          set -euo pipefail
-          grep -rhoE 'process\.env\.[A-Z_]+|APPETIZE_[A-Z_]+|X-API-KEY|apiKey|apiToken' node_modules/@appetize/playwright \
-            --include='*.js' --include='*.mjs' --include='*.cjs' --include='*.d.ts' | sort | uniq -c | sort -nr | head -20
-          sed -n '1,80p' node_modules/@appetize/playwright/README.md 2>/dev/null || true
-
-      - name: Run a session
+      # The client signs in with the build's key alone (it reads no API token).
+      - name: Run the journeys
         env:
-          BUILD_ID: ${{ inputs.build_id }}
-          # Offered under the names such clients commonly read; the step above shows which one it uses.
-          APPETIZE_API_TOKEN: ${{ secrets.APPETIZE }}
-          APPETIZE_API_KEY: ${{ secrets.APPETIZE }}
-          APPETIZE_TOKEN: ${{ secrets.APPETIZE }}
+          BUILD_ID: ${{ secrets.APPETIZE_BUILD_ID }}
+          EXPECTED_VERSION: ${{ needs.upload.outputs.version }}
         shell: bash
-        run: npx playwright test
-
-      # The report holds a session token, so it stays a short-lived, private artifact.
-      - name: Upload the report
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-        with:
-          name: appetize-report
-          path: |
-            tools/appetize-e2e/playwright-report/
-            tools/appetize-e2e/test-results/
-          if-no-files-found: ignore
-          retention-days: 3
+        # No report artifact: it would hold the build's key and a session token, and this repo's artifacts are public.
+        # The line reporter's output stays in the log, where GitHub masks the key.
+        run: npx playwright test --reporter=line
