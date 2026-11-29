@@ -4199,10 +4199,15 @@ private extension View {
     /// The form's key action uses the prominent style iOS 26 gives confirmation buttons.
     @ViewBuilder
     func prominentConfirmationStyle() -> some View {
+        // The accent fill with white text, as on Home's primary actions; without the tint the
+        // prominent glass took a dark fill that hid its label.
         if #available(iOS 26.0, *) {
             buttonStyle(.glassProminent)
+                .tint(VoiceMuxAccent.fill)
+                .foregroundStyle(VoiceMuxAccent.onFill)
         } else {
             fontWeight(.semibold)
+                .tint(VoiceMuxAccent.fill)
         }
     }
 
