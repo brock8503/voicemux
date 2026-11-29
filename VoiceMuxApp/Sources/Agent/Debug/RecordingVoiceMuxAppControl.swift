@@ -23,7 +23,7 @@ final class RecordingVoiceMuxAppControl: VoiceMuxAppControlling {
     private let cannedReplies: [String: Any]
     private let cannedReplyDelay: Duration
 
-    init(wrapping wrapped: any VoiceMuxAppControlling, environment: [String: String] = ProcessInfo.processInfo.environment) {
+    init(wrapping wrapped: any VoiceMuxAppControlling, environment: [String: String] = VoiceMuxProcessEnvironment.current) {
         self.wrapped = wrapped
         isRecording = AgentDebugProbeModel.isActive(in: environment)
         let json = environment["VOICEMUX_UI_TEST_AGENT_CONTROL_REPLIES"].map { Data($0.utf8) }

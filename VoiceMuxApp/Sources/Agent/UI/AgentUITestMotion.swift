@@ -7,7 +7,7 @@ import Foundation
 enum AgentUITestMotion {
     static let holdsStill: Bool = {
         #if DEBUG
-        let environment = ProcessInfo.processInfo.environment
+        let environment = VoiceMuxProcessEnvironment.current
         return environment["VOICEMUX_UI_TESTING"] == "1" && environment["VOICEMUX_UI_TEST_MOTION"] != "1"
         #else
         return false

@@ -2,14 +2,14 @@ import Foundation
 
 enum GhosttyRuntimeTrace {
     static let paneSwitchFlow = "tmux.paneSwitch"
-    static let isEnabled = ProcessInfo.processInfo.environment["VOICEMUX_TRACE_GHOSTTY_IO"] == "1"
-    private static let latencyMode = ProcessInfo.processInfo.environment["VOICEMUX_TRACE_LATENCY"]
+    static let isEnabled = VoiceMuxProcessEnvironment.current["VOICEMUX_TRACE_GHOSTTY_IO"] == "1"
+    private static let latencyMode = VoiceMuxProcessEnvironment.current["VOICEMUX_TRACE_LATENCY"]
     static let latencyEnabled = latencyMode == "1" || latencyMode == "minimal"
     private static let verboseLatencyEnabled = latencyMode == "1"
     static let diagnosticsEnabled = isEnabled ||
-        ProcessInfo.processInfo.environment["VOICEMUX_TRACE_GHOSTTY_DIAGNOSTICS"] == "1"
-    static let perfEnabled = ProcessInfo.processInfo.environment["VOICEMUX_TRACE_PERF"] == "1"
-    static let tmuxViewportEnabled = ProcessInfo.processInfo.environment["VOICEMUX_TRACE_TMUX_VIEWPORT"] == "1"
+        VoiceMuxProcessEnvironment.current["VOICEMUX_TRACE_GHOSTTY_DIAGNOSTICS"] == "1"
+    static let perfEnabled = VoiceMuxProcessEnvironment.current["VOICEMUX_TRACE_PERF"] == "1"
+    static let tmuxViewportEnabled = VoiceMuxProcessEnvironment.current["VOICEMUX_TRACE_TMUX_VIEWPORT"] == "1"
 
     private static let latencyProbeStore = GhosttyLatencyProbeStore()
     private static let latencyMarkerAccumulator = GhosttyLatencyMarkerAccumulator()
@@ -249,7 +249,7 @@ enum GhosttyRuntimeTrace {
     }
 
     static let flowTraceEnabled = perfEnabled || latencyEnabled ||
-        ProcessInfo.processInfo.environment["VOICEMUX_TRACE_FLOWS"] == "1"
+        VoiceMuxProcessEnvironment.current["VOICEMUX_TRACE_FLOWS"] == "1"
 
     private static func logFlow(
         _ flow: String,

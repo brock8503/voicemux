@@ -5,7 +5,7 @@ struct GhosttyDebugComposerDictationConfiguration: Sendable {
     let transcript: String?
 
     static func current(
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = VoiceMuxProcessEnvironment.current
     ) -> GhosttyDebugComposerDictationConfiguration? {
         if environment["VOICEMUX_DEBUG_DICTATION_NO_SPEECH"] == "1" {
             return GhosttyDebugComposerDictationConfiguration(transcript: nil)

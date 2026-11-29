@@ -48,7 +48,7 @@ enum DebugConnectionProfileSeeder {
 
     /// The tmux session the seeded profile opens, when seeding is requested.
     static func seededSession(
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = VoiceMuxProcessEnvironment.current
     ) -> SessionLocator? {
         guard environment[Key.enabled] == "1" else { return nil }
         return SessionLocator(backend: .tmux, name: environment[Key.sessionName] ?? "base")
@@ -56,7 +56,7 @@ enum DebugConnectionProfileSeeder {
 
     /// The tmux session the seeded profile opens, when seeding one is requested.
     static func seededSessionName(
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = VoiceMuxProcessEnvironment.current
     ) -> String? {
         guard let session = seededSession(environment: environment), session.backend == .tmux else {
             return nil
@@ -66,7 +66,7 @@ enum DebugConnectionProfileSeeder {
 
     @discardableResult
     static func seedIfRequested(
-        environment: [String: String] = ProcessInfo.processInfo.environment,
+        environment: [String: String] = VoiceMuxProcessEnvironment.current,
         profileRepository: any ConnectionProfileRepository,
         credentialStore: any SSHCredentialStore
     ) async throws -> Bool {

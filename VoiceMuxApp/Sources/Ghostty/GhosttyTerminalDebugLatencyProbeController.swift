@@ -226,7 +226,7 @@ struct DebugLatencyProbeCommand: Equatable {
     }
 
     static func fromEnvironment(
-        _ environment: [String: String] = ProcessInfo.processInfo.environment
+        _ environment: [String: String] = VoiceMuxProcessEnvironment.current
     ) -> DebugLatencyProbeCommand? {
 #if DEBUG
         DebugLatencyProbeCommand(

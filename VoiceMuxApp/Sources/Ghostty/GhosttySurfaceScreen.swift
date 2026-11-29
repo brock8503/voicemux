@@ -602,7 +602,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { notification in
                 guard shouldHandleTerminalKeyboardNotification else { return }
 #if DEBUG
-                if ProcessInfo.processInfo.environment["VOICEMUX_UI_TESTING"] == "1" {
+                if VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TESTING"] == "1" {
                     uiTestKeyboardWillHideCount += 1
                 }
 #endif
@@ -2731,8 +2731,8 @@ private struct GhosttyTerminalInputReadyAccessibilityMarker: View {
 /// the end of that run-loop iteration.
 @MainActor
 enum GhosttySurfaceScreenPerfProbe {
-    static let isEnabled = ProcessInfo.processInfo.environment["VOICEMUX_UI_TESTING"] == "1" ||
-        ProcessInfo.processInfo.environment["VOICEMUX_TRACE_COMPOSER_PERF"] == "1"
+    static let isEnabled = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TESTING"] == "1" ||
+        VoiceMuxProcessEnvironment.current["VOICEMUX_TRACE_COMPOSER_PERF"] == "1"
 
     private(set) static var bodyEvalCount: UInt64 = 0
     private(set) static var barEvalCount: UInt64 = 0

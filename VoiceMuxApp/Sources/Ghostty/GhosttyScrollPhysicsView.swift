@@ -14,7 +14,7 @@ enum GhosttyScrollTuning {
     static let routeForwardedGain: CGFloat = {
         let fallback = routeForwardedDefaultGain
         guard
-            let raw = ProcessInfo.processInfo.environment["VOICEMUX_SCROLL_PRECISE_GAIN"],
+            let raw = VoiceMuxProcessEnvironment.current["VOICEMUX_SCROLL_PRECISE_GAIN"],
             let value = Double(raw), value.isFinite
         else {
             return fallback

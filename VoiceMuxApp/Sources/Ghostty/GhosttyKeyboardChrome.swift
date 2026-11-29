@@ -207,7 +207,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
 
     /// UI tests run without the glide, which would move keys under their taps, unless a test asks for it.
     private static var playsFirstTimeGlide: Bool {
-        let environment = ProcessInfo.processInfo.environment
+        let environment = VoiceMuxProcessEnvironment.current
         return environment["VOICEMUX_UI_TESTING"] != "1" || environment["VOICEMUX_UI_TEST_TOOLBAR_GLIDE"] == "1"
     }
 

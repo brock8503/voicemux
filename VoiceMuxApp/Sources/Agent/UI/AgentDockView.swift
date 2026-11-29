@@ -193,7 +193,7 @@ struct AgentDockView: View {
     /// UI tests that watch the bar from a conversation's first moments start it docked, without the drawer
     /// (`VOICEMUX_UI_TEST_DOCKED_LAUNCH=1`).
     private static var launchesDocked: Bool {
-        let environment = ProcessInfo.processInfo.environment
+        let environment = VoiceMuxProcessEnvironment.current
         return environment["VOICEMUX_UI_TESTING"] == "1" && environment["VOICEMUX_UI_TEST_DOCKED_LAUNCH"] == "1"
     }
 

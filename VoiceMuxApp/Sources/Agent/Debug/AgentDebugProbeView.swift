@@ -6,7 +6,7 @@ import SwiftUI
     static let shared = AgentDebugProbeModel()
 
     /// The probe exists only when a UI test replays an agent script.
-    static var isActive: Bool { isActive(in: ProcessInfo.processInfo.environment) }
+    static var isActive: Bool { isActive(in: VoiceMuxProcessEnvironment.current) }
 
     /// Whether `environment` turns the probe on.
     nonisolated static func isActive(in environment: [String: String]) -> Bool {

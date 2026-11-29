@@ -120,7 +120,7 @@ import Foundation
 
     /// The linger UI tests ask for with `VOICEMUX_UI_TEST_AGENT_HIGHLIGHT_LINGER_MS` (DEBUG and live UI testing
     /// builds only), else `defaultLinger`.
-    static func linger(environment: [String: String] = ProcessInfo.processInfo.environment) -> Duration {
+    static func linger(environment: [String: String] = VoiceMuxProcessEnvironment.current) -> Duration {
 #if DEBUG || VOICEMUX_LIVE_UI_TESTING
         if let value = environment[lingerEnvironmentKey].flatMap(Int.init), value >= 0 {
             return .milliseconds(value)

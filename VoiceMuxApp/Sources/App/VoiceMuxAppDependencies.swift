@@ -27,7 +27,7 @@ struct VoiceMuxAppDependencies: Sendable {
 #if DEBUG || VOICEMUX_LIVE_UI_TESTING
     /// The UI-test settings (`VOICEMUX_UI_TEST_AGENT_*`) the root model's agent reads: the app's process environment,
     /// or a test's own.
-    var agentTestEnvironment = ProcessInfo.processInfo.environment
+    var agentTestEnvironment = VoiceMuxProcessEnvironment.current
 #endif
 
     private struct TailscaleSSHCheckConfiguration {
@@ -181,7 +181,7 @@ struct VoiceMuxAppDependencies: Sendable {
     static func launch() -> Result<VoiceMuxAppDependencies, Error> {
         Result {
 #if DEBUG || VOICEMUX_LIVE_UI_TESTING
-            if ProcessInfo.processInfo.environment["VOICEMUX_UI_TESTING"] == "1" {
+            if VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TESTING"] == "1" {
                 return try uiTesting()
             }
 #endif
@@ -192,7 +192,7 @@ struct VoiceMuxAppDependencies: Sendable {
     @MainActor
     static func live() throws -> VoiceMuxAppDependencies {
 #if DEBUG || VOICEMUX_LIVE_UI_TESTING
-        let environment = ProcessInfo.processInfo.environment
+        let environment = VoiceMuxProcessEnvironment.current
         let usesEphemeralDebugStorage = environment[DebugLiveEnvironmentKey.ephemeralStorage] == "1"
         let root: URL
         let credentialStore: any SSHCredentialStore
@@ -219,7 +219,7 @@ struct VoiceMuxAppDependencies: Sendable {
             (agentCredentialStore, agentTransportFactory) = scripted
         } else {
             // The opt-in live end-to-end tests keep the agent's credentials in memory only.
-            let environment = ProcessInfo.processInfo.environment
+            let environment = VoiceMuxProcessEnvironment.current
             if let live = LiveAgentConfiguration.credentialStore(environment: environment) {
                 agentCredentialStore = live
             } else {
@@ -640,27 +640,27 @@ struct VoiceMuxAppDependencies: Sendable {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("VoiceMuxUITesting", isDirectory: true)
         let trustedHostStore = TrustedHostStore(rootURL: root)
-        let publicKeyInstallOutcome = ProcessInfo.processInfo.environment[
+        let publicKeyInstallOutcome = VoiceMuxProcessEnvironment.current[
             "VOICEMUX_UI_TEST_PUBLIC_KEY_INSTALL_OUTCOME"
         ].flatMap(DebugPublicKeyInstallOutcome.init(rawValue:)) ?? .alreadyInstalled
         let publicKeyInstallState = DebugPublicKeyInstallState(
             requiresPassword: publicKeyInstallOutcome == .passwordRequired
         )
-        let tailscaleSSHCheckChallenge = ProcessInfo.processInfo.environment[
+        let tailscaleSSHCheckChallenge = VoiceMuxProcessEnvironment.current[
             "VOICEMUX_UI_TEST_TAILSCALE_CHECK_BANNER"
         ].flatMap(TailscaleSSHCheckChallenge.parse(from:))
-        let simulatesMissingTmux = ProcessInfo.processInfo.environment[
+        let simulatesMissingTmux = VoiceMuxProcessEnvironment.current[
             "VOICEMUX_UI_TEST_TMUX_MISSING"
         ] == "1"
         // The saved password goes missing once the first discovery has listed the sessions, as a keychain can
         // lose it: the session is still listed (from that discovery), but opening it needs the password again.
-        let losesCredentialAfterDiscovery = ProcessInfo.processInfo.environment[
+        let losesCredentialAfterDiscovery = VoiceMuxProcessEnvironment.current[
             "VOICEMUX_UI_TEST_CREDENTIAL_LOST_AFTER_DISCOVERY"
         ] == "1"
         let credentialStore = InMemorySSHCredentialStore()
         let scriptedAgent = uiTestingScriptedAgent()
         // A test that changes windows and panes has a simulated server that answers what it is asked.
-        let simulatedTmux = SimulatedTmuxServer(environment: ProcessInfo.processInfo.environment)
+        let simulatedTmux = SimulatedTmuxServer(environment: VoiceMuxProcessEnvironment.current)
 
         return VoiceMuxAppDependencies(
             profileRepository: InMemoryConnectionProfileRepository(),
@@ -736,7 +736,7 @@ struct VoiceMuxAppDependencies: Sendable {
     /// With a scripted agent, the microphone is granted unless `VOICEMUX_UI_TEST_MIC_PERMISSION=denied`, so UI
     /// tests never raise the system prompt. Nil without a script.
     private static func uiTestingMicrophonePermission() -> (any AgentMicrophonePermission)? {
-        let environment = ProcessInfo.processInfo.environment
+        let environment = VoiceMuxProcessEnvironment.current
         guard let name = environment["VOICEMUX_UI_TEST_AGENT_SCRIPT"], !name.isEmpty else { return nil }
         return FixedAgentMicrophonePermission(granted: environment["VOICEMUX_UI_TEST_MIC_PERMISSION"] != "denied")
     }
@@ -748,13 +748,13 @@ struct VoiceMuxAppDependencies: Sendable {
         store: any AgentCredentialStore,
         factory: @MainActor @Sendable (AgentConfiguration) -> any AgentTransport
     )? {
-        guard let name = ProcessInfo.processInfo.environment["VOICEMUX_UI_TEST_AGENT_SCRIPT"], !name.isEmpty else {
+        guard let name = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_AGENT_SCRIPT"], !name.isEmpty else {
             return nil
         }
         let store = InMemoryAgentCredentialStore(
             configuration: AgentConfiguration(
                 agentID: "ui-test", tokenEndpoint: nil, voiceEnabled: true,
-                hostServerName: ProcessInfo.processInfo.environment["VOICEMUX_UI_TEST_AGENT_HOST_SERVER_NAME"]
+                hostServerName: VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_AGENT_HOST_SERVER_NAME"]
             )
         )
         return (store, { _ in
@@ -768,7 +768,7 @@ struct VoiceMuxAppDependencies: Sendable {
                 ])
             }
             let transport = ScriptedAgentTransport(script: script)
-            let autoSend = ProcessInfo.processInfo.environment["VOICEMUX_UI_TEST_AGENT_AUTOSEND"]
+            let autoSend = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_AGENT_AUTOSEND"]
             transport.autoSendText = autoSend?.isEmpty == false ? autoSend : nil
             let generation = AgentDebugProbeModel.shared.beginTransport()
             transport.onLogChange = { AgentDebugProbeModel.shared.setTransportLog($0, generation: generation) }
@@ -792,7 +792,7 @@ struct VoiceMuxAppDependencies: Sendable {
     /// The toolbar's keys from the comma-separated raw values in `VOICEMUX_UI_TEST_TOOLBAR_KEYS`, so a test can
     /// start with more keys than fit.
     private static func uiTestingToolbarKeys() -> TerminalToolbarKeys? {
-        let keys = (ProcessInfo.processInfo.environment["VOICEMUX_UI_TEST_TOOLBAR_KEYS"] ?? "")
+        let keys = (VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_TOOLBAR_KEYS"] ?? "")
             .split(separator: ",")
             .compactMap { TerminalToolbarKey(rawValue: $0.trimmingCharacters(in: .whitespaces)) }
         return keys.isEmpty ? nil : TerminalToolbarKeys(keys)
@@ -801,7 +801,7 @@ struct VoiceMuxAppDependencies: Sendable {
     /// More sessions the simulated server's tmux lists after the seeded one, from the comma-separated
     /// `VOICEMUX_UI_TEST_EXTRA_TMUX_SESSIONS`, so a test can switch between two. Each attaches like the seeded one.
     private static func uiTestingExtraTmuxSessionNames() -> [String] {
-        (ProcessInfo.processInfo.environment["VOICEMUX_UI_TEST_EXTRA_TMUX_SESSIONS"] ?? "")
+        (VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_EXTRA_TMUX_SESSIONS"] ?? "")
             .split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
@@ -838,7 +838,7 @@ struct VoiceMuxAppDependencies: Sendable {
     }
 
     private static func uiTestingTransportChunks() -> [Data] {
-        guard ProcessInfo.processInfo.environment["VOICEMUX_UI_TEST_INPUT_READY"] == "1" else {
+        guard VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_INPUT_READY"] == "1" else {
             return []
         }
         return [uiTestingTmuxTranscript()]
