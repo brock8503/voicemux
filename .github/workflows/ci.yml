@@ -159,6 +159,7 @@ jobs:
           set -euo pipefail
           scripts/test_check_agent_journey_map.sh
           scripts/check_agent_journey_map.sh
+          scripts/test_select_test_shard.sh
 
       # The VoiceMux scheme builds the UI tests for testing too, so this one build
       # compiles everything the job checks. The size limit makes Xcode prune the

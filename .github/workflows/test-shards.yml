@@ -81,6 +81,16 @@ jobs:
               COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_LIMIT_SIZE=2G 2>&1 | tee -a "${RUNNER_TEMP}/build.log"
           done
 
+      # Saved here, keyed by commit, so the next run (a fix round, or the next change) starts warm: only CI's App job
+      # on main saved one before. A concurrent run saving the same key can't fail the build.
+      - name: Save compilation cache
+        if: steps.setup.outputs.compilation-cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
+          key: ${{ steps.setup.outputs.compilation-cache-key }}
+
       # Artifacts drop file modes and symlinks, which the apps and frameworks need, so they travel as a tar.
       - name: Pack products
         shell: bash
@@ -119,13 +129,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Serial: on a 3-core runner, parallel clones each launch the app and starve each other. A test that
-          # fails once is retried once; the summary lists every retried test, so flakes still get fixed.
-          - name: unit
-            scheme: VoiceMux
-            only: -only-testing:VoiceMuxTests
-            retry: -retry-tests-on-failure -test-iterations 2 -parallel-testing-enabled NO
-            coverage: true
+          # The unit tests in four shards, their classes balanced by scripts/test_timings.json. Serial within a
+          # shard: on a 3-core runner, parallel clones each launch the app and starve each other. A test that fails
+          # once is retried once; the summary lists every retried test, so flakes still get fixed.
+          - { name: unit-1, scheme: VoiceMux, shard: 1, retry: -retry-tests-on-failure -test-iterations 2 -parallel-testing-enabled NO, coverage: true }
+          - { name: unit-2, scheme: VoiceMux, shard: 2, retry: -retry-tests-on-failure -test-iterations 2 -parallel-testing-enabled NO, coverage: true }
+          - { name: unit-3, scheme: VoiceMux, shard: 3, retry: -retry-tests-on-failure -test-iterations 2 -parallel-testing-enabled NO, coverage: true }
+          - { name: unit-4, scheme: VoiceMux, shard: 4, retry: -retry-tests-on-failure -test-iterations 2 -parallel-testing-enabled NO, coverage: true }
     steps:
       - name: Check out VoiceMux
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
@@ -182,7 +192,7 @@ jobs:
       - name: Run tests
         env:
           SCHEME: ${{ matrix.scheme }}
-          ONLY: ${{ matrix.only }}
+          SHARD_NUMBER: ${{ matrix.shard }}
           RETRY: ${{ matrix.retry }}
           UDID: ${{ steps.setup.outputs.simulator-udid }}
           SHARD: ${{ matrix.name }}
@@ -192,12 +202,21 @@ jobs:
           set -euo pipefail
           xctestrun="$(find "${RUNNER_TEMP}/Products/${SCHEME}" -maxdepth 1 -name "${SCHEME}_*.xctestrun" | head -1)"
           test -n "${xctestrun}"
-          read -r -a only <<< "${ONLY}"
+          # The trusted copy picks the classes, so the code under test can't leave its own tests out.
+          mapfile -t only < <(python3 -I .gate/scripts/select_test_shard.py --timings .gate/scripts/test_timings.json \
+            --tests VoiceMuxTests --target VoiceMuxTests --shard "${SHARD_NUMBER}" --of 4)
+          printf '%s\n' "${only[@]}"
+          if (( ${#only[@]} == 0 )); then
+            printf 'No test classes in this shard.\n'
+            exit 0
+          fi
           read -r -a retry <<< "${RETRY}"
           # Coverage is collected at test time too: the agent coverage gate reads it from the result bundle.
           coverage=()
           [[ "${COVERAGE}" == true ]] && coverage=(-enableCodeCoverage YES)
-          bundle="${RUNNER_TEMP}/${SHARD}.xcresult"
+          # In a folder of its own: an artifact of the bundle itself would drop the bundle's name.
+          mkdir -p "${RUNNER_TEMP}/results"
+          bundle="${RUNNER_TEMP}/results/${SHARD}.xcresult"
           log="${RUNNER_TEMP}/${SHARD}.log"
 
           # Xcode sometimes hangs launching the test runner and then prints nothing until the job times out. A run
@@ -259,11 +278,6 @@ jobs:
           fi
           exit "${status}"
 
-      - name: Check voice agent coverage
-        if: matrix.coverage
-        shell: bash
-        run: .gate/scripts/agent_coverage.sh "${RUNNER_TEMP}/${{ matrix.name }}.xcresult" 85
-
       - name: Delete simulator
         if: always() && steps.setup.outputs.simulator-udid != ''
         shell: bash
@@ -283,7 +297,7 @@ jobs:
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: test-results-${{ inputs.round }}-${{ matrix.name }}
-          path: ${{ runner.temp }}/${{ matrix.name }}.xcresult
+          path: ${{ runner.temp }}/results
           if-no-files-found: ignore
           retention-days: 7
 
@@ -314,6 +328,7 @@ jobs:
           scripts/test_merge_test_results.sh
           scripts/test_check_agent_journey_map.sh
           scripts/check_agent_journey_map.sh
+          scripts/test_select_test_shard.sh
           for test in scripts/test_autopilot_*.sh; do
             [[ -e "${test}" ]] && "${test}"
           done
@@ -410,16 +425,34 @@ jobs:
           out="${RUNNER_TEMP}/failures"
           mapfile -t bundles < <(find "${RUNNER_TEMP}/results" -maxdepth 2 -name '*.xcresult' -type d)
           status=0
+          coverage=skipped
           if (( ${#bundles[@]} > 0 )); then
             scripts/merge_test_results.sh "${out}" "${bundles[@]}" || status=$?
+            # The agent coverage gate, over the whole suite: the unit shards' bundles merged into one.
+            mapfile -t units < <(printf '%s\n' "${bundles[@]}" | grep '/unit-[0-9]*\.xcresult$' || true)
+            if (( ${#units[@]} > 0 )); then
+              xcrun xcresulttool merge --output-path "${RUNNER_TEMP}/unit-merged.xcresult" "${units[@]}"
+              if scripts/agent_coverage.sh "${RUNNER_TEMP}/unit-merged.xcresult" 85 > "${RUNNER_TEMP}/coverage.txt" 2>&1; then
+                coverage=passed
+              else
+                coverage=failed
+                status=1
+              fi
+              cat "${RUNNER_TEMP}/coverage.txt"
+            fi
           else
             mkdir -p "${out}"
             printf '# Test failures\n\nNo test results were produced.\n' > "${out}/failures.md"
           fi
           {
             printf '\n## Jobs\n\n'
-            printf -- '- build: %s\n- shards: %s\n- script tests and Release build: %s\n- voicemux-mcp: %s\n' \
-              "${BUILD}" "${SHARD}" "${CHECKS}" "${MCP}"
+            printf -- '- build: %s\n- shards: %s\n- agent coverage (85%%): %s\n- script tests and Release build: %s\n- voicemux-mcp: %s\n' \
+              "${BUILD}" "${SHARD}" "${coverage}" "${CHECKS}" "${MCP}"
+            if [[ "${coverage}" == failed ]]; then
+              printf '\n## Agent coverage\n\n```\n'
+              cat "${RUNNER_TEMP}/coverage.txt"
+              printf '```\n'
+            fi
             if [[ "${BUILD}" != success && -f "${RUNNER_TEMP}/build-log/build.log" ]]; then
               printf '\n## Build errors\n\n```\n'
               grep -E 'error:' "${RUNNER_TEMP}/build-log/build.log" | sort -u | head -50 || true
