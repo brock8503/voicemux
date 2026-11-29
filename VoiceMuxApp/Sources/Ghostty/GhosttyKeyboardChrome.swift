@@ -182,11 +182,11 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     let windowCount: Int
     let paneCount: Int
     let isComposerPresented: Bool
-    /// "session › window", which the top row's title shows.
-    let locationTitle: String
-    /// The session half of `locationTitle`; the rest names the window.
-    let locationSessionTitle: String
+    /// "session › window › pane", which the top row's title shows.
+    let location: TerminalLocationTitle
     let onShowNavigation: () -> Void
+    /// Opens the menu on the current window's panes, from the pane segment; nil leaves the segment a label.
+    let onShowPanes: (() -> Void)?
     /// Opens the menu on the server's sessions, from the session half of the title.
     let onShowSessions: () -> Void
     let onOpenComposer: () -> Void
@@ -238,44 +238,67 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         return row
     }
 
-    /// "session › window ⌄": where the user is, as the title of a menu. The session opens the menu on the
-    /// sessions, the window on the windows.
+    /// "session › window › pane ⌄": where the user is, as the title of a menu. The session opens the menu on
+    /// the sessions, the window on the windows, the pane on the window's panes. When the row runs short the
+    /// session gives way first, then the window; the pane keeps its room.
     private var locationTitleButton: some View {
         let height = GhosttyKeyboardChromeSizing.dockButtonHeight + GhosttyKeyboardChromeSizing.controlGroupVerticalPadding * 2
-        let windowTitle = locationTitle.hasPrefix(locationSessionTitle)
-            ? String(locationTitle.dropFirst(locationSessionTitle.count))
-            : ""
+        let windowTitle = location.window
+        let paneTitle = location.pane
         return HStack(spacing: 0) {
             Button(action: onShowSessions) {
-                Text(locationSessionTitle)
+                Text(location.session)
                     .lineLimit(1)
-                    .truncationMode(.middle)
+                    .truncationMode(.tail)
                     .padding(.leading, 16)
-                    .padding(.trailing, windowTitle.isEmpty ? 4 : 2)
+                    .padding(.trailing, windowTitle == nil ? 4 : 2)
                     .frame(height: height)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel(locationSessionTitle)
+            .accessibilityLabel(location.session)
             .accessibilityHint("Open the sessions menu.")
             .accessibilityIdentifier("terminal.navigation.title.session")
-            Button(action: windowTitle.isEmpty ? onShowSessions : onShowNavigation) {
+            .layoutPriority(0)
+            Button(action: windowTitle == nil ? onShowSessions : onShowNavigation) {
                 HStack(spacing: 5) {
-                    if !windowTitle.isEmpty {
-                        Text(windowTitle)
+                    if let windowTitle {
+                        Text(" › \(windowTitle)")
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.secondary)
+                    if paneTitle == nil {
+                        locationChevron
+                    }
+                }
+                .padding(.trailing, paneTitle == nil ? 16 : 2)
+                .frame(height: height)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(windowTitle ?? location.session)
+            .accessibilityHint("Open the \(topLevelNoun.plural.lowercased()) menu.")
+            .accessibilityIdentifier("terminal.navigation.title")
+            .layoutPriority(1)
+            if let paneTitle {
+                let segment = HStack(spacing: 5) {
+                    Text(" › \(paneTitle)")
+                        .lineLimit(1)
+                    locationChevron
                 }
                 .padding(.trailing, 16)
                 .frame(height: height)
                 .contentShape(Rectangle())
+                Group {
+                    if let onShowPanes {
+                        Button(action: onShowPanes) { segment }
+                            .accessibilityLabel(paneTitle)
+                            .accessibilityHint("Open the panes menu.")
+                            .accessibilityIdentifier("terminal.navigation.title.pane")
+                    } else {
+                        segment
+                    }
+                }
+                .layoutPriority(2)
             }
-            .accessibilityLabel(windowTitle.isEmpty ? locationSessionTitle : String(windowTitle.drop { $0 == " " || $0 == "›" }))
-            .accessibilityHint("Open the \(topLevelNoun.plural.lowercased()) menu.")
-            .accessibilityIdentifier("terminal.navigation.title")
         }
         .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
         .foregroundStyle(.primary)
@@ -283,6 +306,12 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         // A toolbar button like the stack across from it, so it reads as something to tap.
         .ghosttyChromeGlass(in: Capsule(), isInteractive: true)
         .disabled(isInteractionLocked)
+    }
+
+    private var locationChevron: some View {
+        Image(systemName: "chevron.down")
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(.secondary)
     }
 
     /// The stack that opens the menu.

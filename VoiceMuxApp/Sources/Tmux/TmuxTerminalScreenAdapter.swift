@@ -909,6 +909,7 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
     }
 
     var topLevelNoun: GhosttyTopLevelNoun { .window }
+    var supportsPaneOverview: Bool { true }
 
     /// The windows, each asking before it closes with its panes.
     func windowSelectionSheetRenderProjection() -> GhosttyWindowSelectionSheetRenderProjection {

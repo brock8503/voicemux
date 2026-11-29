@@ -44,6 +44,27 @@ struct TerminalNavigationPane: Identifiable, Equatable {
     var closeConfirmation: GhosttyCloseConfirmation?
 }
 
+/// "session › window › pane": where the user is, as the terminal's top row names it.
+struct TerminalLocationTitle: Equatable {
+    let session: String
+    let window: String?
+    /// The current pane's place in its window, counted from 1, and its title; nil when the backend has no
+    /// pane segment.
+    let pane: String?
+
+    static func make(
+        sessionName: String,
+        window: TerminalNavigationWindow?,
+        panes: [TerminalNavigationPane],
+        showsPane: Bool
+    ) -> TerminalLocationTitle {
+        let pane = showsPane
+            ? panes.firstIndex(where: \.isCurrent).map { "\($0 + 1) \(panes[$0].title)" }
+            : nil
+        return TerminalLocationTitle(session: sessionName, window: window?.name, pane: pane)
+    }
+}
+
 /// Where the menu is: each level lists the children of the one before it.
 enum TerminalNavigationMenuLevel: Hashable {
     case servers

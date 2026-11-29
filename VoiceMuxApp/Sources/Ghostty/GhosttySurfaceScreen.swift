@@ -893,9 +893,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             windowCount: interactionProjection.windowCount,
             paneCount: interactionProjection.paneCount,
             isComposerPresented: isActiveComposerPresented,
-            locationTitle: navigationLocationTitle,
-            locationSessionTitle: presentation.sessionName,
+            location: navigationLocation,
             onShowNavigation: { showNavigationMenu(at: .windows) },
+            onShowPanes: navigationLocationPanesAction,
             onShowSessions: {
                 showNavigationMenu(at: navigationContext().currentServerID.map { .sessions($0) } ?? .servers)
             },
@@ -1801,11 +1801,24 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
 
     // MARK: Navigation menu
 
-    /// "session › window" for the top row's title.
-    private var navigationLocationTitle: String {
-        let projection = model.windowSelectionSheetRenderProjection()
-        guard let window = projection.windows.first(where: \.isSelected) else { return presentation.sessionName }
-        return "\(presentation.sessionName) › \(window.displayName)"
+    /// "session › window › pane" for the top row's title; the pane segment for tmux only.
+    private var navigationLocation: TerminalLocationTitle {
+        let window = TerminalNavigationProjection.windows(model.windowSelectionSheetRenderProjection())
+            .first(where: \.isCurrent)
+        let panes = window.map {
+            TerminalNavigationProjection.panes(model.paneSelectionSheetRenderProjection(topLevelID: $0.id))
+        } ?? []
+        return TerminalLocationTitle.make(
+            sessionName: presentation.sessionName, window: window, panes: panes, showsPane: model.supportsPaneOverview
+        )
+    }
+
+    /// Opens the menu on the current window's panes, from the title's pane segment; nil without one.
+    private var navigationLocationPanesAction: (() -> Void)? {
+        guard model.supportsPaneOverview,
+              let windowID = model.windowSelectionSheetRenderProjection().windows.first(where: \.isSelected)?.id
+        else { return nil }
+        return { showNavigationMenu(at: .panes(windowID: windowID)) }
     }
 
     private func showNavigationMenu(at level: TerminalNavigationMenuLevel = .windows) {

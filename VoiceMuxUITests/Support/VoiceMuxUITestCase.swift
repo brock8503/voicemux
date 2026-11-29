@@ -50,11 +50,14 @@ class VoiceMuxUITestCase: XCTestCase {
         home.tap()
     }
 
-    func launchSeededSimulatorTerminal(attachesTmux: Bool = true) {
+    func launchSeededSimulatorTerminal(attachesTmux: Bool = true, sessionName: String? = nil) {
         if attachesTmux {
             app.launchEnvironment["VOICEMUX_UI_TEST_INPUT_READY"] = "1"
         }
         app.launchEnvironment.merge(Self.seededServerEnvironment, uniquingKeysWith: { _, new in new })
+        if let sessionName {
+            app.launchEnvironment["VOICEMUX_DEBUG_TMUX_SESSION"] = sessionName
+        }
         app.launch()
 
         let session = app.descendants(matching: .any)["library.session.resume"].firstMatch

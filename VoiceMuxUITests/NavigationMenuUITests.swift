@@ -110,6 +110,32 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
                        title.label)
     }
 
+    func testThePaneSegmentOpensTheWindowsPanes() {
+        launchSeededSimulatorTerminal()
+        let pane = app.buttons["terminal.navigation.title.pane"]
+        XCTAssertTrue(pane.waitForExistence(timeout: 5))
+        pane.tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.split-right"].waitForExistence(timeout: 2))
+    }
+
+    func testLongTitlesTruncateTheSessionFirst() {
+        // The session and window names are the same length, so a session narrower than the window was cut first.
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"a-very-long-window-name-that-runs-past-the-row","panes":[0,1]}]"#
+        launchSeededSimulatorTerminal(sessionName: "a-very-long-sessio-name-that-runs-past-the-row")
+        let pane = app.buttons["terminal.navigation.title.pane"]
+        XCTAssertTrue(pane.waitForExistence(timeout: 5))
+        attach(app.screenshot(), name: "long-titles")
+        let window = app.windows.firstMatch.frame
+        XCTAssertGreaterThan(pane.frame.width, 0)
+        XCTAssertTrue(window.contains(pane.frame), "the pane segment left the window: \(pane.frame)")
+        let session = app.buttons["terminal.navigation.title.session"]
+        let windowTitle = app.buttons["terminal.navigation.title"]
+        XCTAssertLessThan(session.frame.width, windowTitle.frame.width, "the session didn't truncate first")
+        // 45 monospaced characters run well past 300pt at this size; a narrower label is cut.
+        XCTAssertLessThan(session.frame.width, 300, "the session wasn't truncated: \(session.frame)")
+    }
+
     private func attach(_ screenshot: XCUIScreenshot, name: String) {
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name

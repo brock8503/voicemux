@@ -279,6 +279,9 @@ struct GhosttyTopLevelNoun: Equatable, Sendable {
 @MainActor
 protocol GhosttyTerminalSelectionModeling: ObservableObject {
     var topLevelNoun: GhosttyTopLevelNoun { get }
+    /// Whether the screen shows its window's panes at once: the breadcrumb's pane segment, the overview's
+    /// selection, pinch and resize handles. tmux only.
+    var supportsPaneOverview: Bool { get }
 
     /// The window sheet's previews of `leafIDs`.
     func makePanePreviewSession(leafIDs: [UUID]) -> GhosttyPanePreviewSession
