@@ -92,6 +92,9 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - path: VoiceMuxTests
+        # Notes for people, not the test bundle.
+        excludes:
+          - "**/*.md"
       # The redaction vectors the host MCP server tests against, shared so both redactors stay in step.
       - path: tools/voicemux-mcp/test/redaction-vectors.json
         buildPhase: resources
