@@ -106,26 +106,23 @@ struct SessionSwitcherProjection: Equatable {
                 )
             }
 
+        // Spelled out with types: CI's Swift 6.3 couldn't type-check this as one nested expression in time.
         self.availableSessions = snapshot.servers
-            .flatMap { server in
+            .flatMap { server -> [AvailableSessionSwitcherItem] in
                 let discovery = discoveries[server.id] ?? .idle
-                return [SessionBackend.tmux]
-                    .flatMap { backend in
-                        discovery[backend].sessions.map { session in
-                            let locator = SessionLocator(backend: backend, name: session.name)
-                            return AvailableSessionSwitcherItem(
-                                id: RemoteSessionIdentity(serverID: server.id, locator: locator),
-                                serverName: server.displayName,
-                                isRunning: session.isRunning
-                            )
-                        }
-                    }
-                    .sorted { lhs, rhs in
-                        lhs.id.locator.name.localizedStandardCompare(rhs.id.locator.name) == .orderedAscending
-                    }
+                let items: [AvailableSessionSwitcherItem] = discovery[.tmux].sessions.map { session in
+                    AvailableSessionSwitcherItem(
+                        id: RemoteSessionIdentity(serverID: server.id, locator: SessionLocator(backend: .tmux, name: session.name)),
+                        serverName: server.displayName,
+                        isRunning: session.isRunning
+                    )
+                }
+                return items.sorted { lhs, rhs in
+                    lhs.id.locator.name.localizedStandardCompare(rhs.id.locator.name) == .orderedAscending
+                }
             }
-            .filter {
-                !activeIdentities.contains($0.id) && !recentIdentities.contains($0.id)
+            .filter { item in
+                !activeIdentities.contains(item.id) && !recentIdentities.contains(item.id)
             }
 
         self.uncheckedServerIDs = Set(snapshot.servers.compactMap { server in
