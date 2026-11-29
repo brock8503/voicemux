@@ -799,11 +799,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             guard projection.shouldDismissPaneSheet else { return }
             dismissSelectionSheet()
         }
-        .onChange(of: screenProjection.viewport.popup?.id) { _, popupID in
-            // The Tabs and Panes sheets act on the tab a popup holds.
-            guard popupID != nil, selectionSheet != nil else { return }
-            dismissSelectionSheet()
-        }
         .onChange(of: attachmentPhotoSelections) { _, items in
             guard !items.isEmpty else { return }
             attachmentPhotoSelections = []
@@ -901,7 +896,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             selectedWindowIndex: interactionProjection.selectedWindowIndex,
             windowCount: interactionProjection.windowCount,
             paneCount: interactionProjection.paneCount,
-            isNavigationHeldByPopup: screenProjection.viewport.popup != nil,
             isComposerPresented: isActiveComposerPresented,
             locationTitle: navigationLocationTitle,
             locationSessionTitle: presentation.sessionName,
@@ -1022,10 +1016,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     ) {
         // A field outside the screen (the agent's composer) gives the keyboard back to the terminal tapped.
         if isExternalTextInputEditing { VoiceMuxExternalTextInput.shared.endEditing() }
-        if surfaceID == model.terminalScreenPresentationProjection.viewport.popup?.id {
-            handlePopupTap()
-            return
-        }
         GhosttyRuntimeTrace.flowBegin(
             "terminal.input",
             event: "ui.tap.surface",
@@ -1058,12 +1048,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 "keyboard_requested": "\(shouldShowKeyboard)",
             ]
         )
-    }
-
-    /// A tap on the popup brings up the keyboard, as a tap on a pane does; the popup takes the input.
-    private func handlePopupTap() {
-        guard !isActiveComposerPresented else { return }
-        showSystemKeyboard()
     }
 
     private func handleWindowSwipe(_ direction: GhosttyRuntimeSelectionDirection) {
@@ -1914,7 +1898,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private func presentWindows() {
-        guard !composer.isSubmitting, model.terminalScreenPresentationProjection.viewport.popup == nil else { return }
+        guard !composer.isSubmitting else { return }
         model.claimActiveTmuxViewportIfNeeded()
         guard let projection = model.windowSheetPresentationProjection() else { return }
         GhosttyRuntimeTrace.flowEventIfActive("tmux.newWindow", event: "ui.showWindows")
@@ -1949,7 +1933,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private func presentPanes() {
-        guard !composer.isSubmitting, model.terminalScreenPresentationProjection.viewport.popup == nil else { return }
+        guard !composer.isSubmitting else { return }
         model.claimActiveTmuxViewportIfNeeded()
         guard let projection = model.selectedPaneSheetPresentationProjection() else { return }
         GhosttyRuntimeTrace.flowEventIfActive("tmux.splitPane", event: "ui.showPanes")
@@ -2069,12 +2053,11 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         )
     }
 
-    /// The message goes where it was written, captured now: the popup over the tab when one is shown, which
-    /// takes the tab's input, else the selected pane.
+    /// The message goes where it was written, captured now: the selected pane.
     private func submitComposer() {
         let interaction = model.terminalInteractionProjection
         guard isTerminalInputAvailable,
-              let surfaceID = model.terminalScreenPresentationProjection.viewport.popup?.id ?? interaction.selectedActiveLeafID else {
+              let surfaceID = interaction.selectedActiveLeafID else {
             composer.statusMessage = "Couldn’t send. Message kept."
             return
         }

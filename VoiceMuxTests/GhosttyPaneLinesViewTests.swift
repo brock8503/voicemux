@@ -62,47 +62,6 @@ final class GhosttyPaneLinesViewTests: XCTestCase {
         XCTAssertEqual(area.subviews.first, lines, "the lines aren't behind the panes")
     }
 
-    /// The popup's frame draws its lines the same way, on the canvas, above the panes: while the area under
-    /// it animates its size, the frame's lines keep the canvas's place and size, unanimated.
-    func testThePopupsFrameStaysOnTheGridWhileTheTerminalAreaAnimates() throws {
-        let popup = GhosttyTerminalViewportPresentationProjection.Popup(
-            id: UUID(),
-            title: "popup",
-            tabLabel: nil,
-            viewportGrid: grid,
-            border: box(ink: .color(red: 120, green: 160, blue: 240)),
-            titleInk: .separator,
-            tabInk: .separator,
-            grid: nil,
-            cell: nil
-        )
-        var projection = GhosttyTerminalViewportPresentationProjection(
-            windowGrid: grid,
-            cellMetrics: cell,
-            panes: [],
-            paneLines: [],
-            focusedSurfaceID: nil,
-            isServerZoomed: false,
-            windowCount: 1
-        )
-        projection.popup = popup
-        let (window, host) = show(viewport(projection, theme: TerminalTheme.allCases[0]))
-        defer { hide(window) }
-        let frame = try XCTUnwrap(descendant(of: host.view, named: "GhosttyTerminalPopupFrameView"), "no popup")
-        let lines = try XCTUnwrap(descendant(of: frame, named: "GhosttyPaneLinesUIView"), "no view of the frame's lines")
-        assertSize(lines.bounds.size, canvas(in: tall).size)
-        let origin = lines.convert(CGPoint.zero, to: host.view)
-
-        UIView.animate(withDuration: 0.4) {
-            host.view.frame.size = self.short
-            host.view.layoutIfNeeded()
-        }
-
-        assertSize(lines.bounds.size, canvas(in: short).size)
-        XCTAssertEqual(lines.convert(CGPoint.zero, to: host.view), origin)
-        XCTAssertEqual(lines.layer.animationKeys() ?? [], [], "the frame's lines' geometry animated")
-    }
-
     /// A new theme reaches the lines: the area's theme sets the separator, and the lines are drawn again in the new
     /// theme's separator and the app's accent.
     func testANewThemeDrawsThePanesLinesInItsInks() throws {
@@ -252,7 +211,7 @@ final class GhosttyPaneLinesViewTests: XCTestCase {
         host.view.layoutIfNeeded()
     }
 
-    /// A box on the grid's outer cells, as Herdr draws a pane's or a popup's.
+    /// A box on the grid's outer cells.
     private func box(ink: GhosttyPaneLine.Ink) -> [GhosttyPaneLine] {
         let columns = CGFloat(grid.columns), rows = CGFloat(grid.rows)
         return [

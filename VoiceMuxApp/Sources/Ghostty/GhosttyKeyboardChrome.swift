@@ -181,9 +181,6 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     let selectedWindowIndex: Int?
     let windowCount: Int
     let paneCount: Int
-    /// A popup holds the tab on screen: its tabs and panes are inert until it closes, as Herdr's client
-    /// keeps its tab bar visible but inert under a popup.
-    let isNavigationHeldByPopup: Bool
     let isComposerPresented: Bool
     /// "session › window", which the top row's title shows.
     let locationTitle: String
@@ -605,25 +602,6 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             : GhosttyKeyboardChromeSizing.dockButtonWidth
     }
 
-}
-
-/// Whether the toolbar's Tabs and Panes buttons work, and what each says it does.
-struct GhosttyKeyboardChromeNavigation: Equatable {
-    let isTabsEnabled: Bool
-    let isPanesEnabled: Bool
-    let tabsHint: String
-    let panesHint: String
-
-    static let heldByPopupHint = "Unavailable while a popup is open."
-
-    /// `isEnabled`: the terminal takes input and nothing holds the chrome. A popup over the tab holds both
-    /// buttons, which stay visible, dimmed and say why.
-    init(isEnabled: Bool, isHeldByPopup: Bool, windowCount: Int, paneCount: Int) {
-        isTabsEnabled = isEnabled && !isHeldByPopup && windowCount > 0
-        isPanesEnabled = isEnabled && !isHeldByPopup && paneCount > 0
-        tabsHint = isHeldByPopup ? Self.heldByPopupHint : windowCount > 1 ? "switch or create" : "create"
-        panesHint = isHeldByPopup ? Self.heldByPopupHint : paneCount > 1 ? "switch or split" : "split or stack"
-    }
 }
 
 private struct GhosttyKeyboardChromeDockButton: View {

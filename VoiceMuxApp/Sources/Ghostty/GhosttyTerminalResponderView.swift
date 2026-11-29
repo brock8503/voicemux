@@ -282,8 +282,8 @@ final class GhosttyTerminalResponderUIView: UIView, UIKeyInput, UITextInputTrait
             reloadInputViews()
         }
 
-        // A composition and the keyboard's context belong to where input went: another pane, a
-        // popup, a new connection or input becoming unavailable ends them.
+        // A composition and the keyboard's context belong to where input went: another pane,
+        // a new connection or input becoming unavailable ends them.
         let inputSurfaceID = isEnabled ? inputSurface()?.id : nil
         if inputSurfaceID != observedInputSurfaceID || (!isEnabled && !composition.isIdle) {
             GhosttyRuntimeTrace.diagnostics(
