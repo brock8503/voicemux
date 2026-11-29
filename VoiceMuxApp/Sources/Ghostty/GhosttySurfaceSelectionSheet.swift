@@ -1,8 +1,8 @@
 import SwiftUI
 
 enum GhosttySurfaceSelectionSheet: Identifiable {
-    /// The window sheet, with its previews; nil for a backend whose sheet lists its windows as rows.
-    case windows(GhosttyPanePreviewSession?)
+    /// The window sheet, with its previews.
+    case windows(GhosttyPanePreviewSession)
     case panes(topLevelID: UUID)
 
     var id: String {
@@ -31,8 +31,8 @@ struct GhosttyWindowSelectionSheet: View {
     @State private var renameName = ""
     @State private var keepsCurrentWindowInView = true
 
-    /// The windows' previews; nil lists the windows as rows.
-    let session: GhosttyPanePreviewSession?
+    /// The windows' previews.
+    let session: GhosttyPanePreviewSession
     let projection: GhosttyWindowSelectionSheetRenderProjection
     let topLevelNoun: GhosttyTopLevelNoun
     let sessionName: String
@@ -55,51 +55,40 @@ struct GhosttyWindowSelectionSheet: View {
                 )
             } content: {
                 Group {
-                    if let session {
-                        // The grid takes the sheet's height, which a sheet with more windows than it
-                        // shows can be pulled taller.
-                        ScrollViewReader { scroll in
-                            ScrollView(showsIndicators: false) {
-                                GhosttyWindowPreviewGrid(
-                                    session: session,
-                                    projection: projection,
-                                    topLevelNoun: topLevelNoun,
-                                    terminalBackground: terminalBackground,
-                                    terminalSeparator: terminalSeparator,
-                                    layout: layout,
-                                    onSelect: select,
-                                    onClose: close
-                                )
-                            }
-                            .contentMargins(
-                                .horizontal,
-                                TerminalSelectionSheetLayout.horizontalContentPadding,
-                                for: .scrollContent
+                    // The grid takes the sheet's height, which a sheet with more windows than it
+                    // shows can be pulled taller.
+                    ScrollViewReader { scroll in
+                        ScrollView(showsIndicators: false) {
+                            GhosttyWindowPreviewGrid(
+                                session: session,
+                                projection: projection,
+                                topLevelNoun: topLevelNoun,
+                                terminalBackground: terminalBackground,
+                                terminalSeparator: terminalSeparator,
+                                layout: layout,
+                                onSelect: select,
+                                onClose: close
                             )
-                            .terminalSelectionSheetScrollFades()
-                            // The current window stays in view as the sheet takes its height, until
-                            // the grid is scrolled by hand.
-                            .onScrollPhaseChange { _, phase in
-                                if phase == .interacting { keepsCurrentWindowInView = false }
-                            }
-                            .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                                geometry.containerSize.height
-                            } action: { _, _ in
-                                guard keepsCurrentWindowInView,
-                                      let current = projection.windows.first(where: \.isSelected)
-                                else { return }
-                                scroll.scrollTo(current.id, anchor: .bottom)
-                            }
                         }
-                    } else {
-                        GhosttyWindowRowList(
-                            windows: projection.windows,
-                            topLevelNoun: topLevelNoun,
-                            onSelect: select,
-                            onClose: close,
-                            onRename: rename
+                        .contentMargins(
+                            .horizontal,
+                            TerminalSelectionSheetLayout.horizontalContentPadding,
+                            for: .scrollContent
                         )
-                        .frame(height: contentHeight)
+                        .terminalSelectionSheetScrollFades()
+                        // The current window stays in view as the sheet takes its height, until
+                        // the grid is scrolled by hand.
+                        .onScrollPhaseChange { _, phase in
+                            if phase == .interacting { keepsCurrentWindowInView = false }
+                        }
+                        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                            geometry.containerSize.height
+                        } action: { _, _ in
+                            guard keepsCurrentWindowInView,
+                                  let current = projection.windows.first(where: \.isSelected)
+                            else { return }
+                            scroll.scrollTo(current.id, anchor: .bottom)
+                        }
                     }
                 }
                 .accessibilityIdentifier("terminal.windows.scroll")
@@ -347,7 +336,6 @@ private struct GhosttyWindowPreviewGrid: View {
                         totalCount: window.totalCount,
                         paneCount: window.paneCount,
                         isSelected: window.isSelected,
-                        agentStatus: window.agentStatus,
                         previewState: window.focusedPreviewPaneID.flatMap { pane in
                             projection.previewLeafIDs.contains(pane) ? session.imagesByPaneID[pane] : .failed
                         },
@@ -507,8 +495,8 @@ struct GhosttySelectionSheetFailureBanner: View {
     }
 }
 
-/// A window as a picture of its focused pane over a caption: its number, its agent's state, its name
-/// and, when it is split, how many panes it has.
+/// A window as a picture of its focused pane over a caption: its number, its name and, when it is split,
+/// how many panes it has.
 private struct GhosttyWindowSelectionTile: View {
     let topLevelNoun: GhosttyTopLevelNoun
     let displayIndex: Int
@@ -516,7 +504,6 @@ private struct GhosttyWindowSelectionTile: View {
     let totalCount: Int
     let paneCount: Int
     let isSelected: Bool
-    let agentStatus: TerminalAgentStatus?
     let previewState: GhosttyPanePreviewSession.PreviewState?
     let terminalBackground: Color
     let terminalSeparator: Color
@@ -580,10 +567,6 @@ private struct GhosttyWindowSelectionTile: View {
         HStack(spacing: 6) {
             GhosttyWindowIndexBadge(displayIndex: displayIndex)
 
-            if let agentStatus {
-                TerminalAgentDot(status: agentStatus)
-            }
-
             // A long name keeps both its ends, where window names differ.
             Text(displayName.isEmpty ? "\(topLevelNoun.singular) \(displayIndex)" : displayName)
                 .font(VoiceMuxFont.font(.footnote, weight: .semibold))
@@ -607,11 +590,10 @@ private struct GhosttyWindowSelectionTile: View {
         let paneText = "\(paneCount) \(paneCount == 1 ? "pane" : "panes")"
         let positional = "\(topLevelNoun.singular) \(displayIndex) of \(totalCount)"
         let named = displayName.isEmpty ? positional : "\(positional), \(displayName)"
-        let agent = agentStatus.map { ", agent \($0.word)" } ?? ""
         if isSelected {
-            return "\(named), \(paneText)\(agent), active"
+            return "\(named), \(paneText), active"
         }
-        return "\(named), \(paneText)\(agent)"
+        return "\(named), \(paneText)"
     }
 }
 
@@ -816,10 +798,6 @@ private struct GhosttyPaneTopologyDiagram: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
-
-            if let agent = pane.agent {
-                TerminalAgentStateLine(state: agent)
-            }
         }
         .multilineTextAlignment(.center)
         .frame(width: max(0, size.width - 16))
@@ -837,9 +815,7 @@ private struct GhosttyPaneTopologyDiagram: View {
     private func accessibilityLabel(
         for pane: GhosttyPaneSelectionSheetRenderProjection.Pane
     ) -> String {
-        let label = "\(directoryName(pane)), \(commandName(for: pane))"
-        guard let agent = pane.agent else { return label }
-        return "\(label), \(agent.word)"
+        "\(directoryName(pane)), \(commandName(for: pane))"
     }
 }
 

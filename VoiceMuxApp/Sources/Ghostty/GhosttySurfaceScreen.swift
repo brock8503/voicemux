@@ -121,8 +121,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     private let onShowLibrary: () -> Void
     /// The servers and sessions around this terminal, which the navigation menu lists above its windows.
     private let navigationContext: () -> TerminalNavigationContext
-    /// What the Home button says of the agents waiting out of sight, read when the toolbar is drawn.
-    private let waitingAgentStatus: () -> TerminalAgentStatus?
     private let onUpdateCredentials: () -> Void
     private let onEditServer: () -> Void
     private let onTrustHostKey: () -> Void
@@ -146,7 +144,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         onShowSessions: @escaping () -> Void,
         onShowLibrary: @escaping () -> Void,
         navigationContext: @escaping () -> TerminalNavigationContext = { .empty },
-        waitingAgentStatus: @escaping () -> TerminalAgentStatus? = { nil },
         onUpdateCredentials: @escaping () -> Void,
         onEditServer: @escaping () -> Void,
         onTrustHostKey: @escaping () -> Void
@@ -165,7 +162,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         self.onShowSessions = onShowSessions
         self.onShowLibrary = onShowLibrary
         self.navigationContext = navigationContext
-        self.waitingAgentStatus = waitingAgentStatus
         self.onUpdateCredentials = onUpdateCredentials
         self.onEditServer = onEditServer
         self.onTrustHostKey = onTrustHostKey
@@ -903,7 +899,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             onShowSessions: {
                 showNavigationMenu(at: navigationContext().currentServerID.map { .sessions($0) } ?? .servers)
             },
-            waitingAgentStatus: waitingAgentStatus,
             onOpenComposer: openComposer,
             onToggleKeyboard: toggleKeyboardChrome,
             onToggleModifier: toggleModifier,
@@ -1922,7 +1917,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     private func cancelSelectionSheetPreviewSession(_ sheet: GhosttySurfaceSelectionSheet?) {
         switch sheet {
         case .windows(let session):
-            session?.cancelAll()
+            session.cancelAll()
         case .panes, .none:
             break
         }
@@ -2602,11 +2597,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         maximumContentHeight: CGFloat
     ) -> CGFloat {
         switch sheet {
-        case .windows(let session):
+        case .windows:
             let count = windowProjection?.windows.count ?? 0
-            guard session != nil else {
-                return GhosttyWindowRowList.idealHeight(rowCount: count, maximumContentHeight: maximumContentHeight)
-            }
             return PanePreviewLayout.gridIdealHeight(
                 itemCount: count,
                 metrics: windowLayout,
@@ -2624,7 +2616,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         windowLayout: PanePreviewLayout.Metrics,
         contentHeight: CGFloat
     ) -> PanePreviewLayout.GridPresentation {
-        guard case .windows(let session) = sheet, session != nil, let windowProjection else { return .fitted }
+        guard case .windows = sheet, let windowProjection else { return .fitted }
         return PanePreviewLayout.gridPresentation(
             itemCount: windowProjection.windows.count,
             currentIndex: windowProjection.windows.firstIndex(where: \.isSelected),

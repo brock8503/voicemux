@@ -476,7 +476,7 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         viewportStabilityHandler?(stable)
     }
 
-    func makePanePreviewSession(leafIDs: [UUID]) -> GhosttyPanePreviewSession? {
+    func makePanePreviewSession(leafIDs: [UUID]) -> GhosttyPanePreviewSession {
         GhosttyPanePreviewSession(
             leafIDs: leafIDs,
             client: GhosttyPanePreviewSession.PreviewClient(

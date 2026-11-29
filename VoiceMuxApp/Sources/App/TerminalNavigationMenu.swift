@@ -39,7 +39,6 @@ struct TerminalNavigationPane: Identifiable, Equatable {
     let id: UUID
     let title: String
     let detail: String
-    let agentStatus: TerminalAgentStatus?
     let isCurrent: Bool
     var renameField: TerminalRenameField?
     var closeConfirmation: GhosttyCloseConfirmation?
@@ -179,8 +178,7 @@ enum TerminalNavigationProjection {
             return TerminalNavigationPane(
                 id: pane.id,
                 title: pane.title?.nonEmpty ?? pane.renameField?.name.nonEmpty ?? command.nonEmpty ?? "Pane \(index + 1)",
-                detail: pane.agent?.word ?? folder,
-                agentStatus: pane.agent?.status,
+                detail: folder,
                 isCurrent: pane.id == projection.selectedPaneID,
                 renameField: pane.renameField,
                 closeConfirmation: pane.closeConfirmation
@@ -439,7 +437,7 @@ struct TerminalNavigationMenu: View {
                 title: pane.title,
                 detail: pane.detail.isEmpty ? nil : pane.detail,
                 isCurrent: pane.isCurrent,
-                indicator: pane.agentStatus.map { .agent($0) },
+                indicator: nil,
                 hasChildren: true,
                 clampsText: true,
                 onConnect: { onClose(); topology.selectWindow(windowID); topology.selectPane(pane.id) },
@@ -526,7 +524,6 @@ struct TerminalNavigationMenu: View {
 
 enum TerminalNavigationIndicator: Equatable {
     case connected
-    case agent(TerminalAgentStatus)
 }
 
 /// A row with two targets: the leading icon goes there now, the title opens the level under it.
@@ -611,9 +608,6 @@ private struct TerminalNavigationRow: View {
         case .connected:
             Circle().fill(Color.green).frame(width: 8, height: 8)
                 .accessibilityLabel("Connected")
-        case .agent(let status):
-            TerminalAgentDot(status: status, size: 9)
-                .accessibilityLabel("Agent \(status.word)")
         case nil:
             Color.clear
         }

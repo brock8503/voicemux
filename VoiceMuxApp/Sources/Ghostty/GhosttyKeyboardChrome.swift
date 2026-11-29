@@ -189,9 +189,6 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     let onShowNavigation: () -> Void
     /// Opens the menu on the server's sessions, from the session half of the title.
     let onShowSessions: () -> Void
-    /// The state of the agents waiting out of sight, which the Home button's dot shows. Read as the toolbar
-    /// is drawn, so the dot follows both the agents and the tab on screen.
-    var waitingAgentStatus: () -> TerminalAgentStatus? = { nil }
     let onOpenComposer: () -> Void
     let onToggleKeyboard: () -> Void
     let onToggleModifier: (ShortcutModifiers) -> Void
@@ -288,18 +285,15 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         .disabled(isInteractionLocked)
     }
 
-    /// The stack that opens the menu, with the dot of any agent waiting out of sight.
+    /// The stack that opens the menu.
     private var navigationMenuButton: some View {
-        let waiting = waitingAgentStatus()
         let diameter = GhosttyKeyboardChromeSizing.dockButtonHeight + GhosttyKeyboardChromeSizing.controlGroupVerticalPadding * 2
         return GhosttyKeyboardChromeDockButton(
             systemName: "square.stack",
             badge: nil,
-            dot: waiting,
             width: diameter,
             height: diameter,
             accessibilityLabel: "Navigate",
-            accessibilityValue: waiting.map { "An agent is \($0.word)" },
             accessibilityHint: "Switch servers, sessions, \(topLevelNoun.plural.lowercased()) and panes.",
             accessibilityIdentifier: "terminal.navigation",
             isEnabled: !isInteractionLocked,
@@ -605,16 +599,8 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
 }
 
 private struct GhosttyKeyboardChromeDockButton: View {
-    /// The dot is the size of the agent dot on a tab's tile, in the place of a button's count.
-    private static let dotDiameter: CGFloat = 7
-    private static let dotBox: CGFloat = 12.5
-    /// What is cut from the symbol around the dot, so the two don't touch.
-    private static let dotClearance: CGFloat = 1.5
-
     let systemName: String
     let badge: String?
-    /// An agent's state, shown as its dot where a count would be.
-    var dot: TerminalAgentStatus?
     let width: CGFloat
     let height: CGFloat
     let accessibilityLabel: String
@@ -632,25 +618,11 @@ private struct GhosttyKeyboardChromeDockButton: View {
                         .font(.system(size: 16.5, weight: .semibold))
                         .symbolRenderingMode(.monochrome)
                         .contentTransition(.symbolEffect(.replace))
-
-                    if dot != nil {
-                        Circle()
-                            .frame(
-                                width: Self.dotDiameter + 2 * Self.dotClearance,
-                                height: Self.dotDiameter + 2 * Self.dotClearance
-                            )
-                            .dockCorner(box: Self.dotBox)
-                            .blendMode(.destinationOut)
-                    }
                 }
                 .compositingGroup()
 
                 if let badge {
                     dockBadge(badge)
-                }
-                if let dot {
-                    TerminalAgentDot(status: dot, size: Self.dotDiameter)
-                        .dockCorner(box: Self.dotBox)
                 }
             }
         }

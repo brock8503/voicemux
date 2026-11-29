@@ -500,8 +500,6 @@ struct GhosttyTerminalViewportPresentationProjection: Equatable {
         let isFocused: Bool
         let currentCommand: String
         let currentPath: String
-        /// The pane's agent, when the backend reports one.
-        var agent: TerminalAgentState?
     }
 
     static let empty = GhosttyTerminalViewportPresentationProjection(
@@ -584,24 +582,10 @@ struct GhosttyWindowSelectionSheetRenderProjection: Equatable, Sendable {
         let paneCount: Int
         let isSelected: Bool
         let focusedPreviewPaneID: UUID?
-        /// The window's most urgent agent, when the backend reports agents.
-        var agentStatus: TerminalAgentStatus?
         /// What closing the window asks the user first; nil when it closes at once.
         var closeConfirmation: GhosttyCloseConfirmation?
         /// Nil when this backend does not offer Rename.
         var renameField: TerminalRenameField? = nil
-        /// What the window holds, for a backend whose sheet lists its windows as rows.
-        var contents: Contents?
-    }
-
-    /// What a window holds, as its row in the sheet says it.
-    struct Contents: Equatable, Sendable {
-        /// The window label to show before its activity.
-        let name: String?
-        /// What its focused pane runs, then what up to two of its other panes run.
-        let programs: [TerminalProgram]
-        /// What its focused pane is doing.
-        let activity: String
     }
 
     let windows: [Window]
@@ -615,7 +599,6 @@ struct GhosttyPaneSelectionSheetRenderProjection: Equatable, Sendable {
         let frame: GhosttyTerminalGridRect?
         let currentCommand: String
         let currentPath: String
-        var agent: TerminalAgentState?
         /// What closing the pane asks the user first; nil when it closes at once.
         var closeConfirmation: GhosttyCloseConfirmation?
         /// Nil when this backend does not offer Rename.
@@ -834,8 +817,7 @@ enum GhosttyTerminalPresentationProjector {
                 totalCount: totalCount,
                 paneCount: topLevel.leafIDs.count,
                 isSelected: topLevel.id == selectedWindowID,
-                focusedPreviewPaneID: topLevel.resolvedFocusedLeafID,
-                agentStatus: topLevel.agentStatus
+                focusedPreviewPaneID: topLevel.resolvedFocusedLeafID
             )
         }
 
@@ -888,8 +870,7 @@ enum GhosttyTerminalPresentationProjector {
                 id: paneID,
                 frame: viewportPanesByID[paneID]?.normalFrame,
                 currentCommand: viewportPanesByID[paneID]?.currentCommand ?? "",
-                currentPath: viewportPanesByID[paneID]?.currentPath ?? "",
-                agent: viewportPanesByID[paneID]?.agent
+                currentPath: viewportPanesByID[paneID]?.currentPath ?? ""
             )
         }
 
