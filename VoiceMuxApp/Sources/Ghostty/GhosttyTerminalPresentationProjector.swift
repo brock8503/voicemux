@@ -264,13 +264,16 @@ struct GhosttyPaneLine: Equatable, Sendable {
     /// In points.
     let width: CGFloat
     let cap: Cap
+    /// In points: how far the line is moved across itself from `position`, toward higher columns or rows when
+    /// positive. A line on the window's border is moved inside it so the canvas does not clip half of it.
+    var inset: CGFloat = 0
 
     func frame(origin: CGPoint, cellSize: CGSize) -> CGRect {
         let overhang = cap == .square ? width / 2 : 0
         switch orientation {
         case .vertical:
             return CGRect(
-                x: origin.x + position * cellSize.width - width / 2,
+                x: origin.x + position * cellSize.width - width / 2 + inset,
                 y: origin.y + start * cellSize.height - overhang,
                 width: width,
                 height: (end - start) * cellSize.height + 2 * overhang
@@ -278,7 +281,7 @@ struct GhosttyPaneLine: Equatable, Sendable {
         case .horizontal:
             return CGRect(
                 x: origin.x + start * cellSize.width - overhang,
-                y: origin.y + position * cellSize.height - width / 2,
+                y: origin.y + position * cellSize.height - width / 2 + inset,
                 width: (end - start) * cellSize.width + 2 * overhang,
                 height: width
             )
@@ -325,13 +328,23 @@ enum GhosttyPaneSeparatorLayout {
     static let separatorWidth: CGFloat = 1
     static let focusedSeparatorWidth: CGFloat = 2
 
-    /// The lines for the panes shown in a window: every separator, then the focused pane's accents.
-    static func lines(for panes: [GhosttyTerminalViewportPresentationProjection.Pane]) -> [GhosttyPaneLine] {
+    /// The lines for the panes shown in a window: every separator, then the focused pane's accents. With
+    /// `outlinesFocusedPane`, the accent is instead a box around the whole focused pane.
+    static func lines(
+        for panes: [GhosttyTerminalViewportPresentationProjection.Pane],
+        outlinesFocusedPane: Bool = false
+    ) -> [GhosttyPaneLine] {
         let visible = panes.compactMap { pane in
             pane.visibleFrame.map { Pane(id: pane.id, frame: $0) }
         }
         let separators = segments(for: visible)
         let focusedPaneID = panes.first { $0.visibleFrame != nil && $0.isFocused }?.id
+        if outlinesFocusedPane, !separators.isEmpty,
+           let focused = visible.first(where: { $0.id == focusedPaneID }) {
+            return separators.map {
+                line($0, from: $0.start, to: $0.end, ink: .separator, width: separatorWidth)
+            } + outline(of: focused, among: visible)
+        }
         let focused = separators.compactMap { separator in
             separator.focusedRange(focusedPaneID: focusedPaneID, paneCount: visible.count).map {
                 line(separator, from: $0.lowerBound, to: $0.upperBound, ink: .focus, width: focusedSeparatorWidth)
@@ -340,6 +353,34 @@ enum GhosttyPaneSeparatorLayout {
         return separators.map {
             line($0, from: $0.start, to: $0.end, ink: .separator, width: separatorWidth)
         } + focused
+    }
+
+    /// A closed box around `pane`: an inner side on the middle of tmux's border cell, a side on the
+    /// window's border half a line inside it.
+    private static func outline(of pane: Pane, among panes: [Pane]) -> [GhosttyPaneLine] {
+        let windowColumns = panes.map { CGFloat($0.frame.x) + CGFloat($0.frame.columns) }.max() ?? 0
+        let windowRows = panes.map { CGFloat($0.frame.y) + CGFloat($0.frame.rows) }.max() ?? 0
+        let half = focusedSeparatorWidth / 2
+        func side(_ low: CGFloat, _ high: CGFloat, limit: CGFloat) -> (low: CGFloat, lowInset: CGFloat, high: CGFloat, highInset: CGFloat) {
+            (
+                low <= 0 ? 0 : low - 0.5, low <= 0 ? half : 0,
+                high >= limit ? limit : high + 0.5, high >= limit ? -half : 0
+            )
+        }
+        let x = side(CGFloat(pane.frame.x), CGFloat(pane.frame.x) + CGFloat(pane.frame.columns), limit: windowColumns)
+        let y = side(CGFloat(pane.frame.y), CGFloat(pane.frame.y) + CGFloat(pane.frame.rows), limit: windowRows)
+        func edge(_ orientation: GhosttyPaneLine.Orientation, _ position: CGFloat, _ inset: CGFloat, _ start: CGFloat, _ end: CGFloat) -> GhosttyPaneLine {
+            GhosttyPaneLine(
+                orientation: orientation, position: position, start: start, end: end,
+                ink: .focus, width: focusedSeparatorWidth, cap: .square, inset: inset
+            )
+        }
+        return [
+            edge(.horizontal, y.low, y.lowInset, x.low, x.high),
+            edge(.horizontal, y.high, y.highInset, x.low, x.high),
+            edge(.vertical, x.low, x.lowInset, y.low, y.high),
+            edge(.vertical, x.high, x.highInset, y.low, y.high),
+        ]
     }
 
     private static func line(
@@ -520,6 +561,11 @@ struct GhosttyTerminalViewportPresentationProjection: Equatable {
     let focusedSurfaceID: UUID?
     let isServerZoomed: Bool
     let windowCount: Int
+
+    /// A split window shown whole, each pane in its own frame: not zoomed, more than one pane visible.
+    var isOverview: Bool {
+        !isServerZoomed && panes.lazy.filter { $0.visibleFrame != nil }.count > 1
+    }
 
     /// A swipe switches windows when there is more than one.
     var canNavigateWindows: Bool {

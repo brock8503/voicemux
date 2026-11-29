@@ -350,8 +350,37 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         XCTAssertEqual(viewport.panes.map(\.isFocused), [false, true])
         XCTAssertEqual(viewport.paneLines, [
             GhosttyPaneLine(orientation: .vertical, position: 39.5, start: -0.5, end: 24.5, ink: .separator, width: 1, cap: .butt),
-            GhosttyPaneLine(orientation: .vertical, position: 39.5, start: 12, end: 24.5, ink: .focus, width: 2, cap: .butt),
-        ], "the divider in tmux's border, and the focused pane's half of it")
+            GhosttyPaneLine(orientation: .horizontal, position: 0, start: 39.5, end: 80, ink: .focus, width: 2, cap: .square, inset: 1),
+            GhosttyPaneLine(orientation: .horizontal, position: 24, start: 39.5, end: 80, ink: .focus, width: 2, cap: .square, inset: -1),
+            GhosttyPaneLine(orientation: .vertical, position: 39.5, start: 0, end: 24, ink: .focus, width: 2, cap: .square),
+            GhosttyPaneLine(orientation: .vertical, position: 80, start: 0, end: 24, ink: .focus, width: 2, cap: .square, inset: -1),
+        ], "the divider in tmux's border, and an outline around the focused pane")
+
+        await session.shutdown()
+    }
+
+    /// The overview is an unzoomed window showing more than one pane: not a zoomed window, nor one pane.
+    func testZoomedWindowIsNotAnOverview() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let session = makeSession(runtime: runtime)
+        let adapter = TmuxTerminalScreenAdapter()
+        adapter.activate(
+            session: session,
+            initialViewportHandler: { _, _, _ in },
+            viewportStabilityHandler: { _ in }
+        )
+
+        session.handleTopology(topology(zoomed: false, activePaneID: 11, paneCount: 2))
+        let split = adapter.terminalScreenPresentationProjection.viewport
+        XCTAssertTrue(split.isOverview)
+        XCTAssertTrue(split.paneLines.contains { $0.ink == .focus && $0.cap == .square },
+                      "the overview outlines the selected pane")
+
+        session.handleTopology(topology(zoomed: true, activePaneID: 11, paneCount: 2))
+        XCTAssertFalse(adapter.terminalScreenPresentationProjection.viewport.isOverview)
+
+        session.handleTopology(topology(zoomed: false, activePaneID: 10, paneCount: 1))
+        XCTAssertFalse(adapter.terminalScreenPresentationProjection.viewport.isOverview)
 
         await session.shutdown()
     }
@@ -654,6 +683,59 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         await session.shutdown()
     }
 
+    /// A tap on a pane in the overview selects it in tmux and never zooms or resizes it.
+    func testTapInTheOverviewSelectsAndNeverZooms() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let session = TmuxTerminalSession(
+            app: runtime.appHandleForTesting,
+            transport: DeterministicTmuxControlTransport(chunks: []),
+            baseSurfaceConfig: { runtime.makeTmuxBaseSurfaceConfig() },
+            paneViewTheme: { .voicemuxDark }
+        )
+        let written = PasteWriteRecorder()
+        session.controller.setOutboundSink { written.append($0) }
+        let adapter = TmuxTerminalScreenAdapter()
+        adapter.activate(
+            session: session,
+            initialViewportHandler: { _, _, _ in },
+            viewportStabilityHandler: { _ in }
+        )
+        let measurement = try XCTUnwrap(runtime.measureTmuxViewportLayout(
+            size: CGSize(width: 390, height: 600), scale: UIScreen.main.scale
+        ))
+        session.updateViewportMeasurement(measurement)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            session.controller.start(initialSize: .init(cols: 83, rows: 44)) {
+                continuation.resume(with: $0)
+            }
+        }
+        session.controller.pump(Data("%begin 1 1 0\n%end 1 1 0\n%session-changed $42 main\n".utf8))
+        await drain(session.controller)
+        let layout = "607b,83x44,0,0[83x22,0,0,0,83x21,0,23,1]"
+        session.controller.pump(Data((
+            "%begin 2 2 1\n3.1\n%end 2 2 1\n%begin 3 3 1\n%end 3 3 1\n"
+            + "%begin 4 4 1\n$42 @0 1 %0 83 44 \(layout) \(layout) test\n%end 4 4 1\n"
+        ).utf8))
+        await drain(session.controller)
+        let hydration = (5...13).map { "%begin \($0) \($0) 1\n%end \($0) \($0) 1\n" }.joined()
+        session.controller.pump(Data(hydration.utf8))
+        for _ in 0..<3 { await drain(session.controller) }
+        XCTAssertTrue(adapter.terminalScreenPresentationProjection.viewport.isOverview)
+        let before = written.allLines.count
+
+        let secondSurfaceID = try XCTUnwrap(adapter.terminalScreenPresentationProjection.viewport.panes
+            .first(where: { adapter.tmuxPaneID(for: $0.id) == 1 })?.id)
+        _ = adapter.focusPane(secondSurfaceID)
+        await drain(session.controller)
+
+        let sent = Array(written.allLines.dropFirst(before))
+        XCTAssertTrue(sent.contains("select-pane -Z -t %1"), "\(sent)")
+        XCTAssertFalse(sent.contains { $0.contains("resize-pane") }, "\(sent)")
+
+        adapter.invalidate()
+        await session.shutdown()
+    }
+
     /// A clipboard paste and the composer's paste each reach tmux as a paste through a buffer, for
     /// the pane they were sent to. The app adds no bracket and converts no line end: tmux, which
     /// knows what the pane's program asked for, does both. The composer's paste and its Enter go to
@@ -855,6 +937,11 @@ private final class PasteWriteRecorder: @unchecked Sendable {
 
     func append(_ data: Data) {
         lock.withLock { written.append(data) }
+    }
+
+    /// Every line written so far.
+    var allLines: [String] {
+        lock.withLock { String(decoding: written, as: UTF8.self).split(separator: "\n").map(String.init) }
     }
 
     func hasCommands(namingPane pane: Int) -> Bool {

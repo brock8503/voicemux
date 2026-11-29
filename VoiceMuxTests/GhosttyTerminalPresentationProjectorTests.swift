@@ -268,6 +268,49 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
         ]), [])
     }
 
+    private func overviewPane(_ id: UUID, _ frame: GhosttyTerminalGridRect, focused: Bool = false)
+        -> GhosttyTerminalViewportPresentationProjection.Pane
+    {
+        .init(
+            id: id, normalFrame: frame, visibleFrame: frame, isFocused: focused,
+            currentCommand: "", currentPath: ""
+        )
+    }
+
+    /// In the overview the selected pane is boxed in the accent: its inner side on the separator's middle,
+    /// and each side on the window's border half a line inside it, so the canvas does not clip it.
+    func testOverviewOutlinesTheFocusedPaneOnAllFourSides() {
+        let panes = [
+            overviewPane(UUID(), .init(x: 0, y: 0, columns: 39, rows: 24)),
+            overviewPane(UUID(), .init(x: 40, y: 0, columns: 40, rows: 24), focused: true),
+        ]
+        let lines = GhosttyPaneSeparatorLayout.lines(for: panes, outlinesFocusedPane: true)
+        XCTAssertEqual(lines, [
+            GhosttyPaneLine(orientation: .vertical, position: 39.5, start: -0.5, end: 24.5, ink: .separator, width: 1, cap: .butt),
+            GhosttyPaneLine(orientation: .horizontal, position: 0, start: 39.5, end: 80, ink: .focus, width: 2, cap: .square, inset: 1),
+            GhosttyPaneLine(orientation: .horizontal, position: 24, start: 39.5, end: 80, ink: .focus, width: 2, cap: .square, inset: -1),
+            GhosttyPaneLine(orientation: .vertical, position: 39.5, start: 0, end: 24, ink: .focus, width: 2, cap: .square),
+            GhosttyPaneLine(orientation: .vertical, position: 80, start: 0, end: 24, ink: .focus, width: 2, cap: .square, inset: -1),
+        ])
+        let cell = CGSize(width: 10, height: 20)
+        let right = lines[4].frame(origin: .zero, cellSize: cell)
+        XCTAssertEqual(right.maxX, 800, "the right side ends at the window's edge")
+        let top = lines[1].frame(origin: .zero, cellSize: cell)
+        XCTAssertEqual(top.minY, 0, "the top side starts at the window's edge")
+    }
+
+    func testOutlineIsOffWhenNotRequested() {
+        let panes = [
+            overviewPane(UUID(), .init(x: 0, y: 0, columns: 39, rows: 24)),
+            overviewPane(UUID(), .init(x: 40, y: 0, columns: 40, rows: 24), focused: true),
+        ]
+        XCTAssertEqual(
+            GhosttyPaneSeparatorLayout.lines(for: panes, outlinesFocusedPane: false),
+            GhosttyPaneSeparatorLayout.lines(for: panes)
+        )
+        XCTAssertEqual(GhosttyPaneSeparatorLayout.lines(for: [panes[1]], outlinesFocusedPane: true), [])
+    }
+
     func testSinglePaneHasNoSeparatorOrFocusMarker() {
         let paneID = UUID()
         XCTAssertTrue(

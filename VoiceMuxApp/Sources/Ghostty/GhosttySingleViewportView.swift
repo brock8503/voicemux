@@ -640,10 +640,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             return
         }
 
-        let visiblePaneCount = projection.panes.lazy.filter {
-            $0.visibleFrame != nil
-        }.count
-        let shouldShowKeyboard = visiblePaneCount == 1
+        // In the overview a tap on another pane only selects it: it never zooms, nor raises the keyboard.
+        let shouldShowKeyboard = !projection.isOverview
             || projection.focusedSurfaceID == surfaceID
         let mouseCaptured = isMouseCaptured(surfaceID)
         if shouldShowKeyboard, container.consumeMomentumCatchTap() == true {
