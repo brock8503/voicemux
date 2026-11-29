@@ -359,6 +359,49 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         await session.shutdown()
     }
 
+    /// The breadcrumb names the pane by tmux's `pane_title` without the navigation menu ever opening.
+    func testBreadcrumbNamesThePaneByItsTmuxTitleOnceTopologyArrives() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let session = makeSession(runtime: runtime)
+        let adapter = TmuxTerminalScreenAdapter()
+        var replies = ["%10\tclaude-ui-polish\n", "%10\tclaude-renamed\n"]
+        adapter.paneTitlesQuery = { command in
+            XCTAssertEqual(command, TmuxTerminalScreenAdapter.paneTitlesCommand)
+            return replies.isEmpty ? "" : replies.removeFirst()
+        }
+        adapter.activate(session: session, initialViewportHandler: { _, _, _ in }, viewportStabilityHandler: { _ in })
+
+        func breadcrumbPane() -> String? {
+            let windows = TerminalNavigationProjection.windows(adapter.windowSelectionSheetRenderProjection())
+            let window = windows.first(where: \.isCurrent)
+            let panes = window.map {
+                TerminalNavigationProjection.panes(adapter.paneSelectionSheetRenderProjection(topLevelID: $0.id))
+            } ?? []
+            return TerminalLocationTitle.make(sessionName: "init", window: window, panes: panes, showsPane: true).pane
+        }
+        func settle() async { for _ in 0..<20 { await Task.yield() } }
+
+        session.handleTopology(TmuxSessionController.TopologySnapshot(
+            sessionName: "init",
+            windows: [window(id: 1, active: true, paneID: 10, name: "voiceterm")],
+            panes: [pane(id: 10, windowID: 1, currentCommand: "abduco")],
+            activeWindowID: 1
+        ))
+        await settle()
+        XCTAssertEqual(breadcrumbPane(), "claude-ui-polish")
+
+        session.handleTopology(TmuxSessionController.TopologySnapshot(
+            sessionName: "init",
+            windows: [window(id: 1, active: true, paneID: 10, name: "voiceterm", zoomed: false)],
+            panes: [pane(id: 10, windowID: 1, currentCommand: "abduco")],
+            activeWindowID: 1
+        ))
+        await settle()
+        XCTAssertEqual(breadcrumbPane(), "claude-renamed", "a later topology change picks up a new title")
+
+        await session.shutdown()
+    }
+
     /// The overview is an unzoomed window showing more than one pane: not a zoomed window, nor one pane.
     func testZoomedWindowIsNotAnOverview() async throws {
         let runtime = try GhosttyKitRuntime()

@@ -16,6 +16,10 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     private var controller: TmuxSessionController?
     /// tmux's name for each pane (`#{pane_title}`), as the navigation menu shows it.
     @Published private(set) var paneTitles: [TmuxPaneID: String] = [:]
+    /// Runs `paneTitlesCommand`; tests replace it, the app asks the session's controller.
+    var paneTitlesQuery: (@MainActor (String) async throws -> String)?
+    private var isRefreshingPaneTitles = false
+    private var needsPaneTitlesRefresh = false
 
     /// The last topology emitted by `session.$topology`. All adapter reads go
     /// through this value, never `session.topology`: `@Published` emits from
@@ -65,6 +69,8 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
                     sessionSurfaces: session.surfacesByPaneID,
                     topology: topology
                 )
+                // The breadcrumb names the pane by its title, so follow every topology change.
+                if topology != nil { self.refreshPaneTitles() }
                 self.objectWillChange.send()
             }
             .store(in: &subscriptions)
@@ -652,14 +658,34 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         refreshPaneTitles()
     }
 
-    /// Asks tmux for every pane's name in the session, for the menu's pane rows.
+    /// Asks tmux for every pane's name in the session, for the breadcrumb and the menu's pane rows.
+    /// Requests made while one is in flight coalesce into one more after it.
     func refreshPaneTitles() {
-        guard let controller else { return }
+        guard !isRefreshingPaneTitles else {
+            needsPaneTitlesRefresh = true
+            return
+        }
+        let query: (@MainActor (String) async throws -> String)
+        if let paneTitlesQuery {
+            query = paneTitlesQuery
+        } else if let controller {
+            query = { try await controller.run($0) }
+        } else {
+            return
+        }
+        isRefreshingPaneTitles = true
         Task { [weak self] in
-            guard let reply = try? await controller.run(Self.paneTitlesCommand) else { return }
-            let titles = Self.parsePaneTitles(reply)
-            guard let self, titles != self.paneTitles else { return }
-            self.paneTitles = titles
+            let reply = try? await query(Self.paneTitlesCommand)
+            guard let self else { return }
+            self.isRefreshingPaneTitles = false
+            if let reply {
+                let titles = Self.parsePaneTitles(reply)
+                if titles != self.paneTitles { self.paneTitles = titles }
+            }
+            if self.needsPaneTitlesRefresh {
+                self.needsPaneTitlesRefresh = false
+                self.refreshPaneTitles()
+            }
         }
     }
 

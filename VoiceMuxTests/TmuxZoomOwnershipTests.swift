@@ -1252,6 +1252,8 @@ private final class ZoomTranscript {
             zoomOwner: TmuxZoomOwner(serverID: UUID(uuidString: ownerID)!)
         )
         let adapter = TmuxTerminalScreenAdapter()
+        // Pane titles are not part of these transcripts; keep their query off the wire.
+        adapter.paneTitlesQuery = { _ in "" }
         adapter.activate(
             session: session,
             zoomMultipaneWindowsByDefault: zoomsByDefault,
