@@ -248,20 +248,6 @@ final class VoiceMuxToolRouterTests: XCTestCase {
         XCTAssertEqual(reply, failure("No session named logs. Call list_sessions to see what exists."))
     }
 
-    func testTmuxOnlyToolInHerdrSessionFails() async {
-        let (router, control, approvals) = makeRouter(policy: AgentApprovalPolicy(fullControlEnabled: true))
-        guard case .terminal(var state) = control.screenValue else { return XCTFail() }
-        state.backend = .herdr
-        control.screenValue = .terminal(state)
-        for (name, json) in [("kill_session", #"{"session":"work"}"#), ("tmux", #"{"args":["ls"]}"#)] {
-            let reply = await router.handle(call(name, json))
-            XCTAssertEqual(reply, failure("This works only in tmux sessions."), name)
-        }
-        let shared = await router.handle(call("focus_pane", #"{"pane":"%3"}"#))
-        guard case .result = shared else { return XCTFail("\(shared)") }
-        XCTAssertTrue(approvals.pending.isEmpty)
-    }
-
     func testUnknownToolReturnsFailureListingNearestName() async {
         let (router, _, _) = makeRouter()
         let reply = await router.handle(call("read_panes"))
@@ -674,18 +660,6 @@ final class VoiceMuxToolRouterTests: XCTestCase {
         XCTAssertEqual(control.calls, ["runCommand(ls, pane: %3)"])
     }
 
-    func testAllowlistedRunCommandAlwaysAsksInHerdr() async {
-        let (router, control, approvals) = makeRouter()
-        guard case .terminal(var state) = control.screenValue else { return XCTFail() }
-        state.backend = .herdr
-        control.screenValue = .terminal(state)
-        control.liveCommands = ["%3": "zsh"]
-        let reply = await router.handle(call("run_command", #"{"command":"ls"}"#))
-        XCTAssertEqual(reply, .pending)
-        XCTAssertEqual(approvals.pending.count, 1)
-        XCTAssertTrue(control.calls.isEmpty)
-    }
-
     func testApprovalRecordsWhenTheCallArrived() async {
         let (router, _, approvals) = makeRouter()
         let before = ContinuousClock.now
@@ -920,7 +894,7 @@ final class VoiceMuxToolRouterTests: XCTestCase {
 
     func testNoActionForReadOnlyListTools() async {
         let (router, _, _) = makeRouter()
-        for name in ["list_servers", "get_screen_state", "list_agents", "get_settings"] {
+        for name in ["list_servers", "get_screen_state", "get_settings"] {
             _ = await router.handle(call(name, id: name))
         }
         _ = await router.handle(call("list_sessions", #"{"server":"mac-mini"}"#, id: "list_sessions"))

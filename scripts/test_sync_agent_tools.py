@@ -253,8 +253,8 @@ class SyncTests(unittest.TestCase):
 
     def test_catalog_names_fixture_matches_expected_by_value(self):
         expected = sorted("""
-            list_servers list_sessions get_screen_state read_pane list_agents get_settings
-            open_session switch_session focus_window focus_pane zoom_pane go_home open_herdr_workspace
+            list_servers list_sessions get_screen_state read_pane get_settings
+            open_session switch_session focus_window focus_pane zoom_pane go_home
             type_text send_keys run_command new_window split_pane rename_window run_shortcut
             update_settings close_pane close_window kill_session disconnect tmux""".split())
         with open(sync.NAMES_FIXTURE) as handle:
@@ -262,7 +262,7 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(sorted(sync.CATALOG_NAMES), expected)
 
     def test_repo_snapshots_exist_and_use_catalog_names(self):
-        for path, count in ((sync.DEFAULT_SNAPSHOT, 25), (sync.FULL_CONTROL_SNAPSHOT, 26)):
+        for path, count in ((sync.DEFAULT_SNAPSHOT, 23), (sync.FULL_CONTROL_SNAPSHOT, 24)):
             self.assertTrue(os.path.exists(path), path)
             self.assertEqual(len(sync.load_snapshot(path)), count)
 

@@ -36,13 +36,11 @@ final class RemoteProgramCommandTests: XCTestCase {
                 opening: .create,
                 initialViewport: .default
             ),
-            HerdrSessionDiscovery.listSessionsCommand(herdrExecutable: "herdr"),
-            HerdrSSHBridge.command(herdrExecutable: "herdr", session: "default", kind: .session),
         ]
-        XCTAssertEqual(commands.map { $0.filter { $0 == "'" }.count }, [4, 6, 6, 4, 6])
+        XCTAssertEqual(commands.map { $0.filter { $0 == "'" }.count }, [4, 6, 6])
     }
 
-    /// After the user's PATH: where Herdr's client looks for Herdr, mise's shims, MacPorts, Guix and Snap,
+    /// After the user's PATH: the user's local bin, mise's shims, MacPorts, Guix and Snap,
     /// then the system folders.
     func testProgramIsLookedForWherePackageManagersInstallIt() {
         let command = RemoteProgramCommand.command(program: "tmux", body: [])
@@ -57,7 +55,7 @@ final class RemoteProgramCommandTests: XCTestCase {
         XCTAssertTrue(command.contains(#"PATH="${PATH:+$PATH:}$HOME/.local/bin:"#), "the user's PATH comes first")
     }
 
-    /// As Herdr's client does with its own: output starts after the line that is exactly the marker (a
+    /// Output starts after the line that is exactly the marker (a
     /// trailing carriage return allowed), however the stream is split.
     func testOutputStartsAfterTheReadyMarkersLine() {
         let stream = Array("motd voicemux-ready:1 not alone\nvoicemux-ready:10\n\nvoicemux-ready:1\r\npayload".utf8)
@@ -78,7 +76,7 @@ final class RemoteProgramCommandTests: XCTestCase {
     // MARK: - Failed runs
 
     func testNothingThatCanRunIsNotFound() {
-        XCTAssertEqual(RemoteProgramFailure(exitStatus: 127, stderr: "voicemux: not found: herdr\n"), .notFound)
+        XCTAssertEqual(RemoteProgramFailure(exitStatus: 127, stderr: "voicemux: not found: tmux\n"), .notFound)
     }
 
     /// The shell's own line is the message: dash, busybox, bash's first of two lines, and macOS's /bin/sh (bash
@@ -103,8 +101,8 @@ final class RemoteProgramCommandTests: XCTestCase {
 
     func testAProgramThatRanAndFailedSaysWhy() {
         XCTAssertEqual(
-            RemoteProgramFailure(exitStatus: 1, stderr: "\nvoicemux-ready:1\nherdr: something went wrong\n"),
-            .failed("herdr: something went wrong")
+            RemoteProgramFailure(exitStatus: 1, stderr: "\nvoicemux-ready:1\ntmux: something went wrong\n"),
+            .failed("tmux: something went wrong")
         )
         XCTAssertEqual(RemoteProgramFailure(exitStatus: 1, stderr: "\nvoicemux-ready:1\n"), .failed(""))
     }

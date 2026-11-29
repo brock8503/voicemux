@@ -406,7 +406,7 @@ final class VoiceMuxSSHExecSessionTests: XCTestCase {
 
     /// With reads on demand the server's bytes wait in the SSH window until `requestRead()`.
     func testReadsOnDemandDeliverDataOnlyAfterARead() async throws {
-        let output = Data("herdr bridge bytes".utf8)
+        let output = Data("tmux control bytes".utf8)
         let server = try await SSHPublicKeyLiveTestServer.start(username: "voicemux", execOutput: output)
         defer { server.stop() }
         let recorder = VoiceMuxSSHExecDataRecorder()

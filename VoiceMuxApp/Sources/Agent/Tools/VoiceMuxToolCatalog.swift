@@ -11,7 +11,6 @@ enum VoiceMuxToolCatalog {
         _ name: String,
         _ description: String,
         _ tier: AgentToolTier,
-        tmuxOnly: Bool = false,
         needsTerminal: Bool = false,
         _ properties: [String: JSONSchema] = [:],
         required: [String] = [],
@@ -22,7 +21,6 @@ enum VoiceMuxToolCatalog {
             description: description,
             tier: tier,
             parameters: .object(properties: properties, required: required),
-            tmuxOnly: tmuxOnly,
             needsTerminal: needsTerminal,
             handler: handler
         )
@@ -35,7 +33,7 @@ enum VoiceMuxToolCatalog {
             AgentToolOutput(["servers": try JSONValue(encoding: control.servers())])
         },
         tool("list_sessions",
-             "Returns the tmux sessions (or herdr workspaces) on a server, with names and attached state. Use to find a session name before open_session or kill_session.",
+             "Returns the tmux sessions on a server, with names and attached state. Use to find a session name before open_session or kill_session.",
              .read,
              ["server": .string(description: "Server name as returned by list_servers.")],
              required: ["server"]) { args, control in
@@ -55,11 +53,6 @@ enum VoiceMuxToolCatalog {
             let pane = try args.stringIfPresent("pane")
             let lines = try args.int("lines", default: 60, in: 1...500)
             return try object(await control.readPane(pane, lines: lines))
-        },
-        tool("list_agents",
-             "Returns the coding agents detected in panes (name, pane, state such as working or waiting). Use when the user asks what their agents are doing or which one needs input.",
-             .read) { _, control in
-            AgentToolOutput(["agents": try JSONValue(encoding: control.agents())])
         },
         tool("get_settings",
              "Returns the current terminal settings: theme, font size and the available theme names. Use before update_settings.",
@@ -120,14 +113,6 @@ enum VoiceMuxToolCatalog {
              "Leaves the terminal and shows the home screen; returns the screen state. Use when the user asks to go back or pick another server.",
              .navigate) { _, control in
             await control.goHome()
-            return try screenOutput(control)
-        },
-        tool("open_herdr_workspace",
-             "Opens a herdr workspace in the terminal and returns the screen state. Use instead of open_session for herdr servers.",
-             .navigate,
-             ["workspace": .string(description: "Workspace name from list_sessions.")],
-             required: ["workspace"]) { args, control in
-            try control.openHerdrWorkspace(try args.string("workspace"))
             return try screenOutput(control)
         },
         tool("type_text",
@@ -234,7 +219,6 @@ enum VoiceMuxToolCatalog {
         tool("kill_session",
              "Kills a tmux session and everything running in it; returns ok. Destructive, tmux only: use only when the user asks to kill it.",
              .destructive,
-             tmuxOnly: true,
              ["session": .string(description: "Session name from list_sessions.")],
              required: ["session"]) { args, control in
             try await control.killSession(try args.string("session"))
@@ -250,7 +234,6 @@ enum VoiceMuxToolCatalog {
         tool("tmux",
              "Runs a raw tmux command and returns its output (max 4 KB, secrets redacted). Escape hatch for anything the other tools cannot do; prefer them first. Destructive, tmux only.",
              .destructive,
-             tmuxOnly: true,
              needsTerminal: true,
              ["args": .array(items: .string(description: "One tmux argument."), description: "Arguments after the tmux binary, for example [\"list-windows\", \"-a\"].")],
              required: ["args"]) { args, control in

@@ -28,13 +28,18 @@ actor JSONFileStore<Record: Codable & Sendable> {
     private let fileManager: FileManager
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
+    /// Whether a record that fails to decode with this error is one VoiceMux no longer keeps, so a load drops it
+    /// instead of failing: a session saved on a backend VoiceMux has since removed.
+    private let isRetiredRecord: @Sendable (Error) -> Bool
 
     init(
         fileURL: URL,
         fileManager: FileManager = .default,
         encoder: JSONEncoder = JSONEncoder(),
-        decoder: JSONDecoder = JSONDecoder()
+        decoder: JSONDecoder = JSONDecoder(),
+        isRetiredRecord: @escaping @Sendable (Error) -> Bool = { _ in false }
     ) {
+        self.isRetiredRecord = isRetiredRecord
         self.fileURL = fileURL
         self.fileManager = fileManager
         self.encoder = encoder
@@ -55,7 +60,8 @@ actor JSONFileStore<Record: Codable & Sendable> {
         }
 
         do {
-            return try decoder.decode([Record].self, from: data)
+            decoder.userInfo[RetirableRecord<Record>.isRetiredKey] = isRetiredRecord
+            return try decoder.decode([RetirableRecord<Record>].self, from: data).compactMap(\.record)
         } catch {
             throw JSONFileStoreError.decodeFailed(fileURL, error.localizedDescription)
         }
@@ -80,6 +86,24 @@ actor JSONFileStore<Record: Codable & Sendable> {
             try data.write(to: fileURL, options: .atomic)
         } catch {
             throw JSONFileStoreError.writeFailed(fileURL, error.localizedDescription)
+        }
+    }
+}
+
+/// A record as a load reads it: nil when it's one the store no longer keeps.
+private struct RetirableRecord<Record: Decodable>: Decodable {
+    static var isRetiredKey: CodingUserInfoKey { CodingUserInfoKey(rawValue: "voicemux.isRetiredRecord")! }
+
+    let record: Record?
+
+    init(from decoder: Decoder) throws {
+        do {
+            record = try Record(from: decoder)
+        } catch {
+            guard let isRetired = decoder.userInfo[Self.isRetiredKey] as? @Sendable (Error) -> Bool,
+                  isRetired(error)
+            else { throw error }
+            record = nil
         }
     }
 }

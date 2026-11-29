@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The mark of the program a session runs in, in place of a generic terminal icon, so a tmux and a Herdr
-/// session with the same name are told apart at a glance. Both marks carry their own colors.
+/// The mark of the program a session runs in, in place of a generic terminal icon. The mark carries its own colors.
 struct SessionBackendLogo: View {
     let backend: SessionBackend
     var size: CGFloat = 30
@@ -21,7 +20,6 @@ private extension SessionBackend {
     var logoAssetName: String {
         switch self {
         case .tmux: "SessionBackendTmux"
-        case .herdr: "SessionBackendHerdr"
         }
     }
 }

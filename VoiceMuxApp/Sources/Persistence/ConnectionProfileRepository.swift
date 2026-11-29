@@ -115,7 +115,10 @@ actor FileBackedConnectionProfileRepository: ConnectionProfileRepository {
 
     init(rootURL: URL) {
         self.serverStore = JSONFileStore(fileURL: rootURL.appendingPathComponent("servers.json"))
-        self.workspaceStore = JSONFileStore(fileURL: rootURL.appendingPathComponent("workspaces.json"))
+        self.workspaceStore = JSONFileStore(
+            fileURL: rootURL.appendingPathComponent("workspaces.json"),
+            isRetiredRecord: { $0 is SavedWorkspace.RetiredBackendError }
+        )
         self.identityStore = JSONFileStore(fileURL: rootURL.appendingPathComponent("ssh-identities.json"))
         self.serverOrderStore = JSONFileStore(fileURL: rootURL.appendingPathComponent("server-order.json"))
     }

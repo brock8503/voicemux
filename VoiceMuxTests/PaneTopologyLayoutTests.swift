@@ -44,8 +44,8 @@ final class PaneTopologyLayoutTests: XCTestCase {
         XCTAssertEqual(frames[3].maxY, frames[4].minY, accuracy: 0.001)
     }
 
-    /// Herdr with its borders and gaps off lays panes out with no cell between them; the map still cuts
-    /// between them and gives every pane a tile, as for panes a border apart.
+    /// Panes laid out with no cell between them still get cut apart by the map, and every pane gets a tile,
+    /// as for panes a border apart.
     func testTouchingPanesGetATileEach() throws {
         let left = UUID()
         let topRight = UUID()

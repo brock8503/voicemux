@@ -35,8 +35,6 @@ struct AgentActionTarget: Equatable, Sendable {
         case "open_session":
             // It names the server it opens on, which may not be the one shown.
             return named("session").map { session(of: $0, on: named("server") ?? server) }
-        case "open_herdr_workspace":
-            return named("workspace").map { session(of: $0, on: server) }
         default:
             break
         }
@@ -98,7 +96,7 @@ enum AgentActionVerb {
         case "read_pane": "reading"
         case "type_text", "send_keys": "typing"
         case "run_command", "tmux", "run_shortcut": "running"
-        case "focus_window", "focus_pane", "switch_session", "open_session", "open_herdr_workspace": "focused"
+        case "focus_window", "focus_pane", "switch_session", "open_session": "focused"
         case "zoom_pane": (try? arguments.bool("zoomed")).map { $0 ? "zoomed" : "unzoomed" }
         case "new_window": "new window"
         case "split_pane": "split"

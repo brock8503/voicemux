@@ -106,21 +106,6 @@ final class GhosttyRepairPanelContentTests: XCTestCase {
         XCTAssertEqual(titles(content), ["Retry", "Edit Server"])
     }
 
-    func testAMissingBackendShowsItsOwnPanel() {
-        let content = panel(BackendProblem.notFound.disconnectReason(for: .herdr))
-
-        XCTAssertEqual(content.title, "Herdr Unavailable")
-        XCTAssertEqual(
-            content.message,
-            "VoiceMux couldn't find Herdr on this server. Install it, or set its path in Edit Server."
-        )
-        XCTAssertEqual(titles(content), ["Retry", "Edit Server"])
-        XCTAssertEqual(content.actions.map(\.accessibilityIdentifier), [
-            "terminal.status.herdr.retry",
-            "terminal.status.herdr.editServer",
-        ])
-    }
-
     /// The terminal library closes a session on a tmux older than it supports; a reconnect would fail the
     /// same way, and a path to a newer tmux fixes it.
     func testATmuxTooOldIsTmuxUnavailable() {
@@ -141,56 +126,6 @@ final class GhosttyRepairPanelContentTests: XCTestCase {
         XCTAssertEqual(content.message, "The server closed the connection before tmux started.")
         XCTAssertEqual(content.detail, "This account is currently not available.")
         XCTAssertEqual(titles(content), ["Reconnect"])
-    }
-
-    /// Herdr says why it stopped; a live update's reason says to reconnect.
-    func testHerdrStoppingNamesTheServerAndKeepsHerdrsReason() {
-        let reason = "live update in progress; reconnect after handoff completes"
-        let content = panel(HerdrConnectionError.serverShutdown(reason: reason).terminalDisconnectReason(on: Self.server))
-
-        XCTAssertEqual(content.title, "Disconnected")
-        XCTAssertEqual(content.message, "Herdr stopped on Lab.")
-        XCTAssertEqual(content.detail, reason)
-        XCTAssertEqual(titles(content), ["Reconnect"])
-
-        XCTAssertNil(panel(HerdrConnectionError.serverShutdown(reason: nil).terminalDisconnectReason(on: Self.server)).detail)
-    }
-
-    /// Herdr's client asks to update and restart a server older than it supports: the install may already be
-    /// new while the old server keeps running.
-    func testAnOldRunningHerdrSaysToUpdateAndRestartIt() {
-        let content = panel(HerdrConnectionError.outdated(serverVersion: "0.9.2").terminalDisconnectReason(on: Self.server))
-
-        XCTAssertEqual(content.title, "Herdr Unavailable")
-        XCTAssertEqual(content.message, "Herdr 0.9.2 is running on Lab. Update Herdr, then restart its server.")
-        XCTAssertEqual(titles(content), ["Retry", "Edit Server"])
-
-        XCTAssertEqual(
-            panel(HerdrConnectionError.outdated(serverVersion: nil).terminalDisconnectReason(on: Self.server)).message,
-            "An older Herdr is running on Lab. Update Herdr, then restart its server."
-        )
-    }
-
-    /// A Herdr that refuses the hello says why in its own words.
-    func testAHerdrThatDoesNotWorkWithVoiceMuxSaysSo() {
-        let refused = panel(HerdrConnectionError.rejected(code: "unsupported_generation", message: "endpoint generation 1 is not supported")
-            .terminalDisconnectReason(on: Self.server))
-        XCTAssertEqual(refused.title, "Herdr Unavailable")
-        XCTAssertEqual(refused.message, "Herdr on Lab doesn't work with this version of VoiceMux.")
-        XCTAssertEqual(refused.detail, "endpoint generation 1 is not supported")
-
-        let incompatible = panel(HerdrConnectionError.incompatible("it speaks endpoint generation 2").terminalDisconnectReason(on: Self.server))
-        XCTAssertEqual(incompatible.message, "Herdr on Lab doesn't work with this version of VoiceMux.")
-        XCTAssertNil(incompatible.detail)
-    }
-
-    func testALoginShellThatFailsBeforeHerdrShowsTheServersWords() {
-        let content = panel(HerdrBridgeError.remoteExit(status: 1, stderr: "This account is currently not available.\n")
-            .terminalDisconnectReason(on: Self.server))
-
-        XCTAssertEqual(content.title, "Disconnected")
-        XCTAssertEqual(content.message, "The server closed the connection before Herdr started.")
-        XCTAssertEqual(content.detail, "This account is currently not available.")
     }
 
     /// The session is gone from the server: close it, or start a new one with its name.
@@ -236,8 +171,6 @@ final class GhosttyRepairPanelContentTests: XCTestCase {
                 SSHTmuxControlTransportError.controlSessionNoResponse(.seconds(15))
             ),
             GhosttyTerminalDisconnectReasonClassifier.transportStartFailure(Failure("connection fizzled")),
-            HerdrConnectionError.wire(.invalidSurfaceUpdate("surface delta without a baseline"))
-                .terminalDisconnectReason(on: Self.server),
             nil,
         ]
         for reason in reasons {

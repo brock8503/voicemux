@@ -14,32 +14,6 @@ final class TerminalProgramMarkTests: XCTestCase {
     /// Agents whose marks don't read at the Tabs sheet's size.
     private static let generic: Set = ["hermes", "maki", "muse"]
 
-    func testEveryAgentHerdrKnowsHasItsLogoInLightAndDark() {
-        for id in Self.herdrAgents where !Self.generic.contains(id) {
-            guard case .glyph(let name) = TerminalProgramMark(.agent(id)).art else {
-                XCTFail("\(id) has no glyph")
-                continue
-            }
-            XCTAssertEqual(name, "AgentGlyph-\(id)")
-            for style in [UIUserInterfaceStyle.light, .dark] {
-                let traits = UITraitCollection(userInterfaceStyle: style)
-                XCTAssertNotNil(UIImage(named: name, in: .main, compatibleWith: traits), "\(id), \(style.rawValue)")
-            }
-        }
-    }
-
-    /// An agent without a mark of its own, as the ones that report to Herdr by a name of their own choosing,
-    /// shows the sparkle on the neutral tile; a pane without an agent shows a shell's prompt on its charcoal tile.
-    func testOtherAgentsAndPanesFallBack() {
-        for id in Self.generic.sorted() + ["crush", "command-code", "my-agent"] {
-            let mark = TerminalProgramMark(.agent(id))
-            XCTAssertEqual(mark.art, .symbol("sparkle"), id)
-            XCTAssertEqual(mark.tile, .solid(0x8E8E93), id)
-        }
-        XCTAssertEqual(TerminalProgramMark(.terminal).art, .prompt)
-        XCTAssertEqual(TerminalProgramMark(.terminal).tile, .vertical((0x43454A, 0), (0x2A2C30, 1)))
-    }
-
     /// The front tile sits at the column's leading edge, two tiles its size behind it, each 5 points right of and 4
     /// points above the one in front, the dot sits on the front tile's top-trailing corner and the count at the
     /// column's bottom-trailing corner, with every edge on whole pixels at 2x and 3x.

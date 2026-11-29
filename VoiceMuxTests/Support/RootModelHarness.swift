@@ -47,17 +47,6 @@ extension XCTestCase {
             VoiceMuxSSHRootService
         ) async throws -> Void)? = nil,
         publicKeyInstaller: SSHPublicKeyInstaller? = nil,
-        herdrBridgeOpener: (@Sendable (
-            SessionTarget,
-            HerdrBridgeKind,
-            TrustedHostStore,
-            VoiceMuxSSHRootService
-        ) async throws -> any HerdrBridgeTransport)? = nil,
-        herdrSessionDiscoverer: (@Sendable (
-            SessionTarget,
-            TrustedHostStore,
-            VoiceMuxSSHRootService
-        ) async throws -> [DiscoveredSession])? = nil,
         terminalScreenModelFactory: VoiceMuxRootModel.TerminalScreenModelFactory? = nil,
         agentConfiguration: AgentConfiguration? = AgentConfiguration(
             agentID: "test-agent",
@@ -91,7 +80,6 @@ extension XCTestCase {
             FailingGhosttyAttachmentTransferService()
         }
         let resolvedTmuxSessionDiscoverer = tmuxSessionDiscoverer ?? { _, _, _ in [] }
-        let resolvedHerdrSessionDiscoverer = herdrSessionDiscoverer ?? { _, _, _ in [] }
         let resolvedPublicKeyInstaller = publicKeyInstaller ?? makePublicKeyInstaller(
             recorder: RootModelPublicKeyInstallerRecorder(results: [])
         )
@@ -116,16 +104,7 @@ extension XCTestCase {
                         .map { DiscoveredSession(name: $0, isRunning: true) }
                 )
             },
-            herdrSessionDiscoverer: { target, trustedHostStore, sshRootService in
-                SessionListing(
-                    executablePath: VoiceMuxRootModelTests.herdrPath,
-                    sessions: try await resolvedHerdrSessionDiscoverer(target, trustedHostStore, sshRootService)
-                )
-            },
             sshAccessVerifier: sshAccessVerifier ?? { _, _, _ in },
-            herdrBridgeOpener: herdrBridgeOpener ?? { _, _, _, _ in
-                throw HerdrBridgeError.channel("this test opens no Herdr bridge")
-            },
             debugConnectionSeeder: { _, _ in false },
             agentCredentialStore: agentCredentialStore,
             agentTransportFactory: { configuration in agentTransports.make(configuration) },

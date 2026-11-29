@@ -89,11 +89,6 @@ final class RecordingVoiceMuxAppControl: VoiceMuxAppControlling {
         try wrapped.setPaneZoomed(zoomed)
     }
 
-    func openHerdrWorkspace(_ workspace: String) throws {
-        record("openHerdrWorkspace(\(workspace))")
-        try wrapped.openHerdrWorkspace(workspace)
-    }
-
     func readPane(_ pane: String?, lines: Int) async throws -> AgentPaneText {
         record("readPane(\(pane ?? "nil"), lines: \(lines))")
         if let reply = await cannedReply("readPane") {
@@ -197,9 +192,5 @@ final class RecordingVoiceMuxAppControl: VoiceMuxAppControlling {
         wrapped.resolveTarget(tool: tool, arguments: arguments)
     }
 
-    func agents() -> [AgentHerdrAgentSummary] {
-        record("agents()")
-        return wrapped.agents()
-    }
 }
 #endif

@@ -34,8 +34,6 @@ enum DebugConnectionProfileSeeder {
         static let credentialsFile = "VOICEMUX_DEBUG_CREDENTIALS_FILE"
         static let sessionName = "VOICEMUX_DEBUG_TMUX_SESSION"
         static let tmuxExecutablePath = "VOICEMUX_DEBUG_TMUX_EXECUTABLE_PATH"
-        static let herdrSessionName = "VOICEMUX_DEBUG_HERDR_SESSION"
-        static let herdrExecutablePath = "VOICEMUX_DEBUG_HERDR_EXECUTABLE_PATH"
     }
 
     /// A JSON file holding the credential, such as the live UI tests' SSH
@@ -48,15 +46,11 @@ enum DebugConnectionProfileSeeder {
         var privateKeyPassphrase: String?
     }
 
-    /// The session the seeded profile opens, when seeding is requested: the Herdr session when one is
-    /// named, else a tmux session.
+    /// The tmux session the seeded profile opens, when seeding is requested.
     static func seededSession(
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> SessionLocator? {
         guard environment[Key.enabled] == "1" else { return nil }
-        if let herdrSessionName = environment[Key.herdrSessionName] {
-            return SessionLocator(backend: .herdr, name: herdrSessionName)
-        }
         return SessionLocator(backend: .tmux, name: environment[Key.sessionName] ?? "base")
     }
 
@@ -96,8 +90,7 @@ enum DebugConnectionProfileSeeder {
             privateKey: credentials.privateKeyPEM,
             privateKeyPassphrase: credentials.privateKeyPassphrase,
             session: seededSession,
-            tmuxExecutablePath: environment[Key.tmuxExecutablePath] ?? "",
-            herdrExecutablePath: environment[Key.herdrExecutablePath]
+            tmuxExecutablePath: environment[Key.tmuxExecutablePath] ?? ""
         )
 
         switch TmuxConnectionDraftValidator.validate(
@@ -164,8 +157,7 @@ private extension TmuxConnectionDraft {
         privateKey: String?,
         privateKeyPassphrase: String?,
         session: SessionLocator,
-        tmuxExecutablePath: String,
-        herdrExecutablePath: String?
+        tmuxExecutablePath: String
     ) {
         self.init()
         self.displayName = displayName
@@ -185,7 +177,6 @@ private extension TmuxConnectionDraft {
         self.backend = session.backend
         self.sessionName = session.name
         self.tmuxExecutablePath = tmuxExecutablePath
-        self.herdrExecutablePath = herdrExecutablePath ?? ""
     }
 }
 #endif

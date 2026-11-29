@@ -160,7 +160,6 @@ enum AgentActionPhrase {
         case "new_window": return ("open", "opened", detail.map { "window \($0)" } ?? "a window")
         case "switch_session": return ("switch", "switched", "to session \(target.session)")
         case "open_session": return ("open", "opened", "session \(target.session)")
-        case "open_herdr_workspace": return ("open", "opened", "workspace \(target.session)")
         case "kill_session": return ("end", "ended", "session \(target.session)")
         default: return ("use", "used", joined(action.tool, place(target)))
         }

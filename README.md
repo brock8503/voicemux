@@ -1,6 +1,6 @@
 # VoiceMux
 
-> A native iOS client for tmux and herdr.
+> A native iOS client for tmux.
 
 <p align="center">
   <a href="https://trendshift.io/repositories/91075?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-91075" target="_blank" rel="noopener noreferrer">
@@ -16,14 +16,13 @@ https://github.com/user-attachments/assets/b1c690b0-6306-4f1f-9d54-adb57e296e16
 
 ## About
 
-VoiceMux connects to your servers over SSH and attaches to the tmux and herdr sessions running there. Its interface is built around their sessions, windows, panes and agents, each with views and controls suited to the iPhone.
+VoiceMux connects to your servers over SSH and attaches to the tmux sessions running there. Its interface is built around their sessions, windows and panes, each with views and controls suited to the iPhone.
 
 ## Features
 
-- **Sessions**: Attach to the tmux and herdr sessions running on your servers, or start new ones. VoiceMux stays connected to several servers at once.
-- **Windows and tabs**: Swipe to the next window or herdr tab, or open the list from the toolbar and pick one.
+- **Sessions**: Attach to the tmux sessions running on your servers, or start new ones. VoiceMux stays connected to several servers at once.
+- **Windows**: Swipe to the next window, or open the list from the toolbar and pick one.
 - **Panes**: A window with several panes shows one at a time by default, and the pane map lets you switch, split or zoom out.
-- **Agents**: With herdr, the Agents list puts the agents that need you first, across all your sessions. A banner tells you when one is waiting.
 - **Composer**: Write a longer prompt before you send it, or dictate it. Dictation runs on your iPhone.
 - **Attachments**: Attach photos or files to a message. VoiceMux uploads them to your server and adds their paths to the message, and you can mark up images first.
 - **Previews**: Long-press a file path to open it, whether it's code, an image, a PDF or an HTML page. A localhost address opens the dev server on that machine.
@@ -34,7 +33,7 @@ VoiceMux connects to your servers over SSH and attaches to the tmux and herdr se
 ## Requirements
 
 - An iPhone with iOS 18 or later
-- A server you can reach over SSH, with tmux 3.1 or later, or herdr 0.9.3 or later
+- A server you can reach over SSH, with tmux 3.1 or later
 
 ## Install
 

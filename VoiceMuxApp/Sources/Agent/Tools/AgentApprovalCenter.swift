@@ -3,7 +3,7 @@ import Foundation
 
 /// What an approval prompt highlights while it waits.
 enum AgentApprovalTarget: Equatable, Sendable {
-    /// The window's stable id (`@3` for tmux, the tab id for Herdr), resolved when the call was queued.
+    /// The window's stable id (`@3`), resolved when the call was queued.
     case window(String)
     case pane(String)
 }

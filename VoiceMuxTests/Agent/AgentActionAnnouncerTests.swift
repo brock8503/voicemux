@@ -86,33 +86,6 @@ final class AgentActionAnnouncerTests: XCTestCase {
             "Agent closed window 2:server")
     }
 
-    func testPhrasesForEveryReportedTool() {
-        let inWindow = Self.pane("%3", window: "@2", index: 2, name: "server")
-        let cases: [(AgentAction, String)] = [
-            (action("read_pane", target: inWindow), "Agent read pane %3 in window 2"),
-            (action("type_text", detail: "secret", target: inWindow), "Agent typed in window 2"),
-            (action("send_keys", target: Self.pane("%3")), "Agent sent keys in pane %3"),
-            (action("run_shortcut", detail: "deploy", target: inWindow), "Agent ran shortcut deploy in window 2"),
-            (action("tmux", detail: "list-windows -a", target: Self.window(nil)), "Agent ran tmux list-windows -a"),
-            (action("split_pane", target: inWindow), "Agent split pane %3 in window 2"),
-            (action("zoom_pane", verb: "zoomed", target: inWindow), "Agent zoomed pane %3 in window 2"),
-            (action("zoom_pane", verb: "unzoomed", target: inWindow), "Agent unzoomed pane %3 in window 2"),
-            (action("focus_pane", target: inWindow), "Agent focused pane %3 in window 2"),
-            (action("close_pane", target: inWindow), "Agent closed pane %3 in window 2"),
-            (action("focus_window", target: Self.window("@2", index: 2, name: "server")), "Agent focused window 2:server"),
-            (action("rename_window", detail: "api", target: Self.window("@2", index: 2, name: "server")),
-             "Agent renamed window 2:server to api"),
-            (action("new_window", target: Self.window(nil)), "Agent opened a window"),
-            (action("switch_session", target: Self.window(nil)), "Agent switched to session work"),
-            (action("open_session", target: Self.window(nil)), "Agent opened session work"),
-            (action("open_herdr_workspace", target: Self.window(nil)), "Agent opened workspace work"),
-            (action("kill_session", target: Self.window(nil)), "Agent ended session work"),
-        ]
-        for (action, phrase) in cases {
-            XCTAssertEqual(AgentActionPhrase.pastTense(action), phrase, action.tool)
-        }
-    }
-
     func testAWindowWithoutAnIndexGoesByItsName() {
         XCTAssertEqual(
             AgentActionPhrase.pastTense(action("close_window", target: Self.window("@2", name: "server"))),

@@ -85,24 +85,21 @@ struct TerminalRuntimeAttemptKey: Hashable, Sendable {
 
 /// Why a runtime attempt stops. Ending the session undoes what VoiceMux left on
 /// the server (its zooms); a replacement leaves it for the new attempt, which
-/// adopts it: from tmux's marks on the server, or from the phone's record of
-/// Herdr's.
+/// adopts it from tmux's marks on the server.
 enum TerminalRuntimeStopReason: Equatable, Sendable {
     case sessionEnded
     case replacedByNewAttempt
 }
 
-/// The screen model behind one active session, by the session's backend. The root speaks to both
+/// The screen model behind one active session. The root speaks to it
 /// through these operations; the view builds the shared screen over the model's adapter.
 @MainActor
 enum TerminalRuntime {
     case tmux(TmuxScreenModel)
-    case herdr(HerdrScreenModel)
 
     var target: SessionTarget {
         switch self {
         case .tmux(let model): model.target
-        case .herdr(let model): model.target
         }
     }
 
@@ -110,12 +107,11 @@ enum TerminalRuntime {
     var isDisconnected: Bool {
         switch self {
         case .tmux(let model): model.isDisconnected
-        case .herdr(let model): model.isDisconnected
         }
     }
 
     /// Where a preview's file is on the server: an absolute path as printed, a relative one in the current
-    /// directory of the pane it was printed in, which tmux reports when asked and Herdr sends as it changes.
+    /// directory of the pane it was printed in, which tmux reports when asked.
     func terminalPreviewPathResolver(
         for candidate: TerminalPreviewCandidate,
         from surfaceID: UUID
@@ -130,7 +126,6 @@ enum TerminalRuntime {
             let relativePath = TerminalPreviewPath.relative(path)
             let currentDirectory = switch self {
             case .tmux(let model): model.paneCurrentDirectory(from: surfaceID)
-            case .herdr(let model): model.paneCurrentDirectory(from: surfaceID)
             }
             return { try relativePath.resolved(relativeTo: try await currentDirectory()) }
         }
@@ -139,31 +134,26 @@ enum TerminalRuntime {
     func handleAppLifecyclePhase(_ phase: GhosttyAppLifecyclePhase) {
         switch self {
         case .tmux(let model): model.handleAppLifecyclePhase(phase)
-        case .herdr(let model): model.handleAppLifecyclePhase(phase)
         }
     }
 
     func applyTerminalSettings(_ settings: TerminalSettings) throws {
         switch self {
         case .tmux(let model): try model.applyTerminalSettings(settings)
-        case .herdr(let model): try model.applyTerminalSettings(settings)
         }
     }
 
-    /// Whether the root shows this session; only a shown session draws. A Herdr session is also shown
-    /// and hidden on the server; a tmux session stays attached either way, and its screen claims the
-    /// viewport once selected.
+    /// Whether the root shows this session; only a shown session draws. A tmux session stays attached
+    /// either way, and its screen claims the viewport once selected.
     func setSelected(_ selected: Bool) {
         switch self {
         case .tmux(let model): model.setSelected(selected)
-        case .herdr(let model): model.setSelected(selected)
         }
     }
 
     func stop(_ reason: TerminalRuntimeStopReason) async {
         switch self {
         case .tmux(let model): await model.stop(reason)
-        case .herdr(let model): await model.stop(reason)
         }
     }
 }
@@ -303,68 +293,55 @@ struct SessionDiscoveryState: Equatable {
     }
 }
 
-/// Discovery on one server: one state per backend. Both run over the server's SSH connection, so a host
-/// key to review stops both.
+/// Discovery on one server.
 struct ServerSessionDiscovery: Equatable {
-    static let idle = ServerSessionDiscovery(tmux: .idle, herdr: .idle)
+    static let idle = ServerSessionDiscovery(tmux: .idle)
 
     var tmux: SessionDiscoveryState
-    var herdr: SessionDiscoveryState
 
     subscript(backend: SessionBackend) -> SessionDiscoveryState {
         get {
             switch backend {
             case .tmux: tmux
-            case .herdr: herdr
             }
         }
         set {
             switch backend {
             case .tmux: tmux = newValue
-            case .herdr: herdr = newValue
             }
         }
     }
 
     var hostKeyChallenge: SSHHostKeyTrustChallenge? {
-        tmux.hostKeyChallenge ?? herdr.hostKeyChallenge
-    }
-
-    /// Why the server's backend can't reach the session, as its newest list says: Herdr marks a session it
-    /// can't connect to (`connection_error`). Every row that offers a session, discovered or saved, reads
-    /// it here, so none offers one that can't open.
-    func unavailableReason(of locator: SessionLocator) -> String? {
-        self[locator.backend].sessions.first { $0.name == locator.name }?.unavailableReason
+        tmux.hostKeyChallenge
     }
 
     var isLoading: Bool {
-        tmux.isLoading || herdr.isLoading
+        tmux.isLoading
     }
 
     var isIdle: Bool {
-        tmux.phase == .idle && herdr.phase == .idle
+        tmux.phase == .idle
     }
 
-    /// A backend whose sessions haven't been listed: discovery hasn't run for it, or a cancelled refresh ended
-    /// before its first result. A refresh cancelled between the two results leaves one backend listed and the
-    /// other idle.
+    /// Whether the server's sessions haven't been listed: discovery hasn't run, or a cancelled refresh ended
+    /// before its result.
     var hasIdleBackend: Bool {
-        tmux.phase == .idle || herdr.phase == .idle
+        tmux.phase == .idle
     }
 
     func mapping(_ transform: (SessionDiscoveryState) -> SessionDiscoveryState) -> Self {
-        Self(tmux: transform(tmux), herdr: transform(herdr))
+        Self(tmux: transform(tmux))
     }
 
     var notices: ServerDiscoveryNotices {
         if let hostKeyChallenge {
             return ServerDiscoveryNotices(hostKey: hostKeyChallenge, checkFailed: false, backendProblems: [:])
         }
-        let checkFailed = tmux.phase == .failed && herdr.phase == .failed
-            && tmux.problem == nil && herdr.problem == nil
+        let checkFailed = tmux.phase == .failed && tmux.problem == nil
         var backendProblems: [SessionBackend: BackendProblem] = [:]
-        for backend in [SessionBackend.tmux, .herdr] where self[backend].phase == .failed {
-            backendProblems[backend] = self[backend].problem
+        if tmux.phase == .failed {
+            backendProblems[.tmux] = tmux.problem
         }
         return ServerDiscoveryNotices(
             hostKey: nil,
@@ -390,7 +367,7 @@ struct ServerDiscoveryNotices: Equatable {
 
     /// Nothing that can run was found for either backend, on Automatic or at the path set.
     var isNeitherBackendInstalled: Bool {
-        backendProblems[.tmux]?.isNotFound == true && backendProblems[.herdr]?.isNotFound == true
+        backendProblems[.tmux]?.isNotFound == true
     }
 
     /// No session on the server could be listed.
@@ -534,9 +511,6 @@ final class VoiceMuxRootModel: ObservableObject {
     }
     @Published private(set) var isSetupActionInProgress = false
     @Published private(set) var sessionDiscoveries: [SavedServer.ID: ServerSessionDiscovery] = [:]
-
-    /// The notifications of every open Herdr session, shown one at a time over whatever is on screen.
-    let herdrNotifications = HerdrNotificationCenter()
 
     /// The agent conversation, which outlives switching sessions and screens.
     let agent: AgentSession
@@ -729,9 +703,6 @@ final class VoiceMuxRootModel: ObservableObject {
         _ = approvalCards
         _ = agentHighlights
         _ = agentAnnouncer
-        herdrNotifications.sessions = { [weak self] workspaceID in
-            self?.herdrNotificationState(of: workspaceID)
-        }
     }
 
     deinit {
@@ -1181,8 +1152,7 @@ final class VoiceMuxRootModel: ObservableObject {
                     from: submission,
                     identityCredential: identityCredential
                 )
-                // Only SSH is checked: a server is valid without tmux, for
-                // example one that runs only Herdr.
+                // Only SSH is checked: a server is valid before tmux is installed.
                 try await dependencies.verifySSHAccess(
                     for: target(
                         server: server,
@@ -1647,14 +1617,7 @@ final class VoiceMuxRootModel: ObservableObject {
             event: "model.connect.begin",
             fields: ["workspaceID": workspaceID.uuidString]
         )
-        switch workspace.backend {
-        case .tmux:
-            cancelSessionRefreshForInteractiveConnection(serverID: server.id)
-        case .herdr:
-            // The bridge shares the server's pooled SSH connection with a running discovery, so the
-            // discovery keeps running.
-            break
-        }
+        cancelSessionRefreshForInteractiveConnection(serverID: server.id)
 
         let sshAuth: ResolvedSSHAuth
         do {
@@ -1833,26 +1796,6 @@ final class VoiceMuxRootModel: ObservableObject {
             forServerID: currentSession.target.server.id,
             excludingWorkspaceID: id
         )
-        // A Herdr model opens the new connection itself, and its panes keep the last frame meanwhile.
-        // One made before its server was edited is replaced, as a tmux one is, to take the new profile.
-        if case .herdr(let model)? = terminalRuntimes[TerminalRuntimeAttemptKey(session: currentSession)],
-           Self.opensTheSameHerdrBridge(model.target, currentSession.target),
-           model.reconnect() {
-            var session = currentSession
-            session.reconnectRuntime(source: source)
-            VoiceMuxActiveSessionCollection.replaceRuntime(with: session, in: &activeSessions)
-            state = .terminal(id)
-            GhosttyRuntimeTrace.flowEvent(
-                sessionReconnectFlowID(id),
-                event: "model.reconnect.restarted",
-                fields: [
-                    "instanceID": session.instanceID.uuidString,
-                    "source": source.traceLabel,
-                    "workspaceID": id.uuidString,
-                ]
-            )
-            return
-        }
         guard let session = VoiceMuxActiveSessionCollection.runtimeReplacementSession(
             workspaceID: id,
             source: source,
@@ -1877,150 +1820,6 @@ final class VoiceMuxRootModel: ObservableObject {
         )
     }
 
-    /// A tapped notification banner opens its session, at its pane when it names one, as Herdr's client
-    /// goes to a notification's pane on its machine. The banner goes either way.
-    func openHerdrNotification(_ banner: HerdrNotificationPolicy.Banner) {
-        herdrNotifications.dismiss(banner.id)
-        openHerdrSession(banner.origin.workspaceID, atPane: banner.notification.paneID, bootID: banner.origin.bootID)
-    }
-
-    /// Shows an open Herdr session, at `paneID` when given.
-    func openHerdrSession(_ workspaceID: SavedWorkspace.ID, atPane paneID: String?, bootID: String?) {
-        openHerdrSession(workspaceID, to: paneID.map { .place(.pane($0)) }, bootID: bootID)
-    }
-
-    /// Shows an open Herdr session, taken to `destination` when given: the session goes there once it is on
-    /// screen, if what it names is still there on the server boot `bootID` names. The session on screen goes
-    /// there at once.
-    private func openHerdrSession(_ workspaceID: SavedWorkspace.ID, to destination: HerdrDestination?, bootID: String?) {
-        guard VoiceMuxActiveSessionCollection.containsWorkspace(workspaceID, in: activeSessions) else { return }
-        if let destination {
-            herdrModel(of: workspaceID)?.ask(.go(destination), bootID: bootID)
-        }
-        showActiveSession(workspaceID)
-    }
-
-    /// The workspaces and tabs of an open Herdr session, for the Sessions sheet.
-    func herdrPlaces(of workspaceID: SavedWorkspace.ID) -> HerdrSessionPlaces? {
-        herdrModel(of: workspaceID)?.places
-    }
-
-    /// A Herdr workspace picked in the Sessions sheet, as Herdr's client opens a machine at a workspace.
-    /// `bootID` is the server boot the sheet listed it from.
-    func openHerdrWorkspace(_ herdrWorkspaceID: String, bootID: String, in workspaceID: SavedWorkspace.ID) {
-        openHerdrSession(workspaceID, to: .place(.workspace(herdrWorkspaceID)), bootID: bootID)
-    }
-
-    /// New Workspace under a session in the Sessions sheet, beside the workspace this phone has there. A
-    /// session not on screen is shown, and the workspace made as part of its show.
-    func createHerdrWorkspace(in workspaceID: SavedWorkspace.ID) {
-        guard let outline = herdrModel(of: workspaceID)?.places.outline else { return }
-        openHerdrSession(
-            workspaceID,
-            to: .creation(.workspace(source: outline.focusedWorkspaceID)),
-            bootID: outline.bootID
-        )
-    }
-
-    /// What closing a workspace from its row in the Sessions sheet asks: always, as Herdr's client asks. Only
-    /// the session on screen offers it, since Herdr refuses commands from a hidden session.
-    func herdrWorkspaceCloseConfirmation(
-        _ herdrWorkspaceID: String,
-        in workspaceID: SavedWorkspace.ID
-    ) -> HerdrCloseConfirmation? {
-        herdrModelOnScreen(workspaceID)?.places.outline?.closeConfirmation(ofWorkspace: herdrWorkspaceID)
-    }
-
-    /// The close the user agreed to, checked as any close is when it goes.
-    func closeHerdrWorkspace(confirmed confirmation: HerdrCloseConfirmation, in workspaceID: SavedWorkspace.ID) {
-        herdrModelOnScreen(workspaceID)?.ask(confirmation.request, bootID: confirmation.bootID)
-    }
-
-    /// What renaming a workspace from its row starts with; only the session on screen offers it.
-    func herdrWorkspaceRenameField(_ herdrWorkspaceID: String, in workspaceID: SavedWorkspace.ID) -> TerminalRenameField? {
-        herdrModelOnScreen(workspaceID)?.renameField(for: .workspace(herdrWorkspaceID))
-    }
-
-    /// A workspace renamed from its row, which the Sessions sheet listed from server boot `bootID`.
-    func renameHerdrWorkspace(
-        _ herdrWorkspaceID: String,
-        to name: String,
-        bootID: String,
-        in workspaceID: SavedWorkspace.ID
-    ) {
-        herdrModelOnScreen(workspaceID)?.ask(.rename(.workspace(herdrWorkspaceID), name: name), bootID: bootID)
-    }
-
-    private func herdrModelOnScreen(_ workspaceID: SavedWorkspace.ID) -> HerdrScreenModel? {
-        guard state == .terminal(workspaceID) else { return nil }
-        return herdrModel(of: workspaceID)
-    }
-
-    /// The current session's existing notice publisher, observed by the sheet that issues its commands.
-    func herdrScreen(of workspaceID: SavedWorkspace.ID) -> HerdrTerminalScreenAdapter? {
-        herdrModelOnScreen(workspaceID)?.terminalScreenAdapter
-    }
-
-    /// An open Herdr session's agents.
-    func herdrAgents(of workspaceID: SavedWorkspace.ID) -> HerdrAgentPresentation? {
-        herdrModel(of: workspaceID)?.agents
-    }
-
-    /// What the terminal's Home button says of the open Herdr sessions' agents: blocked while one that isn't on
-    /// screen needs the user, else done while one has finished, else nothing. A session that isn't connected
-    /// counts by its agents' last known states, as the agents' list shows them.
-    var waitingAgentStatus: TerminalAgentStatus? {
-        activeSessions.lazy
-            .compactMap { session -> TerminalAgentStatus? in
-                guard let model = self.herdrModel(of: session.id) else { return nil }
-                let tabOnScreen = model.notificationState.flatMap { $0.isShown ? $0.focusedTabID : nil }
-                return model.agents.waitingStatus(tabOnScreen: tabOnScreen)
-            }
-            .max()
-    }
-
-    private func herdrModel(of workspaceID: SavedWorkspace.ID) -> HerdrScreenModel? {
-        guard let session = VoiceMuxActiveSessionCollection.session(workspaceID, in: activeSessions),
-              case .herdr(let model)? = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]
-        else { return nil }
-        return model
-    }
-
-    private func herdrNotificationState(of workspaceID: SavedWorkspace.ID) -> HerdrNotificationSessionState? {
-        herdrModel(of: workspaceID)?.notificationState
-    }
-
-    /// Only the session's current model speaks for it; a replaced one's late events are dropped.
-    private func handleHerdrNotification(
-        _ event: HerdrScreenModel.NotificationEvent,
-        from key: TerminalRuntimeAttemptKey
-    ) {
-        guard terminalRuntimes[key] != nil,
-              let session = VoiceMuxActiveSessionCollection.session(key.workspaceID, in: activeSessions)
-        else { return }
-        switch event {
-        case .received(let notification, let bootID, let place):
-            herdrNotifications.receive(notification, from: HerdrNotificationPolicy.Origin(
-                workspaceID: key.workspaceID,
-                sessionName: session.target.workspace.sessionName,
-                serverName: session.target.server.displayName,
-                bootID: bootID,
-                place: place
-            ))
-        case .serverRestarted:
-            herdrNotifications.retire(key.workspaceID)
-        case .bell:
-            herdrNotifications.ringBell()
-        }
-    }
-
-    /// Whether two targets reach the same Herdr session the same way. Terminal settings don't count:
-    /// a running model takes them live.
-    private static func opensTheSameHerdrBridge(_ lhs: SessionTarget, _ rhs: SessionTarget) -> Bool {
-        HerdrSessionAddress(lhs) == HerdrSessionAddress(rhs)
-            && lhs.workspace.backend == rhs.workspace.backend
-            && lhs.sshAuth.authFingerprint == rhs.sshAuth.authFingerprint
-    }
 
     func trustHostKeyAndReconnect(_ id: SavedWorkspace.ID) {
         guard let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions),
@@ -2615,14 +2414,6 @@ final class VoiceMuxRootModel: ObservableObject {
                     return (.tmux, .failure(error))
                 }
             }
-            group.addTask {
-                do {
-                    let listing = try await dependencies.discoverHerdrSessions(for: discoveryTarget)
-                    return (.herdr, .success(listing))
-                } catch {
-                    return (.herdr, .failure(error))
-                }
-            }
             for await (backend, result) in group {
                 guard isCurrentSessionRefresh(server, refreshID: refreshID) else { continue }
                 var discovery = sessionDiscovery(for: server.id)
@@ -2755,20 +2546,6 @@ final class VoiceMuxRootModel: ObservableObject {
                 transportFactory,
                 onRuntimeStateChange,
                 carriedClientSize
-            ))
-        case .herdr:
-            let target = session.target
-            runtime = .herdr(HerdrScreenModel(
-                target: target,
-                sessionInstanceID: session.instanceID,
-                openBridge: { [dependencies] kind in
-                    try await dependencies.openHerdrBridge(for: target, kind: kind)
-                },
-                onRuntimeStateChange: onRuntimeStateChange,
-                onNotification: { [weak self] event in
-                    self?.handleHerdrNotification(event, from: key)
-                },
-                zoomKeepers: dependencies.herdrZoomKeepers
             ))
         }
         terminalRuntimes[key] = runtime
@@ -2938,7 +2715,6 @@ final class VoiceMuxRootModel: ObservableObject {
     private func followAgentContext(of runtime: TerminalRuntime?) {
         let runtimeID: ObjectIdentifier? = switch runtime {
         case .tmux(let model)?: ObjectIdentifier(model)
-        case .herdr(let model)?: ObjectIdentifier(model)
         case nil: nil
         }
         guard runtimeID != agentContextRuntimeID else { return }
@@ -2952,8 +2728,6 @@ final class VoiceMuxRootModel: ObservableObject {
                 }
                 .switchToLatest()
                 .eraseToAnyPublisher()
-        case .herdr(let model)?:
-            model.terminalScreenAdapter.objectWillChange.map { _ in () }.eraseToAnyPublisher()
         case nil:
             nil
         }
@@ -2983,12 +2757,6 @@ final class VoiceMuxRootModel: ObservableObject {
             snapshot.pane = "%\(paneID)"
             snapshot.paneCommand = pane.currentCommand.isEmpty ? nil : pane.currentCommand
             snapshot.panePath = pane.currentPath.isEmpty ? nil : pane.currentPath
-        case .herdr(let model)?:
-            // Herdr's workspace plays the part of a window; its panes' commands and paths aren't followed here.
-            if let tabID = model.layout?.tab?.tabID {
-                snapshot.window = model.places.outline?.workspace(containingTab: tabID)?.label
-            }
-            snapshot.pane = model.focusedPaneID
         case nil:
             break
         }
@@ -3032,8 +2800,6 @@ final class VoiceMuxRootModel: ObservableObject {
         let removed = terminalRuntimes.filter(shouldStop)
         for (key, runtime) in removed {
             terminalRuntimes[key] = nil
-            // As Herdr's client drops a machine's notifications when it lets the machine go.
-            if case .herdr = runtime { herdrNotifications.retire(key.workspaceID) }
         }
         for runtime in removed.values {
             // Teardown ordering (surface unregister/free before terminal
@@ -3058,9 +2824,6 @@ final class VoiceMuxRootModel: ObservableObject {
               selectedID == update.workspaceID else {
             return nil
         }
-        // A Herdr session reconnects by itself, on Herdr's schedule.
-        let key = TerminalRuntimeAttemptKey(workspaceID: update.workspaceID, instanceID: update.instanceID)
-        if case .herdr? = terminalRuntimes[key] { return nil }
         guard let reason = update.state.disconnectedReason,
               reason.allowsAutomaticReconnect else {
             return nil
@@ -3129,17 +2892,11 @@ final class VoiceMuxRootModel: ObservableObject {
         }
     }
 
-    /// Herdr's bridge claims its SSH connection when its model opens it.
     private func prepareTmuxTransport(
         for target: SessionTarget,
         reason: VoiceMuxPreparedTransportPrepareReason
     ) {
-        switch target.workspace.backend {
-        case .tmux:
-            preparedTransportCoordinator.prepareTransport(for: target, reason: reason)
-        case .herdr:
-            break
-        }
+        preparedTransportCoordinator.prepareTransport(for: target, reason: reason)
     }
 
     private func scheduleLibrarySSHPrewarm(snapshot: ConnectionLibrarySnapshot) {

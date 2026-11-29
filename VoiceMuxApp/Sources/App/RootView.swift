@@ -165,14 +165,6 @@ private struct VoiceMuxWorkspaceShell: View {
             activeTerminalLayer
             routeLayer
         }
-        .background {
-            HerdrNotificationBannerWindow(
-                center: model.herdrNotifications,
-                shownWorkspaceID: selectedTerminalID,
-                holdsUnsavedInput: model.connectionSetup != nil,
-                onOpen: openHerdrNotification
-            )
-        }
         .environment(\.agentSettingsActions, agentSettingsActions)
         #if DEBUG
         .environment(\.agentDeveloperActions, AgentDeveloperActions(
@@ -280,16 +272,7 @@ private struct VoiceMuxWorkspaceShell: View {
                     }
                 },
                 onRefresh: model.refreshSessions,
-                discoveries: model.sessionDiscoveries,
-                herdrPlaces: model.herdrPlaces(of:),
-                onSelectHerdrWorkspace: model.openHerdrWorkspace(_:bootID:in:),
-                onCreateHerdrWorkspace: model.createHerdrWorkspace(in:),
-                herdrWorkspaceRenameField: model.herdrWorkspaceRenameField(_:in:),
-                onRenameHerdrWorkspace: model.renameHerdrWorkspace(_:to:bootID:in:),
-                herdrWorkspaceCloseConfirmation: model.herdrWorkspaceCloseConfirmation(_:in:),
-                onCloseHerdrWorkspace: model.closeHerdrWorkspace(confirmed:in:),
-                herdrScreen: model.herdrScreen(of:),
-                herdrAgents: model.herdrAgents(of:)
+                discoveries: model.sessionDiscoveries
             )
             .voicemuxSheetPresentationBackground()
             .ghosttyTerminalChromePresentation(model.terminalSettings.theme)
@@ -600,7 +583,7 @@ private struct VoiceMuxWorkspaceShell: View {
         let serverID = setup.mode.existingServerID
         // An edited path, address or account wasn't checked, so the server's last check doesn't describe it.
         let checkedBackends = serverID.flatMap { model.library.server(id: $0) }.map { server in
-            Set([SessionBackend.tmux, .herdr].filter { setup.draft.checksSameExecutable(as: server, for: $0) })
+            Set([SessionBackend.tmux].filter { setup.draft.checksSameExecutable(as: server, for: $0) })
         } ?? []
         let discovery = model.sessionDiscovery(for: serverID)
         return ConnectionSetupView(
@@ -670,13 +653,6 @@ private struct VoiceMuxWorkspaceShell: View {
                 isSessionSwitcherPresented = false
             }
         }
-    }
-
-    /// The banner's window has closed whatever was presented; the sheet this shell keeps state for
-    /// follows. A server or session form being filled in never gets here: its typing is kept.
-    private func openHerdrNotification(_ banner: HerdrNotificationPolicy.Banner) {
-        isSessionSwitcherPresented = false
-        model.openHerdrNotification(banner)
     }
 
     private func cancelSessionSetupIfNeeded() {
@@ -824,8 +800,7 @@ private struct VoiceMuxWorkspaceShell: View {
                         // a resign here as well would be taken back while the terminal is still on screen.
                         Task { await model.showLibrary() }
                     },
-                    navigationContext: { navigationContext },
-                    waitingAgentStatus: { model.waitingAgentStatus }
+                    navigationContext: { navigationContext }
                 )
                 .id(entry.instanceID)
                 .opacity(isVisible ? 1 : 0)
@@ -926,14 +901,13 @@ private struct VoiceMuxWorkspaceShell: View {
         return AgentVoiceTerminal(isShown: false, open: { model.showActiveSession(id) })
     }
 
-    /// A server's session names in the order `open_session` looks for one: its open sessions, then the tmux and
-    /// Herdr sessions discovery found.
+    /// A server's session names in the order `open_session` looks for one: its open sessions, then the tmux
+    /// sessions discovery found.
     private func agentSessionNameTiers(_ serverID: SavedServer.ID) -> [[String]] {
         let discovery = model.sessionDiscovery(for: serverID)
         return [
             model.activeSessions.filter { $0.target.server.id == serverID }.map(\.target.workspace.sessionName),
             discovery.tmux.sessions.map(\.name),
-            discovery.herdr.sessions.filter { $0.unavailableReason == nil }.map(\.name),
         ]
     }
 
@@ -1004,10 +978,6 @@ private struct VoiceMuxWorkspaceShell: View {
                     model.showActiveSession(workspaceID)
                 },
                 onDisconnectActiveSession: model.disconnectActiveSession,
-                herdrAgents: model.herdrAgents(of:),
-                onOpenHerdrAgent: { workspaceID, paneID, bootID in
-                    model.openHerdrSession(workspaceID, atPane: paneID, bootID: bootID)
-                },
                 onMoveServers: model.moveServers,
                 onDeleteServer: { serverID in
                     Task { await model.deleteServer(serverID) }
@@ -1188,7 +1158,6 @@ private struct ActiveTerminalSessionView: View {
     let onShowSessions: () -> Void
     let onShowLibrary: () -> Void
     let navigationContext: () -> TerminalNavigationContext
-    let waitingAgentStatus: () -> TerminalAgentStatus?
 
     @StateObject private var previewSession: TerminalPreviewSession
 
@@ -1206,8 +1175,7 @@ private struct ActiveTerminalSessionView: View {
         onTrustHostKey: @escaping () -> Void,
         onShowSessions: @escaping () -> Void,
         onShowLibrary: @escaping () -> Void,
-        navigationContext: @escaping () -> TerminalNavigationContext,
-        waitingAgentStatus: @escaping () -> TerminalAgentStatus?
+        navigationContext: @escaping () -> TerminalNavigationContext
     ) {
         self.entry = entry
         self.isSelected = isSelected
@@ -1223,7 +1191,6 @@ private struct ActiveTerminalSessionView: View {
         self.onShowSessions = onShowSessions
         self.onShowLibrary = onShowLibrary
         self.navigationContext = navigationContext
-        self.waitingAgentStatus = waitingAgentStatus
         _previewSession = StateObject(
             wrappedValue: TerminalPreviewSession(
                 client: entry.terminalPreviewClientFactory(),
@@ -1236,8 +1203,6 @@ private struct ActiveTerminalSessionView: View {
         ZStack {
             switch entry.runtime {
             case .tmux(let model):
-                screen(model.terminalScreenAdapter)
-            case .herdr(let model):
                 screen(model.terminalScreenAdapter)
             }
 
@@ -1267,7 +1232,6 @@ private struct ActiveTerminalSessionView: View {
             onShowSessions: onShowSessions,
             onShowLibrary: onShowLibrary,
             navigationContext: navigationContext,
-            waitingAgentStatus: waitingAgentStatus,
             onUpdateCredentials: onUpdateCredentials,
             onEditServer: onEditServer,
             onTrustHostKey: onTrustHostKey
@@ -1352,15 +1316,10 @@ private struct ConnectionLibraryView: View {
     let onTrustDiscoveryHostKey: (SSHHostKeyTrustChallenge) -> Void
     let onShowActiveSession: (SavedWorkspace.ID) -> Void
     let onDisconnectActiveSession: (SavedWorkspace.ID) -> Void
-    /// An open Herdr session's agents, which Home follows as they change.
-    let herdrAgents: (SavedWorkspace.ID) -> HerdrAgentPresentation?
-    /// Opens a Herdr session at an agent's pane: the session, the pane and the server boot its id is from.
-    let onOpenHerdrAgent: (SavedWorkspace.ID, String, String?) -> Void
     let onMoveServers: (IndexSet, Int) -> Void
     let onDeleteServer: (SavedServer.ID) -> Void
     let onDeleteWorkspace: (SavedWorkspace.ID) -> Void
 
-    @State private var showsAgents = false
     @State private var showsAllConnectedSessions = false
     @State private var showsAllRecentSessions = false
     @State private var serverEditMode: EditMode = .inactive
@@ -1374,8 +1333,6 @@ private struct ConnectionLibraryView: View {
             selectedSessionID: nil
         )
 
-        let agents = SessionAgentsProjection(activeSessions: sessionProjection.activeSessions, agents: herdrAgents)
-
         Group {
             if snapshot.servers.isEmpty {
                 LibraryEmptyState(onAddServer: onAddServer)
@@ -1383,7 +1340,6 @@ private struct ConnectionLibraryView: View {
                 List {
                     // A line under each item, none above a section.
                     Group {
-                        agentsSection(agents)
                         activeSessionsSection
                         recentSessionsSection
                         serversSection(sessionProjection: sessionProjection)
@@ -1393,7 +1349,6 @@ private struct ConnectionLibraryView: View {
                 // Rows on the screen itself, split by inset hairlines, with no grouped cards.
                 .listStyle(.plain)
                 .environment(\.editMode, $serverEditMode)
-                .animation(.default, value: agents.homeEntries.map(\.id))
                 .accessibilityIdentifier("library.list")
             }
         }
@@ -1444,9 +1399,6 @@ private struct ConnectionLibraryView: View {
                 .accessibilityIdentifier("library.add-server")
             }
         }
-        .navigationDestination(isPresented: $showsAgents) {
-            SessionAgentsList(projection: agents, onOpen: openAgent)
-        }
         .navigationDestination(isPresented: presentedServerIsActive) {
             if let presentedServerID,
                let server = snapshot.server(id: presentedServerID) {
@@ -1474,25 +1426,6 @@ private struct ConnectionLibraryView: View {
             terminalSettings.theme.rawValue,
             terminalSettings.fontSize.map(String.init(describing:)) ?? "default",
         ].joined(separator: ":")
-    }
-
-    /// The agents of the open Herdr sessions, above the sessions themselves: an agent that needs the user is
-    /// what they came for. Without agents the section isn't there.
-    @ViewBuilder
-    private func agentsSection(_ agents: SessionAgentsProjection) -> some View {
-        if !agents.entries.isEmpty {
-            Section {
-                SessionAgentsHomeRows(projection: agents, onOpen: openAgent) {
-                    showsAgents = true
-                }
-            } header: {
-                LibraryHomeSectionHeader("Agents")
-            }
-        }
-    }
-
-    private func openAgent(_ session: SessionAgentsProjection.Session, _ agent: HerdrAgentPresentation.Agent) {
-        onOpenHerdrAgent(session.id, agent.paneID, session.bootID)
     }
 
     @ViewBuilder
@@ -1542,7 +1475,6 @@ private struct ConnectionLibraryView: View {
             Section {
                 ForEach(visibleRecentWorkspaces) { workspace in
                     if let server = snapshot.server(id: workspace.serverID) {
-                        let unavailableReason = discoveries[server.id]?.unavailableReason(of: workspace.locator)
                         Button {
                             onConnect(workspace.id)
                         } label: {
@@ -1550,13 +1482,11 @@ private struct ConnectionLibraryView: View {
                                 server: server,
                                 workspace: workspace,
                                 runtimeState: nil,
-                                subtitleMode: .serverAndLastOpened,
-                                unavailableReason: unavailableReason
+                                subtitleMode: .serverAndLastOpened
                             )
                             .accessibilityIdentifier("library.session.resume")
                         }
                         .buttonStyle(.plain)
-                        .disabled(unavailableReason != nil)
                         .swipeActions(edge: .trailing) {
                             Button("Edit") {
                                 onEditWorkspace(server.id, workspace.id)
@@ -1599,9 +1529,6 @@ private struct ConnectionLibraryView: View {
             ForEach(snapshot.servers) { server in
                 let workspaces = visibleWorkspaces(for: server.id)
                 let latest = workspaces.first
-                let latestUnavailableReason = latest.flatMap {
-                    discoveries[server.id]?.unavailableReason(of: $0.locator)
-                }
 
                 NavigationLink {
                     serverDetail(
@@ -1634,7 +1561,6 @@ private struct ConnectionLibraryView: View {
                         } label: {
                             Label("Resume Latest", systemImage: "play.fill")
                         }
-                        .disabled(latestUnavailableReason != nil)
                     }
 
                     Button {
@@ -1655,8 +1581,7 @@ private struct ConnectionLibraryView: View {
                     }
                     .tint(.red)
 
-                    // A swipe action can't be disabled, so it isn't offered for a session that can't open.
-                    if let latest, latestUnavailableReason == nil {
+                    if let latest {
                         Button("Resume") {
                             onConnect(latest.id)
                         }
@@ -1854,7 +1779,7 @@ private struct ServerDetailView: View {
 
             Section("Sessions") {
                 if notices.isNeitherBackendInstalled {
-                    Text("VoiceMux couldn't find tmux or Herdr on this server.")
+                    Text("VoiceMux couldn't find tmux on this server.")
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("library.server.no-backend")
                     Button("Set Paths") {
@@ -1873,7 +1798,6 @@ private struct ServerDetailView: View {
 
                 ForEach(visibleWorkspaces) { workspace in
                     let problem = notices.backendProblems[workspace.backend]
-                    let unavailableReason = discovery.unavailableReason(of: workspace.locator)
                     Button {
                         if problem?.isFixedByPath == true {
                             onEditServer(server.id)
@@ -1886,13 +1810,11 @@ private struct ServerDetailView: View {
                             workspace: workspace,
                             runtimeState: activeSession(for: workspace.id)?.runtimeState,
                             subtitleMode: .lastOpenedOnly,
-                            problem: problem,
-                            unavailableReason: unavailableReason
+                            problem: problem
                         )
                         .accessibilityIdentifier("library.session.resume")
                     }
                     .buttonStyle(.plain)
-                    .disabled(unavailableReason != nil)
                     .swipeActions(edge: .trailing) {
                         Button("Edit") {
                             onEditWorkspace(server.id, workspace.id)
@@ -1927,7 +1849,6 @@ private struct ServerDetailView: View {
                         AvailableServerSessionRow(session: session)
                     }
                     .buttonStyle(.plain)
-                    .disabled(session.unavailableReason != nil)
                     .accessibilityIdentifier("library.server.available.session")
                 }
 
@@ -2082,10 +2003,7 @@ private struct AvailableServerSessionRow: View {
         session.id.locator.name
     }
 
-    /// The logo tells tmux from Herdr; a Herdr session can be listed while stopped, or unavailable with
-    /// Herdr's reason.
     private var detail: String {
-        if let reason = session.unavailableReason { return "Unavailable: \(reason)" }
         return session.isRunning ? "On the server" : "Stopped"
     }
 
@@ -2106,19 +2024,17 @@ private struct AvailableServerSessionRow: View {
 
             Spacer(minLength: 8)
 
-            if session.unavailableReason == nil {
-                Image(systemName: "chevron.right")
-                    .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-            }
+            Image(systemName: "chevron.right")
+                .font(VoiceMuxFont.font(.caption, weight: .semibold))
+                .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(sessionName), \(session.id.locator.backend.displayName), \(detail)")
-        .accessibilityHint(session.unavailableReason == nil ? "Add this session to VoiceMux" : "")
-        .accessibilityAddTraits(session.unavailableReason == nil ? .isButton : [])
+        .accessibilityHint("Add this session to VoiceMux")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -2138,7 +2054,6 @@ private struct ServerAvailableSessionsView: View {
                         AvailableServerSessionRow(session: session)
                     }
                     .buttonStyle(.plain)
-                    .disabled(session.unavailableReason != nil)
                     .accessibilityIdentifier("library.server.available.result")
                 }
 
@@ -2223,7 +2138,6 @@ private extension SessionBackend {
     var homeRowSymbol: String {
         switch self {
         case .tmux: "rectangle.split.3x1"
-        case .herdr: "square.grid.2x2"
         }
     }
 }
@@ -2341,8 +2255,6 @@ private struct SessionLibraryRow: View {
     let subtitleMode: SubtitleMode
     /// What the server's last check found wrong with this session's backend.
     var problem: BackendProblem?
-    /// Why the session can't be opened, as the server's newest list says.
-    var unavailableReason: String?
 
     @Environment(\.agentHomeHighlight) private var agentHighlight
 
@@ -2368,11 +2280,9 @@ private struct SessionLibraryRow: View {
                 TerminalRuntimeStateIndicator(state: runtimeState)
             }
 
-            if unavailableReason == nil {
-                Image(systemName: "chevron.right")
-                    .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-            }
+            Image(systemName: "chevron.right")
+                .font(VoiceMuxFont.font(.caption, weight: .semibold))
+                .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -2388,11 +2298,6 @@ private struct SessionLibraryRow: View {
                 .font(VoiceMuxFont.footnote)
                 .foregroundStyle(.secondary)
                 .voicemuxRowLineLimit()
-        } else if let unavailableReason {
-            Text("Unavailable: \(unavailableReason)")
-                .font(VoiceMuxFont.footnote)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
         } else if let problem {
             // Wraps rather than truncates: beside a session's state, "Set path" would be cut off.
             Text(problem.sessionRowLine(for: workspace.backend))
@@ -2563,9 +2468,9 @@ private struct TerminalSettingsView: View {
                 Text("Windows & Panes")
             } footer: {
                 Text(
-                    "tmux windows and Herdr tabs with more than one pane show one pane at a time. "
-                        + "To see all of a window's or tab's panes, turn Zoom off in Panes. Other devices see "
-                        + "the zoom while you're in a Herdr session, and until you end a tmux session."
+                    "tmux windows with more than one pane show one pane at a time. "
+                        + "To see all of a window's panes, turn Zoom off in Panes. Other devices see "
+                        + "the zoom until you end a tmux session."
                 )
             }
             .libraryHomeListRowSurface()
@@ -2984,7 +2889,6 @@ struct ConnectionSetupView: View {
         case port
         case username
         case tmuxExecutablePath
-        case herdrExecutablePath
         case password
         case privateKeyPassphrase
         case sessionName
@@ -3088,24 +2992,15 @@ struct ConnectionSetupView: View {
                     advancedToggleRow
                     if isAdvancedShown {
                         tmuxExecutableInputRow()
-                        herdrExecutableInputRow()
                     }
                 } footer: {
                     if isAdvancedShown {
-                        Text("Leave a path empty to find it automatically.")
+                        Text("Leave the path empty to find it automatically.")
                     }
                 }
                 .connectionSetupListRowSurface(usesLibraryChrome: showsEditableServerFields)
             } else if showsSessionFields {
                 Section {
-                    if case .newWorkspace = mode {
-                        Picker("Kind", selection: backendBinding) {
-                            Text("tmux").tag(SessionBackend.tmux)
-                            Text("Herdr").tag(SessionBackend.herdr)
-                        }
-                        .pickerStyle(.segmented)
-                        .accessibilityIdentifier("connection.session.kind")
-                    }
                     sessionNameInputRow(title: "Name")
                 } header: {
                     Text("Session")
@@ -3212,8 +3107,6 @@ struct ConnectionSetupView: View {
         case .password, .privateKeyPassphrase:
             return fieldAfterAuthentication
         case .tmuxExecutablePath:
-            return .herdrExecutablePath
-        case .herdrExecutablePath:
             return showsSessionFields ? .sessionName : nil
         case .sessionName:
             return nil
@@ -3233,22 +3126,12 @@ struct ConnectionSetupView: View {
             ?? TmuxConnectionDraftValidator.executablePathProblem(draft.tmuxExecutablePath)
     }
 
-    private var herdrExecutablePathMessage: String? {
-        validation.herdrExecutablePath
-            ?? TmuxConnectionDraftValidator.executablePathProblem(draft.herdrExecutablePath)
-    }
-
-    /// Save stays disabled while the name is invalid, so a Herdr name is checked by Herdr's rule as it
-    /// is typed.
     private var sessionNameMessage: String? {
-        if let message = validation.sessionName { return message }
-        let name = draft.sessionName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard draft.backend == .herdr, !name.isEmpty else { return nil }
-        return TmuxConnectionDraftValidator.herdrSessionNameProblem(name)
+        validation.sessionName
     }
 
     private var hasExecutablePathProblem: Bool {
-        tmuxExecutablePathMessage != nil || herdrExecutablePathMessage != nil
+        tmuxExecutablePathMessage != nil
     }
 
     private var isAdvancedShown: Bool {
@@ -3276,23 +3159,6 @@ struct ConnectionSetupView: View {
             .contentShape(Rectangle())
         }
         .accessibilityValue(isAdvancedShown ? "Expanded" : "Collapsed")
-    }
-
-    /// Choosing Herdr fills in Herdr's default name when the field is empty, and choosing tmux takes it
-    /// out again if it is still there.
-    private var backendBinding: Binding<SessionBackend> {
-        Binding(
-            get: { draft.backend },
-            set: { backend in
-                onChange { draft in
-                    let name = draft.sessionName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if name.isEmpty || name == draft.backend.defaultSessionName {
-                        draft.sessionName = backend.defaultSessionName
-                    }
-                    draft.backend = backend
-                }
-            }
-        )
     }
 
     private func submitIfPossible() {
@@ -3436,12 +3302,7 @@ struct ConnectionSetupView: View {
     private var sessionSectionFooter: String {
         switch mode {
         case .newWorkspace:
-            let naming = switch draft.backend {
-            case .tmux:
-                "Names a tmux session on this server. Reuse a name to attach to an existing session."
-            case .herdr:
-                "Letters, numbers, dots, underscores and hyphens, up to 64 characters. Opens the Herdr session with this name, and starts it if it isn't running."
-            }
+            let naming = "Names a tmux session on this server. Reuse a name to attach to an existing session."
             guard let problem = backendProblems[draft.backend] else { return naming }
             let note = [problem.message(for: draft.backend), problem.detail].compactMap { $0 }
             return note.joined(separator: "\n") + "\n\n" + naming
@@ -3561,29 +3422,16 @@ struct ConnectionSetupView: View {
             field: .tmuxExecutablePath,
             validationMessage: tmuxExecutablePathMessage,
             keyboardType: .URL,
+            submitLabel: .go,
             note: executablePathNote(for: .tmux, path: draft.tmuxExecutablePath),
             accessibilityIdentifier: "connection.tmux-executable"
-        )
-    }
-
-    private func herdrExecutableInputRow() -> some View {
-        textInputRow(
-            title: "Herdr Executable Path",
-            placeholder: "Automatic",
-            keyPath: \.herdrExecutablePath,
-            field: .herdrExecutablePath,
-            validationMessage: herdrExecutablePathMessage,
-            keyboardType: .URL,
-            submitLabel: .go,
-            note: executablePathNote(for: .herdr, path: draft.herdrExecutablePath),
-            accessibilityIdentifier: "connection.herdr-executable"
         )
     }
 
     private func sessionNameInputRow(title: String) -> some View {
         textInputRow(
             title: title,
-            placeholder: draft.backend == .herdr ? SessionBackend.herdr.defaultSessionName : "e.g. main, work",
+            placeholder: "e.g. main, work",
             keyPath: \.sessionName,
             field: .sessionName,
             validationMessage: sessionNameMessage,
@@ -3595,7 +3443,6 @@ struct ConnectionSetupView: View {
 
     /// tmux keeps a name with '.' or ':' with '_' in their place, and that's the name VoiceMux saves.
     private var sessionNameNote: FieldNote? {
-        guard draft.backend == .tmux else { return nil }
         let name = draft.sessionName.trimmingCharacters(in: .whitespacesAndNewlines)
         let kept = TmuxSessionName.kept(name)
         return kept == name ? nil : FieldNote(text: "tmux will name it \(kept).")

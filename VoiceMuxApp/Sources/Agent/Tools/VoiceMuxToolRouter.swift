@@ -43,8 +43,8 @@ struct AgentApprovalCancellation: Equatable, Sendable {
 ///
 /// An allowlisted run_command that skips approval is checked once more just
 /// before it is typed: the pane's foreground program is asked of tmux live,
-/// and anything but a shell (or no answer within `timeouts.foregroundCheck`,
-/// always the case for Herdr) turns the call into an approval request
+/// and anything but a shell (or no answer within `timeouts.foregroundCheck`)
+/// turns the call into an approval request
 /// instead. When that request can't be built (no pane is focused), the call fails.
 ///
 /// The agent waits a fixed time from when it sent a call. An approved call
@@ -260,8 +260,8 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         switch control.screen {
         case .home:
             return tool.needsTerminal ? .noTerminal : nil
-        case .terminal(let state):
-            return tool.tmuxOnly && state.backend != .tmux ? .tmuxOnly : nil
+        case .terminal:
+            return nil
         }
     }
 

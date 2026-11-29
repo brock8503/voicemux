@@ -25,7 +25,7 @@ import Foundation
 /// answers zsh too late).
 ///
 /// `paneForegroundCommand` is not recorded. It answers from `liveCommands` when the pane is listed
-/// there, else from the pane's `command` in `screenValue`, and always nil in a Herdr session.
+/// there, else from the pane's `command` in `screenValue`.
 /// `runCommand` keeps the budget it was given in `runCommandBudgets`.
 ///
 /// `resolveTarget` is not recorded either; it resolves against `screenValue` as the live control does.
@@ -44,7 +44,6 @@ final class FakeVoiceMuxAppControl: VoiceMuxAppControlling {
     var commandResult = AgentPaneText(pane: "%1", text: "", truncated: false)
     var settingsValue = TerminalSettings.default
     var tmuxOutput = ""
-    var agentsValue: [AgentHerdrAgentSummary] = []
     var openSessionShown = true
     var liveCommands: [String: String?] = [:]
     private(set) var runCommandBudgets: [Duration] = []
@@ -107,7 +106,6 @@ final class FakeVoiceMuxAppControl: VoiceMuxAppControlling {
 
     func setPaneZoomed(_ zoomed: Bool) throws { try record("setPaneZoomed(\(zoomed))") }
 
-    func openHerdrWorkspace(_ workspace: String) throws { try record("openHerdrWorkspace(\(workspace))") }
 
     func readPane(_ pane: String?, lines: Int) async throws -> AgentPaneText {
         try record("readPane(\(pane ?? "nil"), lines: \(lines))")
@@ -177,8 +175,4 @@ final class FakeVoiceMuxAppControl: VoiceMuxAppControlling {
         return tmuxOutput
     }
 
-    func agents() -> [AgentHerdrAgentSummary] {
-        log("agents()")
-        return agentsValue
-    }
 }

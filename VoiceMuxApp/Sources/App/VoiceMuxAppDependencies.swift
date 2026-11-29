@@ -41,9 +41,6 @@ struct VoiceMuxAppDependencies: Sendable {
     let credentialStore: any SSHCredentialStore
     let trustedHostStore: TrustedHostStore
     let publicKeyInstaller: SSHPublicKeyInstaller
-    /// The zooms VoiceMux made on Herdr servers, which a session's end takes off, kept by one session model at
-    /// a time.
-    let herdrZoomKeepers: HerdrZoomKeepers
     /// Where the agent's configuration and app secret are kept.
     let agentCredentialStore: any AgentCredentialStore
     /// Makes the transport for one agent conversation with a configuration.
@@ -82,22 +79,11 @@ struct VoiceMuxAppDependencies: Sendable {
         _ trustedHostStore: TrustedHostStore,
         _ sshRootService: VoiceMuxSSHRootService
     ) async throws -> SessionListing
-    private let herdrSessionDiscoverer: @Sendable (
-        _ target: SessionTarget,
-        _ trustedHostStore: TrustedHostStore,
-        _ sshRootService: VoiceMuxSSHRootService
-    ) async throws -> SessionListing
     private let sshAccessVerifier: @Sendable (
         _ target: SessionTarget,
         _ trustedHostStore: TrustedHostStore,
         _ sshRootService: VoiceMuxSSHRootService
     ) async throws -> Void
-    private let herdrBridgeOpener: @Sendable (
-        _ target: SessionTarget,
-        _ kind: HerdrBridgeKind,
-        _ trustedHostStore: TrustedHostStore,
-        _ sshRootService: VoiceMuxSSHRootService
-    ) async throws -> any HerdrBridgeTransport
     private let debugConnectionSeeder: @Sendable (
         _ profileRepository: any ConnectionProfileRepository,
         _ credentialStore: any SSHCredentialStore
@@ -110,7 +96,6 @@ struct VoiceMuxAppDependencies: Sendable {
         credentialStore: any SSHCredentialStore,
         trustedHostStore: TrustedHostStore,
         publicKeyInstaller: SSHPublicKeyInstaller,
-        herdrOwnedZoomStore: any HerdrOwnedZoomStore = InMemoryHerdrOwnedZoomStore(),
         sshRootService: VoiceMuxSSHRootService = VoiceMuxSSHRootService(),
         sftpSessions: VoiceMuxTransferSFTPSessions = VoiceMuxTransferSFTPSessions(),
         transportFactory: @escaping @Sendable (
@@ -144,22 +129,11 @@ struct VoiceMuxAppDependencies: Sendable {
             _ trustedHostStore: TrustedHostStore,
             _ sshRootService: VoiceMuxSSHRootService
         ) async throws -> SessionListing = VoiceMuxAppDependencies.liveTmuxSessionDiscoverer,
-        herdrSessionDiscoverer: @escaping @Sendable (
-            _ target: SessionTarget,
-            _ trustedHostStore: TrustedHostStore,
-            _ sshRootService: VoiceMuxSSHRootService
-        ) async throws -> SessionListing = VoiceMuxAppDependencies.liveHerdrSessionDiscoverer,
         sshAccessVerifier: @escaping @Sendable (
             _ target: SessionTarget,
             _ trustedHostStore: TrustedHostStore,
             _ sshRootService: VoiceMuxSSHRootService
         ) async throws -> Void = VoiceMuxAppDependencies.liveSSHAccessVerifier,
-        herdrBridgeOpener: @escaping @Sendable (
-            _ target: SessionTarget,
-            _ kind: HerdrBridgeKind,
-            _ trustedHostStore: TrustedHostStore,
-            _ sshRootService: VoiceMuxSSHRootService
-        ) async throws -> any HerdrBridgeTransport = VoiceMuxAppDependencies.liveHerdrBridgeOpener,
         debugConnectionSeeder: @escaping @Sendable (
             _ profileRepository: any ConnectionProfileRepository,
             _ credentialStore: any SSHCredentialStore
@@ -174,7 +148,6 @@ struct VoiceMuxAppDependencies: Sendable {
         self.credentialStore = credentialStore
         self.trustedHostStore = trustedHostStore
         self.publicKeyInstaller = publicKeyInstaller
-        self.herdrZoomKeepers = HerdrZoomKeepers(store: herdrOwnedZoomStore)
         self.sshRootService = sshRootService
         self.sftpSessions = sftpSessions
         self.transportFactory = transportFactory
@@ -197,9 +170,7 @@ struct VoiceMuxAppDependencies: Sendable {
             )
         }
         self.tmuxSessionDiscoverer = tmuxSessionDiscoverer
-        self.herdrSessionDiscoverer = herdrSessionDiscoverer
         self.sshAccessVerifier = sshAccessVerifier
-        self.herdrBridgeOpener = herdrBridgeOpener
         self.debugConnectionSeeder = debugConnectionSeeder
         self.agentCredentialStore = agentCredentialStore
         self.agentTransportFactory = agentTransportFactory
@@ -279,7 +250,6 @@ struct VoiceMuxAppDependencies: Sendable {
             publicKeyInstaller: try SSHPublicKeyInstaller(
                 trustedHostStore: trustedHostStore
             ),
-            herdrOwnedZoomStore: FileBackedHerdrOwnedZoomStore(rootURL: root),
             agentCredentialStore: agentCredentialStore,
             agentTransportFactory: agentTransportFactory,
             agentMicrophonePermission: agentMicrophonePermission
@@ -343,19 +313,10 @@ struct VoiceMuxAppDependencies: Sendable {
         try await tmuxSessionDiscoverer(target, trustedHostStore, sshRootService)
     }
 
-    func discoverHerdrSessions(for target: SessionTarget) async throws -> SessionListing {
-        try await herdrSessionDiscoverer(target, trustedHostStore, sshRootService)
-    }
-
     /// Checks that VoiceMux can sign in to the server and run a command, without
     /// requiring tmux or any other multiplexer there.
     func verifySSHAccess(for target: SessionTarget) async throws {
         try await sshAccessVerifier(target, trustedHostStore, sshRootService)
-    }
-
-    /// Opens a bridge of `kind` to the target's Herdr session.
-    func openHerdrBridge(for target: SessionTarget, kind: HerdrBridgeKind) async throws -> any HerdrBridgeTransport {
-        try await herdrBridgeOpener(target, kind, trustedHostStore, sshRootService)
     }
 
     func closeIdleSSHConnections(forServerID serverID: SavedServer.ID) {
@@ -524,24 +485,6 @@ struct VoiceMuxAppDependencies: Sendable {
         }
     }
 
-    private static func liveHerdrSessionDiscoverer(
-        target: SessionTarget,
-        trustedHostStore: TrustedHostStore,
-        sshRootService: VoiceMuxSSHRootService
-    ) async throws -> SessionListing {
-        try await withClaimedSSHRoot(
-            for: target,
-            trustedHostStore: trustedHostStore,
-            sshRootService: sshRootService
-        ) { claimedRoot, _, trace in
-            try await HerdrSessionDiscovery.discover(
-                using: claimedRoot,
-                herdrExecutable: target.server.herdrExecutablePath ?? "herdr",
-                trace: trace
-            )
-        }
-    }
-
     private static func liveSSHAccessVerifier(
         target: SessionTarget,
         trustedHostStore: TrustedHostStore,
@@ -562,50 +505,6 @@ struct VoiceMuxAppDependencies: Sendable {
                 throw SSHAccessVerificationError.commandFailed(status: result.exitStatus)
             }
         }
-    }
-
-    /// Claims the server's pooled SSH connection, as a tmux session does, and runs the bridge on it; the
-    /// bridge gives the connection back when it closes. An opening cancelled before the bridge runs gives
-    /// it back at once.
-    private static func liveHerdrBridgeOpener(
-        target: SessionTarget,
-        kind: HerdrBridgeKind,
-        trustedHostStore: TrustedHostStore,
-        sshRootService: VoiceMuxSSHRootService
-    ) async throws -> any HerdrBridgeTransport {
-        let trace = VoiceMuxTransportStartupTrace(flowID: "session.open.\(target.workspace.id.uuidString)")
-        let preparedRoot = await sshRootService.preparedRoot(
-            for: VoiceMuxSSHRootKey(target: target, purpose: .interactive),
-            configuration: sshRootConfiguration(
-                for: target,
-                trustedHostStore: trustedHostStore,
-                tailscaleSSHCheckChallengeBroker: sshRootService.tailscaleSSHCheckChallengeBroker,
-                connectTimeout: VoiceMuxConnectionTimeouts.terminalSSHConnect
-            ),
-            trace: trace
-        )
-        let claimedRoot: VoiceMuxSSHClaimedRoot
-        do {
-            let sshRoot = try await trace.stage("sshRoot.ready") {
-                try await preparedRoot.sshRoot()
-            }
-            try Task.checkCancellation()
-            claimedRoot = try await preparedRoot.claim(sshRoot, trace: trace)
-        } catch {
-            await preparedRoot.cancelAndCleanup()
-            throw error
-        }
-        guard !Task.isCancelled else {
-            await claimedRoot.release(.reusable)
-            throw CancellationError()
-        }
-        return try await HerdrSSHBridge.open(
-            using: claimedRoot,
-            herdrExecutable: target.server.herdrExecutablePath ?? "herdr",
-            session: target.workspace.sessionName,
-            kind: kind,
-            trace: trace
-        )
     }
 
     /// Connects, verifies the host key and authenticates through a prepared
@@ -817,9 +716,6 @@ struct VoiceMuxAppDependencies: Sendable {
                         + uiTestingExtraTmuxSessionNames()
                 )
             },
-            herdrSessionDiscoverer: { _, _, _ in
-                throw RemoteProgramFailure.notFound
-            },
             sshAccessVerifier: { target, _, sshRootService in
                 if target.sshAuth.credential == .none, let tailscaleSSHCheckChallenge {
                     try await simulateTailscaleSSHCheck(
@@ -827,11 +723,6 @@ struct VoiceMuxAppDependencies: Sendable {
                         sshRootService: sshRootService
                     )
                 }
-            },
-            // The simulated server has no Herdr, as its discovery reports. Like the live bridge, the channel
-            // opens and its first read reports it.
-            herdrBridgeOpener: { _, _, _, _ in
-                UITestingMissingHerdrBridge()
             },
             agentCredentialStore: scriptedAgent?.store ?? InMemoryAgentCredentialStore(),
             // Without a script the store is empty, so a launch fails before it asks for a transport.
@@ -921,16 +812,6 @@ struct VoiceMuxAppDependencies: Sendable {
             executablePath: "/usr/bin/tmux",
             sessions: sessionNames.map { DiscoveredSession(name: $0, isRunning: true) }
         )
-    }
-
-    private struct UITestingMissingHerdrBridge: HerdrBridgeTransport {
-        func read() async throws -> [UInt8]? {
-            throw HerdrBridgeError.program(.notFound)
-        }
-
-        func write(_ bytes: [UInt8]) async throws {}
-
-        func close(_ cause: HerdrBridgeCloseCause) async {}
     }
 
     /// Presents `challenge` as the server's Tailscale SSH check and waits

@@ -38,14 +38,14 @@ final class GhosttyWindowRowListTests: XCTestCase {
     /// as the row shows one, and whether it is on screen; what it is doing is the row's value.
     func testVoiceOverReadsARowsPlaceNamePanesAndState() {
         XCTAssertEqual(
-            window(.blocked, isSelected: true).rowAccessibilityLabel(topLevelNoun: .tab),
-            "Tab 2 of 3, review, 2 panes, agent blocked, active"
+            window(.blocked, isSelected: true).rowAccessibilityLabel(topLevelNoun: .window),
+            "Window 2 of 3, review, 2 panes, agent blocked, active"
         )
         XCTAssertEqual(
-            window(.working, index: 1, paneCount: 1, name: nil).rowAccessibilityLabel(topLevelNoun: .tab),
-            "Tab 1 of 3, 1 pane, agent working"
+            window(.working, index: 1, paneCount: 1, name: nil).rowAccessibilityLabel(topLevelNoun: .window),
+            "Window 1 of 3, 1 pane, agent working"
         )
-        XCTAssertEqual(window(.unknown).rowAccessibilityLabel(topLevelNoun: .tab), "Tab 2 of 3, review, 2 panes")
+        XCTAssertEqual(window(.unknown).rowAccessibilityLabel(topLevelNoun: .window), "Window 2 of 3, review, 2 panes")
         XCTAssertNil(window(nil, name: nil).rowName)
     }
 }

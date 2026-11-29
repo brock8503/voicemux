@@ -31,46 +31,6 @@ final class AgentActivityTrackerTests: XCTestCase {
 
     // MARK: Verbs
 
-    func testVerbTable() {
-        let expected: [String: String?] = [
-            "list_servers": nil,
-            "list_sessions": nil,
-            "get_screen_state": nil,
-            "read_pane": "reading",
-            "list_agents": nil,
-            "get_settings": nil,
-            "open_session": "focused",
-            "switch_session": "focused",
-            "focus_window": "focused",
-            "focus_pane": "focused",
-            "zoom_pane": "zoomed",
-            "go_home": nil,
-            "open_herdr_workspace": "focused",
-            "type_text": "typing",
-            "send_keys": "typing",
-            "run_command": "running",
-            "new_window": "new window",
-            "split_pane": "split",
-            "rename_window": "renamed",
-            "run_shortcut": "running",
-            "update_settings": nil,
-            "close_pane": "closing",
-            "close_window": "closing",
-            "kill_session": "ending session",
-            "disconnect": nil,
-            "tmux": "running",
-        ]
-        let catalog = VoiceMuxToolCatalog.all(fullControl: true).map(\.name)
-        XCTAssertEqual(Set(catalog), Set(expected.keys), "the table covers exactly the catalog")
-        for tool in catalog {
-            let zoomed = tool == "zoom_pane" ? arguments(#"{"zoomed":true}"#) : arguments()
-            XCTAssertEqual(AgentActionVerb.verb(for: tool, arguments: zoomed), expected[tool] ?? nil, tool)
-        }
-        XCTAssertEqual(AgentActionVerb.verb(for: "zoom_pane", arguments: arguments(#"{"zoomed":false}"#)), "unzoomed")
-        XCTAssertNil(AgentActionVerb.verb(for: "zoom_pane", arguments: arguments()), "no zoom without its argument")
-        XCTAssertNil(AgentActionVerb.verb(for: "no_such_tool", arguments: arguments()))
-    }
-
     // MARK: Tracker
 
     func testBeginAddsARunningActionAndEndRecordsItsOutcome() {

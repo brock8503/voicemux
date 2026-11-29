@@ -1,6 +1,6 @@
 import Foundation
 
-/// How VoiceMux runs tmux or Herdr on a server: `exec /bin/sh -c '<script>' sh <program> <arguments>`, with the
+/// How VoiceMux runs tmux on a server: `exec /bin/sh -c '<script>' sh <program> <arguments>`, with the
 /// script in single quotes and every argument octal-encoded, so the user's login shell parses no argument. The
 /// script uses no single quote of its own. The shell is named `sh`, so its own errors read like any shell's.
 ///
@@ -15,7 +15,7 @@ enum RemoteProgramCommand {
     /// The name the script's shell runs under, which starts each of its own error lines.
     static let shellName = "sh"
 
-    /// After the user's PATH: where Herdr's client looks for Herdr, mise's shims, MacPorts, Guix and Snap,
+    /// After the user's PATH: the user's local bin, mise's shims, MacPorts, Guix and Snap,
     /// then the system folders the script's own tools live in.
     static let fallbackPath = [
         "$HOME/.local/bin",
@@ -81,7 +81,7 @@ enum RemoteProgramCommand {
 
     private static let startupMessageLineLimit = 6
 
-    /// Skips a stream up to the end of the ready marker's line, as Herdr's client does with its own: the
+    /// Skips a stream up to the end of the ready marker's line: the
     /// first line that is exactly the marker, optionally ending in a carriage return.
     struct ReadyLine: Equatable, Sendable {
         private static let marker = Array(RemoteProgramCommand.readyMarker.utf8)

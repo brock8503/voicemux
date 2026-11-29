@@ -5,7 +5,6 @@ struct VoiceMuxToolDefinition: Sendable {
     let description: String
     let tier: AgentToolTier
     let parameters: JSONSchema
-    let tmuxOnly: Bool
     /// The tool acts on the open terminal, so it fails on Home before asking for approval.
     let needsTerminal: Bool
     let handler: @MainActor @Sendable (AgentToolArguments, any VoiceMuxAppControlling) async throws -> AgentToolOutput

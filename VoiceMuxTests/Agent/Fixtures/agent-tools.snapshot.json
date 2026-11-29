@@ -13,7 +13,7 @@
     "type" : "client"
   },
   {
-    "description" : "Returns the tmux sessions (or herdr workspaces) on a server, with names and attached state. Use to find a session name before open_session or kill_session.",
+    "description" : "Returns the tmux sessions on a server, with names and attached state. Use to find a session name before open_session or kill_session.",
     "expects_response" : true,
     "name" : "list_sessions",
     "parameters" : {
@@ -60,19 +60,6 @@
           "description" : "Pane id such as %3. Defaults to the focused pane.",
           "type" : "string"
         }
-      },
-      "type" : "object"
-    },
-    "response_timeout_secs" : 20,
-    "type" : "client"
-  },
-  {
-    "description" : "Returns the coding agents detected in panes (name, pane, state such as working or waiting). Use when the user asks what their agents are doing or which one needs input.",
-    "expects_response" : true,
-    "name" : "list_agents",
-    "parameters" : {
-      "properties" : {
-
       },
       "type" : "object"
     },
@@ -200,25 +187,6 @@
       "properties" : {
 
       },
-      "type" : "object"
-    },
-    "response_timeout_secs" : 20,
-    "type" : "client"
-  },
-  {
-    "description" : "Opens a herdr workspace in the terminal and returns the screen state. Use instead of open_session for herdr servers.",
-    "expects_response" : true,
-    "name" : "open_herdr_workspace",
-    "parameters" : {
-      "properties" : {
-        "workspace" : {
-          "description" : "Workspace name from list_sessions.",
-          "type" : "string"
-        }
-      },
-      "required" : [
-        "workspace"
-      ],
       "type" : "object"
     },
     "response_timeout_secs" : 20,

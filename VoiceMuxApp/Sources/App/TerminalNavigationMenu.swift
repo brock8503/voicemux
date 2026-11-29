@@ -22,8 +22,6 @@ struct TerminalNavigationSession: Identifiable, Equatable {
     let isConnected: Bool
     /// The session on screen.
     let isCurrent: Bool
-    /// Why it can't be opened, as its server's newest list says; nil when it can.
-    var unavailableReason: String? = nil
     /// How many windows it has, as its server's newest list says; nil when the list doesn't say.
     var windowCount: Int? = nil
 }
@@ -149,14 +147,12 @@ enum TerminalNavigationProjection {
             .map {
                 TerminalNavigationSession(
                     id: .recent($0.id), name: $0.sessionName, isConnected: false, isCurrent: false,
-                    unavailableReason: $0.unavailableReason,
                     windowCount: windowCount(ofWorkspace: $0.id)
                 )
             }
         let available = projection.availableSessions(on: serverID).map {
             TerminalNavigationSession(
                 id: .available($0.id), name: $0.id.locator.name, isConnected: false, isCurrent: false,
-                unavailableReason: $0.unavailableReason,
                 windowCount: windowCount($0.id.locator.backend, $0.id.locator.name)
             )
         }
@@ -379,12 +375,11 @@ struct TerminalNavigationMenu: View {
             TerminalNavigationRow(
                 identifier: "terminal.navigation.session.\(session.name)",
                 title: session.name,
-                detail: session.unavailableReason ?? sessionWindowCount(session).map { "\($0) \(windowNounWord($0))" },
+                detail: sessionWindowCount(session).map { "\($0) \(windowNounWord($0))" },
                 isCurrent: session.isCurrent,
                 indicator: session.isConnected ? .connected : nil,
                 // Only the session on screen has live windows to list.
                 hasChildren: session.isCurrent,
-                isEnabled: session.unavailableReason == nil,
                 onConnect: { onClose(); if !session.isCurrent { context.openSession(session.id) } },
                 onOpen: {
                     if session.isCurrent { level = .windows } else { onClose(); context.openSession(session.id) }

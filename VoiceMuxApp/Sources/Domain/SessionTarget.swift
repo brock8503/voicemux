@@ -117,7 +117,6 @@ struct SavedServer: Identifiable, Equatable, Codable, Sendable {
     var username: String
     var identityID: SSHIdentity.ID
     var tmuxExecutablePath: String?
-    var herdrExecutablePath: String?
 
     init(
         id: UUID = UUID(),
@@ -126,8 +125,7 @@ struct SavedServer: Identifiable, Equatable, Codable, Sendable {
         port: Int = 22,
         username: String,
         identityID: SSHIdentity.ID,
-        tmuxExecutablePath: String? = nil,
-        herdrExecutablePath: String? = nil
+        tmuxExecutablePath: String? = nil
     ) {
         self.id = id
         self.displayName = displayName
@@ -136,27 +134,23 @@ struct SavedServer: Identifiable, Equatable, Codable, Sendable {
         self.username = username
         self.identityID = identityID
         self.tmuxExecutablePath = tmuxExecutablePath
-        self.herdrExecutablePath = herdrExecutablePath
     }
 }
 
 /// The multiplexer that hosts a saved session.
 enum SessionBackend: String, Codable, Sendable {
     case tmux
-    case herdr
 
     var displayName: String {
         switch self {
         case .tmux: "tmux"
-        case .herdr: "Herdr"
         }
     }
 
-    /// The name a new session starts with: Herdr's own default, and none for tmux.
+    /// The name a new session starts with: none for tmux.
     var defaultSessionName: String {
         switch self {
         case .tmux: ""
-        case .herdr: "default"
         }
     }
 
@@ -165,49 +159,21 @@ enum SessionBackend: String, Codable, Sendable {
     var minimumSupportedVersion: String {
         switch self {
         case .tmux: "3.1"
-        case .herdr: HerdrVersion.minimumSupported.description
         }
     }
 }
 
-/// Names a session on a server. Session names are only unique per backend, so
-/// a tmux and a Herdr session with the same name are different sessions.
+/// Names a session on a server.
 struct SessionLocator: Hashable, Sendable {
     let backend: SessionBackend
     let name: String
 }
 
-/// A Herdr session as VoiceMux's bridge reaches it: the server's address, the account and the Herdr it runs, and
-/// the session's name. Saved servers that reach the same one reach the same session, whatever their names, and
-/// one edited to reach another machine reaches another session.
-struct HerdrSessionAddress: Hashable, Codable, Sendable {
-    let host: String
-    let port: Int
-    let username: String
-    let herdrExecutablePath: String?
-    let session: String
-}
-
-extension HerdrSessionAddress {
-    init(_ target: SessionTarget) {
-        self.init(
-            host: target.server.host,
-            port: target.server.port,
-            username: target.sshAuth.username,
-            herdrExecutablePath: target.server.herdrExecutablePath,
-            session: target.workspace.sessionName
-        )
-    }
-}
-
 /// A session a backend's discovery listed on a server.
 struct DiscoveredSession: Equatable, Sendable {
     let name: String
-    /// tmux lists only running sessions. Herdr lists stopped ones too, and opening one starts it.
+    /// Whether the session is running; tmux lists only running sessions.
     let isRunning: Bool
-    /// Why Herdr can't reach a session it lists, as its `connection_error` says; such a session isn't
-    /// offered, since opening it would try to start it.
-    var unavailableReason: String? = nil
     /// How many windows the session has, when the backend's list says; nil when it doesn't.
     var windowCount: Int? = nil
 }
@@ -239,12 +205,21 @@ struct SavedWorkspace: Identifiable, Equatable, Codable, Sendable {
         self.lastOpenedAt = lastOpenedAt
     }
 
+    /// A workspace saved on a backend VoiceMux no longer supports, such as Herdr: loading drops it.
+    struct RetiredBackendError: Error, Equatable {
+        let backend: String
+    }
+
     // Workspaces saved before backends existed have no backend and are tmux.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         serverID = try container.decode(SavedServer.ID.self, forKey: .serverID)
-        backend = try container.decodeIfPresent(SessionBackend.self, forKey: .backend) ?? .tmux
+        let rawBackend = try container.decodeIfPresent(String.self, forKey: .backend) ?? SessionBackend.tmux.rawValue
+        guard let backend = SessionBackend(rawValue: rawBackend) else {
+            throw RetiredBackendError(backend: rawBackend)
+        }
+        self.backend = backend
         sessionName = try container.decode(String.self, forKey: .sessionName)
         lastOpenedAt = try container.decode(Date.self, forKey: .lastOpenedAt)
     }
@@ -255,7 +230,7 @@ struct SavedWorkspace: Identifiable, Equatable, Codable, Sendable {
 }
 
 /// How opening a session treats one that isn't there. VoiceMux creates a session only when asked: New Session and
-/// Restart. Herdr creates a session on first use itself, so only tmux reads this.
+/// Restart.
 enum SessionOpening: Equatable, Sendable {
     /// Attach to the session by its exact name; a session that's gone stays gone.
     case attach
@@ -531,7 +506,6 @@ struct TmuxConnectionDraft: Equatable, Sendable {
     var port: String = "22"
     var username: String = ""
     var tmuxExecutablePath: String = ""
-    var herdrExecutablePath: String = ""
     var authenticationKind: SSHAuthenticationKind = .password
     var password: String = ""
     var secureEnclaveKey: SecureEnclaveSSHKey?
@@ -552,7 +526,6 @@ struct TmuxConnectionDraft: Equatable, Sendable {
         self.port = String(server.port)
         self.username = server.username
         self.tmuxExecutablePath = server.tmuxExecutablePath ?? ""
-        self.herdrExecutablePath = server.herdrExecutablePath ?? ""
         self.backend = workspace.backend
         self.sessionName = workspace.sessionName
     }
@@ -593,7 +566,6 @@ struct TmuxConnectionDraft: Equatable, Sendable {
     func checksSameExecutable(as server: SavedServer, for backend: SessionBackend) -> Bool {
         let draftPath = switch backend {
         case .tmux: tmuxExecutablePath
-        case .herdr: herdrExecutablePath
         }
         let path = draftPath.trimmingCharacters(in: .whitespacesAndNewlines)
         return host.trimmingCharacters(in: .whitespacesAndNewlines) == server.host
@@ -609,7 +581,6 @@ struct TmuxConnectionDraftValidation: Equatable, Sendable {
     var port: String?
     var username: String?
     var tmuxExecutablePath: String?
-    var herdrExecutablePath: String?
     var password: String?
     var privateKey: String?
     var privateKeyPassphrase: String?
@@ -623,7 +594,6 @@ struct TmuxConnectionDraftValidation: Equatable, Sendable {
             port == nil &&
             username == nil &&
             tmuxExecutablePath == nil &&
-            herdrExecutablePath == nil &&
             password == nil &&
             privateKey == nil &&
             privateKeyPassphrase == nil &&
@@ -660,7 +630,6 @@ struct ValidatedTmuxServerDraft: Equatable, Sendable {
     let port: Int
     let username: String
     let tmuxExecutablePath: String?
-    let herdrExecutablePath: String?
     let credential: Credential
 
     func savedServer(identityID: SSHIdentity.ID) -> SavedServer {
@@ -671,8 +640,7 @@ struct ValidatedTmuxServerDraft: Equatable, Sendable {
             port: port,
             username: username,
             identityID: identityID,
-            tmuxExecutablePath: tmuxExecutablePath,
-            herdrExecutablePath: herdrExecutablePath
+            tmuxExecutablePath: tmuxExecutablePath
         )
     }
 }
@@ -784,9 +752,6 @@ enum TmuxConnectionDraftValidator {
         }
 
         validation.tmuxExecutablePath = executablePathProblem(draft.tmuxExecutablePath)
-        validation.herdrExecutablePath = executablePathProblem(draft.herdrExecutablePath)
-        let trimmedHerdrExecutablePath = draft.herdrExecutablePath
-            .trimmingCharacters(in: .whitespacesAndNewlines)
 
         let credential: ValidatedTmuxServerDraft.Credential
         switch draft.authenticationKind {
@@ -831,30 +796,9 @@ enum TmuxConnectionDraftValidator {
                 port: port,
                 username: username,
                 tmuxExecutablePath: tmuxExecutablePath,
-                herdrExecutablePath: trimmedHerdrExecutablePath.isEmpty ? nil : trimmedHerdrExecutablePath,
                 credential: credential
             )
         )
-    }
-
-    /// Herdr's own rule for session names (`session::validate_name`), or nil for a usable name.
-    static func herdrSessionNameProblem(_ name: String) -> String? {
-        if name.isEmpty {
-            return "Herdr session name is required."
-        }
-        if name.utf8.count > 64 {
-            return "Use 64 characters or fewer."
-        }
-        if name == "." || name == ".." {
-            return "A Herdr session can't be named . or .."
-        }
-        let allowed = name.utf8.allSatisfy { byte in
-            (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte)
-                || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte)
-                || (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte)
-                || byte == UInt8(ascii: ".") || byte == UInt8(ascii: "_") || byte == UInt8(ascii: "-")
-        }
-        return allowed ? nil : "Use only letters, numbers, dots, underscores and hyphens."
     }
 
     static func validateWorkspace(
@@ -872,9 +816,6 @@ enum TmuxConnectionDraftValidator {
                 validation.sessionName = "tmux session name is required."
             }
             savedName = TmuxSessionName.kept(sessionName)
-        case .herdr:
-            validation.sessionName = herdrSessionNameProblem(sessionName)
-            savedName = sessionName
         }
 
         guard validation.isValid else {
@@ -910,7 +851,6 @@ private extension TmuxConnectionDraftValidation {
         port = port ?? other.port
         username = username ?? other.username
         tmuxExecutablePath = tmuxExecutablePath ?? other.tmuxExecutablePath
-        herdrExecutablePath = herdrExecutablePath ?? other.herdrExecutablePath
         password = password ?? other.password
         privateKey = privateKey ?? other.privateKey
         privateKeyPassphrase = privateKeyPassphrase ?? other.privateKeyPassphrase

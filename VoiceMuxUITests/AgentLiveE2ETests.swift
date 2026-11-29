@@ -23,7 +23,6 @@ final class AgentLiveE2ETests: AgentUITestCase {
         var port: String?
         let username: String
         var tmuxExecutablePath: String?
-        var herdrExecutablePath: String?
     }
 
     private var harness: LiveSSHHarness { LiveSSHHarness(testName: name) }
@@ -249,7 +248,6 @@ final class AgentLiveE2ETests: AgentUITestCase {
         if let tmux = ssh.tmuxExecutablePath {
             app.launchEnvironment["VOICEMUX_DEBUG_TMUX_EXECUTABLE_PATH"] = tmux
         }
-        app.launchEnvironment["VOICEMUX_DEBUG_HERDR_EXECUTABLE_PATH"] = ssh.herdrExecutablePath ?? "/nonexistent/herdr"
         // XCTest records the launch environment in the result bundle, so the app reads both credentials
         // from their files itself; only the paths are passed.
         app.launchEnvironment["VOICEMUX_DEBUG_CREDENTIALS_FILE"] = sshConfigurationPath

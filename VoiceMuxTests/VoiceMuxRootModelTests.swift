@@ -138,35 +138,6 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertNotNil(harness.model.library.workspace(id: opened.id))
     }
 
-    func testDiscoveredTmuxSessionDoesNotOpenSameNamedHerdrWorkspace() async throws {
-        let pair = makePasswordBackedServer()
-        let herdrOps = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "ops")
-        let discoverer = RecordingTmuxSessionDiscoverer(
-            results: [.success(["ops"]), .success(["ops"]), .success(["ops"])]
-        )
-        let harness = makeRootModelHarness(
-            servers: [pair.server],
-            workspaces: [herdrOps],
-            identities: [pair.identity],
-            tmuxSessionDiscoverer: { target, _, _ in
-                try await discoverer.discover(target)
-            }
-        )
-        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
-        await harness.model.load()
-        let didLoadSessions = await waitUntil {
-            harness.model.sessionDiscovery(for: pair.server.id).tmux.phase == .loaded
-        }
-        XCTAssertTrue(didLoadSessions)
-
-        await harness.model.connectToDiscoveredSession(SessionLocator(backend: .tmux, name: "ops"), on: pair.server.id)
-
-        let opened = try XCTUnwrap(harness.model.activeSessions.first)
-        XCTAssertNotEqual(opened.id, herdrOps.id)
-        XCTAssertEqual(opened.target.locator, SessionLocator(backend: .tmux, name: "ops"))
-        XCTAssertEqual(harness.model.library.workspace(id: herdrOps.id), herdrOps)
-    }
-
     func testLaunchDiscoveryStartsForEverySavedServer() async throws {
         let first = makePasswordBackedServer()
         let second = makePasswordBackedServer()
@@ -252,67 +223,6 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
     }
 
-    func testHerdrSessionsAreDiscoveredAlongsideTmux() async throws {
-        let pair = makePasswordBackedServer()
-        let herdrSessions = [
-            DiscoveredSession(name: "default", isRunning: true),
-            DiscoveredSession(name: "agents", isRunning: false),
-        ]
-        let harness = makeRootModelHarness(
-            servers: [pair.server],
-            workspaces: [],
-            identities: [pair.identity],
-            tmuxSessionDiscoverer: { _, _, _ in ["main"] },
-            herdrSessionDiscoverer: { _, _, _ in herdrSessions }
-        )
-        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
-        await harness.model.load()
-
-        let didLoad = await waitUntil {
-            let discovery = harness.model.sessionDiscovery(for: pair.server.id)
-            return discovery.tmux.phase == .loaded && discovery.herdr.phase == .loaded
-        }
-        XCTAssertTrue(didLoad)
-        let discovery = harness.model.sessionDiscovery(for: pair.server.id)
-        XCTAssertEqual(discovery.tmux.sessions, running(["main"]))
-        XCTAssertEqual(discovery.herdr.sessions, herdrSessions)
-        XCTAssertEqual(harness.model.discoveryNotices(for: pair.server.id), .none)
-    }
-
-    /// A missing Herdr is Herdr's own problem: the server is still checked, and its saved Herdr sessions stay.
-    func testAMissingHerdrIsHerdrsProblemAlone() async throws {
-        let pair = makePasswordBackedServer()
-        let saved = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "default")
-        let harness = makeRootModelHarness(
-            servers: [pair.server],
-            workspaces: [saved],
-            identities: [pair.identity],
-            tmuxSessionDiscoverer: { _, _, _ in ["main"] },
-            herdrSessionDiscoverer: { _, _, _ in
-                throw RemoteProgramFailure.notFound
-            }
-        )
-        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
-        await harness.model.load()
-
-        let didFinish = await waitUntil {
-            let discovery = harness.model.sessionDiscovery(for: pair.server.id)
-            return discovery.tmux.phase == .loaded && discovery.herdr.phase == .failed
-        }
-        XCTAssertTrue(didFinish)
-        XCTAssertEqual(
-            harness.model.discoveryNotices(for: pair.server.id),
-            ServerDiscoveryNotices(hostKey: nil, checkFailed: false, backendProblems: [.herdr: .notFound])
-        )
-        let discovery = harness.model.sessionDiscovery(for: pair.server.id)
-        XCTAssertEqual(discovery.tmux.executablePath, Self.tmuxPath)
-        XCTAssertNil(discovery.herdr.executablePath)
-        // A failed Herdr discovery hides none of its saved sessions.
-        XCTAssertTrue(
-            SessionReconciliation.includesSavedWorkspace(saved, discoveries: harness.model.sessionDiscoveries)
-        )
-    }
-
     /// With a path set in Edit Server, nothing that can run there is that path's problem, not a missing tmux.
     func testNothingAtThePathSetIsThatPathsProblem() async throws {
         let pair = makePasswordBackedServer()
@@ -333,150 +243,6 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(
             harness.model.discoveryNotices(for: server.id).backendProblems[.tmux],
             .notAtPath("/opt/tools/tmux")
-        )
-    }
-
-    /// A failure that isn't either backend's, such as the server being unreachable, is the server's.
-    func testAServerNeitherBackendCouldCheckIsAFailedCheck() async throws {
-        struct Unreachable: Error {}
-        let pair = makePasswordBackedServer()
-        let harness = makeRootModelHarness(
-            servers: [pair.server],
-            workspaces: [],
-            identities: [pair.identity],
-            tmuxSessionDiscoverer: { _, _, _ in throw Unreachable() },
-            herdrSessionDiscoverer: { _, _, _ in throw Unreachable() }
-        )
-        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
-        await harness.model.load()
-
-        let didFail = await waitUntil {
-            let discovery = harness.model.sessionDiscovery(for: pair.server.id)
-            return discovery.tmux.phase == .failed && discovery.herdr.phase == .failed
-        }
-        XCTAssertTrue(didFail)
-        XCTAssertEqual(
-            harness.model.discoveryNotices(for: pair.server.id),
-            ServerDiscoveryNotices(hostKey: nil, checkFailed: true, backendProblems: [:])
-        )
-    }
-
-    /// A host key to review stops both backends' checks, so it's the only notice, whatever else failed.
-    func testAHostKeyToReviewIsTheOnlyNotice() {
-        let challenge = makeHostKeyChallenge(serverID: UUID(), host: "server.example.com")
-        let discovery = ServerSessionDiscovery(
-            tmux: SessionDiscoveryState.idle.failingRefresh(hostKeyChallenge: challenge),
-            herdr: SessionDiscoveryState.idle.failingRefresh(problem: .notFound)
-        )
-        XCTAssertEqual(
-            discovery.notices,
-            ServerDiscoveryNotices(hostKey: challenge, checkFailed: false, backendProblems: [:])
-        )
-        XCTAssertTrue(discovery.notices.isServerUnchecked)
-    }
-
-    /// A backend that failed for a reason that isn't its own, while the other was checked, leaves no notice:
-    /// the server answered, and nothing says what to fix.
-    func testABackendFailingForAnotherReasonIsNoNotice() {
-        let discovery = ServerSessionDiscovery(
-            tmux: SessionDiscoveryState.idle.finishingRefresh(with: tmuxListing(["main"])),
-            herdr: SessionDiscoveryState.idle.failingRefresh()
-        )
-        XCTAssertEqual(discovery.notices, .none)
-    }
-
-    /// Edit Server opens Advanced only for a problem the server page shows.
-    func testABackendsProblemShowsWhereItsSessionsAreSaved() {
-        let herdrMissing = ServerSessionDiscovery(
-            tmux: SessionDiscoveryState.idle.finishingRefresh(with: tmuxListing(["main"])),
-            herdr: SessionDiscoveryState.idle.failingRefresh(problem: .notFound)
-        ).notices
-        XCTAssertFalse(herdrMissing.showsBackendProblem(savedBackends: []))
-        XCTAssertFalse(herdrMissing.showsBackendProblem(savedBackends: [.tmux]))
-        XCTAssertTrue(herdrMissing.showsBackendProblem(savedBackends: [.tmux, .herdr]))
-
-        let neither = ServerSessionDiscovery(
-            tmux: SessionDiscoveryState.idle.failingRefresh(problem: .notFound),
-            herdr: SessionDiscoveryState.idle.failingRefresh(problem: .notFound)
-        ).notices
-        XCTAssertTrue(neither.showsBackendProblem(savedBackends: []))
-    }
-
-    func testNeitherBackendInstalledIsBothNotFound() {
-        let neither = ServerSessionDiscovery(
-            tmux: SessionDiscoveryState.idle.failingRefresh(problem: .notFound),
-            herdr: SessionDiscoveryState.idle.failingRefresh(problem: .notFound)
-        )
-        XCTAssertTrue(neither.notices.isNeitherBackendInstalled)
-        XCTAssertFalse(neither.notices.isServerUnchecked)
-
-        let broken = BackendProblem.couldNotStart(path: nil, message: "sh: 1: exec: /usr/bin/tmux: Exec format error")
-        let tmuxBroken = ServerSessionDiscovery(
-            tmux: SessionDiscoveryState.idle.failingRefresh(problem: broken),
-            herdr: SessionDiscoveryState.idle.failingRefresh(problem: .notFound)
-        )
-        XCTAssertFalse(tmuxBroken.notices.isNeitherBackendInstalled)
-        XCTAssertEqual(tmuxBroken.notices.backendProblems, [.tmux: broken, .herdr: .notFound])
-
-        // Nothing at the path set counts as not found: the server page still says neither was found.
-        let pathSet = ServerSessionDiscovery(
-            tmux: SessionDiscoveryState.idle.failingRefresh(problem: .notAtPath("/opt/tmux")),
-            herdr: SessionDiscoveryState.idle.failingRefresh(problem: .notFound)
-        )
-        XCTAssertTrue(pathSet.notices.isNeitherBackendInstalled)
-    }
-
-    /// Herdr's discovery hides a saved Herdr session it no longer lists, as tmux's does for tmux; neither
-    /// hides the other backend's sessions.
-    func testEachBackendsDiscoveryHidesOnlyItsOwnSavedSessions() async throws {
-        let pair = makePasswordBackedServer()
-        let gone = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "gone")
-        let listed = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "default")
-        let tmuxNamedLikeHerdr = SavedWorkspace(serverID: pair.server.id, backend: .tmux, sessionName: "default")
-        let harness = makeRootModelHarness(
-            servers: [pair.server],
-            workspaces: [gone, listed, tmuxNamedLikeHerdr],
-            identities: [pair.identity],
-            tmuxSessionDiscoverer: { _, _, _ in ["default"] },
-            herdrSessionDiscoverer: { _, _, _ in [DiscoveredSession(name: "default", isRunning: false)] }
-        )
-        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
-        await harness.model.load()
-
-        let didLoad = await waitUntil {
-            let discovery = harness.model.sessionDiscovery(for: pair.server.id)
-            return discovery.tmux.phase == .loaded && discovery.herdr.phase == .loaded
-        }
-        XCTAssertTrue(didLoad)
-        let discoveries = harness.model.sessionDiscoveries
-        XCTAssertFalse(SessionReconciliation.includesSavedWorkspace(gone, discoveries: discoveries))
-        XCTAssertTrue(SessionReconciliation.includesSavedWorkspace(listed, discoveries: discoveries))
-        XCTAssertTrue(SessionReconciliation.includesSavedWorkspace(tmuxNamedLikeHerdr, discoveries: discoveries))
-    }
-
-    func testADiscoveredHerdrSessionOpensAsHerdr() async throws {
-        let pair = makePasswordBackedServer()
-        let harness = makeRootModelHarness(
-            servers: [pair.server],
-            workspaces: [],
-            identities: [pair.identity],
-            herdrSessionDiscoverer: { _, _, _ in [DiscoveredSession(name: "agents", isRunning: false)] }
-        )
-        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
-        await harness.model.load()
-
-        await harness.model.connectToDiscoveredSession(
-            SessionLocator(backend: .herdr, name: "agents"),
-            on: pair.server.id
-        )
-
-        XCTAssertEqual(
-            harness.model.activeSessions.map(\.target.locator),
-            [SessionLocator(backend: .herdr, name: "agents")]
-        )
-        XCTAssertEqual(
-            harness.model.library.workspaces(for: pair.server.id).map(\.locator),
-            [SessionLocator(backend: .herdr, name: "agents")]
         )
     }
 
@@ -543,7 +309,12 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(harness.model.state, .library)
         XCTAssertTrue(harness.model.activeSessions.isEmpty)
 
-        harness.model.refreshSessions(for: pair.server.id)
+        // The failed refresh publishes its result before it ends, so a retry is asked for until one starts.
+        let didStartRetry = await waitUntil {
+            harness.model.refreshSessions(for: pair.server.id)
+            return harness.model.sessionDiscovery(for: pair.server.id).isLoading
+        }
+        XCTAssertTrue(didStartRetry)
         harness.model.refreshSessions(for: pair.server.id)
         let didRetry = await waitUntil {
             harness.model.sessionDiscovery(for: pair.server.id).tmux.sessionNames == ["main"]
@@ -600,54 +371,6 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertTrue(didRetry)
         let discoveryCount = await discoverer.targets().count
         XCTAssertEqual(discoveryCount, 2)
-    }
-
-    /// Opening a tmux session cancels its server's refresh, which may have listed tmux's sessions but not yet
-    /// Herdr's. Once the session connects the server is checked again, so Herdr's sessions show without a
-    /// manual refresh.
-    func testConnectedSessionChecksTheBackendACancelledRefreshLeftUnlisted() async throws {
-        let pair = makePasswordBackedServer()
-        let workspace = SavedWorkspace(serverID: pair.server.id, sessionName: "main")
-        let herdrDiscoverer = FirstSuspendingTmuxSessionDiscoverer(laterNames: ["agents"])
-        let harness = makeRootModelHarness(
-            servers: [pair.server],
-            workspaces: [workspace],
-            identities: [pair.identity],
-            tmuxSessionDiscoverer: { _, _, _ in ["main"] },
-            herdrSessionDiscoverer: { target, _, _ in
-                await herdrDiscoverer.discover(target).map { DiscoveredSession(name: $0, isRunning: true) }
-            }
-        )
-        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
-        await harness.model.load()
-        await herdrDiscoverer.waitForFirstCall()
-        let tmuxListed = await waitUntil {
-            harness.model.sessionDiscovery(for: pair.server.id).tmux.phase == .loaded
-        }
-        XCTAssertTrue(tmuxListed)
-
-        await harness.model.connect(to: workspace.id)
-        let cancelled = harness.model.sessionDiscovery(for: pair.server.id)
-        XCTAssertEqual(cancelled.tmux.phase, .loaded)
-        XCTAssertEqual(cancelled.herdr, .idle)
-        XCTAssertFalse(cancelled.isIdle)
-        XCTAssertTrue(cancelled.hasIdleBackend)
-
-        let instanceID = try XCTUnwrap(harness.model.activeSessions.first?.instanceID)
-        _ = harness.model.handleTerminalRuntimeStateUpdate(
-            TerminalRuntimeStateUpdate(
-                workspaceID: workspace.id,
-                instanceID: instanceID,
-                state: .connected,
-                source: .readiness
-            )
-        )
-
-        let herdrListed = await waitUntil {
-            harness.model.sessionDiscovery(for: pair.server.id).herdr.sessionNames == ["agents"]
-        }
-        XCTAssertTrue(herdrListed)
-        await herdrDiscoverer.resumeFirst(with: [])
     }
 
     /// Going to the background cancels a server's first check; returning to the app checks the server again, so the
@@ -718,47 +441,6 @@ final class VoiceMuxRootModelTests: XCTestCase {
         networkPath.becomeUsable()
         let checked = await waitUntil { reasons.withLockedValue { $0 } == ["network"] }
         XCTAssertTrue(checked, "checks: \(reasons.withLockedValue { $0 })")
-    }
-
-    func testCancelledCurrentTmuxRefreshReturnsToIdleAndCanRetry() async throws {
-        let pair = makePasswordBackedServer()
-        let discoverer = RecordingTmuxSessionDiscoverer(
-            results: [
-                .failure(CancellationError()),
-                .success(["main"]),
-            ]
-        )
-        let harness = makeRootModelHarness(
-            servers: [pair.server],
-            identities: [pair.identity],
-            tmuxSessionDiscoverer: { target, _, _ in
-                try await discoverer.discover(target)
-            }
-        )
-        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
-        await harness.model.load()
-
-        while await discoverer.targets().isEmpty {
-            await Task.yield()
-        }
-        let didReturnToIdle = await waitUntil {
-            harness.model.sessionDiscovery(for: pair.server.id).tmux == .idle
-        }
-        XCTAssertTrue(didReturnToIdle)
-
-        // Herdr's discovery runs in the same refresh, and a request made before it ends joins that refresh rather
-        // than starting another; each call here either waits out that refresh or is the retry.
-        for _ in 0..<2 {
-            guard await discoverer.targets().count < 2 else { break }
-            await harness.model.refreshSessionsAndWait(for: pair.server.id)
-        }
-        let didRetry = await waitUntil {
-            harness.model.sessionDiscovery(for: pair.server.id).tmux
-                == SessionDiscoveryState.idle.finishingRefresh(with: tmuxListing(["main"]))
-        }
-        XCTAssertTrue(didRetry)
-        let discoveryCount = await discoverer.targets().count
-        XCTAssertEqual(discoveryCount, 2)
     }
 
     func testDeletedServerRejectsStaleTmuxRefreshResult() async throws {
@@ -1778,45 +1460,6 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(verifiedTarget.sshAuth.credential, .password("demo-password"))
     }
 
-    func testNewServerWithoutTmuxIsSaved() async throws {
-        let discoverer = RecordingTmuxSessionDiscoverer(
-            results: [
-                .failure(
-                    RemoteProgramFailure.notFound
-                ),
-            ]
-        )
-        let harness = makeRootModelHarness(
-            tmuxSessionDiscoverer: { target, _, _ in
-                try await discoverer.discover(target)
-            }
-        )
-        await harness.model.load()
-        harness.model.beginNewServer()
-        harness.model.updateDraft { draft in
-            draft.displayName = "Herdr Only"
-            draft.host = "server.example.com"
-            draft.port = "22"
-            draft.username = "demo"
-            draft.password = "demo-password"
-        }
-
-        let savedServerID = await harness.model.saveAndConnect()
-
-        let serverID = try XCTUnwrap(savedServerID)
-        XCTAssertEqual(harness.model.state, .library)
-        let snapshot = try await harness.profileRepository.loadSnapshot()
-        XCTAssertNotNil(snapshot.server(id: serverID))
-        let discoveryFailed = await waitUntil {
-            harness.model.sessionDiscovery(for: serverID).tmux.phase == .failed
-        }
-        XCTAssertTrue(discoveryFailed)
-        XCTAssertEqual(
-            harness.model.sessionDiscovery(for: serverID).tmux.problem,
-            .notFound
-        )
-    }
-
     func testDiscoveryFailureOtherThanTmuxStaysGeneric() async throws {
         let pair = makePasswordBackedServer()
         let discoverer = RecordingTmuxSessionDiscoverer(
@@ -2606,41 +2249,6 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(setup.draft.sessionName, "")
         XCTAssertEqual(setup.validation, .empty)
         XCTAssertEqual(setup.mode, .newWorkspace(server.id))
-    }
-
-    /// A new session starts on the kind last opened on its server, and a Herdr one on Herdr's default
-    /// name.
-    func testBeginNewWorkspaceStartsOnTheServersLastUsedKind() async throws {
-        let passwordBackedServer = makePasswordBackedServer()
-        let server = passwordBackedServer.server
-        let other = SavedServer(displayName: "Other", host: "other.example.com", username: "demo", identityID: UUID())
-        let harness = makeRootModelHarness(
-            servers: [server, other],
-            workspaces: [
-                SavedWorkspace(serverID: server.id, sessionName: "build", lastOpenedAt: Date(timeIntervalSince1970: 100)),
-                SavedWorkspace(
-                    serverID: server.id,
-                    backend: .herdr,
-                    sessionName: "agents",
-                    lastOpenedAt: Date(timeIntervalSince1970: 200)
-                ),
-                SavedWorkspace(serverID: other.id, sessionName: "main", lastOpenedAt: Date(timeIntervalSince1970: 300)),
-            ],
-            identities: [passwordBackedServer.identity]
-        )
-        await harness.model.load()
-        await harness.model.showLibrary()
-
-        XCTAssertTrue(harness.model.beginNewWorkspace(for: server.id))
-        let herdr = try XCTUnwrap(harness.model.connectionSetup?.draft)
-        XCTAssertEqual(herdr.backend, .herdr)
-        XCTAssertEqual(herdr.sessionName, "default")
-        harness.model.cancelSetup()
-
-        XCTAssertTrue(harness.model.beginNewWorkspace(for: other.id))
-        let tmux = try XCTUnwrap(harness.model.connectionSetup?.draft)
-        XCTAssertEqual(tmux.backend, .tmux)
-        XCTAssertEqual(tmux.sessionName, "")
     }
 
     func testBeginNewWorkspaceReportsFailureWhileAnotherSetupOwnsTheModel() async throws {
@@ -5189,9 +4797,8 @@ final class VoiceMuxRootModelTests: XCTestCase {
         SessionListing(executablePath: Self.tmuxPath, sessions: running(names))
     }
 
-    /// Where the harness's discovery finds tmux and Herdr.
+    /// Where the harness's discovery finds tmux.
     nonisolated static let tmuxPath = "/usr/bin/tmux"
-    nonisolated static let herdrPath = "/usr/local/bin/herdr"
 
     /// `TmuxScreenModel` starts connecting in `init`.
     private func waitForConnecting(
@@ -5327,361 +4934,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
     }
 
-    // MARK: - Herdr sessions
-
-    /// A Herdr session opens its bridge through the app's dependencies and gets no tmux transport.
-    /// The root shows it while it's the selected session: Home hides it, coming back shows it again,
-    /// and disconnecting closes its bridge.
-    func testHerdrSessionOpensItsBridgeAndIsShownWhileSelected() async throws {
-        let pair = makePasswordBackedServer()
-        let workspace = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "agents")
-        let opener = RecordingHerdrBridgeOpener()
-        let transportFactory = RecordingRootTransportFactory()
-        let harness = makeRootModelHarness(
-            servers: [pair.server],
-            workspaces: [workspace],
-            identities: [pair.identity],
-            transportFactory: { target, trustedHostStore, _ in
-                transportFactory.makeTransport(target: target, trustedHostStore: trustedHostStore)
-            },
-            herdrBridgeOpener: { target, _, _, _ in await opener.open(target) }
-        )
-        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
-        await harness.model.load()
-        await harness.model.connect(to: workspace.id)
-
-        let session = try XCTUnwrap(harness.model.activeSessions.first)
-        guard case .herdr(let model) = harness.model.terminalRuntime(for: session) else {
-            return XCTFail("expected a Herdr runtime")
-        }
-        let bridge = try await opener.bridge(0)
-        let openedLocators = await opener.targets.map(\.locator)
-        XCTAssertEqual(openedLocators, [SessionLocator(backend: .herdr, name: "agents")])
-        XCTAssertTrue(transportFactory.targets.isEmpty, "\(transportFactory.targets)")
-
-        model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 390, height: 844), scale: 3)
-        await bridge.serve(try HerdrServerScript.welcome() + HerdrServerScript.snapshot(revision: 1))
-        var index = 0
-        let shown = try await nextSurfaceSet(bridge, from: &index)
-        XCTAssertTrue(shown)
-
-        await harness.model.showLibrary()
-        let hiddenAtHome = try await nextSurfaceSet(bridge, from: &index)
-        XCTAssertFalse(hiddenAtHome)
-
-        harness.model.showActiveSession(workspace.id)
-        let shownAgain = try await nextSurfaceSet(bridge, from: &index)
-        XCTAssertTrue(shownAgain)
-
-        harness.model.disconnectActiveSession(workspace.id)
-        let closed = await eventually { await bridge.isClosed }
-        XCTAssertTrue(closed)
-    }
-
-    /// A reconnect keeps a Herdr session's model and instance, so its panes keep the last frame, and
-    /// the model opens a new bridge in place of the old one.
-    func testHerdrReconnectKeepsTheModelAndOpensANewBridge() async throws {
-        let pair = makePasswordBackedServer()
-        let workspace = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "agents")
-        let opener = RecordingHerdrBridgeOpener()
-        let harness = makeRootModelHarness(
-            servers: [pair.server],
-            workspaces: [workspace],
-            identities: [pair.identity],
-            herdrBridgeOpener: { target, _, _, _ in await opener.open(target) }
-        )
-        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
-        await harness.model.load()
-        await harness.model.connect(to: workspace.id)
-        let session = try XCTUnwrap(harness.model.activeSessions.first)
-        guard case .herdr(let model) = harness.model.terminalRuntime(for: session) else {
-            return XCTFail("expected a Herdr runtime")
-        }
-        let first = try await opener.bridge(0)
-
-        harness.model.reconnectActiveSession(workspace.id, source: .manualButton)
-
-        _ = try await opener.bridge(1)
-        let reconnected = try XCTUnwrap(harness.model.activeSessions.first)
-        XCTAssertEqual(reconnected.instanceID, session.instanceID)
-        guard case .herdr(let reconnectedModel) = harness.model.terminalRuntime(for: reconnected) else {
-            return XCTFail("expected a Herdr runtime")
-        }
-        XCTAssertTrue(reconnectedModel === model)
-        let firstClosed = await eventually { await first.isClosed }
-        XCTAssertTrue(firstClosed)
-    }
-
-    /// A Herdr session reconnects by itself, on Herdr's schedule, so the root doesn't reconnect it too
-    /// when it reports a lost connection.
-    func testTheRootLeavesAHerdrSessionsReconnectsToIt() async throws {
-        let pair = makePasswordBackedServer()
-        let workspace = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "agents")
-        let opener = RecordingHerdrBridgeOpener()
-        let harness = makeRootModelHarness(
-            servers: [pair.server],
-            workspaces: [workspace],
-            identities: [pair.identity],
-            herdrBridgeOpener: { target, _, _, _ in await opener.open(target) }
-        )
-        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
-        await harness.model.load()
-        await harness.model.connect(to: workspace.id)
-        let session = try XCTUnwrap(harness.model.activeSessions.first)
-        _ = try await opener.bridge(0)
-
-        let reason = TerminalDisconnectReason(kind: .transportIO, message: "The connection to Herdr closed.")
-        let outcome = harness.model.handleTerminalRuntimeStateUpdate(
-            TerminalRuntimeStateUpdate(
-                workspaceID: workspace.id,
-                instanceID: session.instanceID,
-                state: .disconnected(reason),
-                source: .runtime
-            )
-        )
-
-        XCTAssertEqual(outcome, .applied(.disconnected(reason)))
-        XCTAssertEqual(harness.model.activeSessions.first?.instanceID, session.instanceID)
-        try await Task.sleep(for: .milliseconds(200))
-        let opened = await opener.targets.count
-        XCTAssertEqual(opened, 1)
-    }
-
-    /// A Herdr model made before its server was edited isn't reconnected in place: the reconnect
-    /// replaces it, as for tmux, and the new bridge opens with the edited profile.
-    func testHerdrReconnectAfterAServerEditReplacesTheModel() async throws {
-        let pair = makePasswordBackedServer()
-        let workspace = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "agents")
-        let opener = RecordingHerdrBridgeOpener()
-        let harness = makeRootModelHarness(
-            servers: [pair.server],
-            workspaces: [workspace],
-            identities: [pair.identity],
-            herdrBridgeOpener: { target, _, _, _ in await opener.open(target) }
-        )
-        try await harness.credentialStore.saveCredential(
-            .password("demo-password"),
-            identityID: pair.identity.id
-        )
-        await harness.model.load()
-        await harness.model.connect(to: workspace.id)
-        let session = try XCTUnwrap(harness.model.activeSessions.first)
-        guard case .herdr(let model) = harness.model.terminalRuntime(for: session) else {
-            return XCTFail("expected a Herdr runtime")
-        }
-        _ = try await opener.bridge(0)
-
-        await harness.model.beginEditServer(serverID: pair.server.id)
-        harness.model.updateDraft { draft in
-            draft.host = "updated.example.com"
-        }
-        await harness.model.saveAndConnect()
-        harness.model.reconnectActiveSession(workspace.id, source: .manualButton)
-
-        _ = try await opener.bridge(1)
-        let reconnected = try XCTUnwrap(harness.model.activeSessions.first)
-        XCTAssertNotEqual(reconnected.instanceID, session.instanceID)
-        guard case .herdr(let replacement) = harness.model.terminalRuntime(for: reconnected) else {
-            return XCTFail("expected a Herdr runtime")
-        }
-        XCTAssertFalse(replacement === model)
-        let hosts = await opener.targets.map(\.server.host)
-        XCTAssertEqual(hosts, ["build.example.test", "updated.example.com"])
-    }
-
-    /// An agent waiting in another tab of a Herdr session behind Home shows as a banner naming the
-    /// session; tapping it opens the session and asks Herdr to focus the agent's pane right after the
-    /// show, which takes the phone to the pane's tab.
-    func testTappingAHerdrNotificationOpensItsSessionAtItsPane() async throws {
-        let (harness, workspace, bridge) = try await connectedHerdrSession(agentStatus: .blocked)
-        await harness.model.showLibrary()
-        XCTAssertEqual(harness.model.state, .library)
-
-        await bridge.serve(HerdrServerScript.notification(
-            .needsAttention,
-            title: "claude needs attention",
-            body: "w1 · 1 · build",
-            agent: "claude",
-            workspace: "w1",
-            tab: "t2",
-            pane: "w1:p3"
-        ))
-        let shown = await waitUntil(timeout: 3) { harness.model.herdrNotifications.banner != nil }
-        XCTAssertTrue(shown, "no banner")
-        let banner = try XCTUnwrap(harness.model.herdrNotifications.banner)
-        XCTAssertEqual(banner.notification.title, "claude needs attention")
-        XCTAssertEqual(banner.origin.sessionName, "agents")
-        XCTAssertEqual(banner.origin.serverName, "Build Host")
-        XCTAssertEqual(banner.origin.place, HerdrNotificationPlace(workspace: "voicemux", tab: "t2"))
-        XCTAssertEqual(
-            HerdrNotificationBannerContent(banner, fromShownSession: false).place,
-            "Build Host · agents · voicemux › t2"
-        )
-
-        let beforeTap = await bridge.writtenCount
-        harness.model.openHerdrNotification(banner)
-
-        XCTAssertEqual(harness.model.state, .terminal(workspace.id))
-        XCTAssertNil(harness.model.herdrNotifications.banner)
-        var writes: [ClientWrite] = []
-        for position in beforeTap..<(beforeTap + 4) {
-            writes.append(try ClientWrite.decode(try await bridge.written(position)))
-        }
-        let show = try XCTUnwrap(writes.firstIndex { if case .surfaceSet(_, true) = $0 { true } else { false } })
-        let focus = try XCTUnwrap(writes.firstIndex { if case .paneFocus(_, "w1:p3") = $0 { true } else { false } })
-        XCTAssertLessThan(show, focus)
-    }
-
-    /// New Workspace under a Herdr session that isn't on screen shows the session and makes the workspace as
-    /// part of its show, beside the workspace this phone has there.
-    func testNewWorkspaceUnderASessionNotOnScreenShowsItAndMakesTheWorkspace() async throws {
-        let (harness, workspace, bridge) = try await connectedHerdrSession(agentStatus: .working)
-        let listed = await waitUntil(timeout: 3) { harness.model.herdrPlaces(of: workspace.id)?.outline != nil }
-        XCTAssertTrue(listed, "the session's workspaces weren't listed")
-        await harness.model.showLibrary()
-        // Leaving for Home hides the session; the New Workspace's writes follow the hide's.
-        var beforeTap = 0
-        while true {
-            let write = try ClientWrite.decode(try await bridge.written(beforeTap))
-            beforeTap += 1
-            if case .surfaceSet(_, false) = write { break }
-        }
-
-        harness.model.createHerdrWorkspace(in: workspace.id)
-
-        XCTAssertEqual(harness.model.state, .terminal(workspace.id))
-        var writes: [ClientWrite] = []
-        for position in beforeTap..<(beforeTap + 4) {
-            writes.append(try ClientWrite.decode(try await bridge.written(position)))
-        }
-        let show = try XCTUnwrap(writes.firstIndex { if case .surfaceSet(_, true) = $0 { true } else { false } })
-        let created = try XCTUnwrap(writes.firstIndex {
-            if case .command(_, "workspace.create", ["source_workspace_id": "w1", "focus": "true"]) = $0 { true } else { false }
-        })
-        XCTAssertLessThan(show, created)
-    }
-
-    /// A workspace row offers its close and rename only for the session on screen, since Herdr refuses
-    /// commands from a hidden session. Its close always asks first, saying what closes, and agreeing closes
-    /// it with Herdr's client's `workspace.close`.
-    func testAHerdrWorkspaceRowClosesOnlyInTheSessionOnScreen() async throws {
-        let (harness, workspace, bridge) = try await connectedHerdrSession(agentStatus: .working)
-        let listed = await waitUntil(timeout: 3) { harness.model.herdrPlaces(of: workspace.id)?.outline != nil }
-        XCTAssertTrue(listed, "the session's workspaces weren't listed")
-
-        let confirmation = try XCTUnwrap(harness.model.herdrWorkspaceCloseConfirmation("w1", in: workspace.id))
-        XCTAssertEqual([confirmation.label, "\(confirmation.tabCount)", "\(confirmation.paneCount)"], ["voicemux", "2", "2"])
-        XCTAssertEqual(harness.model.herdrWorkspaceRenameField("w1", in: workspace.id)?.name, "voicemux")
-        let before = await bridge.writtenCount
-        harness.model.closeHerdrWorkspace(confirmed: confirmation, in: workspace.id)
-        var close: (method: String, params: [String: String])?
-        for position in before..<(before + 6) {
-            if case .command(_, let method, let params) = try ClientWrite.decode(try await bridge.written(position)) {
-                close = (method, params)
-                break
-            }
-        }
-        XCTAssertEqual(close?.method, "workspace.close")
-        XCTAssertEqual(close?.params, ["workspace_id": "w1", "close_group": "false"])
-
-        await harness.model.showLibrary()
-        XCTAssertNil(harness.model.herdrWorkspaceCloseConfirmation("w1", in: workspace.id))
-        XCTAssertNil(harness.model.herdrWorkspaceRenameField("w1", in: workspace.id))
-    }
-
-    /// Sessions observes the actual adapter notice, rather than reading a copied error once on opening.
-    func testWorkspaceCommandFailurePublishesThroughTheCurrentSessionsScreen() async throws {
-        let (harness, workspace, _) = try await connectedHerdrSession(agentStatus: .idle)
-        let screen = try XCTUnwrap(harness.model.herdrScreen(of: workspace.id))
-        var published: [String] = []
-        let watch = screen.objectWillChange.sink {
-            if let message = screen.commandFailureEvent?.message { published.append(message) }
-        }
-        defer { watch.cancel() }
-
-        harness.model.renameHerdrWorkspace("removed", to: "docs", bootID: "boot", in: workspace.id)
-
-        XCTAssertEqual(published, ["Herdr: rename workspace failed"])
-        XCTAssertEqual(screen.commandFailureEvent?.message, "Herdr: rename workspace failed")
-        await harness.model.showLibrary()
-        XCTAssertNil(harness.model.herdrScreen(of: workspace.id), "A hidden session cannot issue workspace commands.")
-    }
-
-    /// An open Herdr session's agents are listed, as the phone shows them, until the session closes; an
-    /// agent's row opens the session and asks Herdr to focus the agent's pane right after the show, as a
-    /// banner does.
-    func testAnAgentsRowOpensItsSessionAtItsPane() async throws {
-        let (harness, workspace, bridge) = try await connectedHerdrSession(agentStatus: .blocked)
-        let listed = await waitUntil(timeout: 3) { harness.model.herdrAgents(of: workspace.id)?.agents.isEmpty == false }
-        XCTAssertTrue(listed, "the session's agents weren't listed")
-        let agents = try XCTUnwrap(harness.model.herdrAgents(of: workspace.id))
-        XCTAssertEqual(agents.agents.map(\.paneID), ["w1:p3"])
-        XCTAssertEqual(agents.status(ofTab: "t2"), .blocked)
-        await harness.model.showLibrary()
-        // Leaving for Home hides the session; the tap's writes follow the hide's.
-        var beforeTap = 0
-        while true {
-            let write = try ClientWrite.decode(try await bridge.written(beforeTap))
-            beforeTap += 1
-            if case .surfaceSet(_, false) = write { break }
-        }
-
-        harness.model.openHerdrSession(workspace.id, atPane: "w1:p3", bootID: agents.bootID)
-
-        XCTAssertEqual(harness.model.state, .terminal(workspace.id))
-        var writes: [ClientWrite] = []
-        for position in beforeTap..<(beforeTap + 4) {
-            writes.append(try ClientWrite.decode(try await bridge.written(position)))
-        }
-        let show = try XCTUnwrap(writes.firstIndex { if case .surfaceSet(_, true) = $0 { true } else { false } })
-        let focus = try XCTUnwrap(writes.firstIndex { if case .paneFocus(_, "w1:p3") = $0 { true } else { false } })
-        XCTAssertLessThan(show, focus)
-
-        harness.model.disconnectActiveSession(workspace.id)
-        XCTAssertNil(harness.model.herdrAgents(of: workspace.id))
-    }
-
-    /// Nothing shows for the tab on screen; a session's banner goes when the session is closed.
-    func testAHerdrBannerSkipsTheTabOnScreenAndGoesWithItsSession() async throws {
-        let (harness, workspace, bridge) = try await connectedHerdrSession(agentStatus: .blocked, agentTab: "t1")
-        await bridge.serve(HerdrServerScript.notification(
-            .needsAttention,
-            title: "claude needs attention",
-            workspace: "w1",
-            tab: "t1",
-            pane: "w1:p3"
-        ))
-        try await Task.sleep(for: .milliseconds(1300))
-        XCTAssertNil(harness.model.herdrNotifications.banner, "a banner showed for the tab on screen")
-
-        await bridge.serve(HerdrServerScript.notification(.custom, title: "build passed"))
-        let shown = await waitUntil(timeout: 2) { harness.model.herdrNotifications.banner != nil }
-        XCTAssertTrue(shown, "no banner")
-        harness.model.disconnectActiveSession(workspace.id)
-        XCTAssertNil(harness.model.herdrNotifications.banner)
-    }
-
-    /// A bell in the Herdr session on screen vibrates at once, and an agent's banner for another tab
-    /// when it shows, as its pairing with the bell decides.
-    func testAHerdrBellAndAnAgentsBannerVibrate() async throws {
-        let (harness, _, bridge) = try await connectedHerdrSession(agentStatus: .blocked)
-        let recorder = VibrationRecorder()
-        harness.model.herdrNotifications.vibrate = { recorder.alerts.append($0) }
-
-        await bridge.serve(HerdrServerScript.bell() + HerdrServerScript.notification(
-            .needsAttention,
-            title: "claude needs attention",
-            workspace: "w1",
-            tab: "t2",
-            pane: "w1:p3"
-        ))
-        let rang = await waitUntil(timeout: 5) { recorder.alerts.first == .bell }
-        XCTAssertTrue(rang, "the bell didn't vibrate: \(recorder.alerts)")
-        let shown = await waitUntil(timeout: 5) { harness.model.herdrNotifications.banner != nil }
-        XCTAssertTrue(shown, "no banner")
-        let banner = try XCTUnwrap(harness.model.herdrNotifications.banner)
-        XCTAssertEqual(recorder.alerts, [.bell, try XCTUnwrap(banner.alert)])
-    }
+    // MARK: - Haptics
 
     /// The Haptics switches apply as loaded at launch and as soon as they change.
     func testHapticsFollowTheSettings() async throws {
@@ -5699,137 +4952,6 @@ final class VoiceMuxRootModelTests: XCTestCase {
         }
         XCTAssertTrue(Haptic.rules.allows(.bellsAndAgents))
         XCTAssertFalse(Haptic.rules.allows(.keysAndButtons))
-    }
-
-    @MainActor
-    private final class VibrationRecorder {
-        var alerts: [HapticAlert] = []
-    }
-
-    /// A Herdr session shown and connected, its snapshot with tab `t1` in front, a second tab `t2`, and
-    /// an agent in pane `w1:p3` of `agentTab`. It returns once the show is sent: Herdr rings only the
-    /// session in front, so a bell comes after it.
-    private func connectedHerdrSession(
-        agentStatus: HerdrAgentStatus,
-        agentTab: String = "t2"
-    ) async throws -> (VoiceMuxRootModelHarness, SavedWorkspace, FakeBridgeTransport) {
-        let pair = makePasswordBackedServer()
-        let workspace = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "agents")
-        let opener = RecordingHerdrBridgeOpener()
-        let harness = makeRootModelHarness(
-            servers: [pair.server],
-            workspaces: [workspace],
-            identities: [pair.identity],
-            herdrBridgeOpener: { target, _, _, _ in await opener.open(target) }
-        )
-        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
-        await harness.model.load()
-        await harness.model.connect(to: workspace.id)
-        let session = try XCTUnwrap(harness.model.activeSessions.first)
-        guard case .herdr(let model) = harness.model.terminalRuntime(for: session) else {
-            XCTFail("expected a Herdr runtime")
-            throw CancellationError()
-        }
-        addTeardownBlock { @MainActor in await model.stop() }
-        model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 390, height: 844), scale: 3)
-        let bridge = try await opener.bridge(0)
-        await bridge.serve(try HerdrServerScript.welcome() + HerdrServerScript.snapshot(
-            revision: 1,
-            workspaceLabel: "voicemux",
-            otherTabs: ["t2"],
-            panes: [HerdrServerScript.snapshotPane("w1:p1"), HerdrServerScript.snapshotPane("w1:p3", tab: agentTab)],
-            agents: [HerdrServerScript.snapshotAgent("w1:p3", tab: agentTab, status: agentStatus, stateChange: 2)]
-        ))
-        let connected = await waitUntil(timeout: 3) { model.notificationState != nil && model.isConnectionOpen }
-        XCTAssertTrue(connected, "the session didn't connect")
-        var position = 0
-        while true {
-            let write = try ClientWrite.decode(try await bridge.written(position))
-            position += 1
-            if case .surfaceSet(_, true) = write { break }
-        }
-        return (harness, workspace, bridge)
-    }
-
-    /// Opening a Herdr session leaves the server's tmux discovery running: only a connected tmux session
-    /// starts discovery again, and the bridge shares the server's pooled SSH connection with it.
-    func testOpeningAHerdrSessionLeavesTmuxDiscoveryRunning() async throws {
-        let pair = makePasswordBackedServer()
-        let workspace = SavedWorkspace(serverID: pair.server.id, backend: .herdr, sessionName: "agents")
-        let discoverer = SuspendingTmuxSessionDiscoverer()
-        let opener = RecordingHerdrBridgeOpener()
-        let harness = makeRootModelHarness(
-            servers: [pair.server],
-            workspaces: [workspace],
-            identities: [pair.identity],
-            tmuxSessionDiscoverer: { target, _, _ in
-                await discoverer.discover(target)
-            },
-            herdrBridgeOpener: { target, _, _, _ in await opener.open(target) }
-        )
-        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
-        await harness.model.load()
-        await discoverer.waitForCall()
-
-        await harness.model.connect(to: workspace.id)
-
-        XCTAssertEqual(harness.model.sessionDiscovery(for: pair.server.id).tmux.phase, .loading)
-        await discoverer.resumeAll(with: ["main"])
-        let discovered = await waitUntil {
-            harness.model.sessionDiscovery(for: pair.server.id).tmux.sessionNames == ["main"]
-        }
-        XCTAssertTrue(discovered)
-    }
-
-    /// The library warms a Herdr workspace's SSH connection, which its bridge claims when it opens, and
-    /// prepares no tmux transport for it.
-    func testLibraryPrewarmWarmsAHerdrWorkspacesConnectionWithoutATmuxTransport() async throws {
-        let now = Date()
-        let herdrServer = SavedServer(displayName: "Agents Host", host: "agents.example.test", username: "builder")
-        let tmuxServer = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
-        let herdrWorkspace = SavedWorkspace(
-            serverID: herdrServer.id,
-            backend: .herdr,
-            sessionName: "agents",
-            lastOpenedAt: now
-        )
-        let tmuxWorkspace = SavedWorkspace(
-            serverID: tmuxServer.id,
-            sessionName: "base",
-            lastOpenedAt: now.addingTimeInterval(-30)
-        )
-        let prewarmer = RecordingSSHConnectionPrewarmer()
-        let transportFactory = RecordingRootTransportFactory()
-        let harness = makeRootModelHarness(
-            servers: [herdrServer, tmuxServer],
-            workspaces: [herdrWorkspace, tmuxWorkspace],
-            transportFactory: { target, trustedHostStore, _ in
-                transportFactory.makeTransport(target: target, trustedHostStore: trustedHostStore)
-            },
-            sshConnectionPrewarmer: { target, _, _ in
-                prewarmer.record(target)
-            }
-        )
-        try await harness.credentialHelper.savePassword("agents-secret", for: herdrServer.id)
-        try await harness.credentialHelper.savePassword("build-secret", for: tmuxServer.id)
-
-        await harness.model.load()
-
-        // The newest workspace is warmed first, so the tmux one is prepared after the Herdr one was
-        // passed over.
-        let didPrepare = await waitUntil { !transportFactory.preparedIDs.isEmpty }
-        XCTAssertTrue(didPrepare)
-        XCTAssertEqual(prewarmer.targets.map(\.workspace.id), [herdrWorkspace.id, tmuxWorkspace.id])
-        XCTAssertEqual(transportFactory.targets.map(\.workspace.id), [tmuxWorkspace.id])
-    }
-
-    /// The next `surface.set` from `index` on; whether it shows the session.
-    private func nextSurfaceSet(_ bridge: FakeBridgeTransport, from index: inout Int) async throws -> Bool {
-        while true {
-            let write = try ClientWrite.decode(try await bridge.written(index))
-            index += 1
-            if case .surfaceSet(_, let active) = write { return active }
-        }
     }
 
     private func eventually(
@@ -5887,25 +5009,20 @@ struct RootModelFixture {
     let savePassword: @MainActor (String, SavedServer.ID) async throws -> Void
     /// Forgets the server's saved password, as a keychain can.
     let deletePassword: @MainActor (SavedServer.ID) async throws -> Void
-    /// The Herdr bridge opened `index`th, waiting up to two seconds for it.
-    let herdrBridge: (Int) async throws -> FakeBridgeTransport
 }
 
 @MainActor
 extension XCTestCase {
     /// A root model over the root-model tests' dependencies with `servers` and `workspaces` saved.
-    /// `tmuxTransport` makes the transport of each tmux session it opens, given the session's name;
-    /// each Herdr session opens a `FakeBridgeTransport`, which `herdrBridge` hands out. Discovery
-    /// finds `tmuxSessions` and `herdrSessions` on every server; each tmux discovery runs `onTmuxDiscovery` first.
+    /// `tmuxTransport` makes the transport of each tmux session it opens, given the session's name. Discovery
+    /// finds `tmuxSessions` on every server; each tmux discovery runs `onTmuxDiscovery` first.
     func makeRootModelFixture(
         servers: [SavedServer],
         workspaces: [SavedWorkspace] = [],
         tmuxTransport: @escaping @Sendable (String) -> any TmuxControlTransport = { _ in DeterministicTmuxControlTransport(chunks: []) },
         tmuxSessions: [String] = [],
-        herdrSessions: [DiscoveredSession] = [],
         onTmuxDiscovery: @escaping @Sendable () async -> Void = {}
     ) -> RootModelFixture {
-        let opener = RecordingHerdrBridgeOpener()
         let harness = makeRootModelHarness(
             servers: servers,
             workspaces: workspaces,
@@ -5913,16 +5030,13 @@ extension XCTestCase {
             tmuxSessionDiscoverer: { _, _, _ in
                 await onTmuxDiscovery()
                 return tmuxSessions
-            },
-            herdrBridgeOpener: { target, _, _, _ in await opener.open(target) },
-            herdrSessionDiscoverer: { _, _, _ in herdrSessions }
+            }
         )
         let credentials = harness.credentialHelper
         return RootModelFixture(
             model: harness.model,
             savePassword: { password, serverID in try await credentials.savePassword(password, for: serverID) },
-            deletePassword: { serverID in try await credentials.deletePassword(for: serverID) },
-            herdrBridge: { try await opener.bridge($0) }
+            deletePassword: { serverID in try await credentials.deletePassword(for: serverID) }
         )
     }
 }
@@ -5974,28 +5088,6 @@ private actor RecordingTmuxSessionDiscoverer {
 
     func targets() -> [SessionTarget] {
         recordedTargets
-    }
-}
-
-/// Hands the root a fake bridge for each Herdr session it opens.
-private actor RecordingHerdrBridgeOpener {
-    private(set) var targets: [SessionTarget] = []
-    private var bridges: [FakeBridgeTransport] = []
-
-    func open(_ target: SessionTarget) -> any HerdrBridgeTransport {
-        targets.append(target)
-        let bridge = FakeBridgeTransport()
-        bridges.append(bridge)
-        return bridge
-    }
-
-    /// The bridge opened `index`th, waiting up to two seconds for it.
-    func bridge(_ index: Int) async throws -> FakeBridgeTransport {
-        for _ in 0..<200 where bridges.count <= index {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        guard index < bridges.count else { throw CancellationError() }
-        return bridges[index]
     }
 }
 

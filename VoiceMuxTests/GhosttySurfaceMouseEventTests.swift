@@ -47,7 +47,7 @@ final class GhosttySurfaceMouseEventTests: XCTestCase {
     }
 
     /// A tap on a pane that isn't focused only focuses it, keyboard aside, unless its program reads the
-    /// mouse: then it is a click there too, as tmux's and Herdr's own clients make it.
+    /// mouse: then it is a click there too, as tmux's own client makes it.
     func testTapGestureOnAnUnfocusedPaneFocusesItAndClicksWhenMouseIsCaptured() {
         let point = CGPoint(x: 10, y: 20)
 

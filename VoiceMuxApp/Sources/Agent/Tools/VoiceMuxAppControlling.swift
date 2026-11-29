@@ -21,14 +21,13 @@ import Foundation
     func focusWindow(_ window: String) throws
     func focusPane(_ pane: String) throws
     func setPaneZoomed(_ zoomed: Bool) throws
-    func openHerdrWorkspace(_ workspace: String) throws
     func readPane(_ pane: String?, lines: Int) async throws -> AgentPaneText
     func typeText(_ text: String, submit: Bool, pane: String?) async throws
     func sendKeys(_ keys: [AgentKey], pane: String?) throws
     /// `budget` is the time the router has left for the call; the reply must come within it.
     func runCommand(_ command: String, pane: String?, budget: Duration) async throws -> AgentPaneText
     /// The foreground program of `pane` (else the focused pane), asked live rather than read from
-    /// `screen`. Nil when unknown, and always nil for Herdr, which has no such signal.
+    /// `screen`. Nil when unknown.
     func paneForegroundCommand(_ pane: String?) async -> String?
     func newWindow(name: String?) throws
     func splitPane(_ direction: AgentSplitDirection, pane: String?) throws
@@ -41,7 +40,6 @@ import Foundation
     func killSession(_ session: String) async throws
     func disconnect(_ session: String?) async throws
     func tmux(_ args: String) async throws -> String
-    func agents() -> [AgentHerdrAgentSummary]
     /// What `tool` called with `arguments` acts on now, for the activity the terminal shows: a missing `pane` is
     /// the focused pane's id, a window argument the window's id. Nil when it acts on nothing on screen.
     func resolveTarget(tool: String, arguments: AgentToolArguments) -> AgentActionTarget?
@@ -107,7 +105,7 @@ extension AgentScreenState: Encodable {
 }
 
 struct AgentTerminalState: Equatable, Sendable, Encodable {
-    enum Backend: String, Equatable, Sendable, Encodable { case tmux, herdr }
+    enum Backend: String, Equatable, Sendable, Encodable { case tmux }
 
     var server: String
     var session: String
@@ -145,24 +143,14 @@ struct AgentSessionSummary: Equatable, Sendable, Encodable {
     var attached: Bool
 }
 
-struct AgentHerdrAgentSummary: Equatable, Sendable, Encodable {
-    var name: String
-    var program: String?
-    var workspace: String?
-    var pane: String?
-    var state: String
-}
-
 enum AgentControlError: LocalizedError, Equatable {
     case noTerminal
     case notFound(kind: String, name: String, hint: String)
-    case tmuxOnly
     case failed(String)
 
     var errorDescription: String? {
         switch self {
         case .noTerminal: return "No terminal is open. Call open_session first."
-        case .tmuxOnly: return "This works only in tmux sessions."
         case .notFound(let kind, let name, let hint): return "No \(kind) named \(name). \(hint)"
         case .failed(let message): return message
         }

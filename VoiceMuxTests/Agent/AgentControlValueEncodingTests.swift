@@ -12,19 +12,6 @@ final class AgentControlValueEncodingTests: XCTestCase {
         XCTAssertEqual(try json(AgentScreenState.home), #"{"screen":"home"}"#)
     }
 
-    func testTerminalScreenEncodesDiscriminatorAndOmitsNilFields() throws {
-        let state = AgentTerminalState(
-            server: "mac-mini", session: "work", backend: .herdr,
-            windows: [AgentWindowSummary(id: "w1", index: nil, name: "main", active: true)],
-            focusedWindow: nil, focusedPane: nil,
-            panes: [AgentPaneSummary(id: "p1", window: "w1", command: nil, path: nil, active: false)]
-        )
-        XCTAssertEqual(
-            try json(AgentScreenState.terminal(state)),
-            #"{"backend":"herdr","panes":[{"active":false,"id":"p1","window":"w1"}],"screen":"terminal","server":"mac-mini","session":"work","windows":[{"active":true,"id":"w1","name":"main"}]}"#
-        )
-    }
-
     func testPaneTextAndSplitDirectionEncode() throws {
         XCTAssertEqual(
             try json(AgentPaneText(pane: "%3", text: "a/b", truncated: true)),

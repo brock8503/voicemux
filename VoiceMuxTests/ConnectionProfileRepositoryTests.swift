@@ -28,6 +28,44 @@ final class ConnectionProfileRepositoryTests: XCTestCase {
         XCTAssertEqual(afterDelete.servers, [alpha, newest])
     }
 
+    /// Sessions saved on Herdr, which VoiceMux no longer supports, are dropped when the library loads; the
+    /// server and its tmux sessions stay, and the next save writes only what's left.
+    func testSessionsSavedOnARetiredBackendAreDroppedOnLoad() async throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repository = FileBackedConnectionProfileRepository(rootURL: root)
+        let server = SavedServer(displayName: "Alpha", host: "alpha.example.test", username: "demo")
+        let tmux = SavedWorkspace(serverID: server.id, sessionName: "work")
+        try await repository.saveProfile(server: server, workspace: tmux)
+        let herdrID = UUID()
+        let workspacesURL = root.appendingPathComponent("workspaces.json")
+        var records = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(contentsOf: workspacesURL)) as? [[String: Any]]
+        )
+        var herdr = try XCTUnwrap(records.first)
+        herdr["id"] = herdrID.uuidString
+        herdr["backend"] = "herdr"
+        herdr["sessionName"] = "default"
+        records.append(herdr)
+        try JSONSerialization.data(withJSONObject: records).write(to: workspacesURL)
+
+        let snapshot = try await FileBackedConnectionProfileRepository(rootURL: root).loadSnapshot()
+        XCTAssertEqual(snapshot.servers, [server])
+        XCTAssertEqual(snapshot.workspaces, [tmux])
+    }
+
+    /// A workspace that's damaged in another way still fails the load, so it isn't silently lost.
+    func testAWorkspaceDamagedOtherwiseStillFailsTheLoad() async throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(#"[{"id": "not a uuid"}]"#.utf8).write(to: root.appendingPathComponent("workspaces.json"))
+        do {
+            _ = try await FileBackedConnectionProfileRepository(rootURL: root).loadSnapshot()
+            XCTFail("A damaged workspace loaded")
+        } catch {}
+    }
+
     func testServerOrderIgnoresDuplicateAndDeletedIDsWithoutHidingNewServers() async throws {
         let root = temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -286,25 +324,6 @@ final class ConnectionProfileRepositoryTests: XCTestCase {
         let server = try JSONDecoder().decode(SavedServer.self, from: data)
 
         XCTAssertNil(server.tmuxExecutablePath)
-        XCTAssertNil(server.herdrExecutablePath)
-    }
-
-    func testSavedServerCodablePreservesHerdrExecutablePath() throws {
-        let server = SavedServer(
-            displayName: "Example",
-            host: "example.test",
-            username: "deploy",
-            identityID: UUID(),
-            herdrExecutablePath: "/home/deploy/.local/bin/herdr"
-        )
-
-        let decoded = try JSONDecoder().decode(
-            SavedServer.self,
-            from: try JSONEncoder().encode(server)
-        )
-
-        XCTAssertEqual(decoded, server)
-        XCTAssertEqual(decoded.herdrExecutablePath, "/home/deploy/.local/bin/herdr")
     }
 
     func testWorkspaceSavedBeforeBackendsDecodesAsTmuxWithSameID() throws {
@@ -326,18 +345,6 @@ final class ConnectionProfileRepositoryTests: XCTestCase {
         XCTAssertEqual(decoded.id, workspace.id)
         XCTAssertEqual(decoded.backend, .tmux)
         XCTAssertEqual(decoded, workspace)
-    }
-
-    func testSavedWorkspaceCodablePreservesBackend() throws {
-        let workspace = SavedWorkspace(serverID: UUID(), backend: .herdr, sessionName: "ops")
-
-        let decoded = try JSONDecoder().decode(
-            SavedWorkspace.self,
-            from: try JSONEncoder().encode(workspace)
-        )
-
-        XCTAssertEqual(decoded, workspace)
-        XCTAssertEqual(decoded.locator, SessionLocator(backend: .herdr, name: "ops"))
     }
 
     func testSSHIdentityCodablePreservesFields() throws {

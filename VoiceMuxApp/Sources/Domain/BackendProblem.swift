@@ -1,6 +1,6 @@
 import Foundation
 
-/// What's wrong with tmux or Herdr on a server, as running it found, in the words of each place that says it:
+/// What's wrong with tmux on a server, as running it found, in the words of each place that says it:
 /// the server page, its path in Edit Server, New Session, and the session's screen.
 enum BackendProblem: Equatable, Sendable {
     /// Automatic found nothing that can run.
@@ -31,8 +31,6 @@ enum BackendProblem: Equatable, Sendable {
     init?(discoveryError error: Error, path: String?) {
         if let failure = error as? RemoteProgramFailure {
             self.init(failure, path: path)
-        } else if case .unsupportedVersion(let version)? = error as? HerdrSessionDiscoveryError {
-            self = .unsupportedVersion(version.description)
         } else {
             return nil
         }
@@ -122,7 +120,6 @@ extension SavedServer {
     func executablePath(for backend: SessionBackend) -> String? {
         switch backend {
         case .tmux: tmuxExecutablePath
-        case .herdr: herdrExecutablePath
         }
     }
 }
