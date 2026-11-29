@@ -37,6 +37,20 @@ TestFlight build, with no pull request. Only the repository owner can start it, 
 
 A failed run leaves `main` untouched and keeps its `autopilot/<run id>` branch to look at.
 
+## Gate timing
+
+The gate (`test-shards.yml`) on GitHub's free 3-core macOS runners, end to end:
+
+| | Before (2026-11-28) | After (2026-11-29) |
+|--|--|--|
+| Build for testing | 8 to 24 min | 6 to 7 min (warm cache, simulator not booted) |
+| Unit tests | 10 min on 1 runner | 4 to 9 min on each of 4 (classes balanced by `scripts/test_timings.json`) |
+| Agent UI tests | in the gate, over 60 min, never green | out of the gate: fast in-process twins in the unit tests; XCUITest nightly |
+| Whole gate | about 40 min, never green | about 17 min, green |
+
+Refresh the timings after big test changes: merge a green run's `test-results-<round>-unit-*` bundles with
+`xcrun xcresulttool merge` and run `scripts/select_test_shard.py --timings scripts/test_timings.json --update-from <merged>`.
+
 ## Secrets
 
 `CLAUDE_CODE_OAUTH_TOKEN` and `ASC_KEY_P8` live in the `autopilot` environment, which only `main` can use. The
