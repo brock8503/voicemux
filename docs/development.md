@@ -53,6 +53,30 @@ The UI tests (`-scheme VoiceMuxUIOnly`) take the same flag. Both schemes run the
 tests in parallel on cloned simulators; four clones cut the UI suite from about
 40 minutes to about 20 on a 10-core Mac.
 
+## Testing on a bad network
+
+`scripts/voicemux_netem.sh` slows and drops TCP traffic to one port on this Mac
+using dummynet and a private pf anchor (`voicemux_netem`). It uses `sudo`.
+
+```bash
+scripts/voicemux_netem.sh on --port 22 --delay-ms 200 --loss 5 --bw 256
+scripts/voicemux_netem.sh status
+scripts/voicemux_netem.sh off
+```
+
+`--port` is required; `--delay-ms`, `--loss` (percent), and `--bw` (kbit/s) are
+optional. `on` loads the system `/etc/pf.conf` plus a reference to the anchor and
+takes a `pfctl -E` reference token (saved to `$TMPDIR/voicemux_netem.token`);
+`off` flushes the anchor and pipes, restores `/etc/pf.conf`, and releases the token.
+
+Check it against the test sshd (the `SSHPublicKeyLiveTestServer` port, or local
+sshd): with `on --port <port> --delay-ms 200`, `time ssh -p <port> localhost true`
+should take at least 0.4 s, and return to normal after `off`.
+
+For a phone pass, use Network Link Conditioner (Developer settings on the
+device) with the "Very Bad Network" and "3G" profiles, and "100% Loss" to force
+drops. Turn it off afterwards.
+
 ## Local Files
 
 Keep developer-only notes, live validation configuration, and machine-specific
