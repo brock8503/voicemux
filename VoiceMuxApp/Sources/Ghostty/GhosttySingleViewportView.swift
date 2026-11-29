@@ -22,6 +22,8 @@ struct GhosttyCompositeViewportView: View {
     let onSurfaceTap: ((UUID, Bool) -> Void)?
     let onPreviewSelection: ((UUID, TerminalPreviewCandidate) -> Void)?
     let onWindowSwipe: ((GhosttyRuntimeSelectionDirection) -> Void)?
+    /// A pinch on a split window: true zooms its selected pane, false shows every pane. Nil turns pinch off.
+    var onPinchZoom: ((Bool) -> Void)? = nil
     let sendKeyEventToSurface: (GhosttySurfaceKeyEvent, UUID) -> Bool
     let isMouseCaptured: (UUID) -> Bool
     let submitMouseButton: ((UUID, GhosttySurfaceMouseButtonEvent) -> GhosttyMouseInputSubmissionOutcome)?
@@ -38,6 +40,7 @@ struct GhosttyCompositeViewportView: View {
             onSurfaceTap: onSurfaceTap,
             onPreviewSelection: onPreviewSelection,
             onWindowSwipe: onWindowSwipe,
+            onPinchZoom: onPinchZoom,
             sendKeyEventToSurface: sendKeyEventToSurface,
             isMouseCaptured: isMouseCaptured,
             submitMouseButton: submitMouseButton,
@@ -57,6 +60,8 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
     let onSurfaceTap: ((UUID, Bool) -> Void)?
     let onPreviewSelection: ((UUID, TerminalPreviewCandidate) -> Void)?
     let onWindowSwipe: ((GhosttyRuntimeSelectionDirection) -> Void)?
+    /// A pinch on a split window: true zooms its selected pane, false shows every pane. Nil turns pinch off.
+    var onPinchZoom: ((Bool) -> Void)? = nil
     let sendKeyEventToSurface: (GhosttySurfaceKeyEvent, UUID) -> Bool
     let isMouseCaptured: (UUID) -> Bool
     let submitMouseButton: ((UUID, GhosttySurfaceMouseButtonEvent) -> GhosttyMouseInputSubmissionOutcome)?
@@ -81,6 +86,7 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
             onSurfaceTap: onSurfaceTap,
             onPreviewSelection: onPreviewSelection,
             onWindowSwipe: onWindowSwipe,
+            onPinchZoom: onPinchZoom,
             sendKeyEventToSurface: sendKeyEventToSurface,
             isMouseCaptured: isMouseCaptured,
             submitMouseButton: submitMouseButton,
@@ -113,6 +119,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     private var onSurfaceTap: ((UUID, Bool) -> Void)?
     private var onPreviewSelection: ((UUID, TerminalPreviewCandidate) -> Void)?
     private var onWindowSwipe: ((GhosttyRuntimeSelectionDirection) -> Void)?
+    private var onPinchZoom: ((Bool) -> Void)?
+    private var pinchZoomGesture = GhosttyPinchZoomGesture()
     private var sendKeyEventToSurface: ((GhosttySurfaceKeyEvent, UUID) -> Bool)?
     private var isMouseCaptured: (UUID) -> Bool = { _ in false }
     private var submitMouseButton: ((UUID, GhosttySurfaceMouseButtonEvent) -> GhosttyMouseInputSubmissionOutcome)?
@@ -159,6 +167,18 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         )
         recognizer.maximumNumberOfTouches = 1
         recognizer.cancelsTouchesInView = false
+        return recognizer
+    }()
+
+    /// Two fingers, so it never takes the one-finger window swipe.
+    private lazy var pinchRecognizer: UIPinchGestureRecognizer = {
+        let recognizer = UIPinchGestureRecognizer(
+            target: self,
+            action: #selector(handlePinch(_:))
+        )
+        recognizer.cancelsTouchesInView = false
+        recognizer.delegate = self
+        recognizer.isEnabled = false
         return recognizer
     }()
 
@@ -211,6 +231,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         surfaceTapRecognizer.require(toFail: selectionLongPressRecognizer)
         surfaceTapRecognizer.require(toFail: arrowRegripRecognizer)
         addGestureRecognizer(panRecognizer)
+        addGestureRecognizer(pinchRecognizer)
         addGestureRecognizer(selectionLongPressRecognizer)
         addGestureRecognizer(arrowRegripRecognizer)
         addGestureRecognizer(surfaceTapRecognizer)
@@ -253,6 +274,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         onSurfaceTap: ((UUID, Bool) -> Void)?,
         onPreviewSelection: ((UUID, TerminalPreviewCandidate) -> Void)?,
         onWindowSwipe: ((GhosttyRuntimeSelectionDirection) -> Void)?,
+        onPinchZoom: ((Bool) -> Void)?,
         sendKeyEventToSurface: @escaping (GhosttySurfaceKeyEvent, UUID) -> Bool,
         isMouseCaptured: @escaping (UUID) -> Bool,
         submitMouseButton: ((UUID, GhosttySurfaceMouseButtonEvent) -> GhosttyMouseInputSubmissionOutcome)?,
@@ -260,12 +282,22 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         submitMouseScroll: ((UUID, GhosttySurfaceMouseScrollEvent) -> GhosttyMouseInputSubmissionOutcome)?,
         selectionSource: GhosttyTerminalSelectionSource?
     ) {
+        let pinchActive = pinchRecognizer.state == .began || pinchRecognizer.state == .changed
+        if projection.isServerZoomed != self.projection.isServerZoomed, !pinchActive {
+            pinchZoomGesture.observeZoomChange()
+        }
         self.projection = projection
         self.surfaceLookup = surfaceLookup
         self.trackpadDriver = trackpadDriver
         self.onSurfaceTap = onSurfaceTap
         self.onPreviewSelection = onPreviewSelection
         self.onWindowSwipe = onWindowSwipe
+        self.onPinchZoom = onPinchZoom
+        let pinchEnabled = onPinchZoom != nil && projection.panes.count > 1 && projection.popup == nil
+        if pinchRecognizer.isEnabled != pinchEnabled {
+            pinchRecognizer.isEnabled = pinchEnabled
+            pinchZoomGesture = GhosttyPinchZoomGesture()
+        }
         self.sendKeyEventToSurface = sendKeyEventToSurface
         self.isMouseCaptured = isMouseCaptured
         self.submitMouseButton = submitMouseButton
@@ -708,6 +740,22 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         onWindowSwipe?(direction.runtimeSelectionDirection)
     }
 
+    @objc
+    private func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
+        switch recognizer.state {
+        case .changed:
+            guard let zoomIn = pinchZoomGesture.zoomChange(
+                scale: recognizer.scale,
+                isZoomed: projection.isServerZoomed
+            ) else { return }
+            onPinchZoom?(zoomIn)
+        case .ended, .cancelled, .failed:
+            pinchZoomGesture.reset()
+        default:
+            break
+        }
+    }
+
     private func resetActivePanStateIfEnded(_ phase: GhosttySurfacePanGesture.Phase) {
         if phase == .ended || phase == .cancelled {
             resetActivePanState()
@@ -940,6 +988,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             return trackpadDriver?.canRegrip(owner: self) == true
         }
         guard gestureRecognizer === panRecognizer else { return true }
+        if pinchRecognizer.state == .began || pinchRecognizer.state == .changed { return false }
         return projection.canNavigateWindows && GhosttySurfacePanGesture.surfaceContainerPanShouldBegin(
             topLevelCount: projection.windowCount,
             velocity: panRecognizer.velocity(in: self)

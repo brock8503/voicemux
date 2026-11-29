@@ -803,6 +803,19 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         return .queued
     }
 
+    func pinchZoom(_ zoomIn: Bool) -> GhosttyTerminalActionOutcome {
+        guard let controller,
+              let activeManagedPaneID,
+              let topology = latestTopology,
+              let activeWindowID = topology.activeWindowID,
+              topology.panes.filter({ $0.windowID == activeWindowID }).count > 1
+        else {
+            return .missingTarget(.focusedPane)
+        }
+        controller.requestUserZoom(paneID: activeManagedPaneID, zoomed: zoomIn)
+        return .queued
+    }
+
     func setZoomMultipaneWindowsByDefault(_ enabled: Bool) {
         controller?.setZoomMultipaneWindowsByDefault(enabled)
     }

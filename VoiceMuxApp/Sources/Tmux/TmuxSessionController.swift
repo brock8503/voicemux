@@ -211,7 +211,7 @@ final class TmuxSessionController: @unchecked Sendable {
     private enum NavigationIntent {
         case pane(TmuxPaneID)
         case window(TmuxWindowID, preferredPaneID: TmuxPaneID?)
-        case zoom(TmuxPaneID, desired: Bool)
+        case zoom(TmuxPaneID, desired: Bool, byUser: Bool)
     }
 
     private enum OutstandingRequest {
@@ -252,6 +252,9 @@ final class TmuxSessionController: @unchecked Sendable {
     /// The windows whose zoom is VoiceMux's, as tmux last read their zoom and
     /// mark back. Nothing sent changes it until its reply says so.
     private var ownedZoomWindowIDs: Set<TmuxWindowID> = []
+    /// The zoom each window ends with by the default's lines sent before the
+    /// attach's choices reply, which may undo a user's earlier pinch.
+    private var defaultZoomsBeforeChoices: [TmuxWindowID: Bool]? = [:]
     private var zoomsInFlight: [TmuxWindowID: ZoomInFlight] = [:]
     private var didQueryZoomMarks = false
     private var client: ghostty_tmux_client_t?
@@ -794,7 +797,9 @@ final class TmuxSessionController: @unchecked Sendable {
               outboundSink != nil,
               !shuttingDown
         else { return }
-        let marks = zoomOwner.marks(fromQueryReply: decodeTmuxString(completion.body)).filter(\.isOwn)
+        let allMarks = zoomOwner.marks(fromQueryReply: decodeTmuxString(completion.body))
+        adoptZoomChoices(allMarks)
+        let marks = allMarks.filter(\.isOwn)
         ownedZoomWindowIDs = Set(marks.filter(\.zoomed).map(\.windowID))
         for mark in marks where !mark.zoomed {
             let (result, _) = enqueueCommandTokenOnWriter(
@@ -805,6 +810,28 @@ final class TmuxSessionController: @unchecked Sendable {
                 failClientIfUnusable(result)
                 return
             }
+        }
+    }
+
+    /// The windows the user chose a zoom for with a pinch, on any device: the
+    /// default leaves them alone, and a default line sent before the marks
+    /// reply that undid the choice is undone in turn.
+    private func adoptZoomChoices(_ marks: [TmuxZoomMark]) {
+        let defaultZooms = defaultZoomsBeforeChoices ?? [:]
+        defaultZoomsBeforeChoices = nil
+        for mark in marks {
+            guard let zoomedIn = mark.choice else { continue }
+            zoomDefault?.recordWindowChoice(mark.windowID)
+            guard let endsZoomed = defaultZooms[mark.windowID], endsZoomed != zoomedIn else { continue }
+            let group: TmuxZoomCommands.Group
+            if zoomedIn {
+                guard let paneID = topology?.windows.first(where: { $0.id == mark.windowID })?.activePaneID
+                else { continue }
+                group = zoomCommands.userZoomed(windowID: mark.windowID, paneID: paneID)
+            } else {
+                group = zoomCommands.userUnzoomed(windowID: mark.windowID)
+            }
+            _ = admitZoomGroup(group, request: .zoomPane) { _ in .unsettledAction(.zoomPane) }
         }
     }
 
@@ -1110,7 +1137,21 @@ final class TmuxSessionController: @unchecked Sendable {
             if let window = window(containing: paneID) {
                 zoomDefault?.recordWindowChoice(window.id)
             }
-            submitNavigation(.zoom(paneID, desired: zoomed))
+            submitNavigation(.zoom(paneID, desired: zoomed, byUser: false))
+        }
+    }
+
+    /// Expects `paneID` to be the window's active pane: tmux zooms it in.
+    ///
+    /// A pinch: like `requestSetPaneZoomed`, but a zoom in is the user's own,
+    /// unclaimed, so no release or reconnect undoes it. A zoom out unzooms
+    /// whoever zoomed the window and drops this owner's mark.
+    func requestUserZoom(paneID: TmuxPaneID, zoomed: Bool) {
+        queue.async { [self] in
+            if let window = window(containing: paneID) {
+                zoomDefault?.recordWindowChoice(window.id)
+            }
+            submitNavigation(.zoom(paneID, desired: zoomed, byUser: true))
         }
     }
 
@@ -1374,6 +1415,7 @@ final class TmuxSessionController: @unchecked Sendable {
               let zoomsWindows = zoomDefault?.isEnabled
         else { return }
         for windowID in windowIDs {
+            defaultZoomsBeforeChoices?[windowID] = zoomsWindows
             _ = admitZoomGroup(
                 zoomsWindows
                     ? zoomCommands.ensureZoomed(windowID: windowID)
@@ -1425,10 +1467,11 @@ final class TmuxSessionController: @unchecked Sendable {
                 preferredPaneID: preferredPaneID,
                 drainOutbound: drainOutbound
             )
-        case .zoom(let paneID, let desired):
+        case .zoom(let paneID, let desired, let byUser):
             enqueueSetPaneZoomed(
                 paneID,
                 desired: desired,
+                byUser: byUser,
                 drainOutbound: drainOutbound
             )
         }
@@ -1444,6 +1487,7 @@ final class TmuxSessionController: @unchecked Sendable {
     private func enqueueSetPaneZoomed(
         _ paneID: TmuxPaneID,
         desired: Bool,
+        byUser: Bool,
         drainOutbound: Bool
     ) {
         guard let topology,
@@ -1464,13 +1508,21 @@ final class TmuxSessionController: @unchecked Sendable {
             if claimedViewport, drainOutbound { _ = self.drainOutbound() }
             return
         }
-        let group = desired
-            ? zoomCommands.ensureZoomed(windowID: window.id, paneID: paneID)
-            : zoomCommands.ensureUnzoomed(windowID: window.id)
+        // A pinch zooms in on the pane it is given, which the screen passes as the active one.
+        let group = switch (desired, byUser) {
+        case (true, true): zoomCommands.userZoomed(windowID: window.id, paneID: paneID)
+        case (true, false): zoomCommands.ensureZoomed(windowID: window.id, paneID: paneID)
+        case (false, true): zoomCommands.userUnzoomed(windowID: window.id)
+        case (false, false): zoomCommands.ensureUnzoomed(windowID: window.id)
+        }
         guard admitZoomGroup(
             group,
             request: .zoomPane,
-            completion: { _ in .action(.zoomPane, topologyRevisionAtSubmission: topologyRevision) }
+            // A pinch changes no pane or selection, so the next gesture need not wait for its topology:
+            // a pinch out right after a pinch in still goes, and the last gesture decides.
+            completion: { _ in
+                byUser ? .unsettledAction(.zoomPane) : .action(.zoomPane, topologyRevisionAtSubmission: topologyRevision)
+            }
         ) else { return }
         if drainOutbound { _ = self.drainOutbound() }
     }

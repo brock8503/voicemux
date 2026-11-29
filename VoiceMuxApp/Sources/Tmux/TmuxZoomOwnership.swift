@@ -42,23 +42,35 @@ struct TmuxZoomOwner: Equatable, Sendable {
         "display-message -p -t @\(windowID.rawValue) '#{window_id} #{window_zoomed_flag} #{\(Self.optionName)}'"
     }
 
-    static let marksQuery = "list-windows -F '#{window_id} #{window_zoomed_flag} #{\(optionName)}'"
+    /// The user's own zoom choice for a window, made by a pinch: `in` or `out`. Kept on the window so it
+    /// holds across reconnects, on every device; the multi-pane zoom default leaves such a window alone.
+    static let choiceOptionName = "@voicemux-zoom-choice"
+
+    static func choiceCommand(windowID: TmuxWindowID, zoomedIn: Bool) -> String {
+        "set-option -w -t @\(windowID.rawValue) \(choiceOptionName) \(zoomedIn ? "in" : "out")"
+    }
+
+    /// Also reads each window's zoom choice, as a fourth field.
+    static let marksQuery =
+        "list-windows -F '#{window_id} #{window_zoomed_flag} #{\(optionName)} #{\(choiceOptionName)}'"
 
     /// Parses a `marksQuery` or readback reply. Lines that are not
     /// `@id flag [owner]` are skipped.
     func marks(fromQueryReply reply: String) -> [TmuxZoomMark] {
         reply.split(whereSeparator: \.isNewline).compactMap { line in
-            let fields = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
+            let fields = line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: false)
             guard fields.count >= 2,
                   fields[0].first == "@",
                   let rawWindowID = UInt64(fields[0].dropFirst()),
                   fields[1] == "0" || fields[1] == "1"
             else { return nil }
-            let owner = fields.count == 3 ? String(fields[2]) : ""
+            let owner = fields.count >= 3 ? String(fields[2]) : ""
+            let choice = fields.count == 4 ? fields[3] : ""
             return TmuxZoomMark(
                 windowID: TmuxWindowID(rawWindowID),
                 zoomed: fields[1] == "1",
-                isOwn: owner == id
+                isOwn: owner == id,
+                choice: choice == "in" ? true : choice == "out" ? false : nil
             )
         }
     }
@@ -69,6 +81,8 @@ struct TmuxZoomMark: Equatable, Sendable {
     let zoomed: Bool
     /// The window carries this owner's mark.
     let isOwn: Bool
+    /// The user's pinch choice on the window (`@voicemux-zoom-choice`): true in, false out.
+    var choice: Bool? = nil
 }
 
 /// Every command line VoiceMux sends that changes a window's zoom, one window per
@@ -115,6 +129,40 @@ struct TmuxZoomCommands: Sendable {
             claiming: true,
             ["resize-pane -t \(target)", "resize-pane -Z -t \(target)"],
             endsZoomed: true
+        )
+    }
+
+    /// The user's own zoom of `paneID` (a pinch): never claimed, and any mark
+    /// on the window is cleared, so neither a release nor a reconnect undoes it.
+    func userZoomed(windowID: TmuxWindowID, paneID: TmuxPaneID) -> Group {
+        let target = "%\(paneID.rawValue)"
+        let zoom = ["resize-pane -t \(target)", "resize-pane -Z -t \(target)"]
+        guard let owner else {
+            return Group(windowID: windowID, commands: zoom, readsBack: false, claims: false, endsZoomed: true)
+        }
+        return Group(
+            windowID: windowID,
+            commands: zoom + [
+                "set-option -w -t @\(windowID.rawValue) \(TmuxZoomOwner.optionName) ''",
+                TmuxZoomOwner.choiceCommand(windowID: windowID, zoomedIn: true),
+                owner.readbackCommand(windowID: windowID),
+            ],
+            readsBack: true,
+            claims: false,
+            endsZoomed: true
+        )
+    }
+
+    /// The user's own unzoom (a pinch out): `ensureUnzoomed`, recording the choice on the window.
+    func userUnzoomed(windowID: TmuxWindowID) -> Group {
+        let unzoom = ensureUnzoomed(windowID: windowID)
+        guard owner != nil else { return unzoom }
+        return Group(
+            windowID: windowID,
+            commands: [TmuxZoomOwner.choiceCommand(windowID: windowID, zoomedIn: false)] + unzoom.commands,
+            readsBack: unzoom.readsBack,
+            claims: false,
+            endsZoomed: false
         )
     }
 

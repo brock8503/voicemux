@@ -795,6 +795,159 @@ final class TmuxZoomOwnershipTests: XCTestCase {
         await t.tearDown()
     }
 
+    // MARK: Pinch zoom
+
+    func testUserZoomNeverClaimsAndClearsTheMark() {
+        let g = TmuxZoomCommands(owner: owner).userZoomed(windowID: 3, paneID: 7)
+        XCTAssertFalse(g.claims)
+        XCTAssertEqual(g.endsZoomed, true)
+        XCTAssertEqual(
+            Array(g.commands.prefix(3)),
+            ["resize-pane -t %7", "resize-pane -Z -t %7", "set-option -w -t @3 @voicemux-zoom-owner ''"]
+        )
+        XCTAssertFalse(g.commands.contains(owner.claimCommand(windowID: 3)))
+        XCTAssertEqual(
+            TmuxZoomCommands(owner: nil).userZoomed(windowID: 3, paneID: 7).commands,
+            ["resize-pane -t %7", "resize-pane -Z -t %7"]
+        )
+    }
+
+    func testAPinchZoomIsNotReleasedWhenTheSessionEnds() async throws {
+        for version in Self.versions {
+            let t = try await ZoomTranscript.attach(
+                version: version,
+                zoomsByDefault: false,
+                windows: Self.window(1, active: true, pane: 1, layout: Self.split(1, 2))
+            )
+            _ = t.sent()
+            await t.answer()
+
+            t.controller.requestUserZoom(paneID: 2, zoomed: true)
+            await t.settle()
+            XCTAssertEqual(Self.zoomLines(t.sent()), [Self.userZoomed(1, pane: 2)], version)
+            await t.answer(Self.readbacks([1: "@1 1 "]))
+            await t.receive(Self.layoutChange(1, Self.split(1, 2), zoomedOn: 2))
+
+            t.adapter.releaseZoomOwnership()
+            await t.settle()
+            XCTAssertFalse(t.sent().contains("resize-pane -t @1"), version)
+            await t.tearDown()
+        }
+    }
+
+    func testPinchOutUnzoomsAWindowZoomedElsewhere() async throws {
+        for version in Self.versions {
+            let t = try await ZoomTranscript.attach(
+                version: version,
+                zoomsByDefault: true,
+                windows: Self.window(1, active: true, pane: 1, layout: Self.split(1, 2), zoomed: true)
+            )
+            _ = t.sent()
+            await t.answer { $0 == Self.marksQuery ? .ok("@1 1 3C1E7B0A-0000-4000-8000-000000000000\n") : .ok("") }
+
+            t.controller.requestUserZoom(paneID: 1, zoomed: false)
+            await t.settle()
+            XCTAssertEqual(Self.zoomLines(t.sent()), [Self.userUnzoomed(1)], version)
+            await t.tearDown()
+        }
+    }
+
+    func testPinchOutOfAnAppZoomForgetsTheMarkAndRecordsTheChoice() async throws {
+        for version in Self.versions {
+            let t = try await ZoomTranscript.attach(
+                version: version,
+                zoomsByDefault: true,
+                windows: Self.window(1, active: true, pane: 1, layout: Self.split(1, 2))
+            )
+            XCTAssertEqual(Self.zoomLines(t.sent()), [Self.ensureZoomed(1), Self.marksQuery], version)
+            await t.answer { command in
+                command == Self.readback(1) || command == Self.marksQuery
+                    ? .ok("@1 1 \(Self.ownerID)\n")
+                    : .ok("")
+            }
+            await t.receive(Self.layoutChange(1, Self.split(1, 2), zoomedOn: 1))
+            _ = t.sent()
+
+            t.controller.requestUserZoom(paneID: 1, zoomed: false)
+            await t.settle()
+            XCTAssertEqual(Self.zoomLines(t.sent()), [Self.userUnzoomed(1)], version)
+            await t.answer(Self.readbacks([1: "@1 0 "]))
+            await t.receive(Self.layoutChange(1, Self.split(1, 2)))
+            XCTAssertEqual(Self.zoomLines(t.sent()), [], "the default zoomed the window again (\(version))")
+            t.adapter.releaseZoomOwnership()
+            await t.settle()
+            XCTAssertEqual(Self.zoomLines(t.sent()), [], version)
+            await t.tearDown()
+        }
+    }
+
+    func testPinchOutWhileThePinchInIsUnansweredEndsUnzoomed() async throws {
+        for version in Self.versions {
+            let t = try await ZoomTranscript.attach(
+                version: version,
+                zoomsByDefault: false,
+                windows: Self.window(1, active: true, pane: 1, layout: Self.split(1, 2))
+            )
+            _ = t.sent()
+            await t.answer()
+
+            t.controller.requestUserZoom(paneID: 1, zoomed: true)
+            t.controller.requestUserZoom(paneID: 1, zoomed: false)
+            await t.settle()
+            XCTAssertEqual(
+                Self.zoomLines(t.sent()),
+                [Self.userZoomed(1, pane: 1), Self.userUnzoomed(1)],
+                version
+            )
+            await t.tearDown()
+        }
+    }
+
+    func testMarksReplyReadsOnlyInAndOutChoices() {
+        XCTAssertEqual(
+            owner.marks(fromQueryReply: "@1 0  out\n@2 1 \(owner.id) in\n@3 0  \n@4 0  maybe\n").map(\.choice),
+            [false, true, nil, nil]
+        )
+    }
+
+    func testAFreshControllerLeavesAWindowPinchedOutUnzoomed() async throws {
+        for version in Self.versions {
+            let t = try await ZoomTranscript.attach(
+                version: version,
+                zoomsByDefault: true,
+                windows: Self.window(1, active: true, pane: 1, layout: Self.split(1, 2))
+            )
+            XCTAssertEqual(Self.zoomLines(t.sent()), [Self.ensureZoomed(1), Self.marksQuery], version)
+            // The default's zoom went out before the choice was known; the choice undoes it.
+            await t.answer { command in
+                if command == Self.marksQuery { return .ok("@1 1 \(Self.ownerID) out\n") }
+                if command == Self.readback(1) { return .ok("@1 1 \(Self.ownerID)\n") }
+                return .ok("")
+            }
+            XCTAssertEqual(Self.zoomLines(t.sent()), [Self.userUnzoomed(1)], version)
+            await t.answer(Self.readbacks([1: "@1 0 "]))
+            await t.receive(Self.layoutChange(1, Self.split(1, 2)))
+            XCTAssertEqual(Self.zoomLines(t.sent()), [], "the default zoomed the chosen window (\(version))")
+            await t.tearDown()
+        }
+    }
+
+    func testAFreshControllerKeepsAWindowPinchedInZoomed() async throws {
+        for version in Self.versions {
+            let t = try await ZoomTranscript.attach(
+                version: version,
+                zoomsByDefault: false,
+                windows: Self.window(1, active: true, pane: 2, layout: Self.split(1, 2), zoomed: true)
+            )
+            XCTAssertEqual(Self.zoomLines(t.sent()), [Self.ensureUnzoomed(1), Self.marksQuery], version)
+            await t.answer { command in
+                command == Self.marksQuery ? .ok("@1 1  in\n") : .ok("")
+            }
+            XCTAssertEqual(Self.zoomLines(t.sent()), [Self.userZoomed(1, pane: 2)], version)
+            await t.tearDown()
+        }
+    }
+
     // MARK: Case 11: the session ends
 
     func testReleaseUnzoomsExactlyVoiceMuxsZoomsOneWindowPerCommandLine() async throws {
@@ -876,7 +1029,8 @@ final class TmuxZoomOwnershipTests: XCTestCase {
 
     private static let versions = ["3.1", "3.5a"]
     private static let ownerID = ZoomTranscript.ownerID
-    private static let marksQuery = "list-windows -F '#{window_id} #{window_zoomed_flag} #{@voicemux-zoom-owner}'"
+    private static let marksQuery =
+        "list-windows -F '#{window_id} #{window_zoomed_flag} #{@voicemux-zoom-owner} #{@voicemux-zoom-choice}'"
 
     private static func claim(_ window: Int) -> String {
         "set-option -F -w -t @\(window) @voicemux-zoom-owner "
@@ -895,6 +1049,19 @@ final class TmuxZoomOwnershipTests: XCTestCase {
     private static func ensureZoomed(_ window: Int, pane: Int? = nil) -> String {
         let target = pane.map { "%\($0)" } ?? "@\(window)"
         return "\(claim(window)) ; resize-pane -t \(target) ; resize-pane -Z -t \(target) ; \(readback(window))"
+    }
+
+    private static func userZoomed(_ window: Int, pane: Int) -> String {
+        "resize-pane -t %\(pane) ; resize-pane -Z -t %\(pane) ; "
+            + "set-option -w -t @\(window) @voicemux-zoom-owner '' ; \(choice(window, "in")) ; \(readback(window))"
+    }
+
+    private static func choice(_ window: Int, _ value: String) -> String {
+        "set-option -w -t @\(window) @voicemux-zoom-choice \(value)"
+    }
+
+    private static func userUnzoomed(_ window: Int) -> String {
+        "\(choice(window, "out")) ; \(ensureUnzoomed(window))"
     }
 
     private static func ensureUnzoomed(_ window: Int) -> String {

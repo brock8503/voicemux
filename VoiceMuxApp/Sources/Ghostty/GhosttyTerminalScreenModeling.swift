@@ -241,6 +241,11 @@ protocol GhosttyTerminalActionModeling: ObservableObject {
     @discardableResult
     func setFocusedPaneZoomed(_ zoomed: Bool) -> GhosttyTerminalActionOutcome
 
+    /// A pinch on the active window: in zooms its selected pane as the user's own zoom, out unzooms it
+    /// to the overview. tmux only.
+    @discardableResult
+    func pinchZoom(_ zoomIn: Bool) -> GhosttyTerminalActionOutcome
+
     @discardableResult
     func closePane(_ id: UUID) -> GhosttyTerminalActionOutcome
 
