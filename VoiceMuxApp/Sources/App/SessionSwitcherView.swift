@@ -795,12 +795,9 @@ private struct AvailableSessionsBrowserView: View {
     @ViewBuilder
     private var emptyResults: some View {
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            ContentUnavailableView(
-                "No Available Sessions",
-                systemImage: "terminal"
-            )
+            VoiceMuxUnavailableView(title: "No Available Sessions", systemImage: "terminal")
         } else {
-            ContentUnavailableView.search(text: query)
+            VoiceMuxUnavailableView.search(text: query)
         }
     }
 }

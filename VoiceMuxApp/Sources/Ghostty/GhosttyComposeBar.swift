@@ -1412,7 +1412,7 @@ private struct GhosttyComposerAttachmentStrip: View {
                         .foregroundStyle(.orange)
                 } else {
                     Text(fileTypeLabel(for: attachment))
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .font(VoiceMuxFont.fixed(9, weight: .bold))
                         .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
                         .lineLimit(1)
                 }

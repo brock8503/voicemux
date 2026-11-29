@@ -33,7 +33,7 @@ struct AcknowledgementsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.name)
                             Text(item.license)
-                                .font(.caption)
+                                .font(VoiceMuxFont.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -41,6 +41,7 @@ struct AcknowledgementsView: View {
                 }
             } footer: {
                 Text("This app is built on open source software. Thank you to everyone who made it.")
+                    .font(VoiceMuxFont.footnote)
             }
             .libraryHomeListRowSurface()
         }
@@ -59,7 +60,7 @@ private struct AcknowledgementDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let link = URL(string: item.url) {
                     Link(item.url, destination: link)
-                        .font(.footnote)
+                        .font(VoiceMuxFont.footnote)
                 }
                 Text(item.text)
                     .font(.system(.caption, design: .monospaced))

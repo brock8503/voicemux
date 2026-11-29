@@ -226,6 +226,7 @@ private struct ShortcutCollectionDetailView: View {
                 }
             } footer: {
                 Text("Swipe to favorite, hide, or delete. Use Edit to reorder.")
+                    .font(VoiceMuxFont.footnote)
             }
 
             if hasMissingDefaultShortcuts {
@@ -253,6 +254,7 @@ private struct ShortcutCollectionDetailView: View {
                     .shortcutSettingsListRowSurface()
                 } footer: {
                     Text("Re-adds deleted built-in shortcuts. Existing shortcuts and edits stay unchanged.")
+                        .font(VoiceMuxFont.footnote)
                 }
             }
         }

@@ -630,7 +630,7 @@ private struct GhosttyWindowIndexBadge: View {
 
     var body: some View {
         Text("\(displayIndex)")
-            .font(.system(size: 12, weight: .bold, design: .rounded))
+            .font(VoiceMuxFont.fixed(12, weight: .bold))
             .monospacedDigit()
             .foregroundStyle(TerminalSelectionSheetPalette.primary)
             .padding(.horizontal, 5)

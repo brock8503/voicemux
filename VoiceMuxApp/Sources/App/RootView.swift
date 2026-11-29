@@ -11,7 +11,10 @@ struct RootView: View {
     }
 
     var body: some View {
+        // Stock views (Form rows, labels, toggles, pickers, field placeholders) take this face
+        // unless they set their own.
         liveBody
+            .font(VoiceMuxFont.body)
     }
 
     @ViewBuilder
@@ -1777,7 +1780,7 @@ private struct ServerDetailView: View {
                 .libraryHomeListRowSurface()
             }
 
-            Section("Sessions") {
+            Section(voiceMuxHeader: "Sessions") {
                 if notices.isNeitherBackendInstalled {
                     Text("VoiceMux couldn't find tmux on this server.")
                         .foregroundStyle(.secondary)
@@ -2058,7 +2061,7 @@ private struct ServerAvailableSessionsView: View {
                 }
 
                 if filteredSessions.isEmpty {
-                    ContentUnavailableView.search(text: query)
+                    VoiceMuxUnavailableView.search(text: query)
                         .listRowSeparator(.hidden)
                 }
             }
@@ -2146,15 +2149,11 @@ private struct LibraryEmptyState: View {
     let onAddServer: () -> Void
 
     var body: some View {
-        ContentUnavailableView {
-            Label {
-                Text("No servers")
-            } icon: {
-                Image(systemName: "server.rack")
-            }
-        } description: {
-            Text("Add a server to start a session.")
-        } actions: {
+        VoiceMuxUnavailableView(
+            title: "No servers",
+            systemImage: "server.rack",
+            description: "Add a server to start a session."
+        ) {
             LibraryEmptyAddServerButton(action: onAddServer)
         }
         .padding(.horizontal, 40)
@@ -2427,7 +2426,7 @@ private struct TerminalSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Font") {
+            Section(voiceMuxHeader: "Font") {
                 Toggle("Use default size", isOn: useDefaultFontBinding)
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("settings.use-default-font")
@@ -2449,7 +2448,7 @@ private struct TerminalSettingsView: View {
             }
             .libraryHomeListRowSurface()
 
-            Section("Theme") {
+            Section(voiceMuxHeader: "Theme") {
                 themePicker
 
                 TerminalThemePreviewPanel(settings: settings)
@@ -2466,16 +2465,18 @@ private struct TerminalSettingsView: View {
                 .accessibilityIdentifier("settings.zoom-multipane-windows-by-default")
             } header: {
                 Text("Windows & Panes")
+                    .font(VoiceMuxFont.footnote)
             } footer: {
                 Text(
                     "tmux windows with more than one pane show one pane at a time. "
                         + "To see all of a window's panes, turn Zoom off in Panes. Other devices see "
                         + "the zoom until you end a tmux session."
                 )
+                    .font(VoiceMuxFont.footnote)
             }
             .libraryHomeListRowSurface()
 
-            Section("Keyboard") {
+            Section(voiceMuxHeader: "Keyboard") {
                 NavigationLink {
                     TerminalToolbarKeysSettingsView(toolbarKeys: toolbarKeysBinding)
                 } label: {
@@ -2502,7 +2503,7 @@ private struct TerminalSettingsView: View {
 
             // Only a phone vibrates.
             if UIDevice.current.userInterfaceIdiom == .phone {
-                Section("Haptics") {
+                Section(voiceMuxHeader: "Haptics") {
                     Toggle(isOn: vibratesForBellsAndAgentsBinding) {
                         Text("Bells and agents")
                         Text("Vibrate when a program rings the bell, or an agent needs you or finishes.")
@@ -2536,15 +2537,17 @@ private struct TerminalSettingsView: View {
                     )
             } header: {
                 Text("Security")
+                    .font(VoiceMuxFont.footnote)
             } footer: {
                 Text(
                     "For servers that only support ssh-rsa (SHA-1). Enabling takes effect "
                         + "immediately; disabling takes effect after restarting VoiceMux."
                 )
+                    .font(VoiceMuxFont.footnote)
             }
             .libraryHomeListRowSurface()
 
-            Section("About") {
+            Section(voiceMuxHeader: "About") {
                 NavigationLink("Acknowledgements") {
                     AcknowledgementsView()
                 }
@@ -2667,11 +2670,13 @@ private struct TerminalToolbarKeysSettingsView: View {
                 .accessibilityIdentifier("settings.toolbar-keys.add")
             } header: {
                 Text("Keys")
+                    .font(VoiceMuxFont.footnote)
             } footer: {
                 Text(
                     "The toolbar shows as many keys as fit; swipe it for the rest. Touch and hold the first key "
                         + "on show to open Shortcuts."
                 )
+                    .font(VoiceMuxFont.footnote)
             }
             .libraryHomeListRowSurface()
 
@@ -2694,12 +2699,12 @@ private struct TerminalToolbarKeysSettingsView: View {
 
     private func toolbarKeyPicker(index: Int) -> some View {
         Picker("Key \(index + 1)", selection: binding(index: index)) {
-            Section("Modifiers") {
+            Section(voiceMuxHeader: "Modifiers") {
                 ForEach(TerminalToolbarKey.modifierKeys, id: \.self) { key in
                     Text(key.settingsTitle).tag(key)
                 }
             }
-            Section("Keys") {
+            Section(voiceMuxHeader: "Keys") {
                 ForEach(TerminalToolbarKey.sendingKeys, id: \.self) { key in
                     Text(key.settingsTitle).tag(key)
                 }
@@ -2948,16 +2953,18 @@ struct ConnectionSetupView: View {
 
                 } header: {
                     Text("Server")
+                        .font(VoiceMuxFont.footnote)
                 } footer: {
                     if let serverSectionFooter {
                         Text(serverSectionFooter)
+                            .font(VoiceMuxFont.footnote)
                     }
                 }
                 .connectionSetupListRowSurface(usesLibraryChrome: showsEditableServerFields)
             }
 
             if showsServerSummary {
-                Section("Server") {
+                Section(voiceMuxHeader: "Server") {
                     ConnectionServerSummaryRow(draft: draft)
                 }
                 .connectionSetupListRowSurface(usesLibraryChrome: showsEditableServerFields)
@@ -2983,6 +2990,7 @@ struct ConnectionSetupView: View {
                     }
                 } header: {
                     Text("Authentication")
+                        .font(VoiceMuxFont.footnote)
                 }
                 .connectionSetupListRowSurface(usesLibraryChrome: showsEditableServerFields)
             }
@@ -2996,6 +3004,7 @@ struct ConnectionSetupView: View {
                 } footer: {
                     if isAdvancedShown {
                         Text("Leave the path empty to find it automatically.")
+                            .font(VoiceMuxFont.footnote)
                     }
                 }
                 .connectionSetupListRowSurface(usesLibraryChrome: showsEditableServerFields)
@@ -3004,8 +3013,10 @@ struct ConnectionSetupView: View {
                     sessionNameInputRow(title: "Name")
                 } header: {
                     Text("Session")
+                        .font(VoiceMuxFont.footnote)
                 } footer: {
                     Text(sessionSectionFooter)
+                        .font(VoiceMuxFont.footnote)
                 }
                 .connectionSetupListRowSurface(usesLibraryChrome: showsEditableServerFields)
             }

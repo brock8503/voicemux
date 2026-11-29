@@ -73,7 +73,7 @@ struct GhosttySurfaceStatusOverlay: View {
 
     private func noticeCapsule(_ message: String, accessibilityIdentifier: String) -> some View {
         Text(message)
-            .font(.system(size: 12, weight: .semibold, design: .rounded))
+            .font(VoiceMuxFont.fixed(12, weight: .semibold))
             .foregroundStyle(Color.white.opacity(0.88))
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
@@ -97,7 +97,7 @@ struct GhosttySurfaceStatusOverlay: View {
                     .truncationMode(.tail)
             }
         }
-        .font(.system(size: 12, weight: .semibold, design: .rounded))
+        .font(VoiceMuxFont.fixed(12, weight: .semibold))
         .foregroundStyle(Color.white.opacity(0.88))
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
@@ -112,7 +112,7 @@ struct GhosttySurfaceStatusOverlay: View {
 
     private func openingSessionOverlay(accessibilityIdentifier: String) -> some View {
         ProgressView(loadingTitle)
-            .font(.system(size: 15, weight: .medium, design: .rounded))
+            .font(VoiceMuxFont.fixed(15, weight: .medium))
             .foregroundStyle(GhosttySheetPalette.secondary)
             .tint(GhosttySheetPalette.secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -130,7 +130,7 @@ struct GhosttySurfaceStatusOverlay: View {
                     .truncationMode(.tail)
 
                 Text(content.message)
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .font(VoiceMuxFont.fixed(13, weight: .medium))
                     .foregroundStyle(GhosttySheetPalette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)

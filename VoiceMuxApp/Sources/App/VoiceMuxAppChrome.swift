@@ -349,3 +349,45 @@ private struct LibraryHomeOpeningRowSurface: ViewModifier {
             .listRowSeparatorTint(VoiceMuxAppPalette.separator.color(for: theme))
     }
 }
+
+/// `ContentUnavailableView` with its title and description in VoiceMux's face; the stock view
+/// draws both in the system font.
+struct VoiceMuxUnavailableView<Actions: View>: View {
+    let title: String
+    let systemImage: String
+    var description: String?
+    @ViewBuilder var actions: () -> Actions
+
+    var body: some View {
+        ContentUnavailableView {
+            Label {
+                Text(title)
+                    .font(VoiceMuxFont.font(.title2, weight: .bold))
+            } icon: {
+                Image(systemName: systemImage)
+            }
+        } description: {
+            if let description {
+                Text(description)
+                    .font(VoiceMuxFont.callout)
+            }
+        } actions: {
+            actions()
+        }
+    }
+}
+
+extension VoiceMuxUnavailableView where Actions == EmptyView {
+    init(title: String, systemImage: String, description: String? = nil) {
+        self.init(title: title, systemImage: systemImage, description: description) { EmptyView() }
+    }
+
+    /// The stock search empty state, in VoiceMux's face.
+    static func search(text: String) -> Self {
+        Self(
+            title: "No Results for \u{201C}\(text)\u{201D}",
+            systemImage: "magnifyingglass",
+            description: "Check the spelling or try a new search."
+        )
+    }
+}

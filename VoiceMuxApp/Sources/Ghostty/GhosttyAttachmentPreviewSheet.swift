@@ -301,13 +301,13 @@ struct GhosttyAttachmentPreviewSheet: View {
                         .accessibilityHidden(true)
 
                     Text(linkTitle(for: url))
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .font(VoiceMuxFont.fixed(16, weight: .semibold))
                         .foregroundStyle(GhosttySheetPalette.primary)
                         .lineLimit(1)
                 }
 
                 Text(url.absoluteString)
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .font(VoiceMuxFont.fixed(13, weight: .medium))
                     .foregroundStyle(GhosttySheetPalette.secondary)
                     .lineLimit(2)
                     .truncationMode(.middle)
