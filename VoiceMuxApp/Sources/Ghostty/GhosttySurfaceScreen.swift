@@ -417,14 +417,14 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             .allowsHitTesting(false)
                     }
                     .overlay(alignment: .topLeading) {
-                        if let frozenFrame = reconnectCarryover.frozenFrame {
+                        if isHoldingInput, let frozenFrame = reconnectCarryover.frozenFrame {
                             GhosttyFrozenFrameView(frame: frozenFrame)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
                     }
                     .overlay(alignment: .bottomLeading) {
-                        if !reconnectCarryover.heldInput.isEmpty {
+                        if isHoldingInput, !reconnectCarryover.heldInput.isEmpty {
                             GhosttyHeldInputText(
                                 text: reconnectCarryover.heldInput.text,
                                 underline: presentation.terminalTheme.paletteColor(3)
@@ -1026,20 +1026,14 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             terminalInputController.clearModifiers()
             return true
         }
-        reconnectCarryover.hold(Data(text.utf8))
+        reconnectCarryover.holdText(text)
         return true
     }
 
     /// Holds a key pressed while reconnecting as the bytes it would send: Backspace edits the held text, Return
     /// is dropped, and other keys are escape sequences the held input drops.
     private func holdTerminalKeyEvent(_ event: GhosttySurfaceKeyEvent) -> Bool {
-        guard event.action != .release else { return true }
-        switch event.keyCode {
-        case .backspace:
-            reconnectCarryover.hold(Data([0x7F]))
-        default:
-            break
-        }
+        reconnectCarryover.holdKeyEvent(event)
         return true
     }
 

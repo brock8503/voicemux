@@ -20,6 +20,21 @@ final class GhosttyReconnectCarryover: ObservableObject {
         heldInput.append(bytes)
     }
 
+    /// Keyboard or pasted text typed while reconnecting. An armed modifier would make it a control key, so
+    /// the caller drops it along with the modifier instead.
+    func holdText(_ text: String) {
+        hold(Data(text.utf8))
+    }
+
+    /// A key pressed while reconnecting, as the bytes it would send: Backspace edits the held text, Return is
+    /// dropped, and other keys are escape sequences the held input drops.
+    func holdKeyEvent(_ event: GhosttySurfaceKeyEvent) {
+        guard event.action != .release else { return }
+        if event.keyCode == .backspace {
+            hold(Data([0x7F]))
+        }
+    }
+
     func takeHeldInput() -> String {
         guard !heldInput.isEmpty else {
             heldInput = GhosttyHeldInputBuffer()
@@ -42,7 +57,12 @@ final class GhosttyReconnectCarryover: ObservableObject {
         ) else {
             return
         }
-        frozenFrame = snapshot
+        keep(snapshot)
+    }
+
+    /// Keeps `frame` as the last screen, as `freeze()` does with the one it takes.
+    func keep(_ frame: UIView) {
+        frozenFrame = frame
     }
 
     func thaw() {

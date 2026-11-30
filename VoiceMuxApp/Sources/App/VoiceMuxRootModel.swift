@@ -501,6 +501,9 @@ final class VoiceMuxRootModel: ObservableObject {
         didSet {
             reconcileRuntimeSelection()
             refreshAgentContext()
+            if case .terminal(let id) = state, oldValue != state {
+                offerHeldInputIfSelected(id)
+            }
         }
     }
     @Published private(set) var connectionSetup: ConnectionSetupState?
@@ -1860,17 +1863,54 @@ final class VoiceMuxRootModel: ObservableObject {
         reconnectingFrom source: TerminalReconnectSource
     ) {
         let carryover = reconnectCarryover(for: session.id)
-        guard source != .restart else {
+        switch Self.lastScreenDecision(
+            runtimeState: session.runtimeState,
+            source: source,
+            hasFrozenFrame: carryover.hasFrozenFrame
+        ) {
+        case .discard:
+            // A restart's new, empty session has no use for the old screen or what was typed for it.
             carryover.thaw()
-            return
+            _ = carryover.takeHeldInput()
+        case .keep:
+            break
+        case .freeze:
+            carryover.freeze()
         }
-        guard !carryover.hasFrozenFrame else { return }
-        let wasOnScreen = switch session.runtimeState {
+    }
+
+    enum LastScreenDecision: Equatable {
+        case discard
+        case keep
+        case freeze
+    }
+
+    static func lastScreenDecision(
+        runtimeState: TerminalRuntimeState,
+        source: TerminalReconnectSource,
+        hasFrozenFrame: Bool
+    ) -> LastScreenDecision {
+        guard source != .restart else { return .discard }
+        guard !hasFrozenFrame else { return .keep }
+        let wasOnScreen = switch runtimeState {
         case .connected: true
         case .disconnected: source.isAutomatic
         case .connecting, .reconnecting: false
         }
-        if wasOnScreen { carryover.freeze() }
+        return wasOnScreen ? .freeze : .keep
+    }
+
+    /// What was typed while a session reconnected goes to the composer, which every session shares, only
+    /// while that session is on screen and connected; otherwise it waits for the session to be shown.
+    private func offerHeldInputIfSelected(_ id: SavedWorkspace.ID) {
+        guard state == .terminal(id),
+              let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions),
+              session.runtimeState == .connected,
+              let carryover = reconnectCarryovers[id],
+              !carryover.heldInput.isEmpty else {
+            return
+        }
+        composer.offerHeldInput(carryover.takeHeldInput())
     }
 
     func trustHostKeyAndReconnect(_ id: SavedWorkspace.ID) {
@@ -1905,10 +1945,9 @@ final class VoiceMuxRootModel: ObservableObject {
                 update.workspaceID,
                 in: activeSessions
             ) {
-                let carryover = reconnectCarryover(for: session.id)
-                carryover.thaw()
+                reconnectCarryover(for: session.id).thaw()
                 // What was typed while offline goes to the composer, to be sent only if the user sends it.
-                composer.offerHeldInput(carryover.takeHeldInput())
+                offerHeldInputIfSelected(session.id)
                 // Only a tmux session has a viewport to claim.
                 if case .tmux(let model)? = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] {
                     claimActiveTmuxViewportIfSelectedAndActive(model, for: session)
@@ -1931,6 +1970,14 @@ final class VoiceMuxRootModel: ObservableObject {
             }
         case .missingSession, .staleInstance, .applied,
              .automaticReconnectStarted, .automaticReconnectSkipped:
+            break
+        }
+        // A session that settles failed, with no retry coming, drops its last screen under the error panel. What
+        // was typed stays, for a manual reconnect to offer.
+        switch outcome {
+        case .applied(.disconnected), .automaticReconnectSkipped(_, .disconnected):
+            reconnectCarryovers[update.workspaceID]?.thaw()
+        default:
             break
         }
         if case .automaticReconnectStarted(let source, _) = outcome {

@@ -1,0 +1,201 @@
+import UIKit
+import XCTest
+@testable import VoiceMux
+
+/// The root's part in a reconnect: when it keeps the last screen, when it drops it, and where the input typed
+/// while offline goes.
+@MainActor
+final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
+    // MARK: Freeze and thaw decisions
+
+    func testLastScreenDecision() {
+        typealias Model = VoiceMuxRootModel
+        let lost = TerminalDisconnectReason(kind: .transportIO, message: "closed")
+        XCTAssertEqual(Model.lastScreenDecision(runtimeState: .connected, source: .manualButton, hasFrozenFrame: false), .freeze)
+        XCTAssertEqual(Model.lastScreenDecision(runtimeState: .connected, source: .foreground, hasFrozenFrame: false), .freeze)
+        XCTAssertEqual(Model.lastScreenDecision(runtimeState: .disconnected(lost), source: .transportLoss, hasFrozenFrame: false), .freeze)
+        XCTAssertEqual(Model.lastScreenDecision(runtimeState: .disconnected(lost), source: .keepaliveTimeout, hasFrozenFrame: false), .freeze)
+        // A manual reconnect from the error panel has no screen worth keeping.
+        XCTAssertEqual(Model.lastScreenDecision(runtimeState: .disconnected(lost), source: .manualButton, hasFrozenFrame: false), .keep)
+        // A session that never drew.
+        XCTAssertEqual(Model.lastScreenDecision(runtimeState: .connecting, source: .transportLoss, hasFrozenFrame: false), .keep)
+        // A reconnect that follows another keeps the screen the first one took.
+        XCTAssertEqual(Model.lastScreenDecision(runtimeState: .reconnecting(.transportLoss), source: .transportLoss, hasFrozenFrame: true), .keep)
+        XCTAssertEqual(Model.lastScreenDecision(runtimeState: .connected, source: .manualButton, hasFrozenFrame: true), .keep)
+        for state: TerminalRuntimeState in [.connected, .connecting, .disconnected(lost)] {
+            XCTAssertEqual(Model.lastScreenDecision(runtimeState: state, source: .restart, hasFrozenFrame: true), .discard)
+        }
+    }
+
+    func testRestartDropsTheLastScreenAndHeldInput() async throws {
+        let (harness, a, _) = try await connectedPair()
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        carryover.keep(UIView())
+        carryover.holdText("abc")
+
+        harness.model.reconnectActiveSession(a.id, source: .restart)
+
+        XCTAssertFalse(carryover.hasFrozenFrame)
+        XCTAssertTrue(carryover.heldInput.isEmpty)
+    }
+
+    // MARK: Offer on connected
+
+    func testHeldInputIsOfferedWhenTheSelectedSessionConnects() async throws {
+        let (harness, a, _) = try await connectedPair()
+        harness.model.reconnectActiveSession(a.id, source: .transportLoss)
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        carryover.keep(UIView())
+        carryover.holdText("abc")
+        XCTAssertEqual(harness.model.state, .terminal(a.id))
+
+        connect(a.id, in: harness)
+
+        XCTAssertEqual(harness.model.composer.draft, "abc")
+        XCTAssertTrue(harness.model.composer.isHeldInput)
+        XCTAssertTrue(carryover.heldInput.isEmpty)
+        XCTAssertFalse(carryover.hasFrozenFrame)
+    }
+
+    /// The composer is shared, so A's text must not open in B's composer, where Send would deliver it to B.
+    func testHeldInputWaitsWhileAnotherSessionIsShown() async throws {
+        let (harness, a, b) = try await connectedPair()
+        harness.model.reconnectActiveSession(a.id, source: .transportLoss)
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        carryover.holdText("abc")
+        harness.model.showActiveSession(b.id)
+        XCTAssertEqual(harness.model.state, .terminal(b.id))
+
+        connect(a.id, in: harness)
+
+        XCTAssertEqual(harness.model.composer.draft, "")
+        XCTAssertFalse(harness.model.composer.isHeldInput)
+        XCTAssertEqual(carryover.heldInput.text, "abc")
+
+        harness.model.showActiveSession(a.id)
+
+        XCTAssertEqual(harness.model.state, .terminal(a.id))
+        XCTAssertEqual(harness.model.composer.draft, "abc")
+        XCTAssertTrue(harness.model.composer.isHeldInput)
+        XCTAssertTrue(carryover.heldInput.isEmpty)
+    }
+
+    // MARK: Failed reconnect
+
+    func testAFailedReconnectDropsTheLastScreenButKeepsHeldInput() async throws {
+        let (harness, a, _) = try await connectedPair()
+        harness.model.reconnectActiveSession(a.id, source: .manualButton)
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        carryover.keep(UIView())
+        carryover.holdText("abc")
+        let instanceID = try XCTUnwrap(session(a.id, in: harness)?.instanceID)
+
+        let reason = TerminalDisconnectReason(kind: .authentication, message: "denied")
+        _ = harness.model.handleTerminalRuntimeStateUpdate(TerminalRuntimeStateUpdate(
+            workspaceID: a.id, instanceID: instanceID, state: .disconnected(reason), source: .runtime
+        ))
+
+        XCTAssertFalse(carryover.hasFrozenFrame)
+        XCTAssertEqual(carryover.heldInput.text, "abc")
+        XCTAssertEqual(harness.model.composer.draft, "")
+    }
+
+    // MARK: Disconnect
+
+    func testDisconnectRemovesTheCarryover() async throws {
+        let (harness, a, _) = try await connectedPair()
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        carryover.holdText("abc")
+
+        harness.model.disconnectActiveSession(a.id)
+
+        XCTAssertFalse(harness.model.reconnectCarryover(for: a.id) === carryover)
+        XCTAssertTrue(harness.model.reconnectCarryover(for: a.id).heldInput.isEmpty)
+    }
+
+    // MARK: Routing into the hold
+
+    /// What the terminal screen does with keys while it reconnects (`sendTerminalText`, `sendTerminalPaste`
+    /// and `sendTerminalKeyEvent` hand them to these): it holds them, and nothing reaches a transport.
+    func testKeysWhileReconnectingGoToTheHoldAndNotTheTransport() async throws {
+        let transport = WriteCounter()
+        let (harness, a, _) = try await connectedPair(transportFactory: { _, _, _ in RecordingTransport(counter: transport) })
+        harness.model.reconnectActiveSession(a.id, source: .transportLoss)
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        carryover.keep(UIView())
+        let writesBefore = transport.writeCount
+
+        carryover.holdText("gitt")
+        carryover.holdKeyEvent(GhosttySurfaceKeyEvent(keyCode: .backspace))
+        carryover.holdKeyEvent(GhosttySurfaceKeyEvent(action: .release, keyCode: .backspace))
+        carryover.holdText(" push")
+        carryover.holdKeyEvent(GhosttySurfaceKeyEvent(keyCode: .enter))
+        carryover.holdKeyEvent(GhosttySurfaceKeyEvent(keyCode: .arrowUp))
+
+        XCTAssertEqual(carryover.heldInput.text, "git push")
+        XCTAssertEqual(transport.writeCount, writesBefore)
+        XCTAssertEqual(
+            GhosttyTerminalPresentationProjector.reconnectingStatusOverlay(
+                .starting,
+                sessionRuntimeState: session(a.id, in: harness)?.runtimeState,
+                hasPriorFrame: carryover.hasFrozenFrame
+            ),
+            .reconnecting,
+            "the screen holds input exactly while it shows reconnecting"
+        )
+    }
+
+    // MARK: Helpers
+
+    private func connectedPair(
+        transportFactory: (@Sendable (SessionTarget, TrustedHostStore, VoiceMuxSSHRootService) -> any TmuxControlTransport)? = nil
+    ) async throws -> (VoiceMuxRootModelHarness, SavedWorkspace, SavedWorkspace) {
+        let server = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
+        let a = SavedWorkspace(serverID: server.id, sessionName: "a")
+        let b = SavedWorkspace(serverID: server.id, sessionName: "b")
+        let harness = makeRootModelHarness(
+            servers: [server],
+            workspaces: [a, b],
+            transportFactory: transportFactory,
+            composer: GhosttyComposerModel()
+        )
+        try await harness.credentialHelper.savePassword("secret", for: server.id)
+        await harness.model.load()
+        await harness.model.connect(to: a.id)
+        connect(a.id, in: harness)
+        await harness.model.connect(to: b.id)
+        connect(b.id, in: harness)
+        return (harness, a, b)
+    }
+
+    private func connect(_ id: SavedWorkspace.ID, in harness: VoiceMuxRootModelHarness) {
+        guard let instanceID = session(id, in: harness)?.instanceID else { return XCTFail("no session") }
+        _ = harness.model.handleTerminalRuntimeStateUpdate(TerminalRuntimeStateUpdate(
+            workspaceID: id, instanceID: instanceID, state: .connected, source: .readiness
+        ))
+    }
+
+    private func session(_ id: SavedWorkspace.ID, in harness: VoiceMuxRootModelHarness) -> ActiveTerminalSession? {
+        harness.model.activeSessions.first { $0.id == id }
+    }
+}
+
+/// A transport that counts what is written to it.
+private final class WriteCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var writes = 0
+    var writeCount: Int { lock.withLock { writes } }
+    func record() { lock.withLock { writes += 1 } }
+}
+
+private final class RecordingTransport: @unchecked Sendable, TmuxControlTransport {
+    let counter: WriteCounter
+    init(counter: WriteCounter) { self.counter = counter }
+
+    let receivedBytes: AsyncThrowingStream<Data, Error> = AsyncThrowingStream { _ in }
+
+    func prepare() async {}
+    func start(initialViewport: TmuxControlViewport?) async throws {}
+    func send(_ data: Data) async throws { counter.record() }
+    func close(disposition: TmuxControlTransportCloseDisposition) async {}
+}
