@@ -66,6 +66,40 @@ final class AgentVoiceViewTests: XCTestCase {
         XCTAssertEqual(AgentOrb.barHeights(level: 5), loud)
     }
 
+    func testALargeOrbsThreeBarsEachFollowADifferentMoment() {
+        XCTAssertFalse(AgentOrb.drawsWave(diameter: 22, history: [0.5, 0.5, 0.5]))
+        XCTAssertTrue(AgentOrb.drawsWave(diameter: 150, history: [0.5, 0.5, 0.5]))
+        XCTAssertFalse(AgentOrb.drawsWave(diameter: 150, history: []))
+        let loud = AgentOrb.waveHeights(history: Array(repeating: 1, count: 7))
+        XCTAssertEqual(loud.count, 3)
+        XCTAssertGreaterThan(loud[1], loud[2])
+        XCTAssertGreaterThan(loud[2], loud[0])
+        XCTAssertLessThan(loud.max()!, 0.7, "the tall bar left the disc")
+        XCTAssertGreaterThan(AgentOrb.waveHeights(history: Array(repeating: 0, count: 7)).min()!, 0)
+        // Only the newest level is loud: the middle bar rises, its neighbours still read older, quiet levels.
+        let onset = AgentOrb.waveHeights(history: [0, 0, 0, 0, 0, 0, 1])
+        XCTAssertEqual(onset[1], loud[1], accuracy: 0.0001)
+        XCTAssertLessThan(onset[0], loud[0])
+        XCTAssertLessThan(onset[2], loud[2])
+    }
+
+    @MainActor func testTheMeterTakesTheLouderOfTheAgentAndTheMicAndStepsItsHistory() {
+        var time = ContinuousClock.now
+        let meter = AgentAudioLevel(now: { time })
+        meter.record(agent: 0.2)
+        meter.record(mic: 0.7)
+        XCTAssertEqual(meter.level, 0.7)
+        XCTAssertEqual(meter.history.last, 0.2, "a level within one step joined the history")
+        time += .milliseconds(100)
+        meter.record(mic: 0.1)
+        XCTAssertEqual(meter.level, 0.2, "the agent's voice is louder now")
+        XCTAssertEqual(meter.history.suffix(2), [0.2, 0.2])
+        XCTAssertEqual(meter.history.count, AgentAudioLevel.historyLength)
+        meter.reset()
+        XCTAssertEqual(meter.level, 0)
+        XCTAssertEqual(Set(meter.history), [0])
+    }
+
     // MARK: Orb pulse
 
     func testOrbPulsesByScaleOrByOpacityUnderReduceMotion() {

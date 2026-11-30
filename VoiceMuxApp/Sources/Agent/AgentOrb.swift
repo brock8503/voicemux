@@ -9,12 +9,16 @@ struct AgentOrb: View {
     let activity: AgentActivity
     let diameter: CGFloat
     let pulseKey: PulseKey?
+    /// Recent levels, oldest first (`AgentAudioLevel.history`): an orb at least `waveDiameter` across moves each of
+    /// its bars with a different one.
+    let history: [Float]
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.voicemuxAppTheme) private var theme
     @State private var isPulsing = false
 
-    init(level: Float, activity: AgentActivity, diameter: CGFloat, pulseKey: PulseKey? = nil) {
+    init(level: Float, activity: AgentActivity, diameter: CGFloat, pulseKey: PulseKey? = nil, history: [Float] = []) {
+        self.history = history
         self.level = level
         self.activity = activity
         self.diameter = diameter
@@ -105,14 +109,39 @@ struct AgentOrb: View {
             .accessibilityHidden(true)
     }
 
+    /// The smallest orb whose bars follow `history`; smaller ones move all three bars with the current level.
+    static let waveDiameter: CGFloat = 80
+
+    /// Whether an orb this wide, with this much history, moves its bars independently.
+    static func drawsWave(diameter: CGFloat, history: [Float]) -> Bool {
+        diameter >= waveDiameter && history.count >= 3
+    }
+
+    /// How many history steps back each bar reads: the tall middle bar the newest level, its neighbours older ones,
+    /// so the three rise and fall out of step like a voice.
+    static let waveLags = [2, 0, 1]
+
+    /// The three bars' heights, as fractions of the diameter: the icon's short, tall, middle shape, each scaled by
+    /// the level `waveLags` steps back in `history`.
+    static func waveHeights(history: [Float]) -> [CGFloat] {
+        zip([0.21, 0.46, 0.29] as [CGFloat], waveLags).map { base, lag in
+            let index = max(history.count - 1 - lag, 0)
+            let level = history.isEmpty ? 0 : CGFloat(min(max(history[index], 0), 1))
+            return base * (0.5 + 0.9 * level)
+        }
+    }
+
     private var bars: some View {
-        HStack(spacing: diameter * 0.067) {
-            ForEach(Array(Self.barHeights(level: clampedLevel).enumerated()), id: \.offset) { _, height in
+        let wave = Self.drawsWave(diameter: diameter, history: history)
+        let heights = wave ? Self.waveHeights(history: history) : Self.barHeights(level: clampedLevel)
+        return HStack(spacing: diameter * 0.067) {
+            ForEach(Array(heights.enumerated()), id: \.offset) { _, height in
                 Capsule()
                     .fill(Color(uiColor: Self.barInk(theme: theme)))
                     .frame(width: diameter * 0.1, height: diameter * height)
             }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: heights)
     }
 
     private var pulse: Pulse { Self.pulse(pulsing: isPulsing, reduceMotion: reduceMotion) }
@@ -126,6 +155,9 @@ struct AgentMeteredOrb: View {
     var pulseKey: AgentOrb.PulseKey?
 
     var body: some View {
-        AgentOrb(level: meter.level, activity: activity, diameter: diameter, pulseKey: pulseKey)
+        AgentOrb(
+            level: meter.level, activity: activity, diameter: diameter, pulseKey: pulseKey,
+            history: diameter >= AgentOrb.waveDiameter ? meter.history : []
+        )
     }
 }

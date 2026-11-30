@@ -75,6 +75,8 @@ enum AgentMCP {
 
 enum AgentTransportEvent: Sendable {
     case phase(AgentPhase), activity(AgentActivity), transcript([AgentTranscriptItem]), audioLevel(Float)
+    /// The microphone's level in a voice conversation, 0...1.
+    case micLevel(Float)
     /// An MCP call waits for the user. Every transcript item a transport sends for an MCP call goes by
     /// `AgentMCP.recordID` of its call id.
     case mcpApprovalRequested(AgentMCPApproval)

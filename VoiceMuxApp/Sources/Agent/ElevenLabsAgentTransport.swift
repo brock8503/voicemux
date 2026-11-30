@@ -9,7 +9,8 @@ import Synchronization
 /// Each transport owns one client for one conversation. It mirrors the client's published
 /// state into `events`: `state` as `.phase`, `agentState` as `.activity`, `chatHistory` as
 /// `.transcript`, MCP calls awaiting approval as `.mcpApprovalRequested`, and the agent's
-/// output audio (voice mode) as `.audioLevel`, at most about 30 times per second.
+/// output audio (voice mode) as `.audioLevel` and the microphone's as `.micLevel`, each at most about 30 times per
+/// second.
 ///
 /// Transcript reconciliation with `AgentSession`: tool items use the call ID and
 /// `AgentToolSummary.format`, as the session's own records do, and the transport keeps
@@ -35,6 +36,7 @@ import Synchronization
     private var isEnded = false
     private var subscriptions = Set<AnyCancellable>()
     private var levelObserver: AgentAudioLevelObserver?
+    private var micLevelObserver: AgentAudioLevelObserver?
     private var stream: AsyncStream<AgentTransportEvent>?
     private var continuation: AsyncStream<AgentTransportEvent>.Continuation?
 
@@ -87,6 +89,11 @@ import Synchronization
             }
             levelObserver = observer
             client.addAgentAudioObserver(observer)
+            let mic = AgentAudioLevelObserver { [weak self] level in
+                Task { @MainActor in self?.yield(.micLevel(level)) }
+            }
+            micLevelObserver = mic
+            client.addMicAudioObserver(mic)
             _ = try await client.startVoiceConversation(voiceAuth(appSecret: secret), config: config)
         case .text:
             _ = try await client.startTextOnlyConversation(textAuth(appSecret: secret), config: config)
@@ -103,10 +110,12 @@ import Synchronization
         subscriptions.removeAll()
         if let client {
             if let levelObserver { client.removeAgentAudioObserver(levelObserver) }
+            if let micLevelObserver { client.removeMicAudioObserver(micLevelObserver) }
             await client.endConversation()
         }
         client = nil
         levelObserver = nil
+        micLevelObserver = nil
         continuation?.finish()
         continuation = nil
         stream = nil

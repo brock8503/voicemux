@@ -157,7 +157,7 @@ import Foundation
         }
         mcpRecordIDs = []
         activity = .listening
-        meter.level = 0
+        meter.reset()
         isMicMuted = false
 
         let transport: any AgentTransport
@@ -399,7 +399,8 @@ import Foundation
             if phase == .live { sendCarriedContext() }
         case .activity(let activity): self.activity = activity
         case .transcript(let items): items.forEach(upsert)
-        case .audioLevel(let level): meter.level = level
+        case .audioLevel(let level): meter.record(agent: level)
+        case .micLevel(let level): meter.record(mic: isMicMuted ? 0 : level)
         case .mcpApprovalRequested(let approval):
             let request = AgentApprovalRequest.hostServer(
                 approval, conversation: conversation, serverName: hostServerName?().flatMap(AgentConfiguration.hostServerName))
@@ -414,7 +415,45 @@ import Foundation
     }
 }
 
-/// The agent's audio level, observed on its own by the views that draw it.
+/// The conversation's audio level, the louder of the agent's voice and the microphone, observed on its own by the
+/// views that draw it.
 @MainActor final class AgentAudioLevel: ObservableObject {
-    @Published fileprivate(set) var level: Float = 0
+    /// How many past levels `history` keeps, and how far apart: the large orb's wave spans about half a second.
+    static let historyLength = 7
+    static let historyInterval: Duration = .milliseconds(80)
+
+    // Not `@Published`: each `record` announces one change for both, so the views redraw once per tick.
+    private(set) var level: Float = 0
+    /// The level at each of the last `historyLength` steps, oldest first.
+    private(set) var history: [Float] = Array(repeating: 0, count: historyLength)
+
+    private var agent: Float = 0
+    private var mic: Float = 0
+    private var lastStep: ContinuousClock.Instant?
+    private let now: () -> ContinuousClock.Instant
+
+    init(now: @escaping () -> ContinuousClock.Instant = { .now }) {
+        self.now = now
+    }
+
+    /// Records a new level from the agent's voice, the microphone, or both.
+    func record(agent: Float? = nil, mic: Float? = nil) {
+        objectWillChange.send()
+        if let agent { self.agent = agent }
+        if let mic { self.mic = mic }
+        level = max(self.agent, self.mic)
+        let time = now()
+        if let lastStep, time - lastStep < Self.historyInterval { return }
+        lastStep = time
+        history = Array((history + [level]).suffix(Self.historyLength))
+    }
+
+    func reset() {
+        objectWillChange.send()
+        agent = 0
+        mic = 0
+        level = 0
+        lastStep = nil
+        history = Array(repeating: 0, count: Self.historyLength)
+    }
 }
