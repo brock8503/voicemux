@@ -1,72 +1,16 @@
 {
   "color-space-for-untagged-svg-colors": "display-p3",
   "fill": {
-    "solid": "display-p3:0.16471,0.17255,0.20000,1.00000"
+    "solid": "display-p3:0.62,0.47,0.90,1.00000"
   },
   "groups": [
     {
-      "name": "Bottom Pane",
+      "name": "Glyphs",
       "lighting": "individual",
       "layers": [
         {
-          "name": "pane-bottom",
-          "image-name": "pane-bottom.svg",
-          "hidden": false,
-          "blend-mode": "normal",
-          "fill": "automatic",
-          "position": {
-            "scale": 1,
-            "translation-in-points": [
-              0,
-              0
-            ]
-          }
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.18
-      },
-      "translucency": {
-        "enabled": false,
-        "value": 0.5
-      }
-    },
-    {
-      "name": "Top Pane",
-      "lighting": "individual",
-      "layers": [
-        {
-          "name": "pane-top",
-          "image-name": "pane-top.svg",
-          "hidden": false,
-          "blend-mode": "normal",
-          "fill": "automatic",
-          "position": {
-            "scale": 1,
-            "translation-in-points": [
-              0,
-              0
-            ]
-          }
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.18
-      },
-      "translucency": {
-        "enabled": false,
-        "value": 0.5
-      }
-    },
-    {
-      "name": "Left Pane",
-      "lighting": "individual",
-      "layers": [
-        {
-          "name": "highlight",
-          "image-name": "highlight.svg",
+          "name": "chevron",
+          "image-name": "chevron.png",
           "hidden": false,
           "blend-mode": "normal",
           "fill": "automatic",
@@ -79,8 +23,8 @@
           }
         },
         {
-          "name": "pane-left",
-          "image-name": "pane-left.svg",
+          "name": "wave",
+          "image-name": "wave.png",
           "hidden": false,
           "blend-mode": "normal",
           "fill": "automatic",
@@ -94,8 +38,8 @@
         }
       ],
       "shadow": {
-        "kind": "neutral",
-        "opacity": 0.18
+        "kind": "none",
+        "opacity": 0
       },
       "translucency": {
         "enabled": false,
@@ -103,12 +47,26 @@
       }
     },
     {
-      "name": "Glow",
+      "name": "Panel",
       "lighting": "individual",
       "layers": [
         {
-          "name": "glow",
-          "image-name": "glow.svg",
+          "name": "divider",
+          "image-name": "divider.svg",
+          "hidden": false,
+          "blend-mode": "normal",
+          "fill": "automatic",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "name": "panel",
+          "image-name": "panel.svg",
           "hidden": false,
           "blend-mode": "normal",
           "fill": "automatic",
@@ -123,7 +81,35 @@
       ],
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.0
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "Background",
+      "lighting": "individual",
+      "layers": [
+        {
+          "name": "background",
+          "image-name": "background.svg",
+          "hidden": false,
+          "blend-mode": "normal",
+          "fill": "automatic",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
       },
       "translucency": {
         "enabled": false,
