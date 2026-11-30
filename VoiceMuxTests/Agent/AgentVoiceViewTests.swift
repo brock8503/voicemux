@@ -46,15 +46,24 @@ final class AgentVoiceViewTests: XCTestCase {
 
     // MARK: Orb
 
-    func testOrbRunsFromALightHighlightThroughPinkToTheAccent() {
+    func testOrbRunsFromALightTintDownToTheAccent() {
         let theme = TerminalTheme.dracula
         let stops = AgentOrb.gradientStops(theme: theme)
-        let pink = theme.paletteUIColor(AgentAccent.warmPaletteIndex), accent = AgentAccent.uiColor(.fill, theme: theme)
-        XCTAssertEqual(stops.count, 4)
-        XCTAssertEqual(stops[1], pink)
-        XCTAssertEqual(stops[2], accent)
-        XCTAssertGreaterThan(AgentCaptionInk.relativeLuminance(stops[0]), AgentCaptionInk.relativeLuminance(pink))
-        XCTAssertLessThan(AgentCaptionInk.relativeLuminance(stops[3]), AgentCaptionInk.relativeLuminance(accent))
+        let accent = AgentAccent.uiColor(.fill, theme: theme)
+        XCTAssertEqual(stops.count, 2)
+        XCTAssertEqual(stops[1], accent)
+        XCTAssertGreaterThan(AgentCaptionInk.relativeLuminance(stops[0]), AgentCaptionInk.relativeLuminance(accent))
+        XCTAssertEqual(AgentOrb.barInk(theme: theme), UIColor(voicemuxHex: theme.terminalBackgroundHex))
+    }
+
+    func testOrbBarsAreShortTallMiddleAndRiseWithTheLevel() {
+        let quiet = AgentOrb.barHeights(level: 0), loud = AgentOrb.barHeights(level: 1)
+        XCTAssertEqual(quiet.count, 3)
+        XCTAssertGreaterThan(quiet[1], quiet[2])
+        XCTAssertGreaterThan(quiet[2], quiet[0])
+        for (q, l) in zip(quiet, loud) { XCTAssertGreaterThan(l, q) }
+        XCTAssertLessThan(loud[1], 1, "the tall bar left the disc")
+        XCTAssertEqual(AgentOrb.barHeights(level: 5), loud)
     }
 
     // MARK: Orb pulse

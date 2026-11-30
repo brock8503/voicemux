@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// The agent's presence: a soft orb that swells with the audio level, and pulses once each time `pulseKey`
+/// The agent's presence: the app icon's voice pane, a disc of the accent with three bars that rise with the audio level; it swells with the audio level, and pulses once each time `pulseKey`
 /// changes to a new value (as a tool call begins). Reduce Motion drops the scale and lets the opacity carry the
 /// level, and the pulse, instead.
 struct AgentOrb: View {
@@ -47,16 +47,22 @@ struct AgentOrb: View {
 
     private var clampedLevel: Double { Double(min(max(level, 0), 1)) }
 
-    /// The orb's gradient stops, from the light highlight to the deep rim: the theme's pink, then its accent.
+    /// The orb's fill, top to bottom: a light tint of the theme's accent, then the accent, as on the app icon.
     static func gradientStops(theme: TerminalTheme?) -> [UIColor] {
         let accent = AgentAccent.uiColor(.fill, theme: theme)
-        let warm = theme?.paletteUIColor(AgentAccent.warmPaletteIndex) ?? accent
-        return [
-            warm.voicemuxBlended(with: .white, fraction: 0.7),
-            warm,
-            accent,
-            accent.voicemuxBlended(with: .black, fraction: 0.45),
-        ]
+        return [accent.voicemuxBlended(with: .white, fraction: 0.25), accent]
+    }
+
+    /// The voice bars' ink: the terminal's background, so the orb reads as the icon's wave pane.
+    static func barInk(theme: TerminalTheme?) -> UIColor {
+        UIColor(voicemuxHex: (theme ?? TerminalSettings.default.theme).terminalBackgroundHex)
+    }
+
+    /// The three voice bars' heights, as fractions of the orb's diameter: short, tall, middle, as on the icon,
+    /// growing from a resting height toward full as `level` rises.
+    static func barHeights(level: Double) -> [CGFloat] {
+        let level = CGFloat(min(max(level, 0), 1))
+        return [0.21, 0.46, 0.29].map { $0 * (0.7 + 0.5 * level) }
     }
 
     /// Thinking reads quieter than listening or speaking.
@@ -70,15 +76,15 @@ struct AgentOrb: View {
     var body: some View {
         Circle()
             .fill(
-                RadialGradient(
+                LinearGradient(
                     colors: Self.gradientStops(theme: theme).map { Color(uiColor: $0) },
-                    center: UnitPoint(x: 0.35, y: 0.3),
-                    startRadius: 0,
-                    endRadius: diameter * 0.75
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
             )
+            .overlay { bars }
             .frame(width: diameter, height: diameter)
-            .shadow(color: AgentAccent.color(.fill, theme: theme).opacity(0.55), radius: max(diameter * 0.18, 4))
+            .shadow(color: .black.opacity(0.3), radius: diameter * 0.05, y: diameter * 0.03)
             .scaleEffect(breathingStill || !isBreathing ? 1 : 1.04)
             .animation(
                 breathingStill ? nil : .easeInOut(duration: 1.8).repeatForever(autoreverses: true),
@@ -97,6 +103,16 @@ struct AgentOrb: View {
                 }
             }
             .accessibilityHidden(true)
+    }
+
+    private var bars: some View {
+        HStack(spacing: diameter * 0.067) {
+            ForEach(Array(Self.barHeights(level: clampedLevel).enumerated()), id: \.offset) { _, height in
+                Capsule()
+                    .fill(Color(uiColor: Self.barInk(theme: theme)))
+                    .frame(width: diameter * 0.1, height: diameter * height)
+            }
+        }
     }
 
     private var pulse: Pulse { Self.pulse(pulsing: isPulsing, reduceMotion: reduceMotion) }
