@@ -62,6 +62,55 @@ struct TerminalLocationTitle: Equatable {
             : nil
         return TerminalLocationTitle(session: sessionName, window: window?.name, pane: pane)
     }
+
+    /// How the title fits its row: on one line with names shortened as needed, or on two lines (the pane
+    /// over "session › window") once one line would cut the names past their shortest.
+    enum Fit: Equatable {
+        case oneLine(session: String, window: String?, pane: String?)
+        case twoLines
+    }
+
+    /// Fits "session › window › pane" into `width`. The session gives way first, then the window, each down
+    /// to three letters around a "…"; then the pane, down to six. Past that, two lines.
+    func fit(in width: CGFloat, separator: String, measure: (String) -> CGFloat) -> Fit {
+        var names: [(name: String, keep: Int)] = [(session, 3)]
+        if let window { names.append((window, 3)) }
+        if let pane { names.append((pane, 6)) }
+        var lengths = names.map(\.name.count)
+        let separators = measure(separator) * CGFloat(names.count - 1)
+        func shown(_ i: Int) -> String { Self.shortened(names[i].name, to: lengths[i]) }
+        func total() -> CGFloat { separators + names.indices.reduce(0) { $0 + measure(shown($1)) } }
+
+        for i in names.indices {
+            let floor = Self.shortest(names[i].name, keeping: names[i].keep)
+            while total() > width, lengths[i] > floor { lengths[i] -= 1 }
+        }
+        guard total() <= width else { return .twoLines }
+        var shownNames = names.indices.map(shown)
+        let session = shownNames.removeFirst()
+        let shownWindow = window == nil ? nil : shownNames.removeFirst()
+        return .oneLine(session: session, window: shownWindow, pane: pane == nil ? nil : shownNames.first)
+    }
+
+    /// `name` in `length` characters: whole, or cut in the middle, keeping its first letter and its end:
+    /// "voiceterm", "v…ceterm", "v…eterm", down to "v…rm".
+    static func shortened(_ name: String, to length: Int) -> String {
+        guard length < name.count else { return name }
+        return String(name.prefix(1)) + "…" + String(name.suffix(max(0, length - 2)))
+    }
+
+    /// `name` shortened just enough to fit `width`, but to no fewer than `keeping` letters.
+    static func shortened(_ name: String, toFit width: CGFloat, keeping: Int, measure: (String) -> CGFloat) -> String {
+        var length = name.count
+        let floor = shortest(name, keeping: keeping)
+        while length > floor, measure(shortened(name, to: length)) > width { length -= 1 }
+        return shortened(name, to: length)
+    }
+
+    /// The fewest characters `name` may shrink to: `keeping` letters and the "…".
+    static func shortest(_ name: String, keeping: Int) -> Int {
+        min(name.count, keeping + 1)
+    }
 }
 
 /// Where the menu is: each level lists the children of the one before it.
