@@ -169,7 +169,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         self.submitRouteForwardedMousePosition = submitRouteForwardedMousePosition
 
         var needsLayout = didChangeScale
-        if self.surface !== surface {
+        // Another viewport that showed this surface may have taken its view away (as when a reconnect hands the
+        // old terminal from the screen to the kept terminal over it); attach it again.
+        if self.surface !== surface || surface.view.superview !== contentView {
             GhosttyRuntimeTrace.diagnostics(
                 "scroll.update attach old=\(ghosttyDiagnosticShortID(self.surface?.id)) new=\(ghosttyDiagnosticShortID(surface.id)) bounds=\(ghosttyDiagnosticRect(bounds)) surface={\(surface.diagnosticSummary())}"
             )
