@@ -246,7 +246,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 isSelected: isSelected,
                 keyboardMode: inputCoordinator.keyboardMode,
                 keyboardOwner: inputCoordinator.keyboardOwner,
-                isInputAvailable: interactionProjection.isInputAvailable,
+                isInputAvailable: isTerminalInputAvailable,
                 isTransientInputOwnerPresented: isTransientInputOwnerPresented
             )
             let paneSelectionSheetTopologyProjection = model.paneSelectionSheetTopologyProjection(
@@ -421,6 +421,14 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             GhosttyFrozenFrameView(frame: frozenFrame)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
+                        }
+                    }
+                    .overlay(alignment: .bottomLeading) {
+                        if !reconnectCarryover.heldInput.isEmpty {
+                            GhosttyHeldInputText(
+                                text: reconnectCarryover.heldInput.text,
+                                underline: presentation.terminalTheme.paletteColor(3)
+                            )
                         }
                     }
                     .overlay {
@@ -838,7 +846,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             GhosttySurfaceScreenPerfProbe.beginComposerUpdatePassIfNeeded()
 #endif
         }
-        .onChange(of: interactionProjection.isInputAvailable) { _, isInputAvailable in
+        .onChange(of: isTerminalInputAvailable) { _, isInputAvailable in
             handleTerminalCoverInputAvailabilityChange(isInputAvailable)
         }
         .onChange(of: inputCoordinator.keyboardMode) { _, mode in
@@ -903,7 +911,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         return GhosttyKeyboardChrome(
             section: section,
             keyboardMode: renderedKeyboardMode,
-            isEnabled: interactionProjection.isInputAvailable,
+            isEnabled: isTerminalInputAvailable,
             isInteractionLocked: composer.isSubmitting,
             isCompact: isCompact,
             armedModifiers: terminalInputController.armedModifiers,
@@ -963,7 +971,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         if isSelected {
             GhosttyComposeBar(
                 composer: composer,
-                canSubmit: isTerminalInputAvailable,
+                canSubmit: isTerminalConnectedForInput,
                 wantsKeyboardFocus: GhosttyComposerResponderFocusPolicy(
                     keyboardMode: inputCoordinator.keyboardMode,
                     keyboardOwner: inputCoordinator.keyboardOwner,
@@ -995,8 +1003,44 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         }
     }
 
+    /// Whether the terminal takes keys: from the keyboard to its pane, or, while it reconnects, into the
+    /// held input.
     private var isTerminalInputAvailable: Bool {
+        isTerminalConnectedForInput || isHoldingInput
+    }
+
+    /// Whether input reaches the pane now, which a send needs.
+    private var isTerminalConnectedForInput: Bool {
         model.terminalInteractionProjection.isInputAvailable
+    }
+
+    /// While the session reconnects with its last screen shown, keys go to the held input, never to the pane.
+    private var isHoldingInput: Bool {
+        statusOverlayProjection(model.terminalScreenPresentationProjection.statusOverlay) == .reconnecting
+    }
+
+    /// Holds keyboard text typed while reconnecting. An armed modifier would make it a control key, so it is
+    /// dropped along with the modifier.
+    private func holdTerminalText(_ text: String) -> Bool {
+        if !terminalInputController.armedModifiers.isEmpty {
+            terminalInputController.clearModifiers()
+            return true
+        }
+        reconnectCarryover.hold(Data(text.utf8))
+        return true
+    }
+
+    /// Holds a key pressed while reconnecting as the bytes it would send: Backspace edits the held text, Return
+    /// is dropped, and other keys are escape sequences the held input drops.
+    private func holdTerminalKeyEvent(_ event: GhosttySurfaceKeyEvent) -> Bool {
+        guard event.action != .release else { return true }
+        switch event.keyCode {
+        case .backspace:
+            reconnectCarryover.hold(Data([0x7F]))
+        default:
+            break
+        }
+        return true
     }
 
     private var isTerminalViewportFrozen: Bool {
@@ -2009,6 +2053,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private func sendTerminalText(_ text: String, appliesModifiers: Bool = true) -> Bool {
+        if isHoldingInput { return holdTerminalText(text) }
         return terminalInputController.performTextInput(
             text,
             holdsTmuxPrefix: model.holdsTmuxPrefixKey,
@@ -2092,6 +2137,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private func sendTerminalPaste(_ text: String) -> Bool {
+        if isHoldingInput { return holdTerminalText(text) }
         return terminalInputController.performPaste(
             text,
             submitPendingPrefix: submitTerminalText(_:),
@@ -2102,7 +2148,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     /// The message goes where it was written, captured now: the selected pane.
     private func submitComposer() {
         let interaction = model.terminalInteractionProjection
-        guard isTerminalInputAvailable,
+        guard isTerminalConnectedForInput,
               let surfaceID = interaction.selectedActiveLeafID else {
             composer.statusMessage = "Couldn’t send. Message kept."
             return
@@ -2175,6 +2221,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private func sendTerminalKeyEvent(_ event: GhosttySurfaceKeyEvent, appliesModifiers: Bool = true) -> Bool {
+        if isHoldingInput { return holdTerminalKeyEvent(event) }
         return terminalInputController.performKeyEvent(
             event,
             appliesModifiers: appliesModifiers,

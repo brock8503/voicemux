@@ -11,7 +11,22 @@ final class GhosttyReconnectCarryover: ObservableObject {
     /// The last screen, shown dimmed under the reconnecting status until the new runtime draws.
     @Published private(set) var frozenFrame: UIView?
 
+    /// What was typed into the terminal while it reconnected, offered in the composer once it is back.
+    @Published private(set) var heldInput = GhosttyHeldInputBuffer()
+
     var hasFrozenFrame: Bool { frozenFrame != nil }
+
+    func hold(_ bytes: Data) {
+        heldInput.append(bytes)
+    }
+
+    func takeHeldInput() -> String {
+        guard !heldInput.isEmpty else {
+            heldInput = GhosttyHeldInputBuffer()
+            return ""
+        }
+        return heldInput.take()
+    }
 
     /// Takes the terminal area as it is on screen now. Keeps the screen already taken if the terminal isn't
     /// on screen, as when a reconnect follows another before the first drew.
@@ -76,5 +91,38 @@ struct GhosttyFrozenFrameView: UIViewRepresentable {
         frame.frame = CGRect(origin: .zero, size: frame.bounds.size)
         frame.autoresizingMask = []
         container.addSubview(frame)
+    }
+}
+
+/// Text typed while reconnecting, drawn grey over the last screen with a dotted underline, so it reads as
+/// held and not yet in the terminal.
+struct GhosttyHeldInputText: View {
+    let text: String
+    let underline: Color
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 13, design: .monospaced))
+            .foregroundStyle(Color.gray)
+            .lineLimit(1)
+            .truncationMode(.head)
+            .padding(.bottom, 2)
+            .overlay(alignment: .bottom) {
+                Line()
+                    .stroke(underline, style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
+                    .frame(height: 1.5)
+            }
+            .padding(12)
+            .allowsHitTesting(false)
+            .accessibilityIdentifier("terminal.heldInput")
+    }
+
+    private struct Line: Shape {
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            return path
+        }
     }
 }

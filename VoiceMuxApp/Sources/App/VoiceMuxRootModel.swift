@@ -1905,7 +1905,10 @@ final class VoiceMuxRootModel: ObservableObject {
                 update.workspaceID,
                 in: activeSessions
             ) {
-                reconnectCarryover(for: session.id).thaw()
+                let carryover = reconnectCarryover(for: session.id)
+                carryover.thaw()
+                // What was typed while offline goes to the composer, to be sent only if the user sends it.
+                composer.offerHeldInput(carryover.takeHeldInput())
                 // Only a tmux session has a viewport to claim.
                 if case .tmux(let model)? = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] {
                     claimActiveTmuxViewportIfSelectedAndActive(model, for: session)

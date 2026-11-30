@@ -78,8 +78,12 @@ final class GhosttyComposerModel: ObservableObject {
             // the screen does not re-evaluate on draft changes.
             guard oldValue != draft else { return }
             clearStatusMessage()
+            if draft.isEmpty, isHeldInput { isHeldInput = false }
         }
     }
+    /// The draft holds what was typed into the terminal while it reconnected, which the compose bar marks. It
+    /// ends once the draft is emptied, by an edit, the clear button or a send, or the composer is closed.
+    @Published private(set) var isHeldInput = false
     @Published var attachments: [GhosttyPendingAttachment] = []
     /// How many photos the draft has named, so a removed photo's number is never given to another photo. It starts
     /// again once the draft holds no photo.
@@ -157,6 +161,16 @@ final class GhosttyComposerModel: ObservableObject {
     func close() {
         statusMessage = nil
         isPresented = false
+        isHeldInput = false
+    }
+
+    /// Offers what was typed while the terminal reconnected as a draft to send, after any draft already written.
+    /// Nothing is sent until the user sends it.
+    func offerHeldInput(_ text: String) {
+        guard !text.isEmpty else { return }
+        draft = draft.isEmpty ? text : draft + " " + text
+        isHeldInput = true
+        open()
     }
 
     /// Set while the agent's voice conversation has the microphone, so dictation never opens a second one.
