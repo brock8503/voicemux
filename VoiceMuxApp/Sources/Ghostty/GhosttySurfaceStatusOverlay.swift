@@ -28,6 +28,8 @@ struct GhosttySurfaceStatusOverlay: View {
             return .bottom
         case .switching:
             return .center
+        case .reconnecting:
+            return .top
         default:
             return .topLeading
         }
@@ -55,6 +57,9 @@ struct GhosttySurfaceStatusOverlay: View {
 
         case .switching(let tab):
             switchingCapsule(tab)
+
+        case .reconnecting:
+            reconnectingCapsule
 
         case .waitingForPanes:
             openingSessionOverlay(accessibilityIdentifier: "terminal.status.waiting")
@@ -97,17 +102,25 @@ struct GhosttySurfaceStatusOverlay: View {
                     .truncationMode(.tail)
             }
         }
-        .font(VoiceMuxFont.fixed(12, weight: .semibold))
-        .foregroundStyle(Color.white.opacity(0.88))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(Color.black.opacity(0.62))
-        .clipShape(Capsule())
-        .frame(maxWidth: 280)
-        .padding(10)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Switching to \(tab)")
-        .accessibilityIdentifier("terminal.status.switching")
+        .modifier(SpinnerCapsuleStyle(
+            accessibilityLabel: "Switching to \(tab)",
+            accessibilityIdentifier: "terminal.status.switching"
+        ))
+    }
+
+    /// The switching capsule, top-center over the last screen, while a new connection comes up.
+    private var reconnectingCapsule: some View {
+        HStack(spacing: 6) {
+            ProgressView()
+                .controlSize(.mini)
+                .tint(Color.white.opacity(0.88))
+            Text("Reconnecting…")
+                .fixedSize()
+        }
+        .modifier(SpinnerCapsuleStyle(
+            accessibilityLabel: "Reconnecting",
+            accessibilityIdentifier: "terminal.status.reconnecting"
+        ))
     }
 
     private func openingSessionOverlay(accessibilityIdentifier: String) -> some View {
@@ -280,5 +293,26 @@ private extension View {
                 shape.strokeBorder(GhosttyAttachmentPreviewStyle.controlStroke, lineWidth: 1)
             }
             .contentShape(shape)
+    }
+}
+
+/// The capsule a status with a spinner is drawn in.
+private struct SpinnerCapsuleStyle: ViewModifier {
+    let accessibilityLabel: String
+    let accessibilityIdentifier: String
+
+    func body(content: Content) -> some View {
+        content
+            .font(VoiceMuxFont.fixed(12, weight: .semibold))
+            .foregroundStyle(Color.white.opacity(0.88))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(Color.black.opacity(0.62))
+            .clipShape(Capsule())
+            .frame(maxWidth: 280)
+            .padding(10)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityLabel)
+            .accessibilityIdentifier(accessibilityIdentifier)
     }
 }

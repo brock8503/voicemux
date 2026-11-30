@@ -207,6 +207,8 @@ enum GhosttyTerminalStatusOverlayProjection: Equatable, Sendable {
     case notice(String)
     /// The screen is going to the named tab, and still shows the one before until it has drawn.
     case switching(String)
+    /// A new connection is coming up for a session that was on screen, which still shows its last screen.
+    case reconnecting
     case waitingForPanes(debugStatus: String, registryDebugSummary: String)
     case ready
     case failed(message: String, reason: TerminalDisconnectReason?)
@@ -709,12 +711,52 @@ enum GhosttyTerminalPresentationProjector {
     }
 
     /// A session's notice holds one message at a time, so at most one of a failure and a notice is given. A
-    /// switch to another tab under way says so over everything but a failure.
+    /// switch to another tab under way says so over everything but a failure. A session reconnecting, from any
+    /// source, that has a screen to keep (`hasPriorFrame`) says it is reconnecting instead of opening.
     static func terminalStatusOverlayProjection(
         readiness: TerminalReadinessSnapshot,
         commandFailureMessage: String?,
         noticeMessage: String? = nil,
         switchingTo switchingTab: String? = nil,
+        debugStatus: String,
+        registryDebugSummary: String,
+        sessionRuntimeState: TerminalRuntimeState? = nil,
+        hasPriorFrame: Bool = false
+    ) -> GhosttyTerminalStatusOverlayProjection {
+        reconnectingStatusOverlay(
+            baseTerminalStatusOverlayProjection(
+                readiness: readiness,
+                commandFailureMessage: commandFailureMessage,
+                noticeMessage: noticeMessage,
+                switchingTo: switchingTab,
+                debugStatus: debugStatus,
+                registryDebugSummary: registryDebugSummary
+            ),
+            sessionRuntimeState: sessionRuntimeState,
+            hasPriorFrame: hasPriorFrame
+        )
+    }
+
+    /// The screen's own status, with a reconnect laid over the states that only say the session is opening.
+    static func reconnectingStatusOverlay(
+        _ overlay: GhosttyTerminalStatusOverlayProjection,
+        sessionRuntimeState: TerminalRuntimeState?,
+        hasPriorFrame: Bool
+    ) -> GhosttyTerminalStatusOverlayProjection {
+        guard hasPriorFrame, case .reconnecting? = sessionRuntimeState else { return overlay }
+        switch overlay {
+        case .starting, .waitingForPanes:
+            return .reconnecting
+        default:
+            return overlay
+        }
+    }
+
+    private static func baseTerminalStatusOverlayProjection(
+        readiness: TerminalReadinessSnapshot,
+        commandFailureMessage: String?,
+        noticeMessage: String?,
+        switchingTo switchingTab: String?,
         debugStatus: String,
         registryDebugSummary: String
     ) -> GhosttyTerminalStatusOverlayProjection {

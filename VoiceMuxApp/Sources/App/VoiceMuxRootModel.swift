@@ -164,12 +164,14 @@ struct ActiveTerminalScreenEntry: Identifiable {
     let runtimeAttemptKey: TerminalRuntimeAttemptKey
     let presentation: GhosttySurfaceScreenPresentation
     let runtime: TerminalRuntime
+    let reconnectCarryover: GhosttyReconnectCarryover
     let attachmentTransferServiceFactory: @Sendable () -> any GhosttyAttachmentTransferService
     let terminalPreviewClientFactory: @Sendable () -> TerminalPreviewClient?
 
     init(
         session: ActiveTerminalSession,
         runtime: TerminalRuntime,
+        reconnectCarryover: GhosttyReconnectCarryover,
         attachmentTransferServiceFactory: @escaping @Sendable () -> any GhosttyAttachmentTransferService,
         terminalPreviewClientFactory: @escaping @Sendable () -> TerminalPreviewClient?
     ) {
@@ -184,9 +186,11 @@ struct ActiveTerminalScreenEntry: Identifiable {
             toolbarKeys: session.target.terminalSettings.toolbarKeys,
             loadingTitle: TerminalRuntimeStatusPresentation.projection(
                 for: session.runtimeState
-            ).loadingTitle ?? TerminalRuntimeStatusPresentation.defaultLoadingTitle
+            ).loadingTitle ?? TerminalRuntimeStatusPresentation.defaultLoadingTitle,
+            runtimeState: session.runtimeState
         )
         self.runtime = runtime
+        self.reconnectCarryover = reconnectCarryover
         self.attachmentTransferServiceFactory = attachmentTransferServiceFactory
         self.terminalPreviewClientFactory = terminalPreviewClientFactory
     }
@@ -635,6 +639,7 @@ final class VoiceMuxRootModel: ObservableObject {
             return ActiveTerminalScreenEntry(
                 session: session,
                 runtime: runtime,
+                reconnectCarryover: reconnectCarryover(for: session.id),
                 attachmentTransferServiceFactory: { [dependencies, serverTarget] in
                     dependencies.makeAttachmentTransferService(for: serverTarget)
                 },
@@ -643,6 +648,16 @@ final class VoiceMuxRootModel: ObservableObject {
                 }
             )
         }
+    }
+
+    /// Each session's last screen and held input across reconnects, which replace its screen.
+    private var reconnectCarryovers: [SavedWorkspace.ID: GhosttyReconnectCarryover] = [:]
+
+    func reconnectCarryover(for id: SavedWorkspace.ID) -> GhosttyReconnectCarryover {
+        if let carryover = reconnectCarryovers[id] { return carryover }
+        let carryover = GhosttyReconnectCarryover()
+        reconnectCarryovers[id] = carryover
+        return carryover
     }
 
     private let dependencies: VoiceMuxAppDependencies
@@ -1820,6 +1835,7 @@ final class VoiceMuxRootModel: ObservableObject {
             return
         }
         prepareTmuxTransport(for: session.target, reason: .reconnect)
+        keepLastScreen(of: currentSession, reconnectingFrom: source)
         replaceTerminalRuntime(for: session)
         VoiceMuxActiveSessionCollection.replaceRuntime(with: session, in: &activeSessions)
         state = .terminal(id)
@@ -1835,6 +1851,27 @@ final class VoiceMuxRootModel: ObservableObject {
         )
     }
 
+
+    /// A session that was on screen keeps its last screen while it reconnects. A restart opens a new, empty
+    /// session, and a session that never drew has nothing to keep. A reconnect that follows another keeps the
+    /// screen the first one took.
+    private func keepLastScreen(
+        of session: ActiveTerminalSession,
+        reconnectingFrom source: TerminalReconnectSource
+    ) {
+        let carryover = reconnectCarryover(for: session.id)
+        guard source != .restart else {
+            carryover.thaw()
+            return
+        }
+        guard !carryover.hasFrozenFrame else { return }
+        let wasOnScreen = switch session.runtimeState {
+        case .connected: true
+        case .disconnected: source.isAutomatic
+        case .connecting, .reconnecting: false
+        }
+        if wasOnScreen { carryover.freeze() }
+    }
 
     func trustHostKeyAndReconnect(_ id: SavedWorkspace.ID) {
         guard let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions),
@@ -1868,6 +1905,7 @@ final class VoiceMuxRootModel: ObservableObject {
                 update.workspaceID,
                 in: activeSessions
             ) {
+                reconnectCarryover(for: session.id).thaw()
                 // Only a tmux session has a viewport to claim.
                 if case .tmux(let model)? = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] {
                     claimActiveTmuxViewportIfSelectedAndActive(model, for: session)
@@ -1957,6 +1995,7 @@ final class VoiceMuxRootModel: ObservableObject {
         closePreparedTransport(for: id)
         stopTerminalRuntimes(workspaceID: id)
         VoiceMuxActiveSessionCollection.removeWorkspace(id, from: &activeSessions)
+        reconnectCarryovers.removeValue(forKey: id)
 
         guard case .terminal(let selectedID) = state, selectedID == id else {
             return

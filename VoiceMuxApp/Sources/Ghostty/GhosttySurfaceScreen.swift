@@ -14,6 +14,8 @@ struct GhosttySurfaceScreenPresentation: Equatable {
     let terminalTheme: TerminalTheme
     let toolbarKeys: TerminalToolbarKeys
     let loadingTitle: String
+    /// The session's state as the root sees it, which says whether it is reconnecting.
+    var runtimeState: TerminalRuntimeState = .connecting
 }
 
 struct GhosttyAttachmentInputOwnerProjection: Equatable {
@@ -66,6 +68,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.displayScale) private var displayScale
     @ObservedObject private var model: Model
+    /// The session's last screen, kept while it reconnects.
+    @ObservedObject private var reconnectCarryover: GhosttyReconnectCarryover
     /// Whether a field outside this screen (the agent's composer) is using the keyboard, which the terminal then
     /// leaves alone. Followed only while this screen is selected.
     @State private var isExternalTextInputEditing = false
@@ -136,6 +140,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         presentation: GhosttySurfaceScreenPresentation,
         isSelected: Bool,
         composer: GhosttyComposerModel,
+        reconnectCarryover: GhosttyReconnectCarryover,
         isTerminalCovered: Bool = false,
         shortcutStore: ShortcutStore,
         attachmentTransferServiceFactory: @escaping @Sendable () -> any GhosttyAttachmentTransferService,
@@ -151,6 +156,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         onTrustHostKey: @escaping () -> Void
     ) {
         self.model = model
+        self.reconnectCarryover = reconnectCarryover
         self.composer = composer
         self.presentation = presentation
         self.isSelected = isSelected
@@ -406,9 +412,20 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
 #endif
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background {
+                        GhosttyReconnectFrameAnchor(carryover: reconnectCarryover)
+                            .allowsHitTesting(false)
+                    }
+                    .overlay(alignment: .topLeading) {
+                        if let frozenFrame = reconnectCarryover.frozenFrame {
+                            GhosttyFrozenFrameView(frame: frozenFrame)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     .overlay {
                         GhosttySurfaceStatusOverlay(
-                            projection: screenProjection.statusOverlay,
+                            projection: statusOverlayProjection(screenProjection.statusOverlay),
                             loadingTitle: presentation.loadingTitle,
                             sessionName: presentation.sessionName,
                             serverName: presentation.serverName,
@@ -2741,6 +2758,17 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 onRenamePane: { id, name in model.renamePane(id, to: name) }
             )
         }
+    }
+
+    /// The screen's status, which a reconnect that kept the last screen says over the opening states.
+    private func statusOverlayProjection(
+        _ overlay: GhosttyTerminalStatusOverlayProjection
+    ) -> GhosttyTerminalStatusOverlayProjection {
+        GhosttyTerminalPresentationProjector.reconnectingStatusOverlay(
+            overlay,
+            sessionRuntimeState: presentation.runtimeState,
+            hasPriorFrame: reconnectCarryover.hasFrozenFrame
+        )
     }
 
     private var selectionSheetCommandFailureMessage: String? {

@@ -1229,6 +1229,7 @@ private struct ActiveTerminalSessionView: View {
             presentation: entry.presentation,
             isSelected: isSelected,
             composer: composer,
+            reconnectCarryover: entry.reconnectCarryover,
             isTerminalCovered: isAppSheetPresented || previewSession.isPresented,
             shortcutStore: shortcutStore,
             attachmentTransferServiceFactory: entry.attachmentTransferServiceFactory,

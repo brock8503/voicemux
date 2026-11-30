@@ -847,6 +847,97 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
         )
     }
 
+    /// A reconnect, from any source, keeps the last screen and says so while the new connection comes up.
+    func testReconnectingWithAPriorFrameShowsReconnecting() {
+        let sources: [TerminalReconnectSource] = [
+            .activeSessionTap, .foreground, .manualButton, .transportLoss, .keepaliveTimeout, .restart,
+        ]
+        for source in sources {
+            for phase in [GhosttyTerminalRuntimePhase.idle, .starting] {
+                XCTAssertEqual(
+                    GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
+                        readiness: Self.readinessSnapshot(phase: phase, topLevelCount: 0, focused: false),
+                        commandFailureMessage: nil,
+                        debugStatus: "",
+                        registryDebugSummary: "",
+                        sessionRuntimeState: .reconnecting(source),
+                        hasPriorFrame: true
+                    ),
+                    .reconnecting,
+                    "\(source) \(phase)"
+                )
+            }
+            XCTAssertEqual(
+                GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
+                    readiness: Self.readinessSnapshot(phase: .running, topLevelCount: 0, focused: false),
+                    commandFailureMessage: nil,
+                    debugStatus: "attaching",
+                    registryDebugSummary: "top=0",
+                    sessionRuntimeState: .reconnecting(source),
+                    hasPriorFrame: true
+                ),
+                .reconnecting,
+                "\(source) waiting for panes"
+            )
+        }
+    }
+
+    /// The first connect has no screen to keep, so it opens as before.
+    func testReconnectingWithoutAPriorFrameStillStarts() {
+        XCTAssertEqual(
+            GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
+                readiness: Self.readinessSnapshot(phase: .starting, topLevelCount: 0, focused: false),
+                commandFailureMessage: nil,
+                debugStatus: "",
+                registryDebugSummary: "",
+                sessionRuntimeState: .reconnecting(.transportLoss),
+                hasPriorFrame: false
+            ),
+            .starting
+        )
+        XCTAssertEqual(
+            GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
+                readiness: Self.readinessSnapshot(phase: .starting, topLevelCount: 0, focused: false),
+                commandFailureMessage: nil,
+                debugStatus: "",
+                registryDebugSummary: "",
+                sessionRuntimeState: .connecting,
+                hasPriorFrame: true
+            ),
+            .starting
+        )
+    }
+
+    /// A failure and a drawn screen both end the reconnecting pill.
+    func testReconnectingGivesWayToFailureAndReady() {
+        XCTAssertEqual(
+            GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
+                readiness: Self.readinessSnapshot(
+                    phase: .failed(message: "transport lost", reason: nil), topLevelCount: 0, focused: false
+                ),
+                commandFailureMessage: nil,
+                debugStatus: "",
+                registryDebugSummary: "",
+                sessionRuntimeState: .reconnecting(.keepaliveTimeout),
+                hasPriorFrame: true
+            ),
+            .failed(message: "transport lost", reason: nil)
+        )
+        XCTAssertEqual(
+            GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
+                readiness: Self.readinessSnapshot(
+                    phase: .running, transportWritable: true, topLevelCount: 1, focused: true
+                ),
+                commandFailureMessage: nil,
+                debugStatus: "",
+                registryDebugSummary: "",
+                sessionRuntimeState: .reconnecting(.transportLoss),
+                hasPriorFrame: true
+            ),
+            .ready
+        )
+    }
+
     private static func readinessSnapshot(
         phase: GhosttyTerminalRuntimePhase,
         transportWritable: Bool = false,
