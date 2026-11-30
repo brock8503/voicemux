@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// The agent's presence: the app icon's voice pane, a disc of the accent with three bars that rise with the audio level; it swells with the audio level, and pulses once each time `pulseKey`
+/// The agent's presence: the app icon's voice pane, a disc of the accent with three bars that jump like an EQ with the audio and breathe while it waits; it swells with the audio level, and pulses once each time `pulseKey`
 /// changes to a new value (as a tool call begins). Reduce Motion drops the scale and lets the opacity carry the
 /// level, and the pulse, instead.
 struct AgentOrb: View {
@@ -9,8 +9,7 @@ struct AgentOrb: View {
     let activity: AgentActivity
     let diameter: CGFloat
     let pulseKey: PulseKey?
-    /// Recent levels, oldest first (`AgentAudioLevel.history`): an orb at least `waveDiameter` across moves each of
-    /// its bars with a different one.
+    /// Recent levels, oldest first (`AgentAudioLevel.history`): each bar follows a different one.
     let history: [Float]
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -62,17 +61,8 @@ struct AgentOrb: View {
         UIColor(voicemuxHex: (theme ?? TerminalSettings.default.theme).terminalBackgroundHex)
     }
 
-    /// The three voice bars' heights, as fractions of the orb's diameter: short, tall, middle, as on the icon,
-    /// growing from a resting height toward full as `level` rises.
-    static func barHeights(level: Double) -> [CGFloat] {
-        let level = CGFloat(min(max(level, 0), 1))
-        return [0.21, 0.46, 0.29].map { $0 * (0.7 + 0.5 * level) }
-    }
-
     /// Thinking reads quieter than listening or speaking.
     private var baseOpacity: Double { activity == .thinking ? 0.8 : 1 }
-
-    @State private var isBreathing = false
 
     /// The breathing never ends, so it stops under Reduce Motion and under UI tests (`AgentUITestMotion`).
     private var breathingStill: Bool { reduceMotion || AgentUITestMotion.holdsStill }
@@ -89,17 +79,11 @@ struct AgentOrb: View {
             .overlay { bars }
             .frame(width: diameter, height: diameter)
             .shadow(color: .black.opacity(0.3), radius: diameter * 0.05, y: diameter * 0.03)
-            .scaleEffect(breathingStill || !isBreathing ? 1 : 1.04)
-            .animation(
-                breathingStill ? nil : .easeInOut(duration: 1.8).repeatForever(autoreverses: true),
-                value: isBreathing
-            )
             .scaleEffect(reduceMotion ? 1 : 1 + clampedLevel * 0.08)
             .opacity(reduceMotion ? baseOpacity * (0.65 + clampedLevel * 0.35) : baseOpacity)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: clampedLevel)
             .scaleEffect(pulse.scale)
             .opacity(pulse.opacity)
-            .onAppear { isBreathing = true }
             .onChange(of: pulseKey) { _, key in
                 guard key != nil else { return }
                 withAnimation(.easeOut(duration: 0.15)) { isPulsing = true } completion: {
@@ -109,39 +93,50 @@ struct AgentOrb: View {
             .accessibilityHidden(true)
     }
 
-    /// The smallest orb whose bars follow `history`; smaller ones move all three bars with the current level.
-    static let waveDiameter: CGFloat = 80
+    /// The icon's bar shape, short, tall, middle, as fractions of the diameter.
+    static let barShape: [CGFloat] = [0.21, 0.46, 0.29]
 
-    /// Whether an orb this wide, with this much history, moves its bars independently.
-    static func drawsWave(diameter: CGFloat, history: [Float]) -> Bool {
-        diameter >= waveDiameter && history.count >= 3
-    }
+    /// How many history steps back each bar reads, and how hard it responds: the tall middle bar the newest level,
+    /// its neighbours older ones with more gain, so the three jump apart like an EQ.
+    static let eqLags = [2, 0, 1]
+    static let eqGains: [CGFloat] = [1.35, 1, 1.2]
 
-    /// How many history steps back each bar reads: the tall middle bar the newest level, its neighbours older ones,
-    /// so the three rise and fall out of step like a voice.
-    static let waveLags = [2, 0, 1]
+    /// One breath of the waiting bars, in seconds, and how far apart in phase they rise.
+    static let breathPeriod: Double = 1.8
+    static let breathStagger: Double = 0.8
 
-    /// The three bars' heights, as fractions of the diameter: the icon's short, tall, middle shape, each scaled by
-    /// the level `waveLags` steps back in `history`.
-    static func waveHeights(history: [Float]) -> [CGFloat] {
-        zip([0.21, 0.46, 0.29] as [CGFloat], waveLags).map { base, lag in
-            let index = max(history.count - 1 - lag, 0)
-            let level = history.isEmpty ? 0 : CGFloat(min(max(history[index], 0), 1))
-            return base * (0.5 + 0.9 * level)
+    /// The bars' heights, as fractions of the diameter, at `time` seconds. While audio flows each bar follows its
+    /// lagged level in `history` (or `level`, without history); as it falls silent they ease into a slow breath
+    /// that ripples across them. `breathes` false holds the waiting bars still.
+    static func barHeights(level: Double, history: [Float], time: Double, breathes: Bool = true) -> [CGFloat] {
+        let current = CGFloat(min(max(level, 0), 1))
+        // How much audio is flowing: full from a level of about 0.12 up.
+        let flow = min(current / 0.12, 1)
+        return barShape.indices.map { index in
+            let lag = eqLags[index]
+            let sample = history.isEmpty ? current : CGFloat(min(max(history[max(history.count - 1 - lag, 0)], 0), 1))
+            let eq = barShape[index] * min(0.45 + 1.0 * sample * eqGains[index], 1.4)
+            let phase = breathes ? (time / breathPeriod - Double(index) * breathStagger / .pi) * 2 * .pi : -.pi / 2
+            let breath = barShape[index] * (0.62 + 0.22 * CGFloat(0.5 + 0.5 * sin(phase)))
+            return breath + (eq - breath) * flow
         }
     }
 
     private var bars: some View {
-        let wave = Self.drawsWave(diameter: diameter, history: history)
-        let heights = wave ? Self.waveHeights(history: history) : Self.barHeights(level: clampedLevel)
-        return HStack(spacing: diameter * 0.067) {
-            ForEach(Array(heights.enumerated()), id: \.offset) { _, height in
-                Capsule()
-                    .fill(Color(uiColor: Self.barInk(theme: theme)))
-                    .frame(width: diameter * 0.1, height: diameter * height)
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: breathingStill)) { context in
+            let heights = Self.barHeights(
+                level: clampedLevel, history: history,
+                time: context.date.timeIntervalSinceReferenceDate, breathes: !breathingStill
+            )
+            HStack(spacing: diameter * 0.067) {
+                ForEach(Array(heights.enumerated()), id: \.offset) { _, height in
+                    Capsule()
+                        .fill(Color(uiColor: Self.barInk(theme: theme)))
+                        .frame(width: diameter * 0.1, height: diameter * height)
+                }
             }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.06), value: heights)
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: heights)
     }
 
     private var pulse: Pulse { Self.pulse(pulsing: isPulsing, reduceMotion: reduceMotion) }
@@ -157,7 +152,7 @@ struct AgentMeteredOrb: View {
     var body: some View {
         AgentOrb(
             level: meter.level, activity: activity, diameter: diameter, pulseKey: pulseKey,
-            history: diameter >= AgentOrb.waveDiameter ? meter.history : []
+            history: meter.history
         )
     }
 }

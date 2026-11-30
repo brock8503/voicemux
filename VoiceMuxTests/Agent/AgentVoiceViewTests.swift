@@ -56,31 +56,32 @@ final class AgentVoiceViewTests: XCTestCase {
         XCTAssertEqual(AgentOrb.barInk(theme: theme), UIColor(voicemuxHex: theme.terminalBackgroundHex))
     }
 
-    func testOrbBarsAreShortTallMiddleAndRiseWithTheLevel() {
-        let quiet = AgentOrb.barHeights(level: 0), loud = AgentOrb.barHeights(level: 1)
-        XCTAssertEqual(quiet.count, 3)
-        XCTAssertGreaterThan(quiet[1], quiet[2])
-        XCTAssertGreaterThan(quiet[2], quiet[0])
-        for (q, l) in zip(quiet, loud) { XCTAssertGreaterThan(l, q) }
-        XCTAssertLessThan(loud[1], 1, "the tall bar left the disc")
-        XCTAssertEqual(AgentOrb.barHeights(level: 5), loud)
-    }
-
-    func testALargeOrbsThreeBarsEachFollowADifferentMoment() {
-        XCTAssertFalse(AgentOrb.drawsWave(diameter: 22, history: [0.5, 0.5, 0.5]))
-        XCTAssertTrue(AgentOrb.drawsWave(diameter: 150, history: [0.5, 0.5, 0.5]))
-        XCTAssertFalse(AgentOrb.drawsWave(diameter: 150, history: []))
-        let loud = AgentOrb.waveHeights(history: Array(repeating: 1, count: 7))
+    func testTheBarsJumpApartLikeAnEQWithAudio() {
+        let loud = AgentOrb.barHeights(level: 1, history: Array(repeating: 1, count: 7), time: 0)
         XCTAssertEqual(loud.count, 3)
         XCTAssertGreaterThan(loud[1], loud[2])
         XCTAssertGreaterThan(loud[2], loud[0])
         XCTAssertLessThan(loud.max()!, 0.7, "the tall bar left the disc")
-        XCTAssertGreaterThan(AgentOrb.waveHeights(history: Array(repeating: 0, count: 7)).min()!, 0)
-        // Only the newest level is loud: the middle bar rises, its neighbours still read older, quiet levels.
-        let onset = AgentOrb.waveHeights(history: [0, 0, 0, 0, 0, 0, 1])
+        // Only the newest level is loud: the middle bar jumps, its neighbours still read older, quiet levels.
+        let onset = AgentOrb.barHeights(level: 1, history: [0, 0, 0, 0, 0, 0, 1], time: 0)
         XCTAssertEqual(onset[1], loud[1], accuracy: 0.0001)
         XCTAssertLessThan(onset[0], loud[0])
         XCTAssertLessThan(onset[2], loud[2])
+        // Audio flowing ignores the clock.
+        XCTAssertEqual(AgentOrb.barHeights(level: 1, history: [1, 1, 1], time: 0.7), loud)
+    }
+
+    func testTheBarsBreatheWhileWaitingForAudio() {
+        let silence = Array(repeating: Float(0), count: 7)
+        let a = AgentOrb.barHeights(level: 0, history: silence, time: 0)
+        let b = AgentOrb.barHeights(level: 0, history: silence, time: AgentOrb.breathPeriod / 2)
+        XCTAssertNotEqual(a, b, "the waiting bars are still")
+        let again = AgentOrb.barHeights(level: 0, history: silence, time: AgentOrb.breathPeriod)
+        for (x, y) in zip(a, again) { XCTAssertEqual(x, y, accuracy: 0.0001, "the breath doesn't repeat") }
+        XCTAssertGreaterThan(a.min()!, 0)
+        XCTAssertNotEqual(a[0] / AgentOrb.barShape[0], a[1] / AgentOrb.barShape[1], "the bars breathe in step")
+        let held = AgentOrb.barHeights(level: 0, history: silence, time: 0, breathes: false)
+        XCTAssertEqual(held, AgentOrb.barHeights(level: 0, history: silence, time: 0.5, breathes: false))
     }
 
     @MainActor func testTheMeterTakesTheLouderOfTheAgentAndTheMicAndStepsItsHistory() {
