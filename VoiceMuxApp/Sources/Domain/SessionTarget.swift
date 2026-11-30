@@ -399,6 +399,11 @@ enum TerminalReconnectSource: Equatable, Hashable, Sendable {
     /// Restart on an ended session: a new, empty one with its name.
     case restart
 
+    /// The automatic reconnect after the session's own runtime lost its connection.
+    static func afterRuntimeDisconnect(_ reason: TerminalDisconnectReason) -> TerminalReconnectSource {
+        reason.closedByKeepalive ? .keepaliveTimeout : .transportLoss
+    }
+
     var isAutomatic: Bool {
         switch self {
         case .foreground, .transportLoss, .keepaliveTimeout:

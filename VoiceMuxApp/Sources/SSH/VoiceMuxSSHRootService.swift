@@ -166,7 +166,8 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
 
     /// Starts probing the connection whenever it goes quiet (`VoiceMuxSSHKeepalive`), until it closes.
     func startKeepalive<C: Clock>(clock: C) where C.Instant == ContinuousClock.Instant {
-        let task = Task { [self] in
+        let task = Task { [weak self] in
+            guard let self else { return }
             await VoiceMuxSSHKeepalive.run(on: self, clock: clock)
         }
         let previous = keepaliveTask.withLockedValue { current in
@@ -286,6 +287,9 @@ extension VoiceMuxSSHRoot: VoiceMuxSSHKeepaliveTarget {
         rootChannel.isActive
     }
 
+    /// NIODeadline counts uptime, which stops while the device sleeps, while the keepalive waits on a
+    /// ContinuousClock, which doesn't. After a suspension this undercounts the idle time, so the first probe can
+    /// come up to one interval late; the foreground `checkAlive` covers that case.
     var timeSinceInbound: Duration {
         .nanoseconds((NIODeadline.now() - inboundActivity.lastRecorded).nanoseconds)
     }

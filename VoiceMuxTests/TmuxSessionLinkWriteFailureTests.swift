@@ -151,6 +151,34 @@ final class TmuxSessionLinkWriteFailureTests: XCTestCase {
         withExtendedLifetime(runtime) {}
     }
 
+    func testKeepaliveCloseDetachesAsKeepaliveTimeout() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let stateRecorder = SessionStateRecorder()
+        let transport = LinkTestTransport(failWrites: false)
+        let controller = TmuxSessionController(
+            callbacks: TmuxSessionController.Callbacks(
+                onState: { state in
+                    stateRecorder.append(state)
+                }
+            )
+        )
+        let link = TmuxSessionLink(controller: controller, transport: transport)
+
+        try await link.start(viewport: .default)
+        await transport.finishInput(throwing: SSHTmuxControlTransportError.keepaliveTimeout)
+
+        try await waitUntil("controller did not publish keepaliveTimeout after a keepalive close") {
+            stateRecorder.contains(.detached(.keepaliveTimeout))
+        }
+        XCTAssertFalse(stateRecorder.contains(.detached(.transportClosed)))
+
+        await link.stop()
+        await withCheckedContinuation { continuation in
+            controller.shutdown { continuation.resume() }
+        }
+        withExtendedLifetime(runtime) {}
+    }
+
     /// tmux ends the client when its session is destroyed, for example by `exit` in its last pane: it sends
     /// %exit and closes the channel (bytes as tmux 3.5a sent them). The session ended; the channel closing
     /// after it is no lost connection to reconnect.
@@ -358,8 +386,8 @@ private actor LinkTestTransport: TmuxControlTransport {
         continuation.yield(Data(text.utf8))
     }
 
-    func finishInput() {
-        continuation.finish()
+    func finishInput(throwing error: (any Error)? = nil) {
+        continuation.finish(throwing: error)
     }
 }
 

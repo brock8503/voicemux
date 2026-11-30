@@ -20,16 +20,22 @@ struct VoiceMuxSSHKeepalive {
         now - lastInbound >= keepaliveIdleInterval
     }
 
-    /// Runs until the target closes or the task is cancelled. Each wait is measured from when the last one ended,
-    /// so a clock that jumps ahead (the app resumed after a long suspension) wakes the loop once, not once per
-    /// interval missed.
+    /// The shortest wait between checks, so a connection that stays idle after an answered probe isn't polled
+    /// in a tight loop.
+    static let minimumWait: Duration = .seconds(1)
+
+    /// Runs until the target closes or the task is cancelled. Each wait lasts until the connection will have been
+    /// idle for `keepaliveIdleInterval`, so a silent connection is probed 10 s after its last byte, not up to 20 s.
+    /// Waits are measured from the moment they start, so a clock that jumps ahead (the app resumed after a long
+    /// suspension) wakes the loop once, not once per interval missed.
     static func run<C: Clock>(
         on target: some VoiceMuxSSHKeepaliveTarget,
         clock: C
     ) async where C.Instant == ContinuousClock.Instant {
         while target.isOpen {
+            let wait = max(keepaliveIdleInterval - target.timeSinceInbound, minimumWait)
             do {
-                try await clock.sleep(for: keepaliveIdleInterval)
+                try await clock.sleep(for: wait)
             } catch {
                 return
             }

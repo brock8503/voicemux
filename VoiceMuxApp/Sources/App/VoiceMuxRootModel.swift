@@ -2848,7 +2848,7 @@ final class VoiceMuxRootModel: ObservableObject {
         case .foreground:
             return .foreground
         case .runtime:
-            return reason.closedByKeepalive ? .keepaliveTimeout : .transportLoss
+            return .afterRuntimeDisconnect(reason)
         case .readiness:
             return nil
         }

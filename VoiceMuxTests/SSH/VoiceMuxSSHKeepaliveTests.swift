@@ -38,6 +38,28 @@ final class VoiceMuxSSHKeepaliveTests: XCTestCase {
         _ = await keepalive.value
     }
 
+    /// Bytes arrive partway through a wait: the probe comes 10 s after them, not at the next whole interval, so
+    /// the connection is closed about 20 s after it went silent.
+    func testDeadAboutTwentySecondsAfterLastInbound() async throws {
+        let clock = ManualClock()
+        let root = FakeKeepaliveRoot(clock: clock, answersProbes: false)
+        let keepalive = Task { await VoiceMuxSSHKeepalive.run(on: root, clock: clock) }
+
+        try await settle()
+        clock.advance(by: .seconds(1))
+        root.receive()
+        let lastInbound = clock.now
+        for _ in 0..<30 where root.isOpen {
+            try await settle()
+            clock.advance(by: .seconds(1))
+        }
+        try await waitUntil { !root.isOpen }
+        let closedAt = try XCTUnwrap(root.closedAt)
+        XCTAssertLessThanOrEqual(closedAt - lastInbound, .seconds(21))
+        XCTAssertEqual(root.probeCount, 1)
+        _ = await keepalive.value
+    }
+
     func testResumeAfterSuspendProbesOnce() async throws {
         let clock = ManualClock()
         let root = FakeKeepaliveRoot(clock: clock, answersProbes: true)
@@ -105,6 +127,11 @@ private final class FakeKeepaliveRoot: VoiceMuxSSHKeepaliveTarget, @unchecked Se
     var timeSinceInbound: Duration {
         let now = clock.now
         return state.withLock { now - $0.lastInbound }
+    }
+
+    func receive() {
+        let now = clock.now
+        state.withLock { $0.lastInbound = now }
     }
 
     func close() {
