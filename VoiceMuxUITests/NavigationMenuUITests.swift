@@ -118,6 +118,26 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.buttons["terminal.navigation.split-right"].waitForExistence(timeout: 2))
     }
 
+    /// With a menu open, another part of the title swaps it at once; the part that opened it closes it.
+    func testAnotherTitlePartSwapsTheOpenMenu() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
+        launchSeededSimulatorTerminal()
+        let pane = app.buttons["terminal.navigation.title.pane"]
+        XCTAssertTrue(pane.waitForExistence(timeout: 5))
+        pane.tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.split-right"].waitForExistence(timeout: 2))
+
+        app.buttons["terminal.navigation.title"].tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.window.logs"].waitForExistence(timeout: 2),
+                      "the window segment closed the panes menu instead of opening the windows")
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
+        XCTAssertTrue(menu.exists)
+
+        app.buttons["terminal.navigation.title"].tap()
+        XCTAssertTrue(menu.waitForNonExistence(timeout: 2), "tapping the open part again didn't close the menu")
+    }
+
     func testLongTitlesTruncateTheSessionFirst() {
         // The session and window names are the same length, so a session narrower than the window was cut first.
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =

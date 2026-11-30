@@ -88,6 +88,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var selectionSheet: GhosttySurfaceSelectionSheet?
     @State private var isNavigationMenuPresented = false
     @State private var navigationMenuLevel = TerminalNavigationMenuLevel.windows
+    /// The part of the title (or the menu button) that opened the menu, drawn as open while it shows.
+    @State private var navigationMenuSource: GhosttyLocationTitlePart?
     /// The selection sheets' navigation bar as drawn, once a sheet has shown it.
     @State private var measuredSelectionSheetNavigationBarHeight: CGFloat?
     @State private var bottomChromeReservation = GhosttyBottomChromeReservation()
@@ -514,8 +516,12 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             .overlay(alignment: .bottom) {
                 attachmentNoticeLayer()
             }
+            .overlay(alignment: .topTrailing) {
+                navigationMenuLayer()
+            }
             .overlay(alignment: .top) {
-                // The location title and the navigation button, floating over the terminal's head.
+                // The location title and the navigation button, floating over the terminal's head. Above the
+                // menu's tap catcher, so with a menu open a tap on another part of the title opens its menu.
                 keyboardChrome(.top, isCompact: chrome.isCompact)
                     .padding(.horizontal, chrome.surfaceHorizontalPadding)
                     .padding(.bottom, 4)
@@ -523,9 +529,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     .allowsHitTesting(!isBottomChromeCovered)
                     .accessibilityHidden(isBottomChromeCovered)
                     .animation(.easeOut(duration: 0.15), value: isBottomChromeCovered)
-            }
-            .overlay(alignment: .topTrailing) {
-                navigationMenuLayer()
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Color.clear
@@ -896,10 +899,14 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             paneCount: interactionProjection.paneCount,
             isComposerPresented: isActiveComposerPresented,
             location: navigationLocation,
-            onShowNavigation: { showNavigationMenu(at: .windows) },
+            openTitlePart: isNavigationMenuPresented ? navigationMenuSource : nil,
+            onShowNavigation: { showNavigationMenu(at: .windows, from: .menu) },
+            onShowWindows: { showNavigationMenu(at: .windows, from: .window) },
             onShowPanes: navigationLocationPanesAction,
             onShowSessions: {
-                showNavigationMenu(at: navigationContext().currentServerID.map { .sessions($0) } ?? .servers)
+                showNavigationMenu(
+                    at: navigationContext().currentServerID.map { .sessions($0) } ?? .servers, from: .session
+                )
             },
             onOpenComposer: openComposer,
             onToggleKeyboard: toggleKeyboardChrome,
@@ -1820,10 +1827,22 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         guard model.supportsPaneOverview,
               let windowID = model.windowSelectionSheetRenderProjection().windows.first(where: \.isSelected)?.id
         else { return nil }
-        return { showNavigationMenu(at: .panes(windowID: windowID)) }
+        return { showNavigationMenu(at: .panes(windowID: windowID), from: .pane) }
     }
 
-    private func showNavigationMenu(at level: TerminalNavigationMenuLevel = .windows) {
+    /// Opens the menu at `level`. With the menu already open, a tap on another part of the title swaps it to
+    /// that part's level at once; a tap on the part that opened it closes it.
+    private func showNavigationMenu(at level: TerminalNavigationMenuLevel = .windows, from source: GhosttyLocationTitlePart? = nil) {
+        if isNavigationMenuPresented, source != nil {
+            if source == navigationMenuSource {
+                closeNavigationMenu()
+            } else {
+                navigationMenuSource = source
+                withAnimation(.snappy(duration: 0.16)) { navigationMenuLevel = level }
+            }
+            return
+        }
+        navigationMenuSource = source
         presentAfterDockingAgent {
             guard !composer.isSubmitting else { return }
             model.claimActiveTmuxViewportIfNeeded()

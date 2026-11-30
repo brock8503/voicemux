@@ -160,6 +160,14 @@ enum GhosttyKeyboardChromeAnimation {
 /// Which part of the terminal's chrome a `GhosttyKeyboardChrome` draws: the bar over the terminal's foot (the
 /// keys, the agent's orb, the composer and keyboard buttons) or the one over its head (Home's close button, and
 /// the sessions, tabs and panes buttons).
+/// A part of the top row that opens the navigation menu.
+enum GhosttyLocationTitlePart: Equatable {
+    case session
+    case window
+    case pane
+    case menu
+}
+
 enum GhosttyKeyboardChromeSection: Equatable {
     case bottom
     case top
@@ -184,7 +192,11 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     let isComposerPresented: Bool
     /// "session › window › pane", which the top row's title shows.
     let location: TerminalLocationTitle
+    /// The part whose menu is open, tinted while it shows; nil with the menu closed.
+    var openTitlePart: GhosttyLocationTitlePart? = nil
     let onShowNavigation: () -> Void
+    /// Opens the menu on the windows, from the window segment.
+    var onShowWindows: (() -> Void)? = nil
     /// Opens the menu on the current window's panes, from the pane segment; nil leaves the segment a label.
     let onShowPanes: (() -> Void)?
     /// Opens the menu on the server's sessions, from the session half of the title.
@@ -351,6 +363,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     private func sessionButton(_ text: String) -> some View {
         Button(action: onShowSessions) {
             Text(text).frame(maxHeight: .infinity).contentShape(Rectangle())
+                .titlePartOpen(openTitlePart == .session)
         }
         .accessibilityLabel(location.session)
         .accessibilityHint("Open the sessions menu.")
@@ -358,8 +371,9 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     }
 
     private func windowButton(_ text: String) -> some View {
-        Button(action: location.window == nil ? onShowSessions : onShowNavigation) {
+        Button(action: location.window == nil ? onShowSessions : (onShowWindows ?? onShowNavigation)) {
             Text(text).frame(maxHeight: .infinity).contentShape(Rectangle())
+                .titlePartOpen(openTitlePart == .window)
         }
         .accessibilityLabel(location.window ?? location.session)
         .accessibilityHint("Open the \(topLevelNoun.plural.lowercased()) menu.")
@@ -369,6 +383,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     @ViewBuilder
     private func paneSegment(_ text: String) -> some View {
         let label = Text(text).frame(maxHeight: .infinity).contentShape(Rectangle())
+            .titlePartOpen(openTitlePart == .pane)
         if let onShowPanes, let pane = location.pane {
             Button(action: onShowPanes) { label }
                 .accessibilityLabel(pane)
@@ -1062,4 +1077,12 @@ extension View {
 private struct DisplayedKeyPage {
     let start: Int
     let values: [TerminalToolbarKey]
+}
+
+private extension View {
+    /// The open part of the title takes the theme's accent; a closed one keeps its line's own color.
+    @ViewBuilder
+    func titlePartOpen(_ isOpen: Bool) -> some View {
+        if isOpen { foregroundStyle(VoiceMuxAccent.fill) } else { self }
+    }
 }
