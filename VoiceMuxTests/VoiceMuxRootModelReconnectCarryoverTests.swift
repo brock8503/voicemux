@@ -145,6 +145,118 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         )
     }
 
+    // MARK: Kept live terminal
+
+    func testKeepingALiveTerminalCountsAsALastScreenAndThawReleasesIt() {
+        let carryover = GhosttyReconnectCarryover()
+        var releases = 0
+        let kept = keptTerminal { releases += 1 }
+
+        carryover.keep(live: kept)
+
+        XCTAssertTrue(carryover.hasFrozenFrame)
+        XCTAssertTrue(carryover.liveTerminal === kept)
+        carryover.thaw()
+        XCTAssertFalse(carryover.hasFrozenFrame)
+        XCTAssertNil(carryover.liveTerminal)
+        XCTAssertEqual(releases, 1)
+        carryover.thaw()
+        kept.release()
+        XCTAssertEqual(releases, 1, "a kept terminal is released once")
+    }
+
+    func testKeepingAnotherLiveTerminalReleasesTheFirst() {
+        let carryover = GhosttyReconnectCarryover()
+        var released: [String] = []
+        carryover.keep(UIView())
+        carryover.keep(live: keptTerminal { released.append("first") })
+        XCTAssertNil(carryover.frozenFrame, "the live terminal replaces the picture")
+        carryover.keep(live: keptTerminal { released.append("second") })
+        XCTAssertEqual(released, ["first"])
+        carryover.thaw()
+        XCTAssertEqual(released, ["first", "second"])
+    }
+
+    func testAReconnectFollowingAnotherKeepsTheFirstLiveTerminal() async throws {
+        let (harness, a, _) = try await connectedPair()
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        var releases = 0
+        let kept = keptTerminal { releases += 1 }
+        harness.model.reconnectActiveSession(a.id, source: .transportLoss)
+        carryover.keep(live: kept)
+
+        harness.model.reconnectActiveSession(a.id, source: .transportLoss)
+
+        XCTAssertTrue(carryover.liveTerminal === kept)
+        XCTAssertEqual(releases, 0)
+    }
+
+    func testTheKeptTerminalIsReleasedWhenTheNewRuntimeConnects() async throws {
+        let (harness, a, _) = try await connectedPair()
+        harness.model.reconnectActiveSession(a.id, source: .transportLoss)
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        var releases = 0
+        carryover.keep(live: keptTerminal { releases += 1 })
+
+        connect(a.id, in: harness)
+
+        XCTAssertNil(carryover.liveTerminal)
+        XCTAssertEqual(releases, 1)
+    }
+
+    func testRestartReleasesTheKeptTerminal() async throws {
+        let (harness, a, _) = try await connectedPair()
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        var releases = 0
+        carryover.keep(live: keptTerminal { releases += 1 })
+
+        harness.model.reconnectActiveSession(a.id, source: .restart)
+
+        XCTAssertNil(carryover.liveTerminal)
+        XCTAssertEqual(releases, 1)
+    }
+
+    func testClosingTheSessionReleasesTheKeptTerminal() async throws {
+        let (harness, a, _) = try await connectedPair()
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        var releases = 0
+        carryover.keep(live: keptTerminal { releases += 1 })
+
+        harness.model.disconnectActiveSession(a.id)
+
+        XCTAssertEqual(releases, 1)
+    }
+
+    func testAFailedReconnectReleasesTheKeptTerminal() async throws {
+        let (harness, a, _) = try await connectedPair()
+        harness.model.reconnectActiveSession(a.id, source: .manualButton)
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        var releases = 0
+        carryover.keep(live: keptTerminal { releases += 1 })
+        let instanceID = try XCTUnwrap(session(a.id, in: harness)?.instanceID)
+
+        _ = harness.model.handleTerminalRuntimeStateUpdate(TerminalRuntimeStateUpdate(
+            workspaceID: a.id, instanceID: instanceID,
+            state: .disconnected(TerminalDisconnectReason(kind: .authentication, message: "denied")),
+            source: .runtime
+        ))
+
+        XCTAssertEqual(releases, 1)
+    }
+
+    /// A runtime with nothing drawn has no terminal to keep, so the reconnect falls back to the picture, and the
+    /// runtime is stopped as before.
+    func testARuntimeWithNoPanesKeepsNoLiveTerminal() async throws {
+        let (harness, a, _) = try await connectedPair()
+        let session = try XCTUnwrap(session(a.id, in: harness))
+        let runtime = harness.model.terminalRuntime(for: session)
+
+        XCTAssertNil(runtime.keepScreenForReconnect())
+        harness.model.reconnectActiveSession(a.id, source: .transportLoss)
+
+        XCTAssertNil(harness.model.reconnectCarryover(for: a.id).liveTerminal)
+    }
+
     // MARK: Helpers
 
     private func connectedPair(
@@ -173,6 +285,10 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         _ = harness.model.handleTerminalRuntimeStateUpdate(TerminalRuntimeStateUpdate(
             workspaceID: id, instanceID: instanceID, state: .connected, source: .readiness
         ))
+    }
+
+    private func keptTerminal(onRelease: @escaping () -> Void) -> GhosttyKeptTerminal {
+        GhosttyKeptTerminal(surfaceLookup: .empty, viewport: .empty, onRelease: onRelease)
     }
 
     private func session(_ id: SavedWorkspace.ID, in harness: VoiceMuxRootModelHarness) -> ActiveTerminalSession? {

@@ -66,6 +66,15 @@ composer with warning styling and is never sent automatically. See
 `GhosttyHeldInputBuffer.swift` and `GhosttyReconnectCarryover.swift` under
 `VoiceMuxApp/Sources/Ghostty/`.
 
+The last screen is the previous terminal itself, not a picture of it. The old
+runtime's connection is shut (`TmuxScreenModel.keepScreenForReconnect`) but its
+pane surfaces and scrollback stay alive, so the faded terminal can still be
+scrolled while reconnecting. It forwards no keys, mouse reports, or pane
+selection. It is released when the new runtime connects, on a restart, when the
+reconnect fails, or when the session closes. A reconnect that follows another
+keeps the first terminal. With nothing on screen to keep, a snapshot is shown
+instead. There is no memory cap.
+
 ### Prediction
 
 Local echo prediction runs when round-trip time is above 30 ms, measured as the

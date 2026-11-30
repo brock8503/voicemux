@@ -327,6 +327,45 @@ final class TmuxScreenModel: ObservableObject {
         stateObservation = nil
         transportFailureObservation = nil
         presentationObservation = nil
+        await tearDown(reason)
+    }
+
+    /// Ends this runtime's connection but keeps its pane surfaces and scrollback, so a reconnect can go on showing
+    /// the terminal (and let it scroll) until the replacement draws. Nil when there is nothing on screen to keep,
+    /// and then the runtime is left as it was, to be stopped as usual.
+    ///
+    /// The runtime stops reporting and sends nothing more; a later `stop` does nothing. Releasing the returned
+    /// terminal frees the surfaces and finishes the shutdown.
+    func keepScreenForReconnect() -> GhosttyKeptTerminal? {
+        guard !stopped, let session else { return nil }
+        let viewport = terminalScreenAdapter.terminalScreenPresentationProjection.viewport
+        let surfaceLookup = terminalScreenAdapter.terminalManagedSurfaceLookup
+        guard viewport.panes.contains(where: {
+            $0.visibleFrame != nil && surfaceLookup.managedSurface(for: $0.id) != nil
+        }) else { return nil }
+        stopped = true
+        stateObservation = nil
+        transportFailureObservation = nil
+        presentationObservation = nil
+        isKeepingScreen = true
+        // As a dropped connection does: the link closes, the panes and their history stay.
+        Task { await session.disconnect() }
+        return GhosttyKeptTerminal(surfaceLookup: surfaceLookup, viewport: viewport) {
+            // The closure holds the model, and with it the surfaces, until the terminal is released.
+            Task { await self.releaseKeptScreen() }
+        }
+    }
+
+    /// Whether `keepScreenForReconnect` kept this runtime's surfaces and they are not released yet.
+    private(set) var isKeepingScreen = false
+
+    private func releaseKeptScreen() async {
+        guard isKeepingScreen else { return }
+        isKeepingScreen = false
+        await tearDown(.replacedByNewAttempt)
+    }
+
+    private func tearDown(_ reason: TerminalRuntimeStopReason) async {
         if reason == .sessionEnded {
             terminalScreenAdapter.releaseZoomOwnership()
         }

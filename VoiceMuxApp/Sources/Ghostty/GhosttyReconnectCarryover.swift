@@ -2,7 +2,36 @@ import Combine
 import SwiftUI
 import UIKit
 
-/// What a session's terminal carries from one runtime to the next across a reconnect: the last screen it drew.
+/// The previous runtime's terminal, kept alive across a reconnect so its panes and scrollback stay on screen and
+/// scroll while the new runtime connects. Its connection is already shut; `release()` frees its surfaces.
+@MainActor
+final class GhosttyKeptTerminal {
+    let surfaceLookup: GhosttyManagedSurfaceLookup
+    let viewport: GhosttyTerminalViewportPresentationProjection
+    private var onRelease: (() -> Void)?
+
+    init(
+        surfaceLookup: GhosttyManagedSurfaceLookup,
+        viewport: GhosttyTerminalViewportPresentationProjection,
+        onRelease: @escaping () -> Void
+    ) {
+        self.surfaceLookup = surfaceLookup
+        self.viewport = viewport
+        self.onRelease = onRelease
+    }
+
+    var isReleased: Bool { onRelease == nil }
+
+    /// Frees the kept runtime. Only the first call does anything.
+    func release() {
+        let onRelease = onRelease
+        self.onRelease = nil
+        onRelease?()
+    }
+}
+
+/// What a session's terminal carries from one runtime to the next across a reconnect: the last screen it drew,
+/// either the previous terminal itself, kept alive, or a picture of it.
 /// The root keeps one per session, since a reconnect replaces the screen along with its runtime.
 @MainActor
 final class GhosttyReconnectCarryover: ObservableObject {
@@ -14,7 +43,12 @@ final class GhosttyReconnectCarryover: ObservableObject {
     /// What was typed into the terminal while it reconnected, offered in the composer once it is back.
     @Published private(set) var heldInput = GhosttyHeldInputBuffer()
 
-    var hasFrozenFrame: Bool { frozenFrame != nil }
+    /// The previous terminal, live and scrollable, shown dimmed in place of `frozenFrame` until the new runtime
+    /// draws.
+    @Published private(set) var liveTerminal: GhosttyKeptTerminal?
+
+    /// Whether a last screen is kept, as a picture or as the live terminal.
+    var hasFrozenFrame: Bool { frozenFrame != nil || liveTerminal != nil }
 
     func hold(_ bytes: Data) {
         heldInput.append(bytes)
@@ -65,9 +99,21 @@ final class GhosttyReconnectCarryover: ObservableObject {
         frozenFrame = frame
     }
 
-    func thaw() {
-        guard frozenFrame != nil else { return }
+    /// Keeps the previous terminal itself as the last screen. A terminal kept before is released, so there is
+    /// never more than one.
+    func keep(live terminal: GhosttyKeptTerminal) {
+        let previous = liveTerminal
         frozenFrame = nil
+        liveTerminal = terminal
+        if previous !== terminal { previous?.release() }
+    }
+
+    /// Drops the last screen, releasing a kept terminal.
+    func thaw() {
+        if frozenFrame != nil { frozenFrame = nil }
+        guard let liveTerminal else { return }
+        self.liveTerminal = nil
+        liveTerminal.release()
     }
 }
 

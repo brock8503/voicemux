@@ -156,6 +156,13 @@ enum TerminalRuntime {
         case .tmux(let model): await model.stop(reason)
         }
     }
+
+    /// Ends the connection but keeps the terminal on screen for a reconnect; nil when there is nothing to keep.
+    func keepScreenForReconnect() -> GhosttyKeptTerminal? {
+        switch self {
+        case .tmux(let model): model.keepScreenForReconnect()
+        }
+    }
 }
 
 struct ActiveTerminalScreenEntry: Identifiable {
@@ -1855,7 +1862,9 @@ final class VoiceMuxRootModel: ObservableObject {
     }
 
 
-    /// A session that was on screen keeps its last screen while it reconnects. A restart opens a new, empty
+    /// A session that was on screen keeps its last screen while it reconnects: the previous terminal itself, its
+    /// connection shut, so it can still be scrolled, or a picture of it when there is no terminal to keep. A
+    /// restart opens a new, empty
     /// session, and a session that never drew has nothing to keep. A reconnect that follows another keeps the
     /// screen the first one took.
     private func keepLastScreen(
@@ -1875,7 +1884,13 @@ final class VoiceMuxRootModel: ObservableObject {
         case .keep:
             break
         case .freeze:
-            carryover.freeze()
+            // The terminal itself, still scrollable, when there is one to keep; otherwise a picture of it.
+            if let kept = terminalRuntimes.first(where: { $0.key.workspaceID == session.id })?
+                .value.keepScreenForReconnect() {
+                carryover.keep(live: kept)
+            } else {
+                carryover.freeze()
+            }
         }
     }
 
@@ -2045,7 +2060,7 @@ final class VoiceMuxRootModel: ObservableObject {
         closePreparedTransport(for: id)
         stopTerminalRuntimes(workspaceID: id)
         VoiceMuxActiveSessionCollection.removeWorkspace(id, from: &activeSessions)
-        reconnectCarryovers.removeValue(forKey: id)
+        reconnectCarryovers.removeValue(forKey: id)?.thaw()
 
         guard case .terminal(let selectedID) = state, selectedID == id else {
             return
@@ -2904,6 +2919,12 @@ final class VoiceMuxRootModel: ObservableObject {
         let removed = terminalRuntimes.filter(shouldStop)
         for (key, runtime) in removed {
             terminalRuntimes[key] = nil
+        }
+        // A session that ends takes its kept terminal with it. A new attempt leaves it to the reconnect.
+        if reason == .sessionEnded {
+            for key in removed.keys {
+                reconnectCarryovers[key.workspaceID]?.thaw()
+            }
         }
         for runtime in removed.values {
             // Teardown ordering (surface unregister/free before terminal

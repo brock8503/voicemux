@@ -417,7 +417,19 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             .allowsHitTesting(false)
                     }
                     .overlay(alignment: .topLeading) {
-                        if isHoldingInput, let frozenFrame = reconnectCarryover.frozenFrame {
+                        if isHoldingInput, let liveTerminal = reconnectCarryover.liveTerminal {
+                            GhosttyKeptTerminalView(
+                                terminal: liveTerminal,
+                                terminalTheme: presentation.terminalTheme,
+                                onTap: handleKeptTerminalTap
+                            )
+                            .frame(
+                                width: terminalViewportSize.width,
+                                height: terminalViewportSize.height,
+                                alignment: .topLeading
+                            )
+                            .accessibilityHidden(true)
+                        } else if isHoldingInput, let frozenFrame = reconnectCarryover.frozenFrame {
                             GhosttyFrozenFrameView(frame: frozenFrame)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
@@ -1066,6 +1078,18 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 }
             }
             inputCoordinator.showSystemKeyboard(isInputAvailable: isInputAvailable)
+        }
+    }
+
+    /// A tap on the kept terminal while reconnecting brings the keyboard up as a tap on the terminal does, for
+    /// the held input; it selects no pane, since the kept terminal's panes belong to the ended connection.
+    private func handleKeptTerminalTap(shouldShowKeyboard: Bool) {
+        if isExternalTextInputEditing { VoiceMuxExternalTextInput.shared.endEditing() }
+        guard !isActiveComposerPresented else { return }
+        if shouldShowKeyboard {
+            showSystemKeyboard()
+        } else {
+            refocusSystemKeyboardIfActive()
         }
     }
 

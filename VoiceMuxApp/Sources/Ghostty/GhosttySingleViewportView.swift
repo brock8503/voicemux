@@ -55,6 +55,36 @@ struct GhosttyCompositeViewportView: View {
     }
 }
 
+/// The previous terminal kept across a reconnect, dimmed under the reconnecting status. It scrolls through its
+/// history like the live terminal, and a tap brings up the keyboard for the held input; nothing in it reaches a
+/// session: keys, mouse reports and pane selection all go nowhere.
+struct GhosttyKeptTerminalView: View {
+    let terminal: GhosttyKeptTerminal
+    let terminalTheme: TerminalTheme
+    let onTap: (_ shouldShowKeyboard: Bool) -> Void
+
+    var body: some View {
+        GhosttyCompositeViewportRepresentable(
+            surfaceLookup: terminal.surfaceLookup,
+            projection: terminal.viewport,
+            terminalTheme: terminalTheme,
+            trackpadDriver: GhosttyKeyboardCursorTrackpadDriver(),
+            onSurfaceTap: { _, shouldShowKeyboard in onTap(shouldShowKeyboard) },
+            onPreviewSelection: nil,
+            onWindowSwipe: nil,
+            sendKeyEventToSurface: { _, _ in false },
+            isMouseCaptured: { _ in false },
+            submitMouseButton: nil,
+            submitMousePosition: nil,
+            submitMouseScroll: nil,
+            selectionSource: nil,
+            reclaimsSurfaces: true
+        )
+        .opacity(0.55)
+        .accessibilityIdentifier("terminal.keptTerminal")
+    }
+}
+
 private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
     let surfaceLookup: GhosttyManagedSurfaceLookup
     let projection: GhosttyTerminalViewportPresentationProjection
@@ -73,9 +103,13 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
     let submitMousePosition: ((UUID, CGPoint, GhosttySurfaceKeyEvent.Mods) -> GhosttyMouseInputSubmissionOutcome)?
     let submitMouseScroll: ((UUID, GhosttySurfaceMouseScrollEvent) -> GhosttyMouseInputSubmissionOutcome)?
     let selectionSource: GhosttyTerminalSelectionSource?
+    /// Takes back pane views another viewport removes while handing them over, as the kept terminal's panes
+    /// leave the screen's own viewport in the same update that shows them here.
+    var reclaimsSurfaces = false
 
     func makeUIView(context: Context) -> GhosttyCompositeViewportContainerView {
         let view = GhosttyCompositeViewportContainerView()
+        view.reclaimsSurfaces = reclaimsSurfaces
         view.backgroundColor = terminalTheme.terminalBackgroundUIColor
         view.updateSeparatorColor(terminalTheme.terminalCompositeSeparatorUIColor)
         return view
@@ -116,6 +150,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
 {
     private var surfaceLookup = GhosttyManagedSurfaceLookup.empty
     private var projection = GhosttyTerminalViewportPresentationProjection.empty
+    /// See `GhosttyCompositeViewportRepresentable.reclaimsSurfaces`.
+    var reclaimsSurfaces = false
     private var containersBySurfaceID: [UUID: GhosttyPaneScrollContainerView] = [:]
     /// The panes' lines, behind the panes.
     private let linesView = GhosttyPaneLinesUIView()
@@ -324,6 +360,14 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             resetActivePanState()
         }
         syncVisibleSurfaces()
+        if reclaimsSurfaces {
+            // The viewport giving the panes up may retire them after this update, in the same pass.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.window != nil || self.superview != nil else { return }
+                self.syncVisibleSurfaces()
+                self.setNeedsLayout()
+            }
+        }
         if let arrowSurface, !isShown(arrowSurface) {
             cancelArrowGesture()
         }
