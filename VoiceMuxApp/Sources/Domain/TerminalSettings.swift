@@ -451,7 +451,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
     static let minimumFontSize: Float32 = 5
     static let maximumFontSize: Float32 = 24
     static let defaultExplicitFontSize: Float32 = 10
-    static let `default` = TerminalSettings(fontSize: nil, theme: .ghosttyDefault)
+    static let `default` = TerminalSettings(fontSize: nil, theme: .dracula)
 
     var fontSize: Float32?
     var theme: TerminalTheme
@@ -521,7 +521,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             fontSize: try container.decodeIfPresent(Float32.self, forKey: .fontSize),
-            theme: try container.decodeIfPresent(TerminalTheme.self, forKey: .theme) ?? .ghosttyDefault,
+            theme: try container.decodeIfPresent(TerminalTheme.self, forKey: .theme) ?? Self.default.theme,
             allowInsecureRSAHostKeys: try container.decodeIfPresent(Bool.self, forKey: .allowInsecureRSAHostKeys) ?? false,
             zoomMultipaneWindowsByDefault: try container.decodeIfPresent(
                 Bool.self,

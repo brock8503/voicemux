@@ -26,8 +26,14 @@ final class TerminalSettingsTests: XCTestCase {
         XCTAssertEqual(TerminalTheme.dracula.paletteHex(-1), TerminalTheme.dracula.terminalForegroundHex)
     }
 
-    func testDefaultSettingsProduceNoGhosttyConfig() {
-        XCTAssertNil(TerminalSettings.default.ghosttyConfigContents)
+    func testGhosttyDefaultSettingsProduceNoGhosttyConfig() {
+        XCTAssertNil(TerminalSettings(fontSize: nil, theme: .ghosttyDefault).ghosttyConfigContents)
+    }
+
+    func testTheDefaultThemeIsDracula() {
+        XCTAssertEqual(TerminalSettings.default.theme, .dracula)
+        let saved = try? JSONDecoder().decode(TerminalSettings.self, from: Data(#"{"fontSize":12}"#.utf8))
+        XCTAssertEqual(saved?.theme, .dracula, "settings saved without a theme should get the default")
     }
 
     func testSettingsNormalizeExplicitFontSize() {

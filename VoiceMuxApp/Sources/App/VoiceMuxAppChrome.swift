@@ -108,7 +108,7 @@ typealias LibraryHomePalette = VoiceMuxAppPalette
 @MainActor
 enum VoiceMuxAccent {
     /// The theme whose accent the app shows, set as the root view applies its theme.
-    static var theme: TerminalTheme = .ghosttyDefault
+    static var theme: TerminalTheme = TerminalSettings.default.theme
 
     static var fill: Color { Color(uiColor: uiFill) }
     /// Text and glyphs drawn on `fill`.
