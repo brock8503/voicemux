@@ -2519,6 +2519,22 @@ private struct TerminalSettingsView: View {
             }
             .libraryHomeListRowSurface()
 
+            Section {
+                Toggle("Predict typing", isOn: predictsTypingBinding)
+                    .tint(VoiceMuxAccent.fill)
+                    .accessibilityIdentifier("settings.predict-typing")
+            } header: {
+                Text("Typing")
+                    .font(VoiceMuxFont.footnote)
+            } footer: {
+                Text(
+                    "On a slow connection, show what you type at the command line before the server echoes it. "
+                        + "Characters not yet confirmed are underlined."
+                )
+                    .font(VoiceMuxFont.footnote)
+            }
+            .libraryHomeListRowSurface()
+
             Section(voiceMuxHeader: "Keyboard") {
                 NavigationLink {
                     TerminalToolbarKeysSettingsView(toolbarKeys: toolbarKeysBinding)
@@ -2698,6 +2714,16 @@ private struct TerminalSettingsView: View {
             get: { settings.zoomMultipaneWindowsByDefault },
             set: { value in
                 settings.zoomMultipaneWindowsByDefault = value
+                sourceSettings = settings
+            }
+        )
+    }
+
+    private var predictsTypingBinding: Binding<Bool> {
+        Binding(
+            get: { settings.predictsTyping },
+            set: { value in
+                settings.predictsTyping = value
                 sourceSettings = settings
             }
         )

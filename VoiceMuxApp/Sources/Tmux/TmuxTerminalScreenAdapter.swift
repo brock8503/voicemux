@@ -48,12 +48,14 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     func activate(
         session: TmuxTerminalSession,
         zoomMultipaneWindowsByDefault: Bool = false,
+        predictsTyping: Bool = true,
         initialViewportHandler: @escaping (CGSize, CGFloat, Bool) -> Void,
         viewportStabilityHandler: @escaping (Bool) -> Void
     ) {
         self.session = session
         self.controller = session.controller
         setZoomMultipaneWindowsByDefault(zoomMultipaneWindowsByDefault)
+        setPredictsTyping(predictsTyping)
         self.initialViewportHandler = initialViewportHandler
         self.viewportStabilityHandler = viewportStabilityHandler
 
@@ -856,6 +858,11 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
 
     func setZoomMultipaneWindowsByDefault(_ enabled: Bool) {
         controller?.setZoomMultipaneWindowsByDefault(enabled)
+    }
+
+    /// The "Predict typing" setting: GhosttyKit draws typed keys before their echo.
+    func setPredictsTyping(_ enabled: Bool) {
+        controller?.setPredictsTyping(enabled)
     }
 
     /// The session is ending: undo the zooms VoiceMux made. A runtime replaced by

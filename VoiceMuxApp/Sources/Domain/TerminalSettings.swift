@@ -465,6 +465,10 @@ struct TerminalSettings: Equatable, Codable, Sendable {
     /// or this global preference changes.
     var zoomMultipaneWindowsByDefault: Bool
 
+    /// Draw typed characters before tmux echoes them back, on a connection slow enough to feel it.
+    /// Defaults to `true`, also when absent from persisted settings.
+    var predictsTyping: Bool
+
     /// The configurable key pages shown on the leading side of the terminal
     /// toolbar. The first key of each page owns the long-press shortcut-palette gesture.
     var toolbarKeys: TerminalToolbarKeys
@@ -486,6 +490,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         theme: TerminalTheme,
         allowInsecureRSAHostKeys: Bool = false,
         zoomMultipaneWindowsByDefault: Bool = false,
+        predictsTyping: Bool = true,
         toolbarKeys: TerminalToolbarKeys = .default,
         vibratesForBellsAndAgents: Bool = true,
         vibratesForKeysAndButtons: Bool = true,
@@ -496,6 +501,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         self.theme = theme
         self.allowInsecureRSAHostKeys = allowInsecureRSAHostKeys
         self.zoomMultipaneWindowsByDefault = zoomMultipaneWindowsByDefault
+        self.predictsTyping = predictsTyping
         self.toolbarKeys = toolbarKeys
         self.vibratesForBellsAndAgents = vibratesForBellsAndAgents
         self.vibratesForKeysAndButtons = vibratesForKeysAndButtons
@@ -508,6 +514,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         case theme
         case allowInsecureRSAHostKeys
         case zoomMultipaneWindowsByDefault
+        case predictsTyping
         case toolbarKeys
         case vibratesForBellsAndAgents
         case vibratesForKeysAndButtons
@@ -527,6 +534,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
                 Bool.self,
                 forKey: .zoomMultipaneWindowsByDefault
             ) ?? decoder.userInfo[.terminalSettingsDefaultMultipaneZoom] as? Bool ?? false,
+            predictsTyping: try container.decodeIfPresent(Bool.self, forKey: .predictsTyping) ?? true,
             toolbarKeys: try container.decodeIfPresent(
                 TerminalToolbarKeys.self,
                 forKey: .toolbarKeys

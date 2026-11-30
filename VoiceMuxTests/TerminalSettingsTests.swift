@@ -67,6 +67,19 @@ final class TerminalSettingsTests: XCTestCase {
         XCTAssertEqual(settings.toolbarKeys, .default)
     }
 
+    func testPredictTypingIsOnByDefaultAndForSettingsSavedBeforeIt() throws {
+        XCTAssertTrue(TerminalSettings.default.predictsTyping)
+
+        let data = Data(#"{"fontSize":16,"theme":"voicemuxLight"}"#.utf8)
+        let settings = try JSONDecoder().decode(TerminalSettings.self, from: data)
+        XCTAssertTrue(settings.predictsTyping)
+
+        var off = TerminalSettings.default
+        off.predictsTyping = false
+        let decoded = try JSONDecoder().decode(TerminalSettings.self, from: JSONEncoder().encode(off))
+        XCTAssertFalse(decoded.predictsTyping)
+    }
+
     func testHapticsAreOnByDefaultAndForSettingsSavedBeforeThem() throws {
         XCTAssertTrue(TerminalSettings.default.vibratesForBellsAndAgents)
         XCTAssertTrue(TerminalSettings.default.vibratesForKeysAndButtons)

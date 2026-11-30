@@ -104,6 +104,7 @@ final class TmuxScreenModel: ObservableObject {
         terminalScreenAdapter.activate(
             session: session,
             zoomMultipaneWindowsByDefault: currentTerminalSettings.zoomMultipaneWindowsByDefault,
+            predictsTyping: currentTerminalSettings.predictsTyping,
             initialViewportHandler: { [weak self] size, scale, claimActiveViewport in
                 self?.prepareInitialViewport(
                     size: size,
@@ -307,6 +308,7 @@ final class TmuxScreenModel: ObservableObject {
         terminalScreenAdapter.setZoomMultipaneWindowsByDefault(
             settings.zoomMultipaneWindowsByDefault
         )
+        terminalScreenAdapter.setPredictsTyping(settings.predictsTyping)
         guard !settings.hasSameTerminalAppearance(as: currentTerminalSettings) else {
             currentTerminalSettings = settings
             return

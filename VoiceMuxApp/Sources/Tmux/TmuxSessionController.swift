@@ -279,6 +279,17 @@ final class TmuxSessionController: @unchecked Sendable {
     private var renderHoldTimer: DispatchSourceTimer?
     private let renderHoldTimeout: DispatchTimeInterval
 
+    /// The "Predict typing" setting, applied to each client as it is created.
+    private var predictsTyping = true
+    private var rttEstimator = TmuxRttEstimator()
+    /// The round trip last given to the client, which predicts only at 30 ms or more.
+    private var pushedRttMilliseconds: UInt32?
+    /// When each send-keys timed for the round trip was sent, by its token.
+    private var roundTripStarts: [UInt64: ContinuousClock.Instant] = [:]
+    private let roundTripClock = ContinuousClock()
+    private var predictionExpiry = TmuxPredictionExpiry()
+    private var predictionExpiryTimer: DispatchSourceTimer?
+
     private struct RenderHold {
         let generation: UInt64
         let deadline: DispatchTime
@@ -380,6 +391,7 @@ final class TmuxSessionController: @unchecked Sendable {
                 return
             }
             client = created
+            applyPrediction(to: created)
             publishState(.attaching)
             completion(.success(()))
         }
@@ -439,6 +451,8 @@ final class TmuxSessionController: @unchecked Sendable {
             topology = nil
             clientSize = nil
             endRenderHoldTracking()
+            _ = stopPredictionExpiry()
+            roundTripStarts.removeAll()
             retainedPaneIDs.removeAll()
             assert(surfacesByPaneID.isEmpty, "terminal surfaces must unregister before client free")
             surfacesByPaneID.removeAll()
@@ -644,18 +658,105 @@ final class TmuxSessionController: @unchecked Sendable {
     }
 
     private func paneTerminalChanged(_ paneID: TmuxPaneID) {
-        if let surface = surfacesByPaneID[paneID] {
-            let result = ghostty_terminal_surface_terminal_changed(surface.value)
-            if result != GHOSTTY_TERMINAL_SURFACE_RESULT_OK {
-                surfacesByPaneID.removeValue(forKey: paneID)
-                DispatchQueue.main.async { self.callbacks.onPaneSurfaceFailed(paneID, surface) }
-                return
-            }
-        }
+        guard redrawPane(paneID) else { return }
 
         if activePaneID(in: topology) == paneID {
             DispatchQueue.main.async { self.callbacks.onActivePaneChanged(paneID) }
         }
+    }
+
+    /// Wakes the pane's renderer. False when its surface failed and was dropped.
+    @discardableResult
+    private func redrawPane(_ paneID: TmuxPaneID) -> Bool {
+        guard let surface = surfacesByPaneID[paneID] else { return true }
+        let result = ghostty_terminal_surface_terminal_changed(surface.value)
+        guard result == GHOSTTY_TERMINAL_SURFACE_RESULT_OK else {
+            surfacesByPaneID.removeValue(forKey: paneID)
+            DispatchQueue.main.async { self.callbacks.onPaneSurfaceFailed(paneID, surface) }
+            return false
+        }
+        return true
+    }
+
+    // MARK: Typing prediction
+
+    /// Turns GhosttyKit's local echo prediction on or off. Off, no guesses are drawn.
+    func setPredictsTyping(_ enabled: Bool) {
+        queue.async { [self] in
+            guard predictsTyping != enabled else { return }
+            predictsTyping = enabled
+            guard let client, !shuttingDown else { return }
+            _ = ghostty_tmux_client_set_prediction(client, enabled)
+            if !enabled {
+                for paneID in stopPredictionExpiry() { redrawPane(paneID) }
+            }
+        }
+    }
+
+    private func applyPrediction(to client: ghostty_tmux_client_t) {
+        roundTripStarts.removeAll()
+        _ = ghostty_tmux_client_set_prediction(client, predictsTyping)
+        pushedRttMilliseconds = nil
+        if let rtt = rttEstimator.medianMilliseconds,
+           ghostty_tmux_client_set_rtt(client, rtt) == GHOSTTY_TMUX_RESULT_OK {
+            pushedRttMilliseconds = rtt
+        }
+    }
+
+    private func recordRoundTrip(startedAt start: ContinuousClock.Instant) {
+        rttEstimator.record(roundTripClock.now - start)
+        guard let client, let rtt = rttEstimator.medianMilliseconds, rtt != pushedRttMilliseconds else { return }
+        if ghostty_tmux_client_set_rtt(client, rtt) == GHOSTTY_TMUX_RESULT_OK {
+            pushedRttMilliseconds = rtt
+        }
+    }
+
+    /// A key was queued for `paneID`: GhosttyKit may have guessed its echo, so the pane is redrawn and the guesses
+    /// expire on a timer, which drops them even when no output comes.
+    private func keySent(to paneID: TmuxPaneID) {
+        let predicting = predictsTyping
+            && (pushedRttMilliseconds ?? 0) >= TmuxPredictionExpiry.minimumRttMilliseconds
+        guard predicting else { return }
+        redrawPane(paneID)
+        if predictionExpiry.keySent(to: paneID, predicting: true) { startPredictionExpiryTimer() }
+    }
+
+    private func startPredictionExpiryTimer() {
+        guard predictionExpiryTimer == nil else { return }
+        let interval = DispatchTimeInterval.milliseconds(
+            Int(TmuxPredictionExpiry.interval / .milliseconds(1))
+        )
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.setEventHandler { [weak self] in self?.expirePredictions() }
+        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(10))
+        timer.activate()
+        predictionExpiryTimer = timer
+    }
+
+    private func expirePredictions() {
+        preconditionOnWriterQueue()
+        guard let client, !shuttingDown else {
+            _ = stopPredictionExpiry()
+            return
+        }
+        var changed = false
+        var pending = false
+        guard ghostty_tmux_client_expire_predictions(client, &changed, &pending) == GHOSTTY_TMUX_RESULT_OK else {
+            _ = stopPredictionExpiry()
+            return
+        }
+        for paneID in predictionExpiry.ticked(changed: changed, pending: pending) { redrawPane(paneID) }
+        if !predictionExpiry.isRunning {
+            predictionExpiryTimer?.cancel()
+            predictionExpiryTimer = nil
+        }
+    }
+
+    /// Stops the expiry timer and returns the panes that may still draw guesses.
+    private func stopPredictionExpiry() -> Set<TmuxPaneID> {
+        predictionExpiryTimer?.cancel()
+        predictionExpiryTimer = nil
+        return predictionExpiry.stop()
     }
 
     // MARK: Render holds
@@ -714,6 +815,10 @@ final class TmuxSessionController: @unchecked Sendable {
         preconditionOnWriterQueue()
         if let windowID = zoomsInFlight.first(where: { $0.value.lastToken == completion.token })?.key {
             zoomsInFlight.removeValue(forKey: windowID)
+        }
+        if let start = roundTripStarts.removeValue(forKey: completion.token),
+           completion.status == GHOSTTY_TMUX_COMMAND_SUCCESS {
+            recordRoundTrip(startedAt: start)
         }
         guard let outstanding = requestsByToken.removeValue(forKey: completion.token) else { return }
         switch outstanding {
@@ -902,6 +1007,22 @@ final class TmuxSessionController: @unchecked Sendable {
                 DispatchQueue.main.async { self.callbacks.onRequestFailed(.sendInput) }
                 return
             }
+            // One send-keys at a time is timed for the round trip; tmux answering it reports a failure as an
+            // untracked send's error would.
+            if roundTripStarts.isEmpty {
+                admitTrackedInputOnWriter(completion: { _ in }, timedFor: paneID) { client, token in
+                    bytes.withUnsafeBytes { buffer in
+                        ghostty_tmux_client_send_pane_input_tracked(
+                            client,
+                            paneID.rawValue,
+                            buffer.bindMemory(to: UInt8.self).baseAddress,
+                            buffer.count,
+                            token
+                        )
+                    }
+                }
+                return
+            }
             _ = admitActiveViewportClaimIfNeeded()
             let result = bytes.withUnsafeBytes { buffer in
                 ghostty_tmux_client_send_pane_input(
@@ -912,6 +1033,7 @@ final class TmuxSessionController: @unchecked Sendable {
                 )
             }
             if result == GHOSTTY_TMUX_RESULT_OK {
+                keySent(to: paneID)
                 _ = drainOutbound()
             } else {
                 reportImmediateFailure(result, request: .sendInput)
@@ -929,7 +1051,7 @@ final class TmuxSessionController: @unchecked Sendable {
     ) -> Bool {
         guard !bytes.isEmpty else { return false }
         queue.async { [self, bytes] in
-            admitTrackedInputOnWriter(completion: completion) { client, token in
+            admitTrackedInputOnWriter(completion: completion, timedFor: paneID) { client, token in
                 bytes.withUnsafeBytes { buffer in
                     ghostty_tmux_client_send_pane_input_tracked(
                         client,
@@ -971,8 +1093,10 @@ final class TmuxSessionController: @unchecked Sendable {
         return true
     }
 
+    /// `timedFor` is the pane a send-keys goes to: its answer times the round trip, and its key may be predicted.
     private func admitTrackedInputOnWriter(
         completion: @escaping @Sendable (Bool) -> Void,
+        timedFor paneID: TmuxPaneID? = nil,
         _ admit: (ghostty_tmux_client_t, UnsafeMutablePointer<UInt64>) -> ghostty_tmux_result_e
     ) {
         preconditionOnWriterQueue()
@@ -990,6 +1114,10 @@ final class TmuxSessionController: @unchecked Sendable {
             return
         }
         requestsByToken[token] = .trackedInput(completion)
+        if let paneID {
+            roundTripStarts[token] = roundTripClock.now
+            keySent(to: paneID)
+        }
         _ = drainOutbound()
     }
 
@@ -2185,6 +2313,7 @@ final class TmuxSessionController: @unchecked Sendable {
 
     private func failOutstandingTrackedInput() {
         preconditionOnWriterQueue()
+        roundTripStarts.removeAll()
         let completions = outstandingTrackedInputCompletions()
         requestsByToken = requestsByToken.filter {
             guard case .trackedInput = $0.value else { return true }
