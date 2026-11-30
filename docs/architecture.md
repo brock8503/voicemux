@@ -71,8 +71,9 @@ runtime's connection is shut (`TmuxScreenModel.keepScreenForReconnect`) but its
 pane surfaces and scrollback stay alive, so the faded terminal can still be
 scrolled while reconnecting. It forwards no keys, mouse reports, or pane
 selection. It is released when the new runtime connects, on a restart, when the
-reconnect fails, or when the session closes. A reconnect that follows another
-keeps the first terminal. With nothing on screen to keep, a snapshot is shown
+reconnect fails, or when the session closes. A retry that fails while the app
+is in the background keeps it, since returning to the foreground retries again.
+A reconnect that follows another keeps the first terminal. With nothing on screen to keep, a snapshot is shown
 instead. There is no memory cap.
 
 ### Prediction

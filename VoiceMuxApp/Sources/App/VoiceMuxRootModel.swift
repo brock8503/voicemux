@@ -1988,10 +1988,14 @@ final class VoiceMuxRootModel: ObservableObject {
             break
         }
         // A session that settles failed, with no retry coming, drops its last screen under the error panel. What
-        // was typed stays, for a manual reconnect to offer.
+        // was typed stays, for a manual reconnect to offer. In the background a retry is still to come: returning
+        // to the foreground tries again, and that retry shows the last screen under its pill.
         switch outcome {
-        case .applied(.disconnected), .automaticReconnectSkipped(_, .disconnected):
-            reconnectCarryovers[update.workspaceID]?.thaw()
+        case .applied(.disconnected(let reason)), .automaticReconnectSkipped(_, .disconnected(let reason)):
+            let foregroundRetryComing = currentAppLifecyclePhase != .active && reason.allowsAutomaticReconnect
+            if !foregroundRetryComing {
+                reconnectCarryovers[update.workspaceID]?.thaw()
+            }
         default:
             break
         }
