@@ -53,6 +53,7 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(app.buttons["agent.launch"].exists, "the toolbar still has an orb beside the bar's")
         XCTAssertLessThan(dock.frame.maxY, key.frame.minY + 1, "the bar isn't over the toolbar")
         let width = app.windows.firstMatch.frame.width
+        XCTAssertGreaterThan(dock.frame.minX, width / 2, "the waiting bar still spans the screen: \(dock.frame)")
         XCTAssertLessThan(title.frame.minX, width / 4, "Title at \(title.frame)")
         XCTAssertGreaterThan(navigation.frame.midX, width * 3 / 4, "Navigation at \(navigation.frame)")
         XCTAssertEqual(title.frame.midY, navigation.frame.midY, accuracy: 3)
@@ -938,7 +939,7 @@ final class AgentUITests: AgentUITestCase {
 
     /// Types to the agent from Home's Ask bar.
     private func askFromHome(_ text: String) {
-        let bar = app.otherElements["agent.ask-bar"]
+        let bar = app.buttons["agent.ask-bar.text"]
         XCTAssertTrue(bar.waitForExistence(timeout: 5))
         bar.tap()
         let field = app.textViews["agent.composer.field"]
@@ -952,7 +953,7 @@ final class AgentUITests: AgentUITestCase {
         // The seeded server's session attaches once opened.
         app.launchEnvironment["VOICEMUX_UI_TEST_INPUT_READY"] = "1"
         launchWithAgentScript("open-session-from-home", seedServer: true, opensTerminal: false)
-        app.otherElements["agent.ask-bar"].tap()
+        app.buttons["agent.ask-bar.text"].tap()
         let field = app.textViews["agent.composer.field"]
         XCTAssertTrue(waitForKeyboardFocus(field, true, timeout: 3), "the composer didn't take the keyboard")
         field.typeText("open my ui-test session")
@@ -1030,7 +1031,7 @@ final class AgentUITests: AgentUITestCase {
     /// down after, and the alert's choices still act.
     func testHomeAlertShowsAtOnceOverTheDrawer() {
         launchWithAgentScript("live-on-start", opensTerminal: false)
-        let bar = app.otherElements["agent.ask-bar"]
+        let bar = app.buttons["agent.ask-bar.text"]
         XCTAssertTrue(bar.waitForExistence(timeout: 5))
         let row = app.descendants(matching: .any)["library.server.row"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
@@ -1052,11 +1053,13 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(alert.waitForNonExistence(timeout: 2))
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         XCTAssertFalse(drawer.exists, "the drawer came back unasked")
-        XCTAssertTrue(bar.isHittable)
+        // The conversation is live, so the bar spans the row with its status again.
+        let statusBar = app.otherElements["agent.ask-bar"]
+        XCTAssertTrue(statusBar.isHittable)
         XCTAssertTrue(row.exists)
 
         // Up again, then Delete: the server goes.
-        bar.tap()
+        statusBar.tap()
         XCTAssertTrue(drawer.waitForExistence(timeout: 3))
         bringDrawerToMedium(drawer, below: row)
         row.swipeLeft()

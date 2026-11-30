@@ -707,7 +707,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
 
 }
 
-private struct GhosttyKeyboardChromeDockButton: View {
+struct GhosttyKeyboardChromeDockButton: View {
     let systemName: String
     let badge: String?
     let width: CGFloat
@@ -1015,7 +1015,7 @@ extension View {
     }
 }
 
-private extension View {
+extension View {
     func ghosttyToolbarGroupSurface() -> some View {
         ghosttyChromeGlass(in: Capsule(), isInteractive: true)
     }

@@ -66,11 +66,12 @@ struct AgentDockView: View {
             let captionLine = AgentDockCaptionLine.make(
                 isPausedForCall: isPaused, offscreen: offscreenActivity, caption: summary.caption
             )
-            accessible(
-                bar(summary, captionLine: captionLine),
-                line: Self.showsPlaceholder(phase: session.phase, presentation: session.presentation) ? Self.placeholder : summary.line,
-                captionLine: captionLine
-            )
+            if Self.showsPlaceholder(phase: session.phase, presentation: session.presentation) {
+                // With nothing to report, the agent's own small toolbar, whose two buttons stand on their own.
+                idleToolbar(summary)
+            } else {
+                accessible(statusBar(summary, captionLine: captionLine), line: summary.line, captionLine: captionLine)
+            }
         }
         // Hidden under the drawer, which stands in for it, yet still laid out, so the terminal keeps its size.
         .opacity(Self.isVisible(presentation: session.presentation) ? 1 : 0)
@@ -79,7 +80,19 @@ struct AgentDockView: View {
         .animation(.easeOut(duration: 0.15), value: session.presentation)
     }
 
-    private func bar(_ summary: AgentDockSummary, captionLine: AgentDockCaptionLine) -> some View {
+    private func idleToolbar(_ summary: AgentDockSummary) -> some View {
+        AgentIdleToolbar(
+            session: session,
+            // The composer button is the bar the dock was before, so it keeps the dock's identifier.
+            identifier: "agent.dock.placeholder", textIdentifier: "agent.dock", voiceIdentifier: "agent.dock.voice",
+            onText: { activate(summary) },
+            onVoice: startVoice.map { voice in { voice() } }
+        )
+        .padding(.vertical, Self.verticalMargin)
+        .frame(height: Self.height)
+    }
+
+    private func statusBar(_ summary: AgentDockSummary, captionLine: AgentDockCaptionLine) -> some View {
         // Home's ask bar: a glass capsule, what the agent says on the leading side, the orb on the trailing one.
         let shape = Capsule(style: .continuous)
         return HStack(spacing: 8) {

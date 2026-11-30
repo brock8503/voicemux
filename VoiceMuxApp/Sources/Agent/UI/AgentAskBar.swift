@@ -14,6 +14,9 @@ struct AgentAskBar: View {
     static let height: CGFloat = 52
     static let orbDiameter: CGFloat = 34
 
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @State private var width: CGFloat = 0
+
     var body: some View {
         VStack(spacing: 6) {
             if let record = openingRecord {
@@ -23,13 +26,21 @@ struct AgentAskBar: View {
             }
             bar
         }
-        .padding(.horizontal, 16)
+        // The same margins as the terminal's toolbars, so the bar is as wide on Home as in a session.
+        .padding(.horizontal, Self.horizontalPadding(width: width, isLandscape: verticalSizeClass == .compact))
         .padding(.bottom, 8)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
         // Hidden under the drawer and the voice screen, which stand in for it, yet still laid out.
         .opacity(isCovered ? 0 : 1)
         .allowsHitTesting(!isCovered)
         .accessibilityHidden(isCovered)
         .animation(.easeOut(duration: 0.15), value: isCovered)
+    }
+
+    /// `GhosttyPhoneChromeLayout.surfaceHorizontalPadding` for a bar this wide.
+    static func horizontalPadding(width: CGFloat, isLandscape: Bool) -> CGFloat {
+        let height: CGFloat = isLandscape ? 0 : .greatestFiniteMagnitude
+        return GhosttyPhoneChromeLayout(screenSize: CGSize(width: width, height: height)).surfaceHorizontalPadding
     }
 
     private var isCovered: Bool {
@@ -42,7 +53,23 @@ struct AgentAskBar: View {
         return AgentHomeHighlight.runningRecord(in: session.transcript)
     }
 
+    /// Whether there is a conversation to report on; without one the bar is only its orb.
+    static func showsStatus(phase: AgentPhase) -> Bool {
+        phase == .live || phase == .connecting
+    }
+
+    @ViewBuilder
     private var bar: some View {
+        if Self.showsStatus(phase: session.phase) || openingRecord != nil {
+            fullBar
+        } else {
+            AgentIdleToolbar(
+                session: session, identifier: "agent.ask-bar", textIdentifier: "agent.ask-bar.text",
+                voiceIdentifier: "agent.ask-bar.voice", onText: openText, onVoice: startVoice.map { voice in { voice() } })
+        }
+    }
+
+    private var fullBar: some View {
         HStack(spacing: 8) {
             Button(action: openText) {
                 Text(Self.placeholder)

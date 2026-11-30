@@ -323,7 +323,7 @@ final class AgentE2ETests: AgentUITestCase {
 
     /// Types to the agent from Home's Ask bar.
     private func askFromHome(_ text: String) {
-        let bar = app.otherElements["agent.ask-bar"]
+        let bar = app.buttons["agent.ask-bar.text"]
         XCTAssertTrue(bar.waitForExistence(timeout: navigation))
         bar.tap()
         let field = app.textViews["agent.composer.field"]
