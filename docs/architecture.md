@@ -42,6 +42,39 @@ Saved server + workspace
 Transport code does not import UI concepts. Ghostty surface views do not read
 repositories directly.
 
+### Flow control
+
+On tmux 3.2 or newer the client sends `refresh-client -f pause-after=2`, so
+tmux pauses a busy pane instead of flooding the connection. On `%pause`, a
+hidden pane stays paused and a backlog snapshot is kept; recapture jumps to the
+present screen instead of replaying the backlog. tmux 3.1 still works without
+it. The logic lives in the Ghostty fork's `src/remux/tmux`.
+
+### SSH keepalive
+
+A quiet connection is probed 10 seconds after its last inbound byte, and it is
+declared dead about 20 seconds after silence. The reconnect source
+`.keepaliveTimeout` is handled automatically. See
+`VoiceMuxApp/Sources/SSH/VoiceMuxSSHKeepalive.swift`.
+
+### Held input
+
+While reconnecting, the last screen stays visible but faded, with a
+"Reconnecting..." pill. Keys typed in that window are held rather than sent,
+and Return is dropped. On reconnect the held text goes into that session's
+composer with warning styling and is never sent automatically. See
+`GhosttyHeldInputBuffer.swift` and `GhosttyReconnectCarryover.swift` under
+`VoiceMuxApp/Sources/Ghostty/`.
+
+### Prediction
+
+Local echo prediction runs when round-trip time is above 30 ms, measured as the
+median of the last 8 tracked send-keys. Guesses are underlined and expire after
+2 x RTT + 50 ms with no echo, so passwords are never shown. There are no guesses
+on the alternate screen or for pastes. The "Predict typing" setting is on by
+default. See the fork's `src/remux/predict.zig` and
+`VoiceMuxApp/Sources/Tmux/TmuxRttEstimator.swift`.
+
 ## Persistence
 
 Live builds store app data under the app's application-support root:
