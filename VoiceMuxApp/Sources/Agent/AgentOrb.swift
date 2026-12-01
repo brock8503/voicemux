@@ -11,13 +11,16 @@ struct AgentOrb: View {
     let pulseKey: PulseKey?
     /// Recent levels, oldest first (`AgentAudioLevel.history`): each bar follows a different one.
     let history: [Float]
+    /// Holds the bars still, with no breathing, as on a button that only stands for the agent.
+    let isStill: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.voicemuxAppTheme) private var theme
     @State private var isPulsing = false
 
-    init(level: Float, activity: AgentActivity, diameter: CGFloat, pulseKey: PulseKey? = nil, history: [Float] = []) {
+    init(level: Float, activity: AgentActivity, diameter: CGFloat, pulseKey: PulseKey? = nil, history: [Float] = [], isStill: Bool = false) {
         self.history = history
+        self.isStill = isStill
         self.level = level
         self.activity = activity
         self.diameter = diameter
@@ -65,7 +68,7 @@ struct AgentOrb: View {
     private var baseOpacity: Double { activity == .thinking ? 0.8 : 1 }
 
     /// The breathing never ends, so it stops under Reduce Motion and under UI tests (`AgentUITestMotion`).
-    private var breathingStill: Bool { reduceMotion || AgentUITestMotion.holdsStill }
+    private var breathingStill: Bool { isStill || reduceMotion || AgentUITestMotion.holdsStill }
 
     var body: some View {
         Circle()

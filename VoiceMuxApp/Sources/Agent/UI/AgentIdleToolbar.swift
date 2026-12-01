@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The agent's own toolbar while it has nothing to report: the composer to type to it and the orb to talk to it,
+/// The agent's own toolbar while it has nothing to report: the composer to type to it and the orb to talk to it
+/// (still, the size of the composer's send button),
 /// in a group like the terminal toolbar's composer and keyboard, on the trailing edge of its own row.
 struct AgentIdleToolbar: View {
     @ObservedObject var session: AgentSession
@@ -12,7 +13,8 @@ struct AgentIdleToolbar: View {
     /// Nil leaves the orb disabled.
     let onVoice: (() -> Void)?
 
-    private static let orbDiameter: CGFloat = 22
+    /// The composer's send button's size.
+    static let orbDiameter: CGFloat = 34
 
     var body: some View {
         HStack {
@@ -30,7 +32,7 @@ struct AgentIdleToolbar: View {
                     action: onText
                 )
                 Button { onVoice?() } label: {
-                    AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: Self.orbDiameter)
+                    AgentOrb(level: 0, activity: .listening, diameter: Self.orbDiameter, isStill: true)
                         .frame(width: GhosttyKeyboardChromeSizing.dockButtonWidth, height: GhosttyKeyboardChromeSizing.dockButtonHeight)
                         .contentShape(Rectangle())
                 }
