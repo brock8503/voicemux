@@ -344,32 +344,30 @@ struct TerminalNavigationMenu: View {
     // MARK: Header
 
     private var header: some View {
-        HStack(spacing: 6) {
-            if let back = backLink {
-                Button(action: back.action) {
-                    HStack(spacing: 14) {
+        // The level's name centered over the rows; the back chevron alone on the leading side, since the
+        // terminal's title already says where the user is.
+        Text(levelTitle)
+            .font(VoiceMuxFont.font(.caption, weight: .semibold))
+            .textCase(.uppercase)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .leading) {
+                if let back = backLink {
+                    Button(action: back.action) {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(.tint)
-                        Text(back.title)
-                            .lineLimit(1)
-                            .foregroundStyle(.primary)
+                            .frame(width: 32, height: 32, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
-                    .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Back to \(back.title)")
+                    .accessibilityIdentifier("terminal.navigation.back")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("terminal.navigation.back")
             }
-            Spacer(minLength: 8)
-            Text(levelTitle)
-                .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                .textCase(.uppercase)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 18)
-        .padding(.top, 16)
-        .padding(.bottom, 10)
+            .padding(.horizontal, 18)
+            .padding(.top, 16)
+            .padding(.bottom, 10)
     }
 
     /// Disconnects and returns to Home.
