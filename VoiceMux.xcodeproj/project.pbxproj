@@ -117,6 +117,7 @@
 		3CF4AAD61C31D14B6E3792C6 /* GhosttyModifierState.swift in Sources */ = {isa = PBXBuildFile; fileRef = C96939ACF5376C0A7980FA42 /* GhosttyModifierState.swift */; };
 		3D24B28470EE529CF1FEC44A /* GhosttyFlowTraceStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C2D4A7AE729EDA99477B42D /* GhosttyFlowTraceStoreTests.swift */; };
 		3D5505FEBCC83809C3461E13 /* AgentScripts in Resources */ = {isa = PBXBuildFile; fileRef = F0130B5504C1E97A9AA77643 /* AgentScripts */; };
+		3E34E66B323FB357080DE11E /* GhosttyTerminalImageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C292E5E70933E3916A0B9C4 /* GhosttyTerminalImageTests.swift */; };
 		3E5BDDCBF24362FBC2180510 /* GhosttyManagedSurfaceLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24F18F83CC813CFBBF2ABB11 /* GhosttyManagedSurfaceLookup.swift */; };
 		3ED7F985945620871BE53C26 /* TmuxSessionDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FD2F4F6249A01F54DADCF9B /* TmuxSessionDiscovery.swift */; };
 		3EE55F4053A0E755C9410AC4 /* SSHPrivateKeyInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 788EAEF173D1850F06663B70 /* SSHPrivateKeyInspector.swift */; };
@@ -426,6 +427,7 @@
 		FA1BAE9B2D45A4F1A65AC331 /* VoiceMuxActiveSessionCollectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72BD28F84F04D1745F60FFDC /* VoiceMuxActiveSessionCollectionTests.swift */; };
 		FA4D0FDDD1C46430F833CC2E /* VoiceMuxExternalTextInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 607E43825B7C9FE07B9765F8 /* VoiceMuxExternalTextInput.swift */; };
 		FA4E7744B46ACE923CA2B302 /* TerminalRuntimeStatusPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C8B4D35A5EBA15CBCC3464D /* TerminalRuntimeStatusPresentationTests.swift */; };
+		FBAE8096B9EEC17401683DA2 /* GhosttyTerminalImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DC836822D9BA8E40D0901D2 /* GhosttyTerminalImage.swift */; };
 		FC1387E1661A331B4DD9A822 /* AgentAccent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 765B84EA5BD863D09236B79E /* AgentAccent.swift */; };
 		FCE7B0D051CD39DB3F88384B /* TmuxSessionDiscoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8039B056B05D3A677262FB07 /* TmuxSessionDiscoveryTests.swift */; };
 		FD0FE9C5DF489AA44A2E1C44 /* RecordingVoiceMuxAppControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B811141E6DD9CB992C05EAC /* RecordingVoiceMuxAppControl.swift */; };
@@ -514,6 +516,7 @@
 		1BE75D5E061330E467FEE93B /* VoiceMux.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = VoiceMux.icon; sourceTree = "<group>"; };
 		1BED43DA5AF211A5774EF766 /* GhosttyTerminalResponderFocusPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyTerminalResponderFocusPolicy.swift; sourceTree = "<group>"; };
 		1C16FAE2EC68E8C453342C90 /* GhosttyTerminalActionMissingTarget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyTerminalActionMissingTarget.swift; sourceTree = "<group>"; };
+		1C292E5E70933E3916A0B9C4 /* GhosttyTerminalImageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyTerminalImageTests.swift; sourceTree = "<group>"; };
 		1C38D4ECC9A4A8FD56E4336E /* agent-tools.full-control.snapshot.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "agent-tools.full-control.snapshot.json"; sourceTree = "<group>"; };
 		1C7805BF6B63018358A4B105 /* ConnectionProfileRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionProfileRepository.swift; sourceTree = "<group>"; };
 		1CB69E7BF6CD63A17585F367 /* AgentSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSettingsSection.swift; sourceTree = "<group>"; };
@@ -706,6 +709,7 @@
 		8C908E1F56835CFC2A29F864 /* GhosttyComposerAttachmentMenuLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyComposerAttachmentMenuLayoutTests.swift; sourceTree = "<group>"; };
 		8D45FAEDE74EC52FD1667D1E /* AgentHomeHighlightTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentHomeHighlightTests.swift; sourceTree = "<group>"; };
 		8D9704554E54EC495150F5FF /* AcknowledgementsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcknowledgementsTests.swift; sourceTree = "<group>"; };
+		8DC836822D9BA8E40D0901D2 /* GhosttyTerminalImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyTerminalImage.swift; sourceTree = "<group>"; };
 		8DDF9A06A11730D62B903CB3 /* AgentViewRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentViewRenderTests.swift; sourceTree = "<group>"; };
 		8E302D0898BCB43A7B193149 /* GhosttyIOSurfaceFrame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyIOSurfaceFrame.swift; sourceTree = "<group>"; };
 		8FF481C40E3CE47D5AAF2B02 /* ScriptedAgentTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptedAgentTransport.swift; sourceTree = "<group>"; };
@@ -1379,6 +1383,7 @@
 				3FD573B4E613B3EDAE91F01C /* GhosttySurfaceScrollGestureTests.swift */,
 				EA7D5A1AB0F6C2AF6A9D045A /* GhosttyTerminalDebugLatencyProbeControllerTests.swift */,
 				2E5C92F40E5827668D08D551 /* GhosttyTerminalDisconnectReasonClassifierTests.swift */,
+				1C292E5E70933E3916A0B9C4 /* GhosttyTerminalImageTests.swift */,
 				B6A0CD8A8A9D5D1F30782FDF /* GhosttyTerminalInputCoordinatorTests.swift */,
 				D890F0A19DB0E587156813E6 /* GhosttyTerminalPresentationProjectorTests.swift */,
 				DC2DB4EF7B48848A0B8B731E /* GhosttyTerminalResponderFocusPolicyTests.swift */,
@@ -1514,6 +1519,7 @@
 				1C16FAE2EC68E8C453342C90 /* GhosttyTerminalActionMissingTarget.swift */,
 				32E4C21EC25434B2553832CD /* GhosttyTerminalDebugLatencyProbeController.swift */,
 				E6BEBD7F25AEDC3B405934A8 /* GhosttyTerminalDisconnectReasonClassifier.swift */,
+				8DC836822D9BA8E40D0901D2 /* GhosttyTerminalImage.swift */,
 				0038B2BEA987594C9147BED7 /* GhosttyTerminalInputCoordinator.swift */,
 				07F27AFF4A187E0CF6CD595A /* GhosttyTerminalPresentationProjector.swift */,
 				1BED43DA5AF211A5774EF766 /* GhosttyTerminalResponderFocusPolicy.swift */,
@@ -1884,6 +1890,7 @@
 				9ACBF257F264F041CFB495E5 /* GhosttyTerminalActionMissingTarget.swift in Sources */,
 				27EFFA544E91C6F09B530707 /* GhosttyTerminalDebugLatencyProbeController.swift in Sources */,
 				4796099DDA70552F136CEA5B /* GhosttyTerminalDisconnectReasonClassifier.swift in Sources */,
+				FBAE8096B9EEC17401683DA2 /* GhosttyTerminalImage.swift in Sources */,
 				7C297DCC58D02A13F5CCC04E /* GhosttyTerminalInputCoordinator.swift in Sources */,
 				635F6770A984C39AE3086274 /* GhosttyTerminalPresentationProjector.swift in Sources */,
 				8A5BF10CEB945E9CED1BA289 /* GhosttyTerminalResponderFocusPolicy.swift in Sources */,
@@ -2086,6 +2093,7 @@
 				0FEF75C13CFC37FE42D5FFE6 /* GhosttySurfaceScrollGestureTests.swift in Sources */,
 				24A284D6216105A135C3D59B /* GhosttyTerminalDebugLatencyProbeControllerTests.swift in Sources */,
 				69BC212268429D2A216EBE79 /* GhosttyTerminalDisconnectReasonClassifierTests.swift in Sources */,
+				3E34E66B323FB357080DE11E /* GhosttyTerminalImageTests.swift in Sources */,
 				4508C64BF958DFAE122AA765 /* GhosttyTerminalInputCoordinatorTests.swift in Sources */,
 				F9237485E1B02F3931C58D15 /* GhosttyTerminalPresentationProjectorTests.swift in Sources */,
 				25E32D02ACE510626049F238 /* GhosttyTerminalResponderFocusPolicyTests.swift in Sources */,

@@ -154,13 +154,17 @@ struct GhosttySurfaceTapGesture {
         case focusPane
         case mousePosition(CGPoint)
         case mouseButton(GhosttySurfaceMouseButtonEvent)
+        /// Opens the inline image under the tap; nothing else happens.
+        case openImage(GhosttyTerminalImage)
     }
 
     static func actions(
         forLocalPoint point: CGPoint,
         mouseCaptured: Bool,
-        showsKeyboard: Bool = true
+        showsKeyboard: Bool = true,
+        image: GhosttyTerminalImage? = nil
     ) -> [Action] {
+        if let image { return [.openImage(image)] }
         var actions: [Action] = [showsKeyboard ? .activateInput : .focusPane]
         guard mouseCaptured else { return actions }
 

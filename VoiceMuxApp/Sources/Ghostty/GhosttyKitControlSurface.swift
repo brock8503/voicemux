@@ -396,6 +396,29 @@ final class GhosttyKitControlSurface {
         }
     }
 
+    /// Copies the Kitty image placed under the point, in the view's points; nil on a miss.
+    func image(at point: CGPoint) -> GhosttyTerminalImage? {
+        guard !invalidated else { return nil }
+
+        var matched = false
+        var image = ghostty_terminal_image_s()
+        let result = ghostty_terminal_surface_image_at(
+            handle,
+            Double(point.x) * scaleFactor,
+            Double(point.y) * scaleFactor,
+            &matched,
+            &image
+        )
+        defer { ghostty_terminal_image_free(&image) }
+
+        guard result == GHOSTTY_TERMINAL_SURFACE_RESULT_OK, matched, let rgba = image.rgba else { return nil }
+        return GhosttyTerminalImage(
+            width: Int(image.width),
+            height: Int(image.height),
+            rgba: Data(bytes: rgba, count: image.rgba_len)
+        )
+    }
+
     func selectLink(at point: CGPoint) -> GhosttyLocalLinkSelectionOutcome {
         guard !invalidated else { return .unavailable }
 

@@ -162,6 +162,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     private var trackpadDriver: GhosttyKeyboardCursorTrackpadDriver?
 
     private var onSurfaceTap: ((UUID, Bool) -> Void)?
+    /// A tap on an inline image reports the image instead of focusing or clicking.
+    var onImageTap: ((UUID, GhosttyTerminalImage) -> Void)?
     private var onPreviewSelection: ((UUID, TerminalPreviewCandidate) -> Void)?
     private var onWindowSwipe: ((GhosttyRuntimeSelectionDirection) -> Void)?
     private var onPinchZoom: ((Bool) -> Void)?
@@ -775,13 +777,17 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         let shouldShowKeyboard = !projection.isOverview
             || projection.focusedSurfaceID == surfaceID
         let mouseCaptured = isMouseCaptured(surfaceID)
+        // A tap that catches a fling only stops it, even over an image.
         if shouldShowKeyboard, container.consumeMomentumCatchTap() == true {
             return
         }
+        let localPoint = recognizer.location(in: surface.view)
+        let image = surface.image(at: localPoint)
         for action in GhosttySurfaceTapGesture.actions(
-            forLocalPoint: recognizer.location(in: surface.view),
+            forLocalPoint: localPoint,
             mouseCaptured: mouseCaptured,
-            showsKeyboard: shouldShowKeyboard
+            showsKeyboard: shouldShowKeyboard,
+            image: image
         ) {
             switch action {
             case .activateInput:
@@ -792,6 +798,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
                 _ = submitMousePosition?(surfaceID, position, [])
             case .mouseButton(let event):
                 _ = submitMouseButton?(surfaceID, event)
+            case .openImage(let image):
+                onImageTap?(surfaceID, image)
             }
         }
     }

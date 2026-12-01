@@ -192,6 +192,11 @@ final class GhosttyManagedSurface {
         controlSurface.selectLink(at: point)
     }
 
+    /// The inline image under the point, in the view's points.
+    func image(at point: CGPoint) -> GhosttyTerminalImage? {
+        controlSurface.image(at: point)
+    }
+
     func setSelectionEndpoint(
         _ endpoint: ghostty_terminal_surface_selection_endpoint_e,
         at point: CGPoint

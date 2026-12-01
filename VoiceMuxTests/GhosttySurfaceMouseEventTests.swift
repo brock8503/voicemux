@@ -83,4 +83,42 @@ final class GhosttySurfaceMouseEventTests: XCTestCase {
         )
     }
 
+    /// A tap on an inline image opens it: no focus, no keyboard and no click reaches the program, even
+    /// one that reads the mouse, and even on a pane the overview isn't focused on.
+    func testTapGestureOnAnImageOnlyOpensIt() throws {
+        let image = try XCTUnwrap(GhosttyTerminalImage(width: 1, height: 1, rgba: Data([1, 2, 3, 255])))
+        let point = CGPoint(x: 10, y: 20)
+
+        for mouseCaptured in [false, true] {
+            for showsKeyboard in [false, true] {
+                XCTAssertEqual(
+                    GhosttySurfaceTapGesture.actions(
+                        forLocalPoint: point,
+                        mouseCaptured: mouseCaptured,
+                        showsKeyboard: showsKeyboard,
+                        image: image
+                    ),
+                    [.openImage(image)]
+                )
+            }
+        }
+    }
+
+    func testTapGestureMissingAnImageKeepsTheUsualActions() {
+        let point = CGPoint(x: 10, y: 20)
+
+        XCTAssertEqual(
+            GhosttySurfaceTapGesture.actions(forLocalPoint: point, mouseCaptured: false, image: nil),
+            [.activateInput]
+        )
+        XCTAssertEqual(
+            GhosttySurfaceTapGesture.actions(forLocalPoint: point, mouseCaptured: true, showsKeyboard: false, image: nil),
+            [
+                .focusPane,
+                .mousePosition(point),
+                .mouseButton(.init(state: .press, button: .left)),
+                .mouseButton(.init(state: .release, button: .left)),
+            ]
+        )
+    }
 }
