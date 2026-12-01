@@ -244,10 +244,22 @@ enum TerminalNavigationProjection {
         }
     }
 
+    /// A pane's directory as a path the user recognizes: a home directory (`/Users/<name>`, `/home/<name>`,
+    /// `/root`) shortened to "~", the rest kept, so it reads as a path and not a name.
+    static func displayPath(_ path: String) -> String {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: true)
+        let homeDepth: Int
+        if parts.first == "root" { homeDepth = 1 }
+        else if parts.count >= 2, parts[0] == "Users" || parts[0] == "home" { homeDepth = 2 }
+        else { return path }
+        let rest = parts.dropFirst(homeDepth)
+        return rest.isEmpty ? "~" : "~/" + rest.joined(separator: "/")
+    }
+
     static func panes(_ projection: GhosttyPaneSelectionSheetRenderProjection) -> [TerminalNavigationPane] {
         projection.panes.enumerated().map { index, pane in
             let command = pane.currentCommand.trimmingCharacters(in: .whitespaces)
-            let folder = (pane.currentPath as NSString).lastPathComponent
+            let folder = displayPath(pane.currentPath)
             let name = pane.title?.nonEmpty ?? pane.renameField?.name.nonEmpty ?? command.nonEmpty
             return TerminalNavigationPane(
                 id: pane.id,
@@ -647,7 +659,8 @@ private struct TerminalNavigationRow: View {
                             .font(VoiceMuxFont.font(.footnote))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                            .truncationMode(.tail)
+                            // A long path keeps its start and its last folder.
+                            .truncationMode(.middle)
                     }
                 }
                 .padding(.leading, 6)

@@ -30,6 +30,14 @@ final class TerminalLocationTitleTests: XCTestCase {
         XCTAssertEqual(title.pane, "zsh")
     }
 
+    func testPaneDetailIsItsPathWithHomeAsTilde() {
+        XCTAssertEqual(TerminalNavigationProjection.displayPath("/Users/kyle/Development/remux"), "~/Development/remux")
+        XCTAssertEqual(TerminalNavigationProjection.displayPath("/home/kyle"), "~")
+        XCTAssertEqual(TerminalNavigationProjection.displayPath("/root/src"), "~/src")
+        XCTAssertEqual(TerminalNavigationProjection.displayPath("/tmp/build"), "/tmp/build")
+        XCTAssertEqual(TerminalNavigationProjection.displayPath(""), "")
+    }
+
     func testTitleLeavesOutThePaneUntilItsNameIsKnown() {
         let projection = GhosttyPaneSelectionSheetRenderProjection(
             panes: [.init(id: UUID(), frame: nil, currentCommand: "", currentPath: "", title: nil)],
