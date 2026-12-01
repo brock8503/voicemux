@@ -41,8 +41,24 @@ final class GhosttyAttachmentInteractiveImageView: UIView, UIScrollViewDelegate 
     func configure(imageData: Data) {
         guard displayedData != imageData else { return }
         displayedData = imageData
-        displayedImage = UIImage(data: imageData)
-        imageView.image = displayedImage
+        show(UIImage(data: imageData))
+    }
+
+    /// Shows a picture already decoded, such as one from the terminal.
+    func configure(image: UIImage) {
+        guard displayedImage !== image else { return }
+        displayedData = nil
+        show(image)
+    }
+
+    /// True while the whole picture is in view, unzoomed.
+    var isFitted: Bool {
+        scrollView.zoomScale <= scrollView.minimumZoomScale + 0.01
+    }
+
+    private func show(_ image: UIImage?) {
+        displayedImage = image
+        imageView.image = image
         laidOutBounds = .zero
         setNeedsLayout()
     }

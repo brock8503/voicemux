@@ -101,6 +101,22 @@ on the alternate screen or for pastes. The "Predict typing" setting is on by
 default. See the fork's `src/remux/predict.zig` and
 `VoiceMuxApp/Sources/Tmux/TmuxRttEstimator.swift`.
 
+### Inline images
+
+Kitty graphics from programs in a pane show inline. tmux forwards them wrapped in
+passthrough (`ESC P tmux; ... ESC \`), and the client unwraps that before the
+pane terminal sees it. Pane terminals are given pixel geometry so programs can
+size images to cells. PNG payloads are decoded in the client, and each screen
+(primary and alternate) of a pane terminal stores at most 64 MB of images, so a
+pane can hold up to 128 MB. Tap an image to open it full screen,
+where it zooms and pans and can be shared or saved with the system share sheet.
+Images are lost on reconnect, because tmux's pane capture is text only.
+
+A bare Kitty graphics APC (`ESC _ G ... ESC \`) printed in a tmux pane is
+interpreted by tmux as a title-setting sequence, so its payload becomes the pane
+title shown in the breadcrumb. Tools that wrap the sequence for tmux
+(`ESC P tmux; ... ESC \`) are unaffected.
+
 ## Persistence
 
 Live builds store app data under the app's application-support root:

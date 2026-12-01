@@ -26,6 +26,8 @@ struct GhosttyCompositeViewportView: View {
     var onPinchZoom: ((Bool) -> Void)? = nil
     /// A finished drag of an overview resize handle: the pane, the extent, its new size in cells. Nil hides the handles.
     var onResizePane: ((UUID, GhosttyPaneResizeAxis, UInt32) -> Void)? = nil
+    /// A tap on a picture in a pane: the pane and the picture. Nil leaves the tap to the terminal.
+    var onImageTap: ((UUID, GhosttyTerminalImage) -> Void)? = nil
     let sendKeyEventToSurface: (GhosttySurfaceKeyEvent, UUID) -> Bool
     let isMouseCaptured: (UUID) -> Bool
     let submitMouseButton: ((UUID, GhosttySurfaceMouseButtonEvent) -> GhosttyMouseInputSubmissionOutcome)?
@@ -44,6 +46,7 @@ struct GhosttyCompositeViewportView: View {
             onWindowSwipe: onWindowSwipe,
             onPinchZoom: onPinchZoom,
             onResizePane: onResizePane,
+            onImageTap: onImageTap,
             sendKeyEventToSurface: sendKeyEventToSurface,
             isMouseCaptured: isMouseCaptured,
             submitMouseButton: submitMouseButton,
@@ -97,6 +100,8 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
     var onPinchZoom: ((Bool) -> Void)? = nil
     /// A finished drag of an overview resize handle: the pane, the extent, its new size in cells. Nil hides the handles.
     var onResizePane: ((UUID, GhosttyPaneResizeAxis, UInt32) -> Void)? = nil
+    /// A tap on a picture in a pane: the pane and the picture. Nil leaves the tap to the terminal.
+    var onImageTap: ((UUID, GhosttyTerminalImage) -> Void)? = nil
     let sendKeyEventToSurface: (GhosttySurfaceKeyEvent, UUID) -> Bool
     let isMouseCaptured: (UUID) -> Bool
     let submitMouseButton: ((UUID, GhosttySurfaceMouseButtonEvent) -> GhosttyMouseInputSubmissionOutcome)?
@@ -118,6 +123,7 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
     func updateUIView(_ view: GhosttyCompositeViewportContainerView, context: Context) {
         view.backgroundColor = terminalTheme.terminalBackgroundUIColor
         view.updateSeparatorColor(terminalTheme.terminalCompositeSeparatorUIColor)
+        view.onImageTap = onImageTap
         view.update(
             projection: projection,
             surfaceLookup: surfaceLookup,

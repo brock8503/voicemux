@@ -114,6 +114,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var isAttachmentFileImporterPresented = false
     @State private var attachmentPhotoSelections: [PhotosPickerItem] = []
     @State private var attachmentPreviewRequest: AttachmentPreviewRequest?
+    @State private var terminalImagePreview = GhosttyTerminalImagePreviewPresentation()
     @State private var attachmentNotice: GhosttyAttachmentNotice?
     @State private var composerRevision: UInt64 = 0
 #if DEBUG
@@ -292,6 +293,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             onWindowSwipe: handleWindowSwipe,
                             onPinchZoom: pinchZoomHandler,
                             onResizePane: resizePaneHandler,
+                            onImageTap: { surfaceID, image in
+                                terminalImagePreview.open(surfaceID: surfaceID, image: image)
+                            },
                             sendKeyEventToSurface: { event, surfaceID in
                                 // The terminal trackpad steers the cursor, so a draft is finished first.
                                 guard keyboardResponderHandoff.resolveTerminalComposition(
@@ -787,6 +791,11 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 .voicemuxSheetPresentationBackground()
                 .ghosttyTerminalChromePresentation(presentation.terminalTheme)
             }
+            .fullScreenCover(item: terminalImagePreviewBinding) { image in
+                GhosttyTerminalImagePreview(image: image) {
+                    terminalImagePreview.close()
+                }
+            }
             .fullScreenCover(isPresented: $isAttachmentCameraPresented) {
                 GhosttyAttachmentCameraPicker(onFinish: handleAttachmentCameraCapture)
                     .ignoresSafeArea()
@@ -904,6 +913,18 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             && !isShortcutsSettingsPresented
             && shortcutEditorRequest == nil
             && attachmentPreviewRequest == nil
+            && terminalImagePreview.image == nil
+    }
+
+    private var terminalImagePreviewBinding: Binding<GhosttyTerminalImage?> {
+        Binding(
+            get: { terminalImagePreview.image },
+            set: { image in
+                if image == nil {
+                    terminalImagePreview.close()
+                }
+            }
+        )
     }
 
     private var isAttachmentInputOwnerPresented: Bool {
@@ -970,6 +991,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         isAgentDrawerPresented || isTerminalInputCovered || isShortcutPalettePresented
             || isShortcutsSettingsPresented || shortcutEditorRequest != nil
             || attachmentPreviewRequest != nil || isAttachmentCameraPresented
+            || terminalImagePreview.image != nil
     }
 
     private var isTransientInputOwnerPresented: Bool {
