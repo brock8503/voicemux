@@ -42,6 +42,9 @@ struct TerminalNavigationPane: Identifiable, Equatable {
     let isCurrent: Bool
     var renameField: TerminalRenameField?
     var closeConfirmation: GhosttyCloseConfirmation?
+    /// Whether `title` is the pane's own (its title, name or command) rather than "Pane N", which stands in
+    /// until the server has said what the pane is.
+    var isNamed = true
 }
 
 /// "session › window › pane": where the user is, as the terminal's top row names it.
@@ -58,7 +61,8 @@ struct TerminalLocationTitle: Equatable {
         showsPane: Bool
     ) -> TerminalLocationTitle {
         let pane = showsPane
-            ? panes.first(where: \.isCurrent)?.title
+            // Left out until the pane's name is known, so the title doesn't show "Pane N" and then rename it.
+            ? panes.first(where: \.isCurrent).flatMap { $0.isNamed ? $0.title : nil }
             : nil
         return TerminalLocationTitle(session: sessionName, window: window?.name, pane: pane)
     }
@@ -244,13 +248,15 @@ enum TerminalNavigationProjection {
         projection.panes.enumerated().map { index, pane in
             let command = pane.currentCommand.trimmingCharacters(in: .whitespaces)
             let folder = (pane.currentPath as NSString).lastPathComponent
+            let name = pane.title?.nonEmpty ?? pane.renameField?.name.nonEmpty ?? command.nonEmpty
             return TerminalNavigationPane(
                 id: pane.id,
-                title: pane.title?.nonEmpty ?? pane.renameField?.name.nonEmpty ?? command.nonEmpty ?? "Pane \(index + 1)",
+                title: name ?? "Pane \(index + 1)",
                 detail: folder,
                 isCurrent: pane.id == projection.selectedPaneID,
                 renameField: pane.renameField,
-                closeConfirmation: pane.closeConfirmation
+                closeConfirmation: pane.closeConfirmation,
+                isNamed: name != nil
             )
         }
     }

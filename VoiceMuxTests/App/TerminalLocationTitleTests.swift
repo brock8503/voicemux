@@ -30,6 +30,18 @@ final class TerminalLocationTitleTests: XCTestCase {
         XCTAssertEqual(title.pane, "zsh")
     }
 
+    func testTitleLeavesOutThePaneUntilItsNameIsKnown() {
+        let projection = GhosttyPaneSelectionSheetRenderProjection(
+            panes: [.init(id: UUID(), frame: nil, currentCommand: "", currentPath: "", title: nil)],
+            selectedPaneID: nil, isServerZoomed: false
+        )
+        var panes = TerminalNavigationProjection.panes(projection)
+        panes = panes.map { TerminalNavigationPane(id: $0.id, title: $0.title, detail: $0.detail, isCurrent: true, isNamed: $0.isNamed) }
+        XCTAssertEqual(panes.first?.title, "Pane 1", "the menu still lists it")
+        let title = TerminalLocationTitle.make(sessionName: "main", window: window, panes: panes, showsPane: true)
+        XCTAssertEqual(title, TerminalLocationTitle(session: "main", window: "editor", pane: nil))
+    }
+
     func testPaneRowsUseTheTitleThenTheCommandThenAPlaceholder() {
         func pane(_ title: String?, _ command: String) -> GhosttyPaneSelectionSheetRenderProjection.Pane {
             GhosttyPaneSelectionSheetRenderProjection.Pane(
