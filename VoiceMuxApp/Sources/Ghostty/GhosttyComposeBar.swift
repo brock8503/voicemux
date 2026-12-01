@@ -26,7 +26,7 @@ enum GhosttyComposerMessageFormatter {
 /// alone.
 struct GhosttyComposeBarOptions {
     var identifierPrefix = "terminal.composer"
-    /// In place of the terminal's "Compose…".
+    /// In place of `GhosttyComposeBar.placeholder`.
     var placeholder: String?
     var allowsAttachments = true
     var showsClose = true
@@ -234,6 +234,9 @@ private struct GhosttyComposerInputLayout: Layout {
 }
 
 struct GhosttyComposeBar: View {
+    /// What every composer's empty field says: the terminal's, the agent's and Home's.
+    static let placeholder = "Compose\u{2026}"
+
     @Environment(\.voicemuxAppTheme) private var appTheme
     @AppStorage("terminal.composer.keyboardDismissHintShown")
     private var hasShownKeyboardDismissHint = false
@@ -722,7 +725,7 @@ struct GhosttyComposeBar: View {
 
     private var composerPlaceholder: String {
         if let placeholder = options.placeholder { return placeholder }
-        return attachments.isEmpty ? "Compose…" : "Describe the task…"
+        return Self.placeholder
     }
 
     /// The app's own menu hangs just below the bar, over the keyboard when it is up, and closes on a touch anywhere

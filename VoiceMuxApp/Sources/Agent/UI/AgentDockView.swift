@@ -46,7 +46,7 @@ struct AgentDockView: View {
         return phase == .idle || presentation == .hidden
     }
 
-    static let placeholder = "Ask about this session\u{2026}"
+    static let placeholder = GhosttyComposeBar.placeholder
     static let orbDiameter: CGFloat = 34
 
     /// Whether the bar draws: not while the drawer is up over it.

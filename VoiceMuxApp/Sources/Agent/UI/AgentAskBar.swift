@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Home's way to the agent before any session is open: "Ask VoiceMux…" with the orb on its trailing edge. Tapping
+/// Home's way to the agent before any session is open: "Compose…" with the orb on its trailing edge. Tapping
 /// the text starts a text conversation (or carries on the one going) in the drawer, with the composer taking
 /// the keyboard; the orb starts voice mode. It is what the drawer collapses to on Home, where there is no dock,
 /// and while the agent opens a session from here the call's card sits above it.
@@ -10,7 +10,7 @@ struct AgentAskBar: View {
     /// voice action.
     let startVoice: AgentStartVoiceAction?
 
-    static let placeholder = "Ask VoiceMux\u{2026}"
+    static let placeholder = GhosttyComposeBar.placeholder
     static let height: CGFloat = 52
     static let orbDiameter: CGFloat = 34
 

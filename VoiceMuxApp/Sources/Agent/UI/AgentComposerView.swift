@@ -19,7 +19,7 @@ struct AgentComposerView: View {
     @State private var isFocused = false
     @State private var activationToken = 0
 
-    static let enabledPlaceholder = "Ask about this session\u{2026}"
+    static let enabledPlaceholder = GhosttyComposeBar.placeholder
     static let disabledPlaceholder = "Start the conversation to type"
 
     /// Whether the composer takes a message: only while the conversation is live.
