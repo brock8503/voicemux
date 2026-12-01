@@ -27,6 +27,7 @@ enum GhosttyKitBuildModePolicy {
 @main
 struct VoiceMuxApp: App {
     init() {
+        VoiceMuxReconnectLog.shared.record("launch")
         VoiceMuxFontAppearance.apply()
         GhosttyKeyboardWindowTracker.shared.start()
         #if !DEBUG

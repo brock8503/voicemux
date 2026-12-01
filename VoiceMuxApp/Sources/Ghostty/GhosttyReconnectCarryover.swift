@@ -79,19 +79,30 @@ final class GhosttyReconnectCarryover: ObservableObject {
 
     /// Takes the terminal area as it is on screen now. Keeps the screen already taken if the terminal isn't
     /// on screen, as when a reconnect follows another before the first drew.
-    func freeze() {
-        guard let anchor, let window = anchor.window, anchor.bounds.width > 0, anchor.bounds.height > 0 else {
-            return
-        }
+    @discardableResult
+    func freeze() -> FreezeOutcome {
+        guard let anchor else { return .noAnchor }
+        guard let window = anchor.window else { return .notInWindow }
+        guard anchor.bounds.width > 0, anchor.bounds.height > 0 else { return .zeroSize }
         let rect = anchor.convert(anchor.bounds, to: window)
         guard let snapshot = window.resizableSnapshotView(
             from: rect,
             afterScreenUpdates: false,
             withCapInsets: .zero
         ) else {
-            return
+            return .noSnapshot
         }
         keep(snapshot)
+        return .snapshot
+    }
+
+    /// What `freeze()` kept, or why it kept nothing, for the reconnect log.
+    enum FreezeOutcome: String, Equatable {
+        case snapshot
+        case noAnchor = "nothing_no_anchor"
+        case notInWindow = "nothing_not_in_window"
+        case zeroSize = "nothing_zero_size"
+        case noSnapshot = "nothing_no_snapshot"
     }
 
     /// Keeps `frame` as the last screen, as `freeze()` does with the one it takes.

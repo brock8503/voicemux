@@ -2613,6 +2613,20 @@ private struct TerminalSettingsView: View {
             }
             .libraryHomeListRowSurface()
 
+            Section {
+                Button("Copy reconnect log") {
+                    UIPasteboard.general.string = VoiceMuxReconnectLog.shared.formatted()
+                }
+                .accessibilityIdentifier("settings.copy-reconnect-log")
+            } header: {
+                Text("Diagnostics")
+                    .font(VoiceMuxFont.footnote)
+            } footer: {
+                Text("The last reconnects and what they kept on screen, with no terminal text or server names.")
+                    .font(VoiceMuxFont.footnote)
+            }
+            .libraryHomeListRowSurface()
+
             Section(voiceMuxHeader: "About") {
                 NavigationLink("Acknowledgements") {
                     AcknowledgementsView()

@@ -82,6 +82,13 @@ that holds for a server found unreachable too, which while suspended is usually
 just the network. Each return to the foreground earns one foreground retry. A
 retry still connecting when the app returns has no failure to report then, so
 when it fails later it is given that foreground retry instead of settling.
+
+`VoiceMuxReconnectLog` keeps the last 100 reconnect events in memory, in
+Release too, for Settings' "Copy reconnect log": launch, lifecycle phases,
+runtime state reports and their outcome, reconnects started, the last-screen
+decision and what was kept (live, snapshot, or nothing and why), and thaws with
+their reason. It holds no terminal text, server names, hosts or failure
+messages; sessions appear as the first eight characters of their ID.
 A reconnect that follows another keeps the first terminal. With nothing on screen to keep, a snapshot is shown
 instead. There is no memory cap.
 

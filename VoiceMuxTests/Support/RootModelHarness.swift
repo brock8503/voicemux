@@ -56,7 +56,8 @@ extension XCTestCase {
         agentScript: AgentScript = .liveOnStart,
         agentTestEnvironment: [String: String] = [:],
         agentMicrophonePermission: (any AgentMicrophonePermission)? = nil,
-        composer: GhosttyComposerModel? = nil
+        composer: GhosttyComposerModel? = nil,
+        reconnectLog: VoiceMuxReconnectLog = VoiceMuxReconnectLog()
     ) -> VoiceMuxRootModelHarness {
         let profileRepository = TestConnectionProfileRepository(
             servers: servers,
@@ -117,6 +118,7 @@ extension XCTestCase {
                 dependencies: dependencies,
                 terminalScreenModelFactory: resolvedTerminalScreenModelFactory,
                 composer: composer ?? GhosttyComposerModel(),
+                reconnectLog: reconnectLog,
                 makeNetworkPathObserver: { onUsablePathChange in
                     networkPath.attach(onUsablePathChange)
                     return networkPath

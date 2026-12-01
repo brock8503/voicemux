@@ -687,6 +687,8 @@ final class VoiceMuxRootModel: ObservableObject {
     /// the background can still be connecting when the app returns, so the runtime has no failure to report
     /// then; when it fails later, the foreground retry it is owed is made instead.
     private var foregroundReconnectOwed: Set<SavedWorkspace.ID> = []
+    /// What happened around reconnects, for Settings' "Copy reconnect log".
+    let reconnectLog: VoiceMuxReconnectLog
     private let networkPathObserver: any VoiceMuxNetworkPathObserving
     private var currentSetupID: UUID?
     private var activeSetupAction: SetupAction?
@@ -702,11 +704,13 @@ final class VoiceMuxRootModel: ObservableObject {
         dependencies: VoiceMuxAppDependencies,
         terminalScreenModelFactory: TerminalScreenModelFactory? = nil,
         composer: GhosttyComposerModel = GhosttyComposerModel(),
+        reconnectLog: VoiceMuxReconnectLog = .shared,
         makeNetworkPathObserver: (
             @escaping @Sendable () -> Void
         ) -> any VoiceMuxNetworkPathObserving = { VoiceMuxNetworkPathObserver(onUsablePathChange: $0) }
     ) {
         self.dependencies = dependencies
+        self.reconnectLog = reconnectLog
         self.networkPathObserver = makeNetworkPathObserver {
             Task { await dependencies.checkSSHConnections(reason: "network") }
         }
@@ -1839,6 +1843,10 @@ final class VoiceMuxRootModel: ObservableObject {
                 "workspaceID": id.uuidString,
             ]
         )
+        reconnectLog.record("reconnect.begin", [
+            ("session", VoiceMuxReconnectLog.sessionTag(id)),
+            ("source", source.traceLabel),
+        ])
         cancelLibrarySSHPrewarm()
         closePreparedTransport(for: id)
         closePreparedTransports(
@@ -1881,26 +1889,35 @@ final class VoiceMuxRootModel: ObservableObject {
         reconnectingFrom source: TerminalReconnectSource
     ) {
         let carryover = reconnectCarryover(for: session.id)
-        switch Self.lastScreenDecision(
+        let decision = Self.lastScreenDecision(
             runtimeState: session.runtimeState,
             source: source,
             hasFrozenFrame: carryover.hasFrozenFrame
-        ) {
+        )
+        var fields = [
+            ("session", VoiceMuxReconnectLog.sessionTag(session.id)),
+            ("source", source.traceLabel),
+            ("state", session.runtimeState.traceLabel),
+            ("decision", "\(decision)"),
+        ]
+        switch decision {
         case .discard:
             // A restart's new, empty session has no use for the old screen or what was typed for it.
             carryover.thaw()
             _ = carryover.takeHeldInput()
         case .keep:
-            break
+            fields.append(("kept", carryover.liveTerminal != nil ? "live" : carryover.hasFrozenFrame ? "snapshot" : "nothing"))
         case .freeze:
             // The terminal itself, still scrollable, when there is one to keep; otherwise a picture of it.
             if let kept = terminalRuntimes.first(where: { $0.key.workspaceID == session.id })?
                 .value.keepScreenForReconnect() {
                 carryover.keep(live: kept)
+                fields.append(("kept", "live"))
             } else {
-                carryover.freeze()
+                fields.append(("kept", carryover.freeze().rawValue))
             }
         }
+        reconnectLog.record("lastScreen", fields)
     }
 
     enum LastScreenDecision: Equatable {
@@ -1928,7 +1945,10 @@ final class VoiceMuxRootModel: ObservableObject {
     /// what was typed meanwhile is offered. Until then the last screen stays, even once connected, so the user
     /// never sees an empty, opening screen, and keys keep going to the held input.
     func handleReconnectedScreenDrawn(_ id: SavedWorkspace.ID) {
-        reconnectCarryovers[id]?.thaw()
+        if reconnectCarryovers[id]?.hasFrozenFrame == true {
+            reconnectLog.record("screenDrawn", [("session", VoiceMuxReconnectLog.sessionTag(id))])
+        }
+        thawLastScreen(id, reason: "screen_drawn")
         offerHeldInputIfSelected(id)
     }
 
@@ -1970,6 +1990,7 @@ final class VoiceMuxRootModel: ObservableObject {
             requestedReconnectSource: automaticReconnectSource(for: update)
         )
         traceTerminalRuntimeStateUpdate(update, outcome: outcome)
+        logTerminalRuntimeStateUpdate(update, outcome: outcome)
         switch outcome {
         case .applied(.connected),
              .automaticReconnectStarted(_, .connected),
@@ -2012,7 +2033,7 @@ final class VoiceMuxRootModel: ObservableObject {
         case .applied(.disconnected(let reason)), .automaticReconnectSkipped(_, .disconnected(let reason)):
             let foregroundRetryComing = currentAppLifecyclePhase != .active && reason.allowsForegroundReconnect
             if !foregroundRetryComing {
-                reconnectCarryovers[update.workspaceID]?.thaw()
+                thawLastScreen(update.workspaceID, reason: "settled_failure")
             }
         default:
             break
@@ -2036,6 +2057,9 @@ final class VoiceMuxRootModel: ObservableObject {
     }
 
     func handleAppLifecyclePhase(_ phase: GhosttyAppLifecyclePhase) {
+        if phase != currentAppLifecyclePhase {
+            reconnectLog.record("phase", [("phase", "\(phase)")])
+        }
         currentAppLifecyclePhase = phase
         if phase == .background {
             hasBeenInBackground = true
@@ -2098,7 +2122,8 @@ final class VoiceMuxRootModel: ObservableObject {
         closePreparedTransport(for: id)
         stopTerminalRuntimes(workspaceID: id)
         VoiceMuxActiveSessionCollection.removeWorkspace(id, from: &activeSessions)
-        reconnectCarryovers.removeValue(forKey: id)?.thaw()
+        thawLastScreen(id, reason: "session_closed")
+        reconnectCarryovers.removeValue(forKey: id)
 
         guard case .terminal(let selectedID) = state, selectedID == id else {
             return
@@ -2961,7 +2986,7 @@ final class VoiceMuxRootModel: ObservableObject {
         // A session that ends takes its kept terminal with it. A new attempt leaves it to the reconnect.
         if reason == .sessionEnded {
             for key in removed.keys {
-                reconnectCarryovers[key.workspaceID]?.thaw()
+                thawLastScreen(key.workspaceID, reason: "session_ended")
             }
         }
         for runtime in removed.values {
@@ -3011,6 +3036,35 @@ final class VoiceMuxRootModel: ObservableObject {
         case .readiness:
             return nil
         }
+    }
+
+    /// Drops a session's last screen, noting why when there was one.
+    private func thawLastScreen(_ id: SavedWorkspace.ID, reason: String) {
+        guard let carryover = reconnectCarryovers[id], carryover.hasFrozenFrame else { return }
+        reconnectLog.record("thaw", [("session", VoiceMuxReconnectLog.sessionTag(id)), ("reason", reason)])
+        carryover.thaw()
+    }
+
+    private func logTerminalRuntimeStateUpdate(
+        _ update: TerminalRuntimeStateUpdate,
+        outcome: ActiveSessionRuntimeTransitionOutcome
+    ) {
+        let outcomeLabel: String = switch outcome {
+        case .missingSession: "missing_session"
+        case .staleInstance: "stale"
+        case .applied: "applied"
+        case .automaticReconnectStarted(let source, _): "reconnect_started_\(source.traceLabel)"
+        case .automaticReconnectSkipped(let source, _): "reconnect_skipped_\(source.traceLabel)"
+        }
+        // Readiness reports come with every redraw while connecting; only those that change the outcome matter.
+        if update.source == .readiness, case .applied = outcome, update.state != .connected { return }
+        reconnectLog.record("runtimeState", [
+            ("session", VoiceMuxReconnectLog.sessionTag(update.workspaceID)),
+            ("source", update.source.traceLabel),
+            ("state", update.state.traceLabel),
+            ("outcome", outcomeLabel),
+            ("frame", reconnectCarryovers[update.workspaceID]?.hasFrozenFrame == true ? "kept" : "none"),
+        ])
     }
 
     private func traceTerminalRuntimeStateUpdate(
