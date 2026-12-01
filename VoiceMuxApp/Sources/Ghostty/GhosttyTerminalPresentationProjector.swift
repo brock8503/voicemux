@@ -270,6 +270,10 @@ struct GhosttyPaneLine: Equatable, Sendable {
     /// positive. A line on the window's border is moved inside it so the canvas does not clip half of it.
     var inset: CGFloat = 0
 
+    /// Whether the line lies on the window's border, moved inside it (`inset`), rather than in a border
+    /// cell between panes: it then covers the edge of a pane, and is drawn over the panes.
+    var isOnWindowBorder: Bool { inset != 0 }
+
     func frame(origin: CGPoint, cellSize: CGSize) -> CGRect {
         let overhang = cap == .square ? width / 2 : 0
         switch orientation {

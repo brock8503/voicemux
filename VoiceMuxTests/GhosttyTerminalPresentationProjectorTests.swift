@@ -299,6 +299,20 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
         XCTAssertEqual(top.minY, 0, "the top side starts at the window's edge")
     }
 
+    /// The sides on the window's border lie inside the pane, so the screen draws them over the panes; the
+    /// lines in tmux's border cells stay behind them.
+    func testOutlineSidesOnTheWindowBorderAreDrawnOverThePanes() {
+        let panes = [
+            overviewPane(UUID(), .init(x: 0, y: 0, columns: 39, rows: 24), focused: true),
+            overviewPane(UUID(), .init(x: 40, y: 0, columns: 40, rows: 24)),
+        ]
+        let lines = GhosttyPaneSeparatorLayout.lines(for: panes, outlinesFocusedPane: true)
+        XCTAssertEqual(lines.map(\.isOnWindowBorder), [false, true, true, true, false])
+        XCTAssertEqual(lines[3], GhosttyPaneLine(
+            orientation: .vertical, position: 0, start: 0, end: 24, ink: .focus, width: 2, cap: .square, inset: 1
+        ))
+    }
+
     func testOutlineIsOffWhenNotRequested() {
         let panes = [
             overviewPane(UUID(), .init(x: 0, y: 0, columns: 39, rows: 24)),

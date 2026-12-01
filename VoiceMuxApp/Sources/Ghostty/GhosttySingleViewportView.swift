@@ -153,8 +153,11 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     /// See `GhosttyCompositeViewportRepresentable.reclaimsSurfaces`.
     var reclaimsSurfaces = false
     private var containersBySurfaceID: [UUID: GhosttyPaneScrollContainerView] = [:]
-    /// The panes' lines, behind the panes.
+    /// The panes' lines in tmux's border cells, behind the panes.
     private let linesView = GhosttyPaneLinesUIView()
+    /// The lines on the window's own border (`GhosttyPaneLine.isOnWindowBorder`), over the panes: they lie
+    /// inside the outer panes, whose backgrounds would hide them from behind.
+    private let borderLinesView = GhosttyPaneLinesUIView()
     private var separatorColor = UIColor.clear
     private var trackpadDriver: GhosttyKeyboardCursorTrackpadDriver?
 
@@ -268,6 +271,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         // Bottom panes run past the bounds, under the toolbar (`TerminalBottomOverscan`).
         clipsToBounds = false
         addSubview(linesView)
+        addSubview(borderLinesView)
         NotificationCenter.default.addObserver(
             self, selector: #selector(bottomOverscanDidChange),
             name: TerminalBottomOverscan.didChange, object: nil
@@ -489,6 +493,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
               )
         else {
             linesView.update(lines: [], layout: nil, inks: inks)
+            borderLinesView.update(lines: [], layout: nil, inks: inks)
             resizeHandlesView.update(projection: .empty, origin: .zero, cellSize: .zero, enabled: false)
             return
         }
@@ -500,7 +505,9 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         UIView.performWithoutAnimation {
             // Behind the panes, their lines take the grid's canvas the same way (`GhosttyPaneLinesUIView`).
             linesView.frame = CGRect(origin: layout.origin, size: layout.canvasSize)
-            linesView.update(lines: projection.paneLines, layout: layout, inks: inks)
+            linesView.update(lines: projection.paneLines.filter { !$0.isOnWindowBorder }, layout: layout, inks: inks)
+            borderLinesView.frame = linesView.frame
+            borderLinesView.update(lines: projection.paneLines.filter(\.isOnWindowBorder), layout: layout, inks: inks)
             for pane in projection.panes {
                 guard let visibleFrame = pane.visibleFrame,
                       let container = containersBySurfaceID[pane.id]
@@ -537,6 +544,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             enabled: onResizePane != nil
         )
         insertSubview(resizeHandlesView, belowSubview: startSelectionHandle)
+        insertSubview(borderLinesView, belowSubview: resizeHandlesView)
     }
 
     private func flushLayoutIfPossible() {
