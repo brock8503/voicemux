@@ -604,6 +604,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .bottom)
+                    // Under the toolbar's controls, so a touch none of them takes reaches the terminal.
+                    .background(TerminalBottomOverscanTouchForwarder().allowsHitTesting(!isBottomChromeCovered))
             }
             .modifier(GhosttyAgentHighlightLayers(
                 outlines: AgentOutline.outlines(for: shownAgentHighlights, regions: shownAgentHighlightRegions),

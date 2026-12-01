@@ -298,6 +298,23 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // The kept terminal shown while reconnecting never takes the toolbar's touches.
+        if window != nil, !reclaimsSurfaces {
+            TerminalBottomOverscan.touchTarget = self
+        } else if TerminalBottomOverscan.touchTarget === self {
+            TerminalBottomOverscan.touchTarget = nil
+        }
+    }
+
+    /// The bottom panes draw on under the toolbar, and take the touches forwarded from there.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        var area = bounds
+        area.size.height += TerminalBottomOverscan.points
+        return area.contains(point)
+    }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let inset = (GhosttySelectionHandleView.hitTargetSize - startSelectionHandle.bounds.width) / 2
         guard !startSelectionHandle.isHidden,
