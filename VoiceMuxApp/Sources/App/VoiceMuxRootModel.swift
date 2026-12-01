@@ -63,6 +63,11 @@ struct ActiveTerminalSession: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// A return to the foreground earns a new foreground retry, whatever the last one did.
+    mutating func allowForegroundReconnect() {
+        automaticReconnectAttemptedSources.remove(.foreground)
+    }
+
     mutating func markAutomaticReconnectAttempted(source: TerminalReconnectSource) -> Bool {
         guard source.isAutomatic else { return true }
         return automaticReconnectAttemptedSources.insert(source).inserted
@@ -678,6 +683,10 @@ final class VoiceMuxRootModel: ObservableObject {
     private var currentAppLifecyclePhase: GhosttyAppLifecyclePhase?
     /// Set on going to the background, cleared by the connection check on return.
     private var hasBeenInBackground = false
+    /// Sessions that went to the background and have not had their foreground retry since. A retry started in
+    /// the background can still be connecting when the app returns, so the runtime has no failure to report
+    /// then; when it fails later, the foreground retry it is owed is made instead.
+    private var foregroundReconnectOwed: Set<SavedWorkspace.ID> = []
     private let networkPathObserver: any VoiceMuxNetworkPathObserving
     private var currentSetupID: UUID?
     private var activeSetupAction: SetupAction?
@@ -2001,9 +2010,21 @@ final class VoiceMuxRootModel: ObservableObject {
         // to the foreground tries again, and that retry shows the last screen under its pill.
         switch outcome {
         case .applied(.disconnected(let reason)), .automaticReconnectSkipped(_, .disconnected(let reason)):
-            let foregroundRetryComing = currentAppLifecyclePhase != .active && reason.allowsAutomaticReconnect
+            let foregroundRetryComing = currentAppLifecyclePhase != .active && reason.allowsForegroundReconnect
             if !foregroundRetryComing {
                 reconnectCarryovers[update.workspaceID]?.thaw()
+            }
+        default:
+            break
+        }
+        switch outcome {
+        case .automaticReconnectStarted(.foreground, _):
+            foregroundReconnectOwed.remove(update.workspaceID)
+        case .applied(.connected), .automaticReconnectStarted(_, .connected), .automaticReconnectSkipped(_, .connected):
+            // Back and connected in the foreground: nothing is owed. Connected in the background, the return is
+            // still to come.
+            if currentAppLifecyclePhase == .active {
+                foregroundReconnectOwed.remove(update.workspaceID)
             }
         default:
             break
@@ -2018,6 +2039,10 @@ final class VoiceMuxRootModel: ObservableObject {
         currentAppLifecyclePhase = phase
         if phase == .background {
             hasBeenInBackground = true
+            foregroundReconnectOwed = Set(activeSessions.map(\.id))
+            for index in activeSessions.indices {
+                activeSessions[index].allowForegroundReconnect()
+            }
             cancelAllSessionRefreshes()
             endTextAgentConversation(reason: "App went to the background")
             // The audio background mode keeps the app running for voice, so dictation would keep recording.
@@ -2962,16 +2987,27 @@ final class VoiceMuxRootModel: ObservableObject {
               selectedID == update.workspaceID else {
             return nil
         }
-        guard let reason = update.state.disconnectedReason,
-              reason.allowsAutomaticReconnect else {
-            return nil
-        }
+        guard let reason = update.state.disconnectedReason else { return nil }
 
         switch update.source {
         case .foreground:
-            return .foreground
+            return reason.allowsForegroundReconnect ? .foreground : nil
         case .runtime:
-            return .afterRuntimeDisconnect(reason)
+            let own: TerminalReconnectSource? = reason.allowsAutomaticReconnect
+                ? .afterRuntimeDisconnect(reason)
+                : nil
+            let attempted = VoiceMuxActiveSessionCollection.session(update.workspaceID, in: activeSessions)?
+                .automaticReconnectAttemptedSources ?? []
+            if let own, !attempted.contains(own) { return own }
+            // A retry that was still connecting when the app came back, failing now: the foreground retry it
+            // missed.
+            if currentAppLifecyclePhase == .active,
+               foregroundReconnectOwed.contains(update.workspaceID),
+               reason.allowsForegroundReconnect,
+               !attempted.contains(.foreground) {
+                return .foreground
+            }
+            return own
         case .readiness:
             return nil
         }

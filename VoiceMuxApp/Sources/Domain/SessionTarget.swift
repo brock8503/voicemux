@@ -387,6 +387,12 @@ struct TerminalDisconnectReason: Equatable, Sendable {
             false
         }
     }
+
+    /// Whether returning to the foreground retries the session. A server unreachable while the app was
+    /// suspended is usually only the network that was off then, so it gets this one retry too.
+    var allowsForegroundReconnect: Bool {
+        allowsAutomaticReconnect || kind == .serverUnreachable
+    }
 }
 
 enum TerminalReconnectSource: Equatable, Hashable, Sendable {

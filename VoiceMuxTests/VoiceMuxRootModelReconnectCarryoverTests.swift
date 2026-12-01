@@ -1,3 +1,4 @@
+import Combine
 import UIKit
 import XCTest
 @testable import VoiceMux
@@ -169,6 +170,125 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         )
     }
 
+    // MARK: Long background
+
+    /// After a long suspension the retry made in the background can still be connecting when the app comes
+    /// back, so the runtime has no failure to report then and no foreground retry is made. When that retry
+    /// fails in the foreground its source has had its attempt, and the foreground retry it is still owed is
+    /// made instead, under the last screen.
+    func testARetryStillConnectingAtForegroundGetsTheForegroundRetryWhenItFails() async throws {
+        let (harness, a, _) = try await connectedPair()
+        harness.model.showActiveSession(a.id)
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        carryover.keep(UIView())
+        harness.model.handleAppLifecyclePhase(.background)
+        guard case .automaticReconnectStarted(.transportLoss, _) = try report(.disconnected(Self.lost), .runtime, a.id, harness) else {
+            return XCTFail("no retry")
+        }
+        harness.model.handleAppLifecyclePhase(.active)
+        // The harness runtime, which has no tmux session, reports that it failed to start when it is brought
+        // to the foreground; a device's retry is still connecting then. Put back the screen that drops.
+        carryover.keep(UIView())
+        // The harness runtime fails again as the new retry starts, so look at the screen as the retry begins.
+        var keptAsTheRetryBegan: Bool?
+        let observation = harness.model.$activeSessions.sink { sessions in
+            guard keptAsTheRetryBegan == nil,
+                  sessions.first(where: { $0.id == a.id })?.runtimeState == .reconnecting(.foreground) else { return }
+            keptAsTheRetryBegan = carryover.hasFrozenFrame
+        }
+        defer { observation.cancel() }
+
+        let outcome = try report(.disconnected(Self.lost), .runtime, a.id, harness)
+
+        guard case .automaticReconnectStarted(.foreground, _) = outcome else {
+            return XCTFail("expected the owed foreground retry, got \(outcome)")
+        }
+        XCTAssertEqual(keptAsTheRetryBegan, true)
+    }
+
+    /// With no network while suspended, the background retry finds the server unreachable. That is not a
+    /// settled failure: the foreground retry still comes, and shows the last screen.
+    func testABackgroundRetryThatFindsTheServerUnreachableKeepsTheScreenForTheForegroundRetry() async throws {
+        let (harness, a, _) = try await connectedPair()
+        harness.model.showActiveSession(a.id)
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        carryover.keep(UIView())
+        harness.model.handleAppLifecyclePhase(.background)
+        _ = try report(.disconnected(Self.lost), .runtime, a.id, harness)
+
+        _ = try report(.disconnected(Self.unreachable), .runtime, a.id, harness)
+        XCTAssertTrue(carryover.hasFrozenFrame, "the foreground retry is still to come")
+
+        let outcome = try report(.disconnected(Self.unreachable), .foreground, a.id, harness)
+        guard case .automaticReconnectStarted(.foreground, _) = outcome else {
+            return XCTFail("expected a foreground retry, got \(outcome)")
+        }
+        XCTAssertTrue(carryover.hasFrozenFrame)
+        XCTAssertEqual(reconnectingOverlay(a.id, harness), .reconnecting)
+    }
+
+    /// The foreground retry is one per return to the foreground, not one per connection: a session whose
+    /// foreground retry failed gets another the next time the app comes back.
+    func testEachReturnFromTheBackgroundGetsAForegroundRetry() async throws {
+        let (harness, a, _) = try await connectedPair()
+        harness.model.showActiveSession(a.id)
+        harness.model.handleAppLifecyclePhase(.background)
+        guard case .automaticReconnectStarted(.foreground, _) = try report(.disconnected(Self.lost), .foreground, a.id, harness) else {
+            return XCTFail("no foreground retry")
+        }
+        guard case .automaticReconnectSkipped = try report(.disconnected(Self.lost), .foreground, a.id, harness) else {
+            return XCTFail("two foreground retries for one return")
+        }
+
+        harness.model.handleAppLifecyclePhase(.background)
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        carryover.keep(UIView())
+
+        let outcome = try report(.disconnected(Self.lost), .foreground, a.id, harness)
+        guard case .automaticReconnectStarted(.foreground, _) = outcome else {
+            return XCTFail("expected a foreground retry, got \(outcome)")
+        }
+        XCTAssertTrue(carryover.hasFrozenFrame)
+    }
+
+    /// Returning to the foreground races the pool's connection check against the runtime's own check. When the
+    /// pool's wins and the reconnect starts, the replaced runtime's late foreground report is stale and leaves
+    /// the last screen alone.
+    func testTheReplacedRuntimesLateForegroundReportKeepsTheScreen() async throws {
+        let (harness, a, _) = try await connectedPair()
+        harness.model.showActiveSession(a.id)
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        carryover.keep(UIView())
+        harness.model.handleAppLifecyclePhase(.background)
+        let replaced = try XCTUnwrap(session(a.id, in: harness)?.instanceID)
+        _ = try report(.disconnected(Self.lost), .runtime, a.id, harness)
+
+        let outcome = harness.model.handleTerminalRuntimeStateUpdate(TerminalRuntimeStateUpdate(
+            workspaceID: a.id, instanceID: replaced, state: .disconnected(Self.lost), source: .foreground
+        ))
+
+        guard case .staleInstance = outcome else { return XCTFail("expected stale, got \(outcome)") }
+        XCTAssertTrue(carryover.hasFrozenFrame)
+    }
+
+    /// Once the foreground retry has failed too, nothing more is coming: the failure panel shows, without the
+    /// last screen.
+    func testAForegroundRetryThatFailsSettlesOnTheFailurePanel() async throws {
+        let (harness, a, _) = try await connectedPair()
+        harness.model.showActiveSession(a.id)
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        harness.model.handleAppLifecyclePhase(.background)
+        _ = try report(.disconnected(Self.lost), .runtime, a.id, harness)
+        harness.model.handleAppLifecyclePhase(.active)
+        carryover.keep(UIView())
+        _ = try report(.disconnected(Self.lost), .runtime, a.id, harness)
+
+        let outcome = try report(.disconnected(Self.lost), .runtime, a.id, harness)
+
+        guard case .automaticReconnectSkipped = outcome else { return XCTFail("expected settled, got \(outcome)") }
+        XCTAssertFalse(carryover.hasFrozenFrame)
+    }
+
     // MARK: Disconnect
 
     func testDisconnectRemovesTheCarryover() async throws {
@@ -332,6 +452,32 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    private static let lost = TerminalDisconnectReason(kind: .transportIO, message: "closed")
+    private static let unreachable = TerminalDisconnectReason(kind: .serverUnreachable, message: "no route")
+
+    private func report(
+        _ state: TerminalRuntimeState,
+        _ source: TerminalRuntimeStateUpdateSource,
+        _ id: SavedWorkspace.ID,
+        _ harness: VoiceMuxRootModelHarness
+    ) throws -> ActiveSessionRuntimeTransitionOutcome {
+        let instanceID = try XCTUnwrap(session(id, in: harness)?.instanceID)
+        return harness.model.handleTerminalRuntimeStateUpdate(TerminalRuntimeStateUpdate(
+            workspaceID: id, instanceID: instanceID, state: state, source: source
+        ))
+    }
+
+    private func reconnectingOverlay(
+        _ id: SavedWorkspace.ID,
+        _ harness: VoiceMuxRootModelHarness
+    ) -> GhosttyTerminalStatusOverlayProjection {
+        GhosttyTerminalPresentationProjector.reconnectingStatusOverlay(
+            .starting,
+            sessionRuntimeState: session(id, in: harness)?.runtimeState,
+            hasPriorFrame: harness.model.reconnectCarryover(for: id).hasFrozenFrame
+        )
+    }
 
     private func connectedPair(
         transportFactory: (@Sendable (SessionTarget, TrustedHostStore, VoiceMuxSSHRootService) -> any TmuxControlTransport)? = nil

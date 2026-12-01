@@ -77,7 +77,11 @@ pane surfaces and scrollback stay alive, so the faded terminal can still be
 scrolled while reconnecting. It forwards no keys, mouse reports, or pane
 selection. It is released when the new runtime connects, on a restart, when the
 reconnect fails, or when the session closes. A retry that fails while the app
-is in the background keeps it, since returning to the foreground retries again.
+is in the background keeps it, since returning to the foreground retries again;
+that holds for a server found unreachable too, which while suspended is usually
+just the network. Each return to the foreground earns one foreground retry. A
+retry still connecting when the app returns has no failure to report then, so
+when it fails later it is given that foreground retry instead of settling.
 A reconnect that follows another keeps the first terminal. With nothing on screen to keep, a snapshot is shown
 instead. There is no memory cap.
 
