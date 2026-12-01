@@ -25,6 +25,13 @@ struct AgentDockView: View {
     static let verticalMargin: CGFloat = 8
     /// How far a drag must travel up or down before it expands or hides the bar.
     static let dragThreshold: CGFloat = 24
+    /// The status bar's height: the toolbar's own (`GhosttyKeyboardChromeSizing.baselineHeight`).
+    static let barHeight = GhosttyKeyboardChromeSizing.baselineHeight
+    /// How long the bar shows the agent's last line before it folds back into the small toolbar.
+    static let collapseDelay: Duration = .seconds(15)
+
+    /// Set once the agent has said nothing new for `collapseDelay`; cleared by its next line.
+    @State private var isCollapsed = false
 
     init(session: AgentSession, approvals: AgentDockSummary.Approvals = AgentDockSummary.Approvals()) {
         self.session = session
@@ -66,11 +73,24 @@ struct AgentDockView: View {
             let captionLine = AgentDockCaptionLine.make(
                 isPausedForCall: isPaused, offscreen: offscreenActivity, caption: summary.caption
             )
-            if Self.showsPlaceholder(phase: session.phase, presentation: session.presentation) {
-                // With nothing to report, the agent's own small toolbar, whose two buttons stand on their own.
-                idleToolbar(summary)
-            } else {
-                accessible(statusBar(summary, captionLine: captionLine), line: summary.line, captionLine: captionLine)
+            Group {
+                if Self.showsPlaceholder(phase: session.phase, presentation: session.presentation) {
+                    // With nothing to report, the agent's own small toolbar, whose two buttons stand on their own.
+                    idleToolbar(summary)
+                } else if isCollapsed {
+                    // Quiet for a while: folded back into the small toolbar, whose composer opens the drawer.
+                    collapsedToolbar(summary)
+                        .transition(.scale(scale: 0.4, anchor: .trailing).combined(with: .opacity))
+                } else {
+                    accessible(statusBar(summary, captionLine: captionLine), line: summary.line, captionLine: captionLine)
+                        .transition(.scale(scale: 0.4, anchor: .trailing).combined(with: .opacity))
+                }
+            }
+            .task(id: summary.line) {
+                if isCollapsed { withAnimation(.spring(duration: 0.35)) { isCollapsed = false } }
+                try? await Task.sleep(for: Self.collapseDelay)
+                guard !Task.isCancelled else { return }
+                withAnimation(.spring(duration: 0.45)) { isCollapsed = true }
             }
         }
         // Hidden under the drawer, which stands in for it, yet still laid out, so the terminal keeps its size.
@@ -87,6 +107,19 @@ struct AgentDockView: View {
             identifier: "agent.dock.placeholder", textIdentifier: "agent.dock", voiceIdentifier: "agent.dock.voice",
             onText: { activate(summary) },
             onVoice: startVoice.map { voice in { voice() } }
+        )
+        .padding(.vertical, Self.verticalMargin)
+        .frame(height: Self.height)
+    }
+
+    private func collapsedToolbar(_ summary: AgentDockSummary) -> some View {
+        AgentIdleToolbar(
+            session: session,
+            identifier: "agent.dock.collapsed", textIdentifier: "agent.dock", voiceIdentifier: "agent.dock.voice",
+            onText: { activate(summary) },
+            onVoice: {
+                if isConversationOpen, session.mode == .voice { session.presentation = .voice } else { startVoice?() }
+            }
         )
         .padding(.vertical, Self.verticalMargin)
         .frame(height: Self.height)
@@ -112,7 +145,7 @@ struct AgentDockView: View {
         }
         .padding(.leading, 16)
         .frame(maxWidth: .infinity)
-        .frame(height: Self.height - Self.verticalMargin * 2)
+        .frame(height: Self.barHeight)
         .ghosttyChromeGlass(in: shape, isInteractive: false)
         .contentShape(shape)
         .onTapGesture { activate(summary) }
@@ -130,7 +163,6 @@ struct AgentDockView: View {
         )
         // The bar never grows: its text stays on one line each, sized for a fixed 68 pt.
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .padding(.vertical, Self.verticalMargin)
         .frame(height: Self.height)
     }
 
@@ -172,7 +204,7 @@ struct AgentDockView: View {
             }
         } label: {
             AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: Self.orbDiameter)
-                .frame(width: Self.height - Self.verticalMargin * 2, height: Self.height - Self.verticalMargin * 2)
+                .frame(width: Self.barHeight, height: Self.barHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
