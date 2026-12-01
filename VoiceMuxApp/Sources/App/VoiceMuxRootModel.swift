@@ -1915,13 +1915,22 @@ final class VoiceMuxRootModel: ObservableObject {
         return wasOnScreen ? .freeze : .keep
     }
 
+    /// The reconnected session's new screen has drawn its panes, so the last screen it kept gives way to it and
+    /// what was typed meanwhile is offered. Until then the last screen stays, even once connected, so the user
+    /// never sees an empty, opening screen, and keys keep going to the held input.
+    func handleReconnectedScreenDrawn(_ id: SavedWorkspace.ID) {
+        reconnectCarryovers[id]?.thaw()
+        offerHeldInputIfSelected(id)
+    }
+
     /// What was typed while a session reconnected goes to the composer, which every session shares, only
-    /// while that session is on screen and connected; otherwise it waits for the session to be shown.
+    /// while that session is on screen, connected and drawn; otherwise it waits for the session to be shown.
     private func offerHeldInputIfSelected(_ id: SavedWorkspace.ID) {
         guard state == .terminal(id),
               let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions),
               session.runtimeState == .connected,
               let carryover = reconnectCarryovers[id],
+              !carryover.hasFrozenFrame,
               !carryover.heldInput.isEmpty else {
             return
         }
@@ -1960,8 +1969,8 @@ final class VoiceMuxRootModel: ObservableObject {
                 update.workspaceID,
                 in: activeSessions
             ) {
-                reconnectCarryover(for: session.id).thaw()
-                // What was typed while offline goes to the composer, to be sent only if the user sends it.
+                // The last screen stays until the new screen draws (`handleReconnectedScreenDrawn`). What was
+                // typed while offline then goes to the composer, to be sent only if the user sends it.
                 offerHeldInputIfSelected(session.id)
                 // Only a tmux session has a viewport to claim.
                 if case .tmux(let model)? = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] {

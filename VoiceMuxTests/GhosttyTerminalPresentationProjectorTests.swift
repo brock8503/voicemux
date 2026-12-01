@@ -901,11 +901,43 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
                 commandFailureMessage: nil,
                 debugStatus: "",
                 registryDebugSummary: "",
-                sessionRuntimeState: .connecting,
+                sessionRuntimeState: .disconnected(TerminalDisconnectReason(kind: .transportIO, message: "lost")),
                 hasPriorFrame: true
             ),
             .starting
         )
+    }
+
+    /// A reconnect that has connected but not drawn yet still shows the last screen, never the opening status.
+    func testConnectedWithAPriorFrameShowsReconnectingUntilItDraws() {
+        for state: TerminalRuntimeState in [.connected, .connecting] {
+            XCTAssertEqual(
+                GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
+                    readiness: Self.readinessSnapshot(phase: .running, topLevelCount: 0, focused: false),
+                    commandFailureMessage: nil,
+                    debugStatus: "attaching",
+                    registryDebugSummary: "top=0",
+                    sessionRuntimeState: state,
+                    hasPriorFrame: true
+                ),
+                .reconnecting,
+                "\(state)"
+            )
+            XCTAssertEqual(
+                GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
+                    readiness: Self.readinessSnapshot(
+                        phase: .running, transportWritable: true, topLevelCount: 1, focused: true
+                    ),
+                    commandFailureMessage: nil,
+                    debugStatus: "",
+                    registryDebugSummary: "",
+                    sessionRuntimeState: state,
+                    hasPriorFrame: true
+                ),
+                .ready,
+                "\(state)"
+            )
+        }
     }
 
     /// A failure and a drawn screen both end the reconnecting pill.

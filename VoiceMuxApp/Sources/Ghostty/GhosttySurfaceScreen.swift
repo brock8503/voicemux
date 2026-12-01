@@ -130,6 +130,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     private let onUpdateCredentials: () -> Void
     private let onEditServer: () -> Void
     private let onTrustHostKey: () -> Void
+    /// The new screen of a reconnect that kept the last screen has drawn its panes.
+    private let onReconnectedScreenDrawn: () -> Void
     private let attachmentTransferServiceFactory: @Sendable () -> any GhosttyAttachmentTransferService
     private let onPreviewSelection: ((UUID, TerminalPreviewCandidate) -> Void)?
     private static var maxAttachmentPhotoSelectionCount: Int { 10 }
@@ -153,7 +155,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         navigationContext: @escaping () -> TerminalNavigationContext = { .empty },
         onUpdateCredentials: @escaping () -> Void,
         onEditServer: @escaping () -> Void,
-        onTrustHostKey: @escaping () -> Void
+        onTrustHostKey: @escaping () -> Void,
+        onReconnectedScreenDrawn: @escaping () -> Void = {}
     ) {
         self.model = model
         self.reconnectCarryover = reconnectCarryover
@@ -173,6 +176,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         self.onUpdateCredentials = onUpdateCredentials
         self.onEditServer = onEditServer
         self.onTrustHostKey = onTrustHostKey
+        self.onReconnectedScreenDrawn = onReconnectedScreenDrawn
         // First struct init marks when SwiftUI starts building the
         // pushed screen (SwiftUI re-inits view values repeatedly;
         // only the first is the milestone).
@@ -485,6 +489,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             context: viewportTraceContext
                         )
                         finishTerminalCoverRestorationIfSettled(liveSize: newValue)
+                    }
+                    .onChange(of: isReconnectedScreenDrawn, initial: true) { _, isDrawn in
+                        if isDrawn { onReconnectedScreenDrawn() }
                     }
                     .onChange(of: isTerminalInputCovered) { _, isCovered in
                         updateTerminalCoverPresentation(
@@ -1026,7 +1033,17 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         model.terminalInteractionProjection.isInputAvailable
     }
 
-    /// While the session reconnects with its last screen shown, keys go to the held input, never to the pane.
+    /// Whether a reconnect that kept the last screen has drawn the new one: the point where the opening status
+    /// would give way to the terminal, and the last screen to the new one.
+    private var isReconnectedScreenDrawn: Bool {
+        reconnectCarryover.hasFrozenFrame && TerminalReadinessProjector.isTerminalStatusReady(
+            model.terminalScreenPresentationProjection.readiness,
+            commandFailureMessage: nil
+        )
+    }
+
+    /// While the session reconnects with its last screen shown, keys go to the held input, never to the pane,
+    /// until the new screen has drawn.
     private var isHoldingInput: Bool {
         statusOverlayProjection(model.terminalScreenPresentationProjection.statusOverlay) == .reconnecting
     }

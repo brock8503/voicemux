@@ -712,7 +712,8 @@ enum GhosttyTerminalPresentationProjector {
 
     /// A session's notice holds one message at a time, so at most one of a failure and a notice is given. A
     /// switch to another tab under way says so over everything but a failure. A session reconnecting, from any
-    /// source, that has a screen to keep (`hasPriorFrame`) says it is reconnecting instead of opening.
+    /// source, that has a screen to keep (`hasPriorFrame`) says it is reconnecting instead of opening, until the
+    /// new screen draws.
     static func terminalStatusOverlayProjection(
         readiness: TerminalReadinessSnapshot,
         commandFailureMessage: String?,
@@ -743,7 +744,11 @@ enum GhosttyTerminalPresentationProjector {
         sessionRuntimeState: TerminalRuntimeState?,
         hasPriorFrame: Bool
     ) -> GhosttyTerminalStatusOverlayProjection {
-        guard hasPriorFrame, case .reconnecting? = sessionRuntimeState else { return overlay }
+        // The last screen is kept until the new screen draws, which can be after the session reports connected.
+        // A session that settled failed shows its own status.
+        guard hasPriorFrame, let sessionRuntimeState, sessionRuntimeState.disconnectedReason == nil else {
+            return overlay
+        }
         switch overlay {
         case .starting, .waitingForPanes:
             return .reconnecting

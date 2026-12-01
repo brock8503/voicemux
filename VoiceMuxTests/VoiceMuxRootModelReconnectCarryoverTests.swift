@@ -51,10 +51,38 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
 
         connect(a.id, in: harness)
 
+        // Connected but not drawn: the last screen stays and what was typed is still held.
+        XCTAssertEqual(harness.model.composer.draft, "")
+        XCTAssertEqual(carryover.heldInput.text, "abc")
+        XCTAssertTrue(carryover.hasFrozenFrame)
+
+        harness.model.handleReconnectedScreenDrawn(a.id)
+
         XCTAssertEqual(harness.model.composer.draft, "abc")
         XCTAssertTrue(harness.model.composer.isHeldInput)
         XCTAssertTrue(carryover.heldInput.isEmpty)
         XCTAssertFalse(carryover.hasFrozenFrame)
+    }
+
+    /// A screen that draws before its session reports connected drops the last screen, and the held input
+    /// waits for the connection.
+    func testHeldInputWaitsForTheConnectionWhenTheScreenDrawsFirst() async throws {
+        let (harness, a, _) = try await connectedPair()
+        harness.model.reconnectActiveSession(a.id, source: .transportLoss)
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        carryover.keep(UIView())
+        carryover.holdText("abc")
+
+        harness.model.handleReconnectedScreenDrawn(a.id)
+
+        XCTAssertFalse(carryover.hasFrozenFrame)
+        XCTAssertEqual(harness.model.composer.draft, "")
+        XCTAssertEqual(carryover.heldInput.text, "abc")
+
+        connect(a.id, in: harness)
+
+        XCTAssertEqual(harness.model.composer.draft, "abc")
+        XCTAssertTrue(carryover.heldInput.isEmpty)
     }
 
     /// The composer is shared, so A's text must not open in B's composer, where Send would deliver it to B.
@@ -232,7 +260,7 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         XCTAssertEqual(releases, 0)
     }
 
-    func testTheKeptTerminalIsReleasedWhenTheNewRuntimeConnects() async throws {
+    func testTheKeptTerminalIsReleasedWhenTheNewScreenDraws() async throws {
         let (harness, a, _) = try await connectedPair()
         harness.model.reconnectActiveSession(a.id, source: .transportLoss)
         let carryover = harness.model.reconnectCarryover(for: a.id)
@@ -240,6 +268,11 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         carryover.keep(live: keptTerminal { releases += 1 })
 
         connect(a.id, in: harness)
+
+        XCTAssertNotNil(carryover.liveTerminal)
+        XCTAssertEqual(releases, 0)
+
+        harness.model.handleReconnectedScreenDrawn(a.id)
 
         XCTAssertNil(carryover.liveTerminal)
         XCTAssertEqual(releases, 1)

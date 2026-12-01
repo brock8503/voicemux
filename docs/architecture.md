@@ -61,8 +61,13 @@ declared dead about 20 seconds after silence. The reconnect source
 
 While reconnecting, the last screen stays visible but faded, with a
 "Reconnecting..." pill. Keys typed in that window are held rather than sent,
-and Return is dropped. On reconnect the held text goes into that session's
-composer with warning styling and is never sent automatically. See
+and Return is dropped. The last screen, the pill and the holding last until the
+new screen has drawn its panes (the readiness check that ends "Opening
+session"), not merely until it connects, so the opening status never shows
+during a reconnect. The screen then tells the root model
+(`handleReconnectedScreenDrawn`), which drops the last screen and puts the held
+text into that session's composer with warning styling. It is never sent
+automatically. See
 `GhosttyHeldInputBuffer.swift` and `GhosttyReconnectCarryover.swift` under
 `VoiceMuxApp/Sources/Ghostty/`.
 

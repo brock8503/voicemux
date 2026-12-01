@@ -801,6 +801,9 @@ private struct VoiceMuxWorkspaceShell: View {
                     onTrustHostKey: {
                         model.trustHostKeyAndReconnect(entry.id)
                     },
+                    onReconnectedScreenDrawn: {
+                        model.handleReconnectedScreenDrawn(entry.id)
+                    },
                     onShowSessions: showSessions,
                     onShowLibrary: {
                         // The terminal gives up the keyboard once Home replaces it, as the screen decides;
@@ -1162,6 +1165,7 @@ private struct ActiveTerminalSessionView: View {
     let onUpdateCredentials: () -> Void
     let onEditServer: () -> Void
     let onTrustHostKey: () -> Void
+    let onReconnectedScreenDrawn: () -> Void
     let onShowSessions: () -> Void
     let onShowLibrary: () -> Void
     let navigationContext: () -> TerminalNavigationContext
@@ -1180,6 +1184,7 @@ private struct ActiveTerminalSessionView: View {
         onUpdateCredentials: @escaping () -> Void,
         onEditServer: @escaping () -> Void,
         onTrustHostKey: @escaping () -> Void,
+        onReconnectedScreenDrawn: @escaping () -> Void,
         onShowSessions: @escaping () -> Void,
         onShowLibrary: @escaping () -> Void,
         navigationContext: @escaping () -> TerminalNavigationContext
@@ -1195,6 +1200,7 @@ private struct ActiveTerminalSessionView: View {
         self.onUpdateCredentials = onUpdateCredentials
         self.onEditServer = onEditServer
         self.onTrustHostKey = onTrustHostKey
+        self.onReconnectedScreenDrawn = onReconnectedScreenDrawn
         self.onShowSessions = onShowSessions
         self.onShowLibrary = onShowLibrary
         self.navigationContext = navigationContext
@@ -1242,7 +1248,8 @@ private struct ActiveTerminalSessionView: View {
             navigationContext: navigationContext,
             onUpdateCredentials: onUpdateCredentials,
             onEditServer: onEditServer,
-            onTrustHostKey: onTrustHostKey
+            onTrustHostKey: onTrustHostKey,
+            onReconnectedScreenDrawn: onReconnectedScreenDrawn
         )
     }
 
