@@ -459,6 +459,7 @@ struct TerminalNavigationMenu: View {
                 isCurrent: server.isCurrent,
                 indicator: server.isCurrent ? .connected : nil,
                 hasChildren: true,
+                highlightsCurrent: false,
                 onConnect: { onClose(); context.connectServer(server.id) },
                 onOpen: { context.refreshSessions(server.id); level = .sessions(server.id) }
             )
@@ -509,7 +510,7 @@ struct TerminalNavigationMenu: View {
                 title: window.name,
                 detail: "\(window.paneCount) \(window.paneCount == 1 ? "pane" : "panes")",
                 isCurrent: window.isCurrent,
-                indicator: window.isCurrent ? .connected : nil,
+                indicator: nil,
                 hasChildren: true,
                 onConnect: { onClose(); topology.selectWindow(window.id) },
                 onOpen: { level = .panes(windowID: window.id) }
@@ -541,7 +542,7 @@ struct TerminalNavigationMenu: View {
                 title: pane.title,
                 detail: pane.detail.isEmpty ? nil : pane.detail,
                 isCurrent: pane.isCurrent,
-                indicator: .forPane(isFocused: pane.isCurrent, agent: pane.agentState),
+                indicator: pane.agentState.map { .agent($0) },
                 hasChildren: true,
                 clampsText: true,
                 onConnect: { onClose(); topology.selectWindow(windowID); topology.selectPane(pane.id) },
@@ -628,14 +629,8 @@ struct TerminalNavigationMenu: View {
 
 enum TerminalNavigationIndicator: Equatable {
     case connected
-    /// A pane: the green dot when it is focused, inside a ring colored by its agent's state when it has one.
-    case pane(isFocused: Bool, agent: TerminalPaneAgentState?)
-
-    /// Nil when there is nothing to show: an unfocused pane without an agent.
-    static func forPane(isFocused: Bool, agent: TerminalPaneAgentState?) -> TerminalNavigationIndicator? {
-        guard isFocused || agent != nil else { return nil }
-        return .pane(isFocused: isFocused, agent: agent)
-    }
+    /// A pane's agent, its dot colored by its state.
+    case agent(TerminalPaneAgentState)
 }
 
 /// A row with two targets: the leading icon goes there now, the title opens the level under it.
@@ -649,6 +644,8 @@ private struct TerminalNavigationRow: View {
     /// One line each for the name and its detail, cut short with "…"; otherwise the name wraps.
     var clampsText = false
     var isEnabled = true
+    /// Whether the current row is highlighted: the session, window and pane are; a server has its dot.
+    var highlightsCurrent = true
     let onConnect: () -> Void
     let onOpen: () -> Void
 
@@ -667,8 +664,10 @@ private struct TerminalNavigationRow: View {
             .accessibilityIdentifier("\(identifier).connect")
 
             // Always laid out, so every title starts at the same x with or without an indicator.
+            // Centered between the go-to arrow's glyph and the title (which starts 6 pt in), not in its column.
             indicatorView
                 .frame(width: TerminalNavigationMenu.indicatorColumn)
+                .offset(x: -5)
 
             // The detail sits under the name. The indicator before them and the chevron after them stay put.
             HStack(spacing: 4) {
@@ -710,6 +709,8 @@ private struct TerminalNavigationRow: View {
             .accessibilityIdentifier(identifier)
         }
         .fixedSize(horizontal: false, vertical: true)
+        // The session, window and pane the user is on.
+        .background(isCurrent && highlightsCurrent ? Color.accentColor.opacity(0.14) : Color.clear)
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.45)
         .overlay(alignment: .top) { TerminalNavigationDivider() }
@@ -721,16 +722,10 @@ private struct TerminalNavigationRow: View {
         case .connected:
             Circle().fill(Color.green).frame(width: 8, height: 8)
                 .accessibilityLabel("Connected")
-        case .pane(let isFocused, let agent):
-            ZStack {
-                if let agent {
-                    // The colors of the tmux window navigator's dots (prefix+w).
-                    Circle().strokeBorder(Self.color(agent), lineWidth: 2).frame(width: 14, height: 14)
-                }
-                if isFocused { Circle().fill(Color.green).frame(width: 8, height: 8) }
-            }
-            .accessibilityElement()
-            .accessibilityLabel([isFocused ? "Focused" : nil, agent.map(Self.label)].compactMap { $0 }.joined(separator: ", "))
+        case .agent(let state):
+            // The colors of the tmux window navigator's dots (prefix+w).
+            Circle().fill(Self.color(state)).frame(width: 8, height: 8)
+                .accessibilityLabel(Self.label(state))
         case nil:
             Color.clear
         }

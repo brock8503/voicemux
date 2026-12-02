@@ -25,10 +25,4 @@ final class TmuxPaneTitlesTests: XCTestCase {
             TmuxTerminalScreenAdapter.paneTitlesCommand, "list-panes -s -F '#{pane_id}\t#{@agent_active}\t#{pane_title}'"
         )
     }
-
-    func testPaneIndicatorShowsFocusAndAgent() {
-        XCTAssertNil(TerminalNavigationIndicator.forPane(isFocused: false, agent: nil))
-        XCTAssertEqual(TerminalNavigationIndicator.forPane(isFocused: true, agent: nil), .pane(isFocused: true, agent: nil))
-        XCTAssertEqual(TerminalNavigationIndicator.forPane(isFocused: false, agent: .idle), .pane(isFocused: false, agent: .idle))
-    }
 }
