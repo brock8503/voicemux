@@ -168,6 +168,13 @@ enum TerminalRuntime {
         case .tmux(let model): model.keepScreenForReconnect()
         }
     }
+
+    /// Opens the panes where the kept terminal of the reconnect this runtime replaces had them scrolled.
+    func restoreScrollPositions(_ positions: [AnyHashable: GhosttyKeptScrollPosition]) {
+        switch self {
+        case .tmux(let model): model.restoreScrollPositions(positions)
+        }
+    }
 }
 
 struct ActiveTerminalScreenEntry: Identifiable {
@@ -1948,8 +1955,19 @@ final class VoiceMuxRootModel: ObservableObject {
         if reconnectCarryovers[id]?.hasFrozenFrame == true {
             reconnectLog.record("screenDrawn", [("session", VoiceMuxReconnectLog.sessionTag(id))])
         }
+        carryKeptScrollPositions(id)
         thawLastScreen(id, reason: "screen_drawn")
         offerHeldInputIfSelected(id)
+    }
+
+    /// The new screen opens where the user had scrolled the kept terminal, in the same pass that drops the kept
+    /// one, so it never shows the bottom first. Panes at the bottom, or no longer there, stay at the bottom.
+    private func carryKeptScrollPositions(_ id: SavedWorkspace.ID) {
+        guard let kept = reconnectCarryovers[id]?.liveTerminal else { return }
+        let positions = kept.scrollPositions()
+        guard let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions),
+              let runtime = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] else { return }
+        runtime.restoreScrollPositions(positions)
     }
 
     /// What was typed while a session reconnected goes to the composer, which every session shares, only

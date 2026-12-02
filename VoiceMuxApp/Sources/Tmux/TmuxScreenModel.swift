@@ -361,11 +361,21 @@ final class TmuxScreenModel: ObservableObject {
         return GhosttyKeptTerminal(
             surfaceLookup: surfaceLookup,
             viewport: viewport,
-            onAppActiveChange: { [weak session] in session?.setAppActive($0) }
+            onAppActiveChange: { [weak session] in session?.setAppActive($0) },
+            scrollPositions: { [weak adapter = terminalScreenAdapter] in
+                (adapter?.scrollPositionsByPane() ?? [:]).reduce(into: [:]) { $0[AnyHashable($1.key)] = $1.value }
+            }
         ) {
             // The closure holds the model, and with it the surfaces, until the terminal is released.
             Task { await self.releaseKeptScreen() }
         }
+    }
+
+    /// Opens this terminal's panes where a kept terminal of the same session had them scrolled.
+    func restoreScrollPositions(_ positions: [AnyHashable: GhosttyKeptScrollPosition]) {
+        terminalScreenAdapter.restoreScrollPositions(positions.reduce(into: [:]) { result, entry in
+            if let paneID = entry.key.base as? TmuxPaneID { result[paneID] = entry.value }
+        })
     }
 
     /// Whether `keepScreenForReconnect` kept this runtime's surfaces and they are not released yet.

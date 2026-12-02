@@ -255,6 +255,27 @@ final class GhosttyManagedSurface {
         return scrollState
     }
 
+    /// Where this surface's viewport sits, as rows above the bottom, so another terminal of the same pane
+    /// can open at the same place.
+    var keptScrollPosition: GhosttyKeptScrollPosition {
+        refreshInteractionState()
+        return GhosttyKeptScrollPosition(scrollState)
+    }
+
+    /// Moves the viewport to `position`, counted up from this surface's bottom. A history shorter than that
+    /// opens at its top. A pane whose scrolling doesn't move its viewport stays as it is.
+    func restore(_ position: GhosttyKeptScrollPosition) {
+        guard case .rowsAboveBottom(let rows, let cellOffset) = position else { return }
+        refreshInteractionState()
+        guard scrollRoute == .viewport else { return }
+        let maxRow = scrollState.maxRow
+        if rows > maxRow {
+            scrollToPosition(row: 0, cellOffset: 0)
+        } else {
+            scrollToPosition(row: maxRow - rows, cellOffset: cellOffset)
+        }
+    }
+
     /// Returns a pane whose scrolling moves its own viewport to its newest row.
     func scrollViewportToBottom() {
         refreshInteractionState()

@@ -233,6 +233,55 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// A reconnect's new terminal opens where the user had scrolled the kept one: the same number of rows
+    /// above the bottom, the top of its history when it has fewer, and the bottom when the kept one was there.
+    func testKeptScrollPositionCarriesToTheNewTerminal() async throws {
+        let kept = try await makeNativeFixture()
+        defer { kept.window.isHidden = true }
+        let fresh = try await makeNativeFixture()
+        defer { fresh.window.isHidden = true }
+        let short = try await makeNativeFixture()
+        defer { short.window.isHidden = true }
+        for fixture in [kept, fresh, short] { fixture.session.handleStateForTesting(.ready) }
+        try await fillScrollback(kept, lines: 200)
+        try await fillScrollback(fresh, lines: 200)
+        try await fillScrollback(short, lines: 60)
+        let keptSurface = try XCTUnwrap(kept.surface.renderer.managedSurface)
+        let freshSurface = try XCTUnwrap(fresh.surface.renderer.managedSurface)
+        let shortSurface = try XCTUnwrap(short.surface.renderer.managedSurface)
+
+        XCTAssertEqual(keptSurface.keptScrollPosition, .bottom)
+        freshSurface.restore(keptSurface.keptScrollPosition)
+        XCTAssertEqual(freshSurface.scrollState.offset, freshSurface.scrollState.maxRow, "at the bottom stays there")
+
+        let keptMax = keptSurface.scrollState.maxRow
+        XCTAssertGreaterThan(keptMax, 100)
+        keptSurface.scrollToPosition(row: keptMax - 40, cellOffset: 0)
+        let position = keptSurface.keptScrollPosition
+        XCTAssertEqual(position, .rowsAboveBottom(40, cellOffset: 0))
+
+        freshSurface.restore(position)
+        XCTAssertEqual(freshSurface.scrollState.maxRow - freshSurface.scrollState.offset, 40)
+
+        keptSurface.scrollToPosition(row: 0, cellOffset: 0)
+        shortSurface.restore(keptSurface.keptScrollPosition)
+        XCTAssertLessThan(shortSurface.scrollState.maxRow, keptMax)
+        XCTAssertEqual(shortSurface.scrollState.offset, 0, "a shorter history opens at its top")
+
+        for fixture in [kept, fresh, short] { await fixture.session.shutdown() }
+    }
+
+    private func fillScrollback(_ fixture: NativeFixture, lines: Int) async throws {
+        let output = (1...lines).map { "%output %0 line \($0)\\015\\012\n" }.joined()
+        fixture.session.controller.pump(Data(output.utf8))
+        for _ in 0..<3 { await drain(fixture.session.controller) }
+        let managed = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        try await waitUntil {
+            managed.refreshInteractionState()
+            return managed.scrollState.total > UInt64(lines)
+        }
+    }
+
     func testInitialFrameTimeoutIsRepairableAndCannotBeErasedByLatePublication() async throws {
         let fixture = try await makeNativeFixture(attach: false)
         defer { fixture.window.isHidden = true }

@@ -437,6 +437,30 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         XCTAssertEqual(releases, 1)
     }
 
+    /// Where the user had scrolled the kept terminal is read as the new screen takes over, before the kept
+    /// terminal is released, so the new terminal can open at the same place.
+    func testTheKeptScrollPositionsAreReadBeforeTheKeptTerminalIsReleased() async throws {
+        let (harness, a, _) = try await connectedPair()
+        harness.model.reconnectActiveSession(a.id, source: .transportLoss)
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        var events: [String] = []
+        carryover.keep(live: GhosttyKeptTerminal(
+            surfaceLookup: .empty,
+            viewport: .empty,
+            scrollPositions: {
+                events.append("read")
+                return [:]
+            },
+            onRelease: { events.append("released") }
+        ))
+        connect(a.id, in: harness)
+        XCTAssertEqual(events, [])
+
+        harness.model.handleReconnectedScreenDrawn(a.id)
+
+        XCTAssertEqual(events, ["read", "released"])
+    }
+
     /// The kept terminal's runtime is no longer the session's, so it hears of the app leaving and returning
     /// only through the kept terminal; it draws, and so scrolls visibly, only while the app is active.
     func testTheKeptTerminalHearsTheAppLeaveAndReturn() async throws {

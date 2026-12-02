@@ -10,16 +10,19 @@ final class GhosttyKeptTerminal {
     let viewport: GhosttyTerminalViewportPresentationProjection
     private var onRelease: (() -> Void)?
     private let onAppActiveChange: (Bool) -> Void
+    private let readScrollPositions: () -> [AnyHashable: GhosttyKeptScrollPosition]
 
     init(
         surfaceLookup: GhosttyManagedSurfaceLookup,
         viewport: GhosttyTerminalViewportPresentationProjection,
         onAppActiveChange: @escaping (Bool) -> Void = { _ in },
+        scrollPositions: @escaping () -> [AnyHashable: GhosttyKeptScrollPosition] = { [:] },
         onRelease: @escaping () -> Void
     ) {
         self.surfaceLookup = surfaceLookup
         self.viewport = viewport
         self.onAppActiveChange = onAppActiveChange
+        self.readScrollPositions = scrollPositions
         self.onRelease = onRelease
     }
 
@@ -32,11 +35,33 @@ final class GhosttyKeptTerminal {
 
     var isReleased: Bool { onRelease == nil }
 
+    /// Where the user has scrolled each pane now, by the pane's id in its server, so the new terminal can open
+    /// at the same place. Empty once released.
+    func scrollPositions() -> [AnyHashable: GhosttyKeptScrollPosition] {
+        isReleased ? [:] : readScrollPositions()
+    }
+
     /// Frees the kept runtime. Only the first call does anything.
     func release() {
         let onRelease = onRelease
         self.onRelease = nil
         onRelease?()
+    }
+}
+
+/// Where a pane's viewport sits, counted up from its newest row, since a reconnect's new terminal has the same
+/// recent lines at its bottom but may hold less history above them.
+enum GhosttyKeptScrollPosition: Equatable {
+    case bottom
+    case rowsAboveBottom(UInt64, cellOffset: Double)
+
+    init(_ state: GhosttySurfaceScrollState) {
+        let maxRow = state.maxRow
+        if state.offset >= maxRow {
+            self = .bottom
+        } else {
+            self = .rowsAboveBottom(maxRow - state.offset, cellOffset: state.cellOffset)
+        }
     }
 }
 
