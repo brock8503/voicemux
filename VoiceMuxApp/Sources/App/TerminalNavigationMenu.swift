@@ -336,10 +336,17 @@ struct TerminalNavigationMenu: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            ScrollView {
-                VStack(spacing: 0) { rows }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 0) { rows }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                // Each level opens with the session, window or pane the user is on in view.
+                .onAppear { proxy.scrollTo(TerminalNavigationRow.currentAnchor, anchor: .center) }
+                .onChange(of: level) { _, _ in
+                    Task { @MainActor in proxy.scrollTo(TerminalNavigationRow.currentAnchor, anchor: .center) }
+                }
             }
-            .scrollBounceBehavior(.basedOnSize)
             // Its rows scroll in what's left below the header, at most 420.
             .frame(maxHeight: max(Self.rowHeight, min(420, maxHeight - Self.headerHeight)))
         }
@@ -711,6 +718,7 @@ private struct TerminalNavigationRow: View {
         .fixedSize(horizontal: false, vertical: true)
         // The session, window and pane the user is on.
         .background(isCurrent && highlightsCurrent ? Color.accentColor.opacity(0.14) : Color.clear)
+        .background { if isCurrent { Color.clear.id(Self.currentAnchor) } }
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.45)
         .overlay(alignment: .top) { TerminalNavigationDivider() }
@@ -733,6 +741,9 @@ private struct TerminalNavigationRow: View {
 }
 
 extension TerminalNavigationRow {
+    /// The scroll anchor on the current row, which the menu scrolls into view.
+    static let currentAnchor = "terminal.navigation.current"
+
     static func color(_ state: TerminalPaneAgentState) -> Color {
         switch state {
         case .idle: Color.gray
