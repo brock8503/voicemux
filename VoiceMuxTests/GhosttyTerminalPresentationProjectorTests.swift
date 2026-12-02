@@ -278,39 +278,80 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
     }
 
     /// In the overview the selected pane is boxed in the accent: its inner side on the separator's middle,
-    /// and each side on the window's border half a line inside it, so the canvas does not clip it.
-    func testOverviewOutlinesTheFocusedPaneOnAllFourSides() {
+    /// the others on the window's border. The lines keep only the separator.
+    func testOverviewOutlinesTheFocusedPane() {
         let panes = [
             overviewPane(UUID(), .init(x: 0, y: 0, columns: 39, rows: 24)),
             overviewPane(UUID(), .init(x: 40, y: 0, columns: 40, rows: 24), focused: true),
         ]
-        let lines = GhosttyPaneSeparatorLayout.lines(for: panes, outlinesFocusedPane: true)
-        XCTAssertEqual(lines, [
+        XCTAssertEqual(GhosttyPaneSeparatorLayout.lines(for: panes, outlinesFocusedPane: true), [
             GhosttyPaneLine(orientation: .vertical, position: 39.5, start: -0.5, end: 24.5, ink: .separator, width: 1, cap: .butt),
-            GhosttyPaneLine(orientation: .horizontal, position: 0, start: 39.5, end: 80, ink: .focus, width: 2, cap: .square, inset: 1),
-            GhosttyPaneLine(orientation: .horizontal, position: 24, start: 39.5, end: 80, ink: .focus, width: 2, cap: .square, inset: -1),
-            GhosttyPaneLine(orientation: .vertical, position: 39.5, start: 0, end: 24, ink: .focus, width: 2, cap: .square),
-            GhosttyPaneLine(orientation: .vertical, position: 80, start: 0, end: 24, ink: .focus, width: 2, cap: .square, inset: -1),
         ])
-        let cell = CGSize(width: 10, height: 20)
-        let right = lines[4].frame(origin: .zero, cellSize: cell)
-        XCTAssertEqual(right.maxX, 800, "the right side ends at the window's edge")
-        let top = lines[1].frame(origin: .zero, cellSize: cell)
-        XCTAssertEqual(top.minY, 0, "the top side starts at the window's edge")
+        XCTAssertEqual(
+            GhosttyPaneSeparatorLayout.outline(for: panes),
+            GhosttyPaneOutline(left: 39.5, top: 0, right: 80, bottom: 24, windowEdges: [.top, .right, .bottom])
+        )
     }
 
-    /// The sides on the window's border lie inside the pane, so the screen draws them over the panes; the
-    /// lines in tmux's border cells stay behind them.
-    func testOutlineSidesOnTheWindowBorderAreDrawnOverThePanes() {
+    /// A pane under another keeps its top side on the split line, and only its bottom on the window's border.
+    func testOutlineOfTheLowerPaneOfATopBottomSplit() {
         let panes = [
-            overviewPane(UUID(), .init(x: 0, y: 0, columns: 39, rows: 24), focused: true),
-            overviewPane(UUID(), .init(x: 40, y: 0, columns: 40, rows: 24)),
+            overviewPane(UUID(), .init(x: 0, y: 0, columns: 80, rows: 12)),
+            overviewPane(UUID(), .init(x: 0, y: 13, columns: 80, rows: 11), focused: true),
         ]
-        let lines = GhosttyPaneSeparatorLayout.lines(for: panes, outlinesFocusedPane: true)
-        XCTAssertEqual(lines.map(\.isOnWindowBorder), [false, true, true, true, false])
-        XCTAssertEqual(lines[3], GhosttyPaneLine(
-            orientation: .vertical, position: 0, start: 0, end: 24, ink: .focus, width: 2, cap: .square, inset: 1
-        ))
+        XCTAssertEqual(
+            GhosttyPaneSeparatorLayout.outline(for: panes),
+            GhosttyPaneOutline(left: 0, top: 12.5, right: 80, bottom: 24, windowEdges: [.left, .right, .bottom])
+        )
+    }
+
+    /// The top and bottom sides on the window's border run to the screen's edges, half a line inside them;
+    /// the left and right ones stay half a line inside the canvas; the inner side stays on the split line.
+    /// Only the corners on the screen's corners are rounded, concentric with the display's.
+    func testOutlineStrokeRunsToTheScreenEdgesWithRoundedScreenCorners() {
+        let outline = GhosttyPaneOutline(left: 39.5, top: 0, right: 80, bottom: 24, windowEdges: [.top, .right, .bottom])
+        // An 80 by 24 grid of 10 by 20 cells, 5 points in from the screen's left, the screen 100 points above
+        // the grid and 80 below it.
+        let screen = CGRect(x: 0, y: 0, width: 810, height: 660)
+        let stroke = outline.stroke(
+            origin: CGPoint(x: 5, y: 100), cellSize: CGSize(width: 10, height: 20),
+            screen: screen, displayCornerRadius: 55
+        )
+        XCTAssertEqual(stroke.rect, CGRect(x: 400, y: 1, width: 404, height: 658))
+        XCTAssertEqual(stroke.topLeft, 0, "a corner on the split line stays square")
+        XCTAssertEqual(stroke.bottomLeft, 0)
+        // 5 points between the stroke's outer edge and the screen's right edge: 55 - 5, less half the line.
+        XCTAssertEqual(stroke.topRight, 49)
+        XCTAssertEqual(stroke.bottomRight, 49)
+        let outer = stroke.path.boundingBoxOfPath.insetBy(dx: -GhosttyPaneOutline.width / 2, dy: -GhosttyPaneOutline.width / 2)
+        XCTAssertTrue(screen.contains(outer), "the whole stroke stays on the screen")
+    }
+
+    func testOutlineCornersStaySquareOffTheScreenCorners() {
+        let outline = GhosttyPaneOutline(left: 0, top: 12.5, right: 80, bottom: 24, windowEdges: [.left, .right, .bottom])
+        let stroke = outline.stroke(
+            origin: CGPoint(x: 5, y: 100), cellSize: CGSize(width: 10, height: 20),
+            screen: CGRect(x: 0, y: 0, width: 810, height: 660), displayCornerRadius: 55
+        )
+        XCTAssertEqual(stroke.rect, CGRect(x: 6, y: 350, width: 798, height: 309))
+        XCTAssertEqual([stroke.topLeft, stroke.topRight], [0, 0], "the top side is on the split line")
+        XCTAssertEqual([stroke.bottomLeft, stroke.bottomRight], [49, 49])
+
+        let square = outline.stroke(
+            origin: CGPoint(x: 5, y: 100), cellSize: CGSize(width: 10, height: 20),
+            screen: CGRect(x: 0, y: 0, width: 810, height: 660), displayCornerRadius: 0
+        )
+        XCTAssertEqual([square.bottomLeft, square.bottomRight], [0, 0], "a screen without rounded corners")
+    }
+
+    func testDisplayCornerRadiusByScreen() {
+        XCTAssertEqual(DisplayCornerRadius.points(portraitSize: CGSize(width: 402, height: 874), scale: 3, isPad: false, hasHomeIndicator: true), 62)
+        XCTAssertEqual(DisplayCornerRadius.points(portraitSize: CGSize(width: 874, height: 402), scale: 3, isPad: false, hasHomeIndicator: true), 62, "landscape")
+        XCTAssertEqual(DisplayCornerRadius.points(portraitSize: CGSize(width: 414, height: 896), scale: 2, isPad: false, hasHomeIndicator: true), 41.5)
+        XCTAssertEqual(DisplayCornerRadius.points(portraitSize: CGSize(width: 414, height: 896), scale: 3, isPad: false, hasHomeIndicator: true), 39)
+        XCTAssertEqual(DisplayCornerRadius.points(portraitSize: CGSize(width: 500, height: 1000), scale: 3, isPad: false, hasHomeIndicator: true), 39, "an unknown iPhone")
+        XCTAssertEqual(DisplayCornerRadius.points(portraitSize: CGSize(width: 375, height: 667), scale: 2, isPad: false, hasHomeIndicator: false), 0, "a home button")
+        XCTAssertEqual(DisplayCornerRadius.points(portraitSize: CGSize(width: 834, height: 1194), scale: 2, isPad: true, hasHomeIndicator: true), 18)
     }
 
     func testOutlineIsOffWhenNotRequested() {
@@ -323,6 +364,7 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
             GhosttyPaneSeparatorLayout.lines(for: panes)
         )
         XCTAssertEqual(GhosttyPaneSeparatorLayout.lines(for: [panes[1]], outlinesFocusedPane: true), [])
+        XCTAssertNil(GhosttyPaneSeparatorLayout.outline(for: [panes[1]]), "one pane has no outline")
     }
 
     func testSinglePaneHasNoSeparatorOrFocusMarker() {
