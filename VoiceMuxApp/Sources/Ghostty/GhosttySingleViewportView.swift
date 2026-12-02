@@ -276,13 +276,18 @@ private final class GhosttyCompositeViewportContainerView: UIView,
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        // Bottom panes run past the bounds, under the toolbar (`TerminalBottomOverscan`).
+        // Bottom panes run past the bounds, under the toolbar (`TerminalBottomOverscan`), and top panes above
+        // them, under the top bars (`TerminalTopOverscan`).
         clipsToBounds = false
         addSubview(linesView)
         addSubview(borderLinesView)
         NotificationCenter.default.addObserver(
             self, selector: #selector(bottomOverscanDidChange),
             name: TerminalBottomOverscan.didChange, object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(bottomOverscanDidChange),
+            name: TerminalTopOverscan.didChange, object: nil
         )
         panRecognizer.delegate = self
         surfaceTapRecognizer.require(toFail: selectionLongPressRecognizer)
@@ -316,10 +321,12 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         }
     }
 
-    /// The bottom panes draw on under the toolbar, and take the touches forwarded from there.
+    /// The bottom panes draw on under the toolbar and the top panes under the top bars, and take the touches
+    /// forwarded from there.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         var area = bounds
-        area.size.height += TerminalBottomOverscan.points
+        area.origin.y -= TerminalTopOverscan.points
+        area.size.height += TerminalTopOverscan.points + TerminalBottomOverscan.points
         return area.contains(point)
     }
 
@@ -544,6 +551,14 @@ private final class GhosttyCompositeViewportContainerView: UIView,
                     targetFrame.size.height += CGFloat(
                         TerminalBottomOverscan.rows(cellHeight: layout.cellSize.height)
                     ) * layout.cellSize.height
+                }
+                // A top pane's surface starts its rows above the bounds, so tmux's first row lands at the top.
+                if visibleFrame.y == 0 {
+                    let above = CGFloat(
+                        TerminalTopOverscan.rows(cellHeight: layout.cellSize.height)
+                    ) * layout.cellSize.height
+                    targetFrame.origin.y -= above
+                    targetFrame.size.height += above
                 }
                 guard container.frame != targetFrame else { continue }
                 container.frame = targetFrame

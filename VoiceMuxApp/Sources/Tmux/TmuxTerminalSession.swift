@@ -77,6 +77,7 @@ final class TmuxTerminalSession: ObservableObject {
     /// so a shutdown returns, and its owner frees the app, only once this is back to zero.
     private var closingRenderers = 0
     private var bottomOverscanObserver: NSObjectProtocol?
+    private var topOverscanObserver: NSObjectProtocol?
     private var closesDrainedContinuation: CheckedContinuation<Void, Never>?
 
     private final class Relay: @unchecked Sendable {
@@ -129,6 +130,11 @@ final class TmuxTerminalSession: ObservableObject {
         relay.target = self
         bottomOverscanObserver = NotificationCenter.default.addObserver(
             forName: TerminalBottomOverscan.didChange, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { relay.target?.reconcileSurfaceDisplayMetrics() }
+        }
+        topOverscanObserver = NotificationCenter.default.addObserver(
+            forName: TerminalTopOverscan.didChange, object: nil, queue: .main
         ) { _ in
             MainActor.assumeIsolated { relay.target?.reconcileSurfaceDisplayMetrics() }
         }
@@ -443,10 +449,12 @@ final class TmuxTerminalSession: ObservableObject {
         let overscan = bottomOverscanRows(
             reachesBottom: isVisibleZoomPane || pane.y + pane.height >= window.height
         )
+        let topOverscan = topOverscanRows(reachesTop: isVisibleZoomPane || pane.y == 0)
         surfacesByPaneID[paneID]?.renderer.bottomOverscanRows = overscan
+        surfacesByPaneID[paneID]?.renderer.topOverscanRows = topOverscan
         return viewportMeasurement.displayMetrics(
             columns: isVisibleZoomPane ? window.width : pane.width,
-            rows: rows + UInt32(overscan)
+            rows: rows + UInt32(overscan) + UInt32(topOverscan)
         )
     }
 
@@ -454,6 +462,12 @@ final class TmuxTerminalSession: ObservableObject {
     private func bottomOverscanRows(reachesBottom: Bool) -> UInt16 {
         guard reachesBottom, let cell = viewportMeasurement?.cellMetrics, cell.contentScale > 0 else { return 0 }
         return TerminalBottomOverscan.rows(cellHeight: CGFloat(cell.pixelHeight) / CGFloat(cell.contentScale))
+    }
+
+    /// A pane on the window's top edge draws under the top bars (`TerminalTopOverscan`).
+    private func topOverscanRows(reachesTop: Bool) -> UInt16 {
+        guard reachesTop, let cell = viewportMeasurement?.cellMetrics, cell.contentScale > 0 else { return 0 }
+        return TerminalTopOverscan.rows(cellHeight: CGFloat(cell.pixelHeight) / CGFloat(cell.contentScale))
     }
 
     /// Runs one raw tmux command (not a shell command typed into a pane) and

@@ -97,6 +97,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     /// The selection sheets' navigation bar as drawn, once a sheet has shown it.
     @State private var measuredSelectionSheetNavigationBarHeight: CGFloat?
     @State private var bottomChromeReservation = GhosttyBottomChromeReservation()
+    /// The top bar's height below the status bar, measured as laid out.
+    @State private var topChromeHeight: CGFloat = 0
     @State private var bottomChromeSettleFallback = GhosttyBottomChromeSettleFallback()
     @State private var softwareKeyboardOverlapHeight: CGFloat = 0
     @State private var lastSoftwareKeyboardOverlapHeight: CGFloat = 0
@@ -536,8 +538,23 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         )
                     }
                 }
-                // The terminal runs the full screen height; the top bar floats over its head.
+                // The terminal's top edge is a row below the status bar and the top bar, so tmux's first row starts
+                // in view with room to breathe. Top panes draw on above it, under the bars, down from the screen's edge
+                // (`TerminalTopOverscan`): history while there is any, the background otherwise.
+                .padding(.top, TerminalTopOverscan.points(
+                    safeAreaTop: screenProxy.safeAreaInsets.top, topChromeHeight: topChromeHeight,
+                    cellHeight: screenProjection.viewport.cellMetrics?.pointHeight ?? 0
+                ))
                 .ignoresSafeArea(.container, edges: .top)
+                .onChange(
+                    of: TerminalTopOverscan.points(
+                        safeAreaTop: screenProxy.safeAreaInsets.top, topChromeHeight: topChromeHeight,
+                    cellHeight: screenProjection.viewport.cellMetrics?.pointHeight ?? 0
+                    ),
+                    initial: true
+                ) { _, points in
+                    TerminalTopOverscan.points = points
+                }
                 // Bottom panes draw on under the toolbar, down to the screen's edge. Measured without the
                 // keyboard: rows under it can't be seen, and resizing every pane as a keyboard comes and goes,
                 // a sheet's included, pulls the keyboard back to the terminal.
@@ -588,6 +605,13 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 keyboardChrome(.top, isCompact: chrome.isCompact)
                     .padding(.horizontal, chrome.surfaceHorizontalPadding)
                     .padding(.bottom, 4)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { topChromeHeight = $0 }
+                    // Under the bars' controls, so a touch none of them takes reaches the terminal drawn beneath.
+                    .background(
+                        TerminalBottomOverscanTouchForwarder()
+                            .ignoresSafeArea(.container, edges: .top)
+                            .allowsHitTesting(!isBottomChromeCovered)
+                    )
                     .opacity(isBottomChromeCovered ? 0 : 1)
                     .allowsHitTesting(!isBottomChromeCovered)
                     .accessibilityHidden(isBottomChromeCovered)

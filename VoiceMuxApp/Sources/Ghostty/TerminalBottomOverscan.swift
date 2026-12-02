@@ -30,6 +30,43 @@ enum TerminalBottomOverscan {
     }
 }
 
+/// How far the status bar and the top bar cover the top of the terminal. The terminal's top edge sits just below
+/// them, so tmux's first row starts in view. Top panes draw that many extra rows above tmux's grid, under the bars:
+/// history while there is any above the screen, blank otherwise. tmux never sees these rows.
+@MainActor
+enum TerminalTopOverscan {
+    static let didChange = Notification.Name("TerminalTopOverscan.didChange")
+    /// The most rows drawn under the top bars.
+    nonisolated static let maximumRows: UInt16 = 9
+    /// Blank rows left between the top bar and tmux's first row, so the first row doesn't crowd the bar.
+    nonisolated static let gapRows: CGFloat = 1
+
+    /// Points from the terminal's top edge to the screen's top edge.
+    static var points: CGFloat = 0 {
+        didSet {
+            guard points != oldValue else { return }
+            NotificationCenter.default.post(name: didChange, object: nil)
+        }
+    }
+
+    /// From the screen's top edge to tmux's first row: the status bar's safe area, the top bar below it, and
+    /// `gapRows` rows of `cellHeight` below that.
+    static func points(safeAreaTop: CGFloat, topChromeHeight: CGFloat, cellHeight: CGFloat) -> CGFloat {
+        func clean(_ value: CGFloat) -> CGFloat { value.isFinite ? max(0, value) : 0 }
+        return clean(safeAreaTop) + clean(topChromeHeight) + gapRows * clean(cellHeight)
+    }
+
+    /// Whole rows that cover `points`, rounded up so no part of the bars shows the background.
+    static func rows(cellHeight: CGFloat) -> UInt16 {
+        rows(points: points, cellHeight: cellHeight)
+    }
+
+    nonisolated static func rows(points: CGFloat, cellHeight: CGFloat) -> UInt16 {
+        guard points > 0, points.isFinite, cellHeight.isFinite, cellHeight > 0 else { return 0 }
+        return min(maximumRows, UInt16((points / cellHeight).rounded(.up)))
+    }
+}
+
 /// Behind the toolbar, where the terminal draws on: a touch no control takes goes to the terminal beneath,
 /// so a swipe that starts beside the toolbar's buttons scrolls the terminal as it would anywhere above them.
 struct TerminalBottomOverscanTouchForwarder: UIViewRepresentable {
