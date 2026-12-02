@@ -191,6 +191,9 @@ final class TerminalPaneRenderer {
     /// Rows past the canonical grid that `canonicalViewportMetrics` includes, drawn under the toolbar.
     var bottomOverscanRows: UInt16 = 0
     private var appliedBottomOverscanRows: UInt16?
+    /// Rows before the canonical grid that `canonicalViewportMetrics` includes, drawn under the top bars.
+    var topOverscanRows: UInt16 = 0
+    private var appliedTopOverscanRows: UInt16?
     private var appliedDisplayMetrics: GhosttySurfaceDisplayMetrics
 
     enum CreateError: Error {
@@ -528,6 +531,7 @@ final class TerminalPaneRenderer {
             appliedDisplayMetrics = metrics
             // A replacement native surface starts without overscan.
             appliedBottomOverscanRows = nil
+            appliedTopOverscanRows = nil
             var config = Self.configured(
                 baseConfig, view: view, metrics: metrics, callbackBox: callbackBox,
                 visible: false, focused: false
@@ -892,6 +896,10 @@ final class TerminalPaneRenderer {
         if appliedBottomOverscanRows != bottomOverscanRows {
             guard renderer.control.setBottomOverscanRows(bottomOverscanRows) else { return false }
             appliedBottomOverscanRows = bottomOverscanRows
+        }
+        if appliedTopOverscanRows != topOverscanRows {
+            guard renderer.control.setTopOverscanRows(topOverscanRows) else { return false }
+            appliedTopOverscanRows = topOverscanRows
         }
         if metrics == appliedDisplayMetrics { return true }
         view.frame.size = CGSize(

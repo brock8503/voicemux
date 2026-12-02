@@ -130,6 +130,18 @@ interpreted by tmux as a title-setting sequence, so its payload becomes the pane
 title shown in the breadcrumb. Tools that wrap the sequence for tmux
 (`ESC P tmux; ... ESC \`) are unaffected.
 
+### Rows under the bars
+
+The terminal draws under the top bars (status bar and breadcrumb) and under the
+toolbar. These rows are not part of tmux's grid, so tmux never sees them. The
+terminal's top edge sits just below the breadcrumb, and panes on the window's
+top edge draw extra rows above it, rounded up to whole rows
+(`TerminalTopOverscan`, the fork's `set_top_overscan_rows`). The first rows of a
+fresh or cleared screen stay in view, and history shows under the bars. Panes
+on the bottom edge draw rows under the toolbar the same way
+(`TerminalBottomOverscan`). Taps, selection, links and images in these rows hit
+what is drawn there.
+
 ## Persistence
 
 Live builds store app data under the app's application-support root:

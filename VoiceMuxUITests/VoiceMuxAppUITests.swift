@@ -1680,6 +1680,60 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
+    /// tmux's first rows start just below the top bar, on a fresh screen and after `clear`, while history
+    /// scrolled back draws on above them, under the status bar and the top bar.
+    func testLiveTopOverscanKeepsFirstRowsBelowTopBarWhenConfigured() throws {
+        let sessionName = try generatedLiveLatencySessionName("toprow")
+        defer {
+            cleanupGeneratedLiveLatencySessionIfPossible(sessionName)
+        }
+
+        try launchLiveSSHAppIfConfigured(sessionNameOverride: sessionName)
+        openFirstSavedSession()
+        waitForLiveTerminalReady(timeout: 60)
+        waitForLiveTerminalInputReady(timeout: 10)
+        let title = app.buttons["terminal.navigation.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        // From the screen's top edge to the top bar's bottom: only rows above tmux's grid draw there.
+        let bars = CGRect(x: app.frame.minX, y: app.frame.minY, width: app.frame.width,
+                          height: max(1, title.frame.maxY + 4 - app.frame.minY))
+        // The three rows just below the top bar, where tmux's first rows belong.
+        let firstRows = CGRect(x: app.frame.minX, y: title.frame.maxY + 6, width: app.frame.width, height: 60)
+        let fresh = XCUIScreen.main.screenshot()
+        attach(fresh, named: "after-fresh-session")
+        let freshRows = try XCTUnwrap(stripPixelStats(fresh, firstRows))
+        XCTAssertGreaterThan(freshRows.distinctColors, 10, "A fresh prompt should be in view below the top bar. \(freshRows)")
+
+        if !app.keyboards.firstMatch.exists { app.buttons["terminal.keyboard"].tap() }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        dismissSystemKeyboardTutorialIfShown()
+        sendTerminalCommand("seq -f 'TOPHIST%06g' 1 300; clear; echo TOPROW-1; echo TOPROW-2")
+        recordLiveTmuxPaneCaptureExpectation(sessionName: sessionName, paneIndex: 1, marker: "TOPROW-2")
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        if isSoftwareKeyboardOnScreen(app.keyboards.firstMatch) { app.buttons["terminal.keyboard"].tap() }
+        XCTAssertTrue(waitForElementToDisappear(app.keyboards.firstMatch, timeout: 5))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let cleared = XCUIScreen.main.screenshot()
+        attach(cleared, named: "after-clear")
+        let clearedRows = try XCTUnwrap(stripPixelStats(cleared, firstRows))
+        let clearedBars = try XCTUnwrap(stripPixelStats(cleared, bars))
+        XCTAssertGreaterThan(clearedRows.distinctColors, 10, "Cleared rows should be in view below the top bar. \(clearedRows)")
+
+        let terminal = app.otherElements["terminal.screen"].firstMatch
+        terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            .press(forDuration: 0.05, thenDragTo: terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        let scrolled = XCUIScreen.main.screenshot()
+        attach(scrolled, named: "after-scrolled")
+        let scrolledBars = try XCTUnwrap(stripPixelStats(scrolled, bars))
+        // The bars and the edge fade tint the strip either way; history text adds its many anti-aliased shades.
+        XCTAssertGreaterThan(
+            scrolledBars.nonBackgroundPixels, clearedBars.nonBackgroundPixels,
+            "Scrolled-back history should draw under the top bar. cleared=\(clearedBars) scrolled=\(scrolledBars)"
+        )
+    }
+
     /// The simulator's first-run swipe-typing card covers the keyboard and swallows keys.
     private func dismissSystemKeyboardTutorialIfShown() {
         let continueButton = app.buttons["Continue"]

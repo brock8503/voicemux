@@ -581,6 +581,12 @@ final class GhosttyKitControlSurface {
         return report(ghostty_terminal_surface_set_bottom_overscan_rows(handle, rows))
     }
 
+    /// Rows Ghostty draws above the tmux grid, under the top bars: history when there is any, blank otherwise.
+    func setTopOverscanRows(_ rows: UInt16) -> Bool {
+        guard !invalidated else { return false }
+        return report(ghostty_terminal_surface_set_top_overscan_rows(handle, rows))
+    }
+
     @discardableResult
     func setFocused(_ focused: Bool) -> Bool {
         guard !invalidated else { return false }
