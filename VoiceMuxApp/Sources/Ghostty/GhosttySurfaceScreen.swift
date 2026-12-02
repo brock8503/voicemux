@@ -1974,8 +1974,19 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     topology: navigationTopology,
                     level: $navigationMenuLevel,
                     onClose: closeNavigationMenu,
-                    maxHeight: proxy.size.height - 56 - 8
+                    maxHeight: proxy.size.height - 56 - 8,
+                    opensAtTop: navigationMenuSource == .menu
                 )
+                // Asks tmux again every two seconds while open, so the panes' agent dots follow their agents.
+                .task {
+                    while !Task.isCancelled {
+                        try? await Task.sleep(for: .seconds(2))
+                        guard !Task.isCancelled else { return }
+                        if let windowID = model.windowSelectionSheetRenderProjection().windows.first(where: \.isSelected)?.id {
+                            model.refreshPaneMetadata(inTopLevel: windowID)
+                        }
+                    }
+                }
                 .padding(.top, 56)
                 .padding(.trailing, 12)
                 .transition(.asymmetric(
