@@ -64,6 +64,8 @@ final class TmuxTerminalSession: ObservableObject {
         presentationDidChange()
     }
     private var isAppActive = true
+    /// See `keepPresentingForKeptScreen()`.
+    private var isKeepingPresentation = false
     /// Whether the root shows this session. A session that isn't shown stays attached and keeps its
     /// terminals current; it only stops drawing.
     private(set) var isSelected = true
@@ -622,7 +624,7 @@ final class TmuxTerminalSession: ObservableObject {
             guard !isShutDown,
                   isAppActive,
                   isSelected,
-                  state == .ready,
+                  state == .ready || isKeepingPresentation,
                   let topology,
                   let activeWindowID = topology.activeWindowID
             else { return nil }
@@ -674,6 +676,15 @@ final class TmuxTerminalSession: ObservableObject {
 
     func setAppActive(_ active: Bool) {
         isAppActive = active
+        reconcilePresentationActivity()
+    }
+
+    /// Keeps the panes on screen after the connection closes, for the last screen a reconnect keeps: Ghostty
+    /// draws nothing for a surface that isn't visible, so a detached session's panes would not move when
+    /// scrolled. The app being in the background still stops drawing.
+    func keepPresentingForKeptScreen() {
+        guard !isKeepingPresentation else { return }
+        isKeepingPresentation = true
         reconcilePresentationActivity()
     }
 

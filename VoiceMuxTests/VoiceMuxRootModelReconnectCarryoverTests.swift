@@ -437,6 +437,25 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         XCTAssertEqual(releases, 1)
     }
 
+    /// The kept terminal's runtime is no longer the session's, so it hears of the app leaving and returning
+    /// only through the kept terminal; it draws, and so scrolls visibly, only while the app is active.
+    func testTheKeptTerminalHearsTheAppLeaveAndReturn() async throws {
+        let (harness, a, _) = try await connectedPair()
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        var activity: [Bool] = []
+        carryover.keep(live: GhosttyKeptTerminal(
+            surfaceLookup: .empty,
+            viewport: .empty,
+            onAppActiveChange: { activity.append($0) },
+            onRelease: {}
+        ))
+
+        harness.model.handleAppLifecyclePhase(.background)
+        harness.model.handleAppLifecyclePhase(.active)
+
+        XCTAssertEqual(activity, [false, true])
+    }
+
     func testRestartReleasesTheKeptTerminal() async throws {
         let (harness, a, _) = try await connectedPair()
         let carryover = harness.model.reconnectCarryover(for: a.id)

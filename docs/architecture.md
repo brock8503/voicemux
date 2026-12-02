@@ -74,7 +74,11 @@ automatically. See
 The last screen is the previous terminal itself, not a picture of it. The old
 runtime's connection is shut (`TmuxScreenModel.keepScreenForReconnect`) but its
 pane surfaces and scrollback stay alive, so the faded terminal can still be
-scrolled while reconnecting. It forwards no keys, mouse reports, or pane
+scrolled while reconnecting. Its panes stay visible to Ghostty after the
+connection closes (`TmuxTerminalSession.keepPresentingForKeptScreen`), since
+Ghostty draws nothing for a hidden surface and a scroll would not show; the
+root tells the kept terminal when the app leaves and returns, so it draws only
+in the foreground. It forwards no keys, mouse reports, or pane
 selection. It is released when the new runtime connects, on a restart, when the
 reconnect fails, or when the session closes. A retry that fails while the app
 is in the background keeps it, since returning to the foreground retries again;

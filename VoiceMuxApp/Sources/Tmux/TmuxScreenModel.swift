@@ -354,9 +354,15 @@ final class TmuxScreenModel: ObservableObject {
         transportFailureObservation = nil
         presentationObservation = nil
         isKeepingScreen = true
+        // The panes keep drawing after the link closes, so scrolling the kept screen shows.
+        session.keepPresentingForKeptScreen()
         // As a dropped connection does: the link closes, the panes and their history stay.
         Task { await session.disconnect() }
-        return GhosttyKeptTerminal(surfaceLookup: surfaceLookup, viewport: viewport) {
+        return GhosttyKeptTerminal(
+            surfaceLookup: surfaceLookup,
+            viewport: viewport,
+            onAppActiveChange: { [weak session] in session?.setAppActive($0) }
+        ) {
             // The closure holds the model, and with it the surfaces, until the terminal is released.
             Task { await self.releaseKeptScreen() }
         }

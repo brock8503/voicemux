@@ -211,6 +211,28 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await session.shutdown()
     }
 
+    /// A screen kept for a reconnect is scrolled while its connection is down; Ghostty draws nothing for a
+    /// surface that isn't visible, so the kept panes must stay visible after the detach.
+    func testKeptScreenStaysVisibleAfterItsConnectionDetaches() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        let managed = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        XCTAssertTrue(managed.isVisible)
+
+        fixture.session.handleStateForTesting(.detached(.transportClosed))
+        XCTAssertFalse(managed.isVisible, "a plain detach stops drawing")
+
+        fixture.session.keepPresentingForKeptScreen()
+        XCTAssertTrue(managed.isVisible, "the kept screen draws again, so a scroll shows")
+
+        fixture.session.setAppActive(false)
+        XCTAssertFalse(managed.isVisible, "the kept screen draws nothing in the background")
+        fixture.session.setAppActive(true)
+        XCTAssertTrue(managed.isVisible, "and draws again on return")
+        await fixture.session.shutdown()
+    }
+
     func testInitialFrameTimeoutIsRepairableAndCannotBeErasedByLatePublication() async throws {
         let fixture = try await makeNativeFixture(attach: false)
         defer { fixture.window.isHidden = true }

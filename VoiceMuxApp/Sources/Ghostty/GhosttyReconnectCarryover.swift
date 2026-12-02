@@ -9,15 +9,25 @@ final class GhosttyKeptTerminal {
     let surfaceLookup: GhosttyManagedSurfaceLookup
     let viewport: GhosttyTerminalViewportPresentationProjection
     private var onRelease: (() -> Void)?
+    private let onAppActiveChange: (Bool) -> Void
 
     init(
         surfaceLookup: GhosttyManagedSurfaceLookup,
         viewport: GhosttyTerminalViewportPresentationProjection,
+        onAppActiveChange: @escaping (Bool) -> Void = { _ in },
         onRelease: @escaping () -> Void
     ) {
         self.surfaceLookup = surfaceLookup
         self.viewport = viewport
+        self.onAppActiveChange = onAppActiveChange
         self.onRelease = onRelease
+    }
+
+    /// The app coming to the foreground or leaving it: the kept terminal draws only while the app is active,
+    /// and its runtime, no longer the session's, hears of it only from here.
+    func setAppActive(_ active: Bool) {
+        guard !isReleased else { return }
+        onAppActiveChange(active)
     }
 
     var isReleased: Bool { onRelease == nil }

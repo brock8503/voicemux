@@ -2090,6 +2090,9 @@ final class VoiceMuxRootModel: ObservableObject {
         for runtime in runtimes {
             runtime.handleAppLifecyclePhase(phase)
         }
+        for carryover in reconnectCarryovers.values {
+            carryover.liveTerminal?.setAppActive(phase == .active)
+        }
 
         guard phase == .active,
               connectionSetup == nil,
