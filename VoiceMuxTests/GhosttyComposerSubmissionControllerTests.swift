@@ -541,6 +541,61 @@ final class GhosttyComposerAttachmentPrepareTests: XCTestCase {
         XCTAssertEqual(prepareCount, 0)
     }
 
+    /// A picked video joins as a video, is staged as its original file without being re-encoded, and is sent under
+    /// that file's name. Videos are numbered apart from photos.
+    func testAPickedVideoIsStagedAsItsOriginalFileAndSentAsAVideo() async throws {
+        let composer = GhosttyComposerModel()
+        let service = PrepareRecordingAttachmentTransferService()
+        let source = try makeTemporaryFile()
+        let movie = source.deletingLastPathComponent().appendingPathComponent("IMG_0042.MOV")
+        let original = Data((0..<4096).map { UInt8($0 % 251) })
+        try original.write(to: movie)
+
+        let didAdd = composer.addPickedMedia(
+            [
+                .video(contentTypes: [.quickTimeMovie]) {
+                    try await GhosttyAttachmentStagingStore.stageFileURL(movie)
+                },
+                .video(contentTypes: [.mpeg4Movie]) { nil },
+            ],
+            preparing: service
+        )
+
+        XCTAssertTrue(didAdd)
+        XCTAssertEqual(composer.attachments.map(\.kind), [.video, .video])
+        XCTAssertEqual(composer.attachments.map(\.title), ["Video 1", "Video 2"])
+        try await waitForPrepareCount(1, of: service)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while composer.attachments.contains(where: { $0.preparationState == .preparing }),
+              ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let video = try XCTUnwrap(composer.attachments.first)
+        addTeardownBlock { GhosttyAttachmentStagingStore.cleanup([video]) }
+        XCTAssertEqual(video.preparationState, .ready)
+        XCTAssertEqual(video.detail, "Video")
+        guard case .file(let stagedURL) = video.payload else {
+            return XCTFail("A video is staged as a file.")
+        }
+        XCTAssertNotEqual(stagedURL, movie)
+        XCTAssertEqual(try Data(contentsOf: stagedURL), original, "The video is sent as it is.")
+        XCTAssertEqual(video.transferSource?.payload, .file(stagedURL, filename: "IMG_0042.MOV"))
+        XCTAssertEqual(composer.attachments.last?.preparationState, .failed, "A video that can't be loaded says so.")
+    }
+
+    func testAVideoJoiningPhotosDoesNotRenumberThem() {
+        let composer = GhosttyComposerModel()
+        let service = PrepareRecordingAttachmentTransferService()
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }
+
+        composer.addCapturedPhoto(photo, preparing: service)
+        composer.addPickedMedia([.video(contentTypes: [.mpeg4Movie]) { nil }], preparing: service)
+        XCTAssertEqual(composer.attachments.map(\.title), ["Photo", "Video"])
+
+        composer.addPickedMedia([.video(contentTypes: [.mpeg4Movie]) { nil }], preparing: service)
+        XCTAssertEqual(composer.attachments.map(\.title), ["Photo", "Video 1", "Video 2"])
+    }
+
     private func waitForPrepareCount(
         _ expected: Int,
         of service: PrepareRecordingAttachmentTransferService

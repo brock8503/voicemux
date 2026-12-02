@@ -16,10 +16,57 @@ final class GhosttyPendingAttachmentTests: XCTestCase {
         XCTAssertNil(attachments[0].payload)
     }
 
-    func testMediaSelectionIgnoresMovieType() {
-        let attachments = GhosttyPendingAttachment.mediaSelections(contentTypes: [[.movie]])
+    func testMediaSelectionMakesAVideoPlaceholderForAMovie() {
+        let attachments = GhosttyPendingAttachment.mediaSelections(contentTypes: [[.quickTimeMovie]])
 
-        XCTAssertTrue(attachments.isEmpty)
+        XCTAssertEqual(attachments.count, 1)
+        XCTAssertEqual(attachments[0].kind, .video)
+        XCTAssertEqual(attachments[0].title, "Video")
+        XCTAssertEqual(attachments[0].preparationState, .preparing)
+        XCTAssertEqual(attachments[0].systemName, "video")
+        XCTAssertNil(attachments[0].payload)
+    }
+
+    func testMediaSelectionNumbersPhotosAndVideosApart() {
+        let attachments = GhosttyPendingAttachment.mediaSelections(
+            contentTypes: [[.png], [.mpeg4Movie], [.jpeg], [.quickTimeMovie]]
+        )
+
+        XCTAssertEqual(attachments.map(\.title), ["Photo 1", "Video 1", "Photo 2", "Video 2"])
+        XCTAssertEqual(
+            GhosttyPendingAttachment.mediaSelections(
+                contentTypes: [[.mpeg4Movie]],
+                photosAlreadyNamed: 3,
+                videosAlreadyNamed: 1
+            ).map(\.title),
+            ["Video 2"]
+        )
+    }
+
+    func testMediaSelectionLeavesOutWhatIsNeitherPhotoNorVideo() {
+        XCTAssertTrue(GhosttyPendingAttachment.mediaSelections(contentTypes: [[.pdf]]).isEmpty)
+    }
+
+    func testNumberingAsFirstVideoNumbersOnlyAnUnnumberedVideo() {
+        let video = GhosttyPendingAttachment.mediaSelections(contentTypes: [[.mpeg4Movie]])[0]
+        let photo = GhosttyPendingAttachment.mediaSelections(contentTypes: [[.png]])[0]
+
+        XCTAssertEqual(video.numberedAsFirstVideo().title, "Video 1")
+        XCTAssertEqual(video.numberedAsFirstPhoto(), video)
+        XCTAssertEqual(photo.numberedAsFirstVideo(), photo)
+    }
+
+    func testAVideoIsSentAsItsOriginalFileUnderItsOwnName() throws {
+        let url = URL(fileURLWithPath: "/tmp/voicemux/IMG_0042.MOV")
+        let video = GhosttyPendingAttachment.video(title: "Video", fileURL: url)
+
+        XCTAssertEqual(video.kind, .video)
+        XCTAssertEqual(video.detail, "Video")
+        XCTAssertEqual(video.payload, .file(url))
+        XCTAssertEqual(video.previewPayload, .file(url))
+        XCTAssertFalse(video.supportsImageMarkup)
+        let source = try XCTUnwrap(video.transferSource)
+        XCTAssertEqual(source.payload, .file(url, filename: "IMG_0042.MOV"))
     }
 
     func testMediaSelectionNumbersMultipleItems() {
