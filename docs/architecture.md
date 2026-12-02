@@ -111,6 +111,7 @@ size images to cells. PNG payloads are decoded in the client, and each screen
 pane can hold up to 128 MB. Tap an image to open it full screen,
 where it zooms and pans and can be shared or saved with the system share sheet.
 Images are lost on reconnect, because tmux's pane capture is text only.
+tmux needs `set -g allow-passthrough on` for images to reach VoiceMux.
 
 A bare Kitty graphics APC (`ESC _ G ... ESC \`) printed in a tmux pane is
 interpreted by tmux as a title-setting sequence, so its payload becomes the pane

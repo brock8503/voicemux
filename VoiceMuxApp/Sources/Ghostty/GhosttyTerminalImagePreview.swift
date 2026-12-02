@@ -58,6 +58,8 @@ struct GhosttyTerminalImagePreview: View {
             topBar
                 .opacity(dragOffset > 0 ? 0 : 1)
         }
+        // A container, so the close and share buttons keep their own identifiers.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("terminal.imagePreview")
         .sheet(isPresented: $isSharing) {
             GhosttyTerminalImageShareSheet(items: Self.shareItems(for: image))
