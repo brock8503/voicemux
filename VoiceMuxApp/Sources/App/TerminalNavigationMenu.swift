@@ -306,6 +306,11 @@ struct TerminalNavigationMenu: View {
     let onClose: () -> Void
     /// The most height the menu may take, so it never reaches the toolbar, which the keyboard pushes up.
     var maxHeight: CGFloat = .infinity
+    /// Whether the level it opens on starts at its top rather than at the current row: as the navigation
+    /// button opens it. Every level the user moves to after starts at the current row.
+    var opensAtTop = false
+
+    @State private var hasMovedLevel = false
 
     @State private var rename: RenameRequest?
     @State private var renameText = ""
@@ -341,11 +346,13 @@ struct TerminalNavigationMenu: View {
                     VStack(spacing: 0) { rows }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                // Each level opens with the session, window or pane the user is on in view.
-                .onAppear { proxy.scrollTo(TerminalNavigationRow.currentAnchor, anchor: .center) }
-                .onChange(of: level) { _, _ in
-                    Task { @MainActor in proxy.scrollTo(TerminalNavigationRow.currentAnchor, anchor: .center) }
-                }
+                // A fresh scroll view per level, so each opens with the session, window or pane the user is on
+                // in view once its rows are laid out, instead of keeping the last level's offset.
+                .id(level)
+                .onAppear { if !opensAtTop || hasMovedLevel { scrollToCurrent(proxy) } }
+                .onChange(of: level) { _, _ in hasMovedLevel = true; scrollToCurrent(proxy) }
+                // A tap on the title while the button's menu is open: its part's level, at the current row.
+                .onChange(of: opensAtTop) { _, atTop in if !atTop { scrollToCurrent(proxy) } }
             }
             // Its rows scroll in what's left below the header, at most 420.
             .frame(maxHeight: max(Self.rowHeight, min(420, maxHeight - Self.headerHeight)))
@@ -375,6 +382,11 @@ struct TerminalNavigationMenu: View {
         } message: { request in
             Text(request.confirmation.message)
         }
+    }
+
+    /// After the level's rows have laid out: scrolling at once lands on the old rows, or on none.
+    private func scrollToCurrent(_ proxy: ScrollViewProxy) {
+        DispatchQueue.main.async { proxy.scrollTo(TerminalNavigationRow.currentAnchor, anchor: .center) }
     }
 
     // MARK: Header
@@ -543,12 +555,14 @@ struct TerminalNavigationMenu: View {
 
     @ViewBuilder
     private func paneRows(_ windowID: UUID) -> some View {
+        // Another window's active pane isn't where the user is, so only the current window's is marked.
+        let isCurrentWindow = topology.windows.first(where: \.isCurrent)?.id == windowID
         ForEach(topology.panes(windowID)) { pane in
             TerminalNavigationRow(
                 identifier: "terminal.navigation.pane.\(pane.title)",
                 title: pane.title,
                 detail: pane.detail.isEmpty ? nil : pane.detail,
-                isCurrent: pane.isCurrent,
+                isCurrent: isCurrentWindow && pane.isCurrent,
                 indicator: pane.agentState.map { .agent($0) },
                 hasChildren: true,
                 clampsText: true,
