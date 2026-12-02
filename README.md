@@ -41,6 +41,8 @@ VoiceMux is in public beta on TestFlight: [join the beta](https://testflight.app
 
 ## Building from source
 
+Setting up a new machine, including the voice agent and release secrets: see [docs/setup.md](docs/setup.md).
+
 Requirements:
 
 - Xcode 26 or later
