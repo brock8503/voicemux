@@ -112,6 +112,11 @@ struct GhosttySurfaceScrollState: Equatable {
     var maxRow: UInt64 {
         total > len ? total - len : 0
     }
+
+    /// How many rows the viewport sits above the newest one.
+    var rowsAboveBottom: UInt64 {
+        maxRow > offset ? maxRow - offset : 0
+    }
 }
 
 enum GhosttySurfaceScrollRoute: Equatable {

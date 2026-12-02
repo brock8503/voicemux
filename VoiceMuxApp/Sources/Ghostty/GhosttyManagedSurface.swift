@@ -64,6 +64,8 @@ final class GhosttyManagedSurface {
     private(set) var scrollState: GhosttySurfaceScrollState
     private(set) var scrollRoute: GhosttySurfaceScrollRoute
     var onScrollStateChange: (() -> Void)?
+    /// For the screen's scroll to bottom button, apart from the pane viewport that owns `onScrollStateChange`.
+    var onScrollPositionChange: (() -> Void)?
     var onLocalSelectionGeometryChange: (() -> Void)?
     var onRendererRecoveryChange: (() -> Void)?
 
@@ -140,6 +142,7 @@ final class GhosttyManagedSurface {
 
     func prepareForPermanentRemoval() {
         onScrollStateChange = nil
+        onScrollPositionChange = nil
         setFocused(false)
         setVisible(false)
         view.isHidden = true
@@ -177,7 +180,10 @@ final class GhosttyManagedSurface {
         let changed = state.scrollState != scrollState || state.scrollRoute != scrollRoute
         scrollState = state.scrollState
         scrollRoute = state.scrollRoute
-        if changed { onScrollStateChange?() }
+        if changed {
+            onScrollStateChange?()
+            onScrollPositionChange?()
+        }
         onLocalSelectionGeometryChange?()
     }
 
@@ -251,6 +257,7 @@ final class GhosttyManagedSurface {
         guard next != scrollState else { return scrollState }
         scrollState = next
         onScrollStateChange?()
+        onScrollPositionChange?()
         onLocalSelectionGeometryChange?()
         return scrollState
     }

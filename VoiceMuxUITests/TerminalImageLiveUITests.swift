@@ -59,6 +59,34 @@ final class TerminalImageLiveUITests: VoiceMuxUITestCase {
         recordPaneExpectation(session: session, marker: "REPLY-OK")
     }
 
+    /// Not an image, but the same live pane: scrolled up through `seq` output, the scroll to bottom button shows;
+    /// tapping it returns the pane to its newest line and the button goes.
+    func testLiveScrollToBottomButtonReturnsToTheBottom() throws {
+        _ = try startLiveSession()
+        typeIntoTerminal("clear; seq 1 400")
+        hideKeyboard()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+
+        let button = app.buttons["terminal.scrollToBottom"]
+        XCTAssertFalse(button.exists, "the button shows at the bottom")
+        let screen = app.otherElements["terminal.screen"]
+        XCTAssertTrue(screen.waitForExistence(timeout: 5), "no terminal screen")
+        screen.swipeDown(velocity: .slow)
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "scrolling up did not show the button")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        attachScreenshot(named: "scroll-to-bottom-shown")
+
+        button.tap()
+        let gone = NSPredicate(format: "exists == false")
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: gone, object: button)], timeout: 5),
+            .completed,
+            "the button stayed after returning to the bottom"
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        attachScreenshot(named: "scroll-to-bottom-hidden")
+    }
+
     /// Sends a passthrough-wrapped Kitty graphics query and prints REPLY-OK if the terminal answers within 3 s.
     private static let graphicsQueryScript = #"""
     import os, select, sys, termios, time, tty

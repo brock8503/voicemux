@@ -115,6 +115,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var attachmentPhotoSelections: [PhotosPickerItem] = []
     @State private var attachmentPreviewRequest: AttachmentPreviewRequest?
     @State private var terminalImagePreview = GhosttyTerminalImagePreviewPresentation()
+    @State private var scrollToBottomTracker = GhosttyScrollToBottomTracker()
     @State private var attachmentNotice: GhosttyAttachmentNotice?
     @State private var composerRevision: UInt64 = 0
 #if DEBUG
@@ -543,6 +544,20 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 .onChange(of: bottomChromeHeight, initial: true) { _, chrome in
                     TerminalBottomOverscan.points = chrome + Self.windowSafeAreaBottom
                 }
+            }
+            // Over the terminal's bottom edge, which is the top of the toolbar, so the button rides up with
+            // the keyboard and with a taller compose bar.
+            .overlay(alignment: .bottom) {
+                GhosttyScrollToBottomButtonView(isVisible: isScrollToBottomButtonVisible) {
+                    scrollToBottomTracker.scrollToBottom()
+                }
+                .padding(.bottom, 8)
+            }
+            .onChange(of: model.focusedInputSurfaceID, initial: true) { _, _ in
+                trackFocusedSurfaceScroll()
+            }
+            .onChange(of: screenProjection.viewport) { _, _ in
+                trackFocusedSurfaceScroll()
             }
             // Text fades softly under the status bar and top bar, and under the toolbar. Overlays, so the
             // terminal's layout doesn't change; the bars draw above them.
@@ -992,6 +1007,19 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             || isShortcutsSettingsPresented || shortcutEditorRequest != nil
             || attachmentPreviewRequest != nil || isAttachmentCameraPresented
             || terminalImagePreview.image != nil
+    }
+
+    /// The focused pane is scrolled up, and nothing covers the terminal or stands in for it: not the
+    /// overview's sheet, which shows every pane, nor the last screen kept while reconnecting.
+    private var isScrollToBottomButtonVisible: Bool {
+        scrollToBottomTracker.isScrolledUp && isSelected && selectionSheet == nil
+            && !isBottomChromeCovered && !isHoldingInput
+    }
+
+    private func trackFocusedSurfaceScroll() {
+        scrollToBottomTracker.track(
+            model.focusedInputSurfaceID.flatMap { model.terminalManagedSurfaceLookup.managedSurface(for: $0) }
+        )
     }
 
     private var isTransientInputOwnerPresented: Bool {
