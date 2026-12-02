@@ -82,8 +82,11 @@ in the foreground. When the new screen draws, each of its panes opens where
 the user had scrolled the same tmux pane in the kept terminal
 (`VoiceMuxRootModel.carryKeptScrollPositions`), counted in rows above the
 bottom, since both terminals end at the same recent lines but the new one may
-hold less history. A pane with less history opens at its top; a pane that was at
-the bottom, or that is gone, stays at the bottom. It forwards no keys, mouse reports, or pane
+hold less history. A pane whose history is too short to reach that row opens at
+the bottom, on live output, as does a pane that was at the bottom; a pane that
+is gone has nothing to restore. The pane's history is already in place then,
+since the control client hands a pane's terminal to the app only after its
+history capture. It forwards no keys, mouse reports, or pane
 selection. It is released when the new runtime connects, on a restart, when the
 reconnect fails, or when the session closes. A retry that fails while the app
 is in the background keeps it, since returning to the foreground retries again;

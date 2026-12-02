@@ -234,7 +234,7 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
     }
 
     /// A reconnect's new terminal opens where the user had scrolled the kept one: the same number of rows
-    /// above the bottom, the top of its history when it has fewer, and the bottom when the kept one was there.
+    /// above the bottom, or the bottom when the kept one was there or the new one holds too little history.
     func testKeptScrollPositionCarriesToTheNewTerminal() async throws {
         let kept = try await makeNativeFixture()
         defer { kept.window.isHidden = true }
@@ -266,7 +266,11 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         keptSurface.scrollToPosition(row: 0, cellOffset: 0)
         shortSurface.restore(keptSurface.keptScrollPosition)
         XCTAssertLessThan(shortSurface.scrollState.maxRow, keptMax)
-        XCTAssertEqual(shortSurface.scrollState.offset, 0, "a shorter history opens at its top")
+        XCTAssertGreaterThan(shortSurface.scrollState.maxRow, 0)
+        XCTAssertEqual(
+            shortSurface.scrollState.offset, shortSurface.scrollState.maxRow,
+            "a history too short for the kept position opens at the bottom, not the top"
+        )
 
         for fixture in [kept, fresh, short] { await fixture.session.shutdown() }
     }
