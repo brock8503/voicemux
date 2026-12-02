@@ -86,7 +86,12 @@ hold less history. A pane whose history is too short to reach that row opens at
 the bottom, on live output, as does a pane that was at the bottom; a pane that
 is gone has nothing to restore. The pane's history is already in place then,
 since the control client hands a pane's terminal to the app only after its
-history capture. It forwards no keys, mouse reports, or pane
+history capture. When tmux later rehydrates a pane (after a resize its terminal
+couldn't follow, a history capture too large to send, or a program leaving the
+alternate screen at another size), the erase and replay would send a scrolled
+viewport to the bottom, so the active pane opens again the same rows above the
+bottom (`GhosttyManagedSurface.terminalDidChange`), unless input went to it
+since the last change. It forwards no keys, mouse reports, or pane
 selection. It is released when the new runtime connects, on a restart, when the
 reconnect fails, or when the session closes. A retry that fails while the app
 is in the background keeps it, since returning to the foreground retries again;

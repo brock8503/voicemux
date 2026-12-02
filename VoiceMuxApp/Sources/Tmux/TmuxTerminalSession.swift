@@ -283,7 +283,7 @@ final class TmuxTerminalSession: ObservableObject {
     }
 
     private func handleActivePaneChanged(_ paneID: TmuxPaneID) {
-        surfacesByPaneID[paneID]?.renderer.refreshInteractionState()
+        surfacesByPaneID[paneID]?.renderer.terminalDidChange()
     }
 
     private func handleRendererFailure(_ paneID: TmuxPaneID) {
