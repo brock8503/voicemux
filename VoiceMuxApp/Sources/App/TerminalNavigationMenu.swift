@@ -45,6 +45,22 @@ struct TerminalNavigationPane: Identifiable, Equatable {
     /// Whether `title` is the pane's own (its title, name or command) rather than "Pane N", which stands in
     /// until the server has said what the pane is.
     var isNamed = true
+    var agentState: TerminalPaneAgentState? = nil
+}
+
+/// A coding agent's state in a pane, as `tmux-agent-status` records it in `@agent_active`.
+enum TerminalPaneAgentState: Equatable, Sendable {
+    case idle, working, needsAttention
+
+    /// "0", "1" or "2"; anything else is no agent.
+    init?(tmuxValue: some StringProtocol) {
+        switch tmuxValue {
+        case "0": self = .idle
+        case "1": self = .working
+        case "2": self = .needsAttention
+        default: return nil
+        }
+    }
 }
 
 /// "session › window › pane": where the user is, as the terminal's top row names it.
@@ -268,7 +284,8 @@ enum TerminalNavigationProjection {
                 isCurrent: pane.id == projection.selectedPaneID,
                 renameField: pane.renameField,
                 closeConfirmation: pane.closeConfirmation,
-                isNamed: name != nil
+                isNamed: name != nil,
+                agentState: pane.agentState
             )
         }
     }
@@ -492,7 +509,7 @@ struct TerminalNavigationMenu: View {
                 title: window.name,
                 detail: "\(window.paneCount) \(window.paneCount == 1 ? "pane" : "panes")",
                 isCurrent: window.isCurrent,
-                indicator: nil,
+                indicator: window.isCurrent ? .connected : nil,
                 hasChildren: true,
                 onConnect: { onClose(); topology.selectWindow(window.id) },
                 onOpen: { level = .panes(windowID: window.id) }
@@ -524,7 +541,7 @@ struct TerminalNavigationMenu: View {
                 title: pane.title,
                 detail: pane.detail.isEmpty ? nil : pane.detail,
                 isCurrent: pane.isCurrent,
-                indicator: nil,
+                indicator: .forPane(isFocused: pane.isCurrent, agent: pane.agentState),
                 hasChildren: true,
                 clampsText: true,
                 onConnect: { onClose(); topology.selectWindow(windowID); topology.selectPane(pane.id) },
@@ -611,6 +628,14 @@ struct TerminalNavigationMenu: View {
 
 enum TerminalNavigationIndicator: Equatable {
     case connected
+    /// A pane: the green dot when it is focused, inside a ring colored by its agent's state when it has one.
+    case pane(isFocused: Bool, agent: TerminalPaneAgentState?)
+
+    /// Nil when there is nothing to show: an unfocused pane without an agent.
+    static func forPane(isFocused: Bool, agent: TerminalPaneAgentState?) -> TerminalNavigationIndicator? {
+        guard isFocused || agent != nil else { return nil }
+        return .pane(isFocused: isFocused, agent: agent)
+    }
 }
 
 /// A row with two targets: the leading icon goes there now, the title opens the level under it.
@@ -696,8 +721,36 @@ private struct TerminalNavigationRow: View {
         case .connected:
             Circle().fill(Color.green).frame(width: 8, height: 8)
                 .accessibilityLabel("Connected")
+        case .pane(let isFocused, let agent):
+            ZStack {
+                if let agent {
+                    // The colors of the tmux window navigator's dots (prefix+w).
+                    Circle().strokeBorder(Self.color(agent), lineWidth: 2).frame(width: 14, height: 14)
+                }
+                if isFocused { Circle().fill(Color.green).frame(width: 8, height: 8) }
+            }
+            .accessibilityElement()
+            .accessibilityLabel([isFocused ? "Focused" : nil, agent.map(Self.label)].compactMap { $0 }.joined(separator: ", "))
         case nil:
             Color.clear
+        }
+    }
+}
+
+extension TerminalNavigationRow {
+    static func color(_ state: TerminalPaneAgentState) -> Color {
+        switch state {
+        case .idle: Color.gray
+        case .working: Color.green
+        case .needsAttention: Color.orange
+        }
+    }
+
+    static func label(_ state: TerminalPaneAgentState) -> String {
+        switch state {
+        case .idle: "Agent idle"
+        case .working: "Agent working"
+        case .needsAttention: "Agent needs attention"
         }
     }
 }

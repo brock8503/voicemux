@@ -660,6 +660,8 @@ struct GhosttyPaneSelectionSheetRenderProjection: Equatable, Sendable {
         var renameField: TerminalRenameField? = nil
         /// The pane's own name in its backend, tmux's `#{pane_title}`; nil until known.
         var title: String? = nil
+        /// The coding agent's state in the pane, when one runs there; nil otherwise or until known.
+        var agentState: TerminalPaneAgentState? = nil
     }
 
     let panes: [Pane]

@@ -364,7 +364,7 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         let runtime = try GhosttyKitRuntime()
         let session = makeSession(runtime: runtime)
         let adapter = TmuxTerminalScreenAdapter()
-        var replies = ["%10\tclaude-ui-polish\n", "%10\tclaude-renamed\n"]
+        var replies = ["%10\t1\tclaude-ui-polish\n", "%10\t1\tclaude-renamed\n"]
         adapter.paneTitlesQuery = { command in
             XCTAssertEqual(command, TmuxTerminalScreenAdapter.paneTitlesCommand)
             return replies.isEmpty ? "" : replies.removeFirst()

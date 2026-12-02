@@ -16,6 +16,8 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     private var controller: TmuxSessionController?
     /// tmux's name for each pane (`#{pane_title}`), as the navigation menu shows it.
     @Published private(set) var paneTitles: [TmuxPaneID: String] = [:]
+    /// Each agent pane's state (`#{@agent_active}`, set by `tmux-agent-status`), asked with the titles.
+    @Published private(set) var paneAgentStates: [TmuxPaneID: TerminalPaneAgentState] = [:]
     /// Runs `paneTitlesCommand`; tests replace it, the app asks the session's controller.
     var paneTitlesQuery: (@MainActor (String) async throws -> String)?
     private var isRefreshingPaneTitles = false
@@ -683,6 +685,8 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
             if let reply {
                 let titles = Self.parsePaneTitles(reply)
                 if titles != self.paneTitles { self.paneTitles = titles }
+                let states = Self.parsePaneAgentStates(reply)
+                if states != self.paneAgentStates { self.paneAgentStates = states }
             }
             if self.needsPaneTitlesRefresh {
                 self.needsPaneTitlesRefresh = false
@@ -691,17 +695,27 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         }
     }
 
-    nonisolated static let paneTitlesCommand = "list-panes -s -F '#{pane_id}\t#{pane_title}'"
+    nonisolated static let paneTitlesCommand = "list-panes -s -F '#{pane_id}\t#{@agent_active}\t#{pane_title}'"
 
-    /// `%12<tab>name` lines from `paneTitlesCommand`.
-    nonisolated static func parsePaneTitles(_ reply: String) -> [TmuxPaneID: String] {
-        var titles: [TmuxPaneID: String] = [:]
-        for line in reply.split(whereSeparator: \.isNewline) {
-            let parts = line.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
-            guard parts.count == 2, parts[0].hasPrefix("%"), let raw = UInt64(parts[0].dropFirst()) else { continue }
-            titles[TmuxPaneID(rawValue: raw)] = String(parts[1])
+    /// `%12<tab>agent state<tab>name` lines from `paneTitlesCommand`.
+    nonisolated private static func paneLines(_ reply: String) -> [(TmuxPaneID, Substring, Substring)] {
+        reply.split(whereSeparator: \.isNewline).compactMap { line in
+            let parts = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
+            guard parts.count == 3, parts[0].hasPrefix("%"), let raw = UInt64(parts[0].dropFirst()) else { return nil }
+            return (TmuxPaneID(rawValue: raw), parts[1], parts[2])
         }
-        return titles
+    }
+
+    nonisolated static func parsePaneTitles(_ reply: String) -> [TmuxPaneID: String] {
+        Dictionary(paneLines(reply).map { ($0.0, String($0.2)) }, uniquingKeysWith: { $1 })
+    }
+
+    /// Panes whose agent state is set; a pane without an agent has none.
+    nonisolated static func parsePaneAgentStates(_ reply: String) -> [TmuxPaneID: TerminalPaneAgentState] {
+        Dictionary(
+            paneLines(reply).compactMap { id, state, _ in TerminalPaneAgentState(tmuxValue: state).map { (id, $0) } },
+            uniquingKeysWith: { $1 }
+        )
     }
 
     func focusPane(_ id: UUID) -> GhosttyTerminalActionOutcome {
@@ -1012,7 +1026,9 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         )
         let titled = untitled.panes.map { pane in
             var pane = pane
-            pane.title = identities.paneID(for: pane.id).flatMap { paneTitles[$0] }
+            let paneID = identities.paneID(for: pane.id)
+            pane.title = paneID.flatMap { paneTitles[$0] }
+            pane.agentState = paneID.flatMap { paneAgentStates[$0] }
             return pane
         }
         let projection = GhosttyPaneSelectionSheetRenderProjection(
