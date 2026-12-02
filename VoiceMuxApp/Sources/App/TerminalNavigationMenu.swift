@@ -480,7 +480,7 @@ struct TerminalNavigationMenu: View {
                 title: session.name,
                 detail: sessionWindowCount(session).map { "\($0) \(windowNounWord($0))" },
                 isCurrent: session.isCurrent,
-                indicator: session.isConnected ? .connected : nil,
+                indicator: nil,
                 // Only the session on screen has live windows to list.
                 hasChildren: session.isCurrent,
                 onConnect: { onClose(); if !session.isCurrent { context.openSession(session.id) } },
