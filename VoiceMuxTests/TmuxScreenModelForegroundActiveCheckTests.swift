@@ -113,6 +113,25 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         await model.stop()
     }
 
+    /// A runtime that has not attached yet (a retry still connecting) is not disconnected: returning to the
+    /// foreground reports nothing for it.
+    func testForegroundBeforeTheFirstConnectionReportsNoDisconnect() async throws {
+        var updates: [TerminalRuntimeStateUpdate] = []
+        let model = TmuxScreenModel(
+            target: makeTarget(),
+            sessionInstanceID: UUID(),
+            transportFactory: { _ in ForegroundInactiveTransport(isActive: true) },
+            onRuntimeStateChange: { updates.append($0) }
+        )
+        updates.removeAll()
+
+        model.handleAppLifecyclePhase(.active)
+        try await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertEqual(updates.filter { $0.source == .foreground }, [])
+        await model.stop()
+    }
+
     func testForegroundInvalidatesInactiveTransportAndReportsForegroundDisconnect() async throws {
         let target = makeTarget()
         let instanceID = UUID()

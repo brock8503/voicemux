@@ -289,6 +289,45 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         XCTAssertFalse(carryover.hasFrozenFrame)
     }
 
+    /// The on-device sequence: the connection drops in the background and its retry starts; the app comes back
+    /// while that retry is still connecting, and the retry's runtime, not attached yet, answers the return with a
+    /// disconnected report. The retry is still in flight, so the last screen stays until the new screen draws.
+    func testAForegroundDisconnectReportDuringAnInFlightRetryKeepsTheScreen() async throws {
+        let (harness, a, _) = try await connectedPair()
+        harness.model.showActiveSession(a.id)
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        carryover.keep(UIView())
+        harness.model.handleAppLifecyclePhase(.background)
+        guard case .automaticReconnectStarted(.transportLoss, _) = try report(.disconnected(Self.lost), .runtime, a.id, harness)
+        else { return XCTFail("no transport-loss retry") }
+        harness.model.handleAppLifecyclePhase(.active)
+
+        let outcome = try report(.disconnected(Self.unknown), .foreground, a.id, harness)
+
+        if case .applied(.disconnected) = outcome { XCTFail("the in-flight retry was overridden: \(outcome)") }
+        XCTAssertTrue(carryover.hasFrozenFrame, "a retry in flight keeps the last screen")
+        XCTAssertEqual(session(a.id, in: harness)?.runtimeState, .reconnecting(.transportLoss))
+        XCTAssertEqual(reconnectingOverlay(a.id, harness), .reconnecting)
+
+        _ = try report(.connecting, .runtime, a.id, harness)
+        XCTAssertTrue(carryover.hasFrozenFrame, "the last screen stays until the new screen draws")
+        XCTAssertEqual(reconnectingOverlay(a.id, harness), .reconnecting)
+    }
+
+    /// With no retry in flight, a foreground disconnected report that starts no retry is a settled failure, as
+    /// before: the failure panel shows without the last screen.
+    func testAForegroundDisconnectReportWithNoRetryInFlightSettles() async throws {
+        let (harness, a, _) = try await connectedPair()
+        harness.model.showActiveSession(a.id)
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        carryover.keep(UIView())
+
+        let outcome = try report(.disconnected(Self.unknown), .foreground, a.id, harness)
+
+        XCTAssertEqual(outcome, .applied(.disconnected(Self.unknown)))
+        XCTAssertFalse(carryover.hasFrozenFrame)
+    }
+
     // MARK: Disconnect
 
     func testDisconnectRemovesTheCarryover() async throws {
@@ -454,6 +493,7 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
     // MARK: Helpers
 
     private static let lost = TerminalDisconnectReason(kind: .transportIO, message: "closed")
+    private static let unknown = TerminalDisconnectReason(kind: .unknown, message: "disconnected")
     private static let unreachable = TerminalDisconnectReason(kind: .serverUnreachable, message: "no route")
 
     private func report(

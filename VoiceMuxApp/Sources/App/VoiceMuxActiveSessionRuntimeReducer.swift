@@ -24,10 +24,15 @@ enum VoiceMuxActiveSessionRuntimeReducer {
             )
         }
 
-        let nextState = resolvedRuntimeState(
-            update.state,
-            current: activeSessions[index].runtimeState
-        )
+        // A retry in flight answers for itself: its runtime's own reports settle it. A foreground report of a
+        // disconnect meanwhile (from the retry's runtime, not attached yet) is not a settled failure: the session
+        // stays reconnecting, and keeps its last screen.
+        let retryInFlight: Bool = if update.source == .foreground,
+                                     case .reconnecting = activeSessions[index].runtimeState,
+                                     case .disconnected = update.state { true } else { false }
+        let nextState = retryInFlight
+            ? activeSessions[index].runtimeState
+            : resolvedRuntimeState(update.state, current: activeSessions[index].runtimeState)
         activeSessions[index].applyRuntimeState(nextState)
 
         guard let requestedReconnectSource else {

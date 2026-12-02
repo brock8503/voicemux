@@ -49,6 +49,8 @@ final class TmuxScreenModel: ObservableObject {
     private var transportFailureObservation: AnyCancellable?
     private var presentationObservation: AnyCancellable?
     private var stopped = false
+    /// Whether the session has moved past its initial `.detached(nil)`; until then it has not been connected.
+    private var hasLeftInitialState = false
     private var initialViewport: TmuxControlViewport?
     private var lastSubmittedClientSize: TmuxSessionController.ClientSize?
     private var lastStableClientSize: TmuxSessionController.ClientSize?
@@ -296,6 +298,10 @@ final class TmuxScreenModel: ObservableObject {
         switch session.state {
         case .attaching, .syncing, .ready:
             return nil
+        case .detached(nil) where !hasLeftInitialState && session.transportFailure == nil:
+            // Not attached yet (waiting for its viewport, or still connecting): a connection still to come,
+            // not a disconnect.
+            return nil
         case .detached, .closed:
             return currentRuntimeState(for: session.state, connecting: false)
         }
@@ -380,6 +386,7 @@ final class TmuxScreenModel: ObservableObject {
     // MARK: Domain state reporting
 
     private func handleSessionState(_ state: TmuxSessionController.SessionState) {
+        if state != .detached(nil) { hasLeftInitialState = true }
         if case .ready = state {
             pendingForegroundInactiveReason = nil
         }

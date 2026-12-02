@@ -82,6 +82,9 @@ that holds for a server found unreachable too, which while suspended is usually
 just the network. Each return to the foreground earns one foreground retry. A
 retry still connecting when the app returns has no failure to report then, so
 when it fails later it is given that foreground retry instead of settling.
+Nor does the return itself settle it: a runtime that has not attached yet
+reports no foreground disconnect, and a foreground disconnect report while the
+session is reconnecting leaves it reconnecting with its last screen.
 
 `VoiceMuxReconnectLog` keeps the last 100 reconnect events in memory, in
 Release too, for Settings' "Copy reconnect log": launch, lifecycle phases,
