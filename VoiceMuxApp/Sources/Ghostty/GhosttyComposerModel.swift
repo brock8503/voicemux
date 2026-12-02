@@ -18,6 +18,20 @@ private struct GhosttyPhotoPickerTransfer: Transferable, Sendable {
     }
 }
 
+/// A video from the library, received as its original file and staged as it is: it is never re-encoded.
+private struct GhosttyVideoPickerTransfer: Transferable, Sendable {
+    let stagedURL: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .movie) { receivedFile in
+            let stagedURL = try await GhosttyAttachmentStagingStore.stageFileURL(
+                receivedFile.file
+            )
+            return GhosttyVideoPickerTransfer(stagedURL: stagedURL)
+        }
+    }
+}
+
 @MainActor
 struct GhosttyComposerSubmissionDestination {
     let workspaceID: UUID
@@ -56,6 +70,7 @@ final class GhosttyComposerModel: ObservableObject {
 
     private enum AttachmentPreparationSource {
         case photo(PhotosPickerItem)
+        case video(loadStagedFile: @Sendable () async throws -> URL?)
         case capturedPhoto(UIImage)
         case pictureFile(GhosttySecurityScopedAttachmentFile)
         case pastedFile(URL)
@@ -88,6 +103,8 @@ final class GhosttyComposerModel: ObservableObject {
     /// How many photos the draft has named, so a removed photo's number is never given to another photo. It starts
     /// again once the draft holds no photo.
     private var photosNamed = 0
+    /// The same for videos, which are numbered apart from photos.
+    private var videosNamed = 0
     @Published var statusMessage: String?
     @Published private(set) var isSubmitting = false
     @Published private var attachmentTransferState: AttachmentTransferState?
@@ -219,12 +236,50 @@ final class GhosttyComposerModel: ObservableObject {
         _ items: [PhotosPickerItem],
         preparing transferService: any GhosttyAttachmentTransferService
     ) -> Bool {
-        let pendingAttachments = appendPhotoPlaceholders(contentTypes: items.map(\.supportedContentTypes))
+        addPickedMedia(
+            items.map { item in
+                guard GhosttyPendingAttachment.mediaKind(item.supportedContentTypes) == .video else {
+                    return .photo(item)
+                }
+                return .video(contentTypes: item.supportedContentTypes) {
+                    try await item.loadTransferable(type: GhosttyVideoPickerTransfer.self)?.stagedURL
+                }
+            },
+            preparing: transferService
+        )
+    }
+
+    /// What was picked in the photo library. A video is loaded by `loadStagedFile`, which stages its original file.
+    enum PickedMedia {
+        case photo(PhotosPickerItem)
+        case video(contentTypes: [UTType], loadStagedFile: @Sendable () async throws -> URL?)
+
+        var contentTypes: [UTType] {
+            switch self {
+            case .photo(let item): item.supportedContentTypes
+            case .video(let contentTypes, _): contentTypes
+            }
+        }
+    }
+
+    /// Photos and videos picked in the library, in the order picked. Anything that is neither is left out.
+    @discardableResult
+    func addPickedMedia(
+        _ media: [PickedMedia],
+        preparing transferService: any GhosttyAttachmentTransferService
+    ) -> Bool {
+        let media = media.filter { [.photo, .video].contains(GhosttyPendingAttachment.mediaKind($0.contentTypes)) }
+        let pendingAttachments = appendPhotoPlaceholders(contentTypes: media.map(\.contentTypes))
         guard !pendingAttachments.isEmpty else { return false }
 
         prepareTransfer(transferService)
-        for (item, attachment) in zip(items, pendingAttachments) {
-            beginAttachmentPreparation(attachment.id, from: .photo(item))
+        for (picked, attachment) in zip(media, pendingAttachments) {
+            switch picked {
+            case .photo(let item):
+                beginAttachmentPreparation(attachment.id, from: .photo(item))
+            case .video(_, let loadStagedFile):
+                beginAttachmentPreparation(attachment.id, from: .video(loadStagedFile: loadStagedFile))
+            }
         }
         return true
     }
@@ -245,14 +300,26 @@ final class GhosttyComposerModel: ObservableObject {
         if !attachments.contains(where: { $0.kind == .photo }) {
             photosNamed = 0
         }
+        if !attachments.contains(where: { $0.kind == .video }) {
+            videosNamed = 0
+        }
         let pendingAttachments = GhosttyPendingAttachment.mediaSelections(
             contentTypes: contentTypes,
-            photosAlreadyNamed: photosNamed
+            photosAlreadyNamed: photosNamed,
+            videosAlreadyNamed: videosNamed
         )
         guard !pendingAttachments.isEmpty else { return [] }
 
-        photosNamed += pendingAttachments.count
-        attachments = attachments.map { $0.numberedAsFirstPhoto() } + pendingAttachments
+        let addedPhotos = pendingAttachments.filter { $0.kind == .photo }.count
+        let addedVideos = pendingAttachments.count - addedPhotos
+        photosNamed += addedPhotos
+        videosNamed += addedVideos
+        attachments = attachments.map { attachment in
+            var attachment = attachment
+            if addedPhotos > 0 { attachment = attachment.numberedAsFirstPhoto() }
+            if addedVideos > 0 { attachment = attachment.numberedAsFirstVideo() }
+            return attachment
+        } + pendingAttachments
         statusMessage = nil
         return pendingAttachments
     }
@@ -531,6 +598,12 @@ final class GhosttyComposerModel: ObservableObject {
                         throw error
                     }
                 }
+            case .video(let loadStagedFile):
+                await prepareVideoAttachment(
+                    attachmentID: attachmentID,
+                    attemptID: attemptID,
+                    loadStagedFile: loadStagedFile
+                )
             case .capturedPhoto(let image):
                 // The camera's JPEG is already made the way a picture is sent.
                 await preparePhotoAttachment(attachmentID: attachmentID, attemptID: attemptID) {
@@ -607,6 +680,37 @@ final class GhosttyComposerModel: ObservableObject {
                 to: attachmentID,
                 attemptID: attemptID
             )
+        } catch is CancellationError {
+            if let stagedURL {
+                GhosttyAttachmentStagingStore.cleanupSynchronously([stagedURL])
+            }
+        } catch {
+            if let stagedURL {
+                GhosttyAttachmentStagingStore.cleanupSynchronously([stagedURL])
+            }
+            failAttachmentPreparation(attachmentID, attemptID: attemptID)
+        }
+    }
+
+    /// A video is staged as its original file and sent as it is. It keeps the title it has then, as a photo does.
+    private func prepareVideoAttachment(
+        attachmentID: GhosttyPendingAttachment.ID,
+        attemptID: UUID,
+        loadStagedFile: @Sendable () async throws -> URL?
+    ) async {
+        guard let title = attachments.first(where: { $0.id == attachmentID })?.title else {
+            failAttachmentPreparation(attachmentID, attemptID: attemptID)
+            return
+        }
+        var stagedURL: URL?
+        do {
+            guard let url = try await loadStagedFile() else {
+                failAttachmentPreparation(attachmentID, attemptID: attemptID)
+                return
+            }
+            stagedURL = url
+            try Task.checkCancellation()
+            applyPreparedAttachment(.video(title: title, fileURL: url), to: attachmentID, attemptID: attemptID)
         } catch is CancellationError {
             if let stagedURL {
                 GhosttyAttachmentStagingStore.cleanupSynchronously([stagedURL])

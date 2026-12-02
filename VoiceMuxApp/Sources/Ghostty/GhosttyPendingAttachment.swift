@@ -230,22 +230,35 @@ struct GhosttyPendingAttachment: Identifiable, Equatable, Sendable {
         return filename.isEmpty ? nil : filename
     }
 
-    /// `photosAlreadyNamed` is how many photos the draft has named so far, so photos added in separate picks, or after
-    /// one was removed, still get different names.
+    /// `photosAlreadyNamed` and `videosAlreadyNamed` are how many photos and videos the draft has named so far, so
+    /// ones added in separate picks, or after one was removed, still get different names. Photos and videos are
+    /// numbered apart. Anything that is neither is left out.
     static func mediaSelections(
         contentTypes: [[UTType]],
-        photosAlreadyNamed: Int = 0
+        photosAlreadyNamed: Int = 0,
+        videosAlreadyNamed: Int = 0
     ) -> [GhosttyPendingAttachment] {
-        guard !contentTypes.isEmpty else { return [] }
+        let kinds = contentTypes.map(mediaKind).filter { $0 == .photo || $0 == .video }
+        guard !kinds.isEmpty else { return [] }
 
-        let shouldNumber = photosAlreadyNamed + contentTypes.count > 1
-        return contentTypes.enumerated().compactMap { index, contentTypes in
-            let kind = mediaKind(contentTypes)
-            guard kind == .photo else { return nil }
-
+        let photoCount = kinds.filter { $0 == .photo }.count
+        let videoCount = kinds.count - photoCount
+        let shouldNumberPhotos = photosAlreadyNamed + photoCount > 1
+        let shouldNumberVideos = videosAlreadyNamed + videoCount > 1
+        var photosNamed = photosAlreadyNamed
+        var videosNamed = videosAlreadyNamed
+        return kinds.map { kind in
+            let number: Int?
+            if kind == .photo {
+                photosNamed += 1
+                number = shouldNumberPhotos ? photosNamed : nil
+            } else {
+                videosNamed += 1
+                number = shouldNumberVideos ? videosNamed : nil
+            }
             return GhosttyPendingAttachment(
                 kind: kind,
-                title: mediaTitle(kind, number: shouldNumber ? photosAlreadyNamed + index + 1 : nil),
+                title: mediaTitle(kind, number: number),
                 detail: "Preparing…",
                 preparationState: .preparing
             )
@@ -254,15 +267,34 @@ struct GhosttyPendingAttachment: Identifiable, Equatable, Sendable {
 
     /// The draft's first photo is added unnumbered; once a second photo joins it, it becomes "Photo 1".
     func numberedAsFirstPhoto() -> GhosttyPendingAttachment {
-        guard kind == .photo, title == Self.mediaTitle(.photo, number: nil) else { return self }
+        numberedAsFirst(of: .photo)
+    }
+
+    /// The draft's first video is added unnumbered; once a second video joins it, it becomes "Video 1".
+    func numberedAsFirstVideo() -> GhosttyPendingAttachment {
+        numberedAsFirst(of: .video)
+    }
+
+    private func numberedAsFirst(of numberedKind: Kind) -> GhosttyPendingAttachment {
+        guard kind == numberedKind, title == Self.mediaTitle(kind, number: nil) else { return self }
         return GhosttyPendingAttachment(
             id: id,
             kind: kind,
-            title: Self.mediaTitle(.photo, number: 1),
+            title: Self.mediaTitle(kind, number: 1),
             detail: detail,
             payload: payload,
             previewPayload: previewPayload,
             preparationState: preparationState
+        )
+    }
+
+    /// A video picked from the library, staged as the original file. It is sent under that file's name, as it is.
+    static func video(title: String, fileURL: URL) -> GhosttyPendingAttachment {
+        GhosttyPendingAttachment(
+            kind: .video,
+            title: title,
+            detail: "Video",
+            payload: .file(fileURL)
         )
     }
 
@@ -440,7 +472,7 @@ struct GhosttyPendingAttachment: Identifiable, Equatable, Sendable {
         return "\(fileExtension.uppercased()) file"
     }
 
-    private static func mediaKind(_ contentTypes: [UTType]) -> Kind {
+    static func mediaKind(_ contentTypes: [UTType]) -> Kind {
         if contentTypes.contains(where: { $0.conforms(to: .image) }) {
             return .photo
         }

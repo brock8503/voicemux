@@ -796,7 +796,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 selection: $attachmentPhotoSelections,
                 maxSelectionCount: Self.maxAttachmentPhotoSelectionCount,
                 selectionBehavior: .ordered,
-                matching: .images
+                matching: .any(of: [.images, .videos])
             )
             .fileImporter(
                 isPresented: $isAttachmentFileImporterPresented,
