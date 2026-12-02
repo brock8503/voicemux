@@ -2,13 +2,14 @@ import Foundation
 import XCTest
 import zlib
 
-/// Opt-in live test: `chafa` on the live SSH host prints a Kitty graphics image through tmux, and tapping it opens the
-/// full-screen preview. It runs through `scripts/voicemux_live_ui_test_with_cleanup.sh` and skips without it.
+/// Opt-in live tests: `chafa` on the live SSH host prints a Kitty graphics image through tmux, and tapping it opens the
+/// full-screen preview; a program's graphics query gets the terminal's reply. They run through
+/// `scripts/voicemux_live_ui_test_with_cleanup.sh` and skip without it.
 ///
-/// The host needs `chafa`. tmux drops image escapes unless the pane allows passthrough, so the test turns it on for
-/// its own pane.
+/// The host needs `chafa` and `python3`. tmux drops image escapes unless the pane allows passthrough, so each test
+/// turns it on for its own pane.
 ///
-/// The test attaches its own tmux session, `voicemux-image-live-<uuid>`, recorded in the harness's cleanup
+/// Each test attaches its own tmux session, `voicemux-image-live-<uuid>`, recorded in the harness's cleanup
 /// manifest so the harness removes it.
 final class TerminalImageLiveUITests: VoiceMuxUITestCase {
     private struct LiveSSHConfiguration: Decodable {
@@ -25,7 +26,7 @@ final class TerminalImageLiveUITests: VoiceMuxUITestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         guard harness.runDirectory != nil, harness.fieldsIfEnabled() != nil else {
-            throw XCTSkip("Run the live image test through scripts/voicemux_live_ui_test_with_cleanup.sh.")
+            throw XCTSkip("Run the live image tests through scripts/voicemux_live_ui_test_with_cleanup.sh.")
         }
         try harness.waitForEarlierCleanupThenMarkThisTest()
     }
@@ -42,12 +43,52 @@ final class TerminalImageLiveUITests: VoiceMuxUITestCase {
         }
     }
 
+    /// A program's Kitty graphics query gets the pane terminal's reply back through tmux. The harness captures the
+    /// pane when the test ends and fails the run unless it shows `REPLY-OK`, which the typed line does not contain.
+    func testLiveGraphicsQueryGetsReply() throws {
+        let (ssh, session) = try startLiveSession()
+        let script = "/tmp/voicemux-image-live-\(UUID().uuidString.lowercased()).py"
+        let tmux = ssh.tmuxExecutablePath ?? "tmux"
+        typeIntoTerminal(
+            "\(tmux) set -p allow-passthrough on; printf %s \(Data(Self.graphicsQueryScript.utf8).base64EncodedString())"
+                + " | base64 -d > \(script); clear; python3 -I \(script); rm -f \(script)"
+        )
+        hideKeyboard()
+        RunLoop.current.run(until: Date().addingTimeInterval(5))
+        attachScreenshot(named: "graphics-query-reply")
+        recordPaneExpectation(session: session, marker: "REPLY-OK")
+    }
+
+    /// Sends a passthrough-wrapped Kitty graphics query and prints REPLY-OK if the terminal answers within 3 s.
+    private static let graphicsQueryScript = #"""
+    import os, select, sys, termios, time, tty
+    QUERY = b"\x1bPtmux;\x1b\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\x1b\\\x1b\\"
+    fd = sys.stdin.fileno()
+    saved = termios.tcgetattr(fd)
+    got = b""
+    try:
+        tty.setraw(fd)
+        os.write(sys.stdout.fileno(), QUERY)
+        deadline = time.monotonic() + 3
+        while b"_Gi=31;OK" not in got:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                break
+            ready, _, _ = select.select([fd], [], [], left)
+            if not ready:
+                break
+            got += os.read(fd, 1024)
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
+    print("REPLY-OK" if b"_Gi=31;OK" in got else "NO-REPLY")
+    """#
+
     // MARK: Flow
 
     /// Writes a test PNG on the host, clears the pane and prints the PNG with `command`, then taps the image, checks
     /// the preview opens, closes it, and checks the preview is gone and the keyboard stayed down.
     private func assertImageOpensPreview(tool: String, command: (String) -> String) throws {
-        let ssh = try startLiveSession()
+        let (ssh, _) = try startLiveSession()
         let png = "/tmp/voicemux-image-live-\(UUID().uuidString.lowercased()).png"
         let base64 = Self.quadrantPNG(side: 240).base64EncodedString()
         let tmux = ssh.tmuxExecutablePath ?? "tmux"
@@ -91,7 +132,7 @@ final class TerminalImageLiveUITests: VoiceMuxUITestCase {
     // MARK: Live SSH
 
     /// Seeds the live server, attaches a new `voicemux-image-live-<uuid>` session and waits for its terminal.
-    private func startLiveSession() throws -> LiveSSHConfiguration {
+    private func startLiveSession() throws -> (LiveSSHConfiguration, String) {
         let fields = try XCTUnwrap(harness.fieldsIfEnabled())
         let sshConfigurationPath = try XCTUnwrap(fields["config"], "The cleanup harness marker has no config.")
         let ssh = try JSONDecoder().decode(
@@ -120,7 +161,7 @@ final class TerminalImageLiveUITests: VoiceMuxUITestCase {
         XCTAssertTrue(saved.waitForExistence(timeout: 15), "the seeded session is missing")
         saved.tap()
         waitForTerminalInput(timeout: 60, expectedHostKey: fields["expectedHostKey"])
-        return ssh
+        return (ssh, session)
     }
 
     private func waitForTerminalInput(timeout: TimeInterval, expectedHostKey: String?) {
@@ -175,6 +216,20 @@ final class TerminalImageLiveUITests: VoiceMuxUITestCase {
             throw LiveSSHHarness.Error(description: "Cannot record the live tmux session for cleanup; refusing to create it.")
         }
         try harness.append("\(session)\n", to: path)
+    }
+
+    /// Asks the harness to capture the session's first pane, history included, when the test ends and fail the
+    /// run unless it contains `marker`.
+    private func recordPaneExpectation(session: String, marker: String) {
+        guard let path = harness.recordPath("expectations") else {
+            XCTFail("Live tmux expectations need the cleanup harness's run directory.")
+            return
+        }
+        do {
+            try harness.append("pane-index-history-contains\t\(session)\t1\t\(marker)\n", to: path)
+        } catch {
+            XCTFail("Failed to record the pane expectation: \(error)")
+        }
     }
 
     // MARK: Keyboard and screenshots

@@ -1048,9 +1048,12 @@ runner_restart_pattern="^Restarting after unexpected exit, crash, or test timeou
 
 # No failure diagnostics: collecting them takes up to ten minutes per failure.
 set +e
+# Serially, on the destination itself: the harness cleans up after each test as
+# xcodebuild reports it, and parallel clones report only when they all finish.
 TEST_RUNNER_VOICEMUX_LIVE_RUN_DIR="$run_dir" \
 xcodebuild test-without-building "${common_args[@]}" \
   "${test_args[@]}" \
+  -parallel-testing-enabled NO \
   -collect-test-diagnostics never \
   -resultBundlePath "$result_bundle" 2>&1 |
   tee "$log" |
