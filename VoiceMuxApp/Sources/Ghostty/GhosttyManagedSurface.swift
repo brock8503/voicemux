@@ -270,14 +270,15 @@ final class GhosttyManagedSurface {
     }
 
     /// Moves the viewport to `position`, counted up from this surface's bottom. A history shorter than that
-    /// opens at its top. A pane whose scrolling doesn't move its viewport stays as it is.
+    /// can't show the lines the user was reading, so it opens at the bottom, on live output. A pane whose
+    /// scrolling doesn't move its viewport stays as it is.
     func restore(_ position: GhosttyKeptScrollPosition) {
         guard case .rowsAboveBottom(let rows, let cellOffset) = position else { return }
         refreshInteractionState()
         guard scrollRoute == .viewport else { return }
         let maxRow = scrollState.maxRow
         if rows > maxRow {
-            scrollToPosition(row: 0, cellOffset: 0)
+            scrollToPosition(row: maxRow, cellOffset: 0)
         } else {
             scrollToPosition(row: maxRow - rows, cellOffset: cellOffset)
         }
