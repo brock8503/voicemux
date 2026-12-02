@@ -350,11 +350,12 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         XCTAssertEqual(viewport.panes.map(\.isFocused), [false, true])
         XCTAssertEqual(viewport.paneLines, [
             GhosttyPaneLine(orientation: .vertical, position: 39.5, start: -0.5, end: 24.5, ink: .separator, width: 1, cap: .butt),
-            GhosttyPaneLine(orientation: .horizontal, position: 0, start: 39.5, end: 80, ink: .focus, width: 2, cap: .square, inset: 1),
-            GhosttyPaneLine(orientation: .horizontal, position: 24, start: 39.5, end: 80, ink: .focus, width: 2, cap: .square, inset: -1),
-            GhosttyPaneLine(orientation: .vertical, position: 39.5, start: 0, end: 24, ink: .focus, width: 2, cap: .square),
-            GhosttyPaneLine(orientation: .vertical, position: 80, start: 0, end: 24, ink: .focus, width: 2, cap: .square, inset: -1),
-        ], "the divider in tmux's border, and an outline around the focused pane")
+        ], "the divider in tmux's border")
+        XCTAssertEqual(
+            viewport.paneOutline,
+            GhosttyPaneOutline(left: 39.5, top: 0, right: 80, bottom: 24, windowEdges: [.top, .right, .bottom]),
+            "an outline around the focused pane"
+        )
 
         await session.shutdown()
     }
@@ -416,7 +417,7 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         session.handleTopology(topology(zoomed: false, activePaneID: 11, paneCount: 2))
         let split = adapter.terminalScreenPresentationProjection.viewport
         XCTAssertTrue(split.isOverview)
-        XCTAssertTrue(split.paneLines.contains { $0.ink == .focus && $0.cap == .square },
+        XCTAssertNotNil(split.paneOutline,
                       "the overview outlines the selected pane")
 
         session.handleTopology(topology(zoomed: true, activePaneID: 11, paneCount: 2))

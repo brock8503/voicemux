@@ -161,9 +161,9 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     private var containersBySurfaceID: [UUID: GhosttyPaneScrollContainerView] = [:]
     /// The panes' lines in tmux's border cells, behind the panes.
     private let linesView = GhosttyPaneLinesUIView()
-    /// The lines on the window's own border (`GhosttyPaneLine.isOnWindowBorder`), over the panes: they lie
+    /// The focused pane's box (`GhosttyPaneOutline`), over the panes: its sides on the window's border lie
     /// inside the outer panes, whose backgrounds would hide them from behind.
-    private let borderLinesView = GhosttyPaneLinesUIView()
+    private let outlineView = GhosttyPaneOutlineUIView()
     private var separatorColor = UIColor.clear
     private var trackpadDriver: GhosttyKeyboardCursorTrackpadDriver?
 
@@ -280,7 +280,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         // them, under the top bars (`TerminalTopOverscan`).
         clipsToBounds = false
         addSubview(linesView)
-        addSubview(borderLinesView)
+        addSubview(outlineView)
         NotificationCenter.default.addObserver(
             self, selector: #selector(bottomOverscanDidChange),
             name: TerminalBottomOverscan.didChange, object: nil
@@ -525,7 +525,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
               )
         else {
             linesView.update(lines: [], layout: nil, inks: inks)
-            borderLinesView.update(lines: [], layout: nil, inks: inks)
+            outlineView.update(stroke: nil, color: inks.focus)
             resizeHandlesView.update(projection: .empty, origin: .zero, cellSize: .zero, enabled: false)
             return
         }
@@ -537,9 +537,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         UIView.performWithoutAnimation {
             // Behind the panes, their lines take the grid's canvas the same way (`GhosttyPaneLinesUIView`).
             linesView.frame = CGRect(origin: layout.origin, size: layout.canvasSize)
-            linesView.update(lines: projection.paneLines.filter { !$0.isOnWindowBorder }, layout: layout, inks: inks)
-            borderLinesView.frame = linesView.frame
-            borderLinesView.update(lines: projection.paneLines.filter(\.isOnWindowBorder), layout: layout, inks: inks)
+            linesView.update(lines: projection.paneLines, layout: layout, inks: inks)
+            placeOutline(layout: layout, color: inks.focus)
             for pane in projection.panes {
                 guard let visibleFrame = pane.visibleFrame,
                       let container = containersBySurfaceID[pane.id]
@@ -584,7 +583,39 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             enabled: onResizePane != nil
         )
         insertSubview(resizeHandlesView, belowSubview: startSelectionHandle)
-        insertSubview(borderLinesView, belowSubview: resizeHandlesView)
+        insertSubview(outlineView, belowSubview: resizeHandlesView)
+    }
+
+    /// Over the whole screen, so the outline's top and bottom sides can reach its edges past the bounds.
+    private func placeOutline(layout: GhosttyCompositeViewportLayout, color: UIColor) {
+        // Across, the window's own width; down, from the screen's top edge to its bottom edge, which the
+        // overscans measure from the bounds.
+        let windowFrame = window.map { convert($0.bounds, from: $0) } ?? bounds
+        let screen = CGRect(
+            x: windowFrame.minX,
+            y: bounds.minY - TerminalTopOverscan.points,
+            width: windowFrame.width,
+            height: bounds.height + TerminalTopOverscan.points + TerminalBottomOverscan.points
+        )
+        outlineView.frame = screen
+        let stroke = projection.paneOutline?.stroke(
+            origin: CGPoint(x: layout.origin.x - screen.minX, y: layout.origin.y - screen.minY),
+            cellSize: layout.cellSize,
+            screen: CGRect(origin: .zero, size: screen.size),
+            displayCornerRadius: displayCornerRadius
+        )
+        outlineView.update(stroke: stroke, color: color)
+    }
+
+    private var displayCornerRadius: CGFloat {
+        guard let window else { return 0 }
+        let screen = window.screen
+        return DisplayCornerRadius.points(
+            portraitSize: screen.bounds.size,
+            scale: screen.scale,
+            isPad: traitCollection.userInterfaceIdiom == .pad,
+            hasHomeIndicator: window.safeAreaInsets.bottom > 0
+        )
     }
 
     private func flushLayoutIfPossible() {
@@ -1345,6 +1376,49 @@ final class GhosttyPaneLinesUIView: UIView {
         context.translateBy(x: -layout.origin.x, y: -layout.origin.y)
         GhosttyPaneLine.draw(lines, in: context, layout: layout, scale: paneDisplayScale) { ink in
             inks.color(of: ink).cgColor
+        }
+    }
+}
+
+/// The focused pane's outline (`GhosttyPaneOutline.Stroke`), stroked over the screen it is laid out on.
+final class GhosttyPaneOutlineUIView: UIView {
+    private let shape = CAShapeLayer()
+    private var stroke: GhosttyPaneOutline.Stroke?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = false
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+        shape.fillColor = nil
+        shape.lineWidth = GhosttyPaneOutline.width
+        shape.lineJoin = .miter
+        layer.addSublayer(shape)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(stroke: GhosttyPaneOutline.Stroke?, color: UIColor) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shape.frame = bounds
+        shape.strokeColor = color.cgColor
+        if stroke != self.stroke {
+            self.stroke = stroke
+            shape.path = stroke?.path
+        }
+        CATransaction.commit()
+    }
+
+    override func action(for layer: CALayer, forKey event: String) -> (any CAAction)? {
+        switch event {
+        case "bounds", "position":
+            NSNull()
+        default:
+            super.action(for: layer, forKey: event)
         }
     }
 }

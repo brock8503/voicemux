@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Presentation is established by the pane owner, never inferred from topology.
@@ -266,20 +267,12 @@ struct GhosttyPaneLine: Equatable, Sendable {
     /// In points.
     let width: CGFloat
     let cap: Cap
-    /// In points: how far the line is moved across itself from `position`, toward higher columns or rows when
-    /// positive. A line on the window's border is moved inside it so the canvas does not clip half of it.
-    var inset: CGFloat = 0
-
-    /// Whether the line lies on the window's border, moved inside it (`inset`), rather than in a border
-    /// cell between panes: it then covers the edge of a pane, and is drawn over the panes.
-    var isOnWindowBorder: Bool { inset != 0 }
-
     func frame(origin: CGPoint, cellSize: CGSize) -> CGRect {
         let overhang = cap == .square ? width / 2 : 0
         switch orientation {
         case .vertical:
             return CGRect(
-                x: origin.x + position * cellSize.width - width / 2 + inset,
+                x: origin.x + position * cellSize.width - width / 2,
                 y: origin.y + start * cellSize.height - overhang,
                 width: width,
                 height: (end - start) * cellSize.height + 2 * overhang
@@ -287,10 +280,113 @@ struct GhosttyPaneLine: Equatable, Sendable {
         case .horizontal:
             return CGRect(
                 x: origin.x + start * cellSize.width - overhang,
-                y: origin.y + position * cellSize.height - width / 2 + inset,
+                y: origin.y + position * cellSize.height - width / 2,
                 width: (end - start) * cellSize.width + 2 * overhang,
                 height: width
             )
+        }
+    }
+}
+
+/// The accent box around the focused pane of a split window. Its sides are in window-grid cells. A side
+/// on the window's border (`windowEdges`) runs, when it is the top or bottom, out to the screen's edge under
+/// the bars and the toolbar, where the pane's rows are drawn too (`TerminalTopOverscan`,
+/// `TerminalBottomOverscan`); a corner between two such sides follows the screen's rounded corner.
+struct GhosttyPaneOutline: Equatable, Sendable {
+    struct Edges: OptionSet, Equatable, Sendable {
+        let rawValue: UInt8
+        static let left = Edges(rawValue: 1 << 0)
+        static let top = Edges(rawValue: 1 << 1)
+        static let right = Edges(rawValue: 1 << 2)
+        static let bottom = Edges(rawValue: 1 << 3)
+    }
+
+    /// The stroke's width in points.
+    static let width: CGFloat = GhosttyPaneSeparatorLayout.focusedSeparatorWidth
+
+    let left: CGFloat
+    let top: CGFloat
+    let right: CGFloat
+    let bottom: CGFloat
+    let windowEdges: Edges
+
+    /// The stroke's middle, in the screen's coordinates, and each corner's radius along that middle.
+    struct Stroke: Equatable {
+        let rect: CGRect
+        let topLeft: CGFloat
+        let topRight: CGFloat
+        let bottomRight: CGFloat
+        let bottomLeft: CGFloat
+
+        var path: CGPath {
+            let path = CGMutablePath()
+            let r = rect
+            path.move(to: CGPoint(x: r.minX + topLeft, y: r.minY))
+            path.addLine(to: CGPoint(x: r.maxX - topRight, y: r.minY))
+            path.addArc(tangent1End: CGPoint(x: r.maxX, y: r.minY), tangent2End: CGPoint(x: r.maxX, y: r.maxY), radius: topRight)
+            path.addLine(to: CGPoint(x: r.maxX, y: r.maxY - bottomRight))
+            path.addArc(tangent1End: CGPoint(x: r.maxX, y: r.maxY), tangent2End: CGPoint(x: r.minX, y: r.maxY), radius: bottomRight)
+            path.addLine(to: CGPoint(x: r.minX + bottomLeft, y: r.maxY))
+            path.addArc(tangent1End: CGPoint(x: r.minX, y: r.maxY), tangent2End: CGPoint(x: r.minX, y: r.minY), radius: bottomLeft)
+            path.addLine(to: CGPoint(x: r.minX, y: r.minY + topLeft))
+            path.addArc(tangent1End: CGPoint(x: r.minX, y: r.minY), tangent2End: CGPoint(x: r.maxX, y: r.minY), radius: topLeft)
+            path.closeSubpath()
+            return path
+        }
+    }
+
+    /// The stroke for a grid laid out at `origin` with `cellSize`, in a screen whose bounds are `screen` in the
+    /// same coordinates and whose corners are rounded by `displayCornerRadius`. The whole stroke stays inside
+    /// the screen: a side on the window's left or right border lies half a line inside the canvas, as the
+    /// other lines do; one on its top or bottom border half a line inside the screen. An inner side stays on
+    /// tmux's border cell, and its corners stay square so they meet the straight separators they lie on. A
+    /// corner on the screen's corner is concentric with it, inside it by the stroke's farther distance from
+    /// the screen's two edges there, so no part of the stroke falls off the rounded display.
+    func stroke(origin: CGPoint, cellSize: CGSize, screen: CGRect, displayCornerRadius: CGFloat) -> Stroke {
+        let half = Self.width / 2
+        let minX = origin.x + left * cellSize.width + (windowEdges.contains(.left) ? half : 0)
+        let maxX = origin.x + right * cellSize.width - (windowEdges.contains(.right) ? half : 0)
+        let minY = windowEdges.contains(.top) ? screen.minY + half : origin.y + top * cellSize.height
+        let maxY = windowEdges.contains(.bottom) ? screen.maxY - half : origin.y + bottom * cellSize.height
+        let rect = CGRect(x: minX, y: minY, width: max(maxX - minX, 0), height: max(maxY - minY, 0))
+        let limit = min(rect.width, rect.height) / 2
+        func radius(_ horizontal: Edges, _ vertical: Edges, dx: CGFloat, dy: CGFloat) -> CGFloat {
+            guard displayCornerRadius > 0, windowEdges.contains(horizontal), windowEdges.contains(vertical) else { return 0 }
+            let outer = displayCornerRadius - max(dx, dy, 0)
+            return min(max(outer - half, 0), limit)
+        }
+        let leftGap = rect.minX - half - screen.minX
+        let rightGap = screen.maxX - (rect.maxX + half)
+        let topGap = rect.minY - half - screen.minY
+        let bottomGap = screen.maxY - (rect.maxY + half)
+        return Stroke(
+            rect: rect,
+            topLeft: radius(.left, .top, dx: leftGap, dy: topGap),
+            topRight: radius(.right, .top, dx: rightGap, dy: topGap),
+            bottomRight: radius(.right, .bottom, dx: rightGap, dy: bottomGap),
+            bottomLeft: radius(.left, .bottom, dx: leftGap, dy: bottomGap)
+        )
+    }
+}
+
+/// The radius of the screen's rounded corners, in points. UIKit has no public API for it, and the private
+/// `_displayCornerRadius` would not pass App Review, so this keeps a table of the published values by the
+/// screen's portrait size and scale. An unknown iPhone with a home indicator gets the smallest radius of any
+/// rounded iPhone, which keeps the outline inside its display; an iPad with one gets the iPad's; a screen
+/// without one has square corners.
+enum DisplayCornerRadius {
+    static func points(portraitSize size: CGSize, scale: CGFloat, isPad: Bool, hasHomeIndicator: Bool) -> CGFloat {
+        guard hasHomeIndicator else { return 0 }
+        if isPad { return 18 }
+        let width = min(size.width, size.height), height = max(size.width, size.height)
+        switch (width, height) {
+        case (375, 812): return 39 // X, XS, 11 Pro; the 12 and 13 mini (44) share the size, so take the smaller
+        case (414, 896): return scale < 3 ? 41.5 : 39 // XR and 11; XS Max and 11 Pro Max
+        case (390, 844): return 47.33 // 12, 12 Pro, 13, 13 Pro, 14, 16e
+        case (428, 926): return 53.33 // 12 Pro Max, 13 Pro Max, 14 Plus
+        case (393, 852), (430, 932): return 55 // 14 Pro to 16, 14 Pro Max to 16 Plus
+        case (402, 874), (440, 956): return 62 // 16 Pro, 17, 17 Pro; 16 Pro Max, 17 Pro Max
+        default: return 39
         }
     }
 }
@@ -335,7 +431,8 @@ enum GhosttyPaneSeparatorLayout {
     static let focusedSeparatorWidth: CGFloat = 2
 
     /// The lines for the panes shown in a window: every separator, then the focused pane's accents. With
-    /// `outlinesFocusedPane`, the accent is instead a box around the whole focused pane.
+    /// `outlinesFocusedPane`, a split window has only the separators: the focused pane is boxed by its
+    /// `outline(for:)` instead.
     static func lines(
         for panes: [GhosttyTerminalViewportPresentationProjection.Pane],
         outlinesFocusedPane: Bool = false
@@ -344,49 +441,48 @@ enum GhosttyPaneSeparatorLayout {
             pane.visibleFrame.map { Pane(id: pane.id, frame: $0) }
         }
         let separators = segments(for: visible)
-        let focusedPaneID = panes.first { $0.visibleFrame != nil && $0.isFocused }?.id
-        if outlinesFocusedPane, !separators.isEmpty,
-           let focused = visible.first(where: { $0.id == focusedPaneID }) {
-            return separators.map {
-                line($0, from: $0.start, to: $0.end, ink: .separator, width: separatorWidth)
-            } + outline(of: focused, among: visible)
+        let separatorLines = separators.map {
+            line($0, from: $0.start, to: $0.end, ink: .separator, width: separatorWidth)
         }
+        if outlinesFocusedPane, outline(for: panes) != nil {
+            return separatorLines
+        }
+        let focusedPaneID = panes.first { $0.visibleFrame != nil && $0.isFocused }?.id
         let focused = separators.compactMap { separator in
             separator.focusedRange(focusedPaneID: focusedPaneID, paneCount: visible.count).map {
                 line(separator, from: $0.lowerBound, to: $0.upperBound, ink: .focus, width: focusedSeparatorWidth)
             }
         }
-        return separators.map {
-            line($0, from: $0.start, to: $0.end, ink: .separator, width: separatorWidth)
-        } + focused
+        return separatorLines + focused
     }
 
-    /// A closed box around `pane`: an inner side on the middle of tmux's border cell, a side on the
-    /// window's border half a line inside it.
-    private static func outline(of pane: Pane, among panes: [Pane]) -> [GhosttyPaneLine] {
-        let windowColumns = panes.map { CGFloat($0.frame.x) + CGFloat($0.frame.columns) }.max() ?? 0
-        let windowRows = panes.map { CGFloat($0.frame.y) + CGFloat($0.frame.rows) }.max() ?? 0
-        let half = focusedSeparatorWidth / 2
-        func side(_ low: CGFloat, _ high: CGFloat, limit: CGFloat) -> (low: CGFloat, lowInset: CGFloat, high: CGFloat, highInset: CGFloat) {
-            (
-                low <= 0 ? 0 : low - 0.5, low <= 0 ? half : 0,
-                high >= limit ? limit : high + 0.5, high >= limit ? -half : 0
-            )
+    /// The box around the focused pane of a split window, or nil when nothing is split or no pane shown is
+    /// focused. An inner side lies on the middle of tmux's border cell; a side on the window's border is
+    /// marked so the screen can run it out to the screen's edge.
+    static func outline(for panes: [GhosttyTerminalViewportPresentationProjection.Pane]) -> GhosttyPaneOutline? {
+        let visible = panes.compactMap { pane in
+            pane.visibleFrame.map { Pane(id: pane.id, frame: $0) }
         }
-        let x = side(CGFloat(pane.frame.x), CGFloat(pane.frame.x) + CGFloat(pane.frame.columns), limit: windowColumns)
-        let y = side(CGFloat(pane.frame.y), CGFloat(pane.frame.y) + CGFloat(pane.frame.rows), limit: windowRows)
-        func edge(_ orientation: GhosttyPaneLine.Orientation, _ position: CGFloat, _ inset: CGFloat, _ start: CGFloat, _ end: CGFloat) -> GhosttyPaneLine {
-            GhosttyPaneLine(
-                orientation: orientation, position: position, start: start, end: end,
-                ink: .focus, width: focusedSeparatorWidth, cap: .square, inset: inset
-            )
-        }
-        return [
-            edge(.horizontal, y.low, y.lowInset, x.low, x.high),
-            edge(.horizontal, y.high, y.highInset, x.low, x.high),
-            edge(.vertical, x.low, x.lowInset, y.low, y.high),
-            edge(.vertical, x.high, x.highInset, y.low, y.high),
-        ]
+        guard !segments(for: visible).isEmpty,
+              let focusedID = panes.first(where: { $0.visibleFrame != nil && $0.isFocused })?.id,
+              let pane = visible.first(where: { $0.id == focusedID })
+        else { return nil }
+        let windowColumns = visible.map { CGFloat($0.frame.x) + CGFloat($0.frame.columns) }.max() ?? 0
+        let windowRows = visible.map { CGFloat($0.frame.y) + CGFloat($0.frame.rows) }.max() ?? 0
+        let x = CGFloat(pane.frame.x), y = CGFloat(pane.frame.y)
+        let maxX = x + CGFloat(pane.frame.columns), maxY = y + CGFloat(pane.frame.rows)
+        var edges: GhosttyPaneOutline.Edges = []
+        if x <= 0 { edges.insert(.left) }
+        if y <= 0 { edges.insert(.top) }
+        if maxX >= windowColumns { edges.insert(.right) }
+        if maxY >= windowRows { edges.insert(.bottom) }
+        return GhosttyPaneOutline(
+            left: x <= 0 ? 0 : x - 0.5,
+            top: y <= 0 ? 0 : y - 0.5,
+            right: maxX >= windowColumns ? windowColumns : maxX + 0.5,
+            bottom: maxY >= windowRows ? windowRows : maxY + 0.5,
+            windowEdges: edges
+        )
     }
 
     private static func line(
@@ -564,6 +660,8 @@ struct GhosttyTerminalViewportPresentationProjection: Equatable {
     let panes: [Pane]
     /// Drawn in order over the space between and around the panes.
     let paneLines: [GhosttyPaneLine]
+    /// The focused pane's box, drawn over the panes (`GhosttyPaneSeparatorLayout.outline(for:)`).
+    var paneOutline: GhosttyPaneOutline? = nil
     let focusedSurfaceID: UUID?
     let isServerZoomed: Bool
     let windowCount: Int

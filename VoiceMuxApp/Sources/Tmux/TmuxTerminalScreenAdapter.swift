@@ -222,6 +222,7 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
             cellMetrics: latestViewportMeasurement?.cellMetrics,
             panes: panes,
             paneLines: GhosttyPaneSeparatorLayout.lines(for: panes, outlinesFocusedPane: true),
+            paneOutline: GhosttyPaneSeparatorLayout.outline(for: panes),
             focusedSurfaceID: activeManagedSurface?.id,
             isServerZoomed: window.zoomed,
             windowCount: topology.windows.count,
