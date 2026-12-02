@@ -465,6 +465,16 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
+    #if DEBUG
+    /// Rehydrates a live pane the way the control client does after a resize it can't follow.
+    func refreshPaneForTesting(_ paneID: TmuxPaneID) {
+        queue.async { [self] in
+            guard let client, !shuttingDown else { return }
+            _ = ghostty_tmux_client_refresh_pane(client, paneID.rawValue)
+        }
+    }
+    #endif
+
     func pump(_ data: Data) {
         let enqueuedAt = GhosttyRuntimeTrace.perfEnabled ? GhosttyRuntimeTrace.nowNanos() : 0
         queue.async { [self, data] in

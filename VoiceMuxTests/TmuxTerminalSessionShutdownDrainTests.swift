@@ -275,6 +275,60 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         for fixture in [kept, fresh, short] { await fixture.session.shutdown() }
     }
 
+    /// tmux rehydrates a pane whose size its terminal couldn't follow, which erases the pane's history and
+    /// replays it. A viewport the user had scrolled up stays the same rows above the bottom instead of
+    /// landing at the top, as does the position a reconnect restored; a pane at the bottom stays there.
+    func testAPaneRefreshKeepsTheScrolledPosition() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+
+        surface.restore(.rowsAboveBottom(30, cellOffset: 0))
+        XCTAssertEqual(surface.scrollState.maxRow - surface.scrollState.offset, 30)
+        try await refreshPane(fixture, token: 10, historyLines: 400)
+        XCTAssertEqual(surface.scrollState.maxRow - surface.scrollState.offset, 30, "after a longer history")
+        try await refreshPane(fixture, token: 20, historyLines: 150)
+        XCTAssertGreaterThan(surface.scrollState.maxRow, 100, "the refresh replays the history")
+        XCTAssertEqual(
+            surface.scrollState.maxRow - surface.scrollState.offset, 30,
+            "a refresh keeps the rows above the bottom instead of dropping to live output"
+        )
+
+        surface.scrollViewportToBottom()
+        try await refreshPane(fixture, token: 30)
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow, "at the bottom stays there")
+
+        surface.restore(.rowsAboveBottom(30, cellOffset: 0))
+        surface.sendInput("x")
+        try await refreshPane(fixture, token: 40, historyLines: 300)
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow, "typing since leaves it at the bottom")
+
+        await fixture.session.shutdown()
+    }
+
+    /// Answers a refresh of pane 0 as tmux 3.1 does: its state, the history, then empty replies for the
+    /// rest of the group (screen, pending output).
+    private func refreshPane(_ fixture: NativeFixture, token: Int, historyLines: Int = 200) async throws {
+        let before = try XCTUnwrap(fixture.surface.renderer.managedSurface).scrollState
+        fixture.session.controller.refreshPaneForTesting(TmuxPaneID(0))
+        await drain(fixture.session.controller)
+        let state = "%0;83;44;0;43;1;block;;0;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;\(historyLines);0;43;8;sh;/"
+        let history = (1...historyLines).map { "line \($0)" }.joined(separator: "\n")
+        let replies = [state, history, "", "", ""].enumerated().map { index, body in
+            let number = token + index
+            return "%begin \(number) \(number) 1\n" + (body.isEmpty ? "" : body + "\n") + "%end \(number) \(number) 1\n"
+        }.joined()
+        fixture.session.controller.pump(Data(replies.utf8))
+        for _ in 0..<3 { await drain(fixture.session.controller) }
+        let managed = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        try await waitUntil {
+            managed.refreshInteractionState()
+            return managed.scrollState.total != before.total
+        }
+    }
+
     private func fillScrollback(_ fixture: NativeFixture, lines: Int) async throws {
         let output = (1...lines).map { "%output %0 line \($0)\\015\\012\n" }.joined()
         fixture.session.controller.pump(Data(output.utf8))

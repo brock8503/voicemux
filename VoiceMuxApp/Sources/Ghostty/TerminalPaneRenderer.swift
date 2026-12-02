@@ -441,6 +441,11 @@ final class TerminalPaneRenderer {
         managedSurface?.refreshInteractionState()
     }
 
+    /// The pane's terminal changed: new output, or tmux replacing its contents.
+    func terminalDidChange() {
+        managedSurface?.terminalDidChange()
+    }
+
     @discardableResult
     func updateDisplay(metrics: GhosttySurfaceDisplayMetrics) -> Bool {
         let resized = metrics != canonicalViewportMetrics

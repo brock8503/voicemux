@@ -63,6 +63,9 @@ final class GhosttyManagedSurface {
     private(set) var rendererRecoverySnapshot: CGImage?
     private(set) var scrollState: GhosttySurfaceScrollState
     private(set) var scrollRoute: GhosttySurfaceScrollRoute
+    /// Whether input went to the pane since its terminal last changed, so a move to the bottom since then
+    /// is the user's.
+    private var sentInputSinceTerminalChange = false
     var onScrollStateChange: (() -> Void)?
     /// For the screen's scroll to bottom button, apart from the pane viewport that owns `onScrollStateChange`.
     var onScrollPositionChange: (() -> Void)?
@@ -93,12 +96,14 @@ final class GhosttyManagedSurface {
         guard !text.isEmpty else { return .empty }
         guard rendererIsAvailable else { return .surfaceRejected }
         guard controlSurface.sendInput(text) else { return .surfaceRejected }
+        sentInputSinceTerminalChange = true
         onLocalSelectionGeometryChange?()
         return .accepted
     }
 
     func sendPasteAwaitingCommandCompletion(_ text: String) async -> Bool {
         guard !text.isEmpty, rendererIsAvailable, let inputSink else { return false }
+        sentInputSinceTerminalChange = true
         return await inputSink.sendPasteAwaitingCommandCompletion(text)
     }
 
@@ -106,6 +111,7 @@ final class GhosttyManagedSurface {
     func sendKeyEvent(_ event: GhosttySurfaceKeyEvent) -> FocusedTerminalInputSubmissionResult {
         guard rendererIsAvailable else { return .surfaceRejected }
         guard controlSurface.sendKeyEvent(event) else { return .surfaceRejected }
+        sentInputSinceTerminalChange = true
         onLocalSelectionGeometryChange?()
         return .accepted
     }
@@ -114,6 +120,7 @@ final class GhosttyManagedSurface {
         _ event: GhosttySurfaceKeyEvent
     ) async -> Bool {
         guard rendererIsAvailable, let inputSink else { return false }
+        sentInputSinceTerminalChange = true
         let delivered = await inputSink.sendKeyEventAwaitingCommandCompletion(event)
         if delivered {
             onLocalSelectionGeometryChange?()
@@ -173,6 +180,22 @@ final class GhosttyManagedSurface {
             rendererRecoverySnapshot = nil
         }
         onRendererRecoveryChange?()
+    }
+
+    /// Reads the scroll state after the pane's terminal changed. tmux rehydrating the pane (after a resize
+    /// its terminal couldn't follow, say) erases and replays the history, which sends a viewport the user
+    /// had scrolled up to the bottom; it opens again the same rows above the bottom. Input sent since the
+    /// last change, or a scroll, which updates the state as it happens, leaves the new position alone.
+    func terminalDidChange() {
+        let before = scrollState
+        let sentInput = sentInputSinceTerminalChange
+        sentInputSinceTerminalChange = false
+        refreshInteractionState()
+        guard !sentInput, scrollRoute == .viewport,
+              case .rowsAboveBottom = GhosttyKeptScrollPosition(before),
+              GhosttyKeptScrollPosition(scrollState) == .bottom
+        else { return }
+        restore(GhosttyKeptScrollPosition(before))
     }
 
     func refreshInteractionState() {
