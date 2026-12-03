@@ -122,17 +122,31 @@ struct AgentDrawerView: View {
         .padding(.horizontal, TerminalSelectionSheetLayout.horizontalContentPadding)
     }
 
-    /// Switches to voice mode; the drawer docks first and the voice screen follows.
+    static let voiceOrbDiameter: CGFloat = 28
+
+    /// The orb, as on the dock: it switches to voice mode, the drawer docking first and the voice screen
+    /// following. VoiceOver hears the connection as its value.
     @ViewBuilder
     private var voiceButton: some View {
         if let startVoice {
             Button { startVoice() } label: {
-                Image(systemName: "waveform")
+                AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: Self.voiceOrbDiameter)
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Voice")
+            .accessibilityValue(Self.connectionDescription(session.phase))
             .accessibilityHint("Talk to the agent hands-free.")
             .accessibilityIdentifier("agent.drawer.voice")
+        }
+    }
+
+    /// The conversation's connection in words, for VoiceOver.
+    static func connectionDescription(_ phase: AgentPhase) -> String {
+        switch phase {
+        case .live: "connected"
+        case .connecting: "connecting"
+        case .idle, .ended, .failed: "ended"
         }
     }
 

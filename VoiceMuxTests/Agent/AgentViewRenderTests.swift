@@ -207,6 +207,14 @@ final class AgentViewRenderTests: XCTestCase {
         assertDrew(idle)
     }
 
+    func testTheDrawersOrbNamesTheConnectionForVoiceOver() {
+        XCTAssertEqual(AgentDrawerView.connectionDescription(.live), "connected")
+        XCTAssertEqual(AgentDrawerView.connectionDescription(.connecting), "connecting")
+        XCTAssertEqual(AgentDrawerView.connectionDescription(.idle), "ended")
+        XCTAssertEqual(AgentDrawerView.connectionDescription(.ended(reason: nil)), "ended")
+        XCTAssertEqual(AgentDrawerView.connectionDescription(.failed(message: "x")), "ended")
+    }
+
     func testToolCardsDrawEveryStatus() async {
         let statuses: [AgentToolStatus] = [.running, .done, .failed("Pane %9 is gone"), .awaitingApproval, .denied]
         let cards = VStack {
