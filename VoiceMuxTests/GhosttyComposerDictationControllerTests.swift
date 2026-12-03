@@ -817,7 +817,8 @@ final class GhosttyComposerDictationControllerTests: XCTestCase {
     }
 }
 
-private final class DictationBackendSpy: GhosttyComposerDictationBackendProtocol,
+/// Records what the controller asks of its backend and emits the backend's events on demand.
+final class DictationBackendSpy: GhosttyComposerDictationBackendProtocol,
     @unchecked Sendable
 {
     let requiresSpeechRecognitionAuthorization = true
@@ -910,7 +911,7 @@ private final class DictationBackendSpy: GhosttyComposerDictationBackendProtocol
     }
 }
 
-private extension GhosttyComposerDictationAuthorizationClient {
+extension GhosttyComposerDictationAuthorizationClient {
     static let authorizedForTests = Self(
         knownResult: { _ in .authorized },
         requestSpeechAuthorization: { .authorized },

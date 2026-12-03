@@ -153,6 +153,7 @@
 		4A428534EC5EBCF5E2A92797 /* TmuxTerminalScreenAdapterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92B5F0A07489AC054F85061A /* TmuxTerminalScreenAdapterTests.swift */; };
 		4C6374C3ECC4C198C86CABD9 /* AgentContextBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A45FB06DC5B913D195C24F5 /* AgentContextBuilder.swift */; };
 		4CB632BBB71A503596D56EE4 /* GhosttyAttachmentCameraPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BF760A85EF22F9EAAC7DC11 /* GhosttyAttachmentCameraPicker.swift */; };
+		4D2E67FCAF03080351987E66 /* AgentComposerSendTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C554BAA02D79533CB394C078 /* AgentComposerSendTests.swift */; };
 		4D6D3CB304EDCFC39C1F679D /* AgentHighlightTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E3F906E51ACC28C84E9A0DB /* AgentHighlightTests.swift */; };
 		4DAAAE018EB6369450E42E80 /* JSONFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B3429D6893447E252C90E7D /* JSONFileStore.swift */; };
 		4E8F8A91E430FCC1790A47BA /* RemoteShellArgument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 446BBD79C4DB451226FDBCF8 /* RemoteShellArgument.swift */; };
@@ -808,6 +809,7 @@
 		C4120A7CD077C7704DDA0B76 /* GhosttyKeyboardChromeModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyKeyboardChromeModeTests.swift; sourceTree = "<group>"; };
 		C491DAD7CC03896A934DF2FB /* AgentCaptionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentCaptionsTests.swift; sourceTree = "<group>"; };
 		C4CBFD8C05193A6D3F9C326F /* TmuxPaneCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxPaneCaptureTests.swift; sourceTree = "<group>"; };
+		C554BAA02D79533CB394C078 /* AgentComposerSendTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentComposerSendTests.swift; sourceTree = "<group>"; };
 		C58268B10A6F1ECA838FCAB9 /* VoiceMuxSFTPSessionKeeper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxSFTPSessionKeeper.swift; sourceTree = "<group>"; };
 		C6BAF00FCE670A62E2DCBC4C /* AgentBubbleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentBubbleView.swift; sourceTree = "<group>"; };
 		C6CBCC538889C7A8A733125C /* ComposerPlaceholderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerPlaceholderTests.swift; sourceTree = "<group>"; };
@@ -1285,6 +1287,7 @@
 				F226968C0ACFE8C61F036E2A /* AgentCaptionInkTests.swift */,
 				C491DAD7CC03896A934DF2FB /* AgentCaptionsTests.swift */,
 				A9F2565040958264E43FCE30 /* AgentComposerKeyTests.swift */,
+				C554BAA02D79533CB394C078 /* AgentComposerSendTests.swift */,
 				2736AD437292152F977D512F /* AgentContextBuilderTests.swift */,
 				6D3B5B4CE5BDC728CF110E72 /* AgentControlValueEncodingTests.swift */,
 				ED3B837BA675BEF8F079FB20 /* AgentCredentialStoreTests.swift */,
@@ -2043,6 +2046,7 @@
 				5C7EFB322BD0C4F0F4AA1077 /* AgentCaptionInkTests.swift in Sources */,
 				2832AA491E47779AED456885 /* AgentCaptionsTests.swift in Sources */,
 				9AA301FE5A2EAE685ED5C3EB /* AgentComposerKeyTests.swift in Sources */,
+				4D2E67FCAF03080351987E66 /* AgentComposerSendTests.swift in Sources */,
 				1954FF55E174203B2CC6305B /* AgentContextBuilderTests.swift in Sources */,
 				D18C8BCC6581ECA3EFA83064 /* AgentControlValueEncodingTests.swift in Sources */,
 				6B3B5BBA287DDFC8D0045CCC /* AgentCredentialStoreTests.swift in Sources */,
