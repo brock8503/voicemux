@@ -214,7 +214,12 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         // The pane's frames are cell geometry and never animate, even in a layout pass that
         // runs inside another animation.
         UIView.performWithoutAnimation {
-            scrollView.frame = bounds
+            // Resizing the scroll view can move its offset, as when a new container takes its first size.
+            // That isn't the user scrolling, so the surface keeps its position (and its anchor to the bottom)
+            // and the sync below shows it.
+            withProgrammaticScrollSynchronization {
+                scrollView.frame = bounds
+            }
             physicsScrollView.frame = bounds
             rendererRecoveryImageView.frame = bounds
             physicsScrollView.synchronizeVirtualContent()

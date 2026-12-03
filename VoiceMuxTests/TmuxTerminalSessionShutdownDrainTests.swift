@@ -383,6 +383,39 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// A pane coming back on screen gets a new container, which starts with no size; the pane stays at the
+    /// bottom it was anchored to.
+    func testAPaneShownInANewContainerStaysAtTheBottom() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        surface.scrollViewportToBottom()
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow)
+
+        let container = GhosttyPaneScrollContainerView()
+        fixture.window.addSubview(container)
+        container.update(
+            surface: surface,
+            displayScale: CGFloat(fixture.metrics.contentScale),
+            submitRouteForwardedMouseScroll: nil,
+            submitRouteForwardedMousePosition: nil
+        )
+        container.layoutIfNeeded()
+        container.frame = fixture.surface.renderer.view.bounds
+        container.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(300))
+        surface.refreshInteractionState()
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow, "the pane left its bottom")
+
+        try await fillScrollback(fixture, lines: 50)
+        surface.refreshInteractionState()
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow, "new output didn't keep it at the bottom")
+        container.removeFromSuperview()
+        await fixture.session.shutdown()
+    }
+
     /// Answers a refresh of pane 0 as tmux 3.1 does: its state, the history, then empty replies for the
     /// rest of the group (screen, pending output).
     private func refreshPane(_ fixture: NativeFixture, token: Int, historyLines: Int = 200) async throws {
