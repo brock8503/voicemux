@@ -3494,27 +3494,12 @@ struct ConnectionSetupView: View {
         }
     }
 
-    private enum ConnectionFieldTextStyle {
-        case standard
-        case monospaced
-
-        var font: Font {
-            switch self {
-            case .standard:
-                VoiceMuxFont.body
-            case .monospaced:
-                VoiceMuxFont.body
-            }
-        }
-    }
-
     private func textInputRow(
         title: String,
         placeholder: String,
         keyPath: WritableKeyPath<TmuxConnectionDraft, String>,
         field: Field,
         validationMessage: String?,
-        textStyle: ConnectionFieldTextStyle = .standard,
         textInputAutocapitalization: TextInputAutocapitalization = .never,
         autocorrectionDisabled: Bool = true,
         keyboardType: UIKeyboardType = .default,
@@ -3532,7 +3517,7 @@ struct ConnectionSetupView: View {
                     .textInputAutocapitalization(textInputAutocapitalization)
                     .autocorrectionDisabled(autocorrectionDisabled)
                     .keyboardType(keyboardType)
-                    .font(textStyle.font)
+                    .font(VoiceMuxFont.body)
                     .multilineTextAlignment(.leading)
                     .focused($focusedField, equals: field)
                     .submitLabel(submitLabel)
