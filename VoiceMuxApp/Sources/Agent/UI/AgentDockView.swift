@@ -35,14 +35,17 @@ struct AgentDockView: View {
 
     /// What the bar is showing, as far as folding goes: the agent's line, and whether it is quiet. Quiet means no
     /// call running or waiting for approval and no work named off screen, so a slow call doesn't fold the bar
-    /// away mid-turn, and the quiet time is counted from when the work stops.
+    /// away mid-turn, and the quiet time is counted from when the work stops. Only this conversation's calls
+    /// count, after the last divider: one carried over from a text conversation keeps the status it had, and
+    /// its answer never comes.
     struct FoldKey: Equatable {
         let line: String
         let mayFold: Bool
 
         init(line: String, transcript: [AgentTranscriptItem], offscreen: AgentOffscreenActivity?) {
             self.line = line
-            let isWorking = transcript.contains { item in
+            let start = transcript.lastIndex { if case .divider = $0 { true } else { false } }.map { $0 + 1 } ?? 0
+            let isWorking = transcript[start...].contains { item in
                 guard case .tool(let record) = item else { return false }
                 return record.status == .running || record.status == .awaitingApproval
             }

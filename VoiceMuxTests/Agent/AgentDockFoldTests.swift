@@ -42,6 +42,17 @@ final class AgentDockFoldTests: XCTestCase {
         XCTAssertFalse(key.mayFold)
     }
 
+    /// A call carried over from a text conversation keeps the status it had when the voice one began, and is
+    /// never answered: it doesn't keep the bar open.
+    func testACallCarriedOverFromTheTextConversationIsntWork() {
+        let carried = AgentTranscriptItem.tool(
+            AgentToolRecord(id: "earlier-1-t1", name: "read_pane", summary: "pane: %4", status: .running)
+        )
+        let transcript = [carried, .divider(id: "divider-1", text: "Switched to voice"), said]
+        let key = AgentDockView.FoldKey(line: "Your shell is at a prompt.", transcript: transcript, offscreen: nil)
+        XCTAssertTrue(key.mayFold)
+    }
+
     /// The quiet time is counted from when the work stops, not from the agent's last line.
     func testTheQuietTimeStartsAgainWhenACallEnds() {
         let running = AgentDockView.FoldKey(line: "Your shell is at a prompt.", transcript: [said, tool(.running)], offscreen: nil)
