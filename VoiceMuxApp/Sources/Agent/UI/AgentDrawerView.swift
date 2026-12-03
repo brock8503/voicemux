@@ -68,7 +68,6 @@ struct AgentDrawerView: View {
                 Task { await session.send(text) }
             }
         }
-        .padding(.top, TerminalSelectionSheetLayout.navigationToContextSpacing)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent.drawer")

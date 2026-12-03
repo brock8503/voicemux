@@ -43,7 +43,7 @@ struct AgentTranscriptView: View {
                             .font(VoiceMuxFont.font(.footnote))
                             .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                             .frame(maxWidth: .infinity)
-                            .padding(.top, 24)
+                            .padding(.top, 12)
                     }
                     ForEach(session.transcript) { item in
                         row(item)
