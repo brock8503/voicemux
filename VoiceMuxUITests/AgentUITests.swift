@@ -817,10 +817,11 @@ final class AgentUITests: AgentUITestCase {
 
     // MARK: Live activity
 
-    /// What the agent reads is outlined, with the verb in a chip, while it reads and a while after.
+    /// What the agent reads is outlined, with the verb in a chip, while it reads and a while after. The read
+    /// answers at once, so the outline is seen in its linger, which starts before the test can look: 15 s.
     func testReadPaneOutlinesFocusedPaneWithVerb() {
         launchWithAgentScript(
-            "activity-highlight", recordControl: true, highlightLingerMs: 5000, autoSend: "what's on screen",
+            "activity-highlight", recordControl: true, highlightLingerMs: 15000, autoSend: "what's on screen",
             controlReplies: Self.readPaneReply
         )
         startAgentDocked()
@@ -835,10 +836,11 @@ final class AgentUITests: AgentUITestCase {
     /// side, on screen, and `3:logs` with pane %4 behind it.
     private static let activityWindows = #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
 
-    /// new_window names no window of its own: the tab of the window it makes is outlined.
+    /// new_window names no window of its own: the tab of the window it makes is outlined, seen in its 15 s
+    /// linger, as the call ends before the test can look.
     func testNewWindowPulsesItsTab() {
         launchWithAgentScript(
-            "activity-highlight", recordControl: true, highlightLingerMs: 5000, autoSend: "open a tests window",
+            "activity-highlight", recordControl: true, highlightLingerMs: 15000, autoSend: "open a tests window",
             typeFreely: true, tmuxWindows: Self.activityWindows
         )
         startAgentDocked()
@@ -851,11 +853,12 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'agent.highlight.pane.'")).firstMatch.exists)
     }
 
-    /// The typing indicator stays up while a long paste runs, not just for its start.
+    /// The typing indicator stays up while a long paste runs, not just for its start. The paste is held 12 s
+    /// from the call: on a busy simulator the test reaches its checks of the running paste several seconds in.
     func testTypingIndicatorCoversWholePaste() {
         launchWithAgentScript(
             "activity-highlight", recordControl: true, highlightLingerMs: 0, autoSend: "type make test",
-            controlReplies: ["typeText": [String: Any]()], controlReplyDelayMs: 6000, typeFreely: true
+            controlReplies: ["typeText": [String: Any]()], controlReplyDelayMs: 12000, typeFreely: true
         )
         startAgentDocked()
         let indicator = element("agent.typing-indicator")
@@ -864,7 +867,7 @@ final class AgentUITests: AgentUITestCase {
         // Well past the 0.6 s a highlight is shown at least, the paste still runs: the indicator holds for 2 s.
         XCTAssertFalse(indicator.waitForNonExistence(timeout: 2), "the indicator went before the paste finished")
         XCTAssertFalse(app.staticTexts["agent.dock.line"].label.contains("Typed make test"), "the paste finished early")
-        XCTAssertTrue(indicator.waitForNonExistence(timeout: 8), "the indicator outlived the paste")
+        XCTAssertTrue(indicator.waitForNonExistence(timeout: 15), "the indicator outlived the paste")
     }
 
     /// A pane that closes takes its outline with it, while the action on it still lingers.
