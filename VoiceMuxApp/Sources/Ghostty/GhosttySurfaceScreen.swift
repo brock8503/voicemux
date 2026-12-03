@@ -614,12 +614,12 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     .background(
                         TerminalBottomOverscanTouchForwarder()
                             .ignoresSafeArea(.container, edges: .top)
-                            .allowsHitTesting(!isBottomChromeCovered)
+                            .allowsHitTesting(!isTopChromeCovered)
                     )
-                    .opacity(isBottomChromeCovered ? 0 : 1)
-                    .allowsHitTesting(!isBottomChromeCovered)
-                    .accessibilityHidden(isBottomChromeCovered)
-                    .animation(.easeOut(duration: 0.15), value: isBottomChromeCovered)
+                    .opacity(isTopChromeCovered ? 0 : 1)
+                    .allowsHitTesting(!isTopChromeCovered)
+                    .accessibilityHidden(isTopChromeCovered)
+                    .animation(.easeOut(duration: 0.15), value: isTopChromeCovered)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Color.clear
@@ -1030,8 +1030,16 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     /// Whether a sheet, drawer or panel is over the terminal's bottom chrome (the agent's dock, the toolbar keys
     /// and the compose bar), which then hides: the agent's drawer or voice screen, the app's sheets, the Tabs
     /// and Panes sheets, the shortcut palette, its settings and editor, and the attachment preview and camera.
+    /// Only the agent's drawer and voice screen leave the top chrome showing (`isTopChromeCovered`).
     private var isBottomChromeCovered: Bool {
-        isAgentDrawerPresented || isTerminalInputCovered || isShortcutPalettePresented
+        isAgentDrawerPresented || isTopChromeCovered
+    }
+
+    /// Whether a sheet or panel is over the terminal's top chrome (the location title and the navigation
+    /// button), which then hides: everything that covers the bottom chrome but the agent's drawer, whose medium
+    /// detent leaves the top of the terminal in view, and the voice screen, which covers it all anyway.
+    private var isTopChromeCovered: Bool {
+        isTerminalInputCovered || isShortcutPalettePresented
             || isShortcutsSettingsPresented || shortcutEditorRequest != nil
             || attachmentPreviewRequest != nil || isAttachmentCameraPresented
             || terminalImagePreview.image != nil
