@@ -23,6 +23,18 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         guard !started else { return }
         started = true
         continuation.yield(Data(server.greeting.utf8))
+        // Output tmux would send once the panes are on screen; sent late, as a shell's would be, so the
+        // client has a terminal for each pane by then.
+        let output = server.scrollbackOutput
+        guard !output.isEmpty else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            self.yield(output)
+        }
+    }
+
+    private func yield(_ text: String) {
+        continuation.yield(Data(text.utf8))
     }
 
     func send(_ data: Data) async throws {
@@ -53,6 +65,8 @@ struct SimulatedTmuxServer: Sendable {
     private(set) var windows: [Window]
     /// The session's name, as tmux reports it on attach.
     var sessionName = "main"
+    /// Lines each pane prints after the client attaches, so a test has history to scroll through.
+    var scrollbackLines = 0
     /// The window on screen, by id.
     private(set) var activeWindow: UInt64
     private var activePanes: [UInt64: UInt64] = [:]
@@ -72,6 +86,14 @@ struct SimulatedTmuxServer: Sendable {
               !windows.isEmpty
         else { return nil }
         self.init(windows: windows)
+        scrollbackLines = environment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"].flatMap(Int.init) ?? 0
+    }
+
+    /// `%output` for `scrollbackLines` numbered lines in every pane.
+    var scrollbackOutput: String {
+        guard scrollbackLines > 0 else { return "" }
+        let text = (1...scrollbackLines).map { "line \($0)\\015\\012" }.joined()
+        return windows.flatMap(\.panes).map { "%output %\($0) \(text)\n" }.joined()
     }
 
     /// What tmux sends a client as it attaches.

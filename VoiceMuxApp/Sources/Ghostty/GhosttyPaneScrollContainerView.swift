@@ -458,9 +458,11 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     }
 
     private func withProgrammaticScrollSynchronization(_ body: () -> Void) {
+        // Stopping a deceleration ends it at once, and its end synchronizes again inside this one.
+        let wasApplying = isApplyingProgrammaticUpdate
         isApplyingProgrammaticUpdate = true
         body()
-        isApplyingProgrammaticUpdate = false
+        isApplyingProgrammaticUpdate = wasApplying
     }
 
     private func cellHeight(for surface: GhosttyManagedSurface) -> CGFloat {
@@ -489,15 +491,15 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             scrollView.isDecelerating
     }
 
-    /// Ends the user's drag or deceleration where it is and shows the surface's position, so a move the
-    /// surface made on its own (to the bottom) isn't undone by the scroll's next frame.
+    /// Ends the user's drag or deceleration where it is, before the surface moves on its own (to the bottom).
+    /// Ending it reports the scroll's offset once more, and the surface must not take that as a scroll back.
     private func stopViewportScroll() {
-        if scrollView.isTracking || scrollView.isDragging {
-            // Turning the pan off and on cancels it, as for a scroll view whose touch was taken away.
-            scrollView.panGestureRecognizer.isEnabled = false
-            scrollView.panGestureRecognizer.isEnabled = true
-        }
         withProgrammaticScrollSynchronization {
+            if scrollView.isTracking || scrollView.isDragging {
+                // Turning the pan off and on cancels it, as for a scroll view whose touch was taken away.
+                scrollView.panGestureRecognizer.isEnabled = false
+                scrollView.panGestureRecognizer.isEnabled = true
+            }
             // Setting the offset without animation stops a deceleration or an offset animation.
             scrollView.setContentOffset(scrollView.contentOffset, animated: false)
         }

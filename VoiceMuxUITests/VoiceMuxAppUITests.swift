@@ -3622,6 +3622,32 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
+    /// A tap on the scroll to bottom button while a fling is still coasting takes the pane to its bottom: one tap,
+    /// not one to stop the fling and another to go down.
+    @MainActor
+    func testScrollToBottomTapDuringAFlingGoesToTheBottom() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "2000"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        let terminal = app.otherElements["terminal.screen"].firstMatch
+        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+
+        terminal.swipeDown(velocity: .slow)
+        let button = app.buttons["terminal.scrollToBottom"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "scrolling up did not show the button")
+        let target = CGPoint(x: button.frame.midX, y: button.frame.midY)
+
+        let frame = terminal.frame
+        let start = CGPoint(x: frame.midX, y: frame.minY + frame.height * 0.25)
+        try TouchPath.play(from: start, [.move(to: CGPoint(x: start.x, y: start.y + 300), over: 0.1)])
+        try TouchPath.play(from: target, [.hold(0.05)])
+
+        XCTAssertTrue(button.waitForNonExistence(timeout: 2), "the pane did not go to the bottom")
+        attach(app.screenshot(), named: "after-tap")
+    }
+
     /// Holding the keyboard's space bar and sliding sends arrows the same way. iOS reports a cursor point rather than
     /// the thumb, so this checks the direction and that the slide steps, not an exact count.
     @MainActor
