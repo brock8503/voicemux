@@ -3667,6 +3667,34 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attach(app.screenshot(), named: "after-drag-tap")
     }
 
+    /// In a zoomed window, a pane sent to its bottom is still there after switching to the other pane and back,
+    /// though each switch moves the zoom and resizes both panes.
+    @MainActor
+    func testAZoomedPaneKeepsItsBottomAcrossAPaneSwitch() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "2000"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        let terminal = app.otherElements["terminal.screen"].firstMatch
+        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+
+        terminal.swipeDown(velocity: .slow)
+        let button = app.buttons["terminal.scrollToBottom"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "scrolling up did not show the button")
+        button.tap()
+        XCTAssertTrue(button.waitForNonExistence(timeout: 2), "the pane did not go to the bottom")
+
+        goToPane(at: 1)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        attach(app.screenshot(), named: "other-pane")
+        goToPane(at: 0)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        attach(app.screenshot(), named: "back")
+        XCTAssertFalse(button.exists, "the pane came back scrolled up from its bottom")
+    }
+
     /// Holding the keyboard's space bar and sliding sends arrows the same way. iOS reports a cursor point rather than
     /// the thumb, so this checks the direction and that the slide steps, not an exact count.
     @MainActor
@@ -5475,6 +5503,25 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
 
         app.typeText("\(keepingInHistory ? "" : " ")\(command)\n")
+    }
+
+    /// Goes to the current window's pane at `index` (in the menu's order) through the navigation menu.
+    @MainActor
+    private func goToPane(at index: Int, file: StaticString = #filePath, line: UInt = #line) {
+        app.buttons["terminal.navigation"].tap()
+        let window = app.buttons["terminal.navigation.window.window-0"]
+        XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu", file: file, line: line)
+        window.tap()
+        let panes = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND identifier ENDSWITH '.connect'"
+        ))
+        let pane = panes.element(boundBy: index)
+        XCTAssertTrue(pane.waitForExistence(timeout: 3), "no pane \(index) in the menu", file: file, line: line)
+        pane.tap()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["terminal.navigation.menu"].waitForNonExistence(timeout: 3),
+            "the menu stayed open", file: file, line: line
+        )
     }
 
     /// A simulated pane with 2,000 lines of history, scrolled up so the scroll to bottom button shows.

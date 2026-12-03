@@ -667,8 +667,9 @@ struct VoiceMuxAppDependencies: Sendable {
             settingsRepository: InMemoryTerminalSettingsRepository(
                 settings: {
                     var settings = TerminalSettings.default
-                    // The simulated server keeps every pane of a window on screen; it answers no zoom.
-                    settings.zoomMultipaneWindowsByDefault = simulatedTmux == nil && deviceDefaultZoomMultipaneWindows
+                    // A simulated server keeps every pane of a window on screen unless its test asks for the zoom.
+                    settings.zoomMultipaneWindowsByDefault = simulatedTmux.map(\.zoomsMultipaneWindows)
+                        ?? deviceDefaultZoomMultipaneWindows
                     if let toolbarKeys = uiTestingToolbarKeys() { settings.toolbarKeys = toolbarKeys }
                     return settings
                 }()

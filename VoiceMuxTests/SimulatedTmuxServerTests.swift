@@ -64,4 +64,30 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertTrue(tmux.answer("select-window -t @1").hasPrefix("%session-window-changed $42 @1\n"))
         XCTAssertTrue(tmux.answer("select-pane -t %1").hasPrefix("%session-window-changed $42 @0\n%window-pane-changed @0 %1\n"))
     }
+
+    func testZoomingShowsOnlyThePaneAndSelectingWithZKeepsIt() {
+        var tmux = server()
+        let split = SimulatedTmuxServer.checksum("83x44,0,0{41x44,0,0,0,41x44,42,0,1}") + ",83x44,0,0{41x44,0,0,0,41x44,42,0,1}"
+        let onFirst = SimulatedTmuxServer.checksum("83x44,0,0,0") + ",83x44,0,0,0"
+        let onSecond = SimulatedTmuxServer.checksum("83x44,0,0,1") + ",83x44,0,0,1"
+
+        let zoom = tmux.answer("resize-pane -t %0 ; resize-pane -Z -t %0")
+        XCTAssertTrue(zoom.contains("%layout-change @0 \(split) \(onFirst) *Z\n"), zoom)
+        XCTAssertTrue(tmux.answer("list-windows -F '#{window_id} #{window_zoomed_flag} '").contains("@0 1 \n"))
+        XCTAssertTrue(tmux.answer("list-panes -t @0").contains("%0;83;44;"))
+
+        let moved = tmux.answer("select-pane -Z -t %1")
+        XCTAssertTrue(moved.contains("%window-pane-changed @0 %1\n%layout-change @0 \(split) \(onSecond) *Z\n"), moved)
+        XCTAssertTrue(tmux.answer("list-panes -t @0").contains("%1;83;44;"))
+
+        let unzoomed = tmux.answer("select-pane -t %0")
+        XCTAssertTrue(unzoomed.contains("%layout-change @0 \(split) \(split) *\n"), unzoomed)
+        XCTAssertTrue(tmux.answer("list-windows -F '#{window_id} #{window_zoomed_flag} '").contains("@0 0 \n"))
+    }
+
+    func testAWindowOfOnePaneDoesNotZoom() {
+        var tmux = server()
+        XCTAssertFalse(tmux.answer("resize-pane -Z -t %4").contains("%layout-change"))
+        XCTAssertTrue(tmux.answer("list-windows -F '#{window_id} #{window_zoomed_flag} '").contains("@1 0 \n"))
+    }
 }

@@ -2,8 +2,9 @@
 import Foundation
 
 /// A tmux server for UI tests that answers what the client asks, so windows and panes can come and go:
-/// `new-window`, `select-window`, `select-pane`, `kill-pane`, `kill-window` and `rename-window` change its
-/// windows and send the notifications tmux would. Every other command succeeds with no output.
+/// `new-window`, `select-window`, `select-pane`, `resize-pane` (its zoom), `kill-pane`, `kill-window` and
+/// `rename-window` change its windows and send the notifications tmux would. Every other command succeeds with no
+/// output.
 ///
 /// `DeterministicTmuxControlTransport` replays one fixed attach and answers nothing after it; this one is for
 /// tests that need the topology to change.
@@ -53,13 +54,19 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
 }
 
 /// The windows and panes of one tmux session, and what tmux answers each control-mode command with.
-/// Windows are 83x44; a window has one pane, or two side by side.
+/// Windows are 83x44; a window has one pane, or two side by side, and a window of two can be zoomed on one.
 struct SimulatedTmuxServer: Sendable {
     struct Window: Sendable, Decodable {
         var id: UInt64
         var index: Int
         var name: String
         var panes: [UInt64]
+        /// Zoomed on its active pane, which then fills the window. Windows start unzoomed; the client zooms them.
+        var zoomed = false
+
+        private enum CodingKeys: String, CodingKey {
+            case id, index, name, panes
+        }
     }
 
     private(set) var windows: [Window]
@@ -67,6 +74,8 @@ struct SimulatedTmuxServer: Sendable {
     var sessionName = "main"
     /// Lines each pane prints after the client attaches, so a test has history to scroll through.
     var scrollbackLines = 0
+    /// Whether the app zooms windows of several panes by default, as on a phone, instead of showing them whole.
+    var zoomsMultipaneWindows = false
     /// The window on screen, by id.
     private(set) var activeWindow: UInt64
     private var activePanes: [UInt64: UInt64] = [:]
@@ -87,13 +96,15 @@ struct SimulatedTmuxServer: Sendable {
         else { return nil }
         self.init(windows: windows)
         scrollbackLines = environment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"].flatMap(Int.init) ?? 0
+        zoomsMultipaneWindows = environment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] == "1"
     }
 
-    /// `%output` for `scrollbackLines` numbered lines in every pane.
+    /// `%output` for `scrollbackLines` numbered lines in every pane, each naming its pane.
     var scrollbackOutput: String {
         guard scrollbackLines > 0 else { return "" }
-        let text = (1...scrollbackLines).map { "line \($0)\\015\\012" }.joined()
-        return windows.flatMap(\.panes).map { "%output %\($0) \(text)\n" }.joined()
+        return windows.flatMap(\.panes).map { pane in
+            "%output %\(pane) " + (1...scrollbackLines).map { "pane \(pane) line \($0)\\015\\012" }.joined() + "\n"
+        }.joined()
     }
 
     /// What tmux sends a client as it attaches.
@@ -119,7 +130,7 @@ struct SimulatedTmuxServer: Sendable {
         case "list-windows" where command.contains("#{window_layout}"):
             return ("", windows.map(windowRecord).joined())
         case "list-windows" where command.contains("#{window_zoomed_flag}"):
-            return ("", windows.map { "@\($0.id) 0 \n" }.joined())
+            return ("", windows.map { "@\($0.id) \(isZoomed($0) ? 1 : 0) \n" }.joined())
         case "list-windows" where command.contains("#{window_index}"):
             return ("", windows.map { "@\($0.id) \($0.index)\n" }.joined())
         case "list-panes" where command.contains("#{pane_title}"):
@@ -133,7 +144,10 @@ struct SimulatedTmuxServer: Sendable {
         case "select-window":
             return (target(words, "@").map { select($0) } ?? "", "")
         case "select-pane":
-            return (target(words, "%").map { selectPane($0) } ?? "", "")
+            // tmux keeps a zoomed window zoomed, on the newly selected pane, only with -Z.
+            return (target(words, "%").map { selectPane($0, keepingZoom: words.contains("-Z")) } ?? "", "")
+        case "resize-pane":
+            return (resizePane(words), "")
         case "kill-pane":
             return (target(words, "%").map { killPane($0) } ?? "", "")
         case "kill-window":
@@ -163,10 +177,36 @@ struct SimulatedTmuxServer: Sendable {
         return "%session-window-changed $42 @\(window)\n"
     }
 
-    private mutating func selectPane(_ pane: UInt64) -> String {
-        guard let window = windows.first(where: { $0.panes.contains(pane) }) else { return "" }
-        activePanes[window.id] = pane
-        return select(window.id) + "%window-pane-changed @\(window.id) %\(pane)\n"
+    private mutating func selectPane(_ pane: UInt64, keepingZoom: Bool = false) -> String {
+        guard let index = windows.firstIndex(where: { $0.panes.contains(pane) }) else { return "" }
+        let wasZoomed = isZoomed(windows[index])
+        let changed = activePane(of: windows[index]) != pane
+        activePanes[windows[index].id] = pane
+        if !keepingZoom { windows[index].zoomed = false }
+        let window = windows[index]
+        var notifications = select(window.id) + "%window-pane-changed @\(window.id) %\(pane)\n"
+        if wasZoomed, changed || !keepingZoom { notifications += layoutChange(window) }
+        return notifications
+    }
+
+    /// `resize-pane -t T` unzooms T's window; `resize-pane -Z -t T` toggles its zoom, on T when T is a pane.
+    /// Other resizes leave the simulated layout as it is.
+    private mutating func resizePane(_ words: [String]) -> String {
+        let pane = target(words, "%")
+        guard let index = windows.firstIndex(where: { window in
+            pane.map { window.panes.contains($0) } ?? (target(words, "@") == window.id)
+        }) else { return "" }
+        let wasZoomed = isZoomed(windows[index])
+        var notifications = ""
+        if let pane, activePane(of: windows[index]) != pane {
+            activePanes[windows[index].id] = pane
+            notifications += "%window-pane-changed @\(windows[index].id) %\(pane)\n"
+        }
+        windows[index].zoomed = words.contains("-Z") ? !wasZoomed : false
+        if isZoomed(windows[index]) != wasZoomed || (wasZoomed && !notifications.isEmpty) {
+            notifications += layoutChange(windows[index])
+        }
+        return notifications
     }
 
     private mutating func killPane(_ pane: UInt64) -> String {
@@ -174,10 +214,7 @@ struct SimulatedTmuxServer: Sendable {
         windows[index].panes.removeAll { $0 == pane }
         let window = windows[index]
         if activePanes[window.id] == pane { activePanes[window.id] = nil }
-        guard window.panes.isEmpty else {
-            let layout = layout(of: window)
-            return "%layout-change @\(window.id) \(layout) \(layout) *\n"
-        }
+        guard window.panes.isEmpty else { return layoutChange(window) }
         return killWindow(window.id)
     }
 
@@ -196,14 +233,31 @@ struct SimulatedTmuxServer: Sendable {
     }
 
     private func windowRecord(_ window: Window) -> String {
-        let layout = layout(of: window)
         let active = window.id == activeWindow ? 1 : 0
-        return "$42 @\(window.id) \(active) %\(activePane(of: window)) 83 44 \(layout) \(layout) \(window.name)\n"
+        return "$42 @\(window.id) \(active) %\(activePane(of: window)) 83 44 \(layout(of: window)) \(visibleLayout(of: window)) \(window.name)\n"
     }
 
-    /// A pane's state in the client's `list-panes -F` format, at a prompt.
+    /// A zoom only counts with a pane to hide; tmux unzooms a window left with one.
+    private func isZoomed(_ window: Window) -> Bool {
+        window.zoomed && window.panes.count > 1
+    }
+
+    /// The `%layout-change` tmux sends when `window`'s layout or zoom changes.
+    private func layoutChange(_ window: Window) -> String {
+        "%layout-change @\(window.id) \(layout(of: window)) \(visibleLayout(of: window)) *\(isZoomed(window) ? "Z" : "")\n"
+    }
+
+    /// The layout tmux shows: the whole window's, or the zoomed pane's alone, filling it.
+    private func visibleLayout(of window: Window) -> String {
+        guard isZoomed(window) else { return layout(of: window) }
+        let body = "83x44,0,0,\(activePane(of: window))"
+        return Self.checksum(body) + "," + body
+    }
+
+    /// A pane's state in the client's `list-panes -F` format, at a prompt. The zoomed pane fills its window.
     private func paneRecord(_ pane: UInt64, in window: Window) -> String {
-        let width = window.panes.count > 1 ? 41 : 83
+        let fills = window.panes.count == 1 || (isZoomed(window) && activePane(of: window) == pane)
+        let width = fills ? 83 : 41
         return "%\(pane);\(width);44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;0;0;43;8,16;zsh;/home/demo\n"
     }
 
