@@ -361,6 +361,15 @@ struct TerminalNavigationMenu: View {
         }
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
+        // A tap on the menu that misses its controls stays in the menu, instead of reaching the tap catcher behind
+        // it, which closes the menu.
+        .background {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(Color.clear)
+                .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .onTapGesture {}
+                .accessibilityHidden(true)
+        }
         .ghosttyChromeGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous), isInteractive: false)
         // The menu's icons and actions are the theme's accent; the app's toolbars stay white.
         .tint(VoiceMuxAccent.fill)
@@ -402,46 +411,48 @@ struct TerminalNavigationMenu: View {
             .textCase(.uppercase)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)
+            .padding(.horizontal, Self.headerButtonWidth)
+            .padding(.top, 6)
+            .frame(height: Self.headerHeight)
             .overlay(alignment: .leading) {
                 if level == .servers {
-                    Button { onClose(); context.openSettings() } label: {
-                        Image(systemName: "gearshape")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.tint)
-                            .frame(width: 32, height: 32, alignment: .leading)
-                            .contentShape(Rectangle())
+                    headerButton("gearshape", edge: .leading, label: "Settings", identifier: "terminal.navigation.settings") {
+                        onClose(); context.openSettings()
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Settings")
-                    .accessibilityIdentifier("terminal.navigation.settings")
                 } else if let back = backLink {
-                    Button(action: back.action) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.tint)
-                            .frame(width: 32, height: 32, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Back to \(back.title)")
-                    .accessibilityIdentifier("terminal.navigation.back")
+                    headerButton("chevron.left", edge: .leading, label: "Back to \(back.title)",
+                                 identifier: "terminal.navigation.back", action: back.action)
                 }
             }
             .overlay(alignment: .trailing) {
-                Button(action: goHome) {
-                    Image(systemName: "house")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.tint)
-                        .frame(width: 32, height: 32, alignment: .trailing)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Home")
-                .accessibilityIdentifier("terminal.navigation.home")
+                headerButton("house", edge: .trailing, label: "Home", identifier: "terminal.navigation.home", action: goHome)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 16)
-            .padding(.bottom, 10)
+    }
+
+    /// How far in from the menu's edge a header button takes taps: well past its glyph, so a thumb that lands
+    /// beside or below the glyph still hits it.
+    static let headerButtonWidth: CGFloat = 64
+
+    /// A glyph 18 points in from the menu's edge whose button fills the header's height and `headerButtonWidth`.
+    private func headerButton(
+        _ systemImage: String,
+        edge: HorizontalEdge,
+        label: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.tint)
+                .padding(edge == .leading ? .leading : .trailing, 18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge == .leading ? .leading : .trailing)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(width: Self.headerButtonWidth)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
     }
 
     /// Disconnects and returns to Home.

@@ -142,6 +142,44 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         attach(app.screenshot(), name: "add-server-over-terminal")
     }
 
+    /// A tap that misses the back chevron by a little still goes back, and a tap anywhere else in the menu never
+    /// closes it: only a tap outside the menu does.
+    func testANearMissOnBackGoesBackAndNeverClosesTheMenu() {
+        launchSeededSimulatorTerminal()
+        let button = app.buttons["terminal.navigation"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
+        let back = app.buttons["terminal.navigation.back"]
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        func openWindows() {
+            if !menu.exists { button.tap() }
+            XCTAssertTrue(menu.waitForExistence(timeout: 3))
+            XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitForExistence(timeout: 2))
+        }
+
+        // The header's middle, on the level's name: nothing happens, and the menu stays.
+        openWindows()
+        let header = menu.frame
+        origin.withOffset(CGVector(dx: header.midX, dy: header.minY + 14)).tap()
+        XCTAssertFalse(menu.waitForNonExistence(timeout: 1), "a tap on the header closed the menu")
+        XCTAssertTrue(app.buttons["terminal.navigation.new-window"].exists, "a tap on the header changed the level")
+
+        // The chevron is drawn 18 points in from the menu's leading edge, about 26 down from its top, and the first
+        // row starts 52 down. Beside the chevron, between it and the menu's edge:
+        XCTAssertTrue(back.exists)
+        origin.withOffset(CGVector(dx: menu.frame.minX + 6, dy: menu.frame.minY + 26)).tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.new-session"].waitForExistence(timeout: 2), "a tap left of back didn't go back")
+        XCTAssertTrue(menu.exists, "a tap left of back closed the menu")
+
+        // Just below and right of the chevron.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)).tap()
+        XCTAssertTrue(menu.waitForNonExistence(timeout: 2))
+        openWindows()
+        origin.withOffset(CGVector(dx: menu.frame.minX + 54, dy: menu.frame.minY + 46)).tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.new-session"].waitForExistence(timeout: 2), "a tap below right of back didn't go back")
+        XCTAssertTrue(menu.exists, "a tap below right of back closed the menu")
+    }
+
     /// With the keyboard up the toolbar rides above it; a long menu scrolls in the space above the toolbar
     /// instead of running under it.
     func testTheMenuStaysAboveTheToolbarWithTheKeyboardUp() {
