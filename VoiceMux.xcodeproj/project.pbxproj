@@ -234,6 +234,7 @@
 		73180147C01686BA122C3F09 /* GhosttyTerminalSurfaceInteractionOutcomeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93DB83FC13E5CD14B5B33074 /* GhosttyTerminalSurfaceInteractionOutcomeTests.swift */; };
 		7359C7C7AE3CB6848C70C6B8 /* GhosttyScrollDeltaBudgetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A4B547BDC6E22DC4B041823 /* GhosttyScrollDeltaBudgetTests.swift */; };
 		73B1C3824D52A313DC34063A /* VoiceMuxActiveSessionCollection.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA658B3FBEF7A3F27D0429BE /* VoiceMuxActiveSessionCollection.swift */; };
+		75CA82750051BF1FFC5171F1 /* AgentDockFoldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 988097F2859F1BA432CAAC6C /* AgentDockFoldTests.swift */; };
 		760E90BF08C487751F076DB1 /* GhosttyComposeBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52068FB30EB7E198C1C31E3F /* GhosttyComposeBar.swift */; };
 		7721F0D22A6B9FDE7B4A511D /* GhosttySurfaceKeyEventTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25A9AD294E783CBC0C71B5C1 /* GhosttySurfaceKeyEventTests.swift */; };
 		7942FACA9CE77574732A4177 /* AgentApprovalPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3771F2BD59F29FD185D2A6AC /* AgentApprovalPolicy.swift */; };
@@ -741,6 +742,7 @@
 		976C7DCF327E4AF51BAAFA7F /* VoiceMuxActiveSessionRuntimeReducer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxActiveSessionRuntimeReducer.swift; sourceTree = "<group>"; };
 		97CDE2C2F7453970642F4343 /* AgentAudioLevelMeterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentAudioLevelMeterTests.swift; sourceTree = "<group>"; };
 		97D52FE349BDF6EFAA5E1653 /* GhosttyAttachmentStagingStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyAttachmentStagingStoreTests.swift; sourceTree = "<group>"; };
+		988097F2859F1BA432CAAC6C /* AgentDockFoldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDockFoldTests.swift; sourceTree = "<group>"; };
 		989A2B03ECF8AFBE15AEFC8B /* AgentAudioCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentAudioCoordinatorTests.swift; sourceTree = "<group>"; };
 		9A4B547BDC6E22DC4B041823 /* GhosttyScrollDeltaBudgetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyScrollDeltaBudgetTests.swift; sourceTree = "<group>"; };
 		9B128060F4D0886280A49916 /* GhosttyKeyboardCursorTrackpadStick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyKeyboardCursorTrackpadStick.swift; sourceTree = "<group>"; };
@@ -1294,6 +1296,7 @@
 				2736AD437292152F977D512F /* AgentContextBuilderTests.swift */,
 				6D3B5B4CE5BDC728CF110E72 /* AgentControlValueEncodingTests.swift */,
 				ED3B837BA675BEF8F079FB20 /* AgentCredentialStoreTests.swift */,
+				988097F2859F1BA432CAAC6C /* AgentDockFoldTests.swift */,
 				5BF2331931D521E58C54893F /* AgentDockSummaryTests.swift */,
 				F7668E3C03281F631A3A675E /* AgentDrawerAnnouncementsTests.swift */,
 				AFB36262677FE47AA4753939 /* AgentDrawerDockingTests.swift */,
@@ -2056,6 +2059,7 @@
 				1954FF55E174203B2CC6305B /* AgentContextBuilderTests.swift in Sources */,
 				D18C8BCC6581ECA3EFA83064 /* AgentControlValueEncodingTests.swift in Sources */,
 				6B3B5BBA287DDFC8D0045CCC /* AgentCredentialStoreTests.swift in Sources */,
+				75CA82750051BF1FFC5171F1 /* AgentDockFoldTests.swift in Sources */,
 				F6917356330EB0FD00A880BF /* AgentDockSummaryTests.swift in Sources */,
 				AD84D9AD0B707CE04813FAF5 /* AgentDrawerAnnouncementsTests.swift in Sources */,
 				65602AB866A618B2DC06EFD2 /* AgentDrawerDockingTests.swift in Sources */,

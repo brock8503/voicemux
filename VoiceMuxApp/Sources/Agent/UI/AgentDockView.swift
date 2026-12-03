@@ -27,11 +27,28 @@ struct AgentDockView: View {
     static let dragThreshold: CGFloat = 24
     /// The status bar's height: the toolbar's own (`GhosttyKeyboardChromeSizing.baselineHeight`).
     static let barHeight = GhosttyKeyboardChromeSizing.baselineHeight
-    /// How long the bar shows the agent's last line before it folds back into the small toolbar.
+    /// How long the bar stays quiet before it folds back into the small toolbar.
     static let collapseDelay: Duration = .seconds(15)
 
-    /// Set once the agent has said nothing new for `collapseDelay`; cleared by its next line.
+    /// Set once the agent has been quiet for `collapseDelay`; cleared by its next line or its next call.
     @State private var isCollapsed = false
+
+    /// What the bar is showing, as far as folding goes: the agent's line, and whether it is quiet. Quiet means no
+    /// call running or waiting for approval and no work named off screen, so a slow call doesn't fold the bar
+    /// away mid-turn, and the quiet time is counted from when the work stops.
+    struct FoldKey: Equatable {
+        let line: String
+        let mayFold: Bool
+
+        init(line: String, transcript: [AgentTranscriptItem], offscreen: AgentOffscreenActivity?) {
+            self.line = line
+            let isWorking = transcript.contains { item in
+                guard case .tool(let record) = item else { return false }
+                return record.status == .running || record.status == .awaitingApproval
+            }
+            mayFold = !isWorking && offscreen == nil
+        }
+    }
 
     init(session: AgentSession, approvals: AgentDockSummary.Approvals = AgentDockSummary.Approvals()) {
         self.session = session
@@ -69,6 +86,7 @@ struct AgentDockView: View {
 
     var body: some View {
         let summary = summary
+        let foldKey = FoldKey(line: summary.line, transcript: session.transcript, offscreen: offscreenActivity)
         AgentPausedForCallReader(audio: audio) { isPaused in
             let captionLine = AgentDockCaptionLine.make(
                 isPausedForCall: isPaused, offscreen: offscreenActivity, caption: summary.caption
@@ -86,8 +104,9 @@ struct AgentDockView: View {
                         .transition(.scale(scale: 0.4, anchor: .trailing).combined(with: .opacity))
                 }
             }
-            .task(id: summary.line) {
+            .task(id: foldKey) {
                 if isCollapsed { withAnimation(.spring(duration: 0.35)) { isCollapsed = false } }
+                guard foldKey.mayFold else { return }
                 try? await Task.sleep(for: Self.collapseDelay)
                 guard !Task.isCancelled else { return }
                 withAnimation(.spring(duration: 0.45)) { isCollapsed = true }
