@@ -1,11 +1,9 @@
 import Combine
 import SwiftUI
 
-/// The expanded agent: the orb in its toolbar, chips for what the agent can see, the full transcript, and a
-/// composer. Presented as a sheet whose medium detent leaves the terminal above it usable.
+/// The expanded agent: the orb in its toolbar, the full transcript, and a composer. Presented as a sheet whose medium detent leaves the terminal above it usable.
 struct AgentDrawerView: View {
     @ObservedObject var session: AgentSession
-    let context: AgentContextSnapshot
     let approvalCard: (AgentToolRecord) -> AnyView?
     /// Owns whether the agent may type and run commands without asking (`policy.typeFreely`), for this
     /// conversation; nil hides the switch.
@@ -17,12 +15,10 @@ struct AgentDrawerView: View {
 
     init(
         session: AgentSession,
-        context: AgentContextSnapshot,
         approvalCard: @escaping (AgentToolRecord) -> AnyView? = { _ in nil },
         typeFreely: VoiceMuxToolRouter? = nil
     ) {
         self.session = session
-        self.context = context
         self.approvalCard = approvalCard
         self.typeFreely = typeFreely
     }
@@ -32,7 +28,7 @@ struct AgentDrawerView: View {
     @Environment(\.agentOffscreenActivity) private var offscreenActivity
     @Environment(\.agentActivityJump) private var jump
 
-    /// The sheet's actions in the navigation bar, a context line under it, then the content. A swipe down or the
+    /// The sheet's actions in the navigation bar, then the content. A swipe down or the
     /// grabber docks it; VoiceOver's escape gesture does too.
     var body: some View {
         NavigationStack {
@@ -73,7 +69,6 @@ struct AgentDrawerView: View {
             if let audio = startVoice?.audio {
                 AgentMicrophoneDeniedBanner(audio: audio)
             }
-            AgentContextChips(context: context)
             AgentTranscriptView(session: session, approvalCard: approvalCard)
             AgentComposerView(
                 text: $session.composerDraft, isEnabled: AgentComposerView.isEnabled(phase: session.phase),
@@ -241,7 +236,6 @@ enum AgentDrawerAnnouncements {
 /// The sheet waits for the voice screen's cover to go, so the keyboard button there never races the two.
 struct AgentDrawerPresenter: ViewModifier {
     @ObservedObject var session: AgentSession
-    let context: AgentContextSnapshot
     let theme: TerminalTheme
     /// False while the drawer can't be shown (no terminal in front, or another sheet up).
     let isAvailable: Bool
@@ -253,7 +247,7 @@ struct AgentDrawerPresenter: ViewModifier {
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: isPresented, onDismiss: { edge.top = nil; docking.drawerDismissed() }) {
-            AgentDrawerView(session: session, context: context, approvalCard: approvalCard, typeFreely: typeFreely)
+            AgentDrawerView(session: session, approvalCard: approvalCard, typeFreely: typeFreely)
                 .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { edge.top = $0 }
                 .onDisappear { edge.top = nil }
                 .voicemuxAppTheme(theme)
@@ -440,7 +434,6 @@ extension EnvironmentValues {
 extension View {
     func agentDrawer(
         session: AgentSession,
-        context: AgentContextSnapshot,
         theme: TerminalTheme,
         isAvailable: Bool,
         docking: AgentDrawerDocking,
@@ -449,7 +442,6 @@ extension View {
     ) -> some View {
         modifier(AgentDrawerPresenter(
             session: session,
-            context: context,
             theme: theme,
             isAvailable: isAvailable,
             docking: docking,

@@ -888,7 +888,6 @@ private struct VoiceMuxWorkspaceShell: View {
         // Expanding the dock opens the drawer over the terminal, which stays usable above its medium detent.
         .agentDrawer(
             session: model.agent,
-            context: model.agentContext,
             theme: shownTerminalTheme,
             // Over a terminal, or on Home, where it collapses to the Ask bar.
             isAvailable: (selectedTerminalID != nil || isHomeShown) && !usesSDKWidget

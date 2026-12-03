@@ -181,7 +181,7 @@ final class AgentViewRenderTests: XCTestCase {
         await play(c)
         c.session.presentation = .expanded
 
-        let drawer = AgentDrawerView(session: c.session, context: Self.context, approvalCard: approvalCard(c), typeFreely: c.router)
+        let drawer = AgentDrawerView(session: c.session, approvalCard: approvalCard(c), typeFreely: c.router)
             .environment(\.agentStartVoice, AgentStartVoiceAction(audio: c.audio, docking: nil))
             .environment(\.agentOffscreenActivity, Self.offscreen)
             .environment(\.agentActivityJump, { _ in })
@@ -198,7 +198,7 @@ final class AgentViewRenderTests: XCTestCase {
 
     func testTheDrawerDrawsBeforeAndAfterTheConversation() async {
         let c = makeConversation()
-        let idle = await show(AgentDrawerView(session: c.session, context: AgentContextSnapshot(screen: "home")))
+        let idle = await show(AgentDrawerView(session: c.session))
         await c.session.launch(mode: .text)
         _ = await agentWaitUntil { c.session.phase == .live }
         await settle(idle)
@@ -229,12 +229,10 @@ final class AgentViewRenderTests: XCTestCase {
         assertDrew(host)
     }
 
-    func testBubblesChipsAndIndicatorsDraw() async {
+    func testBubblesAndIndicatorsDraw() async {
         let views = VStack {
             AgentBubbleView(id: "m1", text: "what is running?", isUser: true, maxWidth: 300)
             AgentBubbleView(id: "m2", text: "Your server is running.", isUser: false, maxWidth: 300)
-            AgentContextChips(context: Self.context)
-            AgentContextChips(context: AgentContextSnapshot(screen: "home"))
             AgentTypingIndicator()
             AgentActivityChip(activity: Self.offscreen, onJump: {})
             AgentActivityChip(activity: Self.offscreen, compact: true, onJump: {})
@@ -297,7 +295,7 @@ final class AgentViewRenderTests: XCTestCase {
         let denied = makeConversation(microphone: false)
         await denied.audio.startVoice()
         XCTAssertEqual(denied.audio.banner, AgentAudioCoordinator.microphoneDeniedBanner)
-        let banner = await show(AgentDrawerView(session: denied.session, context: Self.context)
+        let banner = await show(AgentDrawerView(session: denied.session)
             .environment(\.agentStartVoice, AgentStartVoiceAction(audio: denied.audio, docking: nil)))
         assertDrew(banner)
         denied.audio.dismissBanner()
@@ -306,7 +304,7 @@ final class AgentViewRenderTests: XCTestCase {
         let paused = makeConversation()
         await paused.audio.startVoice()
         _ = await agentWaitUntil { paused.session.phase == .live }
-        let drawer = await show(AgentDrawerView(session: paused.session, context: Self.context)
+        let drawer = await show(AgentDrawerView(session: paused.session)
             .environment(\.agentStartVoice, AgentStartVoiceAction(audio: paused.audio, docking: nil)))
         paused.notifications.post(
             name: AVAudioSession.interruptionNotification, object: nil,
