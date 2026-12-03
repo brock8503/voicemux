@@ -584,9 +584,13 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             }
             .overlay(alignment: .bottom) {
                 // This overlay ends where the toolbar's space begins, so the fade is moved down to the screen's
-                // bottom edge, where it covers only the strip below the toolbar.
+                // bottom edge, where it covers the strip below the toolbar and reaches up behind it.
                 let reach = bottomChromeHeight + screenProxy.safeAreaInsets.bottom
-                TerminalEdgeFade(edge: .bottom, height: (screenProxy.safeAreaInsets.bottom + 24) / 2,
+                TerminalEdgeFade(edge: .bottom,
+                                 height: TerminalEdgeFade.bottomHeight(
+                                     safeAreaBottom: screenProxy.safeAreaInsets.bottom,
+                                     toolbarBottomPadding: chrome.bottomPadding
+                                 ),
                                  tint: presentation.terminalTheme.terminalSurfaceBackground)
                     .offset(y: reach)
             }
