@@ -91,6 +91,12 @@ import Foundation
     private var carriedContext: String?
     /// The record ids of this conversation's MCP calls.
     private var mcpRecordIDs: Set<String> = []
+    /// The conversation whose calls' records the transcript holds under the calls' own ids: the current one, or
+    /// the last one while its end line shows.
+    private var transcriptConversation = 0
+    /// Where the records of calls from conversations a voice one carried on went, by conversation and call id:
+    /// carried over, a record takes an id of its own, and a call still running answers under the old one.
+    private var carriedToolIDs: [Int: [String: String]] = [:]
 
     /// How long the dock shows the end or error line before it goes.
     static let endedLineDuration: Duration = .seconds(4)
@@ -152,9 +158,11 @@ import Foundation
             carryOverTranscript()
         } else {
             transcript = []
+            carriedToolIDs = [:]
             composerDraft = ""
             carriedContext = nil
         }
+        transcriptConversation = conversation
         mcpRecordIDs = []
         activity = .listening
         meter.reset()
@@ -343,6 +351,10 @@ import Foundation
         ).joined(separator: "\n")
         guard !transcript.isEmpty else { return }
         let prefix = "earlier-\(conversation)-"
+        carriedToolIDs = carriedToolIDs.mapValues { ids in ids.mapValues { prefix + $0 } }
+        var carried: [String: String] = [:]
+        for case .tool(let record) in transcript { carried[record.id] = prefix + record.id }
+        carriedToolIDs[transcriptConversation] = carried
         transcript = transcript.map { item in
             switch item {
             case .user(let id, let text): return .user(id: prefix + id, text: text)
@@ -388,9 +400,18 @@ import Foundation
             name: call.name,
             summary: AgentToolSummary.format(name: call.name, arguments: call.arguments),
             status: .running)))
+        let started = conversation
         let reply = await toolHandler?(call) ?? .failure(message: "Tools are unavailable.", userRejected: false)
-        setStatus(call.id, reply.toolStatus)
+        if let id = recordID(ofCall: call.id, from: started) { setStatus(id, reply.toolStatus) }
         return reply
+    }
+
+    /// Where the record of call `id`, made in conversation `started`, is now: under its own id while the
+    /// transcript is that conversation's, under the id it took if a voice conversation carried it on, and
+    /// nowhere once the transcript was cleared for another conversation.
+    private func recordID(ofCall id: String, from started: Int) -> String? {
+        if started == transcriptConversation { return id }
+        return carriedToolIDs[started]?[id]
     }
 
     private func setStatus(_ id: String, _ status: AgentToolStatus) {

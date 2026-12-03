@@ -609,6 +609,82 @@ import XCTest
         XCTAssertEqual(transport.sentToolResults, [])
     }
 
+    /// A call running when voice carries the text conversation on answers after the switch: its kept record
+    /// says how it ended rather than running for good.
+    func testACallRunningWhenVoiceCarriesOnShowsItsOutcome() async {
+        let transports = [
+            ScriptedAgentTransport(script: .toolOnText(name: "close_window")), ScriptedAgentTransport(script: .echo),
+        ]
+        var next = 0
+        let session = AgentSession(
+            transportFactory: {
+                defer { next += 1 }
+                return transports[next]
+            },
+            contextProvider: { [:] }
+        )
+        let gate = AgentTestGate()
+        session.toolHandler = { _ in
+            await gate.wait()
+            return .result("closed")
+        }
+        await session.launch(mode: .text)
+        let sending = Task { await session.send("go") }
+        let reached = await gate.reached()
+        XCTAssertTrue(reached, "the call never reached the handler")
+        XCTAssertEqual(session.toolRecord("t1")?.status, .running)
+
+        await session.launch(mode: .voice)
+        gate.open()
+        await sending.value
+
+        let kept = session.transcript.compactMap { item -> AgentToolRecord? in
+            if case .tool(let record) = item { record } else { nil }
+        }
+        let answered = await agentWaitUntil { kept.count == 1 && session.toolRecord(kept[0].id)?.status == .done }
+        XCTAssertTrue(answered, "the carried call kept running: \(session.transcript)")
+    }
+
+    /// A call from a conversation whose transcript was cleared for a new one changes nothing in the new one,
+    /// even a record that happens to have its id.
+    func testACallFromAClearedConversationLeavesTheNewOneAlone() async {
+        let transports = [
+            ScriptedAgentTransport(script: .toolOnText(name: "close_window")),
+            ScriptedAgentTransport(script: .toolOnText(name: "close_window")),
+        ]
+        var next = 0
+        let session = AgentSession(
+            transportFactory: {
+                defer { next += 1 }
+                return transports[next]
+            },
+            contextProvider: { [:] }
+        )
+        let first = AgentTestGate()
+        var calls = 0
+        session.toolHandler = { _ in
+            calls += 1
+            if calls == 1 {
+                await first.wait()
+                return .result("closed")
+            }
+            return .pending
+        }
+        await session.launch(mode: .text)
+        let sending = Task { await session.send("go") }
+        let reached = await first.reached()
+        XCTAssertTrue(reached)
+        await session.end()
+        await session.launch(mode: .text)
+        await session.send("again")
+        XCTAssertEqual(session.toolRecord("t1")?.status, .awaitingApproval)
+
+        first.open()
+        await sending.value
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(session.toolRecord("t1")?.status, .awaitingApproval, "the old call's answer landed on the new record")
+    }
+
     func testVoiceAfterAnEndedTextConversationStartsClean() async {
         let (session, transports) = makeSessionWithTransports(2)
         await session.launch(mode: .text)
