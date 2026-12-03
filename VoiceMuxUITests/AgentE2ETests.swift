@@ -251,15 +251,18 @@ final class AgentE2ETests: AgentUITestCase {
     private static let activityWindows = #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
 
     /// With the drawer down, one turn reads the focused pane, types in it, opens a window and reads a pane in
-    /// a window not on screen. Each call is held 4 s, so each outline is seen while its call runs.
+    /// a window not on screen. Each call is held 12 s, so each outline is seen while its call runs: the holds
+    /// start as the calls do, and on a busy simulator the checks of the first have taken over 5 s. A wait for
+    /// what follows a held call allows for the hold.
     func testJ10ActionsAreHighlightedWhileTheyRun() {
+        let hold: TimeInterval = 12
         launchWithAgentScript(
             "activity-highlight", recordControl: true, highlightLingerMs: 5000, autoSend: "walk me through it all",
             controlReplies: [
                 "readPane": ["pane": "%0", "text": "GET /health 200", "truncated": false],
                 "typeText": [String: Any](),
             ],
-            controlReplyDelayMs: 4000, typeFreely: true, tmuxWindows: Self.activityWindows
+            controlReplyDelayMs: Int(hold * 1000), typeFreely: true, tmuxWindows: Self.activityWindows
         )
         startAgentDocked()
         XCTAssertTrue(dock.waitForExistence(timeout: navigation))
@@ -273,7 +276,7 @@ final class AgentE2ETests: AgentUITestCase {
         XCTAssertTrue(recordedControlCalls().contains { $0.hasPrefix("readPane(%0,") }, "calls: \(recordedControlCalls())")
 
         // Typing in it.
-        XCTAssertTrue(element("agent.typing-indicator").waitForExistence(timeout: navigation), "calls: \(recordedControlCalls())")
+        XCTAssertTrue(element("agent.typing-indicator").waitForExistence(timeout: hold + navigation), "calls: \(recordedControlCalls())")
         XCTAssertTrue(focused.waitForValue("typing", timeout: inDrawer), "outline: \(String(describing: focused.value))")
         XCTAssertTrue(
             recordedControlCalls().contains { $0.hasPrefix("typeText(make test") && $0.hasSuffix("pane: %0)") },
@@ -282,7 +285,7 @@ final class AgentE2ETests: AgentUITestCase {
 
         // The new window's tab: the third window, at index 4 after 0 and 3.
         let tab = element("agent.highlight.window.4")
-        XCTAssertTrue(tab.waitForExistence(timeout: navigation), "calls: \(recordedControlCalls())")
+        XCTAssertTrue(tab.waitForExistence(timeout: hold + navigation), "calls: \(recordedControlCalls())")
         XCTAssertEqual(tab.value as? String, "new window")
         XCTAssertTrue(recordedControlCalls().contains("newWindow(name: tests)"), "calls: \(recordedControlCalls())")
 
@@ -298,7 +301,7 @@ final class AgentE2ETests: AgentUITestCase {
             XCTAssertTrue(calls.contains { $0.contains("(\(pane),") || $0.hasSuffix("pane: \(pane))") }, "no call on \(pane): \(calls)")
         }
 
-        XCTAssertTrue(line.waitForLabel(containing: "The logs are quiet.", timeout: navigation), line.label)
+        XCTAssertTrue(line.waitForLabel(containing: "The logs are quiet.", timeout: hold + navigation), line.label)
         // Up by a swipe: a tap could land on the chip in the dock, which jumps to the logs window instead.
         dock.swipeUp()
         XCTAssertTrue(drawer.waitForExistence(timeout: navigation))
