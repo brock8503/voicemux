@@ -20,13 +20,15 @@ final class AgentUITests: AgentUITestCase {
     }
 
     /// The call goes through the real router to the recording app control, which answers it from a canned
-    /// reply (the simulated server never answers tmux's capture) after holding it long enough to be seen.
+    /// reply (the simulated server never answers tmux's capture) after holding it long enough to be seen. The
+    /// hold starts when the conversation does, and on a busy simulator the checks of the running call have taken
+    /// over 4 seconds, so it is held for 12.
     func testDockShowsToolCaptionThenAnswer() {
         launchWithAgentScript(
             "read-pane-on-start",
             recordControl: true,
             controlReplies: ["readPane": ["pane": "%0", "text": "Test Case DrainTests failed", "truncated": false]],
-            controlReplyDelayMs: 4000
+            controlReplyDelayMs: 12000
         )
         startAgentDocked()
         let caption = app.staticTexts["agent.dock.caption"]
@@ -35,7 +37,7 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(line.waitForLabel(containing: "Working", timeout: 2))
         XCTAssertTrue(waitForRecordedControlCall(prefix: "readPane(", timeout: 3), "calls: \(recordedControlCalls())")
 
-        XCTAssertTrue(line.waitForLabel(containing: "DrainTests", timeout: 5))
+        XCTAssertTrue(line.waitForLabel(containing: "DrainTests", timeout: 15))
         XCTAssertTrue(caption.waitForLabel(containing: "read_pane · lines: 40", timeout: 2), "caption: \(caption.label)")
     }
 
