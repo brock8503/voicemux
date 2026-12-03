@@ -343,6 +343,46 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// Scrolling to the bottom while the pane is still scrolling lands there at once, instead of the scroll
+    /// still in flight carrying the viewport back up on its next frame.
+    func testScrollingToTheBottomStopsAScrollInFlight() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+
+        let container = GhosttyPaneScrollContainerView(frame: fixture.surface.renderer.view.bounds)
+        fixture.window.addSubview(container)
+        container.update(
+            surface: surface,
+            displayScale: CGFloat(fixture.metrics.contentScale),
+            submitRouteForwardedMouseScroll: nil,
+            submitRouteForwardedMousePosition: nil
+        )
+        container.layoutIfNeeded()
+        let scrollView = try XCTUnwrap(
+            container.subviews.first { type(of: $0) == UIScrollView.self } as? UIScrollView
+        )
+        let bottomOffsetY = scrollView.contentOffset.y
+        XCTAssertGreaterThan(bottomOffsetY, 0)
+
+        // A drag that let go and is still moving up the history.
+        scrollView.delegate?.scrollViewWillBeginDragging?(scrollView)
+        scrollView.setContentOffset(CGPoint(x: 0, y: bottomOffsetY / 2), animated: true)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertLessThan(surface.scrollState.offset, surface.scrollState.maxRow, "the scroll is under way")
+
+        surface.scrollViewportToBottom()
+        XCTAssertEqual(scrollView.contentOffset.y, bottomOffsetY, accuracy: 0.5, "the scroll view shows the bottom")
+
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow, "the old scroll doesn't carry it back up")
+        XCTAssertEqual(scrollView.contentOffset.y, bottomOffsetY, accuracy: 0.5)
+        container.removeFromSuperview()
+        await fixture.session.shutdown()
+    }
+
     /// Answers a refresh of pane 0 as tmux 3.1 does: its state, the history, then empty replies for the
     /// rest of the group (screen, pending output).
     private func refreshPane(_ fixture: NativeFixture, token: Int, historyLines: Int = 200) async throws {

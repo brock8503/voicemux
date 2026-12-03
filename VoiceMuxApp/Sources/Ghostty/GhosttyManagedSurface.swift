@@ -67,6 +67,9 @@ final class GhosttyManagedSurface {
     /// is the user's.
     private var sentInputSinceTerminalChange = false
     var onScrollStateChange: (() -> Void)?
+    /// For the pane viewport: the viewport was sent to the bottom, so a scroll the user still has in flight
+    /// has to stop instead of carrying it back up.
+    var onScrollToBottom: (() -> Void)?
     /// For the screen's scroll to bottom button, apart from the pane viewport that owns `onScrollStateChange`.
     var onScrollPositionChange: (() -> Void)?
     var onLocalSelectionGeometryChange: (() -> Void)?
@@ -149,6 +152,7 @@ final class GhosttyManagedSurface {
 
     func prepareForPermanentRemoval() {
         onScrollStateChange = nil
+        onScrollToBottom = nil
         onScrollPositionChange = nil
         setFocused(false)
         setVisible(false)
@@ -312,6 +316,7 @@ final class GhosttyManagedSurface {
         refreshInteractionState()
         guard scrollRoute == .viewport else { return }
         scrollToPosition(row: scrollState.maxRow, cellOffset: 0)
+        onScrollToBottom?()
     }
 
     func notifyLocalSelectionGeometryChanged() {

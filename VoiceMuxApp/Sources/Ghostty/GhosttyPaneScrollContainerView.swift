@@ -169,6 +169,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             )
             haltPhysicsScroll()
             self.surface?.onScrollStateChange = nil
+            self.surface?.onScrollToBottom = nil
             self.surface?.onRendererRecoveryChange = nil
             resetViewportScrollInteractionState()
             self.surface = surface
@@ -181,6 +182,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             surface.onScrollStateChange = { [weak self, weak surface] in
                 guard let self, self.surface === surface else { return }
                 self.synchronizeFromSurface()
+            }
+            surface.onScrollToBottom = { [weak self, weak surface] in
+                guard let self, self.surface === surface else { return }
+                self.stopViewportScroll()
             }
             surface.onRendererRecoveryChange = { [weak self, weak surface] in
                 guard let self, self.surface === surface else { return }
@@ -218,6 +223,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         guard self.surface === surface else { return }
         haltPhysicsScroll()
         surface.onScrollStateChange = nil
+        surface.onScrollToBottom = nil
         surface.onRendererRecoveryChange = nil
         self.surface = nil
         submitRouteForwardedMouseScroll = nil
@@ -473,6 +479,21 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             scrollView.isTracking ||
             scrollView.isDragging ||
             scrollView.isDecelerating
+    }
+
+    /// Ends the user's drag or deceleration where it is and shows the surface's position, so a move the
+    /// surface made on its own (to the bottom) isn't undone by the scroll's next frame.
+    private func stopViewportScroll() {
+        if scrollView.isTracking || scrollView.isDragging {
+            // Turning the pan off and on cancels it, as for a scroll view whose touch was taken away.
+            scrollView.panGestureRecognizer.isEnabled = false
+            scrollView.panGestureRecognizer.isEnabled = true
+        }
+        withProgrammaticScrollSynchronization {
+            // Setting the offset without animation stops a deceleration or an offset animation.
+            scrollView.setContentOffset(scrollView.contentOffset, animated: false)
+        }
+        finishUserViewportScroll()
     }
 
     private func finishUserViewportScroll() {
