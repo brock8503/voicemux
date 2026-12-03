@@ -99,6 +99,9 @@ final class ShortcutPaletteUITests: XCTestCase {
         app.buttons["Edit"].tap()
 
         XCTAssertTrue(app.navigationBars["Edit Shortcut"].waitForExistence(timeout: 2))
+        XCTAssertEqual(app.textFields["Title"].firstMatch.label, "Title")
+        XCTAssertEqual(app.textFields["Hint"].firstMatch.label, "Hint")
+        XCTAssertEqual(editorActionField().label, "Text")
         appendText("2", to: app.textFields["Title"].firstMatch, expecting: "A2")
         appendText("h", to: app.textFields["Hint"].firstMatch, expecting: "h")
         appendText("y", to: editorActionField(), expecting: "xy")

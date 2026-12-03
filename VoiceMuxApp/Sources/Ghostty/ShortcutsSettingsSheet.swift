@@ -1003,6 +1003,8 @@ private struct ShortcutEditorTextFieldRow: View {
             .textFieldStyle(.plain)
             .padding(.horizontal, 18)
             .frame(minHeight: 56, alignment: .center)
+            // The title is only the placeholder, so VoiceOver would lose it once the field has text.
+            .accessibilityLabel(title)
     }
 }
 
