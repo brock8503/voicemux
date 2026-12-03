@@ -19,22 +19,21 @@ struct AgentDrawerView: View {
     @Environment(\.agentOffscreenActivity) private var offscreenActivity
     @Environment(\.agentActivityJump) private var jump
 
-    /// The sheet's actions in the navigation bar, then the content. A swipe down or the
-    /// grabber docks it; VoiceOver's escape gesture does too.
+    /// The orb at the top trailing corner, then the content. A swipe down or the grabber docks it; VoiceOver's
+    /// escape gesture does too. The orb sits in a plain row rather than a navigation bar: a toolbar on the
+    /// medium detent's glass draws its items translucent, which washed the orb's bars out.
     var body: some View {
-        NavigationStack {
-            drawerContent
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        voiceButton
-                    }
-                }
-        }
+        drawerContent
     }
 
     private var drawerContent: some View {
         VStack(spacing: 6) {
+            HStack {
+                Spacer(minLength: 0)
+                voiceButton
+            }
+            .padding(.horizontal, TerminalSelectionSheetLayout.horizontalContentPadding - 8)
+            .padding(.top, Self.orbRowTopPadding)
             if let audio = startVoice?.audio {
                 // At the top, over the off-screen chip, while a call has paused the microphone.
                 AgentPausedForCallReader(audio: audio) { isPaused in
@@ -86,6 +85,8 @@ struct AgentDrawerView: View {
     @State private var announcedMessageIDs: Set<String> = []
 
     static let voiceOrbDiameter: CGFloat = 28
+    /// Clears the sheet's grabber above the orb's 44-point button.
+    static let orbRowTopPadding: CGFloat = 12
 
     /// The orb, as on the dock: it switches to voice mode, the drawer docking first and the voice screen
     /// following. VoiceOver hears the connection as its value.
@@ -94,7 +95,8 @@ struct AgentDrawerView: View {
         if let startVoice {
             Button { startVoice() } label: {
                 AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: Self.voiceOrbDiameter)
-                    .contentShape(Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Voice")
