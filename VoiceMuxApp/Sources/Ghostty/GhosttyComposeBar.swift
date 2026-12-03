@@ -631,6 +631,7 @@ struct GhosttyComposeBar: View {
                     onResponderAttached: onKeyboardResponderAttached,
                     onPasteAttachment: options.allowsAttachments ? onPasteAttachment : nil,
                     identifier: options.identifier(".field"),
+                    accessibilityLabel: composerAccessibilityLabel,
                     isDimmed: !options.isInputEnabled,
                     onHardwareReturn: options.onHardwareReturn,
                     tracksExternalTextInput: options.tracksExternalTextInput,
@@ -764,6 +765,15 @@ struct GhosttyComposeBar: View {
     private var composerPlaceholder: String {
         if let placeholder = options.placeholder { return placeholder }
         return Self.placeholder
+    }
+
+    private var composerAccessibilityLabel: String {
+        Self.accessibilityLabel(forPlaceholder: composerPlaceholder)
+    }
+
+    /// What VoiceOver calls the field: its placeholder, "Compose…", without the ellipsis.
+    static func accessibilityLabel(forPlaceholder placeholder: String) -> String {
+        placeholder.hasSuffix("\u{2026}") ? String(placeholder.dropLast()) : placeholder
     }
 
     /// The app's own menu hangs just below the bar, over the keyboard when it is up, and closes on a touch anywhere
@@ -1030,6 +1040,8 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
     let onResponderAttached: () -> Void
     let onPasteAttachment: (() -> Bool)?
     let identifier: String
+    /// What VoiceOver calls the field: its placeholder without the ellipsis.
+    let accessibilityLabel: String
     /// Grey text, as a draft left in a bar that takes no input shows.
     let isDimmed: Bool
     /// When set, a hardware keyboard's plain Return calls it and Shift-Return starts a line.
@@ -1067,6 +1079,7 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         textView.textContainer.lineFragmentPadding = 4
         textView.isScrollEnabled = false
         textView.accessibilityIdentifier = identifier
+        textView.accessibilityLabel = accessibilityLabel
         textView.tracksExternalTextInput = tracksExternalTextInput
         textView.onAttachedToWindow = onResponderAttached
         responderHandoff.register(textView, as: .composer)
@@ -1083,6 +1096,7 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         textView.onPasteAttachment = onPasteAttachment
         textView.onAttachedToWindow = onResponderAttached
         textView.onHardwareReturn = onHardwareReturn
+        textView.accessibilityLabel = accessibilityLabel
         textView.isComposerEnabled = !isDimmed
         if textView.textContainerInset.right != trailingInset {
             textView.textContainerInset.right = trailingInset
