@@ -49,6 +49,11 @@ final class TmuxScreenModel: ObservableObject {
     private var transportFailureObservation: AnyCancellable?
     private var presentationObservation: AnyCancellable?
     private var stopped = false
+    /// Reads this server's `@voicemux-*` options while the session is attached.
+    private var configMonitor: TmuxConfigMonitor?
+    private var appLifecyclePhase: GhosttyAppLifecyclePhase = .active
+    /// Receives the `@voicemux-*` options each time the monitor reads them.
+    var onTmuxOptions: (@MainActor ([String: String]) -> Void)?
     /// Whether the session has moved past its initial `.detached(nil)`; until then it has not been connected.
     private var hasLeftInitialState = false
     private var initialViewport: TmuxControlViewport?
@@ -269,6 +274,12 @@ final class TmuxScreenModel: ObservableObject {
         // Presentation discontinuity handling lives in the renderer
         // (visibility-resume full damage); here we gate drawing.
         session?.setAppActive(phase == .active)
+        appLifecyclePhase = phase
+        switch phase {
+        case .active: configMonitor?.appDidBecomeActive()
+        case .background: configMonitor?.appDidEnterBackground()
+        case .inactive: break
+        }
 
         guard phase == .active else { return }
         guard let session, case .ready = session.state else {
@@ -354,6 +365,7 @@ final class TmuxScreenModel: ObservableObject {
         stateObservation = nil
         transportFailureObservation = nil
         presentationObservation = nil
+        stopConfigMonitor()
         await tearDown(reason)
     }
 
@@ -435,6 +447,9 @@ final class TmuxScreenModel: ObservableObject {
         if state != .detached(nil) { hasLeftInitialState = true }
         if case .ready = state {
             pendingForegroundInactiveReason = nil
+            startConfigMonitor()
+        } else {
+            stopConfigMonitor()
         }
         if case .detached = state,
            let reason = pendingForegroundInactiveReason {
@@ -443,6 +458,20 @@ final class TmuxScreenModel: ObservableObject {
             return
         }
         report(currentRuntimeState(for: state, connecting: false))
+    }
+
+    private func startConfigMonitor() {
+        guard configMonitor == nil, !stopped, let controller = session?.controller else { return }
+        let monitor = TmuxConfigMonitor(run: { try await controller.run($0) })
+        monitor.onOptions = { [weak self] options in self?.onTmuxOptions?(options) }
+        configMonitor = monitor
+        monitor.start()
+        if appLifecyclePhase == .background { monitor.appDidEnterBackground() }
+    }
+
+    private func stopConfigMonitor() {
+        configMonitor?.stop()
+        configMonitor = nil
     }
 
     private func currentRuntimeState(
