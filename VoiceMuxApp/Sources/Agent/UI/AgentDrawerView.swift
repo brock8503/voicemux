@@ -32,24 +32,13 @@ struct AgentDrawerView: View {
     @Environment(\.agentOffscreenActivity) private var offscreenActivity
     @Environment(\.agentActivityJump) private var jump
 
-    /// Laid out as the terminal's Panes and Tabs sheets are: an inline title with a close button and the
-    /// sheet's actions in the navigation bar, a context line under it, then the content.
+    /// The sheet's actions in the navigation bar, a context line under it, then the content. A swipe down or the
+    /// grabber docks it; VoiceOver's escape gesture does too.
     var body: some View {
         NavigationStack {
             drawerContent
-                .navigationTitle("VoiceMux agent")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button {
-                            Haptic.tap()
-                            session.presentation = .docked
-                        } label: {
-                            Image(systemName: "xmark")
-                        }
-                        .accessibilityLabel("Close agent")
-                        .accessibilityIdentifier("agent.drawer.close")
-                    }
                     ToolbarItemGroup(placement: .primaryAction) {
                         voiceButton
                         menu
@@ -99,6 +88,7 @@ struct AgentDrawerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent.drawer")
+        .accessibilityAction(.escape) { session.presentation = .docked }
         // While the drawer is up, VoiceOver reads each of the agent's replies out once it is final; what was
         // said before the drawer came up isn't read again.
         .onAppear { announcedMessageIDs = AgentDrawerAnnouncements.finalMessageIDs(in: session.transcript) }
