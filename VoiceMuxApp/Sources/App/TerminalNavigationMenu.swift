@@ -393,7 +393,7 @@ struct TerminalNavigationMenu: View {
 
     private var header: some View {
         // The level's name centered over the rows; the back chevron alone on the leading side, since the
-        // terminal's title already says where the user is.
+        // terminal's title already says where the user is, and Home on the trailing side on every level.
         Text(levelTitle)
             .font(VoiceMuxFont.font(.caption, weight: .semibold))
             .textCase(.uppercase)
@@ -412,6 +412,18 @@ struct TerminalNavigationMenu: View {
                     .accessibilityLabel("Back to \(back.title)")
                     .accessibilityIdentifier("terminal.navigation.back")
                 }
+            }
+            .overlay(alignment: .trailing) {
+                Button(action: goHome) {
+                    Image(systemName: "house")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.tint)
+                        .frame(width: 32, height: 32, alignment: .trailing)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Home")
+                .accessibilityIdentifier("terminal.navigation.home")
             }
             .padding(.horizontal, 18)
             .padding(.top, 16)
@@ -482,11 +494,6 @@ struct TerminalNavigationMenu: View {
                 onConnect: { onClose(); context.connectServer(server.id) },
                 onOpen: { context.refreshSessions(server.id); level = .sessions(server.id) }
             )
-        }
-        TerminalNavigationCenteredRow(identifier: "terminal.navigation.home", label: "Home") {
-            Image(systemName: "house")
-        } action: {
-            goHome()
         }
     }
 

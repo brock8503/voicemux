@@ -61,6 +61,46 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         attach(app.screenshot(), name: "title-session-opens-sessions")
     }
 
+    /// Home is on every level, at the top right of the menu across from the back chevron, and goes Home.
+    func testHomeIsAtTheTopRightOfEveryLevel() {
+        launchSeededSimulatorTerminal()
+        let button = app.buttons["terminal.navigation"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        button.tap()
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        let home = app.buttons["terminal.navigation.home"]
+
+        func assertHomeAtTopRight(_ level: String, line: UInt = #line) {
+            XCTAssertTrue(home.waitForExistence(timeout: 2), "no Home on the \(level)", line: line)
+            let menuFrame = menu.frame
+            let homeFrame = home.frame
+            XCTAssertGreaterThan(homeFrame.midX, menuFrame.maxX - 56, "Home isn't at the right on the \(level): \(homeFrame) in \(menuFrame)", line: line)
+            XCTAssertLessThan(homeFrame.midY, menuFrame.minY + 52, "Home isn't at the top on the \(level): \(homeFrame) in \(menuFrame)", line: line)
+        }
+
+        XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitForExistence(timeout: 2))
+        assertHomeAtTopRight("windows")
+        let window = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'terminal.navigation.window.' AND NOT identifier ENDSWITH '.connect'")).firstMatch
+        window.tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.split-right"].waitForExistence(timeout: 2))
+        assertHomeAtTopRight("panes")
+        attach(app.screenshot(), name: "home-on-panes")
+        app.buttons["terminal.navigation.back"].tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitForExistence(timeout: 2))
+        app.buttons["terminal.navigation.back"].tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.new-session"].waitForExistence(timeout: 2))
+        assertHomeAtTopRight("sessions")
+        app.buttons["terminal.navigation.back"].tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.back"].waitForNonExistence(timeout: 2), "not on the servers")
+        assertHomeAtTopRight("servers")
+        attach(app.screenshot(), name: "home-on-servers")
+
+        home.tap()
+        XCTAssertTrue(menu.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["library.active-session.show"].firstMatch.waitForExistence(timeout: 5), "Home didn’t go Home")
+    }
+
     /// With the keyboard up the toolbar rides above it; a long menu scrolls in the space above the toolbar
     /// instead of running under it.
     func testTheMenuStaysAboveTheToolbarWithTheKeyboardUp() {

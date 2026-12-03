@@ -29,7 +29,7 @@ class VoiceMuxUITestCase: XCTestCase {
 
     /// Opens the seeded server's session. Without `attachesTmux`, the
     /// simulated server never answers tmux, so the terminal stays connecting.
-    /// Home through the navigation menu: up from the windows to the servers, then the Home button.
+    /// Home through the navigation menu: its Home button, at the top right of every level.
     func goHomeThroughMenu(file: StaticString = #filePath, line: UInt = #line) {
         // Each open session keeps its terminal screen, and while one opens the button's accessibility frame can
         // span the whole top row: touch the trailing end of the row, where the button is drawn.
@@ -40,12 +40,6 @@ class VoiceMuxUITestCase: XCTestCase {
             .withOffset(CGVector(dx: frame.maxX - frame.height / 2, dy: frame.midY))
             .tap()
         let home = app.buttons["terminal.navigation.home"]
-        let back = app.buttons["terminal.navigation.back"]
-        for _ in 0..<4 {
-            if home.waitForExistence(timeout: 1) { break }
-            guard back.waitForExistence(timeout: 2) else { break }
-            back.tap()
-        }
         XCTAssertTrue(home.waitForExistence(timeout: 3), "no Home button", file: file, line: line)
         home.tap()
     }
