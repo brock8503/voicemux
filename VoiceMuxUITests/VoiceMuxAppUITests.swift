@@ -552,6 +552,31 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "composer close fallback"))
     }
 
+    func testComposerGrabberHidesKeyboardThenCloses() {
+        launchSeededSimulatorTerminal(attachesTmux: true)
+
+        let composerToggle = app.buttons["terminal.composer.toggle"]
+        XCTAssertTrue(composerToggle.waitForExistence(timeout: 10))
+        composerToggle.tap()
+        let placeholder = app.descendants(matching: .any)["terminal.composer.placeholder"].firstMatch
+        XCTAssertTrue(placeholder.waitForExistence(timeout: 5))
+        placeholder.tap()
+        XCTAssertNotNil(waitForKeyboardPresence(true, label: "composer keyboard before grabber drag"))
+
+        dragComposerGrabber()
+        XCTAssertNotNil(waitForKeyboardPresence(false, label: "first grabber drag hides keyboard", timeout: 5))
+        let composer = app.otherElements["terminal.composer.bounds"]
+        XCTAssertTrue(composer.exists, "The first drag must leave the composer open.")
+
+        dragComposerGrabber()
+        XCTAssertTrue(composer.waitForNonExistence(timeout: 5), "The second drag must close the composer.")
+        XCTAssertTrue(app.descendants(matching: .any)["terminal.toolbar-key.0"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(
+            app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Close composer")).firstMatch.exists,
+            "The chevron close button must be gone."
+        )
+    }
+
     func testComposerDictationKeepsFullChromeWidth() {
         app.launchEnvironment["VOICEMUX_DEBUG_DICTATION_TRANSCRIPT"] = "Width stability"
         launchSeededSimulatorTerminal(attachesTmux: false)

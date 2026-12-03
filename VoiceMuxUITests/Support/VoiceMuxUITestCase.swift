@@ -108,7 +108,8 @@ class VoiceMuxUITestCase: XCTestCase {
             dragComposerGrabber()
             let gone = NSPredicate(format: "exists == false")
             let expectation = XCTNSPredicateExpectation(predicate: gone, object: app.keyboards.firstMatch)
-            _ = XCTWaiter().wait(for: [expectation], timeout: 5)
+            let result = XCTWaiter().wait(for: [expectation], timeout: 5)
+            XCTAssertEqual(result, .completed, "The first grabber drag did not hide the software keyboard.")
         }
         dragComposerGrabber()
     }
