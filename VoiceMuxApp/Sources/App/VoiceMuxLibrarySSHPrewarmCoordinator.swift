@@ -71,13 +71,11 @@ final class VoiceMuxLibrarySSHPrewarmCoordinator {
                         terminalSettings: terminalSettings
                     )
                     guard target.sshAuth.credential != .none else {
-                        await MainActor.run {
-                            self?.traceSkipped(
-                                candidate: candidate,
-                                reason: VoiceMuxLibrarySSHPrewarmSkipReason
-                                    .interactiveAuthentication.rawValue
-                            )
-                        }
+                        await self?.traceSkipped(
+                            candidate: candidate,
+                            reason: VoiceMuxLibrarySSHPrewarmSkipReason
+                                .interactiveAuthentication.rawValue
+                        )
                         continue
                     }
                     await sshConnectionPrewarmer(target)
@@ -91,12 +89,10 @@ final class VoiceMuxLibrarySSHPrewarmCoordinator {
                         onEligibleTarget: onEligibleTarget
                     )
                 } catch is SSHAuthResolverError {
-                    await MainActor.run {
-                        self?.traceSkipped(
-                            candidate: candidate,
-                            reason: VoiceMuxLibrarySSHPrewarmSkipReason.missingAuth.rawValue
-                        )
-                    }
+                    await self?.traceSkipped(
+                        candidate: candidate,
+                        reason: VoiceMuxLibrarySSHPrewarmSkipReason.missingAuth.rawValue
+                    )
                 } catch is CancellationError {
                     return
                 } catch {

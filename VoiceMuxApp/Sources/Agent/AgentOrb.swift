@@ -119,7 +119,7 @@ struct AgentOrb: View {
             let lag = eqLags[index]
             let sample = history.isEmpty ? current : CGFloat(min(max(history[max(history.count - 1 - lag, 0)], 0), 1))
             let eq = barShape[index] * min(0.45 + 1.0 * sample * eqGains[index], 1.4)
-            let phase = breathes ? (time / breathPeriod - Double(index) * breathStagger / .pi) * 2 * .pi : -.pi / 2
+            let phase = breathes ? (time / breathPeriod - Double(index) * breathStagger / Double.pi) * 2 * Double.pi : -Double.pi / 2
             let breath = barShape[index] * (0.62 + 0.22 * CGFloat(0.5 + 0.5 * sin(phase)))
             return breath + (eq - breath) * flow
         }
