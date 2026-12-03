@@ -46,6 +46,52 @@ describe("redaction performance", () => {
   });
 });
 
+describe("redaction scales linearly", () => {
+  // Mirrors AgentSecretRedactorTests.ruleProbes: text that keeps one rule trying and failing, by the rule.
+  const probes: ReadonlyArray<readonly [rule: string, unit: string, tail?: string]> = [
+    ["url credentials", "://a:"],
+    ["authorization header", "Authorization: "],
+    ["cookie header", "cookie:"],
+    ["xi-api-key", "xi-api-key:"],
+    ["AWS key", "AKIA"],
+    ["GitHub token", "ghp_"],
+    ["GitHub fine-grained token", "github_pat_"],
+    ["GitLab token", "glpat-"],
+    ["Slack token", "xoxb-"],
+    ["Stripe key", "sk_live_"],
+    ["Google API key", "AIza-"],
+    ["npm token", "npm_"],
+    ["sk- key", "sk-"],
+    ["JWT", "eyJ-"],
+    ["private key block", "-----BEGIN "],
+    ["private key end line", "-----END RSA PRIVATE KE"],
+    ["JSON assignment", '"a": "'],
+    ["JSON name before a run of spaces", '"a"', " "],
+    ["assignment", "a ="],
+    ["assignment name before a run of spaces", "a", " "],
+  ];
+  const probe = (unit: string, tail: string | undefined, length: number) =>
+    tail === undefined ? unit.repeat(Math.ceil(length / unit.length)) : unit + tail.repeat(length);
+  const best = (text: string) => {
+    scrub(text);
+    let fastest = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const started = performance.now();
+      scrub(text);
+      fastest = Math.min(fastest, performance.now() - started);
+    }
+    return fastest;
+  };
+
+  // Four times the text in under eight times the time, where a rule that tries again from every start would
+  // take sixteen; best of three, with a millisecond's floor for timer noise.
+  it.each(probes.map((p) => [p[0], p] as const))("%s", (_rule, [, unit, tail]) => {
+    const once = best(probe(unit, tail, 4096));
+    const fourTimes = best(probe(unit, tail, 16384));
+    expect(fourTimes).toBeLessThan(once * 8 + 1);
+  });
+});
+
 describe("redaction case folding matches ICU", () => {
   // U+212A KELVIN SIGN folds to "k" under ICU's .caseInsensitive; JavaScript needs the `u` flag.
   const kelvin = "K";

@@ -91,6 +91,52 @@ final class AgentSecretRedactorTests: XCTestCase {
         }
     }
 
+    /// Text that keeps one rule trying and failing, by the rule, made `count` units long. Shared with
+    /// tools/voicemux-mcp/test/redaction.test.ts.
+    static let ruleProbes: [(rule: String, unit: String, tail: String?)] = [
+        ("url credentials", "://a:", nil),
+        ("authorization header", "Authorization: ", nil),
+        ("cookie header", "cookie:", nil),
+        ("xi-api-key", "xi-api-key:", nil),
+        ("AWS key", "AKIA", nil),
+        ("GitHub token", "ghp_", nil),
+        ("GitHub fine-grained token", "github_pat_", nil),
+        ("GitLab token", "glpat-", nil),
+        ("Slack token", "xoxb-", nil),
+        ("Stripe key", "sk_live_", nil),
+        ("Google API key", "AIza-", nil),
+        ("npm token", "npm_", nil),
+        ("sk- key", "sk-", nil),
+        ("JWT", "eyJ-", nil),
+        ("private key block", "-----BEGIN ", nil),
+        ("private key end line", "-----END RSA PRIVATE KE", nil),
+        ("JSON assignment", "\"a\": \"", nil),
+        ("JSON name before a run of spaces", "\"a\"", " "),
+        ("assignment", "a =", nil),
+        ("assignment name before a run of spaces", "a", " "),
+    ]
+
+    static func probe(_ unit: String, tail: String?, length: Int) -> String {
+        if let tail { return unit + String(repeating: tail, count: length) }
+        return String(repeating: unit, count: (length + unit.count - 1) / unit.count)
+    }
+
+    /// Each rule takes time in line with its input's length: four times the text in under eight times the
+    /// time, where a rule that tries again from every start would take sixteen. Best of three, so a busy
+    /// machine doesn't fail it, and a floor of a millisecond, so timer noise on a quick scrub doesn't either.
+    func testEachRuleScrubsInLinearTime() {
+        let clock = ContinuousClock()
+        func best(_ text: String) -> Duration {
+            _ = redactor.scrub(text)
+            return (0..<3).map { _ in clock.measure { _ = redactor.scrub(text) } }.min()!
+        }
+        for probe in Self.ruleProbes {
+            let once = best(Self.probe(probe.unit, tail: probe.tail, length: 4096))
+            let fourTimes = best(Self.probe(probe.unit, tail: probe.tail, length: 16384))
+            XCTAssertLessThan(fourTimes, once * 8 + .milliseconds(1), "\(probe.rule): \(once) for 4K, \(fourTimes) for 16K")
+        }
+    }
+
     private struct Vector: Decodable {
         let name: String
         let input: String
