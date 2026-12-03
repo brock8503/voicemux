@@ -53,12 +53,33 @@ struct ShortcutExecutor {
         }
     }
 
+    /// Runs an alias's steps in order, stopping at the first one the terminal doesn't take. Each key is a
+    /// press and a release, as typed.
+    @discardableResult
+    func execute(steps: [AliasStep]) async -> Bool {
+        for step in steps {
+            let sent = switch step {
+            case .text(let text):
+                sendText(text)
+            case .control(let text):
+                GhosttyModifierState.controlText(for: text).map(sendText) ?? false
+            case .key(let key, let modifiers):
+                sendKeyTap(key.ghosttyKeyCode, mods: modifiers.ghosttyModifiers)
+            }
+            guard sent else { return false }
+        }
+        return true
+    }
+
     private func sendEnterKeyTap() -> Bool {
-        let keyCode = GhosttySurfaceKeyEvent.KeyCode.enter
-        guard sendKey(GhosttySurfaceKeyEvent(action: .press, keyCode: keyCode)) else {
+        sendKeyTap(.enter, mods: [])
+    }
+
+    private func sendKeyTap(_ keyCode: GhosttySurfaceKeyEvent.KeyCode, mods: GhosttySurfaceKeyEvent.Mods) -> Bool {
+        guard sendKey(GhosttySurfaceKeyEvent(action: .press, keyCode: keyCode, mods: mods)) else {
             return false
         }
-        _ = sendKey(GhosttySurfaceKeyEvent(action: .release, keyCode: keyCode))
+        _ = sendKey(GhosttySurfaceKeyEvent(action: .release, keyCode: keyCode, mods: mods))
         return true
     }
 }

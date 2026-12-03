@@ -195,6 +195,52 @@ final class ShortcutExecutorTests: XCTestCase {
         XCTAssertEqual(sentEvents.first?.keyCode, .tab)
         XCTAssertEqual(sentEvents.first?.mods, [.shift, .ctrl])
     }
+
+    func testAliasStepsRunInOrder() async {
+        var operations: [SentShortcutOperation] = []
+        let executor = ShortcutExecutor(
+            sendText: {
+                operations.append(.text($0))
+                return true
+            },
+            sendKey: {
+                operations.append(.key($0))
+                return true
+            }
+        )
+
+        let didExecute = await executor.execute(steps: [.text("a"), .key(.enter, []), .control("c")])
+
+        XCTAssertTrue(didExecute)
+        XCTAssertEqual(
+            operations,
+            [
+                .text("a"),
+                .key(GhosttySurfaceKeyEvent(action: .press, keyCode: .enter)),
+                .key(GhosttySurfaceKeyEvent(action: .release, keyCode: .enter)),
+                .text("\u{03}"),
+            ]
+        )
+    }
+
+    func testAliasStepsStopAtTheFirstRejectedStep() async {
+        var operations: [SentShortcutOperation] = []
+        let executor = ShortcutExecutor(
+            sendText: {
+                operations.append(.text($0))
+                return $0 != "a"
+            },
+            sendKey: {
+                operations.append(.key($0))
+                return true
+            }
+        )
+
+        let didExecute = await executor.execute(steps: [.text("a"), .key(.tab, .shift)])
+
+        XCTAssertFalse(didExecute)
+        XCTAssertEqual(operations, [.text("a")])
+    }
 }
 
 private enum SentShortcutOperation: Equatable {
