@@ -34,16 +34,46 @@ enum TouchPath {
     /// Moves are played as points 1/60 s apart, as a finger reports them.
     private static let moveStep: TimeInterval = 1.0 / 60
 
+    /// One finger of a multi-touch gesture: down at `start`, `delay` seconds after the gesture begins.
+    struct Touch {
+        let start: CGPoint
+        var delay: TimeInterval = 0
+        let segments: [Segment]
+    }
+
     /// Plays the touch and returns once it has lifted.
     @MainActor
     static func play(from start: CGPoint, _ segments: [Segment]) throws {
+        try play([Touch(start: start, segments: segments)])
+    }
+
+    /// Plays the touches together, each on its own finger, and returns once the last has lifted.
+    @MainActor
+    static func play(_ touches: [Touch]) throws {
+        let record = try instance(
+            of: "XCSynthesizedEventRecord", "initWithName:interfaceOrientation:", as: InitWithName.self
+        ) { $0($1, $2, "touch path" as NSString, UIInterfaceOrientation.portrait.rawValue) }
+        let addPath = try method(record, "addPointerEventPath:", as: AddPath.self)
+        var end: TimeInterval = 0
+        for touch in touches {
+            let (path, lift) = try path(for: touch)
+            addPath.call(record, addPath.selector, path)
+            end = max(end, lift)
+        }
+        try synthesize(record, lasting: end)
+    }
+
+    /// The touch's event path, and when it lifts.
+    private static func path(for touch: Touch) throws -> (AnyObject, TimeInterval) {
+        let start = touch.start
         let path = try instance(of: "XCPointerEventPath", "initForTouchAtPoint:offset:", as: InitAtPoint.self) {
-            $0($1, $2, start, 0)
+            $0($1, $2, start, touch.delay)
         }
         let moveTo = try method(path, "moveToPoint:atOffset:", as: MoveTo.self)
         let liftUp = try method(path, "liftUpAtOffset:", as: AtOffset.self)
-        var offset: TimeInterval = 0
+        var offset = touch.delay
         var point = start
+        let segments = touch.segments
         for segment in segments {
             switch segment {
             case .hold(let duration):
@@ -63,13 +93,11 @@ enum TouchPath {
             }
         }
         liftUp.call(path, liftUp.selector, offset)
+        return (path, offset)
+    }
 
-        let record = try instance(
-            of: "XCSynthesizedEventRecord", "initWithName:interfaceOrientation:", as: InitWithName.self
-        ) { $0($1, $2, "touch path" as NSString, UIInterfaceOrientation.portrait.rawValue) }
-        let addPath = try method(record, "addPointerEventPath:", as: AddPath.self)
-        addPath.call(record, addPath.selector, path)
-
+    @MainActor
+    private static func synthesize(_ record: AnyObject, lasting offset: TimeInterval) throws {
         let getSynthesizer = try method(XCUIDevice.shared, "eventSynthesizer", as: Getter.self)
         guard let synthesizerPointer = getSynthesizer.call(XCUIDevice.shared, getSynthesizer.selector) else {
             throw Failure(description: "XCUIDevice has no event synthesizer")

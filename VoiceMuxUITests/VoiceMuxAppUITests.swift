@@ -3631,17 +3631,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     /// not one to stop the fling and another to go down.
     @MainActor
     func testScrollToBottomTapDuringAFlingGoesToTheBottom() throws {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "2000"
-        launchSeededSimulatorTerminal()
-        hideKeyboardIfPresent()
-        let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
-        RunLoop.current.run(until: Date().addingTimeInterval(3))
-
-        terminal.swipeDown(velocity: .slow)
-        let button = app.buttons["terminal.scrollToBottom"]
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "scrolling up did not show the button")
+        let (terminal, button) = try launchScrolledUpSimulatedPane()
         let target = CGPoint(x: button.frame.midX, y: button.frame.midY)
 
         let frame = terminal.frame
@@ -3651,6 +3641,29 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         XCTAssertTrue(button.waitForNonExistence(timeout: 2), "the pane did not go to the bottom")
         attach(app.screenshot(), named: "after-tap")
+    }
+
+    /// A second finger's tap on the scroll to bottom button while the first is still dragging the pane takes it
+    /// to the bottom, and the drag, which goes on after the tap, doesn't carry it back up.
+    @MainActor
+    func testScrollToBottomTapDuringADragGoesToTheBottom() throws {
+        let (terminal, button) = try launchScrolledUpSimulatedPane()
+        let target = CGPoint(x: button.frame.midX, y: button.frame.midY)
+
+        let frame = terminal.frame
+        let start = CGPoint(x: frame.midX, y: frame.minY + frame.height * 0.2)
+        try TouchPath.play([
+            TouchPath.Touch(start: start, segments: [
+                .move(to: CGPoint(x: start.x, y: start.y + 120), over: 0.4),
+                .hold(0.6),
+                .move(to: CGPoint(x: start.x, y: start.y + 160), over: 0.3),
+                .hold(0.2),
+            ]),
+            TouchPath.Touch(start: target, delay: 0.5, segments: [.hold(0.05)]),
+        ])
+
+        XCTAssertTrue(button.waitForNonExistence(timeout: 2), "the pane did not stay at the bottom")
+        attach(app.screenshot(), named: "after-drag-tap")
     }
 
     /// Holding the keyboard's space bar and sliding sends arrows the same way. iOS reports a cursor point rather than
@@ -5461,6 +5474,23 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
 
         app.typeText("\(keepingInHistory ? "" : " ")\(command)\n")
+    }
+
+    /// A simulated pane with 2,000 lines of history, scrolled up so the scroll to bottom button shows.
+    @MainActor
+    private func launchScrolledUpSimulatedPane() throws -> (terminal: XCUIElement, button: XCUIElement) {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "2000"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        let terminal = app.otherElements["terminal.screen"].firstMatch
+        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+
+        terminal.swipeDown(velocity: .slow)
+        let button = app.buttons["terminal.scrollToBottom"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "scrolling up did not show the button")
+        return (terminal, button)
     }
 
     private func hideKeyboardIfPresent() {
