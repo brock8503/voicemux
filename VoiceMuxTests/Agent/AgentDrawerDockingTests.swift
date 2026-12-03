@@ -61,15 +61,16 @@ import XCTest
     }
 
     /// A presentation queued after an earlier one ran gets the whole wait: the earlier one's timeout, gone
-    /// with it, doesn't run it while the drawer is still up.
+    /// with it, doesn't run it while the drawer is still up. B is queued a second after A, so A's timeout and
+    /// B's are a second apart, and each check is half a second from both.
     func testAQueuedPresentationWaitsItsOwnTimeoutAfterAnEarlierOneRan() async {
         let session = await expandedSession()
-        let docking = AgentDrawerDocking(dismissalTimeout: .milliseconds(600))
+        let docking = AgentDrawerDocking(dismissalTimeout: .milliseconds(2000))
         docking.session = session
         docking.drawerAppeared()
         var presented: [String] = []
         docking.presentAfterDocking { presented.append("A") }
-        try? await Task.sleep(for: .milliseconds(300))
+        try? await Task.sleep(for: .milliseconds(1000))
         docking.drawerDismissed()
         let ranA = await agentWaitUntil { presented == ["A"] }
         XCTAssertTrue(ranA)
@@ -78,11 +79,11 @@ import XCTest
         docking.drawerAppeared()
         docking.presentAfterDocking { presented.append("B") }
         // Past where A's timeout would have gone off, well short of B's own.
-        try? await Task.sleep(for: .milliseconds(400))
+        try? await Task.sleep(for: .milliseconds(1500))
         XCTAssertEqual(presented, ["A"], "B ran on A's timeout while the drawer was still up")
 
-        try? await Task.sleep(for: .milliseconds(500))
-        XCTAssertEqual(presented, ["A", "B"], "B never ran on its own timeout")
+        let ranB = await agentWaitUntil { presented == ["A", "B"] }
+        XCTAssertTrue(ranB, "B never ran on its own timeout")
     }
 
     func testPresentationsQueuedTogetherRunOnce() async {
@@ -93,8 +94,8 @@ import XCTest
         var presented: [String] = []
         docking.presentAfterDocking { presented.append("A") }
         docking.presentAfterDocking { presented.append("B") }
-        try? await Task.sleep(for: .milliseconds(500))
-        XCTAssertEqual(presented, ["A", "B"])
+        let ran = await agentWaitUntil { presented == ["A", "B"] }
+        XCTAssertTrue(ran, "presented: \(presented)")
         docking.drawerDismissed()
         try? await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(presented, ["A", "B"])
