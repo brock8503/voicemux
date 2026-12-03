@@ -1016,8 +1016,11 @@ extension View {
 }
 
 extension View {
+    /// Interactive glass takes only touches inside its capsule, which left the outer corners of the end
+    /// buttons dead; the whole group's rectangle answers instead.
     func ghosttyToolbarGroupSurface() -> some View {
         ghosttyChromeGlass(in: Capsule(), isInteractive: true)
+            .contentShape(Rectangle())
     }
 
     /// The press feedback every toolbar button shares: a faint disc while a finger is down, filling the button
