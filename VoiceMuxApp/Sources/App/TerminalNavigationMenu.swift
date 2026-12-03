@@ -162,6 +162,8 @@ struct TerminalNavigationContext {
     var openSession: (TerminalNavigationSession.Route) -> Void = { _ in }
     var connectServer: (SavedServer.ID) -> Void = { _ in }
     var newSession: (SavedServer.ID) -> Void = { _ in }
+    var addServer: () -> Void = {}
+    var openSettings: () -> Void = {}
     var goHome: () -> Void = {}
 
     static var empty: TerminalNavigationContext { TerminalNavigationContext() }
@@ -393,14 +395,26 @@ struct TerminalNavigationMenu: View {
 
     private var header: some View {
         // The level's name centered over the rows; the back chevron alone on the leading side, since the
-        // terminal's title already says where the user is, and Home on the trailing side on every level.
+        // terminal's title already says where the user is, and Home on the trailing side on every level. The servers,
+        // the top level, have Settings where back would be.
         Text(levelTitle)
             .font(VoiceMuxFont.font(.caption, weight: .semibold))
             .textCase(.uppercase)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)
             .overlay(alignment: .leading) {
-                if let back = backLink {
+                if level == .servers {
+                    Button { onClose(); context.openSettings() } label: {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.tint)
+                            .frame(width: 32, height: 32, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Settings")
+                    .accessibilityIdentifier("terminal.navigation.settings")
+                } else if let back = backLink {
                     Button(action: back.action) {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 14, weight: .semibold))
@@ -494,6 +508,11 @@ struct TerminalNavigationMenu: View {
                 onConnect: { onClose(); context.connectServer(server.id) },
                 onOpen: { context.refreshSessions(server.id); level = .sessions(server.id) }
             )
+        }
+        TerminalNavigationCenteredRow(identifier: "terminal.navigation.add-server", label: "Add Server") {
+            Image(systemName: "plus")
+        } action: {
+            onClose(); context.addServer()
         }
     }
 

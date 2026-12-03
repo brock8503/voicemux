@@ -155,6 +155,8 @@ private struct VoiceMuxWorkspaceShell: View {
     @Binding var tailscaleSSHCheckRequest: TailscaleSSHCheckRequest?
     @State private var retainedTerminalID: SavedWorkspace.ID?
     @State private var isSessionSwitcherPresented = false
+    /// Settings over the terminal, from the navigation menu's Servers level.
+    @State private var isTerminalSettingsPresented = false
     /// The shell's presentations waiting for the agent drawer to dock and go, and the docking they wait on, which
     /// docks the drawer before the terminal or the shell presents anything of its own. Observed, so the shell's
     /// own presentations wait for the drawer's sheet to go.
@@ -287,6 +289,19 @@ private struct VoiceMuxWorkspaceShell: View {
                 request: $tailscaleSSHCheckRequest,
                 isActive: true
             )
+        }
+        .sheet(isPresented: $isTerminalSettingsPresented) {
+            NavigationStack {
+                TerminalSettingsView(settings: terminalSettingsBinding, shortcutStore: shortcutStore)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { isTerminalSettingsPresented = false }
+                                .accessibilityIdentifier("terminal.settings.done")
+                        }
+                    }
+            }
+            .voicemuxSheetPresentationBackground()
+            .ghosttyTerminalChromePresentation(model.terminalSettings.theme)
         }
         .sheet(
             isPresented: $isConnectionSetupSheetPresented,
@@ -724,6 +739,8 @@ private struct VoiceMuxWorkspaceShell: View {
             openSession: openNavigationSession,
             connectServer: connectNavigationServer,
             newSession: { serverID in _ = model.beginNewWorkspace(for: serverID) },
+            addServer: model.beginNewServer,
+            openSettings: { isTerminalSettingsPresented = true },
             goHome: { Task { await model.showLibrary() } }
         )
     }

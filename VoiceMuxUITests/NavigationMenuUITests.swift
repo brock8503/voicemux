@@ -101,6 +101,47 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["library.active-session.show"].firstMatch.waitForExistence(timeout: 5), "Home didn’t go Home")
     }
 
+    /// The Servers level has Settings at its top left, where the other levels have back, and a + as its last row
+    /// that adds a server.
+    func testTheServersLevelOpensSettingsAndAddsAServer() {
+        launchSeededSimulatorTerminal()
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
+        func openServers() {
+            let button = app.buttons["terminal.navigation"]
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            button.tap()
+            XCTAssertTrue(menu.waitForExistence(timeout: 3))
+            let back = app.buttons["terminal.navigation.back"]
+            while back.waitForExistence(timeout: 1) { back.tap() }
+        }
+
+        openServers()
+        let settings = app.buttons["terminal.navigation.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 2), "no Settings on the servers")
+        XCTAssertLessThan(settings.frame.midX, menu.frame.minX + 56, "Settings isn't at the left: \(settings.frame) in \(menu.frame)")
+        XCTAssertLessThan(settings.frame.midY, menu.frame.minY + 52, "Settings isn't at the top: \(settings.frame) in \(menu.frame)")
+        let addServer = app.buttons["terminal.navigation.add-server"]
+        XCTAssertTrue(addServer.exists, "no + on the servers")
+        let server = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'terminal.navigation.server.'")).firstMatch
+        XCTAssertGreaterThan(addServer.frame.minY, server.frame.minY, "the + isn't after the servers")
+        attach(app.screenshot(), name: "servers-settings-add")
+
+        settings.tap()
+        XCTAssertTrue(menu.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["settings.theme"].firstMatch.waitForExistence(timeout: 5), "Settings didn't open")
+        attach(app.screenshot(), name: "settings-over-terminal")
+        let done = app.buttons["terminal.settings.done"]
+        XCTAssertTrue(done.exists)
+        done.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["settings.theme"].firstMatch.waitForNonExistence(timeout: 3))
+
+        openServers()
+        app.buttons["terminal.navigation.add-server"].tap()
+        XCTAssertTrue(menu.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.textFields["connection.host"].waitForExistence(timeout: 5), "Add Server didn't open")
+        attach(app.screenshot(), name: "add-server-over-terminal")
+    }
+
     /// With the keyboard up the toolbar rides above it; a long menu scrolls in the space above the toolbar
     /// instead of running under it.
     func testTheMenuStaysAboveTheToolbarWithTheKeyboardUp() {
