@@ -31,6 +31,28 @@ final class AgentComposerSendTests: XCTestCase {
         XCTAssertEqual(composer.draft, "")
     }
 
+    func testSendWhileDictationStartsSendsWhatIsHeard() async {
+        let backend = DictationBackendSpy()
+        let composer = GhosttyComposerModel(
+            dictationController: GhosttyComposerDictationController(
+                backend: backend,
+                authorizationClient: .authorizedForTests
+            )
+        )
+        var sent: [String] = []
+        composer.startDictation()
+        await waitUntil { backend.actions.contains(.start(1)) }
+
+        AgentComposerView.send(from: composer, isEnabled: true) { sent.append($0) }
+        backend.emit(.started, for: 1)
+        await waitUntil { composer.dictationController.phase == .transcribing }
+        backend.emit(.hypothesis("hi"), for: 1)
+        backend.emit(.completed, for: 1)
+        await waitUntil { !sent.isEmpty }
+
+        XCTAssertEqual(sent, ["hi"])
+    }
+
     func testSendWithNothingToSendKeepsTheDraft() {
         let composer = GhosttyComposerModel()
         composer.draft = "  \n"

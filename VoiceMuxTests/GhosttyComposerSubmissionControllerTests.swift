@@ -294,6 +294,64 @@ final class GhosttyComposerSubmissionControllerTests: XCTestCase {
         XCTAssertEqual(controller.phase, .sending)
     }
 
+    /// Send is on from the dictation button's tap: it waits for the final transcript, so it doesn't need the draft
+    /// to hold anything yet.
+    func testSendIsOnWhileDictatingBeforeAnyWordsAreInTheDraft() {
+        typealias Phase = GhosttyComposerDictationPhase
+        let expected: [(Phase, Bool)] = [
+            (.idle, false),
+            (.preparing, true),
+            (.starting, true),
+            (.recording, true),
+            (.transcribing, true),
+        ]
+        for (phase, isSendEnabled) in expected {
+            let state = GhosttyComposeBarSubmissionState.resolve(
+                isSubmitting: false,
+                isSendQueued: false,
+                canSubmit: true,
+                hasContent: false,
+                areAttachmentsReady: true,
+                dictationPhase: phase
+            )
+            XCTAssertEqual(state.isSendEnabled, isSendEnabled, "\(phase)")
+        }
+    }
+
+    func testSendStaysOffWhereTheComposerCannotSend() {
+        for phase in [GhosttyComposerDictationPhase.idle, .recording, .transcribing] {
+            XCTAssertFalse(
+                GhosttyComposeBarSubmissionState.resolve(
+                    isSubmitting: false, isSendQueued: false, canSubmit: false, hasContent: true,
+                    areAttachmentsReady: true, dictationPhase: phase
+                ).isSendEnabled,
+                "\(phase)"
+            )
+        }
+        XCTAssertFalse(
+            GhosttyComposeBarSubmissionState.resolve(
+                isSubmitting: false, isSendQueued: false, canSubmit: true, hasContent: true,
+                areAttachmentsReady: false, dictationPhase: .recording
+            ).isSendEnabled
+        )
+        XCTAssertTrue(
+            GhosttyComposeBarSubmissionState.resolve(
+                isSubmitting: false, isSendQueued: false, canSubmit: true, hasContent: true,
+                areAttachmentsReady: true, dictationPhase: .idle
+            ).isSendEnabled
+        )
+    }
+
+    func testQueuedSendShowsAsSending() {
+        XCTAssertEqual(
+            GhosttyComposeBarSubmissionState.resolve(
+                isSubmitting: false, isSendQueued: true, canSubmit: true, hasContent: false,
+                areAttachmentsReady: true, dictationPhase: .transcribing
+            ),
+            .sending
+        )
+    }
+
     @MainActor
     private func waitUntil(
         timeout: Duration = .seconds(1),

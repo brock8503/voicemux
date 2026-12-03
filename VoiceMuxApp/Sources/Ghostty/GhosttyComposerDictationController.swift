@@ -634,6 +634,8 @@ final class GhosttyComposerDictationController: ObservableObject {
     private var startDeadlineTask: Task<Void, Never>?
     private var sessionID: UInt64 = 0
     private var backendRunRequested = false
+    /// Set by a `finish` asked for before recording began, so recording stops as soon as it does.
+    private var finishesOnceStarted = false
     private var startRequestedAt: UInt64?
     private var draftSnapshot = ""
     private var latestHypothesis = ""
@@ -727,16 +729,23 @@ final class GhosttyComposerDictationController: ObservableObject {
     }
 
     /// Stops listening and keeps what was heard, then runs `afterTranscription` once the final transcript is
-    /// in the draft. While that transcript is still coming, a later call queues its `afterTranscription` for it
-    /// instead; a nil one keeps whatever is queued.
+    /// in the draft. Asked before recording has begun, it stops as soon as recording does. A later call while the
+    /// transcript is still coming queues its `afterTranscription` instead; a nil one keeps whatever is queued.
     func finish(afterTranscription: (() -> Void)? = nil) {
-        if phase == .transcribing, let afterTranscription {
+        guard phase.isActive else { return }
+        if let afterTranscription {
             self.afterTranscription = afterTranscription
-            return
         }
-        guard phase == .recording else { return }
+        switch phase {
+        case .preparing, .starting:
+            finishesOnceStarted = true
+            return
+        case .transcribing, .idle:
+            return
+        case .recording:
+            break
+        }
 
-        self.afterTranscription = afterTranscription
         phase = .transcribing
         startDeadlineTask?.cancel()
         startDeadlineTask = nil
@@ -859,6 +868,10 @@ final class GhosttyComposerDictationController: ObservableObject {
             startDeadlineTask = nil
             phase = .recording
             traceStartupFromUI("ui.recording", id: requestedSessionID)
+            if finishesOnceStarted {
+                finishesOnceStarted = false
+                finish()
+            }
 
         case .audioLevel(let level):
             guard phase == .recording else { return }
@@ -941,6 +954,7 @@ final class GhosttyComposerDictationController: ObservableObject {
         let shouldCancelBackend = backendRunRequested
         sessionID &+= 1
         backendRunRequested = false
+        finishesOnceStarted = false
         startRequestedAt = nil
         authorizationTask?.cancel()
         authorizationTask = nil

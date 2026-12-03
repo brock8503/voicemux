@@ -556,6 +556,32 @@ final class GhosttyComposerDictationControllerTests: XCTestCase {
         XCTAssertEqual(backend.actions, [.start(1), .finish(1), .cancel(1)])
     }
 
+    func testFinishWhileStartingStopsOnceRecordingBeginsAndCompletesAfterTheFinalTranscript() async {
+        let backend = DictationBackendSpy()
+        let controller = GhosttyComposerDictationController(
+            backend: backend,
+            authorizationClient: .authorizedForTests
+        )
+        var completionCount = 0
+
+        controller.start(draft: "", onTranscript: { _ in }, onFailure: { _ in })
+        await waitUntil { backend.actions.contains(.start(1)) }
+        XCTAssertEqual(controller.phase, .starting)
+
+        controller.finish { completionCount += 1 }
+        XCTAssertTrue(controller.hasQueuedCompletion)
+        XCTAssertEqual(backend.actions, [.start(1)])
+
+        backend.emit(.started, for: 1)
+        await waitUntil { controller.phase == .transcribing }
+        XCTAssertEqual(backend.actions, [.start(1), .finish(1)])
+
+        backend.emit(.hypothesis("hello"), for: 1)
+        backend.emit(.completed, for: 1)
+        await waitUntil { controller.phase == .idle }
+        XCTAssertEqual(completionCount, 1)
+    }
+
     /// Send tapped after Stop, while the recognizer is still finalizing, sends the final transcript once it lands.
     func testComposerSendAfterStopSendsTheFinalTranscript() async {
         let backend = DictationBackendSpy()
@@ -672,18 +698,17 @@ final class GhosttyComposerDictationControllerTests: XCTestCase {
 
     func testDictationPhaseComposerPresentation() {
         typealias Phase = GhosttyComposerDictationPhase
-        let expected: [(Phase, Phase.ComposerStatus, Phase.ComposerControl, Bool)] = [
-            (.idle, .none, .dictate, true),
-            (.preparing, .message("Preparing dictation…"), .progress, false),
-            (.starting, .message("Starting…"), .progress, false),
-            (.recording, .meter, .stop, true),
-            (.transcribing, .message("Transcribing…"), .progress, true),
+        let expected: [(Phase, Phase.ComposerStatus, Phase.ComposerControl)] = [
+            (.idle, .none, .dictate),
+            (.preparing, .message("Preparing dictation…"), .progress),
+            (.starting, .message("Starting…"), .progress),
+            (.recording, .meter, .stop),
+            (.transcribing, .message("Transcribing…"), .progress),
         ]
 
-        for (phase, status, control, allowsSending) in expected {
+        for (phase, status, control) in expected {
             XCTAssertEqual(phase.composerStatus, status, "\(phase)")
             XCTAssertEqual(phase.composerControl, control, "\(phase)")
-            XCTAssertEqual(phase.allowsSending, allowsSending, "\(phase)")
         }
     }
 

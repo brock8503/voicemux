@@ -66,6 +66,22 @@ enum GhosttyComposeBarSubmissionState: Equatable {
     var isSending: Bool {
         self == .sending
     }
+
+    /// What Send shows. While dictation runs, Send is on from the dictation button's tap, before any words are in
+    /// the draft: it stops dictation and sends once the final transcript is in.
+    static func resolve(
+        isSubmitting: Bool,
+        isSendQueued: Bool,
+        canSubmit: Bool,
+        hasContent: Bool,
+        areAttachmentsReady: Bool,
+        dictationPhase: GhosttyComposerDictationPhase
+    ) -> Self {
+        if isSubmitting || isSendQueued { return .sending }
+        return .composing(
+            canSend: canSubmit && areAttachmentsReady && (hasContent || dictationPhase.isActive)
+        )
+    }
 }
 
 extension GhosttyComposerDictationPhase {
@@ -105,11 +121,6 @@ extension GhosttyComposerDictationPhase {
         case .preparing, .starting, .transcribing:
             .progress
         }
-    }
-
-    /// Send while recording or transcribing goes once the final transcript is in.
-    var allowsSending: Bool {
-        !isActive || self == .recording || self == .transcribing
     }
 }
 
@@ -321,13 +332,13 @@ struct GhosttyComposeBar: View {
     }
 
     private var submissionState: GhosttyComposeBarSubmissionState {
-        if composer.isSubmitting || composer.dictationController.hasQueuedCompletion {
-            return .sending
-        }
-        return .composing(
-            canSend: canSubmit
-                && composer.hasContent
-                && composer.areAttachmentsReady
+        GhosttyComposeBarSubmissionState.resolve(
+            isSubmitting: composer.isSubmitting,
+            isSendQueued: composer.dictationController.hasQueuedCompletion,
+            canSubmit: canSubmit,
+            hasContent: composer.hasContent,
+            areAttachmentsReady: composer.areAttachmentsReady,
+            dictationPhase: dictationPhase
         )
     }
 
@@ -518,7 +529,7 @@ struct GhosttyComposeBar: View {
 
             sendButton(
                 state: submissionState,
-                allowsTap: submissionState.isSendEnabled && dictationPhase.allowsSending,
+                allowsTap: submissionState.isSendEnabled,
                 action: onSend
             )
         }

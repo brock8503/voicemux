@@ -423,13 +423,12 @@ final class GhosttyComposerModel: ObservableObject {
         guard !isSubmitting else { return }
 
         // Sent once the recognizer has finished the transcript, so the words still being finalized go with it.
-        if dictationController.phase == .recording || dictationController.phase == .transcribing {
+        if dictationController.phase.isActive {
             dictationController.finish(afterTranscription: { [weak self] in
                 self?.submit(to: destination)
             })
             return
         }
-        guard !dictationController.phase.isActive else { return }
 
         let session = snapshot
         guard session.hasContent else { return }

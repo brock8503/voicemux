@@ -116,24 +116,20 @@ struct AgentComposerView: View {
         }
     }
 
-    /// Empties the draft and hands it to `deliver`. While dictation is recording or transcribing, that waits for
-    /// the final transcript, so the words still being recognized go too. Nothing is sent while dictation is still
-    /// starting (Send is off then) or when the draft is only whitespace.
+    /// Empties the draft and hands it to `deliver`. While dictation runs, that stops it and waits for the final
+    /// transcript, so the words still being recognized go too. A draft of only whitespace isn't sent.
     static func send(from composer: GhosttyComposerModel, isEnabled: Bool, deliver: @escaping (String) -> Void) {
         guard isEnabled else { return }
-        switch composer.dictationController.phase {
-        case .recording, .transcribing:
+        if composer.dictationController.phase.isActive {
             composer.dictationController.finish(afterTranscription: { [weak composer] in
                 guard let composer else { return }
                 send(from: composer, isEnabled: isEnabled, deliver: deliver)
             })
-        case .preparing, .starting:
             return
-        case .idle:
-            guard let message = message(composer.draft) else { return }
-            composer.draft = ""
-            deliver(message)
         }
+        guard let message = message(composer.draft) else { return }
+        composer.draft = ""
+        deliver(message)
     }
 }
 
