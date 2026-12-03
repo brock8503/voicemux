@@ -41,6 +41,12 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertTrue(TmuxTerminalScreenAdapter.parsePaneAgentStates(reply).isEmpty)
     }
 
+    func testPaneMetadataNamesEachPanesCommandAndFolder() {
+        var tmux = server()
+        let answer = tmux.answer("list-panes -t @0 -F '#{pane_id};#{pane_current_command};#{pane_current_path}'")
+        XCTAssertEqual(answer, "%begin 1 2 1\n%0;zsh;/home/demo\n%1;zsh;/home/demo\n%end 1 2 1\n")
+    }
+
     func testNewWindowIsAddedAndShown() {
         var tmux = server()
         let answer = tmux.answer("new-window -n 'tests'")
