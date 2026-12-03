@@ -117,6 +117,8 @@ struct SavedServer: Identifiable, Equatable, Codable, Sendable {
     var username: String
     var identityID: SSHIdentity.ID
     var tmuxExecutablePath: String?
+    /// Whether the server's `@voicemux-*` tmux options apply to its sessions. On unless the server opts out.
+    var usesTmuxConfig: Bool
 
     init(
         id: UUID = UUID(),
@@ -125,7 +127,8 @@ struct SavedServer: Identifiable, Equatable, Codable, Sendable {
         port: Int = 22,
         username: String,
         identityID: SSHIdentity.ID,
-        tmuxExecutablePath: String? = nil
+        tmuxExecutablePath: String? = nil,
+        usesTmuxConfig: Bool = true
     ) {
         self.id = id
         self.displayName = displayName
@@ -134,6 +137,35 @@ struct SavedServer: Identifiable, Equatable, Codable, Sendable {
         self.username = username
         self.identityID = identityID
         self.tmuxExecutablePath = tmuxExecutablePath
+        self.usesTmuxConfig = usesTmuxConfig
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, displayName, host, port, username, identityID, tmuxExecutablePath, usesTmuxConfig
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        displayName = try container.decode(String.self, forKey: .displayName)
+        host = try container.decode(String.self, forKey: .host)
+        port = try container.decode(Int.self, forKey: .port)
+        username = try container.decode(String.self, forKey: .username)
+        identityID = try container.decode(SSHIdentity.ID.self, forKey: .identityID)
+        tmuxExecutablePath = try container.decodeIfPresent(String.self, forKey: .tmuxExecutablePath)
+        usesTmuxConfig = try container.decodeIfPresent(Bool.self, forKey: .usesTmuxConfig) ?? true
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(displayName, forKey: .displayName)
+        try container.encode(host, forKey: .host)
+        try container.encode(port, forKey: .port)
+        try container.encode(username, forKey: .username)
+        try container.encode(identityID, forKey: .identityID)
+        try container.encodeIfPresent(tmuxExecutablePath, forKey: .tmuxExecutablePath)
+        try container.encode(usesTmuxConfig, forKey: .usesTmuxConfig)
     }
 }
 

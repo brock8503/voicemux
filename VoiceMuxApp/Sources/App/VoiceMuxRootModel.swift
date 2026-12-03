@@ -2238,6 +2238,7 @@ final class VoiceMuxRootModel: ObservableObject {
             invalidateSessionRefresh(for: id)
             try await dependencies.profileRepository.deleteServer(id: id)
             try dependencies.trustedHostStore.deleteIdentity(for: id)
+            await dependencies.tmuxConfigCache.delete(serverID: id)
             var snapshot = try await dependencies.profileRepository.loadSnapshot()
             if let identityID = deletedServer?.identityID,
                !snapshot.servers.contains(where: { $0.identityID == identityID }) {

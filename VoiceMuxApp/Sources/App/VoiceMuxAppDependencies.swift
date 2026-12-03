@@ -40,6 +40,8 @@ struct VoiceMuxAppDependencies: Sendable {
     let shortcutRepository: any ShortcutRepository
     let credentialStore: any SSHCredentialStore
     let trustedHostStore: TrustedHostStore
+    /// Each server's last-read `@voicemux-*` tmux options.
+    let tmuxConfigCache: any TmuxConfigCacheStore
     let publicKeyInstaller: SSHPublicKeyInstaller
     /// Where the agent's configuration and app secret are kept.
     let agentCredentialStore: any AgentCredentialStore
@@ -138,6 +140,7 @@ struct VoiceMuxAppDependencies: Sendable {
             _ profileRepository: any ConnectionProfileRepository,
             _ credentialStore: any SSHCredentialStore
         ) async throws -> Bool = VoiceMuxAppDependencies.liveDebugConnectionSeeder,
+        tmuxConfigCache: any TmuxConfigCacheStore = InMemoryTmuxConfigCacheStore(),
         agentCredentialStore: any AgentCredentialStore,
         agentTransportFactory: @escaping @MainActor @Sendable (AgentConfiguration) -> any AgentTransport,
         agentMicrophonePermission: any AgentMicrophonePermission = LiveAgentMicrophonePermission()
@@ -172,6 +175,7 @@ struct VoiceMuxAppDependencies: Sendable {
         self.tmuxSessionDiscoverer = tmuxSessionDiscoverer
         self.sshAccessVerifier = sshAccessVerifier
         self.debugConnectionSeeder = debugConnectionSeeder
+        self.tmuxConfigCache = tmuxConfigCache
         self.agentCredentialStore = agentCredentialStore
         self.agentTransportFactory = agentTransportFactory
         self.agentMicrophonePermission = agentMicrophonePermission
@@ -250,6 +254,7 @@ struct VoiceMuxAppDependencies: Sendable {
             publicKeyInstaller: try SSHPublicKeyInstaller(
                 trustedHostStore: trustedHostStore
             ),
+            tmuxConfigCache: FileBackedTmuxConfigCacheStore(rootURL: root),
             agentCredentialStore: agentCredentialStore,
             agentTransportFactory: agentTransportFactory,
             agentMicrophonePermission: agentMicrophonePermission
@@ -750,6 +755,7 @@ struct VoiceMuxAppDependencies: Sendable {
                     )
                 }
             },
+            tmuxConfigCache: InMemoryTmuxConfigCacheStore(),
             agentCredentialStore: scriptedAgent?.store ?? InMemoryAgentCredentialStore(),
             // Without a script the store is empty, so a launch fails before it asks for a transport.
             agentTransportFactory: scriptedAgent?.factory ?? { @MainActor @Sendable _ in

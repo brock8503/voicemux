@@ -19,6 +19,7 @@ extension XCTestCase {
         identities: [SSHIdentity] = [],
         settings: TerminalSettings = .default,
         settingsRepository: (any TerminalSettingsRepository)? = nil,
+        tmuxConfigCache: (any TmuxConfigCacheStore)? = nil,
         transportFactory: (@Sendable (
             SessionTarget,
             TrustedHostStore,
@@ -107,6 +108,7 @@ extension XCTestCase {
             },
             sshAccessVerifier: sshAccessVerifier ?? { _, _, _ in },
             debugConnectionSeeder: { _, _ in false },
+            tmuxConfigCache: tmuxConfigCache ?? InMemoryTmuxConfigCacheStore(),
             agentCredentialStore: agentCredentialStore,
             agentTransportFactory: { configuration in agentTransports.make(configuration) },
             agentMicrophonePermission: agentMicrophonePermission ?? LiveAgentMicrophonePermission()

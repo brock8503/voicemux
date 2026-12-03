@@ -28,6 +28,23 @@ final class ConnectionProfileRepositoryTests: XCTestCase {
         XCTAssertEqual(afterDelete.servers, [alpha, newest])
     }
 
+    func testSavedServerWithoutTheTmuxConfigKeyUsesTmuxConfig() throws {
+        let json = """
+        {"id":"\(UUID().uuidString)","displayName":"A","host":"a.example.test","port":22,"username":"demo","identityID":"\(UUID().uuidString)"}
+        """
+        let server = try JSONDecoder().decode(SavedServer.self, from: Data(json.utf8))
+        XCTAssertTrue(server.usesTmuxConfig)
+    }
+
+    func testSavedServerKeepsAnOptOutThroughEncoding() throws {
+        var server = SavedServer(displayName: "A", host: "a.example.test", username: "demo")
+        XCTAssertTrue(server.usesTmuxConfig)
+        server.usesTmuxConfig = false
+        let data = try JSONEncoder().encode(server)
+        XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("\"usesTmuxConfig\":false"))
+        XCTAssertEqual(try JSONDecoder().decode(SavedServer.self, from: data), server)
+    }
+
     /// Sessions saved on Herdr, which VoiceMux no longer supports, are dropped when the library loads; the
     /// server and its tmux sessions stay, and the next save writes only what's left.
     func testSessionsSavedOnARetiredBackendAreDroppedOnLoad() async throws {

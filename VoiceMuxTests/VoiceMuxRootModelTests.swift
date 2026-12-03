@@ -445,6 +445,28 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(harness.model.sessionDiscovery(for: pair.server.id).tmux, .idle)
     }
 
+    func testDeletingAServerDeletesItsTmuxConfigCache() async throws {
+        let pair = makePasswordBackedServer()
+        let other = makePasswordBackedServer()
+        let cache = InMemoryTmuxConfigCacheStore()
+        let entry = TmuxConfigCacheEntry(options: ["@voicemux-theme": "dark"], readAt: Date(timeIntervalSince1970: 1))
+        await cache.save(entry, serverID: pair.server.id)
+        await cache.save(entry, serverID: other.server.id)
+        let harness = makeRootModelHarness(
+            servers: [pair.server, other.server],
+            identities: [pair.identity, other.identity],
+            tmuxConfigCache: cache
+        )
+        await harness.model.load()
+
+        await harness.model.deleteServer(pair.server.id)
+
+        let deleted = await cache.load(serverID: pair.server.id)
+        let kept = await cache.load(serverID: other.server.id)
+        XCTAssertNil(deleted)
+        XCTAssertEqual(kept, entry)
+    }
+
     func testConnectionSetupFormDisablesTextInputDuringAction() async {
         let view = connectionSetupForm(
             draft: TmuxConnectionDraft(),
