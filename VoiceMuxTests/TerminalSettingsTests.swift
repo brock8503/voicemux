@@ -396,4 +396,55 @@ final class TerminalSettingsTests: XCTestCase {
         XCTAssertFalse(plain.hasSameTerminalAppearance(as: custom))
         XCTAssertTrue(plain.hasSameTerminalAppearance(as: plain))
     }
+
+    // MARK: - Overridden keys
+
+    private func decodeSettings(_ json: String, defaultZoom: Bool? = nil) throws -> TerminalSettings {
+        let decoder = JSONDecoder()
+        if let defaultZoom { decoder.userInfo[.terminalSettingsDefaultMultipaneZoom] = defaultZoom }
+        return try decoder.decode(TerminalSettings.self, from: Data(json.utf8))
+    }
+
+    func testLegacySettingsDeriveOverriddenKeysFromDifferences() throws {
+        let settings = try decodeSettings(#"{"theme":"voicemuxLight","predictsTyping":true}"#)
+        XCTAssertEqual(settings.overriddenKeys, [.theme])
+    }
+
+    func testLegacyDefaultSettingsOverrideNothing() throws {
+        XCTAssertEqual(try decodeSettings(#"{"theme":"dracula"}"#).overriddenKeys, [])
+        XCTAssertEqual(try decodeSettings("{}").overriddenKeys, [])
+    }
+
+    func testLegacyZoomIsComparedWithTheDeviceDefault() throws {
+        let sameAsDevice = try decodeSettings(
+            #"{"theme":"dracula","zoomMultipaneWindowsByDefault":true}"#, defaultZoom: true
+        )
+        XCTAssertEqual(sameAsDevice.overriddenKeys, [])
+        let differs = try decodeSettings(
+            #"{"theme":"dracula","zoomMultipaneWindowsByDefault":false}"#, defaultZoom: true
+        )
+        XCTAssertEqual(differs.overriddenKeys, [.zoomMultipane])
+    }
+
+    func testLegacyFontSizeAndHapticsAreOverrides() throws {
+        let settings = try decodeSettings(#"{"fontSize":14,"vibratesForKeysAndButtons":false}"#)
+        XCTAssertEqual(settings.overriddenKeys, [.fontSize, .hapticsKeys])
+    }
+
+    func testOverriddenKeysRoundTrip() throws {
+        let settings = TerminalSettings(fontSize: nil, theme: .dracula, overriddenKeys: [.theme, .hapticsBells])
+        let data = try JSONEncoder().encode(settings)
+        let decoded = try JSONDecoder().decode(TerminalSettings.self, from: data)
+        XCTAssertEqual(decoded.overriddenKeys, [.theme, .hapticsBells])
+    }
+
+    func testStoredEmptyOverriddenKeysIsNotRederived() throws {
+        let settings = try decodeSettings(#"{"theme":"voicemuxLight","overriddenKeys":[]}"#)
+        XCTAssertEqual(settings.overriddenKeys, [])
+    }
+
+    func testBuiltInDefaultCarriesTheZoomChoice() {
+        XCTAssertTrue(TerminalSettings.builtInDefault(zoomMultipane: true).zoomMultipaneWindowsByDefault)
+        XCTAssertEqual(TerminalSettings.builtInDefault(zoomMultipane: false).theme, TerminalSettings.default.theme)
+    }
 }

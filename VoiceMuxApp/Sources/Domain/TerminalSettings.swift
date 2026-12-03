@@ -449,6 +449,11 @@ struct TerminalToolbarKeys: Equatable, Codable, Sendable {
     }
 }
 
+/// A setting a server's tmux options can set and this device can override.
+enum TerminalSettingKey: String, Codable, CaseIterable, Sendable {
+    case theme, font, fontSize, predictsTyping, zoomMultipane, hapticsBells, hapticsKeys
+}
+
 struct TerminalSettings: Equatable, Codable, Sendable {
     static let minimumFontSize: Float32 = 5
     static let maximumFontSize: Float32 = 24
@@ -495,6 +500,10 @@ struct TerminalSettings: Equatable, Codable, Sendable {
     /// absent from persisted settings.
     var keepsScreenOn: Bool
 
+    /// The settings this device pins, which win over a server's `@voicemux-*` options. Everything else follows
+    /// the server, then the built-in default.
+    var overriddenKeys: Set<TerminalSettingKey>
+
     init(
         fontSize: Float32?,
         theme: TerminalTheme,
@@ -507,7 +516,8 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         font: TerminalFontChoice? = nil,
         importedFonts: [TerminalFontChoice] = [],
         agentTypesFreely: Bool = false,
-        keepsScreenOn: Bool = false
+        keepsScreenOn: Bool = false,
+        overriddenKeys: Set<TerminalSettingKey> = []
     ) {
         self.fontSize = Self.normalizedFontSize(fontSize)
         self.theme = theme
@@ -521,6 +531,14 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         self.importedFonts = importedFonts
         self.agentTypesFreely = agentTypesFreely
         self.keepsScreenOn = keepsScreenOn
+        self.overriddenKeys = overriddenKeys
+    }
+
+    /// The defaults a setting follows when neither the device nor the server sets it.
+    static func builtInDefault(zoomMultipane: Bool) -> TerminalSettings {
+        var settings = Self.default
+        settings.zoomMultipaneWindowsByDefault = zoomMultipane
+        return settings
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -536,12 +554,14 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         case importedFonts
         case agentTypesFreely
         case keepsScreenOn
+        case overriddenKeys
     }
 
     // Custom decoding keeps older persisted settings (written before these keys
     // existed) loadable rather than failing the whole store on a missing key.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        let deviceDefaultZoom = decoder.userInfo[.terminalSettingsDefaultMultipaneZoom] as? Bool ?? false
         self.init(
             fontSize: try container.decodeIfPresent(Float32.self, forKey: .fontSize),
             theme: try container.decodeIfPresent(TerminalTheme.self, forKey: .theme) ?? Self.default.theme,
@@ -549,7 +569,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
             zoomMultipaneWindowsByDefault: try container.decodeIfPresent(
                 Bool.self,
                 forKey: .zoomMultipaneWindowsByDefault
-            ) ?? decoder.userInfo[.terminalSettingsDefaultMultipaneZoom] as? Bool ?? false,
+            ) ?? deviceDefaultZoom,
             predictsTyping: try container.decodeIfPresent(Bool.self, forKey: .predictsTyping) ?? true,
             toolbarKeys: try container.decodeIfPresent(
                 TerminalToolbarKeys.self,
@@ -568,6 +588,25 @@ struct TerminalSettings: Equatable, Codable, Sendable {
             agentTypesFreely: try container.decodeIfPresent(Bool.self, forKey: .agentTypesFreely) ?? false,
             keepsScreenOn: try container.decodeIfPresent(Bool.self, forKey: .keepsScreenOn) ?? false
         )
+        if let keys = try container.decodeIfPresent(Set<TerminalSettingKey>.self, forKey: .overriddenKeys) {
+            overriddenKeys = keys
+        } else {
+            // Settings saved before overrides existed: whatever differs from the defaults was chosen here.
+            overriddenKeys = differingKeys(from: Self.builtInDefault(zoomMultipane: deviceDefaultZoom))
+        }
+    }
+
+    /// The keys whose value here is not the one in `other`.
+    func differingKeys(from other: TerminalSettings) -> Set<TerminalSettingKey> {
+        var keys: Set<TerminalSettingKey> = []
+        if theme != other.theme { keys.insert(.theme) }
+        if font != other.font { keys.insert(.font) }
+        if fontSize != other.fontSize { keys.insert(.fontSize) }
+        if predictsTyping != other.predictsTyping { keys.insert(.predictsTyping) }
+        if zoomMultipaneWindowsByDefault != other.zoomMultipaneWindowsByDefault { keys.insert(.zoomMultipane) }
+        if vibratesForBellsAndAgents != other.vibratesForBellsAndAgents { keys.insert(.hapticsBells) }
+        if vibratesForKeysAndButtons != other.vibratesForKeysAndButtons { keys.insert(.hapticsKeys) }
+        return keys
     }
 
     func hasSameTerminalAppearance(as other: TerminalSettings) -> Bool {
