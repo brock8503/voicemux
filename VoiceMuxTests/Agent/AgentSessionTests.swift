@@ -145,6 +145,32 @@ import XCTest
         XCTAssertNil(handed.first?.hostServer)
     }
 
+    /// A message sent while the conversation isn't live goes back into the draft instead of vanishing.
+    func testSendWhileNotLiveKeepsTheTextInTheDraft() async {
+        let (session, transport) = makeSession(script: .liveOnStart)
+        session.composerDraft = "and the logs"
+
+        await session.send("check the build")
+
+        XCTAssertEqual(session.composerDraft, "check the build and the logs")
+        XCTAssertTrue(transport.sentTexts.isEmpty)
+        XCTAssertTrue(session.transcript.isEmpty, "an unsent message shows as sent")
+    }
+
+    /// A message the transport fails to send goes back into the draft, and its bubble goes.
+    func testFailedSendKeepsTheTextInTheDraft() async {
+        let (session, transport) = makeSession(script: .liveOnStart)
+        await session.launch(mode: .text)
+        XCTAssertEqual(session.phase, .live)
+        transport.failSend = true
+
+        await session.send("check the build")
+
+        XCTAssertEqual(session.composerDraft, "check the build")
+        XCTAssertFalse(session.transcript.contains { if case .user = $0 { true } else { false } }, "an unsent message shows as sent")
+        if case .failed = session.phase {} else { XCTFail("the failure isn't shown: \(session.phase)") }
+    }
+
     func testAnswerMCPApprovalForwardsToTransport() async {
         let (session, transport) = makeSession(script: Self.mcpAndClientT9)
         session.toolHandler = { _ in .pending }

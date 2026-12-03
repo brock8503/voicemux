@@ -77,6 +77,7 @@ import Foundation
     }
 
     func send(text: String) async throws {
+        if failSend { throw ScriptedFailure() }
         sentTexts.append(text)
         log.append("send(\(text))")
         await run(.text, text: text)
@@ -94,6 +95,7 @@ import Foundation
     /// Test hooks: make the matching transport call throw.
     var failSetMicMuted = false
     var failSendToolResult = false
+    var failSend = false
 
     /// Test hooks: awaited at the top of the matching call, so a test can hold it mid-flight.
     var beforeStart: (@MainActor () async -> Void)?

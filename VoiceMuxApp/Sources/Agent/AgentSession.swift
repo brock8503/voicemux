@@ -203,11 +203,27 @@ import Foundation
         }
     }
 
+    /// Sends a message the user wrote. One that can't go, the conversation not live or the send failing, goes back
+    /// into the draft, ahead of anything written since, and the conversation's phase says why.
     func send(_ text: String) async {
-        guard let transport, phase == .live else { return }
+        guard let transport, phase == .live else {
+            keepUnsent(text)
+            return
+        }
         localCounter += 1
-        upsert(.user(id: "local-user-\(localCounter)", text: text))
-        do { try await transport.send(text: text) } catch { phase = .failed(message: error.localizedDescription) }
+        let id = "local-user-\(localCounter)"
+        upsert(.user(id: id, text: text))
+        do {
+            try await transport.send(text: text)
+        } catch {
+            transcript.removeAll { $0.id == id }
+            keepUnsent(text)
+            phase = .failed(message: error.localizedDescription)
+        }
+    }
+
+    private func keepUnsent(_ text: String) {
+        composerDraft = composerDraft.isEmpty ? text : text + " " + composerDraft
     }
 
     /// Ends the conversation, including one still connecting whose launch waits on the previous
