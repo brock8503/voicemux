@@ -179,7 +179,7 @@ final class AgentE2ETests: AgentUITestCase {
         launchWithAgentScript("transport-drop")
         openAgentDrawer()
         triggerScriptedText("hello")
-        XCTAssertTrue(app.staticTexts["agent.drawer.status"].waitForLabel(containing: "ended", timeout: inDrawer))
+        XCTAssertTrue(app.buttons["agent.drawer.voice"].waitForValue("ended", timeout: inDrawer))
 
         dockDrawer()
         // The dock says why, for `AgentSession.endedLineDuration`, then goes.

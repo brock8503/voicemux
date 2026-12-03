@@ -1,8 +1,8 @@
 import Combine
 import SwiftUI
 
-/// The expanded agent: a header with the orb and connection state, chips for what the agent can see, the full
-/// transcript, and a composer. Presented as a sheet whose medium detent leaves the terminal above it usable.
+/// The expanded agent: the orb in its toolbar, chips for what the agent can see, the full transcript, and a
+/// composer. Presented as a sheet whose medium detent leaves the terminal above it usable.
 struct AgentDrawerView: View {
     @ObservedObject var session: AgentSession
     let context: AgentContextSnapshot
@@ -28,7 +28,7 @@ struct AgentDrawerView: View {
     }
 
     @Environment(\.agentStartVoice) private var startVoice
-    /// What the agent does out of sight of the terminal, named under the header while the drawer covers the dock.
+    /// What the agent does out of sight of the terminal, named at the drawer's top while it covers the dock.
     @Environment(\.agentOffscreenActivity) private var offscreenActivity
     @Environment(\.agentActivityJump) private var jump
 
@@ -49,9 +49,8 @@ struct AgentDrawerView: View {
 
     private var drawerContent: some View {
         VStack(spacing: 6) {
-            header
             if let audio = startVoice?.audio {
-                // Under the header, over the off-screen chip, while a call has paused the microphone.
+                // At the top, over the off-screen chip, while a call has paused the microphone.
                 AgentPausedForCallReader(audio: audio) { isPaused in
                     if isPaused {
                         AgentPausedForCallCue(
@@ -102,16 +101,6 @@ struct AgentDrawerView: View {
 
     @State private var announcedMessageIDs: Set<String> = []
 
-    /// The context line under the title: the orb and the connection.
-    private var header: some View {
-        HStack(spacing: 8) {
-            AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: 20)
-            statusPill
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, TerminalSelectionSheetLayout.horizontalContentPadding)
-    }
-
     static let voiceOrbDiameter: CGFloat = 28
 
     /// The orb, as on the dock: it switches to voice mode, the drawer docking first and the voice screen
@@ -151,29 +140,6 @@ struct AgentDrawerView: View {
         session.phase == .live || session.phase == .connecting
     }
 
-    @Environment(\.voicemuxAppTheme) private var theme
-
-    private var statusPill: some View {
-        let (label, tone) = connection
-        return Text(label)
-            .font(VoiceMuxFont.font(.caption, weight: .medium))
-            .foregroundStyle(AgentCaptionInk.color(tone, on: .pill, theme: theme))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .background(Capsule(style: .continuous).fill(VoiceMuxAppPalette.rowSurface))
-            .overlay(Capsule(style: .continuous).strokeBorder(
-                Color(uiColor: AgentCaptionInk.uiColor(tone, on: .pill, theme: theme)).opacity(0.35), lineWidth: 1
-            ))
-            .accessibilityIdentifier("agent.drawer.status")
-    }
-
-    private var connection: (String, AgentCaptionInk.Tone) {
-        switch session.phase {
-        case .live: ("● connected", .palette(2))
-        case .connecting: ("connecting…", .accent)
-        case .idle, .ended, .failed: ("ended", .secondary)
-        }
-    }
 }
 
 /// Says the microphone is off limits after voice mode couldn't start, with the way to allow it. The text
@@ -216,7 +182,7 @@ private struct AgentMicrophoneDeniedBanner: View {
     }
 }
 
-/// The drawer header's menu: "Let the agent type freely", bound to the router's policy, which it observes so
+/// The drawer toolbar's menu: "Let the agent type freely", bound to the router's policy, which it observes so
 /// the switch follows the reset when the conversation ends.
 private struct AgentDrawerMenu: View {
     @ObservedObject var router: VoiceMuxToolRouter

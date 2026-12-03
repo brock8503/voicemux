@@ -175,8 +175,8 @@ final class AgentLiveE2ETests: AgentUITestCase {
         dock.tap()
         XCTAssertTrue(element("agent.drawer").waitForExistence(timeout: 5), "the drawer did not open")
         XCTAssertTrue(
-            app.staticTexts["agent.drawer.status"].waitForLabel(containing: "connected", timeout: 30),
-            "the agent never connected: \(app.staticTexts["agent.drawer.status"].debugDescription)"
+            app.buttons["agent.drawer.voice"].waitForValue("connected", timeout: 30),
+            "the agent never connected: \(app.buttons["agent.drawer.voice"].debugDescription)"
         )
         agentBubblesBeforeAsk = agentBubbles(containing: nil).count
         triggerScriptedText(text)

@@ -225,7 +225,7 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(placeholder.waitForExistence(timeout: 3))
         XCTAssertFalse(field.isEnabled)
         XCTAssertFalse(send.isEnabled)
-        XCTAssertTrue(app.staticTexts["agent.drawer.status"].waitForLabel(containing: "ended", timeout: 2))
+        XCTAssertTrue(app.buttons["agent.drawer.voice"].waitForValue("ended", timeout: 2))
     }
 
     /// The on-screen keyboard's Return adds a line rather than sending; the send button sends the whole text
@@ -689,7 +689,7 @@ final class AgentUITests: AgentUITestCase {
 
         XCTAssertTrue(element("agent.drawer").waitForExistence(timeout: 3))
         XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["agent.drawer.status"].waitForLabel(containing: "connected", timeout: 3))
+        XCTAssertTrue(app.buttons["agent.drawer.voice"].waitForValue("connected", timeout: 3))
         XCTAssertFalse(transportLog().contains("end"), "switching to the keyboard ended the conversation")
     }
 
@@ -921,7 +921,7 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertEqual(terminal.frame, viewportWithChip, "the chip came and went, and the terminal resized with it")
     }
 
-    /// The chip is in the dock, and under the drawer's header while the drawer is up; the terminal keeps its size
+    /// The chip is in the dock, and at the drawer's top while the drawer is up; the terminal keeps its size
     /// throughout, and a tap in the drawer docks it and shows where the agent acts.
     func testOffscreenChipShowsInTheDrawerWithoutResizingTheTerminal() {
         launchWithAgentScript(
