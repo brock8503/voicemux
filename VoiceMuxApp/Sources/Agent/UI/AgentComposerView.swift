@@ -28,6 +28,11 @@ struct AgentComposerView: View {
     /// What the empty field says, enabled or not.
     static func placeholder(isEnabled: Bool) -> String { isEnabled ? enabledPlaceholder : disabledPlaceholder }
 
+    /// Whether Send is on: with something to send, or while dictating, when Send waits for the words.
+    static func canSend(draft: String, isEnabled: Bool, isDictating: Bool) -> Bool {
+        isEnabled && (isDictating || message(draft) != nil)
+    }
+
     /// The draft as it would be sent, or nil when there is nothing to send.
     static func message(_ draft: String) -> String? {
         let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -37,7 +42,9 @@ struct AgentComposerView: View {
     var body: some View {
         GhosttyComposeBar(
             composer: composer,
-            canSubmit: isEnabled,
+            canSubmit: Self.canSend(
+                draft: composer.draft, isEnabled: isEnabled, isDictating: composer.isDictating
+            ),
             wantsKeyboardFocus: isFocused && isEnabled,
             isSoftwareKeyboardVisible: isFocused && isEnabled,
             isKeyboardDismissalActive: false,

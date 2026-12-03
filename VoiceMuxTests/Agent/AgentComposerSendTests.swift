@@ -66,6 +66,16 @@ final class AgentComposerSendTests: XCTestCase {
         XCTAssertEqual(composer.draft, "open the logs")
     }
 
+    /// Send is on only when there is something to send: a draft of only spaces and new lines sends nothing.
+    func testSendIsOffForADraftOfOnlyWhitespace() {
+        XCTAssertFalse(AgentComposerView.canSend(draft: "  \n", isEnabled: true, isDictating: false))
+        XCTAssertFalse(AgentComposerView.canSend(draft: "", isEnabled: true, isDictating: false))
+        XCTAssertTrue(AgentComposerView.canSend(draft: " hi ", isEnabled: true, isDictating: false))
+        // Dictating, Send waits for the words, so it is on before any are in.
+        XCTAssertTrue(AgentComposerView.canSend(draft: " ", isEnabled: true, isDictating: true))
+        XCTAssertFalse(AgentComposerView.canSend(draft: "hi", isEnabled: false, isDictating: false))
+    }
+
     func testSendWithNothingToSendKeepsTheDraft() {
         let composer = GhosttyComposerModel()
         composer.draft = "  \n"
