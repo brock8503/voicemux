@@ -2005,9 +2005,7 @@ private struct ServerDetailView: View {
 
                 Spacer(minLength: 8)
 
-                Image(systemName: "chevron.right")
-                    .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                LibraryRowChevron()
             }
             .padding(.vertical, 2)
             .contentShape(Rectangle())
@@ -2055,9 +2053,7 @@ private struct AvailableServerSessionRow: View {
 
             Spacer(minLength: 8)
 
-            Image(systemName: "chevron.right")
-                .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                .foregroundStyle(.tertiary)
+            LibraryRowChevron()
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -2213,6 +2209,18 @@ private extension View {
     }
 }
 
+/// The chevron at the trailing end of a row a tap opens, drawn as a list's `NavigationLink` draws its own, so a
+/// Button row and a link row side by side look alike.
+private struct LibraryRowChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.forward")
+            .font(.system(.body, weight: .semibold))
+            .imageScale(.small)
+            .foregroundStyle(.tertiary)
+            .accessibilityHidden(true)
+    }
+}
+
 private struct ActiveSessionLibraryRow: View {
     let session: ActiveTerminalSession
 
@@ -2240,9 +2248,7 @@ private struct ActiveSessionLibraryRow: View {
 
             TerminalRuntimeStateIndicator(state: session.runtimeState)
 
-            Image(systemName: "chevron.right")
-                .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                .foregroundStyle(.tertiary)
+            LibraryRowChevron()
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -2307,9 +2313,7 @@ private struct SessionLibraryRow: View {
                 TerminalRuntimeStateIndicator(state: runtimeState)
             }
 
-            Image(systemName: "chevron.right")
-                .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                .foregroundStyle(.tertiary)
+            LibraryRowChevron()
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
