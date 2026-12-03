@@ -79,6 +79,23 @@ For a phone pass, use Network Link Conditioner (Developer settings on the
 device) with the "Very Bad Network" and "3G" profiles, and "100% Loss" to force
 drops. Turn it off afterwards.
 
+## Profiling scroll
+
+Scrolling a pane emits signposts to the Points of Interest track, so a trace of the app
+(Time Profiler, or Animation Hitches with the os_signpost instrument added) shows where
+each frame spends its time:
+
+- `io.github.brock8503.voicemux`: `Viewport scroll`, an interval over a drag and its
+  deceleration, and a `Viewport offset` event for each offset the scroll view reports.
+- `com.mitchellh.ghostty` (from GhosttyKit): `Scroll to position` on the main thread,
+  `Update frame` and `Draw frame` on the pane's render thread, `GPU` until the command
+  buffer completes, and `Main queue` until the main thread sets the layer's contents,
+  marked by a `Set contents` event (or `Discard frame` for a frame of the wrong size).
+
+Record on a device. The simulator's frame timing doesn't match one, and a Mac-wide
+trace doesn't see signposts from simulator processes; `xcrun simctl spawn <device> log
+stream --signpost` does, for checking they fire.
+
 ## Local Files
 
 Keep developer-only notes, live validation configuration, and machine-specific

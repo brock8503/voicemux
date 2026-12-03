@@ -1,4 +1,5 @@
 import CoreGraphics
+import OSLog
 import QuartzCore
 import UIKit
 
@@ -96,6 +97,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private var isApplyingProgrammaticUpdate = false
     private var lastAppliedScrollRoute: GhosttySurfaceScrollRoute?
     private var isUserViewportScrolling = false
+    /// For Instruments: a drag and its deceleration, next to Ghostty's frame signposts.
+    private static let signposter = OSSignposter(subsystem: "io.github.brock8503.voicemux", category: .pointsOfInterest)
+    private var viewportScrollSignpost: OSSignpostIntervalState?
     private var lastSentViewportScrollPosition: GhosttyPaneScrollPosition?
     private var submitRouteForwardedMouseScroll: ((UUID, GhosttySurfaceMouseScrollEvent) -> GhosttyMouseInputSubmissionOutcome)?
     private var submitRouteForwardedMousePosition: ((UUID, CGPoint, GhosttySurfaceKeyEvent.Mods) -> GhosttyMouseInputSubmissionOutcome)?
@@ -249,6 +253,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         guard !isApplyingProgrammaticUpdate else { return }
         guard surface?.scrollRoute == .viewport else { return }
 
+        Self.signposter.emitEvent("Viewport offset", "\(scrollView.contentOffset.y, format: .fixed(precision: 1))")
         // The surface view stays pinned to the visible bounds, so only Ghostty's next frame moves the rows.
         // Scrolling it now, in the same turn as the scroll view, gives that frame the offset the scroll view
         // shows; waiting for a display link tick drops a frame whenever the tick runs first.
@@ -266,6 +271,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
         guard surface?.scrollRoute == .viewport else { return }
         isUserViewportScrolling = true
+        endViewportScrollSignpost()
+        viewportScrollSignpost = Self.signposter.beginInterval("Viewport scroll")
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -470,6 +477,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
     private func resetViewportScrollInteractionState() {
         isUserViewportScrolling = false
+        endViewportScrollSignpost()
         lastSentViewportScrollPosition = nil
     }
 
@@ -498,7 +506,14 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
     private func finishUserViewportScroll() {
         isUserViewportScrolling = false
+        endViewportScrollSignpost()
         synchronizeFromSurface()
+    }
+
+    private func endViewportScrollSignpost() {
+        guard let state = viewportScrollSignpost else { return }
+        viewportScrollSignpost = nil
+        Self.signposter.endInterval("Viewport scroll", state)
     }
 
     private func scrollSurface(toContentOffsetY offsetY: CGFloat) {
