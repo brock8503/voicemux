@@ -91,6 +91,17 @@ final class TerminalSettingsTests: XCTestCase {
         XCTAssertTrue(settings.vibratesForKeysAndButtons)
     }
 
+    func testTheAgentAsksBeforeTypingByDefaultAndForSettingsSavedBeforeTheSwitch() throws {
+        XCTAssertFalse(TerminalSettings.default.agentTypesFreely)
+        let data = Data(#"{"fontSize":16,"theme":"voicemuxLight"}"#.utf8)
+        XCTAssertFalse(try JSONDecoder().decode(TerminalSettings.self, from: data).agentTypesFreely)
+
+        var settings = TerminalSettings.default
+        settings.agentTypesFreely = true
+        let decoded = try JSONDecoder().decode(TerminalSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertTrue(decoded.agentTypesFreely)
+    }
+
     func testEachHapticsSwitchIsSavedOnItsOwn() throws {
         for (bells, keys) in [(false, true), (true, false), (false, false)] {
             var settings = TerminalSettings.default

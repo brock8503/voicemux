@@ -20,9 +20,15 @@ extension EnvironmentValues {
     }
 }
 
-/// The Settings "Agent" section: which agent to talk to and where to get its token.
+/// The Settings "Agent" section: which agent to talk to, where to get its token, and whether it may type freely.
 struct AgentSettingsSection: View {
     @Environment(\.agentSettingsActions) private var actions
+    /// Settings' "Let the agent type freely", saved with the terminal settings; nil leaves the switch out.
+    var typesFreely: Binding<Bool>?
+
+    static let typeFreelyTitle = "Let the agent type freely"
+    static let typeFreelyHelp =
+        "The agent can type and run commands in the terminal without asking. It still asks before closing or ending anything."
 
     @State private var agentID = ""
     @State private var tokenEndpoint = ""
@@ -114,6 +120,17 @@ struct AgentSettingsSection: View {
                         .font(VoiceMuxFont.font(.footnote))
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("agent.settings.saved")
+                }
+
+                // Saved as it changes, unlike the fields above; it applies to the conversation on too.
+                if let typesFreely {
+                    Toggle(isOn: typesFreely) {
+                        Text(Self.typeFreelyTitle)
+                        Text(Self.typeFreelyHelp)
+                    }
+                    .font(VoiceMuxFont.body)
+                    .tint(VoiceMuxAccent.fill)
+                    .accessibilityIdentifier("agent.settings.type-freely")
                 }
             } header: {
                 Text("Agent").font(VoiceMuxFont.body)

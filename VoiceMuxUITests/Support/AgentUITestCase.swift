@@ -76,6 +76,37 @@ class AgentUITestCase: VoiceMuxUITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["agent.drawer"].firstMatch.waitForExistence(timeout: 3))
     }
 
+    /// Turns on Settings' "Let the agent type freely" in the middle of a conversation in the terminal: the drawer
+    /// docks as the navigation menu opens, Settings is reached from Home, and the session and its drawer come
+    /// back.
+    func letTheAgentTypeFreelyInSettings() {
+        goHomeThroughMenu()
+        XCTAssertTrue(app.descendants(matching: .any)["library.list"].waitForExistence(timeout: 5))
+        let settings = app.buttons["library.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        let toggle = app.switches["agent.settings.type-freely"]
+        XCTAssertTrue(settingsForm.waitForExistence(timeout: 3))
+        for _ in 0..<8 where !(toggle.exists && toggle.isHittable) {
+            settingsForm.swipeUp()
+        }
+        XCTAssertTrue(toggle.isHittable, "Settings has no type freely switch")
+        XCTAssertEqual(toggle.value as? String, "0", "the agent typed freely before the switch was turned on")
+        // The switch itself, at the row's trailing end; the row's text doesn't toggle it.
+        let control = toggle.switches.firstMatch.exists ? toggle.switches.firstMatch : toggle
+        control.tap()
+        XCTAssertTrue(toggle.waitForValue("1", timeout: 3), "the switch didn't turn on")
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let session = app.buttons["library.active-session.show"]
+        XCTAssertTrue(session.waitForExistence(timeout: 5))
+        session.tap()
+        let dock = app.buttons["agent.dock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 5))
+        dock.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["agent.drawer"].firstMatch.waitForExistence(timeout: 3))
+    }
+
     /// Launches a text conversation from the agent's bar, docked: these tests start it with
     /// `VOICEMUX_UI_TEST_DOCKED_LAUNCH`, where a tap would otherwise open the drawer, as Home's bar does.
     func startAgentDocked() {

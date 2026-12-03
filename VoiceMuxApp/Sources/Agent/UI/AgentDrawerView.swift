@@ -5,22 +5,13 @@ import SwiftUI
 struct AgentDrawerView: View {
     @ObservedObject var session: AgentSession
     let approvalCard: (AgentToolRecord) -> AnyView?
-    /// Owns whether the agent may type and run commands without asking (`policy.typeFreely`), for this
-    /// conversation; nil hides the switch.
-    let typeFreely: VoiceMuxToolRouter?
-
-    static let typeFreelyTitle = "Let the agent type freely"
-    static let typeFreelyHelp =
-        "The agent can type and run commands in the terminal without asking. It still asks before closing or ending anything."
 
     init(
         session: AgentSession,
-        approvalCard: @escaping (AgentToolRecord) -> AnyView? = { _ in nil },
-        typeFreely: VoiceMuxToolRouter? = nil
+        approvalCard: @escaping (AgentToolRecord) -> AnyView? = { _ in nil }
     ) {
         self.session = session
         self.approvalCard = approvalCard
-        self.typeFreely = typeFreely
     }
 
     @Environment(\.agentStartVoice) private var startVoice
@@ -35,9 +26,8 @@ struct AgentDrawerView: View {
             drawerContent
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItemGroup(placement: .primaryAction) {
+                    ToolbarItem(placement: .primaryAction) {
                         voiceButton
-                        menu
                     }
                 }
         }
@@ -124,17 +114,6 @@ struct AgentDrawerView: View {
         }
     }
 
-    @ViewBuilder
-    private var menu: some View {
-        if let typeFreely {
-            AgentDrawerMenu(router: typeFreely, isConversationOpen: isConversationOpen)
-        }
-    }
-
-    private var isConversationOpen: Bool {
-        session.phase == .live || session.phase == .connecting
-    }
-
 }
 
 /// Says the microphone is off limits after voice mode couldn't start, with the way to allow it. The text
@@ -174,30 +153,6 @@ private struct AgentMicrophoneDeniedBanner: View {
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(VoiceMuxAppPalette.rowSurface))
             .padding(.horizontal, 12)
         }
-    }
-}
-
-/// The drawer toolbar's menu: "Let the agent type freely", bound to the router's policy, which it observes so
-/// the switch follows the reset when the conversation ends.
-private struct AgentDrawerMenu: View {
-    @ObservedObject var router: VoiceMuxToolRouter
-    let isConversationOpen: Bool
-
-    var body: some View {
-        Menu {
-            // Only for the conversation on: the switch resets when it ends, so it can't carry into the next.
-            Toggle(isOn: $router.policy.typeFreely) {
-                Text(AgentDrawerView.typeFreelyTitle)
-                Text(AgentDrawerView.typeFreelyHelp)
-            }
-            .disabled(!isConversationOpen)
-            .accessibilityHint(AgentDrawerView.typeFreelyHelp)
-            .accessibilityIdentifier("agent.drawer.type-freely")
-        } label: {
-            Image(systemName: "ellipsis")
-        }
-        .accessibilityLabel("Agent options")
-        .accessibilityIdentifier("agent.drawer.menu")
     }
 }
 
@@ -241,13 +196,12 @@ struct AgentDrawerPresenter: ViewModifier {
     let isAvailable: Bool
     @ObservedObject var docking: AgentDrawerDocking
     let approvalCard: (AgentToolRecord) -> AnyView?
-    let typeFreely: VoiceMuxToolRouter?
 
     @State private var edge = AgentDrawerEdge()
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: isPresented, onDismiss: { edge.top = nil; docking.drawerDismissed() }) {
-            AgentDrawerView(session: session, approvalCard: approvalCard, typeFreely: typeFreely)
+            AgentDrawerView(session: session, approvalCard: approvalCard)
                 .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { edge.top = $0 }
                 .onDisappear { edge.top = nil }
                 .voicemuxAppTheme(theme)
@@ -437,16 +391,14 @@ extension View {
         theme: TerminalTheme,
         isAvailable: Bool,
         docking: AgentDrawerDocking,
-        approvalCard: @escaping (AgentToolRecord) -> AnyView? = { _ in nil },
-        typeFreely: VoiceMuxToolRouter? = nil
+        approvalCard: @escaping (AgentToolRecord) -> AnyView? = { _ in nil }
     ) -> some View {
         modifier(AgentDrawerPresenter(
             session: session,
             theme: theme,
             isAvailable: isAvailable,
             docking: docking,
-            approvalCard: approvalCard,
-            typeFreely: typeFreely
+            approvalCard: approvalCard
         ))
         .environment(\.agentDrawerDocking, docking)
     }

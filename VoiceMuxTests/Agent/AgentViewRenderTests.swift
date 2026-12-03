@@ -181,7 +181,7 @@ final class AgentViewRenderTests: XCTestCase {
         await play(c)
         c.session.presentation = .expanded
 
-        let drawer = AgentDrawerView(session: c.session, approvalCard: approvalCard(c), typeFreely: c.router)
+        let drawer = AgentDrawerView(session: c.session, approvalCard: approvalCard(c))
             .environment(\.agentStartVoice, AgentStartVoiceAction(audio: c.audio, docking: nil))
             .environment(\.agentOffscreenActivity, Self.offscreen)
             .environment(\.agentActivityJump, { _ in })

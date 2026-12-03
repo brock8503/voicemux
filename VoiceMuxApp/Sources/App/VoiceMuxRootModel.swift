@@ -544,6 +544,9 @@ final class VoiceMuxRootModel: ObservableObject {
                 }
             }
             VoiceMuxFont.setChoice(terminalSettings.font)
+            if terminalSettings.agentTypesFreely != oldValue.agentTypesFreely {
+                approvalCoordinator.setTypeFreelyDefault(agentApprovalPolicy().typeFreely)
+            }
         }
     }
     @Published private(set) var terminalSettingsSaveFailed = false
@@ -628,10 +631,11 @@ final class VoiceMuxRootModel: ObservableObject {
         (currentAppLifecyclePhase ?? .active) == .active && agent.presentation != .voice
     }
 
-    /// The default policy, except that UI tests can let the agent type freely with
-    /// `VOICEMUX_UI_TEST_AGENT_TYPE_FREELY=1`, so act tools run without an approval UI.
+    /// The default policy, typing freely as Settings says. UI tests can let the agent type freely with
+    /// `VOICEMUX_UI_TEST_AGENT_TYPE_FREELY=1` too, so act tools run without an approval UI.
     private func agentApprovalPolicy() -> AgentApprovalPolicy {
         var policy = AgentApprovalPolicy()
+        policy.typeFreely = terminalSettings.agentTypesFreely
 #if DEBUG || VOICEMUX_LIVE_UI_TESTING
         if agentTestEnvironment["VOICEMUX_UI_TEST_AGENT_TYPE_FREELY"] == "1" {
             policy.typeFreely = true

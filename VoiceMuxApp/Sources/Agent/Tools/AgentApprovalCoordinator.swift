@@ -15,7 +15,8 @@ import Foundation
 /// (`cancelled`): nothing runs and nothing is sent, and the tool records are failed locally. A call that
 /// lands in the queue after the end, because the router was still deciding, is swept the same way. The
 /// router's `typeFreely` goes back to `typeFreelyDefault` when a conversation ends and whenever a new one
-/// starts, a mode switch that goes straight to connecting included. The coordinator points the router's
+/// starts, a mode switch that goes straight to connecting included; `setTypeFreelyDefault` changes it, for the
+/// conversation on as well. The coordinator points the router's
 /// `currentConversation` at the session while it is connecting or live (`VoiceMuxToolRouter.noConversation`
 /// otherwise), so the router stamps each request with its conversation and refuses one that would be queued
 /// or run after it; a request stamped with an earlier conversation that still reaches the queue is cancelled.
@@ -100,7 +101,8 @@ import Foundation
     private let center: AgentApprovalCenter
     private let router: VoiceMuxToolRouter
     private let session: AgentSession
-    private let typeFreelyDefault: Bool
+    /// What the router's `typeFreely` starts each conversation at: Settings' "Let the agent type freely".
+    private(set) var typeFreelyDefault: Bool
     private let sleepUntil: @Sendable (ContinuousClock.Instant) async throws -> Void
     /// Whether the conversation the queue belongs to is over, as of the latest phase.
     private var isOver: Bool
@@ -245,6 +247,12 @@ import Foundation
         case .idle, .ended, .failed:
             endConversation()
         }
+    }
+
+    /// Settings' switch changed: each conversation from now starts at `on`, and the one on, if any, follows.
+    func setTypeFreelyDefault(_ on: Bool) {
+        typeFreelyDefault = on
+        router.policy.typeFreely = on
     }
 
     private func endConversation() {

@@ -482,6 +482,10 @@ struct TerminalSettings: Equatable, Codable, Sendable {
     /// The typeface for the terminal and VoiceMux's UI; nil is the bundled JetBrains Mono.
     var font: TerminalFontChoice?
 
+    /// Let the agent type and run commands without asking, from the start of each conversation. Defaults to
+    /// `false`, also when absent from persisted settings.
+    var agentTypesFreely: Bool
+
     /// Fonts the user imported, in import order.
     var importedFonts: [TerminalFontChoice]
 
@@ -495,7 +499,8 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         vibratesForBellsAndAgents: Bool = true,
         vibratesForKeysAndButtons: Bool = true,
         font: TerminalFontChoice? = nil,
-        importedFonts: [TerminalFontChoice] = []
+        importedFonts: [TerminalFontChoice] = [],
+        agentTypesFreely: Bool = false
     ) {
         self.fontSize = Self.normalizedFontSize(fontSize)
         self.theme = theme
@@ -507,6 +512,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         self.vibratesForKeysAndButtons = vibratesForKeysAndButtons
         self.font = font
         self.importedFonts = importedFonts
+        self.agentTypesFreely = agentTypesFreely
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -520,6 +526,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         case vibratesForKeysAndButtons
         case font
         case importedFonts
+        case agentTypesFreely
     }
 
     // Custom decoding keeps older persisted settings (written before these keys
@@ -548,7 +555,8 @@ struct TerminalSettings: Equatable, Codable, Sendable {
                 forKey: .vibratesForKeysAndButtons
             ) ?? true,
             font: try container.decodeIfPresent(TerminalFontChoice.self, forKey: .font),
-            importedFonts: try container.decodeIfPresent([TerminalFontChoice].self, forKey: .importedFonts) ?? []
+            importedFonts: try container.decodeIfPresent([TerminalFontChoice].self, forKey: .importedFonts) ?? [],
+            agentTypesFreely: try container.decodeIfPresent(Bool.self, forKey: .agentTypesFreely) ?? false
         )
     }
 

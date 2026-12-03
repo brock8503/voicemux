@@ -87,10 +87,7 @@ final class AgentE2ETests: AgentUITestCase {
         app.buttons["agent.approval.t1.deny"].tap()
         XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "denied", timeout: inDrawer))
 
-        app.buttons["agent.drawer.menu"].tap()
-        let typeFreely = element("agent.drawer.type-freely")
-        XCTAssertTrue(typeFreely.waitForExistence(timeout: inDrawer))
-        typeFreely.tap()
+        letTheAgentTypeFreelyInSettings()
         triggerScriptedText("type make test")
 
         XCTAssertTrue(waitForRecordedControlCall(prefix: "typeText(make test", timeout: inDrawer), "calls: \(recordedControlCalls())")

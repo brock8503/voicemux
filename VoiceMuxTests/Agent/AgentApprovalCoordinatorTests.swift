@@ -343,6 +343,26 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         XCTAssertFalse(h.router.policy.typeFreely)
     }
 
+    /// Settings' switch applies to the conversation on, and each one after starts and ends at it.
+    func testTypeFreelyDefaultFromSettingsAppliesNowAndToEachConversation() async {
+        let h = makeHarness([])
+        await h.session.launch(mode: .text)
+        XCTAssertFalse(h.router.policy.typeFreely)
+
+        h.coordinator.setTypeFreelyDefault(true)
+        XCTAssertTrue(h.router.policy.typeFreely)
+
+        await h.session.end()
+        XCTAssertTrue(h.router.policy.typeFreely)
+        await h.session.launch(mode: .text)
+        XCTAssertTrue(h.router.policy.typeFreely)
+
+        h.coordinator.setTypeFreelyDefault(false)
+        XCTAssertFalse(h.router.policy.typeFreely)
+        await h.session.end()
+        XCTAssertFalse(h.router.policy.typeFreely)
+    }
+
     /// A mode switch starts the next conversation straight from live, with no end in between.
     func testTypeFreelyResetsWhenAModeSwitchStartsANewConversation() async {
         let h = makeHarness([])

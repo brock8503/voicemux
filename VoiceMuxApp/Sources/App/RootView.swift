@@ -895,8 +895,7 @@ private struct VoiceMuxWorkspaceShell: View {
             docking: agentDrawerDocking,
             approvalCard: { [cards = model.approvalCards] record in
                 AnyView(AgentApprovalCardSlot(record: record, store: cards))
-            },
-            typeFreely: model.router
+            }
         )
         // The pane or window the request under review, or a running tool, acts on is outlined in the terminal
         // behind the drawer; an action out of sight is named in the dock, or in the drawer while it is up, so
@@ -2611,7 +2610,7 @@ private struct TerminalSettingsView: View {
                 .libraryHomeListRowSurface()
             }
 
-            AgentSettingsSection()
+            AgentSettingsSection(typesFreely: agentTypesFreelyBinding)
 
             #if DEBUG
             AgentDeveloperSection()
@@ -2780,6 +2779,16 @@ private struct TerminalSettingsView: View {
             get: { settings.vibratesForBellsAndAgents },
             set: { value in
                 settings.vibratesForBellsAndAgents = value
+                sourceSettings = settings
+            }
+        )
+    }
+
+    private var agentTypesFreelyBinding: Binding<Bool> {
+        Binding(
+            get: { settings.agentTypesFreely },
+            set: { value in
+                settings.agentTypesFreely = value
                 sourceSettings = settings
             }
         )

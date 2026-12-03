@@ -575,20 +575,19 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(recordedControlCalls().isEmpty, "calls: \(recordedControlCalls())")
     }
 
-    /// With the switch on, a command the agent types runs without a card.
-    func testTypeFreelySwitchSkipsCardForTyping() {
+    /// With Settings' switch turned on mid-conversation, a command the agent types runs without a card; the one
+    /// already waiting still does.
+    func testTypeFreelyInSettingsSkipsCardForTyping() {
         launchWithAgentScript("run-command-needs-approval", recordControl: true, controlReplies: Self.runCommandReply)
         openAgentDrawer()
         XCTAssertTrue(element("agent.approval.t1").waitForExistence(timeout: 3))
 
-        app.buttons["agent.drawer.menu"].tap()
-        let toggle = element("agent.drawer.type-freely")
-        XCTAssertTrue(toggle.waitForExistence(timeout: 2))
-        toggle.tap()
+        letTheAgentTypeFreelyInSettings()
 
         triggerScriptedText("again")
         XCTAssertTrue(waitForRecordedControlCall(prefix: "runCommand(make test", timeout: 3), "calls: \(recordedControlCalls())")
-        XCTAssertTrue(app.staticTexts["agent.tool.t2.status"].waitForLabel(containing: "done", timeout: 3))
+        // Longer than the call takes alone: the terminal is still settling from the trip to Settings.
+        XCTAssertTrue(app.staticTexts["agent.tool.t2.status"].waitForLabel(containing: "done", timeout: 8))
         XCTAssertFalse(element("agent.approval.t2").exists, "a card came up for a call that types freely")
         XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("runCommand(make serve") }, "the earlier call ran unapproved")
     }
