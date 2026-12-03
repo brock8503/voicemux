@@ -263,12 +263,21 @@ enum VoiceMuxFontAppearance {
     static func apply() {
         let title: [NSAttributedString.Key: Any] = [.font: VoiceMuxFont.uiFont(.headline, weight: .semibold)]
         let largeTitle: [NSAttributedString.Key: Any] = [.font: VoiceMuxFont.uiFont(.largeTitle, weight: .bold)]
+        // The subtitle under a title (a server's user and host); without a color it would draw as primary text.
+        let subtitle: [NSAttributedString.Key: Any] = [
+            .font: VoiceMuxFont.uiFont(.footnote),
+            .foregroundColor: UIColor.secondaryLabel,
+        ]
 
         let doneButton: [NSAttributedString.Key: Any] = [.font: VoiceMuxFont.uiFont(.body, weight: .semibold)]
 
         func style(_ appearance: UINavigationBarAppearance) {
             appearance.titleTextAttributes = title
             appearance.largeTitleTextAttributes = largeTitle
+            if #available(iOS 26.0, *) {
+                appearance.subtitleTextAttributes = subtitle
+                appearance.largeSubtitleTextAttributes = subtitle
+            }
             appearance.doneButtonAppearance.normal.titleTextAttributes = doneButton
             appearance.doneButtonAppearance.highlighted.titleTextAttributes = doneButton
             appearance.doneButtonAppearance.disabled.titleTextAttributes = doneButton
