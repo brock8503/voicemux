@@ -308,6 +308,41 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// A drag moves the pane's viewport as the scroll view moves, not on a later display link tick, so no
+    /// frame shows the old rows while the scroll view has moved on.
+    func testAViewportScrollMovesThePaneInTheSameTurn() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        XCTAssertEqual(surface.scrollRoute, .viewport)
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow)
+
+        let container = GhosttyPaneScrollContainerView(frame: fixture.surface.renderer.view.bounds)
+        fixture.window.addSubview(container)
+        container.update(
+            surface: surface,
+            displayScale: CGFloat(fixture.metrics.contentScale),
+            submitRouteForwardedMouseScroll: nil,
+            submitRouteForwardedMousePosition: nil
+        )
+        container.layoutIfNeeded()
+        let scrollView = try XCTUnwrap(
+            container.subviews.first { type(of: $0) == UIScrollView.self } as? UIScrollView
+        )
+        let cellHeight = CGFloat(surface.controlSurface.currentSize().cell_height_px)
+            / CGFloat(fixture.metrics.contentScale)
+        XCTAssertGreaterThan(cellHeight, 0)
+
+        scrollView.contentOffset.y -= 10.5 * cellHeight
+
+        XCTAssertEqual(surface.scrollState.maxRow - surface.scrollState.offset, 11)
+        XCTAssertEqual(surface.scrollState.cellOffset, 0.5, accuracy: 0.01)
+        container.removeFromSuperview()
+        await fixture.session.shutdown()
+    }
+
     /// Answers a refresh of pane 0 as tmux 3.1 does: its state, the history, then empty replies for the
     /// rest of the group (screen, pending output).
     private func refreshPane(_ fixture: NativeFixture, token: Int, historyLines: Int = 200) async throws {

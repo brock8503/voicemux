@@ -93,8 +93,6 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// `TmuxTerminalSession` owns that surface independently of UIKit attachment.
     private var surface: GhosttyManagedSurface?
     private var displayScale: CGFloat = max(UIScreen.main.scale, 1)
-    private var displayLink: CADisplayLink?
-    private var pendingContentOffset: CGPoint?
     private var isApplyingProgrammaticUpdate = false
     private var lastAppliedScrollRoute: GhosttySurfaceScrollRoute?
     private var isUserViewportScrolling = false
@@ -147,12 +145,6 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
-    }
-
-    deinit {
-        MainActor.assumeIsolated {
-            displayLink?.invalidate()
-        }
     }
 
     @discardableResult
@@ -251,8 +243,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         guard !isApplyingProgrammaticUpdate else { return }
         guard surface?.scrollRoute == .viewport else { return }
 
-        pendingContentOffset = scrollView.contentOffset
-        ensureDisplayLink()
+        // The surface view stays pinned to the visible bounds, so only Ghostty's next frame moves the rows.
+        // Scrolling it now, in the same turn as the scroll view, gives that frame the offset the scroll view
+        // shows; waiting for a display link tick drops a frame whenever the tick runs first.
+        scrollSurface(toContentOffsetY: scrollView.contentOffset.y)
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
@@ -451,13 +445,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     }
 
     private func withProgrammaticScrollSynchronization(_ body: () -> Void) {
-        pendingContentOffset = nil
-        invalidateDisplayLink()
         isApplyingProgrammaticUpdate = true
         body()
         isApplyingProgrammaticUpdate = false
-        pendingContentOffset = nil
-        invalidateDisplayLink()
     }
 
     private func cellHeight(for surface: GhosttyManagedSurface) -> CGFloat {
@@ -472,23 +462,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         return 0
     }
 
-    private func ensureDisplayLink() {
-        guard displayLink == nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(displayLinkTick))
-        link.add(to: .main, forMode: .common)
-        displayLink = link
-    }
-
-    private func invalidateDisplayLink() {
-        displayLink?.invalidate()
-        displayLink = nil
-    }
-
     private func resetViewportScrollInteractionState() {
         isUserViewportScrolling = false
         lastSentViewportScrollPosition = nil
-        pendingContentOffset = nil
-        invalidateDisplayLink()
     }
 
     private var isActiveViewportScrollInteraction: Bool {
@@ -500,44 +476,30 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     }
 
     private func finishUserViewportScroll() {
-        flushPendingViewportScrollOffset()
         isUserViewportScrolling = false
         synchronizeFromSurface()
     }
 
-    @objc
-    private func displayLinkTick() {
-        guard flushPendingViewportScrollOffset() else {
-            invalidateDisplayLink()
-            return
-        }
-    }
-
-    @discardableResult
-    private func flushPendingViewportScrollOffset() -> Bool {
-        guard let offset = pendingContentOffset else { return false }
-        pendingContentOffset = nil
-
-        guard let surface, surface.scrollRoute == .viewport else { return false }
+    private func scrollSurface(toContentOffsetY offsetY: CGFloat) {
+        guard let surface, surface.scrollRoute == .viewport else { return }
         let viewportHeight = max(bounds.height, 1)
         let maxOffsetY = max(0, scrollView.contentSize.height - viewportHeight)
         guard let position = GhosttyPaneScrollGeometry.position(
-            forContentOffsetY: offset.y,
+            forContentOffsetY: offsetY,
             cellHeight: cellHeight(for: surface),
             state: surface.scrollState,
             maxContentOffsetY: maxOffsetY
         ) else {
-            return false
+            return
         }
 
-        guard !position.approximatelyEquals(lastSentViewportScrollPosition) else { return false }
+        guard !position.approximatelyEquals(lastSentViewportScrollPosition) else { return }
         lastSentViewportScrollPosition = position
 
         surface.scrollToPosition(
             row: position.row,
             cellOffset: position.cellOffset
         )
-        return true
     }
 
     // MARK: Route-forwarded scroll physics
