@@ -1252,23 +1252,24 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let keys = (0..<12).map { app.buttons["terminal.toolbar-key.\($0)"] }
         XCTAssertEqual(keys.prefix(3).map { $0.label }, ["Control", "Escape", "Tab"])
         XCTAssertTrue(isOnShownKeyPage(keys[0]))
-        XCTAssertFalse(isOnShownKeyPage(keys[6]))
+        let second = secondKeyPageStart(keys)
         attachScreenshot(named: "toolbar-key-pages-1-keyboard-hidden")
 
         // A swipe that starts on a key changes page instead of pressing it.
         swipeToolbarKeys(from: keys[1], toLeft: true)
-        XCTAssertTrue(waitUntilOnShownPage(keys[6]))
-        XCTAssertEqual(keys[6...8].map { $0.label }, ["Shift-Tab", "Shift", "Alt"])
+        XCTAssertTrue(waitUntilOnShownPage(keys[second]))
+        XCTAssertEqual(keys[7...8].map { $0.label }, ["Shift", "Alt"])
+        XCTAssertTrue(isOnShownKeyPage(keys[7]) && isOnShownKeyPage(keys[8]))
         XCTAssertFalse(isOnShownKeyPage(keys[0]))
         attachScreenshot(named: "toolbar-key-pages-2-keyboard-hidden")
 
         keys[7].tap()
         XCTAssertEqual(keys[7].value as? String, "Armed")
         attachScreenshot(named: "toolbar-key-pages-2-shift-armed")
-        swipeToolbarKeys(from: keys[6], toLeft: false)
+        swipeToolbarKeys(from: keys[second], toLeft: false)
         XCTAssertTrue(waitUntilOnShownPage(keys[0]))
         swipeToolbarKeys(from: keys[0], toLeft: true)
-        XCTAssertTrue(waitUntilOnShownPage(keys[6]))
+        XCTAssertTrue(waitUntilOnShownPage(keys[second]))
         keys[7].tap()
         XCTAssertNotEqual(keys[7].value as? String, "Armed")
 
@@ -1282,8 +1283,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         // Every page's first key opens Shortcuts when held.
         swipeToolbarKeys(from: keys[1], toLeft: true)
-        XCTAssertTrue(waitUntilOnShownPage(keys[6]))
-        keys[6].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
+        XCTAssertTrue(waitUntilOnShownPage(keys[second]))
+        keys[second].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
         XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitForExistence(timeout: 2))
         attachScreenshot(named: "toolbar-key-pages-2-first-key-shortcuts")
     }
@@ -1294,11 +1295,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchWithTwoPagesOfToolbarKeys()
         let keys = (0..<12).map { app.buttons["terminal.toolbar-key.\($0)"] }
         XCTAssertTrue(keys[0].waitForExistence(timeout: 5))
+        let second = secondKeyPageStart(keys)
         for slot in 0..<3 {
             swipeToolbarKeys(from: keys[slot], toLeft: true)
-            XCTAssertTrue(waitUntilOnShownPage(keys[6]), "A swipe from key \(slot) didn't turn the page")
+            XCTAssertTrue(waitUntilOnShownPage(keys[second]), "A swipe from key \(slot) didn't turn the page")
             XCTAssertNotEqual(keys[0].value as? String, "Armed", "A swipe from key \(slot) armed ctrl")
-            swipeToolbarKeys(from: keys[7], toLeft: false)
+            swipeToolbarKeys(from: keys[second], toLeft: false)
             XCTAssertTrue(waitUntilOnShownPage(keys[0]))
         }
     }
@@ -4252,9 +4254,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal()
     }
 
+    /// A swipe to the left starts on the key's right side, so one from the leftmost key still travels about 50 points
+    /// before the screen's edge: a shorter synthesized flick sometimes reached the scroll view too slow to turn the page.
     private func swipeToolbarKeys(from key: XCUIElement, toLeft: Bool) {
-        let start = key.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let distance = toLeft ? min(90, key.frame.midX - 8) : 90
+        let start = key.coordinate(withNormalizedOffset: CGVector(dx: toLeft ? 0.9 : 0.5, dy: 0.5))
+        let startX = key.frame.minX + key.frame.width * (toLeft ? 0.9 : 0.5)
+        let distance = toLeft ? min(90, startX - 2) : 90
         let end = start.withOffset(CGVector(dx: toLeft ? -distance : distance, dy: 0))
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
     }
@@ -4265,6 +4270,17 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let group = app.scrollViews["terminal.toolbar-keys"]
         guard key.exists, group.exists else { return false }
         return group.frame.contains(CGPoint(x: key.frame.midX, y: key.frame.midY))
+    }
+
+    /// The first key of the second page. A page holds as many keys as the group's width fits, which changes with
+    /// the phone and with what else the toolbar shows; Shift and Alt (keys 7 and 8) must be on the second page.
+    private func secondKeyPageStart(_ keys: [XCUIElement]) -> Int {
+        guard let second = keys.firstIndex(where: { !isOnShownKeyPage($0) }) else {
+            XCTFail("Every key fits on the first page")
+            return keys.count - 1
+        }
+        XCTAssertLessThanOrEqual(second, 7, "Shift and Alt must be on the second page")
+        return second
     }
 
     private func waitUntilOnShownPage(_ key: XCUIElement, timeout: TimeInterval = 3) -> Bool {
