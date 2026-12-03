@@ -1,62 +1,80 @@
+<p align="center">
+  <img src="site/icon.svg" alt="VoiceMux icon" width="96" height="96" />
+</p>
+
 # VoiceMux
 
-> A native iOS client for tmux.
+**Talk to your terminal.**
+
+VoiceMux is a native iPhone app for your tmux sessions. It connects over SSH, keeps every pane right where you left it, and adds a voice agent that can check on your coding agents, read what they wrote and type the next step for you, once you say yes.
 
 <p align="center">
-  <a href="https://trendshift.io/repositories/91075?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-91075" target="_blank" rel="noopener noreferrer">
-    <img src="https://trendshift.io/api/badge/repositories/91075" alt="h3nock/voicemux | Trendshift" width="250" height="55" />
-  </a>
+  <img src="docs/images/voice.png" alt="The voice agent reporting back after reading a pane" width="300" />
 </p>
 
-https://github.com/user-attachments/assets/b1c690b0-6306-4f1f-9d54-adb57e296e16
+## Why VoiceMux
+
+Coding agents like Claude Code and Codex run for minutes at a time in tmux. You shouldn't have to be at your desk to see where they are or to tell them what to do next.
+
+- **Ask instead of scrolling.** "How are my agents doing?" The agent reads your panes and answers in a sentence.
+- **Approve from anywhere.** Nothing is typed into a pane until you say so.
+- **A real terminal when you need one.** Every session, window and pane is there, drawn by Ghostty, with keys and controls built for the iPhone.
+
+## A tour
+
+### Your sessions, at a glance
+
+Your recent sessions and saved servers in one place. Tap a session to pick up where you left off.
 
 <p align="center">
-  <a href="https://testflight.apple.com/join/fHqG1ruE">Join the beta on TestFlight</a>
+  <img src="docs/images/home.png" alt="Home: recent sessions and saved servers" width="300" />
 </p>
 
-## About
+### The terminal, made for the iPhone
 
-VoiceMux connects to your servers over SSH and attaches to the tmux sessions running there. Its interface is built around their sessions, windows and panes, each with views and controls suited to the iPhone.
+Swipe between windows, see one pane at a time or zoom out to the pane map, and use toolbar keys for esc, tab, ctrl and arrows. Write a longer prompt in the composer, or dictate it.
+
+<p align="center">
+  <img src="docs/images/terminal.png" alt="Claude Code running in a tmux window" width="300" />
+</p>
+
+### A voice agent that asks first
+
+Talk to VoiceMux like a teammate who can see your screen. It reads panes, opens sessions and starts windows. Before it runs a command, it outlines the pane it will run in and shows you the command. Nothing runs until you tap Run.
+
+<p align="center">
+  <img src="docs/images/approval.png" alt="The agent asking before it runs a command" width="300" />
+</p>
 
 ## Features
 
-- **Sessions**: Attach to the tmux sessions running on your servers, or start new ones. VoiceMux stays connected to several servers at once.
-- **Windows**: Swipe to the next window, or open the list from the toolbar and pick one.
-- **Panes**: A window with several panes shows one at a time by default, and the pane map lets you switch, split or zoom out.
+- **Voice agent**: Ask about your sessions, hear a summary, and have it open windows or send the next prompt, with your approval.
+- **Sessions**: Attach to the tmux sessions on your servers, or start new ones. Stay connected to several servers at once.
+- **Windows and panes**: Swipe to the next window, or pick one from the list. A window with several panes shows one at a time, and the pane map lets you switch, split or zoom out.
 - **Composer**: Write a longer prompt before you send it, or dictate it. Dictation runs on your iPhone.
-- **Attachments**: Attach photos or files to a message. VoiceMux uploads them to your server and adds their paths to the message, and you can mark up images first.
+- **Attachments**: Attach photos or files to a message. VoiceMux uploads them to your server and adds their paths, and you can mark up images first.
 - **Previews**: Long-press a file path to open it, whether it's code, an image, a PDF or an HTML page. A localhost address opens the dev server on that machine.
 - **Shortcuts**: Hold the first toolbar key to run a saved command. Sets for the shell, Claude Code and Codex are included, and you can add your own.
-- **Keyboard**: Pick which keys the toolbar shows, and long-press the terminal for arrow keys, like a joystick. Drag further to go faster.
-- **Sign-in**: Use a password, a private key, a Secure Enclave key that never leaves your iPhone, or Tailscale SSH. Passwords and private keys stay in the iOS Keychain.
+- **Sign-in**: Use a password, a private key, a Secure Enclave key that never leaves your iPhone, or Tailscale SSH. Passwords and keys stay in the iOS Keychain.
 
 ## Requirements
 
 - An iPhone with iOS 18 or later
-- A server you can reach over SSH, with tmux 3.2 or later recommended (3.1 works without flow control)
+- A server you can reach over SSH, with tmux 3.2 or later (3.1 works without flow control)
+- For the voice agent: an ElevenLabs Conversational AI agent (see [docs/setup.md](docs/setup.md#5-voice-agent-optional))
 
 ## Install
 
-VoiceMux is in public beta on TestFlight: [join the beta](https://testflight.apple.com/join/fHqG1ruE).
+VoiceMux is coming soon to TestFlight. Until then, build it from source.
 
 ## Building from source
 
-Setting up a new machine, including the voice agent and release secrets: see [docs/setup.md](docs/setup.md).
+Setting up a new machine, including the voice agent and release secrets, is covered in [docs/setup.md](docs/setup.md).
 
-Requirements:
-
-- Xcode 26 or later
-- [XcodeGen](https://github.com/yonaskolb/XcodeGen)
-
-Fetch the prebuilt GhosttyKit framework:
+You need Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```bash
-scripts/fetch_ghosttykit.sh
-```
-
-Generate the Xcode project and build:
-
-```bash
+scripts/fetch_ghosttykit.sh      # prebuilt GhosttyKit framework
 xcodegen generate
 
 xcodebuild build \
@@ -74,13 +92,15 @@ xcodebuild test \
   -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest'
 ```
 
-To build GhosttyKit yourself instead of fetching it, see
-[remux-ghostty](https://github.com/brock8503/remux-ghostty) (a fork of [h3nock/remux-ghostty](https://github.com/h3nock/remux-ghostty)) and
-[scripts/build_release_ghosttykit.sh](scripts/build_release_ghosttykit.sh).
+To build GhosttyKit yourself, see [docs/development.md](docs/development.md#build-ghosttykit).
+
+### Let the agent work on a host directly
+
+[tools/voicemux-mcp](tools/voicemux-mcp/README.md) is a small MCP server you can run on a host, so the voice agent can list, read and drive its tmux sessions even when your iPhone isn't attached.
 
 ## Acknowledgments
 
-VoiceMux is built on [Ghostty](https://github.com/ghostty-org/ghostty)'s terminal core and on [Citadel](https://github.com/orlandos-nl/Citadel) for SSH.
+VoiceMux is built on [Ghostty](https://github.com/ghostty-org/ghostty)'s terminal core, [Citadel](https://github.com/orlandos-nl/Citadel) for SSH and [ElevenLabs](https://elevenlabs.io) for the voice agent.
 
 ## License
 
