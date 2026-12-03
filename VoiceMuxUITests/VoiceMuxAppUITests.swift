@@ -741,50 +741,33 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(composerField.value as? String, "Keep this draft")
         attachScreenshot(named: "composer-toggle-dock-open")
 
+        // The grabber hides the keyboard before it closes, so the composer closes with the keyboard down and
+        // the terminal gets its full viewport back.
         closeComposer()
         XCTAssertFalse(composerField.waitForExistence(timeout: 1))
-        XCTAssertNotNil(
-            waitForKeyboardPresence(
-                true,
-                label: "terminal keyboard after composer close",
-                stableFor: 0.75
-            )
-        )
-        guard let terminalContinuity = waitForKeyboardContinuity(owner: "terminal") else {
+        XCTAssertNotNil(waitForKeyboardPresence(false, label: "keyboard stays hidden after composer close", stableFor: 0.75))
+        guard let closedContinuity = waitForKeyboardContinuity(owner: "none") else {
             return
         }
-        XCTAssertEqual(terminalContinuity.willHideCount, initialContinuity.willHideCount)
-        XCTAssertTrue(keyboard.exists)
-        XCTAssertEqual(keyboard.frame, initialKeyboardFrame)
-        XCTAssertEqual(terminalContinuity.effectiveViewport, initialContinuity.effectiveViewport)
+        XCTAssertEqual(closedContinuity.effectiveViewport, hiddenContinuity.effectiveViewport)
         attachScreenshot(named: "composer-toggle-dock-closed")
 
         composerToggle.tap()
         XCTAssertTrue(composerField.waitForExistence(timeout: 3))
-        XCTAssertNotNil(waitForKeyboardPresence(true, label: "composer keyboard after reopen"))
-        guard let reopenedContinuity = waitForKeyboardContinuity(owner: "composer") else {
+        XCTAssertNotNil(waitForKeyboardPresence(false, label: "composer reopened with keyboard hidden"))
+        guard let reopenedContinuity = waitForKeyboardContinuity(owner: "none") else {
             return
         }
-        XCTAssertEqual(reopenedContinuity.willHideCount, initialContinuity.willHideCount)
         XCTAssertEqual(composerField.value as? String, "Keep this draft")
-        XCTAssertEqual(keyboard.frame, initialKeyboardFrame)
-        XCTAssertEqual(reopenedContinuity.effectiveViewport, composerContinuity.effectiveViewport)
+        XCTAssertEqual(reopenedContinuity.effectiveViewport, hiddenOpenContinuity.effectiveViewport)
 
         closeComposer()
         XCTAssertFalse(composerField.waitForExistence(timeout: 1))
-        XCTAssertNotNil(
-            waitForKeyboardPresence(
-                true,
-                label: "terminal keyboard after second composer close",
-                stableFor: 0.75
-            )
-        )
-        guard let reclosedContinuity = waitForKeyboardContinuity(owner: "terminal") else {
+        XCTAssertNotNil(waitForKeyboardPresence(false, label: "keyboard hidden after second composer close", stableFor: 0.75))
+        guard let reclosedContinuity = waitForKeyboardContinuity(owner: "none") else {
             return
         }
-        XCTAssertEqual(reclosedContinuity.willHideCount, initialContinuity.willHideCount)
-        XCTAssertEqual(keyboard.frame, initialKeyboardFrame)
-        XCTAssertEqual(reclosedContinuity.effectiveViewport, initialContinuity.effectiveViewport)
+        XCTAssertEqual(reclosedContinuity.effectiveViewport, hiddenContinuity.effectiveViewport)
     }
 
     func testComposerHandleDismissesAndEditorRestoresKeyboard() {
