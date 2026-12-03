@@ -422,7 +422,8 @@ final class GhosttyComposerModel: ObservableObject {
     func submit(to destination: GhosttyComposerSubmissionDestination) {
         guard !isSubmitting else { return }
 
-        if dictationController.phase == .recording {
+        // Sent once the recognizer has finished the transcript, so the words still being finalized go with it.
+        if dictationController.phase == .recording || dictationController.phase == .transcribing {
             dictationController.finish(afterTranscription: { [weak self] in
                 self?.submit(to: destination)
             })

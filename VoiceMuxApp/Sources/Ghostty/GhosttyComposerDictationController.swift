@@ -623,6 +623,8 @@ private final class GhosttyComposerAudioTapProcessor:
 @MainActor
 final class GhosttyComposerDictationController: ObservableObject {
     @Published private(set) var phase = GhosttyComposerDictationPhase.idle
+    /// Whether a `finish` has asked for something to run once the final transcript is in, as Send does.
+    @Published private(set) var hasQueuedCompletion = false
     let audioLevelModel: GhosttyComposerAudioLevelModel
 
     private let backend: any GhosttyComposerDictationBackendProtocol
@@ -637,7 +639,12 @@ final class GhosttyComposerDictationController: ObservableObject {
     private var latestHypothesis = ""
     private var onTranscript: ((String) -> Void)?
     private var onFailure: ((String) -> Void)?
-    private var afterTranscription: (() -> Void)?
+    private var afterTranscription: (() -> Void)? {
+        didSet {
+            let isQueued = afterTranscription != nil
+            if hasQueuedCompletion != isQueued { hasQueuedCompletion = isQueued }
+        }
+    }
     /// Run once the session ends and the backend has let go of the microphone (`finishReleasingMicrophone`).
     private var microphoneReleased: [@MainActor @Sendable () -> Void] = []
 
@@ -719,7 +726,14 @@ final class GhosttyComposerDictationController: ObservableObject {
         }
     }
 
+    /// Stops listening and keeps what was heard, then runs `afterTranscription` once the final transcript is
+    /// in the draft. While that transcript is still coming, a later call queues its `afterTranscription` for it
+    /// instead; a nil one keeps whatever is queued.
     func finish(afterTranscription: (() -> Void)? = nil) {
+        if phase == .transcribing, let afterTranscription {
+            self.afterTranscription = afterTranscription
+            return
+        }
         guard phase == .recording else { return }
 
         self.afterTranscription = afterTranscription

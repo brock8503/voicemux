@@ -107,8 +107,9 @@ extension GhosttyComposerDictationPhase {
         }
     }
 
+    /// Send while recording or transcribing goes once the final transcript is in.
     var allowsSending: Bool {
-        !isActive || self == .recording
+        !isActive || self == .recording || self == .transcribing
     }
 }
 
@@ -320,7 +321,7 @@ struct GhosttyComposeBar: View {
     }
 
     private var submissionState: GhosttyComposeBarSubmissionState {
-        if composer.isSubmitting {
+        if composer.isSubmitting || composer.dictationController.hasQueuedCompletion {
             return .sending
         }
         return .composing(

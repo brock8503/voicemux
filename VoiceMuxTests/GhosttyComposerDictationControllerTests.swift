@@ -530,6 +530,75 @@ final class GhosttyComposerDictationControllerTests: XCTestCase {
         XCTAssertEqual(backend.actions, [.start(1), .finish(1), .cancel(1)])
     }
 
+    func testFinishWhileTranscribingQueuesCompletionForTheFinalTranscript() async {
+        let backend = DictationBackendSpy()
+        let controller = GhosttyComposerDictationController(
+            backend: backend,
+            authorizationClient: .authorizedForTests
+        )
+        var completionCount = 0
+
+        controller.start(draft: "", onTranscript: { _ in }, onFailure: { _ in })
+        backend.emit(.started, for: 1)
+        await waitUntil { controller.phase == .recording }
+
+        controller.finish()
+        controller.finish { completionCount += 1 }
+        // A later plain finish, as the app going to the background makes, keeps the queued completion.
+        controller.finish()
+        XCTAssertTrue(controller.hasQueuedCompletion)
+        backend.emit(.hypothesis("final words"), for: 1)
+        backend.emit(.completed, for: 1)
+        await waitUntil { controller.phase == .idle }
+
+        XCTAssertEqual(completionCount, 1)
+        XCTAssertFalse(controller.hasQueuedCompletion)
+        XCTAssertEqual(backend.actions, [.start(1), .finish(1), .cancel(1)])
+    }
+
+    /// Send tapped after Stop, while the recognizer is still finalizing, sends the final transcript once it lands.
+    func testComposerSendAfterStopSendsTheFinalTranscript() async {
+        let backend = DictationBackendSpy()
+        let composer = GhosttyComposerModel(
+            dictationController: GhosttyComposerDictationController(
+                backend: backend,
+                authorizationClient: .authorizedForTests
+            )
+        )
+        var pastedMessages: [String] = []
+        let destination = GhosttyComposerSubmissionDestination(
+            workspaceID: UUID(),
+            surfaceID: UUID(),
+            destinationLabel: nil,
+            makeAttachmentTransferService: { FailingComposerAttachmentTransferService() },
+            prepareTerminalInput: {},
+            sendPaste: { message in
+                pastedMessages.append(message)
+                return true
+            },
+            sendEnter: { true }
+        )
+
+        composer.startDictation()
+        backend.emit(.started, for: 1)
+        await waitUntil { composer.dictationController.phase == .recording }
+        backend.emit(.hypothesis("run the"), for: 1)
+        await waitUntil { composer.draft == "run the" }
+
+        let tapStop: () -> Void = composer.finishDictation
+        tapStop()
+        XCTAssertEqual(composer.dictationController.phase, .transcribing)
+        composer.submit(to: destination)
+
+        backend.emit(.hypothesis("run the tests"), for: 1)
+        backend.emit(.completed, for: 1)
+        await waitUntil { !pastedMessages.isEmpty && !composer.isSubmitting }
+
+        XCTAssertEqual(pastedMessages, ["run the tests"])
+        XCTAssertEqual(composer.draft, "")
+        XCTAssertNil(composer.statusMessage)
+    }
+
     func testFinalizationFailureDoesNotSubmitPartialTranscript() async {
         let backend = DictationBackendSpy()
         let controller = GhosttyComposerDictationController(
@@ -608,7 +677,7 @@ final class GhosttyComposerDictationControllerTests: XCTestCase {
             (.preparing, .message("Preparing dictation…"), .progress, false),
             (.starting, .message("Starting…"), .progress, false),
             (.recording, .meter, .stop, true),
-            (.transcribing, .message("Transcribing…"), .progress, false),
+            (.transcribing, .message("Transcribing…"), .progress, true),
         ]
 
         for (phase, status, control, allowsSending) in expected {
