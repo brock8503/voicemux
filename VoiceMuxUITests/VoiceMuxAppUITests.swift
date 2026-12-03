@@ -65,6 +65,19 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.switches["settings.use-default-font"].isHittable)
     }
 
+    /// At the largest text size the terminal's location title still fits the capsule it's drawn in, which
+    /// keeps the navigation button's height.
+    func testTerminalTitleStaysInItsCapsuleAtTheLargestTextSize() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        launchSeededSimulatorTerminal()
+        let title = app.buttons["terminal.navigation.title.session"]
+        let navigation = app.buttons["terminal.navigation"]
+        XCTAssertTrue(app.buttons["terminal.navigation.title.pane"].waitForExistence(timeout: 10))
+        XCTAssertTrue(title.exists)
+        XCTAssertGreaterThanOrEqual(title.frame.minY, navigation.frame.minY - 1, "the title rose out of its capsule")
+        XCTAssertLessThanOrEqual(title.frame.maxY, navigation.frame.maxY + 1, "the title spilled out of its capsule")
+    }
+
     func testCreatesSSHServerThenStartsFirstSessionWithSimulatorTransport() {
         launchSimulatorApp()
         openConnectionSetup()

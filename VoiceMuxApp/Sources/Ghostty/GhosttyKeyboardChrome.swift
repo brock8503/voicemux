@@ -263,6 +263,18 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         return max(0, topRowWidth - topRowSpacing - diameter - Self.titleHorizontalPadding * 2)
     }
 
+    /// The title's fonts, no larger than the system's at the extra large text size. Its capsule keeps the
+    /// dock buttons' height, so larger text, whether from Dynamic Type or a large terminal font that the app's
+    /// text follows, would spill out of it.
+    private static func titleUIFont(_ style: UIFont.TextStyle, weight: UIFont.Weight) -> UIFont {
+        let font = VoiceMuxFont.uiFont(style, weight: weight)
+        let largest = UIFont.preferredFont(
+            forTextStyle: style,
+            compatibleWith: UITraitCollection(preferredContentSizeCategory: .extraLarge)
+        ).pointSize
+        return font.pointSize > largest ? font.withSize(largest) : font
+    }
+
     private static func measure(_ font: UIFont) -> (String) -> CGFloat {
         { ceil(($0 as NSString).size(withAttributes: [.font: font]).width) }
     }
@@ -273,7 +285,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     /// its own over "session › window".
     private var locationTitleButton: some View {
         let height = GhosttyKeyboardChromeSizing.dockButtonHeight + GhosttyKeyboardChromeSizing.controlGroupVerticalPadding * 2
-        let titleFont = VoiceMuxFont.uiFont(.subheadline, weight: .semibold)
+        let titleFont = Self.titleUIFont(.subheadline, weight: .semibold)
         // Until the row is measured, the whole title on one line.
         let fit: TerminalLocationTitle.Fit = topRowWidth == 0
             ? .oneLine(session: location.session, window: location.window, pane: location.pane)
@@ -312,7 +324,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
                     .layoutPriority(2)
             }
         }
-        .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
+        .font(Font(Self.titleUIFont(.subheadline, weight: .semibold)))
     }
 
     /// The pane (or, without one, the window) on top, and "session › window" (or the session) under it.
@@ -322,7 +334,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         let topShown = TerminalLocationTitle.shortened(
             top, toFit: width, keeping: 6, measure: Self.measure(titleFont)
         )
-        let subtitleFont = VoiceMuxFont.uiFont(.caption2, weight: .medium)
+        let subtitleFont = Self.titleUIFont(.caption2, weight: .medium)
         let subtitle = TerminalLocationTitle(
             session: location.session, window: location.pane == nil ? nil : location.window, pane: nil
         )
@@ -344,7 +356,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
                     sessionButton(topShown)
                 }
             }
-            .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
+            .font(Font(titleFont))
             HStack(spacing: 0) {
                 if location.pane != nil || location.window != nil {
                     sessionButton(subSession)
@@ -354,7 +366,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
                     windowButton(subWindow)
                 }
             }
-            .font(VoiceMuxFont.font(.caption2, weight: .medium))
+            .font(Font(subtitleFont))
             .foregroundStyle(.secondary)
         }
         .padding(.horizontal, Self.titleHorizontalPadding)
