@@ -122,6 +122,9 @@ struct SimulatedTmuxServer: Sendable {
             return ("", windows.map { "@\($0.id) 0 \n" }.joined())
         case "list-windows" where command.contains("#{window_index}"):
             return ("", windows.map { "@\($0.id) \($0.index)\n" }.joined())
+        case "list-panes" where command.contains("#{pane_title}"):
+            // The navigation menu's titles query: each pane at a shell prompt, with no agent.
+            return ("", windows.flatMap(\.panes).map { "%\($0)\t\tzsh\n" }.joined())
         case "list-panes":
             let shown = target(words, "@").map { id in windows.filter { $0.id == id } } ?? windows
             return ("", shown.flatMap { window in window.panes.map { paneRecord($0, in: window) } }.joined())

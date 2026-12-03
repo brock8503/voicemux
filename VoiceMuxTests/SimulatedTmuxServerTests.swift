@@ -31,6 +31,16 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertTrue(tmux.answer("list-windows -F '#{window_id} #{window_index}'").contains("@0 0\n@1 3\n"))
     }
 
+    func testPaneTitlesNameEveryPaneItsShell() {
+        var tmux = server()
+        let answer = tmux.answer(TmuxTerminalScreenAdapter.paneTitlesCommand)
+        XCTAssertEqual(answer, "%begin 1 2 1\n%0\t\tzsh\n%1\t\tzsh\n%4\t\tzsh\n%end 1 2 1\n")
+        let reply = "%0\t\tzsh\n%1\t\tzsh\n%4\t\tzsh\n"
+        XCTAssertEqual(TmuxTerminalScreenAdapter.parsePaneTitles(reply).count, 3)
+        XCTAssertEqual(TmuxTerminalScreenAdapter.parsePaneTitles(reply)[TmuxPaneID(rawValue: 0)], "zsh")
+        XCTAssertTrue(TmuxTerminalScreenAdapter.parsePaneAgentStates(reply).isEmpty)
+    }
+
     func testNewWindowIsAddedAndShown() {
         var tmux = server()
         let answer = tmux.answer("new-window -n 'tests'")
