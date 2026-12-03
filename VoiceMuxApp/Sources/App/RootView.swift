@@ -2479,6 +2479,7 @@ private struct TerminalSettingsView: View {
                 Button("Import Font\u{2026}") {
                     isImportingFont = true
                 }
+                .tint(VoiceMuxAccent.fill)
                 .accessibilityIdentifier("settings.typeface.import")
 
                 Toggle("Use default size", isOn: useDefaultFontBinding)
@@ -2571,6 +2572,7 @@ private struct TerminalSettingsView: View {
                         }
                     } icon: {
                         Image(systemName: "keyboard.badge.ellipsis")
+                            .foregroundStyle(VoiceMuxAccent.fill)
                     }
                 }
                 .accessibilityIdentifier("settings.toolbar-keys")
@@ -2579,7 +2581,12 @@ private struct TerminalSettingsView: View {
                 NavigationLink {
                     ShortcutsSettingsView(store: shortcutStore)
                 } label: {
-                    Label("Shortcuts", systemImage: "keyboard")
+                    Label {
+                        Text("Shortcuts")
+                    } icon: {
+                        Image(systemName: "keyboard")
+                            .foregroundStyle(VoiceMuxAccent.fill)
+                    }
                 }
                 .accessibilityIdentifier("settings.shortcuts")
             }
@@ -2635,6 +2642,7 @@ private struct TerminalSettingsView: View {
                 Button("Copy reconnect log") {
                     UIPasteboard.general.string = VoiceMuxReconnectLog.shared.formatted()
                 }
+                .tint(VoiceMuxAccent.fill)
                 .accessibilityIdentifier("settings.copy-reconnect-log")
             } header: {
                 Text("Diagnostics")

@@ -101,6 +101,7 @@ struct AgentSettingsSection: View {
                     save(using: actions, secret: appSecret.isEmpty ? .keep : .set(appSecret))
                 }
                     .font(VoiceMuxFont.body)
+                    .tint(VoiceMuxAccent.fill)
                     .disabled(endpointIsInvalid)
                     .accessibilityIdentifier("agent.settings.save")
 
