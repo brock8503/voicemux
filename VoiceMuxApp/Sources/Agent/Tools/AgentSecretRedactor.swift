@@ -57,9 +57,16 @@ struct AgentSecretRedactor: AgentOutputRedacting {
             Rule("\\bAIza[0-9A-Za-z_-]{35}", redacted),
             Rule("\\bnpm_[A-Za-z0-9]{30,}", redacted),
             Rule("\\bsk-[A-Za-z0-9_-]{20,}", redacted),
-            Rule("\\beyJ[A-Za-z0-9_-]{5,}+\\.[A-Za-z0-9_-]{5,}+\\.[A-Za-z0-9_-]*+", redacted),
         ]
     }()
+
+    /// A JWT (group 1), applied after `rules`. An `eyJ` that doesn't start one takes the rest of its run of token
+    /// characters, left as it is: tried again from each later `eyJ` in the run (`eyJ-eyJ-…`), the search would
+    /// scan the run once per `eyJ`, quadratic in its length. A later start in the run reaches the same `.` with a
+    /// shorter first part, so it can't match where the first start didn't.
+    private static let jwt = try! NSRegularExpression(
+        pattern: "\\beyJ(?:([A-Za-z0-9_-]{5,}+\\.[A-Za-z0-9_-]{5,}+\\.[A-Za-z0-9_-]*+)|[A-Za-z0-9_-]*+)"
+    )
 
     /// `"name": "value"` (value may contain escaped quotes) or `"name": 123` / `true`. A bare value never
     /// starts or contains `{` or `[`, so nested objects and arrays are left for their own keys.
@@ -113,6 +120,9 @@ struct AgentSecretRedactor: AgentOutputRedacting {
         for rule in Self.rules {
             let range = NSRange(result.startIndex..., in: result)
             result = rule.regex.stringByReplacingMatches(in: result, range: range, withTemplate: rule.template)
+        }
+        result = Self.replace(Self.jwt, in: result) { match, _ in
+            match.range(at: 1).location == NSNotFound ? nil : Self.replacement
         }
         result = Self.replace(Self.jsonAssignment, in: result) { match, source in
             let name = source.substring(with: match.range(at: 2))

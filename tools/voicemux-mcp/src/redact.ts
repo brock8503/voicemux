@@ -56,9 +56,15 @@ const rules: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bAIza[0-9A-Za-z_-]{35}/g, REPLACEMENT],
   [/\bnpm_[A-Za-z0-9]{30,}/g, REPLACEMENT],
   [/\bsk-[A-Za-z0-9_-]{20,}/g, REPLACEMENT],
-  // Swift: `{5,}+` and `*+` (possessive); see the file comment.
-  [/\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*/g, REPLACEMENT],
 ];
+
+/**
+ * A JWT (group 1), applied after `rules`. An `eyJ` that doesn't start one takes the rest of its run of token
+ * characters, left as it is: tried again from each later `eyJ` in the run (`eyJ-eyJ-…`), the search would scan
+ * the run once per `eyJ`, quadratic in its length. A later start in the run reaches the same `.` with a shorter
+ * first part, so it can't match where the first start didn't. Swift: `{5,}+` and `*+` (possessive).
+ */
+const jwt = /\beyJ(?:([A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*)|[A-Za-z0-9_-]*)/g;
 
 /**
  * `"name": "value"` (value may contain escaped quotes) or `"name": 123` / `true`. A bare value never
@@ -109,6 +115,7 @@ export function scrub(text: string): string {
   for (const [regex, template] of rules) {
     result = result.replace(regex, template);
   }
+  result = result.replace(jwt, (match: string, token: string | undefined) => (token === undefined ? match : REPLACEMENT));
   result = result.replace(
     jsonAssignment,
     (match: string, prefix: string, name: string, quotedValue: string | undefined) => {
