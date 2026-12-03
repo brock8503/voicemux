@@ -58,7 +58,9 @@ final class ConversationJourneyTests: XCTestCase {
         let running = await journey.waitUntil { journey.dock.caption?.contains("read_pane · running") == true }
         XCTAssertTrue(running, "caption: \(String(describing: journey.dock.caption))")
         XCTAssertTrue(journey.dock.line.contains("Working"), journey.dock.line)
-        XCTAssertTrue(journey.controlCalls.contains { $0.hasPrefix("readPane(") }, "calls: \(journey.controlCalls)")
+        // The record shows running before the router has the call, so the recorded call may come a moment later.
+        let recorded = await journey.waitUntil { journey.controlCalls.contains { $0.hasPrefix("readPane(") } }
+        XCTAssertTrue(recorded, "calls: \(journey.controlCalls)")
 
         let answered = await journey.waitUntil { journey.dock.line.contains("DrainTests") }
         XCTAssertTrue(answered, "line: \(journey.dock.line)")
