@@ -29,6 +29,15 @@ final class GhosttyRepairPanelContentTests: XCTestCase {
         XCTAssertEqual(content.actions.last?.isPrimary, true)
     }
 
+    func testTheTrustAlertBreaksTheFingerprintIntoWholeLines() {
+        let challenge = hostKeyChallenge(.unknown, key: Self.validKey)
+        let fingerprint = challenge.receivedKeyFingerprint!
+        let lines = challenge.receivedKeyFingerprintLines!.split(separator: "\n").map(String.init)
+
+        XCTAssertEqual(lines.joined(), fingerprint)
+        XCTAssertEqual(lines.map(\.count), [25, fingerprint.count - 25])
+    }
+
     func testAChangedKeyIsTrustedAsANewKey() {
         let content = panel(TerminalDisconnectReason(
             kind: .hostKey,

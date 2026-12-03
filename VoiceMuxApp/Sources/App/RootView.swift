@@ -2016,7 +2016,7 @@ private struct ServerDetailView: View {
 }
 
 private func sshHostKeyTrustMessage(for challenge: SSHHostKeyTrustChallenge) -> String {
-    guard let fingerprint = challenge.receivedKeyFingerprint else {
+    guard let fingerprint = challenge.receivedKeyFingerprintLines else {
         return "VoiceMux couldn’t verify the SSH host key for \(challenge.host), so trust is unavailable."
     }
     if challenge.kind == .changed {

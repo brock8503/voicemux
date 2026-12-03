@@ -295,6 +295,19 @@ extension SSHHostKeyTrustChallenge {
         let digest = Data(SHA256.hash(data: blob))
         return "SHA256:\(digest.base64EncodedString().trimmingCharacters(in: CharacterSet(charactersIn: "=")))"
     }
+
+    /// The fingerprint in lines of `width` characters, for an alert: left to wrap on its own, the one long word
+    /// breaks with a hyphen that reads as part of the key.
+    var receivedKeyFingerprintLines: String? {
+        receivedKeyFingerprint.map { Self.lines($0, width: 25) }
+    }
+
+    static func lines(_ text: String, width: Int) -> String {
+        stride(from: 0, to: text.count, by: width).map { start in
+            let from = text.index(text.startIndex, offsetBy: start)
+            return String(text[from..<(text.index(from, offsetBy: width, limitedBy: text.endIndex) ?? text.endIndex)])
+        }.joined(separator: "\n")
+    }
 }
 
 struct TerminalDisconnectReason: Equatable, Sendable {
