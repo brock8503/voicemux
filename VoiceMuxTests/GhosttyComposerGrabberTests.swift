@@ -1,0 +1,44 @@
+import XCTest
+@testable import VoiceMux
+
+final class GhosttyComposerGrabberTests: XCTestCase {
+    func testKeyboardUpDragHidesKeyboard() {
+        let g = GhosttyComposerGrabber(closesComposer: true, isSoftwareKeyboardVisible: true, isDictationActive: false, isKeyboardDismissalActive: false)
+        XCTAssertTrue(g.isShown)
+        XCTAssertEqual(g.dragAction, .hideKeyboard)
+        XCTAssertEqual(g.hint, "Drag down to hide keyboard")
+        XCTAssertEqual(g.accessibilityActions, [.hideKeyboard, .closeComposer])
+    }
+
+    func testKeyboardDownDragClosesComposer() {
+        let g = GhosttyComposerGrabber(closesComposer: true, isSoftwareKeyboardVisible: false, isDictationActive: false, isKeyboardDismissalActive: false)
+        XCTAssertTrue(g.isShown)
+        XCTAssertEqual(g.dragAction, .closeComposer)
+        XCTAssertEqual(g.hint, "Drag down to close")
+        XCTAssertEqual(g.accessibilityActions, [.closeComposer])
+    }
+
+    func testDictationHidesGrabber() {
+        let g = GhosttyComposerGrabber(closesComposer: true, isSoftwareKeyboardVisible: true, isDictationActive: true, isKeyboardDismissalActive: false)
+        XCTAssertFalse(g.isShown)
+        XCTAssertNil(g.dragAction)
+        XCTAssertEqual(g.accessibilityActions, [])
+    }
+
+    func testWhileKeyboardDismissingGrabberIsInert() {
+        let g = GhosttyComposerGrabber(closesComposer: true, isSoftwareKeyboardVisible: true, isDictationActive: false, isKeyboardDismissalActive: true)
+        XCTAssertNil(g.dragAction)
+    }
+
+    func testAgentComposerWithKeyboardDownShowsNoGrabber() {
+        let g = GhosttyComposerGrabber(closesComposer: false, isSoftwareKeyboardVisible: false, isDictationActive: false, isKeyboardDismissalActive: false)
+        XCTAssertFalse(g.isShown)
+        XCTAssertNil(g.dragAction)
+    }
+
+    func testAgentComposerWithKeyboardUpOnlyHidesKeyboard() {
+        let g = GhosttyComposerGrabber(closesComposer: false, isSoftwareKeyboardVisible: true, isDictationActive: false, isKeyboardDismissalActive: false)
+        XCTAssertEqual(g.dragAction, .hideKeyboard)
+        XCTAssertEqual(g.accessibilityActions, [.hideKeyboard])
+    }
+}

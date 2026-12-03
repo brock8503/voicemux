@@ -93,6 +93,26 @@ class VoiceMuxUITestCase: XCTestCase {
         XCTFail("Timed out waiting for live SSH terminal input readiness (\(statusContext)).")
     }
 
+    /// A press and downward drag of 60 pt from the centre of the composer's grabber.
+    func dragComposerGrabber(prefix: String = "terminal.composer") {
+        let grabber = app.descendants(matching: .any)["\(prefix).keyboard-dismiss"].firstMatch
+        XCTAssertTrue(grabber.waitForExistence(timeout: 3), "\(prefix) grabber missing")
+        let start = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 60)))
+    }
+
+    /// Closes the terminal composer from its grabber: one drag hides the software keyboard when it is up, the
+    /// next closes.
+    func closeComposer() {
+        if app.keyboards.firstMatch.exists {
+            dragComposerGrabber()
+            let gone = NSPredicate(format: "exists == false")
+            let expectation = XCTNSPredicateExpectation(predicate: gone, object: app.keyboards.firstMatch)
+            _ = XCTWaiter().wait(for: [expectation], timeout: 5)
+        }
+        dragComposerGrabber()
+    }
+
     var settingsForm: XCUIElement {
         let collectionView = app.collectionViews["settings.form"]
         if collectionView.exists {

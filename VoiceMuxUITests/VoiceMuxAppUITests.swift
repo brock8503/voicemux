@@ -544,7 +544,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(app.keyboards.firstMatch.frame, visibleKeyboardFrame)
         XCTAssertTrue(keyboardDismiss.waitForExistence(timeout: 3))
 
-        composerToggle.tap()
+        closeComposer()
         XCTAssertFalse(
             composer.waitForExistence(timeout: 1),
             "Close must dismiss the composer when terminal keyboard handoff is unavailable."
@@ -674,7 +674,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertNotEqual(hiddenOpenContinuity.effectiveViewport, hiddenContinuity.effectiveViewport)
         XCTAssertNotEqual(hiddenOpenContinuity.bottomChrome, hiddenContinuity.bottomChrome)
 
-        composerToggle.tap()
+        closeComposer()
         XCTAssertFalse(composerField.waitForExistence(timeout: 1))
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "composer closed with keyboard hidden"))
         guard let hiddenClosedContinuity = waitForKeyboardContinuity(owner: "none") else {
@@ -716,7 +716,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(composerField.value as? String, "Keep this draft")
         attachScreenshot(named: "composer-toggle-dock-open")
 
-        composerToggle.tap()
+        closeComposer()
         XCTAssertFalse(composerField.waitForExistence(timeout: 1))
         XCTAssertNotNil(
             waitForKeyboardPresence(
@@ -745,7 +745,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(keyboard.frame, initialKeyboardFrame)
         XCTAssertEqual(reopenedContinuity.effectiveViewport, composerContinuity.effectiveViewport)
 
-        composerToggle.tap()
+        closeComposer()
         XCTAssertFalse(composerField.waitForExistence(timeout: 1))
         XCTAssertNotNil(
             waitForKeyboardPresence(
@@ -856,16 +856,13 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
 
         let attachmentButton = app.buttons["terminal.composer.attachments"]
-        let closeButton = app.buttons["terminal.composer.toggle"]
         let micButton = app.buttons["terminal.composer.mic"]
         let sendButton = app.buttons["terminal.composer.send"]
         XCTAssertEqual(attachmentButton.label, "Add attachment")
         XCTAssertLessThanOrEqual(composerField.frame.maxY, attachmentButton.frame.minY)
-        XCTAssertEqual(attachmentButton.frame.midY, closeButton.frame.midY, accuracy: 1)
         XCTAssertEqual(attachmentButton.frame.midY, micButton.frame.midY, accuracy: 1)
         XCTAssertEqual(micButton.frame.midY, sendButton.frame.midY, accuracy: 1)
-        XCTAssertLessThanOrEqual(attachmentButton.frame.maxX, closeButton.frame.minX)
-        XCTAssertLessThan(closeButton.frame.maxX, micButton.frame.minX)
+        XCTAssertLessThan(attachmentButton.frame.maxX, micButton.frame.minX)
         attachScreenshot(named: "composer-multiline-width-stable")
 
         let keyboard = app.keyboards.firstMatch
@@ -5541,7 +5538,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         if let draft = field.value as? String, !draft.isEmpty {
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: draft.count))
         }
-        app.buttons["terminal.composer.toggle"].tap()
+        closeComposer()
     }
 
     private func backgroundAndReactivateApp(backgroundDuration: TimeInterval) {

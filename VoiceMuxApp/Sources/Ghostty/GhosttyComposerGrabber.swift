@@ -1,0 +1,43 @@
+import Foundation
+
+enum GhosttyComposerGrabberAction: Equatable {
+    case hideKeyboard
+    case closeComposer
+}
+
+/// What the grabber above the compose bar offers: the first drag hides the software keyboard, the next closes
+/// the composer. A composer with nothing to close (the agent's) only hides the keyboard.
+struct GhosttyComposerGrabber: Equatable {
+    let closesComposer: Bool
+    let isSoftwareKeyboardVisible: Bool
+    let isDictationActive: Bool
+    let isKeyboardDismissalActive: Bool
+
+    /// The action a drag performs, or nil when the grabber has none to give.
+    private var action: GhosttyComposerGrabberAction? {
+        if isSoftwareKeyboardVisible { return .hideKeyboard }
+        return closesComposer ? .closeComposer : nil
+    }
+
+    var isShown: Bool {
+        !isDictationActive && action != nil
+    }
+
+    /// Inert while the keyboard is already on its way down, so one drag can't also close.
+    var dragAction: GhosttyComposerGrabberAction? {
+        guard isShown, !isKeyboardDismissalActive else { return nil }
+        return action
+    }
+
+    var hint: String {
+        action == .closeComposer ? "Drag down to close" : "Drag down to hide keyboard"
+    }
+
+    var accessibilityActions: [GhosttyComposerGrabberAction] {
+        guard isShown else { return [] }
+        var actions: [GhosttyComposerGrabberAction] = []
+        if isSoftwareKeyboardVisible { actions.append(.hideKeyboard) }
+        if closesComposer { actions.append(.closeComposer) }
+        return actions
+    }
+}

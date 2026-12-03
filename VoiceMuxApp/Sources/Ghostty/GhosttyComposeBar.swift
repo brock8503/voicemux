@@ -29,11 +29,11 @@ struct GhosttyComposeBarOptions {
     /// In place of `GhosttyComposeBar.placeholder`.
     var placeholder: String?
     var allowsAttachments = true
-    var showsClose = true
-    /// The handle over the bar's top edge that drags the keyboard down.
+    /// The grabber over the bar's top edge. False leaves the bar without one.
     var showsKeyboardDismissHandle = true
-    var closeAccessibilityLabel = "Close composer"
-    var closeAccessibilityHint = "Return to direct terminal input while preserving the draft."
+    /// Whether a drag with the keyboard already down closes the composer. False for a composer with nothing to
+    /// close, which then shows the grabber only while the keyboard is up.
+    var grabberClosesComposer = true
     /// False leaves the draft, dimmed, and takes no typing.
     var isInputEnabled = true
     var onHardwareReturn: (() -> Void)?
@@ -507,11 +507,24 @@ struct GhosttyComposeBar: View {
         }
     }
 
+    private var grabber: GhosttyComposerGrabber {
+        GhosttyComposerGrabber(
+            closesComposer: options.grabberClosesComposer,
+            isSoftwareKeyboardVisible: isSoftwareKeyboardVisible,
+            isDictationActive: dictationPhase.isActive,
+            isKeyboardDismissalActive: isKeyboardDismissalActive
+        )
+    }
+
     private var showsKeyboardDismissAffordance: Bool {
-        options.showsKeyboardDismissHandle
-            && isSoftwareKeyboardVisible
-            && !isKeyboardDismissalActive
-            && !dictationPhase.isActive
+        options.showsKeyboardDismissHandle && grabber.isShown
+    }
+
+    private func perform(_ action: GhosttyComposerGrabberAction) {
+        switch action {
+        case .hideKeyboard: onDismissKeyboard()
+        case .closeComposer: onClose()
+        }
     }
 
     private var composerRow: some View {
@@ -545,7 +558,7 @@ struct GhosttyComposeBar: View {
                     .frame(width: 34, height: 5)
 
                 if isShowingKeyboardDismissHint && !dictationPhase.isActive {
-                    Text("Drag down to hide keyboard")
+                    Text(grabber.hint)
                         .font(VoiceMuxFont.caption2)
                         .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
                         .transition(.opacity)
@@ -558,10 +571,21 @@ struct GhosttyComposeBar: View {
         .highPriorityGesture(keyboardDismissGesture)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Keyboard")
-        .accessibilityHint("Drag down to hide the keyboard.")
+        .accessibilityHint(
+            grabber.dragAction == .closeComposer
+                ? "Drag down to close the composer, keeping the draft."
+                : "Drag down to hide the keyboard."
+        )
         .accessibilityIdentifier(options.identifier(".keyboard-dismiss"))
-        .accessibilityAction(named: Text("Hide Keyboard")) {
-            onDismissKeyboard()
+        .accessibilityActions {
+            ForEach(grabber.accessibilityActions, id: \.self) { action in
+                switch action {
+                case .hideKeyboard:
+                    Button("Hide Keyboard") { perform(.hideKeyboard) }
+                case .closeComposer:
+                    Button("Close Composer") { perform(.closeComposer) }
+                }
+            }
         }
     }
 
@@ -569,12 +593,13 @@ struct GhosttyComposeBar: View {
         DragGesture(minimumDistance: 6)
             .onChanged { value in
                 guard showsKeyboardDismissAffordance,
-                      !hasCommittedKeyboardDismissDrag else { return }
+                      !hasCommittedKeyboardDismissDrag,
+                      let action = grabber.dragAction else { return }
                 let downwardDistance = value.translation.height
                 guard downwardDistance >= 10,
                       downwardDistance > abs(value.translation.width) else { return }
                 hasCommittedKeyboardDismissDrag = true
-                onDismissKeyboard()
+                perform(action)
             }
             .onEnded { _ in
                 hasCommittedKeyboardDismissDrag = false
@@ -664,7 +689,6 @@ struct GhosttyComposeBar: View {
         } else {
             HStack(spacing: 2) {
                 if options.allowsAttachments { attachmentButton }
-                if options.showsClose { closeButton }
             }
         }
     }
@@ -805,25 +829,6 @@ struct GhosttyComposeBar: View {
         }
         .accessibilityLabel("Add attachment")
         .accessibilityIdentifier(options.identifier(".attachments"))
-    }
-
-    private var closeButton: some View {
-        Button {
-            Haptic.chromeControlPress()
-            onClose()
-        } label: {
-            Image(systemName: "chevron.down")
-                .font(.system(size: 18, weight: .regular))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(GhosttyPhoneChromePalette.chromeForeground)
-                .frame(width: 42, height: 42)
-        }
-        .buttonStyle(GhosttyComposerPressButtonStyle())
-        .disabled(!allowsInput)
-        .opacity(allowsInput ? 1 : 0.38)
-        .accessibilityLabel(options.closeAccessibilityLabel)
-        .accessibilityHint(options.closeAccessibilityHint)
-        .accessibilityIdentifier(options.identifier(".toggle"))
     }
 
     /// Off while the agent's voice conversation has the microphone, as well as while the bar takes no input.

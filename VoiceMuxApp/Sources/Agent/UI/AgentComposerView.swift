@@ -70,11 +70,8 @@ struct AgentComposerView: View {
                 identifierPrefix: "agent.composer",
                 placeholder: Self.placeholder(isEnabled: isEnabled),
                 allowsAttachments: false,
-                showsClose: isFocused && isEnabled,
-                // ⌄ and dragging the transcript already put the keyboard away.
-                showsKeyboardDismissHandle: false,
-                closeAccessibilityLabel: "Hide keyboard",
-                closeAccessibilityHint: "",
+                showsKeyboardDismissHandle: true,
+                grabberClosesComposer: false,
                 isInputEnabled: isEnabled,
                 onHardwareReturn: send,
                 tracksExternalTextInput: true,
