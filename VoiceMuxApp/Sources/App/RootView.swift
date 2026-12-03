@@ -3537,6 +3537,7 @@ struct ConnectionSetupView: View {
                     .focused($focusedField, equals: field)
                     .submitLabel(submitLabel)
                     .onSubmit { advance(from: field) }
+                    .accessibilityLabel(title)
                     .accessibilityIdentifier(accessibilityIdentifier)
 
                 // The system text field's clear button, which SwiftUI's TextField doesn't offer.
@@ -3643,6 +3644,7 @@ struct ConnectionSetupView: View {
                 .submitLabel(nextField(after: .password) == nil ? .go : .next)
                 .onSubmit { advance(from: .password) }
                 .frame(minHeight: 28)
+                .accessibilityLabel("Password")
                 .accessibilityIdentifier("connection.password")
 
             fieldValidationMessage(validationMessage)
@@ -4023,6 +4025,7 @@ struct ConnectionSetupView: View {
             .submitLabel(nextField(after: .privateKeyPassphrase) == nil ? .go : .next)
             .onSubmit { advance(from: .privateKeyPassphrase) }
             .frame(minHeight: 28)
+            .accessibilityLabel("Key Passphrase")
             .accessibilityIdentifier("connection.private-key.passphrase")
 
             fieldValidationMessage(validation.privateKeyPassphrase)

@@ -74,6 +74,18 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         _ = waitForTerminalHomeButton()
     }
 
+    /// VoiceOver names each server field by its caption, since the caption is a separate text above it.
+    func testServerFormFieldsAreNamedForVoiceOver() {
+        launchSimulatorApp()
+        openConnectionSetup()
+        XCTAssertTrue(app.textFields["connection.name"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["connection.name"].label, "Name")
+        XCTAssertEqual(app.textFields["connection.host"].label, "IP or Hostname")
+        XCTAssertEqual(app.textFields["connection.port"].label, "Port")
+        XCTAssertEqual(app.textFields["connection.username"].label, "User")
+        XCTAssertEqual(app.secureTextFields["connection.password"].label, "Password")
+    }
+
     /// The server form closes when pulled down, as an iOS sheet does, and the setup ends with it, so Add Server
     /// opens it again. Once something has been typed, the pull asks first, and keeping on editing keeps the typing.
     func testServerFormClosesOnPullAndAsksBeforeDiscardingTyping() {
