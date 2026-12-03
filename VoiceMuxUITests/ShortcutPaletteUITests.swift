@@ -117,6 +117,8 @@ final class ShortcutPaletteUITests: XCTestCase {
         XCTAssertFalse(app.buttons["A2"].waitForExistence(timeout: 1))
 
         paletteTabButton(named: "Shell").tap()
+        XCTAssertTrue(paletteTabButton(named: "Shell").isSelected, "VoiceOver isn't told the open tab.")
+        XCTAssertFalse(paletteTabButton(named: "Favorites").isSelected)
         let editedInCollection = app.buttons["A2"]
         XCTAssertTrue(editedInCollection.waitForExistence(timeout: 2))
         openContextMenu(for: editedInCollection)

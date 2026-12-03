@@ -235,6 +235,7 @@ private struct ShortcutPaletteTabButton: View {
             }
         }
         .accessibilityLabel(snapshot.displayTitle(for: tab))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("terminal.shortcuts.tab.\(tab.id)")
     }
 }
