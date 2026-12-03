@@ -9,14 +9,18 @@ enum GhosttyComposerGrabberAction: Equatable {
 /// the composer. A composer with nothing to close (the agent's) only hides the keyboard.
 struct GhosttyComposerGrabber: Equatable {
     let closesComposer: Bool
+    /// False while the composer must stay open (a message is sending), so the grabber can only hide the keyboard.
+    let isCloseAllowed: Bool
     let isSoftwareKeyboardVisible: Bool
     let isDictationActive: Bool
     let isKeyboardDismissalActive: Bool
 
+    private var canClose: Bool { closesComposer && isCloseAllowed }
+
     /// The action a drag performs, or nil when the grabber has none to give.
     private var action: GhosttyComposerGrabberAction? {
         if isSoftwareKeyboardVisible { return .hideKeyboard }
-        return closesComposer ? .closeComposer : nil
+        return canClose ? .closeComposer : nil
     }
 
     var isShown: Bool {
@@ -37,7 +41,7 @@ struct GhosttyComposerGrabber: Equatable {
         guard isShown else { return [] }
         var actions: [GhosttyComposerGrabberAction] = []
         if isSoftwareKeyboardVisible { actions.append(.hideKeyboard) }
-        if closesComposer { actions.append(.closeComposer) }
+        if canClose { actions.append(.closeComposer) }
         return actions
     }
 }

@@ -510,6 +510,7 @@ struct GhosttyComposeBar: View {
     private var grabber: GhosttyComposerGrabber {
         GhosttyComposerGrabber(
             closesComposer: options.grabberClosesComposer,
+            isCloseAllowed: allowsInput,
             isSoftwareKeyboardVisible: isSoftwareKeyboardVisible,
             isDictationActive: dictationPhase.isActive,
             isKeyboardDismissalActive: isKeyboardDismissalActive
