@@ -393,6 +393,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         XCTAssertEqual(app.buttons["terminal.toolbar-key.0"].label, "Control")
         openHomeFromTerminal()
+        XCTAssertEqual(app.buttons["library.settings"].label, "Settings")
         app.buttons["library.settings"].tap()
         let toolbarKeys = app.buttons["settings.toolbar-keys"]
         if !toolbarKeys.waitForExistence(timeout: 1) {
