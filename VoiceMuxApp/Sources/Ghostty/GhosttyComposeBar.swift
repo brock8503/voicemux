@@ -571,7 +571,7 @@ struct GhosttyComposeBar: View {
         .contentShape(Rectangle())
         .highPriorityGesture(keyboardDismissGesture)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Keyboard")
+        .accessibilityLabel(grabber.dragAction == .closeComposer ? "Composer handle" : "Keyboard handle")
         .accessibilityHint(
             grabber.dragAction == .closeComposer
                 ? "Drag down to close the composer, keeping the draft."
@@ -600,6 +600,7 @@ struct GhosttyComposeBar: View {
                 guard downwardDistance >= 10,
                       downwardDistance > abs(value.translation.width) else { return }
                 hasCommittedKeyboardDismissDrag = true
+                Haptic.chromeControlPress()
                 perform(action)
             }
             .onEnded { _ in

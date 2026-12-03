@@ -676,7 +676,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(waitForTerminalFirstResponder(true), "The terminal lost the keyboard to the menu.")
     }
 
-    func testComposerTogglePreservesKeyboardWhileReservingComposerViewport() {
+    func testComposerClosesWithKeyboardDownAndRestoresViewport() {
         launchSeededSimulatorTerminal()
 
         let terminal = app.otherElements["terminal.screen"]
