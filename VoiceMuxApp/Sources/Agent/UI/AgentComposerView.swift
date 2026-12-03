@@ -97,7 +97,7 @@ struct AgentComposerView: View {
         .onChange(of: isEnabled) { _, enabled in
             if !enabled {
                 isFocused = false
-                composer.cancelDictation()
+                Self.conversationStopped(composer)
             }
         }
         .onChange(of: focusRequest.wrappedValue && isEnabled, initial: true) { _, requested in
@@ -114,6 +114,12 @@ struct AgentComposerView: View {
             text = ""
             onSend(message)
         }
+    }
+
+    /// The conversation stopped while the user may be dictating: dictation stops, and what was heard stays in
+    /// the draft, to send once a conversation is live again. A dictation still starting has heard nothing and ends.
+    static func conversationStopped(_ composer: GhosttyComposerModel) {
+        Task { await composer.finishDictation() }
     }
 
     /// Empties the draft and hands it to `deliver`. While dictation runs, that stops it and waits for the final

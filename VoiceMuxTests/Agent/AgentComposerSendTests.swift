@@ -53,6 +53,19 @@ final class AgentComposerSendTests: XCTestCase {
         XCTAssertEqual(sent, ["hi"])
     }
 
+    /// The conversation stopping while the user dictates keeps what was heard in the draft.
+    func testConversationStoppingWhileDictatingKeepsTheWords() async {
+        let (composer, backend) = await dictatingComposer()
+
+        AgentComposerView.conversationStopped(composer)
+        await waitUntil { composer.dictationController.phase == .transcribing }
+        backend.emit(.hypothesis("open the logs"), for: 1)
+        backend.emit(.completed, for: 1)
+        await waitUntil { composer.dictationController.phase == .idle }
+
+        XCTAssertEqual(composer.draft, "open the logs")
+    }
+
     func testSendWithNothingToSendKeepsTheDraft() {
         let composer = GhosttyComposerModel()
         composer.draft = "  \n"
