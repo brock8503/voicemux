@@ -1291,13 +1291,15 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
         endTurn()
 
         // A guess shows the text before its line break, which it can still revise, and runs nothing.
-        XCTAssertEqual(
-            sent.items,
-            ["text:Eco", "text: van"]
-                + Array(repeating: "key:backspace", count: 7) + ["text:Aron"]
-                + Array(repeating: "key:backspace", count: 4) + ["text:echo 1"]
-                + Array(repeating: "key:backspace", count: 6) + ["text:Eco 1"]
-        )
+        // Built in steps: one concatenated expression is too slow for Xcode 26.3's type checker.
+        var expected = ["text:Eco", "text: van"]
+        expected += Array(repeating: "key:backspace", count: 7)
+        expected += ["text:Aron"]
+        expected += Array(repeating: "key:backspace", count: 4)
+        expected += ["text:echo 1"]
+        expected += Array(repeating: "key:backspace", count: 6)
+        expected += ["text:Eco 1"]
+        XCTAssertEqual(sent.items, expected)
 
         // On stopping, an empty replacement and the result in one turn: the first line is already
         // there, so only the line break and what follows it go, once.
