@@ -493,7 +493,7 @@ enum TmuxEscapeHatchPolicy {
     }
 
     /// Whether `part` occurs in `word`, scalar by scalar.
-    private static func holds(_ word: String, _ part: String) -> Bool {
+    static func holds(_ word: String, _ part: String) -> Bool {
         let scalars = Array(word.unicodeScalars), part = Array(part.unicodeScalars)
         guard scalars.count >= part.count else { return false }
         return (0...(scalars.count - part.count)).contains { Array(scalars[$0..<($0 + part.count)]) == part }
