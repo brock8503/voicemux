@@ -46,7 +46,7 @@ struct TmuxAliasDetailView: View {
                 )
                 .font(VoiceMuxFont.footnote)
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
 
             Section {
                 Text(alias.visibleSourceText)
@@ -65,7 +65,7 @@ struct TmuxAliasDetailView: View {
                 )
                     .font(VoiceMuxFont.footnote)
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
         }
         .libraryHomeGroupedScrollBackground()
         .navigationTitle(alias.label)
@@ -101,7 +101,7 @@ struct TmuxAliasListView: View {
                 Text("Set in this server's tmux config. Open one to see exactly what it sends.")
                     .font(VoiceMuxFont.footnote)
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
         }
         .libraryHomeGroupedScrollBackground()
         .navigationTitle(title)

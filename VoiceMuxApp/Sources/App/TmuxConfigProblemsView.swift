@@ -16,7 +16,7 @@ struct TmuxConfigProblemsView: View {
                         .foregroundStyle(.orange)
                         .accessibilityIdentifier("tmuxProblems.newer-schema")
                 }
-                .libraryHomeListRowSurface()
+                .homeListRowSurface()
             }
 
             Section {
@@ -46,7 +46,7 @@ struct TmuxConfigProblemsView: View {
                         .font(VoiceMuxFont.footnote)
                 }
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
         }
         .libraryHomeGroupedScrollBackground()
         .navigationTitle("tmux config")

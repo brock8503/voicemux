@@ -2681,7 +2681,7 @@ private struct TerminalSettingsView: View {
                 Text("Settings you change here stay on this iPhone and win over the server's.")
                     .font(VoiceMuxFont.footnote)
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
         }
     }
 
@@ -3277,7 +3277,7 @@ private struct TerminalInputSurfaceSettingsView: View {
                 )
                 .font(VoiceMuxFont.footnote)
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
         }
         .libraryHomeGroupedScrollBackground()
         .navigationTitle("Toolbar & Composer")
@@ -3351,7 +3351,7 @@ private struct TerminalInputSurfaceSettingsView: View {
             )
             .font(VoiceMuxFont.footnote)
         }
-        .libraryHomeListRowSurface()
+        .homeListRowSurface()
 
         if settings.toolbarKeys != .default {
             Section {
@@ -3360,7 +3360,7 @@ private struct TerminalInputSurfaceSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.toolbar-keys.reset")
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
         }
     }
 
@@ -3381,7 +3381,7 @@ private struct TerminalInputSurfaceSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.inputs.composer.base.reset")
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
         }
     }
 
@@ -3453,7 +3453,7 @@ private struct TerminalInputProfileSettingsView: View {
                     Text(tmuxFooter)
                         .font(VoiceMuxFont.footnote)
                 }
-                .libraryHomeListRowSurface()
+                .homeListRowSurface()
             }
 
             DeviceInputItemsSection(
@@ -3597,7 +3597,7 @@ private struct DeviceInputItemsSection: View {
             Text(footer)
                 .font(VoiceMuxFont.footnote)
         }
-        .libraryHomeListRowSurface()
+        .homeListRowSurface()
     }
 
     private func title(of item: DeviceInputItem) -> String {
@@ -3635,7 +3635,7 @@ private struct DeviceInputItemAddView: View {
                                 .accessibilityIdentifier("settings.inputs.add.shortcut.\(shortcut.id.uuidString)")
                         }
                     }
-                    .libraryHomeListRowSurface()
+                    .homeListRowSurface()
                 }
             }
         }
@@ -3651,7 +3651,7 @@ private struct DeviceInputItemAddView: View {
                     .accessibilityIdentifier("settings.inputs.add.key.\(key.rawValue)")
             }
         }
-        .libraryHomeListRowSurface()
+        .homeListRowSurface()
     }
 
     private func choice(_ title: String, _ item: DeviceInputItem) -> some View {
