@@ -47,7 +47,9 @@ struct AgentJourney {
     var transports: [ScriptedAgentTransport] { allTransports() }
 
     /// Waits for `condition`, checking every few milliseconds, for up to `timeout`.
-    func waitUntil(timeout: Duration = .seconds(2), _ condition: () -> Bool) async -> Bool {
+    /// Polls `condition` until it holds or `timeout` passes. The cap is generous: a busy runner can take seconds,
+    /// and a cap only costs time when the condition never holds.
+    func waitUntil(timeout: Duration = .seconds(5), _ condition: () -> Bool) async -> Bool {
         let deadline = ContinuousClock.now + timeout
         while !condition() {
             guard ContinuousClock.now < deadline else { return false }
@@ -59,7 +61,8 @@ struct AgentJourney {
     /// Opens the session and waits until it lists its windows, as the UI tests' launch does before the agent starts.
     func openSession(file: StaticString = #filePath, line: UInt = #line) async {
         await model.connect(to: workspace.id)
-        let shown = await waitUntil {
+        // Attaching to the simulated tmux on a loaded runner has taken over 2 seconds.
+        let shown = await waitUntil(timeout: .seconds(10)) {
             if case .terminal(let terminal) = control.screen { return !terminal.windows.isEmpty }
             return false
         }
