@@ -846,13 +846,16 @@ enum GhosttyTerminalPresentationProjector {
     static func reconnectingStatusOverlay(
         _ overlay: GhosttyTerminalStatusOverlayProjection,
         sessionRuntimeState: TerminalRuntimeState?,
-        hasPriorFrame: Bool
+        hasPriorFrame: Bool,
+        isAwaitingAnchor: Bool = false
     ) -> GhosttyTerminalStatusOverlayProjection {
-        // The last screen is kept until the new screen draws, which can be after the session reports connected.
+        // The last screen is kept until the new screen draws, which can be after the session reports connected,
+        // and after that until its panes are back at the lines they were scrolled to (`isAwaitingAnchor`).
         // A session that settled failed shows its own status.
         guard hasPriorFrame, let sessionRuntimeState, sessionRuntimeState.disconnectedReason == nil else {
             return overlay
         }
+        if isAwaitingAnchor, overlay == .ready { return .reconnecting }
         switch overlay {
         case .starting, .waitingForPanes:
             return .reconnecting

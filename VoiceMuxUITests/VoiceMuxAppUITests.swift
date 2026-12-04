@@ -3846,7 +3846,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         disturbed: Bool = false,
         lines: Int = 600,
         lineWidth: Int? = nil,
-        reconnectWidth: Int? = nil
+        reconnectWidth: Int? = nil,
+        historyComesLate: Bool = false
     ) throws {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "\(lines)"
@@ -3856,6 +3857,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         if let reconnectWidth { app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_RECONNECT_WIDTH"] = "\(reconnectWidth)" }
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PRINT_DURING_DROP"] = "\(printedWhileAway)"
         if disturbed { app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DISTURB_AFTER_RECONNECT"] = "1" }
+        if historyComesLate { app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LATE_HISTORY"] = "1" }
         launchSeededSimulatorTerminal()
         hideKeyboardIfPresent()
         let terminal = app.otherElements["terminal.screen"].firstMatch
@@ -3875,6 +3877,17 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
         XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        if historyComesLate {
+            // The last screen gives way only once the new terminal is at the same lines, so the first lines the
+            // user sees of it are those.
+            let kept = app.descendants(matching: .any)["terminal.reconnect.kept"].firstMatch
+            XCTAssertTrue(kept.waitForExistence(timeout: 10), "no last screen was kept")
+            XCTAssertTrue(kept.waitForNonExistence(timeout: 30), "the last screen was kept for good")
+            let shown = position.value as? String
+            let shownTop = shown?.split(separator: "|", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
+            attach(app.screenshot(), named: "shown-\(shown ?? "?")")
+            XCTAssertEqual(shownTop, beforeTop, "the new terminal showed other lines first (before \(before), shown \(shown ?? "?"))")
+        }
         XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         let after = position.value as? String
@@ -3889,6 +3902,14 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let rowsPerLine = lineWidth.map { ($0 + 82) / 83 } ?? 1
         let afterRows = (after?.split(separator: "|").first ?? "").split(separator: "/").first.flatMap { Int($0) }
         XCTAssertEqual(afterRows, (parts.first ?? 0) + printedWhileAway * rowsPerLine, "rows above the bottom: \(after ?? "?")")
+    }
+
+    /// The pane's history comes back late after a reconnect, so the lines the pane was scrolled to aren't there
+    /// when the new terminal first draws: the last screen stays until they are, so the user sees those lines
+    /// first and no jump to them.
+    @MainActor
+    func testAReconnectKeepsTheLastScreenUntilTheScrolledLinesComeBack() throws {
+        try assertReconnectKeepsTheScrolledLines(printedWhileAway: 0, disturbed: true, historyComesLate: true)
     }
 
     /// A second finger's tap on the scroll to bottom button while the first is still dragging the pane takes it

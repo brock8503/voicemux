@@ -105,6 +105,10 @@ final class GhosttyReconnectCarryover: ObservableObject {
     /// What was typed into the terminal while it reconnected, offered in the composer once it is back.
     @Published private(set) var heldInput = GhosttyHeldInputBuffer()
 
+    /// The new terminal has drawn, but a pane's scrolled-to rows aren't back yet: the last screen stays over it
+    /// until they are.
+    @Published var isAwaitingAnchor = false
+
     /// The previous terminal, live and scrollable, shown in place of `frozenFrame` until the new runtime
     /// draws.
     @Published private(set) var liveTerminal: GhosttyKeptTerminal?
@@ -183,6 +187,7 @@ final class GhosttyReconnectCarryover: ObservableObject {
 
     /// Drops the last screen, releasing a kept terminal.
     func thaw() {
+        if isAwaitingAnchor { isAwaitingAnchor = false }
         if frozenFrame != nil { frozenFrame = nil }
         guard let liveTerminal else { return }
         self.liveTerminal = nil

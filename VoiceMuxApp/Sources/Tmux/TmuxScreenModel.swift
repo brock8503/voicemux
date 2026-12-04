@@ -372,10 +372,18 @@ final class TmuxScreenModel: ObservableObject {
     }
 
     /// Opens this terminal's panes where a kept terminal of the same session had them scrolled.
-    func restoreScrollPositions(_ positions: [AnyHashable: GhosttyKeptScrollAnchor]) {
-        terminalScreenAdapter.restoreScrollPositions(positions.reduce(into: [:]) { result, entry in
-            if let paneID = entry.key.base as? TmuxPaneID { result[paneID] = entry.value }
-        })
+    /// True while some pane's rows are still to come; `whenSettled` says when they have come, or stopped coming.
+    @discardableResult
+    func restoreScrollPositions(
+        _ positions: [AnyHashable: GhosttyKeptScrollAnchor],
+        whenSettled: @escaping (GhosttyManagedSurface.AnchorSettlement) -> Void = { _ in }
+    ) -> Bool {
+        terminalScreenAdapter.restoreScrollPositions(
+            positions.reduce(into: [:]) { result, entry in
+                if let paneID = entry.key.base as? TmuxPaneID { result[paneID] = entry.value }
+            },
+            whenSettled: whenSettled
+        )
     }
 
     /// Whether `keepScreenForReconnect` kept this runtime's surfaces and they are not released yet.

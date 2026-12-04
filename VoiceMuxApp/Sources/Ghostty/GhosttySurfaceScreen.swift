@@ -410,6 +410,16 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                                 .frame(width: 1, height: 1, alignment: .topLeading)
                                 .allowsHitTesting(false)
                         }
+                        if GhosttyScrollToBottomTracker.describesPosition, isHoldingInput,
+                           reconnectCarryover.hasFrozenFrame {
+                            // For UI tests: the last screen is still kept over the reconnected terminal.
+                            Color.clear
+                                .accessibilityElement()
+                                .accessibilityLabel("Last screen kept")
+                                .accessibilityIdentifier("terminal.reconnect.kept")
+                                .frame(width: 1, height: 1, alignment: .topLeading)
+                                .allowsHitTesting(false)
+                        }
 #endif
 
 #if DEBUG
@@ -3034,7 +3044,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         GhosttyTerminalPresentationProjector.reconnectingStatusOverlay(
             overlay,
             sessionRuntimeState: presentation.runtimeState,
-            hasPriorFrame: reconnectCarryover.hasFrozenFrame
+            hasPriorFrame: reconnectCarryover.hasFrozenFrame,
+            isAwaitingAnchor: reconnectCarryover.isAwaitingAnchor
         )
     }
 

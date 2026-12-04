@@ -43,14 +43,22 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
                 self.yield(self.resize(to: columns))
             }
         }
+        if connection.number > 1, server.historyComesLate {
+            server.isHistoryShort = true
+        }
         if connection.number > 1, server.disturbsAfterReconnect {
             // As the window goes back to this client's size: tmux pauses a pane that fell behind, which the
             // client recaptures, and the pane's program redraws its last lines (erasing and printing them
             // again, as Ink does), a few times over the next moments.
             let disturbances = server.disturbancesAfterReconnect
+            let lateBy: Duration = server.historyComesLate ? .seconds(3) : .zero
             Task {
+                // Late history comes a while after the new screen first draws, as from a slow server.
+                try? await Task.sleep(for: lateBy)
                 for (delay, text) in disturbances {
                     try? await Task.sleep(for: delay)
+                    // The whole history is there by the recapture the first pause makes.
+                    self.completeHistory()
                     self.yield(text)
                 }
             }
@@ -105,6 +113,11 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         }
     }
 
+    /// Late history is all there now (`SimulatedTmuxServer.historyComesLate`).
+    private func completeHistory() {
+        server.isHistoryShort = false
+    }
+
     private func yield(_ text: String) {
         continuation.yield(Data(text.utf8))
     }
@@ -154,6 +167,10 @@ struct SimulatedTmuxServer: Sendable {
     var linesPrintedWhileAway = 0
     /// After a reconnect, panes are paused and recaptured and redraw their last lines.
     var disturbsAfterReconnect = false
+    /// After a reconnect, the panes' history comes late: until the disturbances' recapture, a history capture
+    /// returns only its last `lateHistoryTail` lines, as a slow server's first capture can.
+    var historyComesLate = false
+    static let lateHistoryTail = 10
     /// The windows' width.
     var columns = 83
     /// The width the windows have when a client reconnects (another client's), until this one's returns.
@@ -179,6 +196,8 @@ struct SimulatedTmuxServer: Sendable {
     /// The panes printed their scrollback on an earlier connection, so it is their history now, which
     /// capture-pane returns.
     var hasPrinted = false
+    /// History captures return only the last `lateHistoryTail` lines (`historyComesLate`).
+    var isHistoryShort = false
     /// The window on screen, by id.
     private(set) var activeWindow: UInt64
     private var activePanes: [UInt64: UInt64] = [:]
@@ -203,6 +222,7 @@ struct SimulatedTmuxServer: Sendable {
         dropAfter = environment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"].flatMap(Double.init).map { .seconds($0) }
         linesPrintedWhileAway = environment["VOICEMUX_UI_TEST_TMUX_PRINT_DURING_DROP"].flatMap(Int.init) ?? 0
         disturbsAfterReconnect = environment["VOICEMUX_UI_TEST_TMUX_DISTURB_AFTER_RECONNECT"] == "1"
+        historyComesLate = environment["VOICEMUX_UI_TEST_TMUX_LATE_HISTORY"] == "1"
         reconnectColumns = environment["VOICEMUX_UI_TEST_TMUX_RECONNECT_WIDTH"].flatMap(Int.init)
         lineWidth = environment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"].flatMap(Int.init)
     }
@@ -298,10 +318,10 @@ struct SimulatedTmuxServer: Sendable {
         let history = Array(lines.dropLast(screenRows - 1))
         if words.contains("-a") || words.contains("-P") { return "" }
         guard words.contains("-E") else { return onScreen.map { $0 + "\n" }.joined() }
-        var shown = history
+        var shown = isHistoryShort ? Array(history.suffix(Self.lateHistoryTail)) : history
         if let start = words.firstIndex(of: "-S"), start + 1 < words.count,
            let limit = Int(words[start + 1].dropFirst()), words[start + 1] != "-" {
-            shown = Array(history.suffix(limit))
+            shown = Array(shown.suffix(limit))
         }
         return shown.map { $0 + "\n" }.joined()
     }

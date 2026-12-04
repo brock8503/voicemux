@@ -74,9 +74,23 @@ final class GhosttyManagedSurface {
 
     private struct HeldAnchor {
         let anchor: GhosttyKeptScrollAnchor
+        let restoredAt: ContinuousClock.Instant
         var lastChange: ContinuousClock.Instant
         let until: ContinuousClock.Instant
+        /// Its rows haven't been found yet (the pane's history hasn't come back): quiet output doesn't end the
+        /// hold then, only the limit, input or a scroll of the user's.
+        var isAwaitingRows: Bool
     }
+
+    /// How a restored place's wait for its rows ended (`onAnchorSettled`).
+    enum AnchorSettlement: Equatable {
+        case found
+        case released(String)
+    }
+
+    /// Called once when a restored place whose rows weren't there at first (`restore` returned true) has them
+    /// on screen, or its hold ends without them.
+    var onAnchorSettled: ((AnchorSettlement) -> Void)?
 
     static let heldAnchorQuiet: Duration = .milliseconds(1500)
     static let heldAnchorLimit: Duration = .seconds(6)
@@ -431,12 +445,16 @@ final class GhosttyManagedSurface {
     /// rows aren't the anchor's, to where its rows are found again, nearest that place. Output printed while the
     /// connection was down moves the bottom, so the count alone would land too low. When the rows can't be found
     /// (rewrapped by a width change, or out of the history), the count stands.
-    func restore(_ anchor: GhosttyKeptScrollAnchor) {
-        guard case .rowsAboveBottom(let rows, _) = anchor.position else { return }
+    ///
+    /// Returns true while the rows are still to come: findable, but not found yet. `onAnchorSettled` then says
+    /// when they are, or when the hold ends without them.
+    @discardableResult
+    func restore(_ anchor: GhosttyKeptScrollAnchor) -> Bool {
+        guard case .rowsAboveBottom(let rows, _) = anchor.position else { return false }
         restore(anchor.position)
         guard scrollRoute == .viewport else {
             VoiceMuxLog.info(.reconnect, "anchor.skipped", ["reason": "not_viewport"])
-            return
+            return false
         }
         let moved = showAnchorRows(anchor)
         VoiceMuxLog.info(.reconnect, "anchor.restored", [
@@ -447,7 +465,12 @@ final class GhosttyManagedSurface {
             "history_rows": scrollState.maxRow,
         ])
         let now = ContinuousClock.now
-        heldAnchor = HeldAnchor(anchor: anchor, lastChange: now, until: now + Self.heldAnchorLimit)
+        let isAwaitingRows = anchor.isFindable && moved == nil
+        heldAnchor = HeldAnchor(
+            anchor: anchor, restoredAt: now, lastChange: now, until: now + Self.heldAnchorLimit,
+            isAwaitingRows: isAwaitingRows
+        )
+        return isAwaitingRows
     }
 
     /// Moves the viewport to `anchor`'s rows, found nearest where it is now. The rows it moved (negative up), 0
@@ -469,11 +492,10 @@ final class GhosttyManagedSurface {
         let reason: StaticString? = if sentInput { "input" }
             else if scrollRoute != .viewport { "not_viewport" }
             else if now >= held.until { "limit" }
-            else if now - held.lastChange >= Self.heldAnchorQuiet { "quiet" }
+            else if !held.isAwaitingRows, now - held.lastChange >= Self.heldAnchorQuiet { "quiet" }
             else { nil }
         if let reason {
-            heldAnchor = nil
-            VoiceMuxLog.info(.reconnect, "anchor.released", ["reason": "\(reason)"])
+            releaseHeldAnchor(reason: reason)
             return false
         }
         heldAnchor?.lastChange = now
@@ -486,14 +508,26 @@ final class GhosttyManagedSurface {
         VoiceMuxLog.debug(.reconnect, "anchor.reapplied", [
             "found": moved != nil, "distance": moved ?? 0, "dropped_to_bottom": droppedToBottom,
         ])
+        if let moved, heldAnchor?.isAwaitingRows == true {
+            heldAnchor?.isAwaitingRows = false
+            VoiceMuxLog.info(.reconnect, "anchor.found", [
+                "distance": moved, "after_ms": Int((now - held.restoredAt) / .milliseconds(1)),
+            ])
+            onAnchorSettled?(.found)
+        }
         return true
     }
 
     /// The user took over the viewport (a scroll, the scroll to bottom button): a held place no longer applies.
     func releaseHeldAnchor() {
-        guard heldAnchor != nil else { return }
+        releaseHeldAnchor(reason: "user")
+    }
+
+    private func releaseHeldAnchor(reason: StaticString) {
+        guard let held = heldAnchor else { return }
         heldAnchor = nil
-        VoiceMuxLog.info(.reconnect, "anchor.released", ["reason": "user"])
+        VoiceMuxLog.info(.reconnect, "anchor.released", ["reason": "\(reason)", "found": !held.isAwaitingRows])
+        if held.isAwaitingRows { onAnchorSettled?(.released("\(reason)")) }
     }
 
     /// The row where `rows`' text starts, the match nearest `expected`, looked for a screen at a time outward

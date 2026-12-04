@@ -169,10 +169,14 @@ enum TerminalRuntime {
         }
     }
 
-    /// Opens the panes where the kept terminal of the reconnect this runtime replaces had them scrolled.
-    func restoreScrollPositions(_ positions: [AnyHashable: GhosttyKeptScrollAnchor]) {
+    /// Opens the panes where the kept terminal of the reconnect this runtime replaces had them scrolled. True
+    /// while some pane's rows are still to come; `whenSettled` says when they have come, or stopped coming.
+    func restoreScrollPositions(
+        _ positions: [AnyHashable: GhosttyKeptScrollAnchor],
+        whenSettled: @escaping (GhosttyManagedSurface.AnchorSettlement) -> Void
+    ) -> Bool {
         switch self {
-        case .tmux(let model): model.restoreScrollPositions(positions)
+        case .tmux(let model): model.restoreScrollPositions(positions, whenSettled: whenSettled)
         }
     }
 }
@@ -1958,23 +1962,49 @@ final class VoiceMuxRootModel: ObservableObject {
         if reconnectCarryovers[id]?.hasFrozenFrame == true {
             reconnectLog.record("screenDrawn", [("session", VoiceMuxReconnectLog.sessionTag(id))])
         }
-        carryKeptScrollPositions(id)
+        guard !carryKeptScrollPositions(id) else { return }
         thawLastScreen(id, reason: "screen_drawn")
         offerHeldInputIfSelected(id)
     }
 
     /// The new screen opens where the user had scrolled the kept terminal, in the same pass that drops the kept
     /// one, so it never shows the bottom first. Panes at the bottom, or no longer there, stay at the bottom.
-    private func carryKeptScrollPositions(_ id: SavedWorkspace.ID) {
-        guard let kept = reconnectCarryovers[id]?.liveTerminal else { return }
+    /// Returns true when a pane's rows aren't back yet (its history comes late): the kept one then stays until
+    /// they are, or the hold on them ends (`GhosttyManagedSurface.heldAnchorLimit` at most), so the user never
+    /// sees other lines first and then a jump.
+    private func carryKeptScrollPositions(_ id: SavedWorkspace.ID) -> Bool {
+        guard let carryover = reconnectCarryovers[id], let kept = carryover.liveTerminal else { return false }
         let positions = kept.scrollPositions()
         VoiceMuxLog.info(.reconnect, "anchor.carried", [
             "panes": positions.count,
             "scrolled": positions.values.filter { $0.position != .bottom }.count,
         ])
         guard let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions),
-              let runtime = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] else { return }
-        runtime.restoreScrollPositions(positions)
+              let runtime = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] else { return false }
+        let awaiting = runtime.restoreScrollPositions(positions) { [weak self] settlement in
+            self?.finishAwaitingAnchor(id, settlement: settlement)
+        }
+        guard awaiting else { return false }
+        VoiceMuxLog.info(.reconnect, "anchor.awaiting", ["session": VoiceMuxReconnectLog.sessionTag(id)])
+        carryover.isAwaitingAnchor = true
+        Task { @MainActor [weak self] in
+            // Past the hold's own limit, in case no change comes to end it.
+            try? await Task.sleep(for: GhosttyManagedSurface.heldAnchorLimit + .milliseconds(250))
+            self?.finishAwaitingAnchor(id, settlement: .released("limit"))
+        }
+        return true
+    }
+
+    /// The reconnected panes have their rows on screen, or stopped waiting for them: the kept screen gives way.
+    private func finishAwaitingAnchor(_ id: SavedWorkspace.ID, settlement: GhosttyManagedSurface.AnchorSettlement) {
+        guard let carryover = reconnectCarryovers[id], carryover.isAwaitingAnchor else { return }
+        carryover.isAwaitingAnchor = false
+        let reason = switch settlement {
+        case .found: "anchor_found"
+        case .released(let why): "anchor_\(why)"
+        }
+        thawLastScreen(id, reason: reason)
+        offerHeldInputIfSelected(id)
     }
 
     /// What was typed while a session reconnected goes to the composer, which every session shares, only

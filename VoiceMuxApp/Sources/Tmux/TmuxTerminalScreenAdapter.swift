@@ -472,11 +472,31 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
     }
 
     /// Opens each pane at the position the previous terminal of the same pane had; panes it had no position
-    /// for stay at the bottom.
-    func restoreScrollPositions(_ positions: [TmuxPaneID: GhosttyKeptScrollAnchor]) {
+    /// for stay at the bottom. Returns true while some pane's rows are still to come (its history hasn't come
+    /// back yet); `whenSettled` is then called once every such pane has them on screen, or has stopped waiting.
+    @discardableResult
+    func restoreScrollPositions(
+        _ positions: [TmuxPaneID: GhosttyKeptScrollAnchor],
+        whenSettled: @escaping (GhosttyManagedSurface.AnchorSettlement) -> Void = { _ in }
+    ) -> Bool {
+        var awaiting: [TmuxPaneID: GhosttyManagedSurface] = [:]
         for (paneID, position) in positions {
-            managedSurfacesByPaneID[paneID]?.restore(position)
+            guard let surface = managedSurfacesByPaneID[paneID] else { continue }
+            if surface.restore(position) { awaiting[paneID] = surface }
         }
+        guard !awaiting.isEmpty else { return false }
+        var remaining = Set(awaiting.keys)
+        // Released if any pane stopped waiting without its rows; found only when every one found them.
+        var outcome = GhosttyManagedSurface.AnchorSettlement.found
+        for (paneID, surface) in awaiting {
+            surface.onAnchorSettled = { [weak surface] settlement in
+                surface?.onAnchorSettled = nil
+                guard remaining.remove(paneID) != nil else { return }
+                if case .released = settlement { outcome = settlement }
+                if remaining.isEmpty { whenSettled(outcome) }
+            }
+        }
+        return true
     }
 
     var terminalManagedSurfaceLookup: GhosttyManagedSurfaceLookup {

@@ -551,6 +551,31 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         ))
     }
 
+    /// The new terminal has drawn, but a pane's scrolled-to rows aren't back yet: the last screen stays, and with
+    /// it the reconnecting status that shows it, until they are; once they are, the drawn terminal shows.
+    func testTheLastScreenStaysWhileTheScrolledToRowsAreAwaited() {
+        let connected = TerminalRuntimeState.connected
+        XCTAssertEqual(
+            GhosttyTerminalPresentationProjector.reconnectingStatusOverlay(
+                .ready, sessionRuntimeState: connected, hasPriorFrame: true, isAwaitingAnchor: true
+            ),
+            .reconnecting
+        )
+        XCTAssertEqual(
+            GhosttyTerminalPresentationProjector.reconnectingStatusOverlay(
+                .ready, sessionRuntimeState: connected, hasPriorFrame: true, isAwaitingAnchor: false
+            ),
+            .ready
+        )
+        XCTAssertEqual(
+            GhosttyTerminalPresentationProjector.reconnectingStatusOverlay(
+                .ready, sessionRuntimeState: connected, hasPriorFrame: false, isAwaitingAnchor: true
+            ),
+            .ready,
+            "nothing kept, nothing to hold"
+        )
+    }
+
     private func reconnectingOverlay(
         _ id: SavedWorkspace.ID,
         _ harness: VoiceMuxRootModelHarness
