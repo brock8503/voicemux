@@ -1956,6 +1956,10 @@ final class VoiceMuxRootModel: ObservableObject {
     private func carryKeptScrollPositions(_ id: SavedWorkspace.ID) {
         guard let kept = reconnectCarryovers[id]?.liveTerminal else { return }
         let positions = kept.scrollPositions()
+        VoiceMuxLog.info(.reconnect, "anchor.carried", [
+            "panes": positions.count,
+            "scrolled": positions.values.filter { $0.position != .bottom }.count,
+        ])
         guard let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions),
               let runtime = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] else { return }
         runtime.restoreScrollPositions(positions)

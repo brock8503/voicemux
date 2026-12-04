@@ -3785,12 +3785,40 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         try assertReconnectKeepsTheScrolledLines(printedWhileAway: 25)
     }
 
+    /// After the reconnect the window goes back to this client's size: tmux pauses the pane, which is recaptured
+    /// (its history erased and replayed), and the pane's program redraws its last lines, a few times. The pane
+    /// stays on the lines it showed through all of it, instead of dropping to live output.
     @MainActor
-    private func assertReconnectKeepsTheScrolledLines(printedWhileAway: Int) throws {
+    func testAReconnectKeepsTheScrolledLinesThroughTheRedrawsAfterIt() throws {
+        try assertReconnectKeepsTheScrolledLines(printedWhileAway: 25, disturbed: true)
+    }
+
+    /// The window goes to another client's width while this one is away (a Mac at 158 columns), so the pane
+    /// comes back wrapped at 158 and only then returns to this client's width, redrawing as it goes. Its lines
+    /// are longer than the window, so they wrap differently at each width; the pane still ends on the lines it
+    /// showed.
+    @MainActor
+    func testAReconnectKeepsTheScrolledLinesThroughAnotherClientsWidth() throws {
+        try assertReconnectKeepsTheScrolledLines(
+            printedWhileAway: 25, disturbed: true, lines: 300, lineWidth: 120, reconnectWidth: 158
+        )
+    }
+
+    @MainActor
+    private func assertReconnectKeepsTheScrolledLines(
+        printedWhileAway: Int,
+        disturbed: Bool = false,
+        lines: Int = 600,
+        lineWidth: Int? = nil,
+        reconnectWidth: Int? = nil
+    ) throws {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "600"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "\(lines)"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "16"
+        if let lineWidth { app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"] = "\(lineWidth)" }
+        if let reconnectWidth { app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_RECONNECT_WIDTH"] = "\(reconnectWidth)" }
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PRINT_DURING_DROP"] = "\(printedWhileAway)"
+        if disturbed { app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DISTURB_AFTER_RECONNECT"] = "1" }
         launchSeededSimulatorTerminal()
         hideKeyboardIfPresent()
         let terminal = app.otherElements["terminal.screen"].firstMatch
@@ -3802,7 +3830,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(position.waitForExistence(timeout: 5))
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         let before = try XCTUnwrap(position.value as? String)
-        let parts = before.split(separator: "/").compactMap { Int($0) }
+        let beforeTop = before.split(separator: "|", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
+        let parts = (before.split(separator: "|").first ?? "").split(separator: "/").compactMap { Int($0) }
         XCTAssertEqual(parts.count, 2, before)
         XCTAssertGreaterThan(parts.first ?? 0, 0, "the swipe didn't scroll the pane up: \(before)")
         attach(app.screenshot(), named: "before-\(before)")
@@ -3813,8 +3842,16 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         let after = position.value as? String
         attach(app.screenshot(), named: "after-\(after ?? "?")")
-        let expected = "\((parts.first ?? 0) + printedWhileAway)/\((parts.last ?? 0) + printedWhileAway)"
-        XCTAssertEqual(after, expected, "the reconnected pane isn't at the lines it showed (before \(before))")
+        // The same lines: the same row at the top of the screen. Each line printed meanwhile adds as many rows
+        // below it as the line wraps to in the simulated window, 83 columns.
+        let afterTop = after?.split(separator: "|", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
+        XCTAssertFalse(beforeTop.isEmpty, before)
+        XCTAssertEqual(afterTop, beforeTop, "the reconnected pane isn't at the lines it showed (before \(before), after \(after ?? "?"))")
+        // Through a width change the rows below can change (the reflow and recaptures), so only the lines count.
+        guard reconnectWidth == nil else { return }
+        let rowsPerLine = lineWidth.map { ($0 + 82) / 83 } ?? 1
+        let afterRows = (after?.split(separator: "|").first ?? "").split(separator: "/").first.flatMap { Int($0) }
+        XCTAssertEqual(afterRows, (parts.first ?? 0) + printedWhileAway * rowsPerLine, "rows above the bottom: \(after ?? "?")")
     }
 
     /// A second finger's tap on the scroll to bottom button while the first is still dragging the pane takes it

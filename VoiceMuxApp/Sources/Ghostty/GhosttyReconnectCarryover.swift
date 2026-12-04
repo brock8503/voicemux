@@ -78,9 +78,17 @@ struct GhosttyKeptScrollAnchor: Equatable {
     /// How many of the viewport's top rows the anchor carries.
     static let rowCount = 3
 
-    /// Rows that can be found again: at least one of them holds text, since blank rows are everywhere.
+    /// Rows that can be found again: enough text in them, since blank rows and short ones are everywhere.
     var isFindable: Bool {
-        topRows.count == Self.rowCount && topRows.contains { !$0.isEmpty }
+        Self.normalized(topRows.joined()).count >= Self.minimumKeyLength
+    }
+
+    static let minimumKeyLength = 8
+
+    /// `text` without spaces, tabs or line breaks: how rows are compared, so a wrap at another width doesn't
+    /// stop them matching.
+    static func normalized(_ text: String) -> String {
+        String(text.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.map(Character.init))
     }
 }
 

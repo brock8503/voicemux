@@ -22,7 +22,8 @@ enum GhosttyScrollToBottomButton {
 final class GhosttyScrollToBottomTracker {
     private(set) var isScrolledUp = false
     #if DEBUG
-    /// For UI tests: the focused pane's rows above its bottom and its rows in all, "rows/total".
+    /// For UI tests: the focused pane's rows above its bottom, its rows in all, and the text of its top row on
+    /// screen, "rows/total|text".
     private(set) var positionDescription = ""
     #endif
     @ObservationIgnored private weak var surface: GhosttyManagedSurface?
@@ -54,7 +55,10 @@ final class GhosttyScrollToBottomTracker {
         } ?? false
         if scrolledUp != isScrolledUp { isScrolledUp = scrolledUp }
         #if DEBUG
-        let position = surface.map { "\($0.scrollState.rowsAboveBottom)/\($0.scrollState.total)" } ?? ""
+        let position = surface.map { surface in
+            let top = surface.readViewportRowsForTesting()?.first ?? ""
+            return "\(surface.scrollState.rowsAboveBottom)/\(surface.scrollState.total)|\(top)"
+        } ?? ""
         if position != positionDescription { positionDescription = position }
         #endif
     }

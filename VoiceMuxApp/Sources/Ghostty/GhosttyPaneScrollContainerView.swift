@@ -275,6 +275,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         }
 
         guard surface?.scrollRoute == .viewport else { return }
+        surface?.releaseHeldAnchor()
         isUserViewportScrolling = true
         endViewportScrollSignpost()
         viewportScrollSignpost = Self.signposter.beginInterval("Viewport scroll")

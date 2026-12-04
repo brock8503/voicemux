@@ -23,7 +23,9 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     func start(initialViewport: TmuxControlViewport?) async throws {
         guard !started else { return }
         started = true
-        let connection = Self.history.connect()
+        // Only a server set to drop its connection is reconnected to; any other is new each time, as when every
+        // test starts its own.
+        let connection = server.dropAfter == nil ? (number: 1, hasPrinted: false) : Self.history.connect()
         // A reconnect finds the panes holding what they printed before, and reads it with capture-pane.
         server.hasPrinted = connection.hasPrinted
         if connection.number > 1 {
@@ -32,6 +34,27 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
             try? await Task.sleep(for: .seconds(3))
         }
         continuation.yield(Data(server.greeting.utf8))
+        if connection.number > 1, let wide = server.reconnectColumns {
+            // Another client owns the window's size when this one comes back, then this one's size returns.
+            let columns = server.columns
+            server.columns = wide
+            Task {
+                try? await Task.sleep(for: .milliseconds(600))
+                self.yield(self.resize(to: columns))
+            }
+        }
+        if connection.number > 1, server.disturbsAfterReconnect {
+            // As the window goes back to this client's size: tmux pauses a pane that fell behind, which the
+            // client recaptures, and the pane's program redraws its last lines (erasing and printing them
+            // again, as Ink does), a few times over the next moments.
+            let disturbances = server.disturbancesAfterReconnect
+            Task {
+                for (delay, text) in disturbances {
+                    try? await Task.sleep(for: delay)
+                    self.yield(text)
+                }
+            }
+        }
         if connection.number == 1, let dropAfter = server.dropAfter {
             Task {
                 try? await Task.sleep(for: dropAfter)
@@ -47,6 +70,10 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
             self.yield(output)
             Self.history.markPrinted()
         }
+    }
+
+    private func resize(to columns: Int) -> String {
+        server.resizeWindows(to: columns)
     }
 
     /// The connection goes, as a network drop does: the stream ends with an error and tmux keeps running.
@@ -125,6 +152,30 @@ struct SimulatedTmuxServer: Sendable {
     var dropAfter: Duration?
     /// Lines each pane prints while that connection is down, which a reconnect finds below the rest.
     var linesPrintedWhileAway = 0
+    /// After a reconnect, panes are paused and recaptured and redraw their last lines.
+    var disturbsAfterReconnect = false
+    /// The windows' width.
+    var columns = 83
+    /// The width the windows have when a client reconnects (another client's), until this one's returns.
+    var reconnectColumns: Int?
+    /// How long each printed line is; longer than `columns`, it wraps.
+    var lineWidth: Int?
+
+    /// What `disturbsAfterReconnect` sends, each after the delay before it: a pause of every pane, then each
+    /// pane's last two lines erased and printed again, three times. The panes end as they were.
+    var disturbancesAfterReconnect: [(Duration, String)] {
+        let panes = windows.flatMap(\.panes)
+        let pause = panes.map { "%pause %\($0)\n" }.joined()
+        let redraw = panes.map { pane in
+            let last = [scrollbackLines - 1, scrollbackLines].map { line($0, of: pane) }
+            // As Ink does: up over every row the last frame took at this width, erasing each, then print it again.
+            let rows = last.map { ($0.count + columns - 1) / columns }.reduce(0, +)
+            let erase = String(repeating: "\\033[2K\\033[1A", count: rows) + "\\033[2K\\033[G"
+            return "%output %\(pane) " + erase + last.map { $0 + "\\015\\012" }.joined() + "\n"
+        }.joined()
+        return [(.milliseconds(500), pause + redraw), (.milliseconds(80), redraw), (.milliseconds(220), redraw)]
+    }
+
     /// The panes printed their scrollback on an earlier connection, so it is their history now, which
     /// capture-pane returns.
     var hasPrinted = false
@@ -151,13 +202,25 @@ struct SimulatedTmuxServer: Sendable {
         zoomsMultipaneWindows = environment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] == "1"
         dropAfter = environment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"].flatMap(Double.init).map { .seconds($0) }
         linesPrintedWhileAway = environment["VOICEMUX_UI_TEST_TMUX_PRINT_DURING_DROP"].flatMap(Int.init) ?? 0
+        disturbsAfterReconnect = environment["VOICEMUX_UI_TEST_TMUX_DISTURB_AFTER_RECONNECT"] == "1"
+        reconnectColumns = environment["VOICEMUX_UI_TEST_TMUX_RECONNECT_WIDTH"].flatMap(Int.init)
+        lineWidth = environment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"].flatMap(Int.init)
+    }
+
+    /// The `number`th line `pane` prints: it names both, then runs to `lineWidth` when that is set, with the
+    /// line's number all along it, so every row it wraps to is its own.
+    func line(_ number: Int, of pane: UInt64) -> String {
+        let text = "pane \(pane) line \(number)"
+        guard let lineWidth, lineWidth > text.count else { return text }
+        let words = " more of line \(number)"
+        return String((text + String(repeating: words, count: lineWidth / words.count + 1)).prefix(lineWidth))
     }
 
     /// `%output` for `scrollbackLines` numbered lines in every pane, each naming its pane.
     var scrollbackOutput: String {
         guard scrollbackLines > 0 else { return "" }
         return windows.flatMap(\.panes).map { pane in
-            "%output %\(pane) " + (1...scrollbackLines).map { "pane \(pane) line \($0)\\015\\012" }.joined() + "\n"
+            "%output %\(pane) " + (1...scrollbackLines).map { line($0, of: pane) + "\\015\\012" }.joined() + "\n"
         }.joined()
     }
 
@@ -230,7 +293,7 @@ struct SimulatedTmuxServer: Sendable {
     private func capture(_ words: [String]) -> String {
         guard let pane = target(words, "%") else { return "" }
         let screenRows = 44
-        let lines = (1...scrollbackLines).map { "pane \(pane) line \($0)" }
+        let lines = printedRows(of: pane)
         let onScreen = Array(lines.suffix(screenRows - 1)) + [""]
         let history = Array(lines.dropLast(screenRows - 1))
         if words.contains("-a") || words.contains("-P") { return "" }
@@ -241,6 +304,22 @@ struct SimulatedTmuxServer: Sendable {
             shown = Array(history.suffix(limit))
         }
         return shown.map { $0 + "\n" }.joined()
+    }
+
+    /// The pane's printed lines as rows of the windows' width, as tmux wraps them.
+    private func printedRows(of pane: UInt64) -> [String] {
+        (1...scrollbackLines).flatMap { number -> [String] in
+            let characters = Array(line(number, of: pane))
+            return stride(from: 0, to: characters.count, by: columns).map {
+                String(characters[$0..<min($0 + columns, characters.count)])
+            }
+        }
+    }
+
+    /// Every window to `columns` wide, with the `%layout-change` tmux sends for each.
+    mutating func resizeWindows(to columns: Int) -> String {
+        self.columns = columns
+        return windows.map(layoutChange).joined()
     }
 
     private mutating func newWindow(named name: String?) -> String {
@@ -314,7 +393,7 @@ struct SimulatedTmuxServer: Sendable {
 
     private func windowRecord(_ window: Window) -> String {
         let active = window.id == activeWindow ? 1 : 0
-        return "$42 @\(window.id) \(active) %\(activePane(of: window)) 83 44 \(layout(of: window)) \(visibleLayout(of: window)) \(window.name)\n"
+        return "$42 @\(window.id) \(active) %\(activePane(of: window)) \(columns) 44 \(layout(of: window)) \(visibleLayout(of: window)) \(window.name)\n"
     }
 
     /// A zoom only counts with a pane to hide; tmux unzooms a window left with one.
@@ -330,18 +409,18 @@ struct SimulatedTmuxServer: Sendable {
     /// The layout tmux shows: the whole window's, or the zoomed pane's alone, filling it.
     private func visibleLayout(of window: Window) -> String {
         guard isZoomed(window) else { return layout(of: window) }
-        let body = "83x44,0,0,\(activePane(of: window))"
+        let body = "\(columns)x44,0,0,\(activePane(of: window))"
         return Self.checksum(body) + "," + body
     }
 
     /// A pane's state in the client's `list-panes -F` format, at a prompt. The zoomed pane fills its window.
     private func paneRecord(_ pane: UInt64, in window: Window) -> String {
         let fills = window.panes.count == 1 || (isZoomed(window) && activePane(of: window) == pane)
-        let width = fills ? 83 : 41
+        let width = fills ? columns : 41
         // After printing its scrollback, the cursor waits on the bottom row and the rest is history.
         let printed = hasPrinted && scrollbackLines > 0
         let cursorY = printed ? 43 : 0
-        let history = printed ? max(scrollbackLines - 43, 0) : 0
+        let history = printed ? max(windows.isEmpty ? 0 : printedRows(of: pane).count - 43, 0) : 0
         return "%\(pane);\(width);44;0;\(cursorY);1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;\(history);0;43;8,16;zsh;/home/demo\n"
     }
 
@@ -350,7 +429,7 @@ struct SimulatedTmuxServer: Sendable {
         let body = if window.panes.count > 1 {
             "83x44,0,0{41x44,0,0,\(window.panes[0]),41x44,42,0,\(window.panes[1])}"
         } else {
-            "83x44,0,0,\(window.panes.first ?? 0)"
+            "\(columns)x44,0,0,\(window.panes.first ?? 0)"
         }
         return Self.checksum(body) + "," + body
     }

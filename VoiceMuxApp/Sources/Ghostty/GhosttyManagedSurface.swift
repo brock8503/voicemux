@@ -66,6 +66,20 @@ final class GhosttyManagedSurface {
     /// Whether input went to the pane since its terminal last changed, so a move to the bottom since then
     /// is the user's.
     private var sentInputSinceTerminalChange = false
+    /// A reconnect's restored place, kept for a while after the restore: the pane's program redraws, and tmux
+    /// recaptures the pane, as the window goes back to this client's size, and each of those changes the
+    /// terminal again. Until output has been quiet for `heldAnchorQuiet` (at most `heldAnchorLimit`), every
+    /// change puts the anchor's rows back on screen. Typing or a scroll of the user's ends it.
+    private var heldAnchor: HeldAnchor?
+
+    private struct HeldAnchor {
+        let anchor: GhosttyKeptScrollAnchor
+        var lastChange: ContinuousClock.Instant
+        let until: ContinuousClock.Instant
+    }
+
+    static let heldAnchorQuiet: Duration = .milliseconds(1500)
+    static let heldAnchorLimit: Duration = .seconds(6)
     var onScrollStateChange: (() -> Void)?
     /// For the pane viewport: the viewport is about to go to the bottom, so a scroll the user still has in
     /// flight has to stop first instead of carrying it back up.
@@ -195,6 +209,7 @@ final class GhosttyManagedSurface {
         let sentInput = sentInputSinceTerminalChange
         sentInputSinceTerminalChange = false
         refreshInteractionState()
+        if followHeldAnchor(sentInput: sentInput, before: before) { return }
         guard !sentInput, scrollRoute == .viewport,
               case .rowsAboveBottom = GhosttyKeptScrollPosition(before),
               GhosttyKeptScrollPosition(scrollState) == .bottom
@@ -324,23 +339,83 @@ final class GhosttyManagedSurface {
     /// connection was down moves the bottom, so the count alone would land too low. When the rows can't be found
     /// (rewrapped by a width change, or out of the history), the count stands.
     func restore(_ anchor: GhosttyKeptScrollAnchor) {
-        guard case .rowsAboveBottom(_, let cellOffset) = anchor.position else { return }
+        guard case .rowsAboveBottom(let rows, _) = anchor.position else { return }
         restore(anchor.position)
-        guard scrollRoute == .viewport, anchor.isFindable else { return }
-        let counted = scrollState.offset
-        if let found = findRows(anchor.topRows, near: counted), found != counted {
-            scrollToPosition(row: found, cellOffset: cellOffset)
+        guard scrollRoute == .viewport else {
+            VoiceMuxLog.info(.reconnect, "anchor.skipped", ["reason": "not_viewport"])
+            return
         }
+        let moved = showAnchorRows(anchor)
+        VoiceMuxLog.info(.reconnect, "anchor.restored", [
+            "rows_above_bottom": rows,
+            "findable": anchor.isFindable,
+            "found": moved != nil,
+            "distance": moved ?? 0,
+            "history_rows": scrollState.maxRow,
+        ])
+        let now = ContinuousClock.now
+        heldAnchor = HeldAnchor(anchor: anchor, lastChange: now, until: now + Self.heldAnchorLimit)
     }
 
-    /// The row the block `rows` starts on, the match nearest `expected`, looked for a screen at a time outward
-    /// from it. The surface is moved to look and put back; nil when the block isn't in the history.
+    /// Moves the viewport to `anchor`'s rows, found nearest where it is now. The rows it moved (negative up), 0
+    /// when they were on screen already, or nil when they weren't found.
+    @discardableResult
+    private func showAnchorRows(_ anchor: GhosttyKeptScrollAnchor) -> Int? {
+        guard anchor.isFindable, case .rowsAboveBottom(_, let cellOffset) = anchor.position else { return nil }
+        let current = scrollState.offset
+        guard let found = findRows(anchor.topRows, near: current) else { return nil }
+        if found != current { scrollToPosition(row: found, cellOffset: cellOffset) }
+        return Int(found) - Int(current)
+    }
+
+    /// After a terminal change while a restored place is held: back to its rows, or, when they can't be found
+    /// and the change dropped the viewport to the bottom, back to its rows above the bottom. True while it holds.
+    private func followHeldAnchor(sentInput: Bool, before: GhosttySurfaceScrollState) -> Bool {
+        guard let held = heldAnchor else { return false }
+        let now = ContinuousClock.now
+        let reason: StaticString? = if sentInput { "input" }
+            else if scrollRoute != .viewport { "not_viewport" }
+            else if now >= held.until { "limit" }
+            else if now - held.lastChange >= Self.heldAnchorQuiet { "quiet" }
+            else { nil }
+        if let reason {
+            heldAnchor = nil
+            VoiceMuxLog.info(.reconnect, "anchor.released", ["reason": "\(reason)"])
+            return false
+        }
+        heldAnchor?.lastChange = now
+        var moved = showAnchorRows(held.anchor)
+        let droppedToBottom = GhosttyKeptScrollPosition(scrollState) == .bottom
+        if droppedToBottom {
+            restore(held.anchor.position)
+            moved = showAnchorRows(held.anchor)
+        }
+        VoiceMuxLog.debug(.reconnect, "anchor.reapplied", [
+            "found": moved != nil, "distance": moved ?? 0, "dropped_to_bottom": droppedToBottom,
+        ])
+        return true
+    }
+
+    /// The user took over the viewport (a scroll, the scroll to bottom button): a held place no longer applies.
+    func releaseHeldAnchor() {
+        guard heldAnchor != nil else { return }
+        heldAnchor = nil
+        VoiceMuxLog.info(.reconnect, "anchor.released", ["reason": "user"])
+    }
+
+    /// The row where `rows`' text starts, the match nearest `expected`, looked for a screen at a time outward
+    /// from it. The text is compared without spaces or line breaks, so rows wrapped at another width (the window
+    /// went to another client's size while this one was away) still match. The surface is moved to look and put
+    /// back; nil when the text isn't in the history.
     private func findRows(_ rows: [String], near expected: UInt64) -> UInt64? {
+        let key = Array(GhosttyKeptScrollAnchor.normalized(rows.joined()))
+        guard key.count >= GhosttyKeptScrollAnchor.minimumKeyLength else { return nil }
         let maxRow = scrollState.maxRow
         let screen = scrollState.len
-        guard screen > UInt64(rows.count) else { return nil }
-        // Screens overlap by the block's height less one, so a block across a screen's edge is still whole in one.
-        let step = screen - UInt64(rows.count) + 1
+        guard screen > 1 else { return nil }
+        // Screens overlap, so text across one screen's lower edge is whole in the next.
+        let overlap = min(screen - 1, Self.screenOverlap)
+        let step = screen - overlap
         var starts = Array(stride(from: UInt64(0), through: maxRow, by: Int(step)))
         if starts.last != maxRow { starts.append(maxRow) }
         func distance(_ row: UInt64) -> UInt64 { row > expected ? row - expected : expected - row }
@@ -350,11 +425,20 @@ final class GhosttyManagedSurface {
         for start in starts.prefix(Self.maxScreensSearched) {
             if let best, distance(start) > distance(best) + screen { break }
             _ = controlSurface.scrollToPosition(row: start, cellOffset: 0)
-            guard let shown = controlSurface.readViewportRows()?.map(Self.trimmingTrailingSpaces),
-                  shown.count >= rows.count
-            else { continue }
-            for index in 0...(shown.count - rows.count) where Array(shown[index..<(index + rows.count)]) == rows {
-                let row = start + UInt64(index)
+            guard let shown = controlSurface.readViewportRows() else { continue }
+            // The screen's text without spaces or breaks, with the row each character is on.
+            var text: [Character] = []
+            var rowOf: [Int] = []
+            for (index, row) in shown.enumerated() {
+                for character in GhosttyKeptScrollAnchor.normalized(row) {
+                    text.append(character)
+                    rowOf.append(index)
+                }
+            }
+            guard text.count >= key.count else { continue }
+            for offset in 0...(text.count - key.count) where text[offset] == key[0] {
+                guard Array(text[offset..<(offset + key.count)]) == key else { continue }
+                let row = start + UInt64(rowOf[offset])
                 if best.map({ distance(row) < distance($0) }) ?? true { best = row }
             }
         }
@@ -367,6 +451,9 @@ final class GhosttyManagedSurface {
     }
     #endif
 
+    /// How many rows of one screen the next one looked at shares, so text can't fall between them.
+    private static let screenOverlap: UInt64 = 20
+
     /// How far the search for a kept pane's rows goes, in screens: past it the pane opens at the counted place.
     private static let maxScreensSearched = 200
 
@@ -378,6 +465,7 @@ final class GhosttyManagedSurface {
 
     /// Returns a pane whose scrolling moves its own viewport to its newest row.
     func scrollViewportToBottom() {
+        releaseHeldAnchor()
         refreshInteractionState()
         guard scrollRoute == .viewport else { return }
         // A scroll still in flight stops first, where it is, so its last offset can't move the viewport back up.
