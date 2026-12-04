@@ -49,4 +49,14 @@ enum AgentSheetDetents {
             return .none
         }
     }
+
+    /// Where VoiceOver's escape takes the agent, one level down as a swipe: voice to the drawer where one is
+    /// hosted, else to the dock; the drawer to the dock. Nil when the agent isn't in the sheet.
+    static func escape(from presentation: AgentPresentation, isDrawerAvailable: Bool) -> AgentPresentation? {
+        switch presentation {
+        case .voice: isDrawerAvailable ? .expanded : .docked
+        case .expanded: .docked
+        case .hidden, .docked: nil
+        }
+    }
 }

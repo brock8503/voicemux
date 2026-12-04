@@ -52,4 +52,13 @@ final class AgentSheetDetentsTests: XCTestCase {
         XCTAssertEqual(change(to: .medium, from: .expanded), .none)
         XCTAssertEqual(change(to: .large, from: .voice, mode: .voice), .none)
     }
+
+    /// VoiceOver's escape steps down one level: voice to the drawer where one is hosted, else to the dock; the
+    /// drawer to the dock.
+    func testEscapeStepsDownFromVoiceToTheDrawerThenTheDock() {
+        XCTAssertEqual(AgentSheetDetents.escape(from: .voice, isDrawerAvailable: true), .expanded)
+        XCTAssertEqual(AgentSheetDetents.escape(from: .voice, isDrawerAvailable: false), .docked)
+        XCTAssertEqual(AgentSheetDetents.escape(from: .expanded, isDrawerAvailable: true), .docked)
+        XCTAssertNil(AgentSheetDetents.escape(from: .docked, isDrawerAvailable: true))
+    }
 }

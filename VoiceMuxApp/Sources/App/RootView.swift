@@ -924,7 +924,7 @@ private struct VoiceMuxWorkspaceShell: View {
         .modifier(AgentActionsSource(tracker: model.router.activity))
     }
 
-    /// Where the voice screen's keyboard, minimize and "!" controls go: the drawer, over the terminal on screen
+    /// Where the voice screen's "!" control and escape go: the drawer, over the terminal on screen
     /// or on Home, which hosts it too. Only with neither shown (the app still loading) does the terminal kept
     /// behind open first.
     private var agentVoiceTerminal: AgentVoiceTerminal {

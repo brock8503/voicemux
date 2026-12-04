@@ -91,7 +91,7 @@ final class AgentUITests: AgentUITestCase {
         // A large sheet, stopping under the status bar with the terminal's edge showing above it, not a cover.
         XCTAssertGreaterThan(voice.frame.minY, 40, "the voice screen covers the whole screen: \(voice.frame)")
 
-        app.buttons["agent.voice.minimize"].tap()
+        swipeVoiceToTheDock()
         XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
         startVoiceFromDock()
         XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 3))
@@ -716,6 +716,19 @@ final class AgentUITests: AgentUITestCase {
         top.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)))
     }
 
+    /// Swipes the voice screen down to the drawer's height.
+    private func swipeVoiceToTheDrawer() {
+        dragSheet(app.otherElements["agent.voice"], toY: 0.6)
+        XCTAssertTrue(element("agent.drawer").waitForExistence(timeout: 4), "swiping voice down showed no drawer")
+    }
+
+    /// Swipes the voice screen down to the drawer, then the drawer down to the dock (the Ask bar on Home).
+    private func swipeVoiceToTheDock() {
+        swipeVoiceToTheDrawer()
+        dragSheet(element("agent.drawer"), toY: 0.98)
+        XCTAssertTrue(element("agent.drawer").waitForNonExistence(timeout: 4), "swiping the drawer down kept it")
+    }
+
     /// Dragging the text drawer to full height starts voice, as its orb does.
     func testDraggingTheDrawerUpStartsVoice() {
         launchWithAgentScript("live-on-start")
@@ -821,7 +834,7 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(app.buttons["agent.voice.banner"].waitForExistence(timeout: 4))
         XCTAssertTrue(waitForTransportLog(containing: "mic(true)", timeout: 3), "transport log: \(transportLog())")
 
-        app.buttons["agent.voice.minimize"].tap()
+        swipeVoiceToTheDock()
         let cue = app.buttons["agent.dock.paused"]
         XCTAssertTrue(cue.waitForExistence(timeout: 3))
         XCTAssertEqual(cue.label, "Paused for a call. Tap to resume.")
@@ -837,7 +850,7 @@ final class AgentUITests: AgentUITestCase {
         startVoiceMode()
         XCTAssertTrue(app.buttons["agent.voice.banner"].waitForExistence(timeout: 4))
 
-        app.buttons["agent.voice.keyboard"].tap()
+        swipeVoiceToTheDrawer()
         let cue = app.buttons["agent.drawer.paused"]
         XCTAssertTrue(cue.waitForExistence(timeout: 3))
 
@@ -846,11 +859,13 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(cue.waitForNonExistence(timeout: 3))
     }
 
-    func testKeyboardButtonReturnsToDrawer() {
+    func testSwipeDownReturnsToDrawer() {
         launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
         startVoiceMode()
+        XCTAssertFalse(app.buttons["agent.voice.keyboard"].exists, "the voice screen still has a keyboard button")
+        XCTAssertFalse(app.buttons["agent.voice.minimize"].exists, "the voice screen still has a minimize button")
 
-        app.buttons["agent.voice.keyboard"].tap()
+        swipeVoiceToTheDrawer()
 
         XCTAssertTrue(element("agent.drawer").waitForExistence(timeout: 3))
         XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
@@ -858,14 +873,14 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(transportLog().contains("end"), "switching to the keyboard ended the conversation")
     }
 
-    /// The agent takes a voice conversation Home, which hosts the drawer too: the keyboard button brings the
-    /// drawer up on Home, the terminal kept behind staying there, and the conversation still live.
-    func testKeyboardButtonOnHomeOpensTheDrawerOnHome() {
+    /// The agent takes a voice conversation Home, which hosts the drawer too: swiping voice down shows the
+    /// drawer on Home, the terminal kept behind staying there, and the conversation still live.
+    func testSwipeDownOnHomeOpensTheDrawerOnHome() {
         launchWithAgentScript("voice-go-home")
         startVoiceMode()
         XCTAssertTrue(app.staticTexts["agent.voice.caption"].waitForLabel(containing: "home screen", timeout: 4))
 
-        app.buttons["agent.voice.keyboard"].tap()
+        swipeVoiceToTheDrawer()
 
         XCTAssertTrue(element("agent.drawer").waitForExistence(timeout: 4))
         XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
@@ -874,13 +889,13 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(transportLog().contains("end"), "leaving the voice screen ended the conversation")
     }
 
-    /// Minimizing the voice screen on Home goes back to the Ask bar: no terminal, no dock.
-    func testMinimizeOnHomeReturnsToTheAskBar() {
+    /// Swiping the voice screen all the way down on Home goes back to the Ask bar: no terminal, no dock.
+    func testSwipingDownOnHomeReturnsToTheAskBar() {
         launchWithAgentScript("voice-go-home")
         startVoiceMode()
         XCTAssertTrue(app.staticTexts["agent.voice.caption"].waitForLabel(containing: "home screen", timeout: 4))
 
-        app.buttons["agent.voice.minimize"].tap()
+        swipeVoiceToTheDock()
 
         XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
         XCTAssertTrue(app.otherElements["agent.ask-bar"].waitForExistence(timeout: 3))
@@ -967,7 +982,7 @@ final class AgentUITests: AgentUITestCase {
     func testComposerDictationIsOffWhileVoiceIsLive() {
         launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
         startVoiceMode()
-        app.buttons["agent.voice.keyboard"].tap()
+        swipeVoiceToTheDrawer()
         let drawer = element("agent.drawer")
         XCTAssertTrue(drawer.waitForExistence(timeout: 3))
         app.otherElements["terminal.screen"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()

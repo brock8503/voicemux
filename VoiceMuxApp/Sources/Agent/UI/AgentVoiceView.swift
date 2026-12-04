@@ -1,19 +1,18 @@
 import SwiftUI
 
 /// Hands-free voice mode: a large orb that follows the audio, what the agent is doing, its latest line, what it
-/// heard, and a ticker of its last tool calls, with mute, end and switch-to-keyboard controls. The agent's sheet
-/// shows it at full height while the agent's presentation is `.voice` (`AgentSheetPresenter`); it covers the
-/// terminal, so the ticker is where
-/// the user sees what the agent does, and where: each chip names its tool and target, and the orb pulses once
-/// as each call begins. A call that needs approval shows "!" there and runs only once its card in the drawer
-/// is tapped.
+/// heard, and a ticker of its last tool calls, with mute and end controls. The agent's sheet shows it at full
+/// height while the agent's presentation is `.voice` (`AgentSheetPresenter`), and swiping it down leaves it.
+/// It covers the terminal, so the ticker is where the user sees what the agent does, and where: each chip
+/// names its tool and target, and the orb pulses once as each call begins. A call that needs approval shows
+/// "!" there and runs only once its card in the drawer is tapped.
 struct AgentVoiceView: View {
     @ObservedObject var session: AgentSession
     @ObservedObject var audio: AgentAudioCoordinator
     let context: AgentContextSnapshot
     /// The approval queue as the dock follows it: which calls awaiting approval already run.
     var approvals = AgentDockSummary.Approvals()
-    /// Where the keyboard, minimize and "!" controls go: the drawer behind, over a terminal or on Home.
+    /// Where the "!" control and escape go: the drawer behind, over a terminal or on Home.
     var terminal = AgentVoiceTerminal.shown
     /// The calls the router runs, for the ticker's targets and the orb's pulse.
     @ObservedObject var activity = AgentActivityTracker()
@@ -62,15 +61,20 @@ struct AgentVoiceView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent.voice")
+        // VoiceOver can't swipe the sheet down; escape steps down as a swipe does.
+        .accessibilityAction(.escape) {
+            if let presentation = AgentSheetDetents.escape(from: .voice, isDrawerAvailable: terminal.isShown) {
+                session.presentation = presentation
+            }
+        }
     }
 
     // MARK: Top bar
 
+    /// Swiping the sheet down leaves the voice screen (for the drawer, then the dock), so there is no button
+    /// for either.
     private var topBar: some View {
         HStack(spacing: 8) {
-            iconButton("chevron.down", label: "Close voice screen", identifier: "agent.voice.minimize") {
-                terminal.leave(session, to: .docked)
-            }
             Spacer(minLength: 0)
             Text(Self.contextLine(context))
                 .font(VoiceMuxFont.font(.footnote))
@@ -82,30 +86,7 @@ struct AgentVoiceView: View {
                 .ghosttyChromeGlass(in: Capsule(style: .continuous), isInteractive: false)
                 .accessibilityIdentifier("agent.voice.context")
             Spacer(minLength: 0)
-            iconButton("keyboard", label: "Switch to keyboard", identifier: "agent.voice.keyboard") {
-                terminal.leave(session, to: .expanded)
-            }
         }
-    }
-
-    private func iconButton(
-        _ systemName: String,
-        label: String,
-        identifier: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(VoiceMuxAppPalette.rowIconForeground)
-                .frame(width: 40, height: 40)
-                .ghosttyChromeGlass(in: Circle(), isInteractive: true)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(identifier)
     }
 
     /// A pause's "Tap to resume", which brings back what a call or the headphones' going paused.
@@ -345,7 +326,7 @@ extension AgentVoiceView {
 
 // MARK: - Leaving it for the drawer
 
-/// Where the voice screen's keyboard, minimize and "!" controls take the agent. The drawer is hosted over a
+/// Where the voice screen's "!" control takes the agent. The drawer is hosted over a
 /// terminal and on Home alike (on Home it collapses to the Ask bar rather than the dock), so wherever either is
 /// behind the voice screen the controls only change the presentation. Only while neither is (the app still
 /// loading, say) do they open the terminal kept behind first, when there is one. The end button always works.
