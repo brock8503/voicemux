@@ -400,7 +400,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         .frame(width: 1, height: 1, alignment: .topLeading)
                         .allowsHitTesting(false)
 #if DEBUG
-                        if GhosttySurfaceScreenPerfProbe.isEnabled {
+                        if GhosttyScrollToBottomTracker.describesPosition {
                             // For UI tests: where the focused pane is scrolled, "rows above the bottom/rows".
                             Color.clear
                                 .accessibilityElement()

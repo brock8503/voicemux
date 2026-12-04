@@ -3815,6 +3815,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "\(lines)"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "16"
+        app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_POSITION"] = "1"
         if let lineWidth { app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"] = "\(lineWidth)" }
         if let reconnectWidth { app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_RECONNECT_WIDTH"] = "\(reconnectWidth)" }
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PRINT_DURING_DROP"] = "\(printedWhileAway)"

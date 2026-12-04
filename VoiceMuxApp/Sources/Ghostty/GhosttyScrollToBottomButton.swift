@@ -22,9 +22,11 @@ enum GhosttyScrollToBottomButton {
 final class GhosttyScrollToBottomTracker {
     private(set) var isScrolledUp = false
     #if DEBUG
-    /// For UI tests: the focused pane's rows above its bottom, its rows in all, and the text of its top row on
-    /// screen, "rows/total|text".
+    /// For UI tests that ask for it (VOICEMUX_UI_TEST_SCROLL_POSITION): the focused pane's rows above its bottom,
+    /// its rows in all, and the text of its top row on screen, "rows/total|text". Reading the rows on every scroll
+    /// would slow scrolling, so nothing else pays for it.
     private(set) var positionDescription = ""
+    static let describesPosition = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_SCROLL_POSITION"] == "1"
     #endif
     @ObservationIgnored private weak var surface: GhosttyManagedSurface?
 
@@ -55,6 +57,7 @@ final class GhosttyScrollToBottomTracker {
         } ?? false
         if scrolledUp != isScrolledUp { isScrolledUp = scrolledUp }
         #if DEBUG
+        guard Self.describesPosition else { return }
         let position = surface.map { surface in
             let top = surface.readViewportRowsForTesting()?.first ?? ""
             return "\(surface.scrollState.rowsAboveBottom)/\(surface.scrollState.total)|\(top)"
