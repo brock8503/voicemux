@@ -729,6 +729,27 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(element("agent.drawer").waitForNonExistence(timeout: 4), "swiping the drawer down kept it")
     }
 
+    /// The voice screen shows where the terminal is, as the terminal's own top row does; tapping the window
+    /// part docks the agent, then opens the terminal's menu on its windows.
+    func testVoiceSheetBreadcrumbOpensTheMenuAfterDocking() {
+        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
+        startVoiceMode()
+        XCTAssertFalse(element("agent.voice.context").exists, "the voice screen still shows the old context pill")
+        let window = app.buttons["agent.voice.navigation.title"]
+        XCTAssertTrue(window.waitForExistence(timeout: 3), "the voice screen has no breadcrumbs")
+        XCTAssertTrue(app.buttons["agent.voice.navigation.title.session"].exists)
+        XCTAssertTrue(app.buttons["agent.voice.navigation"].exists)
+
+        window.tap()
+
+        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 4), "the agent didn't dock")
+        let item = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'terminal.navigation.window.' AND NOT identifier ENDSWITH '.connect'"
+        )).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 4), "the windows menu didn't open")
+        XCTAssertFalse(transportLog().contains("end"), "opening the menu ended the conversation")
+    }
+
     /// Dragging the text drawer to full height starts voice, as its orb does.
     func testDraggingTheDrawerUpStartsVoice() {
         launchWithAgentScript("live-on-start")

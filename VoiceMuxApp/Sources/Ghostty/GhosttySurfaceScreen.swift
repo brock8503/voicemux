@@ -77,6 +77,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @Environment(\.agentDrawerDocking) private var agentDrawerDocking
     /// Where the agent's drawer starts while it is up, so the bottom fade reaches above it.
     @Environment(AgentDrawerEdge.self) private var agentDrawerEdge: AgentDrawerEdge?
+    /// Where the agent's sheet shows this screen's location and opens its menu from, while it is selected.
+    @Environment(TerminalLocationBridge.self) private var locationBridge: TerminalLocationBridge?
     /// What the agent asks to have outlined; only the terminal in front shows it.
     @Environment(\.agentHighlights) private var agentHighlights
     /// The agent drawer's presentation as last seen, to act once when it comes up.
@@ -933,6 +935,43 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         .onChange(of: isSelected) { _, selected in
             handleTerminalCoverSelectionChange(selected)
         }
+        .onChange(of: isSelected, initial: true) { publishLocation() }
+        .onChange(of: navigationLocation) { publishLocation() }
+        .onDisappear { locationBridge?.withdraw(owner: presentation.workspaceID) }
+    }
+
+    /// Gives the agent's sheet this screen's location and menu while it is the one selected, and takes them back
+    /// when it isn't.
+    private func publishLocation() {
+        guard let locationBridge else { return }
+        guard isSelected else {
+            locationBridge.withdraw(owner: presentation.workspaceID)
+            return
+        }
+        locationBridge.publish(
+            owner: presentation.workspaceID,
+            location: navigationLocation,
+            opensPanes: navigationLocationPanesAction != nil,
+            topLevelNoun: model.topLevelNoun
+        ) { part in
+            openNavigationMenu(from: part)
+        }
+    }
+
+    /// Opens the menu at the level of `part` of the title, as tapping that part does.
+    private func openNavigationMenu(from part: GhosttyLocationTitlePart) {
+        switch part {
+        case .session:
+            showNavigationMenu(
+                at: navigationContext().currentServerID.map { .sessions($0) } ?? .servers, from: .session
+            )
+        case .window:
+            showNavigationMenu(at: .windows, from: .window)
+        case .pane:
+            navigationLocationPanesAction?()
+        case .menu:
+            showNavigationMenu(at: .windows, from: .menu)
+        }
     }
 
     /// The screen's state observers, kept out of `body`'s modifier chain so each half type-checks
@@ -1061,14 +1100,10 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             isComposerPresented: isActiveComposerPresented,
             location: navigationLocation,
             openTitlePart: isNavigationMenuPresented ? navigationMenuSource : nil,
-            onShowNavigation: { showNavigationMenu(at: .windows, from: .menu) },
-            onShowWindows: { showNavigationMenu(at: .windows, from: .window) },
+            onShowNavigation: { openNavigationMenu(from: .menu) },
+            onShowWindows: { openNavigationMenu(from: .window) },
             onShowPanes: navigationLocationPanesAction,
-            onShowSessions: {
-                showNavigationMenu(
-                    at: navigationContext().currentServerID.map { .sessions($0) } ?? .servers, from: .session
-                )
-            },
+            onShowSessions: { openNavigationMenu(from: .session) },
             onOpenComposer: openComposer,
             onToggleKeyboard: toggleKeyboardChrome,
             onToggleModifier: toggleModifier,

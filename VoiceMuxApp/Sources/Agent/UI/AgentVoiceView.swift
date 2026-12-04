@@ -19,6 +19,9 @@ struct AgentVoiceView: View {
 
     @Environment(\.voicemuxAppTheme) private var theme
     private var shownTheme: TerminalTheme { theme ?? .ghosttyDefault }
+    /// The selected terminal screen's location and menu; no location on Home.
+    @Environment(TerminalLocationBridge.self) private var locationBridge: TerminalLocationBridge?
+    @Environment(\.agentDrawerDocking) private var docking
 
     static let orbDiameter: CGFloat = 150
 
@@ -71,21 +74,35 @@ struct AgentVoiceView: View {
 
     // MARK: Top bar
 
-    /// Swiping the sheet down leaves the voice screen (for the drawer, then the dock), so there is no button
-    /// for either.
-    private var topBar: some View {
-        HStack(spacing: 8) {
-            Spacer(minLength: 0)
+    /// Where the terminal is, as its own top row shows it: each part, and the navigation button, docks the agent
+    /// and opens the terminal's menu there. On Home, with no terminal, the context line as plain text. Swiping
+    /// the sheet down leaves the voice screen, so there is no button for that.
+    @ViewBuilder private var topBar: some View {
+        if let locationBridge, let location = locationBridge.location {
+            GhosttyLocationTitleBar(
+                location: location,
+                topLevelNoun: locationBridge.topLevelNoun,
+                identifierPrefix: "agent.voice",
+                onShowNavigation: { openMenu(from: .menu) },
+                onShowWindows: { openMenu(from: .window) },
+                onShowPanes: locationBridge.opensPanes ? { openMenu(from: .pane) } : nil,
+                onShowSessions: { openMenu(from: .session) }
+            )
+        } else {
             Text(Self.contextLine(context))
                 .font(VoiceMuxFont.font(.footnote))
                 .foregroundStyle(AgentCaptionInk.color(.secondary, on: .pill, theme: theme))
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .padding(.horizontal, 14)
+                .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
-                .ghosttyChromeGlass(in: Capsule(style: .continuous), isInteractive: false)
-                .accessibilityIdentifier("agent.voice.context")
-            Spacer(minLength: 0)
+        }
+    }
+
+    /// Docks the agent, then opens the terminal's menu from `part` of its location.
+    private func openMenu(from part: GhosttyLocationTitlePart) {
+        locationBridge?.openMenu(from: part) { present in
+            if let docking { docking.presentAfterDocking(present) } else { present() }
         }
     }
 

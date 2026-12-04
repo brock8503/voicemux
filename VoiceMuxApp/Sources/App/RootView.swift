@@ -162,6 +162,8 @@ private struct VoiceMuxWorkspaceShell: View {
     /// own presentations wait for the drawer's sheet to go.
     @StateObject private var drawerHolds = AgentDrawerHeldPresentations<DrawerHeldPresentation>(docking: AgentDrawerDocking())
     private var agentDrawerDocking: AgentDrawerDocking { drawerHolds.docking }
+    /// Where the selected terminal screen shows the agent's sheet where it is.
+    @State private var locationBridge = TerminalLocationBridge()
     @State private var presentedServerID: SavedServer.ID?
     @State private var connectionSetupSheetShowsServerSummary = true
     @State private var isConnectionSetupSheetPresented = false
@@ -922,6 +924,8 @@ private struct VoiceMuxWorkspaceShell: View {
         .agentVoiceMode(audio: model.agentAudio, docking: agentDrawerDocking)
         // Outside the agent's sheet, so the drawer and the voice screen see the calls too.
         .modifier(AgentActionsSource(tracker: model.router.activity))
+        // The selected terminal screen's location, for the top of the agent's sheet, which is presented out here.
+        .environment(locationBridge)
     }
 
     /// Where the voice screen's "!" control and escape go: the drawer, over the terminal on screen

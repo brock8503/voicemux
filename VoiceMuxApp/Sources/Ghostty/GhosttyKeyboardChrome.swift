@@ -210,8 +210,6 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     var allowsTerminalKeys = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// What the agent's highlights call the tab of the window on screen.
-    @Environment(\.agentShownWindowKey) private var agentShownWindowKey
     /// Set once the first-time glide has played, or once a swipe has found the other pages without it.
     @AppStorage("terminal.toolbar.pagesGlideShown") private var pagesGlideShown = false
     /// The first-time glide's sideways shift, 0 at rest.
@@ -225,8 +223,6 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
 
     /// The key group's width inside its glass, measured, for the width of a page of keys.
     @State private var keyAreaWidth: CGFloat = 0
-    /// The top row's width, measured, for fitting the location title.
-    @State private var topRowWidth: CGFloat = 0
 
     var body: some View {
         Group {
@@ -242,189 +238,20 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     /// Where the user is on the leading edge, and the button that opens the navigation menu on the trailing
     /// one, under a right thumb. Both open the same menu.
     private var topRow: some View {
-        let row = HStack(spacing: topRowSpacing) {
-            locationTitleButton
-            Spacer(minLength: 0)
-            navigationMenuButton
-        }
-        .frame(maxWidth: .infinity)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { topRowWidth = $0 }
-        // No GlassEffectContainer: it dims each group's hairline, and the dock above draws its own at full strength.
-        return row
-    }
-
-    private var topRowSpacing: CGFloat { isCompact ? 6 : 10 }
-    private static var titleHorizontalPadding: CGFloat { 16 }
-    private static var titleSeparator: String { " › " }
-
-    /// The room the title's text has: it may grow until it meets the menu button.
-    private var titleTextWidth: CGFloat {
-        let diameter = GhosttyKeyboardChromeSizing.dockButtonHeight + GhosttyKeyboardChromeSizing.controlGroupVerticalPadding * 2
-        return max(0, topRowWidth - topRowSpacing - diameter - Self.titleHorizontalPadding * 2)
-    }
-
-    /// The title's fonts, no larger than the system's at the extra large text size. Its capsule keeps the
-    /// dock buttons' height, so larger text, whether from Dynamic Type or a large terminal font that the app's
-    /// text follows, would spill out of it.
-    private static func titleUIFont(_ style: UIFont.TextStyle, weight: UIFont.Weight) -> UIFont {
-        let font = VoiceMuxFont.uiFont(style, weight: weight)
-        let largest = UIFont.preferredFont(
-            forTextStyle: style,
-            compatibleWith: UITraitCollection(preferredContentSizeCategory: .extraLarge)
-        ).pointSize
-        return font.pointSize > largest ? font.withSize(largest) : font
-    }
-
-    private static func measure(_ font: UIFont) -> (String) -> CGFloat {
-        { ceil(($0 as NSString).size(withAttributes: [.font: font]).width) }
-    }
-
-    /// "session › window › pane": where the user is, as the title of a menu. The session opens the menu on
-    /// the sessions, the window on the windows, the pane on the window's panes. When the row runs short the
-    /// session gives way first, then the window, then the pane; past their shortest (three letters around a "…", six for the pane) the pane takes a line of
-    /// its own over "session › window".
-    private var locationTitleButton: some View {
-        let height = GhosttyKeyboardChromeSizing.dockButtonHeight + GhosttyKeyboardChromeSizing.controlGroupVerticalPadding * 2
-        let titleFont = Self.titleUIFont(.subheadline, weight: .semibold)
-        // Until the row is measured, the whole title on one line.
-        let fit: TerminalLocationTitle.Fit = topRowWidth == 0
-            ? .oneLine(session: location.session, window: location.window, pane: location.pane)
-            : location.fit(in: titleTextWidth, separator: Self.titleSeparator, measure: Self.measure(titleFont))
-        return Group {
-            switch fit {
-            case let .oneLine(session, window, pane):
-                oneLineTitle(session: session, window: window, pane: pane)
-            case .twoLines:
-                twoLineTitle(titleFont: titleFont)
-            }
-        }
-        .lineLimit(1)
-        .frame(height: height)
-        .foregroundStyle(.primary)
-        .buttonStyle(.plain)
-        // A toolbar button like the stack across from it, so it reads as something to tap.
-        .ghosttyChromeGlass(in: Capsule(), isInteractive: true)
-        .disabled(isInteractionLocked)
-    }
-
-    private func oneLineTitle(session: String, window: String?, pane: String?) -> some View {
-        HStack(spacing: 0) {
-            sessionButton(session)
-                .padding(.leading, Self.titleHorizontalPadding)
-                .padding(.trailing, window == nil ? Self.titleHorizontalPadding : 0)
-                .layoutPriority(0)
-            if let window {
-                windowButton(Self.titleSeparator + window)
-                    .padding(.trailing, pane == nil ? Self.titleHorizontalPadding : 0)
-                    .layoutPriority(1)
-            }
-            if let pane {
-                paneSegment(Self.titleSeparator + pane)
-                    .padding(.trailing, Self.titleHorizontalPadding)
-                    .layoutPriority(2)
-            }
-        }
-        .font(Font(Self.titleUIFont(.subheadline, weight: .semibold)))
-    }
-
-    /// The pane (or, without one, the window) on top, and "session › window" (or the session) under it.
-    private func twoLineTitle(titleFont: UIFont) -> some View {
-        let width = titleTextWidth
-        let top = location.pane ?? location.window ?? location.session
-        let topShown = TerminalLocationTitle.shortened(
-            top, toFit: width, keeping: 6, measure: Self.measure(titleFont)
+        GhosttyLocationTitleBar(
+            location: location,
+            topLevelNoun: topLevelNoun,
+            isInteractionLocked: isInteractionLocked,
+            isCompact: isCompact,
+            openTitlePart: openTitlePart,
+            onShowNavigation: onShowNavigation,
+            onShowWindows: onShowWindows,
+            onShowPanes: onShowPanes,
+            onShowSessions: onShowSessions
         )
-        let subtitleFont = Self.titleUIFont(.caption2, weight: .medium)
-        let subtitle = TerminalLocationTitle(
-            session: location.session, window: location.pane == nil ? nil : location.window, pane: nil
-        )
-        var subSession = subtitle.session
-        var subWindow = subtitle.window
-        if case let .oneLine(session, window, _) = subtitle.fit(
-            in: width, separator: Self.titleSeparator, measure: Self.measure(subtitleFont)
-        ) {
-            subSession = session
-            subWindow = window
-        }
-        return VStack(alignment: .leading, spacing: 1) {
-            Group {
-                if location.pane != nil {
-                    paneSegment(topShown)
-                } else if location.window != nil {
-                    windowButton(topShown)
-                } else {
-                    sessionButton(topShown)
-                }
-            }
-            .font(Font(titleFont))
-            HStack(spacing: 0) {
-                if location.pane != nil || location.window != nil {
-                    sessionButton(subSession)
-                }
-                if let subWindow {
-                    Text(Self.titleSeparator)
-                    windowButton(subWindow)
-                }
-            }
-            .font(Font(subtitleFont))
-            .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, Self.titleHorizontalPadding)
-    }
-
-    private func sessionButton(_ text: String) -> some View {
-        Button(action: onShowSessions) {
-            Text(text).frame(maxHeight: .infinity).contentShape(Rectangle())
-                .titlePartOpen(openTitlePart == .session)
-        }
-        .accessibilityLabel(location.session)
-        .accessibilityHint("Open the sessions menu.")
-        .accessibilityIdentifier("terminal.navigation.title.session")
-    }
-
-    private func windowButton(_ text: String) -> some View {
-        Button(action: location.window == nil ? onShowSessions : (onShowWindows ?? onShowNavigation)) {
-            Text(text).frame(maxHeight: .infinity).contentShape(Rectangle())
-                .titlePartOpen(openTitlePart == .window)
-        }
-        .accessibilityLabel(location.window ?? location.session)
-        .accessibilityHint("Open the \(topLevelNoun.plural.lowercased()) menu.")
-        .accessibilityIdentifier("terminal.navigation.title")
-    }
-
-    @ViewBuilder
-    private func paneSegment(_ text: String) -> some View {
-        let label = Text(text).frame(maxHeight: .infinity).contentShape(Rectangle())
-            .titlePartOpen(openTitlePart == .pane)
-        if let onShowPanes, let pane = location.pane {
-            Button(action: onShowPanes) { label }
-                .accessibilityLabel(pane)
-                .accessibilityHint("Open the panes menu.")
-                .accessibilityIdentifier("terminal.navigation.title.pane")
-        } else {
-            label
-        }
-    }
-
-    /// The stack that opens the menu.
-    private var navigationMenuButton: some View {
-        let diameter = GhosttyKeyboardChromeSizing.dockButtonHeight + GhosttyKeyboardChromeSizing.controlGroupVerticalPadding * 2
-        return GhosttyKeyboardChromeDockButton(
-            systemName: "square.stack",
-            badge: nil,
-            width: diameter,
-            height: diameter,
-            accessibilityLabel: "Navigate",
-            accessibilityHint: "Switch servers, sessions, \(topLevelNoun.plural.lowercased()) and panes.",
-            accessibilityIdentifier: "terminal.navigation",
-            isEnabled: !isInteractionLocked,
-            action: onShowNavigation
-        )
-        .ghosttyChromeGlass(in: Circle(), isInteractive: true)
-        // The tab of every window: of the one on screen for the agent's actions on it, and of the others
-        // for its approvals there.
-        .agentWindowFrame(agentShownWindowKey)
-        .agentHighlightAnchor(AgentHighlightAnchorKey.windowsButton)
+        // The tab of every window: of the one on screen for the agent's actions on it, and of the others for its
+        // approvals there.
+        .environment(\.ghosttyLocationTitleMarksAgentAnchors, true)
     }
 
     @ViewBuilder
@@ -1113,5 +940,248 @@ private extension View {
     @ViewBuilder
     func titlePartOpen(_ isOpen: Bool) -> some View {
         if isOpen { foregroundStyle(VoiceMuxAccent.fill) } else { self }
+    }
+}
+
+/// "session › window › pane" on the leading edge, each part opening the navigation menu at its level, and the
+/// button that opens the menu on the trailing edge: the terminal's top row, and the top of the agent's voice
+/// screen over a terminal. `identifierPrefix` keeps the two hosts' identifiers apart ("terminal", "agent.voice").
+struct GhosttyLocationTitleBar: View {
+    let location: TerminalLocationTitle
+    let topLevelNoun: GhosttyTopLevelNoun
+    var isInteractionLocked = false
+    var isCompact = false
+    /// The part whose menu is open, tinted while it shows; nil with the menu closed.
+    var openTitlePart: GhosttyLocationTitlePart? = nil
+    var identifierPrefix = "terminal"
+    let onShowNavigation: () -> Void
+    /// Opens the menu on the windows, from the window segment.
+    var onShowWindows: (() -> Void)? = nil
+    /// Opens the menu on the current window's panes, from the pane segment; nil leaves the segment a label.
+    let onShowPanes: (() -> Void)?
+    /// Opens the menu on the server's sessions, from the session half of the title.
+    let onShowSessions: () -> Void
+
+    /// What the agent's highlights call the tab of the window on screen.
+    @Environment(\.agentShownWindowKey) private var agentShownWindowKey
+    /// Whether this is the terminal's own row, whose menu button the agent's highlights anchor to.
+    @Environment(\.ghosttyLocationTitleMarksAgentAnchors) private var marksAgentAnchors
+    /// The row's width, measured, for fitting the location title.
+    @State private var topRowWidth: CGFloat = 0
+
+    /// Where the user is on the leading edge, and the button that opens the navigation menu on the trailing
+    /// one, under a right thumb. Both open the same menu.
+    var body: some View {
+        let row = HStack(spacing: topRowSpacing) {
+            locationTitleButton
+            Spacer(minLength: 0)
+            navigationMenuButton
+        }
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { topRowWidth = $0 }
+        // No GlassEffectContainer: it dims each group's hairline, and the dock above draws its own at full strength.
+        return row
+    }
+
+    private var topRowSpacing: CGFloat { isCompact ? 6 : 10 }
+    private static var titleHorizontalPadding: CGFloat { 16 }
+    private static var titleSeparator: String { " › " }
+
+    /// The room the title's text has: it may grow until it meets the menu button.
+    private var titleTextWidth: CGFloat {
+        let diameter = GhosttyKeyboardChromeSizing.dockButtonHeight + GhosttyKeyboardChromeSizing.controlGroupVerticalPadding * 2
+        return max(0, topRowWidth - topRowSpacing - diameter - Self.titleHorizontalPadding * 2)
+    }
+
+    /// The title's fonts, no larger than the system's at the extra large text size. Its capsule keeps the
+    /// dock buttons' height, so larger text, whether from Dynamic Type or a large terminal font that the app's
+    /// text follows, would spill out of it.
+    private static func titleUIFont(_ style: UIFont.TextStyle, weight: UIFont.Weight) -> UIFont {
+        let font = VoiceMuxFont.uiFont(style, weight: weight)
+        let largest = UIFont.preferredFont(
+            forTextStyle: style,
+            compatibleWith: UITraitCollection(preferredContentSizeCategory: .extraLarge)
+        ).pointSize
+        return font.pointSize > largest ? font.withSize(largest) : font
+    }
+
+    private static func measure(_ font: UIFont) -> (String) -> CGFloat {
+        { ceil(($0 as NSString).size(withAttributes: [.font: font]).width) }
+    }
+
+    /// "session › window › pane": where the user is, as the title of a menu. The session opens the menu on
+    /// the sessions, the window on the windows, the pane on the window's panes. When the row runs short the
+    /// session gives way first, then the window, then the pane; past their shortest (three letters around a "…", six for the pane) the pane takes a line of
+    /// its own over "session › window".
+    private var locationTitleButton: some View {
+        let height = GhosttyKeyboardChromeSizing.dockButtonHeight + GhosttyKeyboardChromeSizing.controlGroupVerticalPadding * 2
+        let titleFont = Self.titleUIFont(.subheadline, weight: .semibold)
+        // Until the row is measured, the whole title on one line.
+        let fit: TerminalLocationTitle.Fit = topRowWidth == 0
+            ? .oneLine(session: location.session, window: location.window, pane: location.pane)
+            : location.fit(in: titleTextWidth, separator: Self.titleSeparator, measure: Self.measure(titleFont))
+        return Group {
+            switch fit {
+            case let .oneLine(session, window, pane):
+                oneLineTitle(session: session, window: window, pane: pane)
+            case .twoLines:
+                twoLineTitle(titleFont: titleFont)
+            }
+        }
+        .lineLimit(1)
+        .frame(height: height)
+        .foregroundStyle(.primary)
+        .buttonStyle(.plain)
+        // A toolbar button like the stack across from it, so it reads as something to tap.
+        .ghosttyChromeGlass(in: Capsule(), isInteractive: true)
+        .disabled(isInteractionLocked)
+    }
+
+    private func oneLineTitle(session: String, window: String?, pane: String?) -> some View {
+        HStack(spacing: 0) {
+            sessionButton(session)
+                .padding(.leading, Self.titleHorizontalPadding)
+                .padding(.trailing, window == nil ? Self.titleHorizontalPadding : 0)
+                .layoutPriority(0)
+            if let window {
+                windowButton(Self.titleSeparator + window)
+                    .padding(.trailing, pane == nil ? Self.titleHorizontalPadding : 0)
+                    .layoutPriority(1)
+            }
+            if let pane {
+                paneSegment(Self.titleSeparator + pane)
+                    .padding(.trailing, Self.titleHorizontalPadding)
+                    .layoutPriority(2)
+            }
+        }
+        .font(Font(Self.titleUIFont(.subheadline, weight: .semibold)))
+    }
+
+    /// The pane (or, without one, the window) on top, and "session › window" (or the session) under it.
+    private func twoLineTitle(titleFont: UIFont) -> some View {
+        let width = titleTextWidth
+        let top = location.pane ?? location.window ?? location.session
+        let topShown = TerminalLocationTitle.shortened(
+            top, toFit: width, keeping: 6, measure: Self.measure(titleFont)
+        )
+        let subtitleFont = Self.titleUIFont(.caption2, weight: .medium)
+        let subtitle = TerminalLocationTitle(
+            session: location.session, window: location.pane == nil ? nil : location.window, pane: nil
+        )
+        var subSession = subtitle.session
+        var subWindow = subtitle.window
+        if case let .oneLine(session, window, _) = subtitle.fit(
+            in: width, separator: Self.titleSeparator, measure: Self.measure(subtitleFont)
+        ) {
+            subSession = session
+            subWindow = window
+        }
+        return VStack(alignment: .leading, spacing: 1) {
+            Group {
+                if location.pane != nil {
+                    paneSegment(topShown)
+                } else if location.window != nil {
+                    windowButton(topShown)
+                } else {
+                    sessionButton(topShown)
+                }
+            }
+            .font(Font(titleFont))
+            HStack(spacing: 0) {
+                if location.pane != nil || location.window != nil {
+                    sessionButton(subSession)
+                }
+                if let subWindow {
+                    Text(Self.titleSeparator)
+                    windowButton(subWindow)
+                }
+            }
+            .font(Font(subtitleFont))
+            .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, Self.titleHorizontalPadding)
+    }
+
+    private func sessionButton(_ text: String) -> some View {
+        Button(action: onShowSessions) {
+            Text(text).frame(maxHeight: .infinity).contentShape(Rectangle())
+                .titlePartOpen(openTitlePart == .session)
+        }
+        .accessibilityLabel(location.session)
+        .accessibilityHint("Open the sessions menu.")
+        .accessibilityIdentifier("\(identifierPrefix).navigation.title.session")
+    }
+
+    private func windowButton(_ text: String) -> some View {
+        Button(action: location.window == nil ? onShowSessions : (onShowWindows ?? onShowNavigation)) {
+            Text(text).frame(maxHeight: .infinity).contentShape(Rectangle())
+                .titlePartOpen(openTitlePart == .window)
+        }
+        .accessibilityLabel(location.window ?? location.session)
+        .accessibilityHint("Open the \(topLevelNoun.plural.lowercased()) menu.")
+        .accessibilityIdentifier("\(identifierPrefix).navigation.title")
+    }
+
+    @ViewBuilder
+    private func paneSegment(_ text: String) -> some View {
+        let label = Text(text).frame(maxHeight: .infinity).contentShape(Rectangle())
+            .titlePartOpen(openTitlePart == .pane)
+        if let onShowPanes, let pane = location.pane {
+            Button(action: onShowPanes) { label }
+                .accessibilityLabel(pane)
+                .accessibilityHint("Open the panes menu.")
+                .accessibilityIdentifier("\(identifierPrefix).navigation.title.pane")
+        } else {
+            label
+        }
+    }
+
+    /// The stack that opens the menu.
+    private var navigationMenuButton: some View {
+        let diameter = GhosttyKeyboardChromeSizing.dockButtonHeight + GhosttyKeyboardChromeSizing.controlGroupVerticalPadding * 2
+        return GhosttyKeyboardChromeDockButton(
+            systemName: "square.stack",
+            badge: nil,
+            width: diameter,
+            height: diameter,
+            accessibilityLabel: "Navigate",
+            accessibilityHint: "Switch servers, sessions, \(topLevelNoun.plural.lowercased()) and panes.",
+            accessibilityIdentifier: "\(identifierPrefix).navigation",
+            isEnabled: !isInteractionLocked,
+            action: onShowNavigation
+        )
+        .ghosttyChromeGlass(in: Circle(), isInteractive: true)
+        .modifier(GhosttyNavigationAgentAnchors(isMarked: marksAgentAnchors, shownWindowKey: agentShownWindowKey))
+    }
+}
+
+/// The terminal's own navigation button is where the agent's highlights point at windows; a copy of it elsewhere
+/// (the agent's voice screen) isn't.
+private struct GhosttyNavigationAgentAnchors: ViewModifier {
+    let isMarked: Bool
+    let shownWindowKey: String?
+
+    func body(content: Content) -> some View {
+        if isMarked {
+            content
+                // The tab of every window: of the one on screen for the agent's actions on it, and of the others
+                // for its approvals there.
+                .agentWindowFrame(shownWindowKey)
+                .agentHighlightAnchor(AgentHighlightAnchorKey.windowsButton)
+        } else {
+            content
+        }
+    }
+}
+
+private struct GhosttyLocationTitleMarksAgentAnchorsKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Whether a `GhosttyLocationTitleBar` is the terminal's own, whose menu button the agent's highlights anchor to.
+    var ghosttyLocationTitleMarksAgentAnchors: Bool {
+        get { self[GhosttyLocationTitleMarksAgentAnchorsKey.self] }
+        set { self[GhosttyLocationTitleMarksAgentAnchorsKey.self] = newValue }
     }
 }
