@@ -149,9 +149,9 @@ private struct VoiceMuxWorkspaceShell: View {
     /// What the terminal's effective font size depends on, so app text follows it.
     private var terminalFontSizeInputs: [String] {
         [
-            model.terminalSettings.fontSize.map { "\($0)" } ?? "default",
+            model.onScreenTerminalSettings.fontSize.map { "\($0)" } ?? "default",
             "\(rootDynamicTypeSize)",
-            model.terminalSettings.font?.postScriptName ?? "default",
+            model.onScreenTerminalSettings.font?.postScriptName ?? "default",
         ]
     }
     @ObservedObject var model: VoiceMuxRootModel
@@ -195,7 +195,7 @@ private struct VoiceMuxWorkspaceShell: View {
         #endif
         .onChange(of: terminalFontSizeInputs, initial: true) { _, _ in
             VoiceMuxFontScale.shared.update(
-                terminalFontSize: GhosttyTerminalAppearancePolicy.currentDeviceFontSize(settings: model.terminalSettings)
+                terminalFontSize: GhosttyTerminalAppearancePolicy.currentDeviceFontSize(settings: model.onScreenTerminalSettings)
             )
             VoiceMuxFontAppearance.apply()
         }
@@ -297,7 +297,7 @@ private struct VoiceMuxWorkspaceShell: View {
             // back to the system's colours.
             .voicemuxAppTheme(shownTerminalTheme)
             .voicemuxSheetPresentationBackground()
-            .ghosttyTerminalChromePresentation(model.terminalSettings.theme)
+            .ghosttyTerminalChromePresentation(model.onScreenTerminalSettings.theme)
             .tailscaleSSHCheckAlert(
                 request: $tailscaleSSHCheckRequest,
                 isActive: true
@@ -323,7 +323,7 @@ private struct VoiceMuxWorkspaceShell: View {
             .agentSettingsEnvironment(agentSettingsActions, developer: agentDeveloperActions)
             .voicemuxAppTheme(shownTerminalTheme)
             .voicemuxSheetPresentationBackground()
-            .ghosttyTerminalChromePresentation(model.terminalSettings.theme)
+            .ghosttyTerminalChromePresentation(model.onScreenTerminalSettings.theme)
         }
         .sheet(
             isPresented: $isConnectionSetupSheetPresented,
@@ -714,8 +714,6 @@ private struct VoiceMuxWorkspaceShell: View {
         return id
     }
 
-    /// The terminal on screen sets the window's theme. Terminals stay alive
-    /// behind Home, which wears the default terminal theme from settings.
     private var isAgentSetUp: Bool {
         !(model.agentConfiguration?.agentID.isEmpty ?? true)
     }
@@ -732,10 +730,12 @@ private struct VoiceMuxWorkspaceShell: View {
         }
     }
 
+    /// The terminal on screen sets the window's theme. Terminals stay alive
+    /// behind Home, which wears the library's theme: this device's, else the built-in one.
     private var shownTerminalTheme: TerminalTheme {
         guard let selectedTerminalID,
               let entry = model.activeTerminalScreenEntries.first(where: { $0.id == selectedTerminalID })
-        else { return model.terminalSettings.theme }
+        else { return model.onScreenTerminalSettings.theme }
         return entry.presentation.terminalTheme
     }
 

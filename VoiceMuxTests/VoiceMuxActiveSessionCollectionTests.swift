@@ -157,7 +157,7 @@ final class VoiceMuxActiveSessionCollectionTests: XCTestCase {
         var sessions = [session]
         let updated = TerminalSettings(fontSize: nil, theme: .voicemuxLight)
 
-        VoiceMuxActiveSessionCollection.refreshTerminalSettings(updated, in: &sessions)
+        VoiceMuxActiveSessionCollection.refreshTerminalSettings(in: &sessions) { _ in updated }
 
         XCTAssertEqual(sessions.first?.instanceID, instanceID)
         XCTAssertEqual(sessions.first?.runtimeState, .connected)

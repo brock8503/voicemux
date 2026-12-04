@@ -4,7 +4,8 @@ struct VoiceMuxLibrarySSHPrewarmCurrentContext: Sendable {
     let snapshot: ConnectionLibrarySnapshot
     let isLibraryVisible: Bool
     let activeServerIDs: Set<SavedServer.ID>
-    let terminalSettings: TerminalSettings
+    /// Each server's settings, as a session opened on it now would get them.
+    let terminalSettings: VoiceMuxLibrarySSHPrewarmCoordinator.TerminalSettingsProvider
 }
 
 @MainActor
@@ -16,6 +17,8 @@ final class VoiceMuxLibrarySSHPrewarmCoordinator {
     typealias SSHConnectionPrewarmer = @Sendable (SessionTarget) async -> Void
     typealias CurrentContextProvider = @MainActor @Sendable () -> VoiceMuxLibrarySSHPrewarmCurrentContext?
     typealias EligibleTargetHandler = @MainActor @Sendable (SessionTarget) -> Void
+    /// A server's settings, so a prewarmed target matches the one its session opens with.
+    typealias TerminalSettingsProvider = @Sendable (SavedServer.ID) -> TerminalSettings
 
     private let limit: Int
     private let authResolver: AuthResolver
@@ -40,7 +43,7 @@ final class VoiceMuxLibrarySSHPrewarmCoordinator {
     func schedule(
         snapshot: ConnectionLibrarySnapshot,
         activeServerIDs: Set<SavedServer.ID>,
-        terminalSettings: TerminalSettings,
+        terminalSettings: @escaping TerminalSettingsProvider,
         currentContext: @escaping CurrentContextProvider,
         onEligibleTarget: @escaping EligibleTargetHandler
     ) {
@@ -68,7 +71,7 @@ final class VoiceMuxLibrarySSHPrewarmCoordinator {
                         server: candidate.server,
                         workspace: candidate.workspace,
                         sshAuth: sshAuth,
-                        terminalSettings: terminalSettings
+                        terminalSettings: terminalSettings(candidate.server.id)
                     )
                     guard target.sshAuth.credential != .none else {
                         await self?.traceSkipped(
@@ -129,7 +132,7 @@ final class VoiceMuxLibrarySSHPrewarmCoordinator {
                     server: currentServer,
                     workspace: currentWorkspace,
                     sshAuth: try await authResolver(currentServer, context.snapshot),
-                    terminalSettings: context.terminalSettings
+                    terminalSettings: context.terminalSettings(currentServer.id)
                 )
             } catch {
                 currentTarget = nil
@@ -147,7 +150,7 @@ final class VoiceMuxLibrarySSHPrewarmCoordinator {
             currentServer: currentServer,
             currentWorkspace: currentWorkspace,
             currentTarget: currentTarget,
-            currentTerminalSettings: context.terminalSettings,
+            currentTerminalSettings: context.terminalSettings(candidate.server.id),
             hasActiveSessionOnServer: hasActiveSessionOnServer
         ) {
         case .eligible(let eligibleTarget):

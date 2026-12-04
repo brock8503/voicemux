@@ -36,13 +36,13 @@ final class VoiceMuxLibrarySSHPrewarmCoordinatorTests: XCTestCase {
         coordinator.schedule(
             snapshot: snapshot,
             activeServerIDs: [],
-            terminalSettings: .default,
+            terminalSettings: { _ in .default },
             currentContext: {
                 VoiceMuxLibrarySSHPrewarmCurrentContext(
                     snapshot: snapshot,
                     isLibraryVisible: true,
                     activeServerIDs: [],
-                    terminalSettings: .default
+                    terminalSettings: { _ in .default }
                 )
             },
             onEligibleTarget: { target in
@@ -59,6 +59,53 @@ final class VoiceMuxLibrarySSHPrewarmCoordinatorTests: XCTestCase {
         XCTAssertEqual(
             eligibleTargets.map(\.workspace.id),
             [newFirstWorkspace.id, secondWorkspace.id]
+        )
+    }
+
+    func testScheduleGivesEachServerItsOwnTerminalSettings() async {
+        let firstServer = makePrewarmCoordinatorServer(displayName: "First")
+        let secondServer = makePrewarmCoordinatorServer(displayName: "Second")
+        let firstWorkspace = makePrewarmCoordinatorWorkspace(serverID: firstServer.id, sessionName: "first")
+        let secondWorkspace = makePrewarmCoordinatorWorkspace(serverID: secondServer.id, sessionName: "second")
+        let snapshot = ConnectionLibrarySnapshot(
+            servers: [firstServer, secondServer],
+            workspaces: [firstWorkspace, secondWorkspace]
+        )
+        let auth = LibraryPrewarmAuthResolver()
+        await auth.setPassword("first-secret", for: firstServer.id)
+        await auth.setPassword("second-secret", for: secondServer.id)
+        let prewarmer = RecordingLibraryPrewarmer()
+        let coordinator = makePrewarmCoordinator(auth: auth, prewarmer: prewarmer)
+        let themes: [SavedServer.ID: TerminalTheme] = [firstServer.id: .voicemuxDark, secondServer.id: .voicemuxLight]
+        let settings: @Sendable (SavedServer.ID) -> TerminalSettings = { id in
+            TerminalSettings(fontSize: nil, theme: themes[id] ?? .dracula)
+        }
+        var eligibleTargets: [SessionTarget] = []
+
+        coordinator.schedule(
+            snapshot: snapshot,
+            activeServerIDs: [],
+            terminalSettings: settings,
+            currentContext: {
+                VoiceMuxLibrarySSHPrewarmCurrentContext(
+                    snapshot: snapshot,
+                    isLibraryVisible: true,
+                    activeServerIDs: [],
+                    terminalSettings: settings
+                )
+            },
+            onEligibleTarget: { target in
+                eligibleTargets.append(target)
+            }
+        )
+
+        let didPrewarm = await waitForLibraryPrewarm {
+            await prewarmer.targets().count == 2 && eligibleTargets.count == 2
+        }
+        XCTAssertTrue(didPrewarm)
+        XCTAssertEqual(
+            Dictionary(uniqueKeysWithValues: eligibleTargets.map { ($0.server.id, $0.terminalSettings.theme) }),
+            themes
         )
     }
 
@@ -80,13 +127,13 @@ final class VoiceMuxLibrarySSHPrewarmCoordinatorTests: XCTestCase {
         coordinator.schedule(
             snapshot: snapshot,
             activeServerIDs: [],
-            terminalSettings: .default,
+            terminalSettings: { _ in .default },
             currentContext: {
                 VoiceMuxLibrarySSHPrewarmCurrentContext(
                     snapshot: snapshot,
                     isLibraryVisible: true,
                     activeServerIDs: [],
-                    terminalSettings: .default
+                    terminalSettings: { _ in .default }
                 )
             },
             onEligibleTarget: { target in
@@ -101,13 +148,13 @@ final class VoiceMuxLibrarySSHPrewarmCoordinatorTests: XCTestCase {
         coordinator.schedule(
             snapshot: .empty,
             activeServerIDs: [],
-            terminalSettings: .default,
+            terminalSettings: { _ in .default },
             currentContext: {
                 VoiceMuxLibrarySSHPrewarmCurrentContext(
                     snapshot: .empty,
                     isLibraryVisible: true,
                     activeServerIDs: [],
-                    terminalSettings: .default
+                    terminalSettings: { _ in .default }
                 )
             },
             onEligibleTarget: { target in
@@ -138,13 +185,13 @@ final class VoiceMuxLibrarySSHPrewarmCoordinatorTests: XCTestCase {
         coordinator.schedule(
             snapshot: snapshot,
             activeServerIDs: [],
-            terminalSettings: .default,
+            terminalSettings: { _ in .default },
             currentContext: {
                 VoiceMuxLibrarySSHPrewarmCurrentContext(
                     snapshot: snapshot,
                     isLibraryVisible: true,
                     activeServerIDs: [],
-                    terminalSettings: .default
+                    terminalSettings: { _ in .default }
                 )
             },
             onEligibleTarget: { target in
@@ -191,13 +238,13 @@ final class VoiceMuxLibrarySSHPrewarmCoordinatorTests: XCTestCase {
         coordinator.schedule(
             snapshot: oldSnapshot,
             activeServerIDs: [],
-            terminalSettings: .default,
+            terminalSettings: { _ in .default },
             currentContext: {
                 VoiceMuxLibrarySSHPrewarmCurrentContext(
                     snapshot: currentSnapshot,
                     isLibraryVisible: true,
                     activeServerIDs: [],
-                    terminalSettings: .default
+                    terminalSettings: { _ in .default }
                 )
             },
             onEligibleTarget: { target in
@@ -213,13 +260,13 @@ final class VoiceMuxLibrarySSHPrewarmCoordinatorTests: XCTestCase {
         coordinator.schedule(
             snapshot: newSnapshot,
             activeServerIDs: [],
-            terminalSettings: .default,
+            terminalSettings: { _ in .default },
             currentContext: {
                 VoiceMuxLibrarySSHPrewarmCurrentContext(
                     snapshot: currentSnapshot,
                     isLibraryVisible: true,
                     activeServerIDs: [],
-                    terminalSettings: .default
+                    terminalSettings: { _ in .default }
                 )
             },
             onEligibleTarget: { target in
@@ -265,13 +312,13 @@ final class VoiceMuxLibrarySSHPrewarmCoordinatorTests: XCTestCase {
         coordinator.schedule(
             snapshot: snapshot,
             activeServerIDs: [],
-            terminalSettings: .default,
+            terminalSettings: { _ in .default },
             currentContext: {
                 VoiceMuxLibrarySSHPrewarmCurrentContext(
                     snapshot: snapshot,
                     isLibraryVisible: true,
                     activeServerIDs: [],
-                    terminalSettings: .default
+                    terminalSettings: { _ in .default }
                 )
             },
             onEligibleTarget: { target in
@@ -313,13 +360,13 @@ final class VoiceMuxLibrarySSHPrewarmCoordinatorTests: XCTestCase {
         coordinator.schedule(
             snapshot: snapshot,
             activeServerIDs: [],
-            terminalSettings: .default,
+            terminalSettings: { _ in .default },
             currentContext: {
                 VoiceMuxLibrarySSHPrewarmCurrentContext(
                     snapshot: snapshot,
                     isLibraryVisible: true,
                     activeServerIDs: [],
-                    terminalSettings: .default
+                    terminalSettings: { _ in .default }
                 )
             },
             onEligibleTarget: { target in
@@ -350,13 +397,13 @@ final class VoiceMuxLibrarySSHPrewarmCoordinatorTests: XCTestCase {
         coordinator.schedule(
             snapshot: snapshot,
             activeServerIDs: [],
-            terminalSettings: .default,
+            terminalSettings: { _ in .default },
             currentContext: {
                 VoiceMuxLibrarySSHPrewarmCurrentContext(
                     snapshot: snapshot,
                     isLibraryVisible: false,
                     activeServerIDs: [],
-                    terminalSettings: .default
+                    terminalSettings: { _ in .default }
                 )
             },
             onEligibleTarget: { target in
@@ -385,13 +432,13 @@ final class VoiceMuxLibrarySSHPrewarmCoordinatorTests: XCTestCase {
         coordinator.schedule(
             snapshot: snapshot,
             activeServerIDs: [],
-            terminalSettings: .default,
+            terminalSettings: { _ in .default },
             currentContext: {
                 VoiceMuxLibrarySSHPrewarmCurrentContext(
                     snapshot: snapshot,
                     isLibraryVisible: true,
                     activeServerIDs: [server.id],
-                    terminalSettings: .default
+                    terminalSettings: { _ in .default }
                 )
             },
             onEligibleTarget: { target in
@@ -426,13 +473,13 @@ final class VoiceMuxLibrarySSHPrewarmCoordinatorTests: XCTestCase {
         coordinator.schedule(
             snapshot: snapshot,
             activeServerIDs: [],
-            terminalSettings: .default,
+            terminalSettings: { _ in .default },
             currentContext: {
                 VoiceMuxLibrarySSHPrewarmCurrentContext(
                     snapshot: snapshot,
                     isLibraryVisible: true,
                     activeServerIDs: [],
-                    terminalSettings: TerminalSettings(fontSize: 14, theme: .voicemuxDark)
+                    terminalSettings: { _ in TerminalSettings(fontSize: 14, theme: .voicemuxDark) }
                 )
             },
             onEligibleTarget: { target in

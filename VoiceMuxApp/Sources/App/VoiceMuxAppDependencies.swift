@@ -42,6 +42,8 @@ struct VoiceMuxAppDependencies: Sendable {
     let trustedHostStore: TrustedHostStore
     /// Each server's last-read `@voicemux-*` tmux options.
     let tmuxConfigCache: any TmuxConfigCacheStore
+    /// The multipane zoom a session gets when neither this device nor the server's tmux options set it.
+    let defaultZoomMultipaneWindows: Bool
     let publicKeyInstaller: SSHPublicKeyInstaller
     /// Where the agent's configuration and app secret are kept.
     let agentCredentialStore: any AgentCredentialStore
@@ -141,6 +143,7 @@ struct VoiceMuxAppDependencies: Sendable {
             _ credentialStore: any SSHCredentialStore
         ) async throws -> Bool = VoiceMuxAppDependencies.liveDebugConnectionSeeder,
         tmuxConfigCache: any TmuxConfigCacheStore = InMemoryTmuxConfigCacheStore(),
+        defaultZoomMultipaneWindows: Bool = false,
         agentCredentialStore: any AgentCredentialStore,
         agentTransportFactory: @escaping @MainActor @Sendable (AgentConfiguration) -> any AgentTransport,
         agentMicrophonePermission: any AgentMicrophonePermission = LiveAgentMicrophonePermission()
@@ -176,6 +179,7 @@ struct VoiceMuxAppDependencies: Sendable {
         self.sshAccessVerifier = sshAccessVerifier
         self.debugConnectionSeeder = debugConnectionSeeder
         self.tmuxConfigCache = tmuxConfigCache
+        self.defaultZoomMultipaneWindows = defaultZoomMultipaneWindows
         self.agentCredentialStore = agentCredentialStore
         self.agentTransportFactory = agentTransportFactory
         self.agentMicrophonePermission = agentMicrophonePermission
@@ -255,6 +259,7 @@ struct VoiceMuxAppDependencies: Sendable {
                 trustedHostStore: trustedHostStore
             ),
             tmuxConfigCache: FileBackedTmuxConfigCacheStore(rootURL: root),
+            defaultZoomMultipaneWindows: deviceDefaultZoomMultipaneWindows,
             agentCredentialStore: agentCredentialStore,
             agentTransportFactory: agentTransportFactory,
             agentMicrophonePermission: agentMicrophonePermission
@@ -668,15 +673,15 @@ struct VoiceMuxAppDependencies: Sendable {
         let scriptedAgent = uiTestingScriptedAgent()
         // A test that changes windows and panes has a simulated server that answers what it is asked.
         let simulatedTmux = SimulatedTmuxServer(environment: VoiceMuxProcessEnvironment.current)
+        // A simulated server keeps every pane of a window on screen unless its test asks for the zoom.
+        let defaultZoomMultipaneWindows = simulatedTmux.map(\.zoomsMultipaneWindows) ?? deviceDefaultZoomMultipaneWindows
 
         return VoiceMuxAppDependencies(
             profileRepository: InMemoryConnectionProfileRepository(),
             settingsRepository: InMemoryTerminalSettingsRepository(
                 settings: {
                     var settings = TerminalSettings.default
-                    // A simulated server keeps every pane of a window on screen unless its test asks for the zoom.
-                    settings.zoomMultipaneWindowsByDefault = simulatedTmux.map(\.zoomsMultipaneWindows)
-                        ?? deviceDefaultZoomMultipaneWindows
+                    settings.zoomMultipaneWindowsByDefault = defaultZoomMultipaneWindows
                     if let toolbarKeys = uiTestingToolbarKeys() { settings.toolbarKeys = toolbarKeys }
                     // A test or screenshot that needs a theme other than the default names it.
                     if let theme = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_THEME"]
@@ -756,6 +761,7 @@ struct VoiceMuxAppDependencies: Sendable {
                 }
             },
             tmuxConfigCache: InMemoryTmuxConfigCacheStore(),
+            defaultZoomMultipaneWindows: defaultZoomMultipaneWindows,
             agentCredentialStore: scriptedAgent?.store ?? InMemoryAgentCredentialStore(),
             // Without a script the store is empty, so a launch fails before it asks for a transport.
             agentTransportFactory: scriptedAgent?.factory ?? { @MainActor @Sendable _ in

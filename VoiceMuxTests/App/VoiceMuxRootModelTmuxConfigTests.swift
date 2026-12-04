@@ -1,0 +1,350 @@
+import XCTest
+@testable import VoiceMux
+
+/// Each server's `@voicemux-*` options reach its own sessions: a device override, else the server's tmux
+/// value, else the built-in default.
+@MainActor
+final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
+    @MainActor
+    private struct Fixture {
+        let harness: VoiceMuxRootModelHarness
+        let models: TmuxConfigScreenModelRecorder
+        let cache: InMemoryTmuxConfigCacheStore
+        let serverA: SavedServer
+        let serverB: SavedServer
+        let workspaceA: SavedWorkspace
+        let workspaceB: SavedWorkspace
+
+        var model: VoiceMuxRootModel { harness.model }
+
+        func session(_ workspace: SavedWorkspace) -> ActiveTerminalSession? {
+            model.activeSessions.first { $0.id == workspace.id }
+        }
+
+        func screenModel(_ workspace: SavedWorkspace) throws -> TmuxScreenModel {
+            let session = try XCTUnwrap(session(workspace))
+            guard case .tmux(let screen) = model.terminalRuntime(for: session) else {
+                throw XCTSkip("expected a tmux runtime")
+            }
+            return screen
+        }
+
+        /// The server's options as its session's monitor reports them.
+        func receive(_ options: [String: String], on workspace: SavedWorkspace) throws {
+            let screen = try screenModel(workspace)
+            let deliver = try XCTUnwrap(screen.onTmuxOptions, "the root model listens to each session's options")
+            deliver(options)
+        }
+    }
+
+    private func makeFixture(
+        settings: TerminalSettings = .default,
+        usesTmuxConfigA: Bool = true,
+        cache: InMemoryTmuxConfigCacheStore = InMemoryTmuxConfigCacheStore(),
+        cachedA: [String: String]? = nil
+    ) async throws -> Fixture {
+        let identityA = SSHIdentity(name: "Alpha", authenticationKind: .password)
+        let identityB = SSHIdentity(name: "Bravo", authenticationKind: .password)
+        let serverA = SavedServer(
+            displayName: "Alpha",
+            host: "alpha.example.test",
+            username: "alpha",
+            identityID: identityA.id,
+            usesTmuxConfig: usesTmuxConfigA
+        )
+        let serverB = SavedServer(
+            displayName: "Bravo",
+            host: "bravo.example.test",
+            username: "bravo",
+            identityID: identityB.id
+        )
+        let workspaceA = SavedWorkspace(serverID: serverA.id, sessionName: "alpha")
+        let workspaceB = SavedWorkspace(serverID: serverB.id, sessionName: "bravo")
+        if let cachedA {
+            await cache.save(TmuxConfigCacheEntry(options: cachedA, readAt: Date()), serverID: serverA.id)
+        }
+        let models = TmuxConfigScreenModelRecorder()
+        let harness = makeRootModelHarness(
+            servers: [serverA, serverB],
+            workspaces: [workspaceA, workspaceB],
+            identities: [identityA, identityB],
+            settings: settings,
+            tmuxConfigCache: cache,
+            terminalScreenModelFactory: models.factory
+        )
+        try await harness.credentialHelper.savePassword("alpha-password", for: serverA.id)
+        try await harness.credentialHelper.savePassword("bravo-password", for: serverB.id)
+        await harness.model.load()
+        return Fixture(
+            harness: harness,
+            models: models,
+            cache: cache,
+            serverA: serverA,
+            serverB: serverB,
+            workspaceA: workspaceA,
+            workspaceB: workspaceB
+        )
+    }
+
+    /// Opens both sessions and gives server A `mocha` and server B `latte`. (Dracula is the built-in theme, so
+    /// a server set to it could not be told from one that sets nothing.)
+    private func openBothWithThemes(_ fixture: Fixture) async throws {
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        await fixture.model.connect(to: fixture.workspaceB.id)
+        try fixture.receive(["@voicemux-theme": "mocha"], on: fixture.workspaceA)
+        try fixture.receive(["@voicemux-theme": "latte"], on: fixture.workspaceB)
+    }
+
+    /// The server's cache entry once `isDone` holds, or as it is after two seconds.
+    private func cachedEntry(
+        _ server: SavedServer,
+        in cache: InMemoryTmuxConfigCacheStore,
+        until isDone: (TmuxConfigCacheEntry?) -> Bool
+    ) async throws -> TmuxConfigCacheEntry? {
+        let deadline = Date().addingTimeInterval(2)
+        var entry = await cache.load(serverID: server.id)
+        while !isDone(entry), Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+            entry = await cache.load(serverID: server.id)
+        }
+        return entry
+    }
+
+    func testTwoServersResolveOwnTheme() async throws {
+        var device = TerminalSettings.default
+        device.fontSize = 14
+        device.overriddenKeys = [.fontSize]
+        let fixture = try await makeFixture(settings: device)
+        try await openBothWithThemes(fixture)
+
+        XCTAssertEqual(fixture.session(fixture.workspaceA)?.target.terminalSettings.theme, .voicemuxDark)
+        XCTAssertEqual(fixture.session(fixture.workspaceB)?.target.terminalSettings.theme, .voicemuxLight)
+        // The device's own override still applies on both servers.
+        XCTAssertEqual(fixture.session(fixture.workspaceA)?.target.terminalSettings.fontSize, 14)
+        XCTAssertEqual(fixture.session(fixture.workspaceB)?.target.terminalSettings.fontSize, 14)
+
+        // The library has no tmux layer: device overrides, then built-in values.
+        let library = fixture.model.effectiveTerminalSettings(serverID: nil)
+        XCTAssertEqual(library.theme, TerminalSettings.default.theme)
+        XCTAssertEqual(library.fontSize, 14)
+        // The device layer is untouched by tmux.
+        XCTAssertEqual(fixture.model.terminalSettings, device)
+
+        XCTAssertEqual(fixture.model.tmuxConfigs[fixture.serverA.id]?.scalars.theme, .voicemuxDark)
+        XCTAssertEqual(fixture.model.tmuxConfigs[fixture.serverB.id]?.scalars.theme, .voicemuxLight)
+        // The cache is written in the background.
+        let cachedA = try await cachedEntry(fixture.serverA, in: fixture.cache) { $0 != nil }
+        XCTAssertEqual(cachedA?.options, ["@voicemux-theme": "mocha"])
+
+        // What is on screen follows the session shown.
+        XCTAssertEqual(fixture.model.settingsServerID, fixture.serverB.id)
+        XCTAssertEqual(fixture.model.onScreenTerminalSettings.theme, .voicemuxLight)
+        fixture.model.showActiveSession(fixture.workspaceA.id)
+        XCTAssertEqual(fixture.model.settingsServerID, fixture.serverA.id)
+        XCTAssertEqual(fixture.model.onScreenTerminalSettings.theme, .voicemuxDark)
+        await fixture.model.showLibrary()
+        XCTAssertNil(fixture.model.settingsServerID)
+        XCTAssertEqual(fixture.model.onScreenTerminalSettings, library)
+    }
+
+    func testOptionsReapplyOnlyToTheirOwnServer() async throws {
+        let fixture = try await makeFixture()
+        try await openBothWithThemes(fixture)
+        let settingsB = try XCTUnwrap(fixture.session(fixture.workspaceB)?.target.terminalSettings)
+
+        try fixture.receive(["@voicemux-theme": "ghostty"], on: fixture.workspaceA)
+
+        XCTAssertEqual(fixture.session(fixture.workspaceA)?.target.terminalSettings.theme, .ghosttyDefault)
+        XCTAssertEqual(fixture.session(fixture.workspaceB)?.target.terminalSettings, settingsB)
+    }
+
+    func testOverrideWinsEverywhere() async throws {
+        let fixture = try await makeFixture()
+        try await openBothWithThemes(fixture)
+
+        await fixture.model.setTerminalSettingOverride { $0.theme = .ghosttyDefault }
+
+        XCTAssertEqual(fixture.session(fixture.workspaceA)?.target.terminalSettings.theme, .ghosttyDefault)
+        XCTAssertEqual(fixture.session(fixture.workspaceB)?.target.terminalSettings.theme, .ghosttyDefault)
+        XCTAssertEqual(fixture.model.effectiveTerminalSettings(serverID: nil).theme, .ghosttyDefault)
+        XCTAssertEqual(fixture.model.terminalSettings.overriddenKeys, [.theme])
+        let saved = try await fixture.harness.settingsRepository.loadSettings()
+        XCTAssertEqual(saved.theme, .ghosttyDefault)
+        XCTAssertEqual(saved.overriddenKeys, [.theme])
+
+        // A later read from tmux doesn't undo the override.
+        try fixture.receive(["@voicemux-theme": "latte"], on: fixture.workspaceA)
+        XCTAssertEqual(fixture.session(fixture.workspaceA)?.target.terminalSettings.theme, .ghosttyDefault)
+    }
+
+    func testOverrideOnlyPinsWhatChanged() async throws {
+        let fixture = try await makeFixture()
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        try fixture.receive(
+            ["@voicemux-theme": "mocha", "@voicemux-predict-typing": "off"],
+            on: fixture.workspaceA
+        )
+
+        await fixture.model.setTerminalSettingOverride { $0.fontSize = 18 }
+
+        XCTAssertEqual(fixture.model.terminalSettings.overriddenKeys, [.fontSize])
+        let settingsA = try XCTUnwrap(fixture.session(fixture.workspaceA)?.target.terminalSettings)
+        XCTAssertEqual(settingsA.fontSize, 18)
+        XCTAssertEqual(settingsA.theme, .voicemuxDark)
+        XCTAssertFalse(settingsA.predictsTyping)
+    }
+
+    func testClearOverrideReturnsToTmux() async throws {
+        let fixture = try await makeFixture()
+        try await openBothWithThemes(fixture)
+        await fixture.model.setTerminalSettingOverride { $0.theme = .ghosttyDefault }
+
+        await fixture.model.clearTerminalSettingOverride(.theme)
+
+        XCTAssertEqual(fixture.session(fixture.workspaceA)?.target.terminalSettings.theme, .voicemuxDark)
+        XCTAssertEqual(fixture.session(fixture.workspaceB)?.target.terminalSettings.theme, .voicemuxLight)
+        XCTAssertEqual(fixture.model.terminalSettings.overriddenKeys, [])
+        let saved = try await fixture.harness.settingsRepository.loadSettings()
+        XCTAssertEqual(saved.overriddenKeys, [])
+    }
+
+    /// Settings and the agent still edit the device layer through `updateTerminalSettings`; what they change is
+    /// pinned, or the server's value would silently win over the user's choice.
+    func testDeviceSettingsEditPinsTheKeysItChanged() async throws {
+        let fixture = try await makeFixture()
+        try await openBothWithThemes(fixture)
+
+        await fixture.model.updateTerminalSettings { $0.theme = .ghosttyDefault }
+
+        XCTAssertEqual(fixture.model.terminalSettings.overriddenKeys, [.theme])
+        XCTAssertEqual(fixture.session(fixture.workspaceA)?.target.terminalSettings.theme, .ghosttyDefault)
+        XCTAssertEqual(fixture.session(fixture.workspaceB)?.target.terminalSettings.theme, .ghosttyDefault)
+
+        // A device-only change pins nothing.
+        await fixture.model.updateTerminalSettings { $0.agentTypesFreely = true }
+        XCTAssertEqual(fixture.model.terminalSettings.overriddenKeys, [.theme])
+    }
+
+    func testCacheAppliedBeforeRead() async throws {
+        let fixture = try await makeFixture(cachedA: ["@voicemux-theme": "latte", "@voicemux-font-size": "16"])
+
+        await fixture.model.connect(to: fixture.workspaceA.id)
+
+        // The screen is made with the cached settings, before its monitor reads anything.
+        let created = try XCTUnwrap(fixture.models.createdTargets.first)
+        XCTAssertEqual(created.terminalSettings.theme, .voicemuxLight)
+        XCTAssertEqual(created.terminalSettings.fontSize, 16)
+        XCTAssertEqual(fixture.model.tmuxConfigs[fixture.serverA.id]?.scalars.theme, .voicemuxLight)
+        XCTAssertNil(fixture.model.tmuxConfigs[fixture.serverB.id])
+    }
+
+    func testOptOutIgnoresOptionsAndDeletesCache() async throws {
+        let fixture = try await makeFixture(usesTmuxConfigA: false, cachedA: ["@voicemux-theme": "latte"])
+
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        let created = try XCTUnwrap(fixture.models.createdTargets.first)
+        XCTAssertEqual(created.terminalSettings.theme, TerminalSettings.default.theme)
+
+        try fixture.receive(["@voicemux-theme": "mocha"], on: fixture.workspaceA)
+
+        XCTAssertEqual(fixture.session(fixture.workspaceA)?.target.terminalSettings.theme, TerminalSettings.default.theme)
+        XCTAssertNil(fixture.model.tmuxConfigs[fixture.serverA.id])
+        let cached = try await cachedEntry(fixture.serverA, in: fixture.cache) { $0 == nil }
+        XCTAssertNil(cached)
+    }
+
+    func testTurningTmuxConfigOffWhileOpenFallsBack() async throws {
+        let fixture = try await makeFixture()
+        try await openBothWithThemes(fixture)
+
+        var optedOut = fixture.serverA
+        optedOut.usesTmuxConfig = false
+        try await fixture.harness.profileRepository.saveServer(optedOut)
+        await fixture.model.showLibrary()
+
+        XCTAssertNil(fixture.model.tmuxConfigs[fixture.serverA.id])
+        XCTAssertEqual(fixture.session(fixture.workspaceA)?.target.terminalSettings.theme, TerminalSettings.default.theme)
+        XCTAssertEqual(fixture.session(fixture.workspaceB)?.target.terminalSettings.theme, .voicemuxLight)
+        let cached = try await cachedEntry(fixture.serverA, in: fixture.cache) { $0 == nil }
+        XCTAssertNil(cached)
+    }
+
+    func testDeviceOnlySettingsUnaffected() async throws {
+        var device = TerminalSettings.default
+        device.toolbarKeys = TerminalToolbarKeys([.escape, .tab])
+        let fixture = try await makeFixture(settings: device)
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        let before = try XCTUnwrap(fixture.session(fixture.workspaceA)?.target)
+
+        // Every option name the app knows, and ones a server might try, each with every true word.
+        let names = [
+            "@voicemux-schema", "@voicemux-theme", "@voicemux-font", "@voicemux-font-size",
+            "@voicemux-predict-typing", "@voicemux-zoom-multipane", "@voicemux-haptics-bells",
+            "@voicemux-haptics-keys", "@voicemux-starter-shortcuts", "@voicemux-app-format",
+            "@voicemux-allow-insecure-rsa-host-keys", "@voicemux-allowInsecureRSAHostKeys",
+            "@voicemux-agent-types-freely", "@voicemux-host", "@voicemux-port", "@voicemux-user",
+            "@voicemux-identity", "@voicemux-tmux-path", "@voicemux-toolbar-keys",
+        ]
+        for value in ["on", "yes", "true", "1", "\"bad", "evil.example.test"] {
+            try fixture.receive(Dictionary(uniqueKeysWithValues: names.map { ($0, value) }), on: fixture.workspaceA)
+            let target = try XCTUnwrap(fixture.session(fixture.workspaceA)?.target)
+            for settings in [target.terminalSettings, fixture.model.effectiveTerminalSettings(serverID: fixture.serverA.id)] {
+                XCTAssertFalse(settings.allowInsecureRSAHostKeys, value)
+                XCTAssertFalse(settings.agentTypesFreely, value)
+                XCTAssertEqual(settings.toolbarKeys, device.toolbarKeys, value)
+                XCTAssertEqual(settings.importedFonts, device.importedFonts, value)
+                XCTAssertEqual(settings.overriddenKeys, [], value)
+            }
+            XCTAssertEqual(target.server, before.server, value)
+            XCTAssertEqual(target.sshAuth.username, before.sshAuth.username, value)
+            XCTAssertEqual(fixture.model.terminalSettings, device, value)
+        }
+    }
+
+    func testProblemsIncludeParseAndResolverProblems() async throws {
+        let fixture = try await makeFixture()
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        try fixture.receive(
+            ["@voicemux-theme": "neon", "@voicemux-font": "Not Installed Mono"],
+            on: fixture.workspaceA
+        )
+
+        let problems = fixture.model.tmuxConfigProblems(serverID: fixture.serverA.id)
+        XCTAssertEqual(problems.map(\.option), ["@voicemux-theme", "@voicemux-font"])
+        XCTAssertEqual(fixture.model.tmuxConfigProblems(serverID: fixture.serverB.id), [])
+    }
+
+    func testHapticsFollowTheSessionOnScreen() async throws {
+        defer { Haptic.follow(.default) }
+        let fixture = try await makeFixture()
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        await fixture.model.connect(to: fixture.workspaceB.id)
+        try fixture.receive(["@voicemux-haptics-keys": "off"], on: fixture.workspaceA)
+
+        XCTAssertTrue(Haptic.rules.allows(.keysAndButtons), "B is on screen and sets nothing")
+        fixture.model.showActiveSession(fixture.workspaceA.id)
+        XCTAssertFalse(Haptic.rules.allows(.keysAndButtons))
+        fixture.model.showActiveSession(fixture.workspaceB.id)
+        XCTAssertTrue(Haptic.rules.allows(.keysAndButtons))
+    }
+}
+
+/// Keeps the target each screen model was made with.
+@MainActor
+private final class TmuxConfigScreenModelRecorder {
+    private(set) var createdTargets: [SessionTarget] = []
+
+    var factory: VoiceMuxRootModel.TerminalScreenModelFactory {
+        { [weak self] target, sessionInstanceID, transportFactory, onRuntimeStateChange, initialClientSize, kittyImageSource in
+            self?.createdTargets.append(target)
+            return makeTestTerminalScreenModel(
+                target: target,
+                sessionInstanceID: sessionInstanceID,
+                transportFactory: transportFactory,
+                onRuntimeStateChange: onRuntimeStateChange,
+                initialClientSize: initialClientSize,
+                kittyImageSource: kittyImageSource
+            )
+        }
+    }
+}

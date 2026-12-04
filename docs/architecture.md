@@ -150,6 +150,40 @@ on the bottom edge draw rows under the toolbar the same way
 (`TerminalBottomOverscan`). Taps, selection, links and images in these rows hit
 what is drawn there.
 
+### tmux config
+
+A server can set some of VoiceMux's settings with `@voicemux-*` tmux options
+(the theme, font, font size, typing prediction, multipane zoom and the two
+haptics switches). The flow for each session:
+
+```text
+attach (session ready)
+-> TmuxConfigMonitor reads `show-options -g`, then again when `@voicemux-rev` changes
+-> TmuxScreenModel.onTmuxOptions
+-> VoiceMuxRootModel caches the options and parses them into tmuxConfigs[serverID]
+-> TerminalSettingsResolver
+-> that server's sessions (SessionTarget.terminalSettings and the runtime)
+```
+
+Precedence, per setting: this device's override, else the server's tmux
+value, else the built-in default. `terminalSettings` on the root model is the
+device layer; `overriddenKeys` lists the settings the device pins. An edit made
+in VoiceMux pins the settings it changed. `effectiveTerminalSettings(serverID:)`
+resolves a server's settings, and nil (the library) has no tmux layer.
+`onScreenTerminalSettings` follows the session on screen; the window's theme,
+the app's font and size, and the haptics follow it.
+
+The last options read from each server are cached in
+`tmux-config/<server-id>.json` (`TmuxConfigCacheStore`). The cache is applied
+when the library loads and before a session opens, so the session starts with
+the server's settings before its first read. The raw options are cached, so a
+newer app parses them again.
+
+A server can opt out (`SavedServer.usesTmuxConfig`). Then its options are
+dropped, its cache is deleted and its sessions fall back to the device and
+built-in values. Connection settings, credentials, host trust, the tmux path,
+the agent, URLs and font files never come from tmux.
+
 ## Persistence
 
 Live builds store app data under the app's application-support root:
@@ -157,6 +191,7 @@ Live builds store app data under the app's application-support root:
 - saved servers in JSON
 - saved workspaces in JSON
 - terminal settings in JSON
+- each server's last-read `@voicemux-*` options in JSON
 - SSH credentials (password or private key) in Keychain
 - trusted host identities in the trusted-host store
 

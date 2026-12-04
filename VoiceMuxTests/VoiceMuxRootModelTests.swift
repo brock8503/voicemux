@@ -3098,7 +3098,8 @@ final class VoiceMuxRootModelTests: XCTestCase {
     }
 
     func testEditActiveWorkspaceRefreshesScreenPresentationWithoutReplacingModel() async throws {
-        let settings = TerminalSettings(fontSize: 13, theme: .voicemuxLight)
+        // Pinned on this device, as settings saved before tmux options are.
+        let settings = TerminalSettings(fontSize: 13, theme: .voicemuxLight, overriddenKeys: [.fontSize, .theme])
         let server = SavedServer(
             displayName: "Build Host",
             host: "build.example.test",
@@ -4283,9 +4284,12 @@ final class VoiceMuxRootModelTests: XCTestCase {
             settings = updated
         }
 
-        XCTAssertEqual(harness.model.terminalSettings, updated)
+        // What the edit changed is pinned on this device.
+        var expected = updated
+        expected.overriddenKeys = [.fontSize, .theme]
+        XCTAssertEqual(harness.model.terminalSettings, expected)
         let savedSettings = try await harness.settingsRepository.loadSettings()
-        XCTAssertEqual(savedSettings, updated)
+        XCTAssertEqual(savedSettings, expected)
     }
 
     func testUpdateTerminalSettingsRefreshesActiveSessionModelsWithoutReplacingRuntimeAttempt() async throws {
@@ -4313,7 +4317,9 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let updated = TerminalSettings(
             fontSize: nil,
             theme: .voicemuxLight,
-            zoomMultipaneWindowsByDefault: true
+            zoomMultipaneWindowsByDefault: true,
+            // The keys this edit changes, which it pins on this device.
+            overriddenKeys: [.theme, .zoomMultipane]
         )
 
         await harness.model.updateTerminalSettings { settings in
@@ -5043,6 +5049,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         addTeardownBlock { @MainActor in Haptic.follow(.default) }
         var saved = TerminalSettings.default
         saved.vibratesForBellsAndAgents = false
+        saved.overriddenKeys = [.hapticsBells]
         let harness = makeRootModelHarness(settings: saved)
         await harness.model.load()
         XCTAssertFalse(Haptic.rules.allows(.bellsAndAgents))

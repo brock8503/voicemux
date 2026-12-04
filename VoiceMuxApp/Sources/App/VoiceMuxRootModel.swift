@@ -558,6 +558,7 @@ final class VoiceMuxRootModel: ObservableObject {
         didSet {
             reconcileRuntimeSelection()
             refreshAgentContext()
+            followOnScreenTerminalSettings()
             if case .terminal(let id) = state, oldValue != state {
                 offerHeldInputIfSelected(id)
             }
@@ -565,9 +566,10 @@ final class VoiceMuxRootModel: ObservableObject {
     }
     @Published private(set) var connectionSetup: ConnectionSetupState?
     @Published private(set) var library: ConnectionLibrarySnapshot = .empty
+    /// This device's settings layer: its overrides (`overriddenKeys`) and the device-only settings. What a
+    /// session uses is `effectiveTerminalSettings(serverID:)`, which adds the server's tmux options.
     @Published private(set) var terminalSettings: TerminalSettings = .default {
         didSet {
-            Haptic.follow(terminalSettings)
             // Imported fonts register when settings load, before any terminal writes its Ghostty config.
             if terminalSettings.importedFonts != oldValue.importedFonts {
                 // Fonts whose file is gone (or no longer registers) leave the list and the selection.
@@ -580,13 +582,20 @@ final class VoiceMuxRootModel: ObservableObject {
                     return
                 }
             }
-            VoiceMuxFont.setChoice(terminalSettings.font)
+            followOnScreenTerminalSettings()
             if terminalSettings.agentTypesFreely != oldValue.agentTypesFreely {
                 approvalCoordinator.setTypeFreelyDefault(agentApprovalPolicy().typeFreely)
             }
         }
     }
     @Published private(set) var terminalSettingsSaveFailed = false
+    /// Each server's `@voicemux-*` tmux options, parsed, by server ID: the cached ones until the session's first
+    /// read, then the live ones. A server that opts out (`usesTmuxConfig` off) has none.
+    @Published private(set) var tmuxConfigs: [UUID: TmuxVoiceMuxConfig] = [:] {
+        didSet { followOnScreenTerminalSettings() }
+    }
+    /// The tmux config cache's writes, run one after another so a delete never lands before an earlier save.
+    private var tmuxConfigCacheWrites: Task<Void, Never>?
     @Published private(set) var activeSessions: [ActiveTerminalSession] = [] {
         didSet { refreshAgentContext() }
     }
@@ -830,6 +839,10 @@ final class VoiceMuxRootModel: ObservableObject {
             let terminalSettings = try await dependencies.settingsRepository.loadSettings()
             dependencies.applyHostKeyPolicy(allowInsecureRSA: terminalSettings.allowInsecureRSAHostKeys)
             let library = try await dependencies.profileRepository.loadSnapshot()
+            // Cached tmux options apply from the start, so the library's prewarmed targets match the sessions.
+            for server in library.servers {
+                await loadCachedTmuxConfig(for: server)
+            }
             guard setupAllowsLibraryReload else { return }
             self.terminalSettings = terminalSettings
             updateLibrary(library)
@@ -867,6 +880,7 @@ final class VoiceMuxRootModel: ObservableObject {
 
     private func updateLibrary(_ snapshot: ConnectionLibrarySnapshot) {
         library = snapshot
+        forgetTmuxConfigsNoLongerUsed()
     }
 
     func beginNewServer() {
@@ -1418,6 +1432,7 @@ final class VoiceMuxRootModel: ObservableObject {
                 guard isCurrentSetupAction(action) else { return }
                 updateLibrary(library)
                 libraryMatchesSavedServer = true
+                await loadCachedTmuxConfig(for: server)
                 let updatedSSHAuth = try await resolveSSHAuth(for: server)
                 guard isCurrentSetupAction(action) else { return }
                 closePreparedTransports(forServerID: server.id)
@@ -1571,6 +1586,7 @@ final class VoiceMuxRootModel: ObservableObject {
                 try await dependencies.profileRepository.saveWorkspace(submission.workspace)
                 updateLibrary(try await dependencies.profileRepository.loadSnapshot())
 
+                await loadCachedTmuxConfig(for: server)
                 let sshAuth = try await resolveSSHAuth(for: server)
 
                 finishSetupSession(action.setupID)
@@ -1715,6 +1731,7 @@ final class VoiceMuxRootModel: ObservableObject {
 
         var openedWorkspace = workspace
         openedWorkspace.lastOpenedAt = Date()
+        await loadCachedTmuxConfig(for: server)
 
         // Activate before the bookkeeping so the screen builds while
         // lastOpenedAt is saved and the library reloads. The awaits stay
@@ -2238,7 +2255,6 @@ final class VoiceMuxRootModel: ObservableObject {
             invalidateSessionRefresh(for: id)
             try await dependencies.profileRepository.deleteServer(id: id)
             try dependencies.trustedHostStore.deleteIdentity(for: id)
-            await dependencies.tmuxConfigCache.delete(serverID: id)
             var snapshot = try await dependencies.profileRepository.loadSnapshot()
             if let identityID = deletedServer?.identityID,
                !snapshot.servers.contains(where: { $0.identityID == identityID }) {
@@ -2259,6 +2275,8 @@ final class VoiceMuxRootModel: ObservableObject {
             stopTerminalRuntimes(serverID: id)
             VoiceMuxActiveSessionCollection.removeServer(id, from: &activeSessions)
             updateLibrary(snapshot)
+            // After the library drops the server, so no read of its options can cache them again.
+            await writeTmuxConfigCache { await $0.delete(serverID: id) }.value
             state = .library
             scheduleLibrarySSHPrewarm(snapshot: library)
         } catch {
@@ -2284,10 +2302,80 @@ final class VoiceMuxRootModel: ObservableObject {
         }
     }
 
+    /// Edits this device's settings. A setting a server's tmux options can set that the edit changes becomes this
+    /// device's override, or the server's value would go on winning over the user's choice.
     func updateTerminalSettings(_ mutation: (inout TerminalSettings) -> Void) async {
         var updated = terminalSettings
         mutation(&updated)
+        updated.overriddenKeys.formUnion(updated.differingKeys(from: terminalSettings))
+        await saveDeviceTerminalSettings(updated)
+    }
 
+    /// Edits the settings on screen and pins what the edit changed on this device, so it wins on every server.
+    func setTerminalSettingOverride(_ mutation: (inout TerminalSettings) -> Void) async {
+        let before = onScreenTerminalSettings
+        var after = before
+        mutation(&after)
+        let changed = after.differingKeys(from: before)
+        guard !changed.isEmpty else { return }
+        var updated = terminalSettings
+        for key in changed {
+            updated.setValue(of: key, from: after)
+        }
+        updated.overriddenKeys.formUnion(changed)
+        await saveDeviceTerminalSettings(updated)
+    }
+
+    /// Lets `key` follow each server's tmux options again, then the built-in default.
+    func clearTerminalSettingOverride(_ key: TerminalSettingKey) async {
+        guard terminalSettings.overriddenKeys.contains(key) else { return }
+        var updated = terminalSettings
+        updated.overriddenKeys.remove(key)
+        await saveDeviceTerminalSettings(updated)
+    }
+
+    /// The settings a session on `serverID` uses: this device's overrides, else the server's tmux options, else
+    /// the built-in defaults. Nil, as in the library, has no tmux layer.
+    func effectiveTerminalSettings(serverID: UUID?) -> TerminalSettings {
+        resolvedTerminalSettings(serverID: serverID).settings
+    }
+
+    /// The server of the session on screen; nil in the library.
+    var settingsServerID: UUID? {
+        guard case .terminal(let id) = state else { return nil }
+        return VoiceMuxActiveSessionCollection.session(id, in: activeSessions)?.target.server.id
+    }
+
+    /// The settings of what is on screen: the shown session's, or the library's.
+    var onScreenTerminalSettings: TerminalSettings {
+        effectiveTerminalSettings(serverID: settingsServerID)
+    }
+
+    /// What is wrong with the server's tmux options: the ones refused when they were read, and the ones this
+    /// device can't follow (a font that isn't on it).
+    func tmuxConfigProblems(serverID: UUID) -> [TmuxConfigProblem] {
+        guard let config = tmuxConfigs[serverID] else { return [] }
+        return config.problems + resolvedTerminalSettings(serverID: serverID).problems
+    }
+
+    private func resolvedTerminalSettings(
+        serverID: UUID?
+    ) -> (settings: TerminalSettings, problems: [TmuxConfigProblem]) {
+        TerminalSettingsResolver.resolve(
+            device: terminalSettings,
+            tmux: serverID.flatMap { tmuxConfigs[$0] }?.scalars,
+            builtIn: .builtInDefault(zoomMultipane: dependencies.defaultZoomMultipaneWindows)
+        )
+    }
+
+    /// Haptics and the app's typeface follow the settings on screen.
+    private func followOnScreenTerminalSettings() {
+        let settings = onScreenTerminalSettings
+        Haptic.follow(settings)
+        VoiceMuxFont.setChoice(settings.font)
+    }
+
+    private func saveDeviceTerminalSettings(_ updated: TerminalSettings) async {
         do {
             try await dependencies.settingsRepository.saveSettings(updated)
         } catch {
@@ -2299,7 +2387,7 @@ final class VoiceMuxRootModel: ObservableObject {
         terminalSettingsSaveFailed = false
         terminalSettings = updated
         dependencies.applyHostKeyPolicy(allowInsecureRSA: updated.allowInsecureRSAHostKeys)
-        applyTerminalSettingsToActiveSessions(updated)
+        applyTerminalSettingsToActiveSessions()
     }
 
     func dismissTerminalSettingsSaveFailure() {
@@ -2310,17 +2398,17 @@ final class VoiceMuxRootModel: ObservableObject {
         preparedTransportCoordinator.claimOrCreateTransport(for: target)
     }
 
-    private func applyTerminalSettingsToActiveSessions(_ settings: TerminalSettings) {
-        VoiceMuxActiveSessionCollection.refreshTerminalSettings(
-            settings,
-            in: &activeSessions
-        )
+    /// Gives each session on `serverID` (every session when nil) its server's effective settings.
+    private func applyTerminalSettingsToActiveSessions(onServer serverID: SavedServer.ID? = nil) {
+        VoiceMuxActiveSessionCollection.refreshTerminalSettings(in: &activeSessions, onServer: serverID) { server in
+            effectiveTerminalSettings(serverID: server.id)
+        }
 
-        for session in activeSessions {
+        for session in activeSessions where serverID == nil || session.target.server.id == serverID {
             let key = TerminalRuntimeAttemptKey(session: session)
             guard let runtime = terminalRuntimes[key] else { continue }
             do {
-                try runtime.applyTerminalSettings(settings)
+                try runtime.applyTerminalSettings(session.target.terminalSettings)
             } catch {
                 VoiceMuxLog.error(.settings, "terminalSettings.applyFailed", error: error)
             }
@@ -2661,7 +2749,7 @@ final class VoiceMuxRootModel: ObservableObject {
             server: server,
             workspace: workspace,
             sshAuth: sshAuth,
-            terminalSettings: terminalSettings
+            terminalSettings: effectiveTerminalSettings(serverID: server.id)
         )
     }
 
@@ -2851,14 +2939,19 @@ final class VoiceMuxRootModel: ObservableObject {
             let transportFactory: TmuxScreenModel.TransportFactory = { [preparedTransportCoordinator] target in
                 preparedTransportCoordinator.claimOrCreateTransport(for: target)
             }
-            runtime = .tmux(terminalScreenModelFactory(
+            let screen = terminalScreenModelFactory(
                 session.target,
                 session.instanceID,
                 transportFactory,
                 onRuntimeStateChange,
                 carriedClientSize,
                 kittyImageSource
-            ))
+            )
+            let serverID = session.target.server.id
+            screen.onTmuxOptions = { [weak self] options in
+                self?.receiveTmuxOptions(options, serverID: serverID)
+            }
+            runtime = .tmux(screen)
         }
         terminalRuntimes[key] = runtime
         runtime.setSelected(state == .terminal(session.id))
@@ -2870,6 +2963,70 @@ final class VoiceMuxRootModel: ObservableObject {
             terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]?
                 .handleAppLifecyclePhase(currentAppLifecyclePhase)
         }
+    }
+
+    // MARK: - tmux config
+
+    /// A session's monitor read its server's `@voicemux-*` options: they are cached and applied to that server's
+    /// sessions. A server that opts out drops them and its cache.
+    private func receiveTmuxOptions(_ options: [String: String], serverID: SavedServer.ID) {
+        // A server deleted while its session read is gone; caching its options would bring its file back.
+        guard let server = library.server(id: serverID) else { return }
+        guard server.usesTmuxConfig else {
+            forgetTmuxConfig(serverID: serverID)
+            return
+        }
+        let entry = TmuxConfigCacheEntry(options: options, readAt: Date())
+        writeTmuxConfigCache { await $0.save(entry, serverID: serverID) }
+        setTmuxConfig(TmuxVoiceMuxConfig.parse(options), serverID: serverID)
+    }
+
+    /// Applies the server's cached options, so a session opens with them before its first read. A live read, or
+    /// the server opting out, while the cache is read wins.
+    private func loadCachedTmuxConfig(for server: SavedServer) async {
+        guard server.usesTmuxConfig else {
+            writeTmuxConfigCache { await $0.delete(serverID: server.id) }
+            return
+        }
+        guard tmuxConfigs[server.id] == nil,
+              let entry = await dependencies.tmuxConfigCache.load(serverID: server.id),
+              tmuxConfigs[server.id] == nil,
+              (library.server(id: server.id) ?? server).usesTmuxConfig
+        else { return }
+        setTmuxConfig(TmuxVoiceMuxConfig.parse(entry.options), serverID: server.id)
+    }
+
+    /// Drops the tmux config of each server that opted out or is gone, so its sessions fall back to this
+    /// device's settings and the built-in defaults.
+    private func forgetTmuxConfigsNoLongerUsed() {
+        for serverID in Array(tmuxConfigs.keys) where library.server(id: serverID)?.usesTmuxConfig != true {
+            forgetTmuxConfig(serverID: serverID)
+        }
+    }
+
+    private func forgetTmuxConfig(serverID: SavedServer.ID) {
+        writeTmuxConfigCache { await $0.delete(serverID: serverID) }
+        setTmuxConfig(nil, serverID: serverID)
+    }
+
+    private func setTmuxConfig(_ config: TmuxVoiceMuxConfig?, serverID: SavedServer.ID) {
+        guard tmuxConfigs[serverID] != config else { return }
+        tmuxConfigs[serverID] = config
+        applyTerminalSettingsToActiveSessions(onServer: serverID)
+    }
+
+    @discardableResult
+    private func writeTmuxConfigCache(
+        _ write: @escaping @Sendable (any TmuxConfigCacheStore) async -> Void
+    ) -> Task<Void, Never> {
+        let previous = tmuxConfigCacheWrites
+        let cache = dependencies.tmuxConfigCache
+        let task = Task {
+            await previous?.value
+            await write(cache)
+        }
+        tmuxConfigCacheWrites = task
+        return task
     }
 
     // MARK: - Agent
@@ -3274,7 +3431,7 @@ final class VoiceMuxRootModel: ObservableObject {
         librarySSHPrewarmCoordinator.schedule(
             snapshot: snapshot,
             activeServerIDs: activeServerIDs,
-            terminalSettings: terminalSettings,
+            terminalSettings: effectiveTerminalSettingsProvider(for: snapshot.servers),
             currentContext: { [weak self] in
                 guard let self else { return nil }
                 return VoiceMuxLibrarySSHPrewarmCurrentContext(
@@ -3283,13 +3440,25 @@ final class VoiceMuxRootModel: ObservableObject {
                     activeServerIDs: VoiceMuxActiveSessionCollection.activeServerIDs(
                         in: activeSessions
                     ),
-                    terminalSettings: terminalSettings
+                    terminalSettings: effectiveTerminalSettingsProvider(for: library.servers)
                 )
             },
             onEligibleTarget: { [weak self] target in
                 self?.prepareTmuxTransport(for: target, reason: .library)
             }
         )
+    }
+
+    /// Each server's effective settings as they are now, to read off the main actor.
+    private func effectiveTerminalSettingsProvider(
+        for servers: [SavedServer]
+    ) -> VoiceMuxLibrarySSHPrewarmCoordinator.TerminalSettingsProvider {
+        let byServer = Dictionary(
+            servers.map { ($0.id, effectiveTerminalSettings(serverID: $0.id)) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let fallback = effectiveTerminalSettings(serverID: nil)
+        return { byServer[$0] ?? fallback }
     }
 
     private func cancelLibrarySSHPrewarm() {

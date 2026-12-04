@@ -609,6 +609,19 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         return keys
     }
 
+    /// Takes `key`'s value from `other`, leaving every other setting as it is.
+    mutating func setValue(of key: TerminalSettingKey, from other: TerminalSettings) {
+        switch key {
+        case .theme: theme = other.theme
+        case .font: font = other.font
+        case .fontSize: fontSize = other.fontSize
+        case .predictsTyping: predictsTyping = other.predictsTyping
+        case .zoomMultipane: zoomMultipaneWindowsByDefault = other.zoomMultipaneWindowsByDefault
+        case .hapticsBells: vibratesForBellsAndAgents = other.vibratesForBellsAndAgents
+        case .hapticsKeys: vibratesForKeysAndButtons = other.vibratesForKeysAndButtons
+        }
+    }
+
     func hasSameTerminalAppearance(as other: TerminalSettings) -> Bool {
         fontSize == other.fontSize && theme == other.theme && font == other.font
     }

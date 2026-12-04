@@ -174,17 +174,20 @@ enum VoiceMuxActiveSessionCollection {
         )
     }
 
+    /// Gives each session on `serverID` (every session when nil) the settings `settings` resolves for its server.
     static func refreshTerminalSettings(
-        _ terminalSettings: TerminalSettings,
-        in activeSessions: inout [ActiveTerminalSession]
+        in activeSessions: inout [ActiveTerminalSession],
+        onServer serverID: SavedServer.ID? = nil,
+        _ settings: (SavedServer) -> TerminalSettings
     ) {
         for index in activeSessions.indices {
             let target = activeSessions[index].target
+            guard serverID == nil || target.server.id == serverID else { continue }
             activeSessions[index].target = SessionTarget(
                 server: target.server,
                 workspace: target.workspace,
                 sshAuth: target.sshAuth,
-                terminalSettings: terminalSettings
+                terminalSettings: settings(target.server)
             )
         }
     }
