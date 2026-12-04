@@ -439,6 +439,7 @@ final class TerminalPaneRenderer {
         guard lifecycle != .closed, lifecycle != .closing else { return }
         guard active != sceneActive else { return }
         sceneActive = active
+        if !active { managedSurface?.endRedrawSettleForInactiveScene() }
         applyPresentationActivity()
     }
 
@@ -749,7 +750,7 @@ final class TerminalPaneRenderer {
         guard managedSurface.isHoldingRedraw
             || (lifecycle == .active && view.window != nil && hasPublishedFrame && rendererIsAvailable)
         else { return }
-        managedSurface.beginRedrawSettle(.resize) { managedSurface.currentFrame() }
+        managedSurface.beginRedrawSettle(.resize, isSceneActive: sceneActive) { managedSurface.currentFrame() }
     }
 
     private func currentRendererSnapshot() -> CGImage? {

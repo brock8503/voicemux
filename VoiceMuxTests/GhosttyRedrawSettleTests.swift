@@ -62,4 +62,25 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         for ms in stride(from: 350, through: 900, by: 50) { _ = settle.begin(.resize, at: at(ms)) }
         XCTAssertEqual(settle.deadline, at(300) + GhosttyRedrawSettle.cap)
     }
+
+    /// Going to the background ends a hold at once: a suspended app can't run the cap's timer, so a hold left up
+    /// would last until the app came back (70 s and 6 min in a phone export).
+    func testLeavingTheForegroundEndsTheHold() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0))
+        settle.noteOutput(at: at(30))
+        let summary = settle.endForInactiveScene(at: at(40))
+        XCTAssertEqual(summary, .init(cause: .resize, ending: .inactive, duration: .milliseconds(40), outputs: 1))
+        XCTAssertFalse(settle.isHolding)
+        XCTAssertNil(settle.endForInactiveScene(at: at(50)), "nothing held, nothing to end")
+    }
+
+    /// A resize while the app isn't active (tmux resizing panes as the app goes to the background) holds nothing:
+    /// nobody sees its redraw, and the cap couldn't end it.
+    func testAResizeWhileInactiveHoldsNothing() {
+        var settle = GhosttyRedrawSettle()
+        XCTAssertFalse(settle.begin(.resize, at: at(0), isSceneActive: false))
+        XCTAssertFalse(settle.isHolding)
+        XCTAssertNil(settle.deadline)
+    }
 }

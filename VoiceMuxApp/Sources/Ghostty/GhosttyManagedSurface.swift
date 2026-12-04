@@ -281,14 +281,25 @@ final class GhosttyManagedSurface {
 
     /// Holds `frame` over the terminal while the redraw a resize starts settles. A resize during a hold keeps
     /// the frame held and waits for quiet again; `frame` is read only when a hold starts.
-    func beginRedrawSettle(_ cause: GhosttyRedrawSettle.Cause, frame: () -> CGImage?) {
+    func beginRedrawSettle(
+        _ cause: GhosttyRedrawSettle.Cause,
+        isSceneActive: Bool = true,
+        frame: () -> CGImage?
+    ) {
+        guard isSceneActive else { return }
         if !redrawSettle.isHolding {
             guard let frame = frame() else { return }
             redrawSettleFrame = frame
             onRedrawSettleChange?()
         }
-        redrawSettle.begin(cause, at: .now)
+        redrawSettle.begin(cause, at: .now, isSceneActive: isSceneActive)
         scheduleRedrawSettle()
+    }
+
+    /// The app left the foreground: a held frame gives way now, as the suspended app couldn't run the cap.
+    func endRedrawSettleForInactiveScene() {
+        guard let summary = redrawSettle.endForInactiveScene(at: .now) else { return }
+        finishRedrawSettle(summary)
     }
 
     private func scheduleRedrawSettle() {

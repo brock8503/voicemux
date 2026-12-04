@@ -17,6 +17,8 @@ struct GhosttyRedrawSettle {
         case quiet
         case cap
         case input
+        /// The app left the foreground, where a suspended app couldn't run the cap.
+        case inactive
     }
 
     struct Summary: Equatable {
@@ -44,9 +46,11 @@ struct GhosttyRedrawSettle {
     }
 
     /// Holds from a resize or a pane switch. True when this starts a hold, so its frame should be taken; a
-    /// resize during a hold keeps the frame and start it has, and waits for quiet again.
+    /// resize during a hold keeps the frame and start it has, and waits for quiet again. Nothing holds while the
+    /// app isn't active: nobody sees the redraw, and a suspended app couldn't end the hold at its cap.
     @discardableResult
-    mutating func begin(_ cause: Cause, at now: ContinuousClock.Instant) -> Bool {
+    mutating func begin(_ cause: Cause, at now: ContinuousClock.Instant, isSceneActive: Bool = true) -> Bool {
+        guard isSceneActive else { return false }
         lastActivity = now
         guard start == nil else { return false }
         start = now
@@ -65,6 +69,11 @@ struct GhosttyRedrawSettle {
     /// Typing shows the live terminal at once, so the hold never delays an echo.
     mutating func noteInput(at now: ContinuousClock.Instant) -> Summary? {
         end(.input, at: now)
+    }
+
+    /// The app left the foreground: the hold ends at once.
+    mutating func endForInactiveScene(at now: ContinuousClock.Instant) -> Summary? {
+        end(.inactive, at: now)
     }
 
     /// Ends the hold once its deadline has passed.
