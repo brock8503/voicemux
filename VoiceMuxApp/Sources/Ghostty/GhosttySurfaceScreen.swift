@@ -763,6 +763,13 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 guard isSelected, owner == .composer else { return }
                 agentDrawerDocking?.dock()
             }
+            .logsPresentation("windows", isPresented: selectionSheet.map { if case .windows = $0 { true } else { false } } ?? false)
+            .logsPresentation("panes", isPresented: selectionSheet?.paneTopLevelIDForTopologyValidation != nil)
+            .logsPresentation("shortcuts-settings", isPresented: isShortcutsSettingsPresented)
+            .logsPresentation("shortcut-editor", isPresented: shortcutEditorRequest != nil)
+            .logsPresentation("attachment-preview", isPresented: attachmentPreviewRequest != nil)
+            .logsPresentation("image-preview", isPresented: terminalImagePreview.image != nil)
+            .logsPresentation("camera", isPresented: isAttachmentCameraPresented)
             .sheet(item: selectionSheetBinding) { sheet in
                 let windowLayout = PanePreviewLayout.windowMetrics(
                     availableSize: screenProxy.size

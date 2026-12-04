@@ -217,14 +217,21 @@ struct AgentDrawerPresenter: ViewModifier {
     let approvalCard: (AgentToolRecord) -> AnyView?
 
     @State private var edge = AgentDrawerEdge()
+    @State private var detent: PresentationDetent = .medium
 
     func body(content: Content) -> some View {
-        content.sheet(isPresented: isPresented, onDismiss: { edge.top = nil; docking.drawerDismissed() }) {
+        content.sheet(
+            isPresented: isPresented,
+            onDismiss: { edge.top = nil; detent = .medium; docking.drawerDismissed() }
+        ) {
             AgentDrawerView(session: session, approvalCard: approvalCard)
                 .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { edge.top = $0 }
                 .onDisappear { edge.top = nil }
                 .voicemuxAppTheme(theme)
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.medium, .large], selection: $detent)
+                .onChange(of: detent) { _, detent in
+                    VoiceMuxLog.info(.ui, "drawer.detent", ["detent": detent == .large ? "large" : "medium"])
+                }
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .presentationDragIndicator(.visible)
                 // The terminal's own sheets' background: Liquid Glass on iOS 26, a material before it.
@@ -324,20 +331,24 @@ struct AgentDrawerPresenter: ViewModifier {
 
     func drawerAppeared() {
         isDrawerPresented = true
+        PresentationLog.presentation("agent-drawer", isPresented: true)
     }
 
     func drawerDismissed() {
         isDrawerPresented = false
+        PresentationLog.presentation("agent-drawer", isPresented: false)
         // On the next turn, once UIKit has finished taking the sheet down.
         Task { @MainActor [weak self] in self?.runPending() }
     }
 
     func voiceAppeared() {
         isVoicePresented = true
+        PresentationLog.presentation("agent-voice", isPresented: true)
     }
 
     func voiceDismissed() {
         isVoicePresented = false
+        PresentationLog.presentation("agent-voice", isPresented: false)
         // On the next turn, once UIKit has finished taking the cover down.
         Task { @MainActor [weak self] in self?.runPending() }
     }

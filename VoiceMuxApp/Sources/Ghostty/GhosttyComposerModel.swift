@@ -86,7 +86,12 @@ final class GhosttyComposerModel: ObservableObject {
     private static var pasteSettlementDelay: Duration { .milliseconds(150) }
     private nonisolated static let capturedPhotoContentType = UTType.jpeg
 
-    @Published var isPresented = false
+    @Published var isPresented = false {
+        didSet {
+            guard isPresented != oldValue else { return }
+            VoiceMuxLog.info(.ui, isPresented ? "composer.opened" : "composer.closed")
+        }
+    }
     @Published var draft = "" {
         didSet {
             // Editing dismisses stale status. This lives on the model because

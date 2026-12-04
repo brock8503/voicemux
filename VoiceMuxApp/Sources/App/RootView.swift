@@ -241,6 +241,9 @@ private struct VoiceMuxWorkspaceShell: View {
         .onChange(of: tailscaleSSHCheckRequest?.id, initial: true) { _, id in
             if id != nil { drawerHolds.hold(.tailscaleSSHCheck) } else { drawerHolds.withdraw(.tailscaleSSHCheck) }
         }
+        .logsPresentation("sessions", isPresented: isSessionSwitcherPresented)
+        .logsPresentation("terminal-settings", isPresented: isTerminalSettingsPresented)
+        .logsPresentation("connection-setup", isPresented: isConnectionSetupSheetPresented)
         .sheet(
             isPresented: $isSessionSwitcherPresented,
             onDismiss: cancelSessionSetupIfNeeded
@@ -950,6 +953,21 @@ private struct VoiceMuxWorkspaceShell: View {
 
     @ViewBuilder
     private var routeLayer: some View {
+        routeContent.logsScreen(screenName)
+    }
+
+    /// The screen on show, for the log: Home, a server's page over it, a terminal, or neither yet.
+    private var screenName: String {
+        switch model.state {
+        case .loading: "loading"
+        case .failed: "failed"
+        case .library, .terminal:
+            if !isHomeShown { "terminal" } else if presentedServerID != nil { "server" } else { "home" }
+        }
+    }
+
+    @ViewBuilder
+    private var routeContent: some View {
         switch model.state {
         case .library:
             libraryStack
@@ -1115,6 +1133,7 @@ private struct TailscaleSSHCheckAlertModifier: ViewModifier {
                 "Complete it in your browser, then return to VoiceMux."
             )
         }
+        .logsPresentation("tailscale-browser", isPresented: browserRequest != nil)
         .sheet(item: $browserRequest) { request in
             TailscaleSSHVerificationBrowser(
                 verificationURL: request.challenge.verificationURL
@@ -2718,7 +2737,9 @@ private struct TerminalSettingsView: View {
         .accessibilityIdentifier("settings.form")
         .onAppear {
             settings = sourceSettings
+            PresentationLog.screen("settings")
         }
+        .onDisappear { PresentationLog.closed("settings") }
         .onChange(of: sourceSettings) { previousSettings, updatedSettings in
             guard settings == previousSettings else { return }
             settings = updatedSettings
