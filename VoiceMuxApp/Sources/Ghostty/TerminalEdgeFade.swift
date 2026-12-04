@@ -24,9 +24,8 @@ struct TerminalEdgeFade: View {
     /// and how far below that surface's top edge it reaches full strength.
     static let bottomMargin: CGFloat = 20
 
-    /// How far above and below the drawer's top edge its fade reaches.
+    /// How far above the drawer's top edge its fade reaches.
     static let drawerFadeAbove: CGFloat = 32
-    static let drawerFadeBelow: CGFloat = 12
 
     /// Where the bottom fade sits, measured up from the screen's bottom edge.
     struct BottomFrame: Equatable {
@@ -39,19 +38,17 @@ struct TerminalEdgeFade: View {
     }
 
     /// The bottom fade for the surface at the bottom, whose top edge it straddles: rows fade out as they reach
-    /// it instead of running hard against it. Over the bar, the toolbar and the compose bar it carries on to the
-    /// screen's edge, as they don't cover the strip below them. Over the agent's drawer it is only the band at
-    /// the drawer's top edge, so the sheet's glass shows the terminal as it is. In one coordinate space:
-    /// `chromeTop` is the top of the bar, toolbar and compose bar, and `drawerTop` the drawer's top while it is
-    /// up.
+    /// it instead of running hard against it, and it carries on to the screen's edge. Over the bar, the toolbar
+    /// and the compose bar, which don't cover the strip below them, so no row shows sharp there. Under the
+    /// agent's drawer as well, whose sheet floats clear of the screen's sides and bottom with rounded corners,
+    /// so the rows in those gaps soften with the rest of its edge. In one coordinate space: `chromeTop` is the
+    /// top of the bar, toolbar and compose bar, and `drawerTop` the drawer's top while it is up.
     static func bottomFrame(screenBottom: CGFloat, chromeTop: CGFloat, drawerTop: CGFloat?) -> BottomFrame {
         if let drawerTop, drawerTop < chromeTop {
-            // Over the bars the fade has their transparent stretches to show in as well; above the drawer's
-            // solid edge it has only what is above, so it reaches a little higher there to read as a fade. Full
-            // strength just under the edge, where the sheet's glass takes over.
+            // Above the drawer's solid edge the fade has only what is above to show in, unlike the bars' with
+            // their transparent stretches, so it reaches a little higher there to read as a fade.
             return BottomFrame(
-                height: drawerFadeAbove + drawerFadeBelow, bottom: max(0, screenBottom - drawerTop - drawerFadeBelow),
-                fadeLength: drawerFadeAbove
+                height: max(0, screenBottom - drawerTop + drawerFadeAbove), bottom: 0, fadeLength: drawerFadeAbove
             )
         }
         // The bars are glass the rows show through, so the fade carries on fading a little way under them.

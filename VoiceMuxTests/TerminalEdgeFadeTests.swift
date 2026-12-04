@@ -13,13 +13,13 @@ final class TerminalEdgeFadeTests: XCTestCase {
         }
     }
 
-    /// Under the drawer the fade is a band across its top edge, a little above it and below it, at either
-    /// detent: the sheet's glass shows the terminal under it as it is.
-    func testBottomFadeStraddlesTheDrawersTopEdge() {
+    /// With the drawer up the fade starts a little above its top edge, at either detent, and carries on to the
+    /// screen's edge, so the rows beside the sheet's rounded corners and sides soften with the rest.
+    func testBottomFadeRunsFromAboveTheDrawerToTheScreenEdge() {
         for drawerTop in [415.0, 60.0] {
             let frame = TerminalEdgeFade.bottomFrame(screenBottom: 874, chromeTop: 760, drawerTop: drawerTop)
-            XCTAssertEqual(874 - frame.bottom - frame.height, drawerTop - TerminalEdgeFade.drawerFadeAbove)
-            XCTAssertEqual(874 - frame.bottom, drawerTop + TerminalEdgeFade.drawerFadeBelow)
+            XCTAssertEqual(874 - frame.height, drawerTop - TerminalEdgeFade.drawerFadeAbove)
+            XCTAssertEqual(frame.bottom, 0)
             XCTAssertEqual(frame.fadeLength, TerminalEdgeFade.drawerFadeAbove)
         }
     }
