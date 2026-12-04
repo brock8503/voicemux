@@ -111,7 +111,7 @@ struct VoiceMuxAppDependencies: Sendable {
         sshConnectionChecker: @escaping @Sendable (
             _ reason: String,
             _ sshRootService: VoiceMuxSSHRootService
-        ) async -> Void = { reason, sshRootService in await sshRootService.checkConnections(reason: reason) },
+        ) async -> Void = { reason, sshRootService in sshRootService.checkConnections(reason: reason) },
         // nil: the live service, on `sftpSessions`.
         attachmentTransferServiceFactory: (@Sendable (
             _ target: SessionTarget,
