@@ -387,6 +387,7 @@ final class TmuxScreenModel: ObservableObject {
         stateObservation = nil
         transportFailureObservation = nil
         presentationObservation = nil
+        stopConfigMonitor()
         isKeepingScreen = true
         // The panes keep drawing after the link closes, so scrolling the kept screen shows.
         session.keepPresentingForKeptScreen()
@@ -430,6 +431,7 @@ final class TmuxScreenModel: ObservableObject {
     }
 
     private func tearDown(_ reason: TerminalRuntimeStopReason) async {
+        stopConfigMonitor()
         if reason == .sessionEnded {
             terminalScreenAdapter.releaseZoomOwnership()
         }
@@ -465,8 +467,8 @@ final class TmuxScreenModel: ObservableObject {
         let monitor = TmuxConfigMonitor(run: { try await controller.run($0) })
         monitor.onOptions = { [weak self] options in self?.onTmuxOptions?(options) }
         configMonitor = monitor
-        monitor.start()
         if appLifecyclePhase == .background { monitor.appDidEnterBackground() }
+        monitor.start()
     }
 
     private func stopConfigMonitor() {
