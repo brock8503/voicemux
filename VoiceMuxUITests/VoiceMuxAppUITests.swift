@@ -163,6 +163,32 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(importKey.waitForExistence(timeout: 2), "choosing Private Key didn't show its rows")
     }
 
+    /// At the largest text size a recent session's time moves under its name, beside the server's, so the name
+    /// isn't broken a few letters a line beside a trailing time.
+    func testRecentSessionTimeMovesUnderTheNameAtTheLargestTextSize() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launchEnvironment.merge(
+            [
+                "VOICEMUX_UI_TESTING": "1",
+                "VOICEMUX_DEBUG_SEED_CONNECTION": "1",
+                "VOICEMUX_DEBUG_SERVER_NAME": "devbox",
+                "VOICEMUX_DEBUG_SERVER_HOST": "example.com",
+                "VOICEMUX_DEBUG_SERVER_USERNAME": "tester",
+                "VOICEMUX_DEBUG_SERVER_PASSWORD": "password",
+                "VOICEMUX_DEBUG_TMUX_SESSION": "workbench",
+            ],
+            uniquingKeysWith: { _, new in new }
+        )
+        app.launch()
+
+        let row = app.descendants(matching: .any)["library.session.resume"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        let subtitle = row.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "devbox, Opened")).firstMatch
+        XCTAssertTrue(subtitle.exists, "the time isn't under the name: \(row.debugDescription)")
+        XCTAssertTrue(row.staticTexts["workbench"].exists)
+        XCTAssertFalse(row.staticTexts["just now"].exists, "the time still trails the row")
+    }
+
     /// A new session form opens ready to type its name.
     func testNewSessionFormFocusesItsName() {
         app.launchEnvironment.merge(

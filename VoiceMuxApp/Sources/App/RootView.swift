@@ -2167,12 +2167,15 @@ private struct LibraryHomeRowIcon: View {
     let systemName: String
     /// Read from the environment, so a theme change redraws the glyph in the new accent.
     @Environment(\.voicemuxAppTheme) private var theme
+    /// The glyph grows with the text beside it, as Mail's do.
+    @ScaledMetric(relativeTo: .body) private var size = 18
+    @ScaledMetric(relativeTo: .body) private var width = 26
 
     var body: some View {
         Image(systemName: systemName)
-            .font(.system(size: 18))
+            .font(.system(size: size))
             .foregroundStyle(theme.map(VoiceMuxAccent.color(for:)) ?? VoiceMuxAccent.fill)
-            .frame(width: 26)
+            .frame(width: width)
             .accessibilityHidden(true)
     }
 }
@@ -2310,9 +2313,15 @@ private struct SessionLibraryRow: View {
     var problem: BackendProblem?
 
     @Environment(\.agentHomeHighlight) private var agentHighlight
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var isOpening: Bool {
         agentHighlight?.matches(serverID: server.id, session: workspace.sessionName) ?? false
+    }
+
+    /// At accessibility sizes the time joins the secondary line: trailing, it left the name a few letters a line.
+    private var showsTrailingLastOpened: Bool {
+        subtitleMode == .serverAndLastOpened && !dynamicTypeSize.isAccessibilitySize
     }
 
     var body: some View {
@@ -2331,7 +2340,7 @@ private struct SessionLibraryRow: View {
 
             if let runtimeState {
                 TerminalRuntimeStateIndicator(state: runtimeState)
-            } else if subtitleMode == .serverAndLastOpened, !isOpening, problem == nil {
+            } else if showsTrailingLastOpened, !isOpening, problem == nil {
                 Text(SessionLastOpenedText.shortValue(for: workspace.lastOpenedAt))
                     .font(VoiceMuxFont.callout)
                     .foregroundStyle(.secondary)
@@ -2369,9 +2378,18 @@ private struct SessionLibraryRow: View {
     @ViewBuilder
     private var lastOpenedSubtitle: some View {
         switch subtitleMode {
-        case .serverAndLastOpened:
-            // When it was opened is the row's trailing value (`trailingLastOpened`).
+        case .serverAndLastOpened where showsTrailingLastOpened:
+            // When it was opened is the row's trailing value, beside the runtime state.
             Text(server.displayName)
+                .font(VoiceMuxFont.footnote)
+                .foregroundStyle(.secondary)
+                .voicemuxRowLineLimit()
+
+        case .serverAndLastOpened:
+            // One text, so it wraps as a line does rather than as two columns.
+            let lastOpened = SessionLastOpenedText.value(for: workspace.lastOpenedAt)
+            Text("\(server.displayName) \u{00B7} \(lastOpened)")
+                .accessibilityLabel("\(server.displayName), \(lastOpened)")
                 .font(VoiceMuxFont.footnote)
                 .foregroundStyle(.secondary)
                 .voicemuxRowLineLimit()
