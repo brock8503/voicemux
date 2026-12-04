@@ -96,7 +96,7 @@ struct AgentSettingsSection: View {
                     .accessibilityIdentifier("agent.settings.voice")
 
                 if hasStoredSecret {
-                    Button("Remove secret", role: .destructive) {
+                    Button("Remove Secret", role: .destructive) {
                         removeSecret(using: actions)
                     }
                     .font(VoiceMuxFont.body)

@@ -2649,7 +2649,7 @@ private struct TerminalSettingsView: View {
             .libraryHomeListRowSurface()
 
             Section {
-                Button("Copy reconnect log") {
+                Button("Copy Reconnect Log") {
                     UIPasteboard.general.string = VoiceMuxReconnectLog.shared.formatted()
                 }
                 .tint(VoiceMuxAccent.fill)
