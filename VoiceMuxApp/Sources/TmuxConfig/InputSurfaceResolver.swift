@@ -35,7 +35,8 @@ struct InputSurfaceItem: Identifiable, Equatable {
 
 /// Which items the toolbar or the composer row shows for the focused pane (spec section 4, "Toolbar or
 /// composer row"):
-/// 1. The pane's profile, or `default` when the server has no list for it.
+/// 1. The pane's profile, or `default` when the server has no list for it; this device's additions follow the same
+///    profile.
 /// 2. The base list: the server's list when it defines any list of that kind (an empty one when it has neither
 ///    the profile nor `default`), otherwise this device's own base list.
 /// 3. This device's additions for the profile, then those for every profile (`"*"`).
@@ -52,11 +53,12 @@ enum InputSurfaceResolver {
         settings: TerminalSettings,
         shortcuts: [Shortcut]
     ) -> [InputSurfaceItem] {
-        let profile = profile ?? defaultProfile
+        let lists = (kind == .toolbar ? config?.toolbars : config?.composers) ?? [:]
+        // An app the server has no list for is `default`, for this device's additions as for the server's list.
+        let profile = profile.flatMap { lists[$0] == nil ? nil : $0 } ?? defaultProfile
         var entries: [Entry] = []
         if let config, config.definesAny(kind) {
-            let lists = kind == .toolbar ? config.toolbars : config.composers
-            let list = lists[profile] ?? lists[defaultProfile] ?? []
+            let list = lists[profile] ?? []
             entries = list.compactMap { item in
                 switch item {
                 case .key(let key, let label):
@@ -80,6 +82,39 @@ enum InputSurfaceResolver {
             entries = TerminalToolbarKeys.default.values.map { Entry(action: .key($0), label: nil, origin: .builtIn) }
         }
         return entries.enumerated().map { index, entry in entry.item(at: index) }
+    }
+
+    /// The profiles Settings lists for `kind`: `default`, then the ones the server's tmux config has a list for,
+    /// then any other this device adds items to. Every profile's additions (`"*"`) are Settings' All apps entry.
+    static func settingsProfiles(
+        kind: TmuxInputSurfaceKind,
+        config: TmuxVoiceMuxConfig?,
+        settings: TerminalSettings
+    ) -> [String] {
+        let tmuxLists = (kind == .toolbar ? config?.toolbars : config?.composers) ?? [:]
+        let additions = kind == .toolbar ? settings.toolbarAdditions : settings.composerAdditions
+        var profiles = [defaultProfile]
+        for profile in tmuxLists.keys.sorted() where !profiles.contains(profile) {
+            profiles.append(profile)
+        }
+        for (profile, items) in additions.sorted(by: { $0.key < $1.key })
+        where profile != everyProfile && !items.isEmpty && !profiles.contains(profile) {
+            profiles.append(profile)
+        }
+        return profiles
+    }
+
+    /// The items the server's tmux config gives `profile`, without this device's: empty when it sets no list of
+    /// that kind.
+    static func tmuxItems(
+        kind: TmuxInputSurfaceKind,
+        profile: String,
+        config: TmuxVoiceMuxConfig?,
+        settings: TerminalSettings
+    ) -> [InputSurfaceItem] {
+        guard let config, config.definesAny(kind) else { return [] }
+        return items(kind: kind, profile: profile, config: config, settings: settings, shortcuts: [])
+            .filter { $0.origin == .tmux }
     }
 
     private struct Entry {

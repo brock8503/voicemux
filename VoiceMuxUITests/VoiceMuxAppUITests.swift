@@ -576,7 +576,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         selectToolbarKey("Control")
         app.buttons["settings.toolbar-keys.slot.2"].tap()
         selectToolbarKey("Home")
-        app.navigationBars["Toolbar Keys"].buttons.firstMatch.tap()
+        app.navigationBars["Toolbar & Composer"].buttons.firstMatch.tap()
         app.navigationBars["Settings"].buttons.firstMatch.tap()
 
         let retainedSession = app.buttons["library.active-session.show"].firstMatch
@@ -1769,7 +1769,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attachScreenshot(named: "settings-toolbar-keys-row-default")
         toolbarKeys.tap()
 
-        XCTAssertTrue(app.navigationBars["Toolbar Keys"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.navigationBars["Toolbar & Composer"].waitForExistence(timeout: 2))
         let first = app.buttons["settings.toolbar-keys.slot.0"]
         let second = app.buttons["settings.toolbar-keys.slot.1"]
         let third = app.buttons["settings.toolbar-keys.slot.2"]
@@ -2289,7 +2289,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         thirdSetting.tap()
         selectToolbarKey("Up Arrow")
 
-        app.navigationBars["Toolbar Keys"].buttons.firstMatch.tap()
+        app.navigationBars["Toolbar & Composer"].buttons.firstMatch.tap()
         app.navigationBars["Settings"].buttons.firstMatch.tap()
         let retainedSession = app.buttons["library.active-session.show"].firstMatch
         XCTAssertTrue(retainedSession.waitForExistence(timeout: 5))
@@ -2381,7 +2381,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         changedToolbarKeys.tap()
         app.buttons["settings.toolbar-keys.slot.1"].tap()
         selectToolbarKey("Tab")
-        app.navigationBars["Toolbar Keys"].buttons.firstMatch.tap()
+        app.navigationBars["Toolbar & Composer"].buttons.firstMatch.tap()
         app.navigationBars["Settings"].buttons.firstMatch.tap()
         app.buttons["library.active-session.show"].firstMatch.tap()
         waitForLiveTerminalReady(timeout: 10)

@@ -129,6 +129,52 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.buttons["Latte"].waitForSelection(true, timeout: 3))
     }
 
+    /// A key added on this iPhone under `default` follows the server's own toolbar, on the terminal too.
+    func testDeviceAdditionAppendsAfterTmuxItems() {
+        launchWithTmuxOptions(["@voicemux-toolbar-default": "esc"])
+        let toolbarKey = { (index: Int) in self.app.buttons["terminal.toolbar-key.\(index)"] }
+        XCTAssertTrue(toolbarKey(0).waitForExistence(timeout: 10))
+        XCTAssertTrue(toolbarKey(1).waitForNonExistence(timeout: 10), "tmux's toolbar has one key")
+        openSettingsFromTerminal()
+
+        let row = app.buttons["settings.toolbar-keys"]
+        for _ in 0..<6 where !row.isHittable { settingsForm.swipeUp() }
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Toolbar & Composer"].waitForExistence(timeout: 3))
+        XCTAssertFalse(element("settings.toolbar-keys.slot.0").exists, "tmux sets the toolbar, so no device base set")
+        let profile = app.buttons["settings.inputs.profile.default"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 3), "no default profile")
+        XCTAssertTrue(app.buttons["settings.inputs.profile.all"].exists, "no All apps entry")
+        saveScreenshot(named: "settings-toolbar-and-composer")
+        profile.tap()
+
+        let tmuxItem = element("settings.inputs.toolbar.default.tmux.0")
+        XCTAssertTrue(tmuxItem.waitForExistence(timeout: 3), "no tmux item under default")
+        XCTAssertTrue(tmuxItem.label.contains("Escape"), tmuxItem.label)
+        XCTAssertTrue(tmuxItem.label.contains("tmux"), tmuxItem.label)
+
+        let add = app.buttons["settings.inputs.toolbar.default.add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 3))
+        add.tap()
+        let tab = app.buttons["settings.inputs.add.key.tab"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 3))
+        tab.tap()
+        let added = element("settings.inputs.toolbar.default.added.0")
+        XCTAssertTrue(added.waitForExistence(timeout: 3), "the added key isn't listed")
+        XCTAssertTrue(added.label.contains("Tab"), added.label)
+        saveScreenshot(named: "settings-toolbar-default-profile")
+
+        app.navigationBars["default"].buttons.firstMatch.tap()
+        let back = app.navigationBars["Toolbar & Composer"].buttons.firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 3))
+        back.tap()
+        closeSettings()
+        let tabKey = toolbarKey(1)
+        XCTAssertTrue(tabKey.waitForExistence(timeout: 5), "the toolbar has no added key")
+        XCTAssertEqual([toolbarKey(0).label, tabKey.label], ["Escape", "Tab"])
+        XCTAssertFalse(toolbarKey(2).exists, "the toolbar is tmux's key, then this iPhone's")
+    }
+
     /// Edits the seeded server from Home, sets its tmux config switch, saves and goes back to its session.
     private func setServerUsesTmuxConfig(_ isOn: Bool, file: StaticString = #filePath, line: UInt = #line) {
         goHomeThroughMenu(file: file, line: line)

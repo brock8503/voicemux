@@ -178,4 +178,52 @@ final class InputSurfaceResolverTests: XCTestCase {
         XCTAssertEqual(roundTrip.toolbarAdditions, changed.toolbarAdditions)
         XCTAssertEqual(roundTrip.composerBase, changed.composerBase)
     }
+
+    func testSettingsProfilesListDefaultThenTmuxThenDeviceAdditions() {
+        let config = TmuxVoiceMuxConfig.parse([
+            "@voicemux-toolbar-vim": "esc",
+            "@voicemux-toolbar-claude": "tab",
+            "@voicemux-composer-node": "enter",
+        ])
+        let device = settings(toolbarAdditions: [
+            "zsh": [.key(.tab)], "claude": [.key(.enter)], "*": [.key(.home)], "empty": [],
+        ])
+        XCTAssertEqual(
+            InputSurfaceResolver.settingsProfiles(kind: .toolbar, config: config, settings: device),
+            ["default", "claude", "vim", "zsh"]
+        )
+        XCTAssertEqual(
+            InputSurfaceResolver.settingsProfiles(kind: .composer, config: config, settings: device),
+            ["default", "node"]
+        )
+        XCTAssertEqual(InputSurfaceResolver.settingsProfiles(kind: .toolbar, config: nil, settings: settings()), ["default"])
+    }
+
+    func testTmuxItemsOfAProfileFallBackToDefaultAndLeaveOutTheDevicesItems() {
+        let config = TmuxVoiceMuxConfig.parse(["@voicemux-toolbar-default": "esc @c", "@voicemux-alias-c": compact])
+        let device = settings(toolbarAdditions: ["default": [.key(.tab)], "*": [.key(.home)]])
+        let items = InputSurfaceResolver.tmuxItems(kind: .toolbar, profile: "zsh", config: config, settings: device)
+        XCTAssertEqual(items.map(\.label), ["esc", "/compact"])
+        XCTAssertEqual(Set(items.map(\.origin)), [.tmux])
+        XCTAssertEqual(InputSurfaceResolver.tmuxItems(kind: .toolbar, profile: "default", config: nil, settings: device), [])
+    }
+
+    /// Spec section 4, step 1: an app the server has no list for uses `default`, this device's additions too.
+    func testAnAppWithoutItsOwnListTakesDefaultsAdditions() {
+        let config = TmuxVoiceMuxConfig.parse(["@voicemux-toolbar-default": "esc", "@voicemux-toolbar-claude": "enter"])
+        let device = settings(toolbarAdditions: ["default": [.key(.tab)], "claude": [.key(.home)]])
+        XCTAssertEqual(
+            ids(InputSurfaceResolver.items(kind: .toolbar, profile: "zsh", config: config, settings: device, shortcuts: [])),
+            ["key.escape.0", "key.tab.1"]
+        )
+        XCTAssertEqual(
+            ids(InputSurfaceResolver.items(kind: .toolbar, profile: "claude", config: config, settings: device, shortcuts: [])),
+            ["key.enter.0", "key.home.1"]
+        )
+        XCTAssertEqual(
+            ids(InputSurfaceResolver.items(kind: .toolbar, profile: "zsh", config: nil, settings: device, shortcuts: [])),
+            TerminalToolbarKeys.default.values.enumerated().map { "key.\($0.element.rawValue).\($0.offset)" }
+                + ["key.tab.6"]
+        )
+    }
 }

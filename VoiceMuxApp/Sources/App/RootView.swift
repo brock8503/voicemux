@@ -2870,11 +2870,15 @@ private struct TerminalSettingsView: View {
 
             Section(voiceMuxHeader: "Keyboard") {
                 NavigationLink {
-                    TerminalToolbarKeysSettingsView(toolbarKeys: toolbarKeysBinding)
+                    TerminalInputSurfaceSettingsView(
+                        settings: inputSurfaceSettingsBinding,
+                        config: tmuxServer.flatMap { model.tmuxConfigs[$0.id] },
+                        shortcutStore: shortcutStore
+                    )
                 } label: {
                     Label {
-                        LabeledContent("Toolbar Keys") {
-                            Text(settings.toolbarKeys.compactSummary)
+                        LabeledContent("Toolbar & Composer") {
+                            Text(tmuxSetsToolbar ? "tmux" : settings.toolbarKeys.compactSummary)
                                 .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                         }
                     } icon: {
@@ -2883,7 +2887,7 @@ private struct TerminalSettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("settings.toolbar-keys")
-                .accessibilityValue(settings.toolbarKeys.summary)
+                .accessibilityValue(tmuxSetsToolbar ? "Set by tmux" : settings.toolbarKeys.summary)
 
                 NavigationLink {
                     ShortcutsSettingsView(store: shortcutStore)
@@ -3213,67 +3217,180 @@ private struct TerminalSettingsView: View {
         )
     }
 
-    private var toolbarKeysBinding: Binding<TerminalToolbarKeys> {
+    /// Whether the server on screen sets its own toolbar, which this iPhone's toolbar keys then don't apply to.
+    private var tmuxSetsToolbar: Bool {
+        tmuxServer.flatMap { model.tmuxConfigs[$0.id] }?.definesAny(.toolbar) == true
+    }
+
+    /// The toolbar's and composer row's lists, which only this iPhone has: an edit saves just those.
+    private var inputSurfaceSettingsBinding: Binding<TerminalSettings> {
         Binding(
-            get: { settings.toolbarKeys },
-            set: { value in setDeviceOnly { $0.toolbarKeys = value } }
+            get: { settings },
+            set: { value in
+                setDeviceOnly {
+                    $0.toolbarKeys = value.toolbarKeys
+                    $0.toolbarAdditions = value.toolbarAdditions
+                    $0.composerAdditions = value.composerAdditions
+                    $0.composerBase = value.composerBase
+                }
+            }
         )
     }
 }
 
-private struct TerminalToolbarKeysSettingsView: View {
-    @Binding var toolbarKeys: TerminalToolbarKeys
+/// Settings' Toolbar & Composer. For the toolbar or the composer row: this iPhone's own list, used where the
+/// server's tmux config sets none of that kind, and each app profile, whose page shows the server's items and what
+/// this iPhone adds after them.
+private struct TerminalInputSurfaceSettingsView: View {
+    @Binding var settings: TerminalSettings
+    /// The tmux config of the server on screen, while it applies.
+    let config: TmuxVoiceMuxConfig?
+    @ObservedObject var shortcutStore: ShortcutStore
+    @State private var kind: TmuxInputSurfaceKind = .toolbar
+
+    private var tmuxSetsKind: Bool { config?.definesAny(kind) == true }
 
     var body: some View {
         Form {
             Section {
-                ForEach(toolbarKeys.values.indices, id: \.self) { index in
-                    toolbarKeyPicker(index: index)
-                        .deleteDisabled(toolbarKeys.count == 1)
+                Picker("Show", selection: $kind) {
+                    Text("Toolbar").tag(TmuxInputSurfaceKind.toolbar)
+                    Text("Composer").tag(TmuxInputSurfaceKind.composer)
                 }
-                .onDelete { toolbarKeys.remove(atOffsets: $0) }
-                .onMove { toolbarKeys.move(fromOffsets: $0, toOffset: $1) }
-
-                NavigationLink {
-                    TerminalToolbarKeyAddView { toolbarKeys.append($0) }
-                } label: {
-                    Label {
-                        Text("Add Key")
-                    } icon: {
-                        Image(systemName: "plus")
-                            .foregroundStyle(VoiceMuxAccent.fill)
-                    }
-                }
-                .accessibilityIdentifier("settings.toolbar-keys.add")
-            } header: {
-                Text("Keys")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-            } footer: {
-                Text(
-                    "The toolbar shows as many keys as fit; swipe it for the rest. Touch and hold the first key "
-                        + "on show to open Shortcuts."
-                )
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("settings.inputs.kind")
             }
             .homeListRowSurface()
 
-            if toolbarKeys != .default {
-                Section {
-                    Button("Reset to Defaults") {
-                        toolbarKeys = .default
-                    }
-                    .accessibilityIdentifier("settings.toolbar-keys.reset")
+            if !tmuxSetsKind {
+                switch kind {
+                case .toolbar: toolbarBaseSections
+                case .composer: composerBaseSections
                 }
-                .homeListRowSurface()
             }
+
+            Section {
+                ForEach(profiles, id: \.self) { profile in
+                    profileLink(profile, title: profile)
+                }
+                profileLink(InputSurfaceResolver.everyProfile, title: "All apps")
+            } header: {
+                Text("Apps")
+                    .font(VoiceMuxFont.footnote)
+            } footer: {
+                Text(
+                    tmuxSetsKind
+                        ? "This server's tmux config sets the \(kindName) for each app. Add items after its own here."
+                        : "Add items for one app, or for all apps, after the list above."
+                )
+                .font(VoiceMuxFont.footnote)
+            }
+            .libraryHomeListRowSurface()
         }
         .libraryHomeGroupedScrollBackground()
-        .navigationTitle("Toolbar Keys")
+        .navigationTitle("Toolbar & Composer")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { EditButton().accessibilityIdentifier("settings.toolbar-keys.edit") }
         .accessibilityIdentifier("settings.toolbar-keys.form")
+    }
+
+    private var kindName: String { kind == .toolbar ? "toolbar" : "composer row" }
+
+    private var profiles: [String] {
+        InputSurfaceResolver.settingsProfiles(kind: kind, config: config, settings: settings)
+    }
+
+    private func profileLink(_ profile: String, title: String) -> some View {
+        let added = (kind == .toolbar ? settings.toolbarAdditions : settings.composerAdditions)[profile] ?? []
+        let tmuxCount = profile == InputSurfaceResolver.everyProfile
+            ? 0
+            : InputSurfaceResolver.tmuxItems(kind: kind, profile: profile, config: config, settings: settings).count
+        return NavigationLink {
+            TerminalInputProfileSettingsView(
+                kind: kind, profile: profile, title: title, settings: $settings, config: config,
+                shortcutStore: shortcutStore
+            )
+        } label: {
+            LabeledContent(title) {
+                Text(Self.countSummary(tmux: tmuxCount, added: added.count))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityIdentifier("settings.inputs.profile.\(TerminalInputProfileSettingsView.identifier(profile))")
+    }
+
+    private static func countSummary(tmux: Int, added: Int) -> String {
+        [tmux > 0 ? "\(tmux) from tmux" : nil, added > 0 ? "\(added) added" : nil]
+            .compactMap(\.self).joined(separator: ", ")
+    }
+
+    private var baseHeader: String {
+        "This iPhone (used when tmux sets no \(kindName))"
+    }
+
+    @ViewBuilder
+    private var toolbarBaseSections: some View {
+        Section {
+            ForEach(settings.toolbarKeys.values.indices, id: \.self) { index in
+                toolbarKeyPicker(index: index)
+                    .deleteDisabled(settings.toolbarKeys.count == 1)
+            }
+            .onDelete { settings.toolbarKeys.remove(atOffsets: $0) }
+            .onMove { settings.toolbarKeys.move(fromOffsets: $0, toOffset: $1) }
+
+            NavigationLink {
+                TerminalToolbarKeyAddView { settings.toolbarKeys.append($0) }
+            } label: {
+                Label {
+                    Text("Add Key")
+                } icon: {
+                    Image(systemName: "plus")
+                        .foregroundStyle(VoiceMuxAccent.fill)
+                }
+            }
+            .accessibilityIdentifier("settings.toolbar-keys.add")
+        } header: {
+            Text(baseHeader)
+                .font(VoiceMuxFont.footnote)
+        } footer: {
+            Text(
+                "The toolbar shows as many keys as fit; swipe it for the rest. Touch and hold the first key "
+                    + "on show to open Shortcuts."
+            )
+            .font(VoiceMuxFont.footnote)
+        }
+        .libraryHomeListRowSurface()
+
+        if settings.toolbarKeys != .default {
+            Section {
+                Button("Reset to Defaults") {
+                    settings.toolbarKeys = .default
+                }
+                .accessibilityIdentifier("settings.toolbar-keys.reset")
+            }
+            .libraryHomeListRowSurface()
+        }
+    }
+
+    @ViewBuilder
+    private var composerBaseSections: some View {
+        DeviceInputItemsSection(
+            items: $settings.composerBase,
+            shortcutStore: shortcutStore,
+            header: baseHeader,
+            footer: "Shown above the composer's text field. It starts empty.",
+            identifier: "settings.inputs.composer.base"
+        )
+
+        if !settings.composerBase.isEmpty {
+            Section {
+                Button("Reset to Defaults") {
+                    settings.composerBase = []
+                }
+                .accessibilityIdentifier("settings.inputs.composer.base.reset")
+            }
+            .libraryHomeListRowSurface()
+        }
     }
 
     private func toolbarKeyPicker(index: Int) -> some View {
@@ -3295,12 +3412,246 @@ private struct TerminalToolbarKeysSettingsView: View {
 
     private func binding(index: Int) -> Binding<TerminalToolbarKey> {
         Binding(
-            get: { toolbarKeys.values.indices.contains(index) ? toolbarKeys[index] : .escape },
+            get: { settings.toolbarKeys.values.indices.contains(index) ? settings.toolbarKeys[index] : .escape },
             set: { value in
-                guard toolbarKeys.values.indices.contains(index) else { return }
-                toolbarKeys[index] = value
+                guard settings.toolbarKeys.values.indices.contains(index) else { return }
+                settings.toolbarKeys[index] = value
             }
         )
+    }
+}
+
+/// One app profile of the toolbar or composer row: the server's tmux items, read-only, then what this iPhone
+/// adds after them.
+private struct TerminalInputProfileSettingsView: View {
+    let kind: TmuxInputSurfaceKind
+    /// The profile name, or `"*"` for every app.
+    let profile: String
+    let title: String
+    @Binding var settings: TerminalSettings
+    let config: TmuxVoiceMuxConfig?
+    @ObservedObject var shortcutStore: ShortcutStore
+
+    /// The profile's part of accessibility identifiers: `all` for every app.
+    static func identifier(_ profile: String) -> String {
+        profile == InputSurfaceResolver.everyProfile ? "all" : profile
+    }
+
+    private var kindID: String { kind == .toolbar ? "toolbar" : "composer" }
+    private var identifierPrefix: String { "settings.inputs.\(kindID).\(Self.identifier(profile))" }
+    private var isEveryProfile: Bool { profile == InputSurfaceResolver.everyProfile }
+
+    private var tmuxItems: [InputSurfaceItem] {
+        guard !isEveryProfile else { return [] }
+        return InputSurfaceResolver.tmuxItems(kind: kind, profile: profile, config: config, settings: settings)
+    }
+
+    var body: some View {
+        Form {
+            if !isEveryProfile, config?.definesAny(kind) == true {
+                Section {
+                    ForEach(Array(tmuxItems.enumerated()), id: \.element.id) { index, item in
+                        TmuxInputItemRow(item: item)
+                            .accessibilityIdentifier("\(identifierPrefix).tmux.\(index)")
+                    }
+                } header: {
+                    Text("From tmux")
+                        .font(VoiceMuxFont.footnote)
+                } footer: {
+                    Text(tmuxFooter)
+                        .font(VoiceMuxFont.footnote)
+                }
+                .libraryHomeListRowSurface()
+            }
+
+            DeviceInputItemsSection(
+                items: additions,
+                shortcutStore: shortcutStore,
+                header: "Added on this iPhone",
+                footer: additionsFooter,
+                identifier: identifierPrefix
+            )
+        }
+        .libraryHomeGroupedScrollBackground()
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { EditButton() }
+    }
+
+    private var additionsFooter: String {
+        if isEveryProfile { return "Added after each app's own items, on every server." }
+        let lists = (kind == .toolbar ? config?.toolbars : config?.composers) ?? [:]
+        if profile != InputSurfaceResolver.defaultProfile, lists[profile] == nil {
+            return "Used while a server's tmux config has a list for \(profile); otherwise \(profile) uses default."
+        }
+        return "Added after the items above, on every server."
+    }
+
+    private var tmuxFooter: String {
+        let lists = (kind == .toolbar ? config?.toolbars : config?.composers) ?? [:]
+        if lists[profile] != nil { return "Set in this server's tmux config." }
+        if lists[InputSurfaceResolver.defaultProfile] != nil {
+            return "tmux sets no list for \(profile), so its default list applies."
+        }
+        return "tmux sets no list for \(profile) or default, so none applies."
+    }
+
+    private var additions: Binding<[DeviceInputItem]> {
+        let keyPath: WritableKeyPath<TerminalSettings, [String: [DeviceInputItem]]> =
+            kind == .toolbar ? \.toolbarAdditions : \.composerAdditions
+        let profile = profile
+        return Binding(
+            get: { settings[keyPath: keyPath][profile] ?? [] },
+            set: { items in settings[keyPath: keyPath][profile] = items.isEmpty ? nil : items }
+        )
+    }
+}
+
+/// An item of the server's toolbar or composer list: its label and what it is, marked tmux.
+private struct TmuxInputItemRow: View {
+    let item: InputSurfaceItem
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.label)
+                    .font(VoiceMuxFont.body)
+                Text(kindDescription)
+                    .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Text("tmux")
+                .font(VoiceMuxFont.font(.caption2, weight: .bold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .overlay(Capsule().stroke(Color.secondary.opacity(0.5), lineWidth: 1))
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var kindDescription: String {
+        switch item.action {
+        case .key(let key): key.settingsTitle
+        case .alias(let alias):
+            switch alias.action {
+            case .send: "Alias: sends keys"
+            case .insert: "Alias: inserts text"
+            }
+        case .menu(let menu): menu.entries.isEmpty ? "Menu" : "Menu of \(menu.entries.filter { $0 != .divider }.count)"
+        case .shortcut(let shortcut): shortcut.title
+        }
+    }
+}
+
+/// This iPhone's items for a toolbar or composer list: built-in keys and its shortcuts, added, reordered and
+/// deleted here.
+private struct DeviceInputItemsSection: View {
+    @Binding var items: [DeviceInputItem]
+    @ObservedObject var shortcutStore: ShortcutStore
+    let header: String
+    let footer: String
+    /// Prefixes the rows' (`.added.<index>`) and the add button's (`.add`) accessibility identifiers.
+    let identifier: String
+
+    var body: some View {
+        Section {
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title(of: item))
+                        .font(VoiceMuxFont.body)
+                    Text(kindDescription(of: item))
+                        .font(VoiceMuxFont.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("\(identifier).added.\(index)")
+            }
+            .onDelete { items.remove(atOffsets: $0) }
+            .onMove { items.move(fromOffsets: $0, toOffset: $1) }
+
+            NavigationLink {
+                DeviceInputItemAddView(shortcutStore: shortcutStore) { items.append($0) }
+            } label: {
+                Label {
+                    Text("Add")
+                } icon: {
+                    Image(systemName: "plus")
+                        .foregroundStyle(VoiceMuxAccent.fill)
+                }
+            }
+            .accessibilityIdentifier("\(identifier).add")
+        } header: {
+            Text(header)
+                .font(VoiceMuxFont.footnote)
+        } footer: {
+            Text(footer)
+                .font(VoiceMuxFont.footnote)
+        }
+        .libraryHomeListRowSurface()
+    }
+
+    private func title(of item: DeviceInputItem) -> String {
+        switch item {
+        case .key(let key): key.settingsTitle
+        case .shortcut(let id): shortcutStore.snapshot.shortcuts.first { $0.id == id }?.title ?? "Deleted shortcut"
+        }
+    }
+
+    private func kindDescription(of item: DeviceInputItem) -> String {
+        switch item {
+        case .key: "Key"
+        case .shortcut(let id):
+            shortcutStore.snapshot.shortcuts.contains { $0.id == id } ? "Shortcut" : "Not shown until you delete it"
+        }
+    }
+}
+
+/// Every key the toolbar can hold, and this iPhone's shortcuts; choosing one adds it and goes back.
+private struct DeviceInputItemAddView: View {
+    @ObservedObject var shortcutStore: ShortcutStore
+    let add: (DeviceInputItem) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Form {
+            keySection("Modifiers", TerminalToolbarKey.modifierKeys)
+            keySection("Keys", TerminalToolbarKey.sendingKeys)
+            ForEach(shortcutStore.snapshot.orderedCollections) { collection in
+                let shortcuts = shortcutStore.snapshot.shortcuts(in: collection.id)
+                if !shortcuts.isEmpty {
+                    Section(voiceMuxHeader: collection.title) {
+                        ForEach(shortcuts) { shortcut in
+                            choice(shortcut.title, .shortcut(shortcut.id))
+                                .accessibilityIdentifier("settings.inputs.add.shortcut.\(shortcut.id.uuidString)")
+                        }
+                    }
+                    .libraryHomeListRowSurface()
+                }
+            }
+        }
+        .libraryHomeGroupedScrollBackground()
+        .navigationTitle("Add")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func keySection(_ title: String, _ keys: [TerminalToolbarKey]) -> some View {
+        Section(voiceMuxHeader: title) {
+            ForEach(keys, id: \.self) { key in
+                choice(key.settingsTitle, .key(key))
+                    .accessibilityIdentifier("settings.inputs.add.key.\(key.rawValue)")
+            }
+        }
+        .libraryHomeListRowSurface()
+    }
+
+    private func choice(_ title: String, _ item: DeviceInputItem) -> some View {
+        Button(title) {
+            add(item)
+            dismiss()
+        }
+        .foregroundStyle(.primary)
     }
 }
 
