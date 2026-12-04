@@ -21,6 +21,8 @@ struct AgentVoiceView: View {
     private var shownTheme: TerminalTheme { theme ?? .ghosttyDefault }
     /// The selected terminal screen's location and menu; no location on Home.
     @Environment(TerminalLocationBridge.self) private var locationBridge: TerminalLocationBridge?
+    /// How visible this copy of the terminal's location row is, against the terminal's own above the sheet.
+    @Environment(AgentDrawerEdge.self) private var sheetEdge: AgentDrawerEdge?
     @Environment(\.agentDrawerDocking) private var docking
 
     static let orbDiameter: CGFloat = 150
@@ -84,6 +86,7 @@ struct AgentVoiceView: View {
     /// the sheet down leaves the voice screen, so there is no button for that.
     @ViewBuilder private var topBar: some View {
         if let locationBridge, let location = locationBridge.location {
+            let opacity = sheetEdge?.chromeFade.sheet ?? 1
             GhosttyLocationTitleBar(
                 location: location,
                 topLevelNoun: locationBridge.topLevelNoun,
@@ -93,6 +96,11 @@ struct AgentVoiceView: View {
                 onShowPanes: locationBridge.opensPanes ? { openMenu(from: .pane) } : nil,
                 onShowSessions: { openMenu(from: .session) }
             )
+            // Never on screen together with the terminal's own row: this one fades out as the sheet is dragged
+            // down, before that one fades in (`AgentSheetChromeFade`).
+            .opacity(opacity)
+            .allowsHitTesting(opacity > 0)
+            .accessibilityHidden(opacity == 0)
         } else {
             Text(Self.contextLine(context))
                 .font(VoiceMuxFont.font(.footnote))

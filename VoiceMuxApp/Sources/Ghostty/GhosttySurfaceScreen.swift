@@ -75,6 +75,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var isExternalTextInputEditing = false
     /// Docks the agent drawer before this screen presents anything of its own.
     @Environment(\.agentDrawerDocking) private var agentDrawerDocking
+    /// The agent's sheet, whose voice screen shows its own copy of the top row: the two are never both visible.
+    @Environment(AgentDrawerEdge.self) private var agentSheetEdge: AgentDrawerEdge?
     /// Where the agent's sheet shows this screen's location and opens its menu from, while it is selected.
     @Environment(TerminalLocationBridge.self) private var locationBridge: TerminalLocationBridge?
     /// What the agent asks to have outlined; only the terminal in front shows it.
@@ -662,9 +664,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             .ignoresSafeArea(.container, edges: .top)
                             .allowsHitTesting(!isTopChromeCovered)
                     )
-                    .opacity(isTopChromeCovered ? 0 : 1)
-                    .allowsHitTesting(!isTopChromeCovered)
-                    .accessibilityHidden(isTopChromeCovered)
+                    .opacity(topChromeOpacity)
+                    .allowsHitTesting(topChromeOpacity > 0)
+                    .accessibilityHidden(topChromeOpacity == 0)
                     .animation(.easeOut(duration: 0.15), value: isTopChromeCovered)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -1137,6 +1139,12 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     /// Whether a sheet or panel is over the terminal's top chrome (the location title and the navigation
     /// button), which then hides: everything that covers the bottom chrome but the agent's drawer, whose medium
     /// detent leaves the top of the terminal in view, and the voice screen, which covers it all anyway.
+    /// The top row's opacity: none while covered, and while the agent's voice screen shows its own copy, fading
+    /// in only once that copy has faded out as the sheet is dragged down (`AgentSheetChromeFade`).
+    private var topChromeOpacity: Double {
+        isTopChromeCovered ? 0 : (agentSheetEdge?.chromeFade.terminal ?? 1)
+    }
+
     private var isTopChromeCovered: Bool {
         isTerminalInputCovered || isShortcutPalettePresented
             || isShortcutsSettingsPresented || shortcutEditorRequest != nil

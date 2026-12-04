@@ -250,6 +250,8 @@ enum AgentDrawerAnnouncements {
 /// stop there, so none runs on under the sheet and peeks out past its rounded corners.
 @MainActor @Observable final class AgentDrawerEdge {
     var top: CGFloat?
+    /// How visible the terminal's location row and the voice screen's copy of it are (`AgentSheetChromeFade`).
+    var chromeFade = AgentSheetChromeFade.terminalOnly
 }
 
 /// What the agent's sheet shows at full height: the voice screen, and what it follows.
@@ -293,8 +295,11 @@ struct AgentSheetPresenter: ViewModifier {
             onDismiss: { edge.top = nil; isComposerFocused = false; docking.sheetDismissed() }
         ) {
             sheetContent
-                .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { edge.top = $0 }
-                .onDisappear { edge.top = nil }
+                .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { top in
+                    edge.top = top
+                    followSheetTop(top)
+                }
+                .onDisappear { edge.top = nil; edge.chromeFade = .terminalOnly }
                 .onPreferenceChange(AgentComposerFocusKey.self) { isComposerFocused = $0 }
                 .voicemuxAppTheme(theme)
                 .presentationDetents(detents, selection: $detent)
@@ -327,6 +332,24 @@ struct AgentSheetPresenter: ViewModifier {
         }
     }
 
+    /// The highest the sheet has been while showing voice: the voice screen's height.
+    @State private var largeTop: CGFloat?
+
+    /// Fades the two location rows by how far the sheet is from the voice screen's height toward the drawer's.
+    /// The drawer has no copy of its own, so there only the terminal's fades, as the sheet is dragged up toward
+    /// voice; the voice screen's copy shows once voice does.
+    private func followSheetTop(_ top: CGFloat) {
+        let screenHeight = UIScreen.main.bounds.height
+        if shown == .voice, top < (largeTop ?? .infinity) { largeTop = top }
+        // The medium detent stops about halfway down the screen; the large one just under the status bar.
+        let mediumTop = (screenHeight * 0.5).rounded()
+        let progress = AgentSheetChromeFade.progress(
+            sheetTop: top, largeTop: largeTop ?? (screenHeight * 0.07).rounded(), mediumTop: mediumTop
+        )
+        let fade = AgentSheetChromeFade(progress: progress)
+        edge.chromeFade = shown == .voice ? fade : AgentSheetChromeFade(sheet: 0, terminal: fade.terminal)
+    }
+
     private var detents: Set<PresentationDetent> {
         AgentSheetDetents.detents(isDrawerAvailable: isDrawerAvailable, isComposerFocused: isComposerFocused)
     }
@@ -350,6 +373,7 @@ struct AgentSheetPresenter: ViewModifier {
         let presentation = session.presentation
         guard let target = AgentSheetDetents.detent(for: presentation) else { return }
         shown = presentation
+        if presentation != .voice { edge.chromeFade = .terminalOnly }
         if target != detent, detents.contains(target) { detent = target }
     }
 

@@ -778,6 +778,28 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(transportLog().contains("end"), "opening the menu ended the conversation")
     }
 
+    /// The terminal's location row and the voice screen's copy of it are never both on screen: at the voice
+    /// screen's height only the sheet's shows, and at the drawer's only the terminal's.
+    func testOnlyOneLocationRowShowsAtEachHeight() {
+        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
+        startVoiceMode()
+        let sheetRow = app.buttons["agent.voice.navigation"]
+        let terminalRow = app.buttons["terminal.navigation"]
+        XCTAssertTrue(sheetRow.waitForExistence(timeout: 3))
+        XCTAssertTrue(sheetRow.isHittable)
+        // Transparent and out of reach; XCUITest still lists it.
+        let terminalRowGone = NSPredicate { _, _ in !terminalRow.exists || !terminalRow.isHittable }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: terminalRowGone, object: nil)], timeout: 3),
+            .completed, "the terminal's row shows above the voice sheet"
+        )
+
+        swipeVoiceToTheDrawer()
+        XCTAssertTrue(sheetRow.waitForNonExistence(timeout: 3), "the voice screen's row stayed with the drawer")
+        XCTAssertTrue(terminalRow.waitForExistence(timeout: 3), "the terminal's row didn't come back over the drawer")
+        XCTAssertTrue(terminalRow.isHittable)
+    }
+
     /// Dragging the text drawer to full height starts voice, as its orb does.
     func testDraggingTheDrawerUpStartsVoice() {
         launchWithAgentScript("live-on-start")
