@@ -21,7 +21,7 @@ final class TmuxSubscriptionRouter {
 /// panes' apps again (`onChange`). With no such profile it neither subscribes nor polls, since the apps don't
 /// matter. tmux 3.1 refuses the subscription (a `%error` reply); the monitor then polls the focused pane's app
 /// only, and only while the session is the one shown and the app is active. Any other failure to subscribe is
-/// logged and not taken as a refusal: the next change to what the monitor follows subscribes again.
+/// logged as an error, not as a refusal, and this attach polls the same way; the next attach subscribes again.
 @MainActor
 final class TmuxPaneAppMonitor {
     nonisolated static let subscriptionName = "voicemux-app"
@@ -60,7 +60,9 @@ final class TmuxPaneAppMonitor {
     /// The app is in the foreground and active.
     var isAppActive = true { didSet { if isAppActive != oldValue { reconcile() } } }
 
-    private enum Phase { case idle, subscribing, subscribed, refused }
+    /// `refused`: tmux has no subscriptions. `failed`: subscribing failed some other way. Both poll until the
+    /// next attach.
+    private enum Phase { case idle, subscribing, subscribed, refused, failed }
 
     private let clock: any Clock<Duration>
     private let pollInterval: Duration
@@ -115,7 +117,7 @@ final class TmuxPaneAppMonitor {
             subscribe(format: format)
         case .subscribing, .subscribed:
             if format != subscribedFormat { subscribe(format: format) }
-        case .refused:
+        case .refused, .failed:
             break
         }
         updatePoll()
@@ -151,11 +153,15 @@ final class TmuxPaneAppMonitor {
                     self.phase = .refused
                     self.logRefusal(error)
                     self.updatePoll()
-                } else {
-                    // Not a refusal: the next change subscribes again.
+                } else if error is CancellationError {
+                    // The session is going; its teardown decides what comes next.
                     self.phase = .idle
                     self.subscribedFormat = nil
-                    if !(error is CancellationError) { self.logSubscribeFailure(error) }
+                } else {
+                    // Not tmux refusing, so not logged as one; this attach still polls until the next.
+                    self.phase = .failed
+                    self.logSubscribeFailure(error)
+                    self.updatePoll()
                 }
                 return
             }
@@ -168,9 +174,10 @@ final class TmuxPaneAppMonitor {
         }
     }
 
-    /// The fallback poll runs only when the subscription was refused, the session is shown and the app is active.
+    /// The fallback poll runs only when the subscription was refused or failed, the session is shown and the app
+    /// is active.
     private func updatePoll() {
-        guard phase == .refused, isSelected, isAppActive, isAttached, wantsApps else {
+        guard phase == .refused || phase == .failed, isSelected, isAppActive, isAttached, wantsApps else {
             stopPoll()
             return
         }

@@ -303,6 +303,19 @@ final class TmuxConfigMonitorTests: XCTestCase {
         monitor.stop()
     }
 
+    func testFailedSubscribeKeepsPolling() async {
+        let script = Script(revisions: ["a", "b"])
+        script.subscribeFailure = TmuxCommandError.connectionLost
+        let clock = ManualClock()
+        let monitor = makeMonitor(script, clock: clock)
+        monitor.start()
+        await waitForOptions(script, 1)
+        await waitFor({ script.subscribeCalls == 1 }, "the monitor never tried to subscribe")
+        await tick(clock)
+        await waitForOptions(script, 2)
+        monitor.stop()
+    }
+
     func testNotificationRereads() async {
         let script = Script(revisions: ["a"])
         script.acceptsSubscription = true
