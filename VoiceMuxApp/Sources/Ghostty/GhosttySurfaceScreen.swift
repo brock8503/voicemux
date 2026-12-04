@@ -967,9 +967,51 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             owner: presentation.workspaceID,
             location: navigationLocation,
             opensPanes: navigationLocationPanesAction != nil,
-            topLevelNoun: model.topLevelNoun
+            topLevelNoun: model.topLevelNoun,
+            menu: TerminalLocationBridge.Menu(
+                level: { part in
+                    let level = navigationMenuLevel(for: part)
+                    if level != nil { prepareNavigationMenu() }
+                    return level
+                },
+                view: { level, maxHeight, opensAtTop, onClose in
+                    AnyView(TerminalNavigationMenu(
+                        context: navigationContext(),
+                        topology: navigationTopology,
+                        level: level,
+                        onClose: onClose,
+                        maxHeight: maxHeight,
+                        opensAtTop: opensAtTop
+                    ))
+                }
+            )
         ) { part in
             openNavigationMenu(from: part)
+        }
+    }
+
+    /// The level `part` of the title opens the menu at; nil for the pane part without a pane overview.
+    private func navigationMenuLevel(for part: GhosttyLocationTitlePart) -> TerminalNavigationMenuLevel? {
+        switch part {
+        case .session:
+            navigationContext().currentServerID.map { .sessions($0) } ?? .servers
+        case .window, .menu:
+            .windows
+        case .pane:
+            model.supportsPaneOverview
+                ? model.windowSelectionSheetRenderProjection().windows.first(where: \.isSelected).map {
+                    .panes(windowID: $0.id)
+                }
+                : nil
+        }
+    }
+
+    /// What opening the menu asks of the terminal first: the active viewport claimed, and the shown window's
+    /// panes asked about again.
+    private func prepareNavigationMenu() {
+        model.claimActiveTmuxViewportIfNeeded()
+        if let windowID = model.windowSelectionSheetRenderProjection().windows.first(where: \.isSelected)?.id {
+            model.refreshPaneMetadata(inTopLevel: windowID)
         }
     }
 
@@ -2134,15 +2176,24 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             return
         }
         navigationMenuSource = source
-        presentAfterDockingAgent {
+        let present = {
             guard !composer.isSubmitting else { return }
-            model.claimActiveTmuxViewportIfNeeded()
-            if let windowID = model.windowSelectionSheetRenderProjection().windows.first(where: \.isSelected)?.id {
-                model.refreshPaneMetadata(inTopLevel: windowID)
-            }
+            prepareNavigationMenu()
             navigationMenuLevel = level
             withAnimation(.snappy(duration: 0.22)) { isNavigationMenuPresented = true }
         }
+        // Over the agent's drawer the menu opens in place, above the drawer, which stays up: the terminal takes
+        // touches above it. Anything else docks the agent first.
+        if isAgentDrawerBelowTopRow {
+            present()
+        } else {
+            presentAfterDockingAgent(present)
+        }
+    }
+
+    /// The agent's sheet is up at the drawer's height, with this screen's top row fully shown above it.
+    private var isAgentDrawerBelowTopRow: Bool {
+        agentSheetEdge?.top != nil && topChromeOpacity == 1
     }
 
     /// Closes at once: a row can take the app off this screen, and a removal still animating there would leave
@@ -2167,7 +2218,11 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     topology: navigationTopology,
                     level: $navigationMenuLevel,
                     onClose: closeNavigationMenu,
-                    maxHeight: proxy.size.height - 56 - 8,
+                    // Above the agent's drawer, when it is up, as well as the toolbar.
+                    maxHeight: min(
+                        proxy.size.height,
+                        (agentSheetEdge?.top).map { $0 - proxy.frame(in: .global).minY } ?? .infinity
+                    ) - 56 - 8,
                     opensAtTop: navigationMenuSource == .menu
                 )
                 // Asks tmux again every two seconds while open, so the panes' agent dots follow their agents.

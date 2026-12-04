@@ -24,6 +24,9 @@ struct AgentVoiceView: View {
     /// How visible this copy of the terminal's location row is, against the terminal's own above the sheet.
     @Environment(AgentDrawerEdge.self) private var sheetEdge: AgentDrawerEdge?
     @Environment(\.agentDrawerDocking) private var docking
+    /// The terminal's menu, open over this screen from a part of the top row; nil while closed.
+    @State private var menuLevel: TerminalNavigationMenuLevel?
+    @State private var menuSource: GhosttyLocationTitlePart?
 
     static let orbDiameter: CGFloat = 150
     /// A landscape phone is short: the orb and the gaps shrink so the top row and the controls stay on screen.
@@ -69,6 +72,7 @@ struct AgentVoiceView: View {
             .background(VoiceMuxAppPalette.background)
             .ignoresSafeArea()
         }
+        .overlay(alignment: .topTrailing) { navigationMenu }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent.voice")
         // VoiceOver can't swipe the sheet down; escape steps down as a swipe does.
@@ -81,8 +85,8 @@ struct AgentVoiceView: View {
 
     // MARK: Top bar
 
-    /// Where the terminal is, as its own top row shows it: each part, and the navigation button, docks the agent
-    /// and opens the terminal's menu there. On Home, with no terminal, the context line as plain text. Swiping
+    /// Where the terminal is, as its own top row shows it: each part, and the navigation button, opens the
+    /// terminal's menu right here, over the sheet, which stays as it is. On Home, with no terminal, the context line as plain text. Swiping
     /// the sheet down leaves the voice screen, so there is no button for that.
     @ViewBuilder private var topBar: some View {
         if let locationBridge, let location = locationBridge.location {
@@ -113,11 +117,56 @@ struct AgentVoiceView: View {
     }
 
     /// Docks the agent, then opens the terminal's menu from `part` of its location.
+    /// Opens the terminal's menu over this screen at `part`'s level; a tap on the part that opened it closes it,
+    /// and one on another part moves it to that part's level. Without the screen's menu to show here, the agent
+    /// docks and the screen opens its own.
     private func openMenu(from part: GhosttyLocationTitlePart) {
-        locationBridge?.openMenu(from: part) { present in
-            if let docking { docking.presentAfterDocking(present) } else { present() }
+        guard let menu = locationBridge?.menu, let level = menu.level(part) else {
+            locationBridge?.openMenu(from: part) { present in
+                if let docking { docking.presentAfterDocking(present) } else { present() }
+            }
+            return
+        }
+        if menuLevel != nil, menuSource == part {
+            closeMenu()
+            return
+        }
+        menuSource = part
+        withAnimation(.snappy(duration: menuLevel == nil ? 0.22 : 0.16)) { menuLevel = level }
+    }
+
+    private func closeMenu() {
+        menuLevel = nil
+        menuSource = nil
+    }
+
+    /// The terminal's menu, below the top row, with a tap anywhere else closing it.
+    @ViewBuilder private var navigationMenu: some View {
+        if let level = menuLevel, let menu = locationBridge?.menu {
+            GeometryReader { proxy in
+                ZStack(alignment: .topTrailing) {
+                    // Below the top row, so a tap on another of its parts moves the menu there instead.
+                    Color.black.opacity(0.001)
+                        .contentShape(Rectangle())
+                        .onTapGesture { closeMenu() }
+                        .accessibilityHidden(true)
+                        .padding(.top, Self.menuTop)
+                    menu.view(
+                        Binding(get: { level }, set: { menuLevel = $0 }),
+                        proxy.size.height - Self.menuTop - 8,
+                        menuSource == .menu,
+                        { closeMenu() }
+                    )
+                    .padding(.top, Self.menuTop)
+                    .padding(.trailing, 12)
+                    .transition(.scale(scale: 0.85, anchor: .topTrailing).combined(with: .opacity))
+                }
+            }
         }
     }
+
+    /// Below the top row, as the terminal's menu sits below its own.
+    static let menuTop: CGFloat = 68
 
     /// A pause's "Tap to resume", which brings back what a call or the headphones' going paused.
     @ViewBuilder

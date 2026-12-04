@@ -473,7 +473,8 @@ final class AgentUITests: AgentUITestCase {
             app.descendants(matching: .any)["terminal.navigation.menu"].firstMatch.waitForExistence(timeout: 3),
             "the navigation menu didn't open over the drawer"
         )
-        XCTAssertTrue(drawer.waitForNonExistence(timeout: 3), "the drawer stayed up over the navigation menu")
+        // The menu opens in place, above the drawer, which stays up.
+        XCTAssertTrue(drawer.exists, "the drawer went down for the navigation menu")
     }
 
     /// A presentation from the terminal docks the drawer first, so the two sheets never race, and the drawer
@@ -777,24 +778,58 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(element("agent.drawer").waitForNonExistence(timeout: 4), "swiping the drawer down kept it")
     }
 
-    /// The voice screen shows where the terminal is, as the terminal's own top row does; tapping the window
-    /// part docks the agent, then opens the terminal's menu on its windows.
-    func testVoiceSheetBreadcrumbOpensTheMenuAfterDocking() {
+    /// Choosing another window in the menu over the voice sheet switches the terminal underneath, and the sheet
+    /// stays up at its height.
+    func testChoosingAWindowFromTheSheetsMenuKeepsTheSheet() {
+        launchWithAgentScript(
+            "voice-captions", recordControl: true, controlReplies: Self.readPaneReply, tmuxWindows: Self.activityWindows
+        )
+        startVoiceMode()
+        let voice = app.otherElements["agent.voice"]
+        let sheetTop = voice.frame.minY
+        app.buttons["agent.voice.navigation.title"].tap()
+        let logs = app.buttons["terminal.navigation.window.logs.connect"]
+        XCTAssertTrue(logs.waitForExistence(timeout: 3), "the windows menu didn't open over the sheet")
+        logs.tap()
+
+        let title = app.buttons["agent.voice.navigation.title"]
+        XCTAssertTrue(title.waitForLabel(containing: "logs", timeout: 4), "the terminal didn't switch: \(title.label)")
+        XCTAssertTrue(voice.exists, "choosing a window took the sheet down")
+        XCTAssertEqual(voice.frame.minY, sheetTop, accuracy: 2, "choosing a window moved the sheet")
+        XCTAssertFalse(transportLog().contains("end"))
+    }
+
+    /// Taps each part of a location row and the navigation button: the terminal's menu opens right there, over
+    /// the agent's sheet, which stays at its height, and a second tap on the same part closes it.
+    private func expectEachPartOpensTheMenuInPlace(prefix: String, sheet: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"].firstMatch
+        let sheetTop = sheet.frame.minY
+        for part in ["navigation.title.session", "navigation.title", "navigation.title.pane", "navigation"] {
+            let button = app.buttons["\(prefix).\(part)"]
+            guard button.waitForExistence(timeout: 2) else {
+                XCTAssertNotEqual(part, "navigation", "\(prefix) has no navigation button", file: file, line: line)
+                continue
+            }
+            button.tap()
+            XCTAssertTrue(menu.waitForExistence(timeout: 3), "\(prefix).\(part) opened no menu", file: file, line: line)
+            XCTAssertTrue(sheet.exists, "\(prefix).\(part) took the sheet down", file: file, line: line)
+            XCTAssertEqual(sheet.frame.minY, sheetTop, accuracy: 2, "\(prefix).\(part) moved the sheet", file: file, line: line)
+            button.tap()
+            XCTAssertTrue(menu.waitForNonExistence(timeout: 3), "\(prefix).\(part) didn't close the menu", file: file, line: line)
+        }
+    }
+
+    /// At the voice screen's height the sheet's own row opens the menu over the voice screen; at the drawer's, the
+    /// terminal's row above it opens the menu above the drawer. Neither docks the agent or ends the conversation.
+    func testTheLocationRowOpensTheMenuInPlaceAtEachHeight() {
         launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
         startVoiceMode()
-        XCTAssertFalse(element("agent.voice.context").exists, "the voice screen still shows the old context pill")
-        let window = app.buttons["agent.voice.navigation.title"]
-        XCTAssertTrue(window.waitForExistence(timeout: 3), "the voice screen has no breadcrumbs")
-        XCTAssertTrue(app.buttons["agent.voice.navigation.title.session"].exists)
-        XCTAssertTrue(app.buttons["agent.voice.navigation"].exists)
+        let voice = app.otherElements["agent.voice"]
+        expectEachPartOpensTheMenuInPlace(prefix: "agent.voice", sheet: voice)
 
-        window.tap()
-
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 4), "the agent didn't dock")
-        let item = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH 'terminal.navigation.window.' AND NOT identifier ENDSWITH '.connect'"
-        )).firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 4), "the windows menu didn't open")
+        swipeVoiceToTheDrawer()
+        let drawer = element("agent.drawer")
+        expectEachPartOpensTheMenuInPlace(prefix: "terminal", sheet: drawer)
         XCTAssertFalse(transportLog().contains("end"), "opening the menu ended the conversation")
     }
 
