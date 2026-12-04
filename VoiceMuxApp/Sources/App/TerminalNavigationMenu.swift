@@ -362,10 +362,11 @@ struct TerminalNavigationMenu: View {
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
         // A tap on the menu that misses its controls stays in the menu, instead of reaching the tap catcher behind
-        // it, which closes the menu.
+        // it, which closes the menu. The card is Home's section surface, the terminal background a shade darker,
+        // so the pickers read as Home's lists; the glass keeps its edge and shadow over the terminal.
         .background {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(Color.clear)
+                .fill(VoiceMuxAppPalette.homeRowSurface)
                 .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .onTapGesture {}
                 .accessibilityHidden(true)
