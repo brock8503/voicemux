@@ -3216,6 +3216,7 @@ struct ConnectionSetupView: View {
     @State private var isAdvancedExpanded = false
     @FocusState private var focusedField: Field?
     @State private var hasFocusedOnOpen = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Form(content: {
@@ -3284,13 +3285,7 @@ struct ConnectionSetupView: View {
 
             if showsAuthenticationFields {
                 Section {
-                    Picker("Method", selection: authenticationKindBinding) {
-                        Text("Password").tag(SSHAuthenticationKind.password)
-                        Text("Private Key").tag(SSHAuthenticationKind.privateKey)
-                        Text("Tailscale SSH").tag(SSHAuthenticationKind.none)
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("connection.authentication.method")
+                    authenticationMethodPicker
 
                     switch draft.authenticationKind {
                     case .password:
@@ -3848,6 +3843,43 @@ struct ConnectionSetupView: View {
         for keyPath: WritableKeyPath<TmuxConnectionDraft, String>
     ) -> Binding<String> {
         isClosing ? .constant("") : binding(for: keyPath)
+    }
+
+    /// Segmented at regular sizes; at accessibility sizes, where "Password", "Private Key" and "Tailscale SSH"
+    /// clip to "Passw…", a menu.
+    @ViewBuilder
+    private var authenticationMethodPicker: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VoiceMuxMenuPicker(
+                title: "Method",
+                selection: authenticationKindBinding,
+                valueTitle: Self.authenticationMethodTitle(draft.authenticationKind)
+            ) {
+                authenticationMethodOptions
+            }
+            .tint(.secondary)
+            .accessibilityIdentifier("connection.authentication.method")
+        } else {
+            Picker("Method", selection: authenticationKindBinding) {
+                authenticationMethodOptions
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("connection.authentication.method")
+        }
+    }
+
+    private var authenticationMethodOptions: some View {
+        ForEach([SSHAuthenticationKind.password, .privateKey, .none], id: \.self) { kind in
+            Text(Self.authenticationMethodTitle(kind)).tag(kind)
+        }
+    }
+
+    private static func authenticationMethodTitle(_ kind: SSHAuthenticationKind) -> String {
+        switch kind {
+        case .password: "Password"
+        case .privateKey: "Private Key"
+        case .none: "Tailscale SSH"
+        }
     }
 
     private var authenticationKindBinding: Binding<SSHAuthenticationKind> {

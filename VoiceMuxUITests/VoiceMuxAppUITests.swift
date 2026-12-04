@@ -138,6 +138,31 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(waitForKeyboardFocus(name), "New Server opened without Name focused")
     }
 
+    /// At the largest text size the sign-in method is a menu, since its three segments clip, and choosing from it
+    /// switches the form's sign-in rows.
+    func testServerFormMethodIsAMenuAtTheLargestTextSize() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        launchSimulatorApp()
+        openConnectionSetup()
+        let method = app.buttons["connection.authentication.method"]
+        for _ in 0..<4 where !method.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(method.waitForExistence(timeout: 3))
+        XCTAssertEqual(method.label, "Method, Password")
+        method.tap()
+        let privateKey = app.buttons["Private Key"]
+        XCTAssertTrue(privateKey.waitForExistence(timeout: 2), "the menu didn't open")
+        privateKey.tap()
+        XCTAssertTrue(waitForLabel(method, "Method, Private Key"))
+        // The key rows follow the method; at this size they start below the fold, where a Form makes no rows.
+        let importKey = app.buttons["connection.private-key.import"]
+        for _ in 0..<4 where !importKey.exists {
+            app.swipeUp()
+        }
+        XCTAssertTrue(importKey.waitForExistence(timeout: 2), "choosing Private Key didn't show its rows")
+    }
+
     /// A new session form opens ready to type its name.
     func testNewSessionFormFocusesItsName() {
         app.launchEnvironment.merge(
