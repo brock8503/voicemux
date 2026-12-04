@@ -7,6 +7,8 @@ import UIKit
 enum VoiceMuxAppPalette {
     static let background = VoiceMuxAppPaletteStyle(.background)
     static let rowSurface = VoiceMuxAppPaletteStyle(.rowSurface)
+    /// Home's sections: the terminal background a shade darker (`ThemeShade`).
+    static let homeRowSurface = VoiceMuxAppPaletteStyle(.homeRowSurface)
     static let separator = VoiceMuxAppPaletteStyle(.separator)
     static let sectionHeader = VoiceMuxAppPaletteStyle(.sectionHeader)
     static let rowIconForeground = VoiceMuxAppPaletteStyle(.rowIconForeground)
@@ -17,6 +19,7 @@ struct VoiceMuxAppPaletteStyle: ShapeStyle {
     enum Role: Sendable {
         case background
         case rowSurface
+        case homeRowSurface
         case separator
         case sectionHeader
         case rowIconForeground
@@ -48,6 +51,8 @@ struct VoiceMuxAppPaletteStyle: ShapeStyle {
             return theme.isLight
                 ? background.voicemuxBlended(with: .white, fraction: 0.7)
                 : background.voicemuxBlended(with: foreground, fraction: 0.07)
+        case .homeRowSurface:
+            return UIColor(voicemuxHex: ThemeShade.darker(theme.terminalBackgroundHex))
         case .separator:
             return foreground.withAlphaComponent(0.1)
         case .sectionHeader:
@@ -62,7 +67,7 @@ struct VoiceMuxAppPaletteStyle: ShapeStyle {
     private var systemColor: UIColor {
         switch role {
         case .background: .voicemuxAppBackground
-        case .rowSurface: .voicemuxAppRowSurface
+        case .rowSurface, .homeRowSurface: .voicemuxAppRowSurface
         case .separator: .voicemuxAppSeparator
         case .sectionHeader: .voicemuxAppSectionHeader
         case .rowIconForeground: .voicemuxAppRowIconForeground
@@ -157,10 +162,15 @@ extension View {
         modifier(LibraryHomeRowSurface())
     }
 
-    /// The row surface, outlined in the agent's accent along the cell's own edge while the agent opens
-    /// `session` on `serverID` (`agentHomeHighlight`).
-    func libraryHomeListRowSurface(opening serverID: SavedServer.ID, session: String) -> some View {
-        modifier(LibraryHomeOpeningRowSurface(serverID: serverID, session: session))
+
+    /// A Home row on its section's surface, a shade darker than the terminal background.
+    func homeListRowSurface() -> some View {
+        modifier(HomeRowSurface(serverID: nil, session: nil))
+    }
+
+    /// Home's row surface, outlined in the agent's accent while the agent opens `session` on `serverID`.
+    func homeListRowSurface(opening serverID: SavedServer.ID, session: String) -> some View {
+        modifier(HomeRowSurface(serverID: serverID, session: session))
     }
 
     func libraryHomeGroupedScrollBackground() -> some View {
@@ -333,25 +343,21 @@ private struct LibraryHomeRowSurface: ViewModifier {
     }
 }
 
-private struct LibraryHomeOpeningRowSurface: ViewModifier {
-    let serverID: SavedServer.ID
-    let session: String
-
+private struct HomeRowSurface: ViewModifier {
+    let serverID: SavedServer.ID?
+    let session: String?
     @Environment(\.voicemuxAppTheme) private var theme
     @Environment(\.agentHomeHighlight) private var highlight
 
     func body(content: Content) -> some View {
-        let isOpening = highlight?.matches(serverID: serverID, session: session) ?? false
+        let isOpening = serverID.flatMap { id in session.map { highlight?.matches(serverID: id, session: $0) ?? false } }
+            ?? false
         content
             .listRowBackground(
-                Color.clear
+                VoiceMuxAppPalette.homeRowSurface.color(for: theme)
                     .overlay {
                         if isOpening {
-                            // With no cell surface, the row being opened is outlined on its own.
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(AgentAccent.fill, lineWidth: 1.5)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 2)
+                            Rectangle().strokeBorder(AgentAccent.fill, lineWidth: 1.5)
                         }
                     }
             )

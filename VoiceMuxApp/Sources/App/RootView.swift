@@ -1392,8 +1392,8 @@ private struct ConnectionLibraryView: View {
                     }
                     .listSectionSeparator(.hidden, edges: .top)
                 }
-                // Rows on the screen itself, split by inset hairlines, with no grouped cards.
-                .listStyle(.plain)
+                // Inset grouped sections, on a shade of the terminal background (`homeListRowSurface`).
+                .listStyle(.insetGrouped)
                 .accessibilityIdentifier("library.list")
             }
         }
@@ -1489,7 +1489,7 @@ private struct ConnectionLibraryView: View {
                         }
                         .tint(.red)
                     }
-                    .libraryHomeListRowSurface(opening: session.target.server.id, session: session.target.workspace.sessionName)
+                    .homeListRowSurface(opening: session.target.server.id, session: session.target.workspace.sessionName)
                 }
 
                 if sortedActiveSessions.count > Self.collapsedConnectedSessionCount {
@@ -1504,7 +1504,7 @@ private struct ConnectionLibraryView: View {
                         )
                     }
                     .accessibilityIdentifier("library.connected-sessions.toggle")
-                    .libraryHomeListRowSurface()
+                    .homeListRowSurface()
                 }
             } header: {
                 LibraryHomeSectionHeader("Active Sessions")
@@ -1541,7 +1541,7 @@ private struct ConnectionLibraryView: View {
                             }
                             .tint(.red)
                         }
-                        .libraryHomeListRowSurface(opening: server.id, session: workspace.sessionName)
+                        .homeListRowSurface(opening: server.id, session: workspace.sessionName)
                     }
                 }
 
@@ -1557,7 +1557,7 @@ private struct ConnectionLibraryView: View {
                         )
                     }
                     .accessibilityIdentifier("library.recent-sessions.toggle")
-                    .libraryHomeListRowSurface()
+                    .homeListRowSurface()
                 }
             } header: {
                 LibraryHomeSectionHeader("Recent Sessions")
@@ -1640,7 +1640,7 @@ private struct ConnectionLibraryView: View {
                     }
                     .tint(VoiceMuxAccent.fill)
                 }
-                .libraryHomeListRowSurface()
+                .homeListRowSurface()
             }
         } header: {
             LibraryHomeSectionHeader("Servers")
@@ -2264,7 +2264,7 @@ struct AgentHomeOpeningRow: ViewModifier {
 
     func body(content: Content) -> some View {
         if isOpening {
-            // The outline is the cell's background (`libraryHomeListRowSurface(opening:session:)`).
+            // The outline is the cell's background (`homeListRowSurface(opening:session:)`).
             content
                 .accessibilityValue("Opening")
         } else {
