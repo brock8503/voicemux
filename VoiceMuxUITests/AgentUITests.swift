@@ -799,6 +799,21 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(transportLog().contains("end"))
     }
 
+    /// Carrying a docked text conversation into voice from the bar's orb opens the voice screen at its own, full
+    /// height, as starting voice fresh does, not at the drawer's.
+    func testCarryingAConversationIntoVoiceOpensAtFullHeight() {
+        launchWithAgentScript("voice-captions")
+        startAgentDocked()
+        startVoiceFromDock()
+        let voice = app.otherElements["agent.voice"]
+        XCTAssertTrue(voice.waitForExistence(timeout: 4))
+        let atFullHeight = NSPredicate { _, _ in voice.frame.minY < self.app.frame.height * 0.25 }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: atFullHeight, object: nil)], timeout: 3),
+            .completed, "the voice screen opened at \(voice.frame.minY), not at full height"
+        )
+    }
+
     /// Taps each part of a location row and the navigation button: the terminal's menu opens right there, over
     /// the agent's sheet, which stays at its height, and a second tap on the same part closes it.
     private func expectEachPartOpensTheMenuInPlace(prefix: String, sheet: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
