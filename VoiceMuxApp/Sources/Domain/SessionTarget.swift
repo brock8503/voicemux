@@ -368,19 +368,23 @@ struct TerminalDisconnectReason: Equatable, Sendable {
     let hostKeyChallenge: SSHHostKeyTrustChallenge?
     /// The keepalive closed the connection after it went quiet and didn't answer a probe.
     let closedByKeepalive: Bool
+    /// The check after a network path change closed the connection: it didn't answer.
+    let closedForPathChange: Bool
 
     init(
         kind: Kind,
         message: String,
         detail: String? = nil,
         hostKeyChallenge: SSHHostKeyTrustChallenge? = nil,
-        closedByKeepalive: Bool = false
+        closedByKeepalive: Bool = false,
+        closedForPathChange: Bool = false
     ) {
         self.kind = kind
         self.message = message
         self.detail = detail
         self.hostKeyChallenge = hostKeyChallenge
         self.closedByKeepalive = closedByKeepalive
+        self.closedForPathChange = closedForPathChange
     }
 
     var allowsAutomaticReconnect: Bool {
@@ -416,17 +420,21 @@ enum TerminalReconnectSource: Equatable, Hashable, Sendable {
     case transportLoss
     /// The connection went quiet and didn't answer the keepalive's probe, so it was closed as dead.
     case keepaliveTimeout
+    /// The network path changed and the connection didn't answer the check that followed, so it was closed as dead.
+    case pathChange
     /// Restart on an ended session: a new, empty one with its name.
     case restart
 
     /// The automatic reconnect after the session's own runtime lost its connection.
     static func afterRuntimeDisconnect(_ reason: TerminalDisconnectReason) -> TerminalReconnectSource {
-        reason.closedByKeepalive ? .keepaliveTimeout : .transportLoss
+        if reason.closedByKeepalive { return .keepaliveTimeout }
+        if reason.closedForPathChange { return .pathChange }
+        return .transportLoss
     }
 
     var isAutomatic: Bool {
         switch self {
-        case .foreground, .transportLoss, .keepaliveTimeout:
+        case .foreground, .transportLoss, .keepaliveTimeout, .pathChange:
             true
         case .activeSessionTap, .manualButton, .restart:
             false
@@ -445,6 +453,8 @@ enum TerminalReconnectSource: Equatable, Hashable, Sendable {
             "transport_loss"
         case .keepaliveTimeout:
             "keepalive_timeout"
+        case .pathChange:
+            "path_change"
         case .restart:
             "restart"
         }

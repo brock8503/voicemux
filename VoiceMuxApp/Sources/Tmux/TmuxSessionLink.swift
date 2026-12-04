@@ -99,6 +99,8 @@ actor TmuxSessionLink {
                 }
             } catch SSHTmuxControlTransportError.keepaliveTimeout {
                 detachReason = .keepaliveTimeout
+            } catch SSHTmuxControlTransportError.pathChanged {
+                detachReason = .pathChanged
             } catch {
                 // Fall through: any stream end is a transport loss.
             }

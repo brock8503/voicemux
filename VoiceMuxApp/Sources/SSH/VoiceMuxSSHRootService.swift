@@ -136,6 +136,24 @@ struct VoiceMuxSSHRootServiceSnapshot: Equatable, Sendable {
     }
 }
 
+/// Why VoiceMux closed a connection that stopped answering, so the sessions on it can say so when they reconnect.
+enum VoiceMuxSSHRootCloseCause: Equatable, Sendable {
+    /// It went quiet and didn't answer the keepalive's probe.
+    case keepalive
+    /// It didn't answer the check that a network path change runs (Wi-Fi to cellular, the network coming back).
+    case pathChange
+
+    /// The cause a check run for `checkReason` gives a connection it closes; nil for a check whose close is an
+    /// ordinary loss, such as the one on returning to the foreground.
+    init?(checkReason: String) {
+        switch checkReason {
+        case "keepalive": self = .keepalive
+        case VoiceMuxSSHRootService.networkCheckReason: self = .pathChange
+        default: return nil
+        }
+    }
+}
+
 final class VoiceMuxSSHRoot: @unchecked Sendable {
     /// How long a session open may wait while nothing at all arrives from the server before the connection counts
     /// as dead. An open can wait longer on a connection
@@ -147,11 +165,16 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
     /// When bytes last arrived from the server on this connection, whatever channel they were for.
     private let inboundActivity: VoiceMuxLastActivity
     private let keepaliveTask = NIOLockedValueBox<Task<Void, Never>?>(nil)
-    private let keepaliveClosed = NIOLockedValueBox(false)
+    private let closedFor = NIOLockedValueBox<VoiceMuxSSHRootCloseCause?>(nil)
+
+    /// Why VoiceMux closed this connection as dead, if it did.
+    var closeCause: VoiceMuxSSHRootCloseCause? {
+        closedFor.withLockedValue { $0 }
+    }
 
     /// Whether the keepalive closed this connection: it went quiet and didn't answer a probe.
     var closedByKeepalive: Bool {
-        keepaliveClosed.withLockedValue { $0 }
+        closeCause == .keepalive
     }
 
     fileprivate init(
@@ -231,7 +254,7 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
     func withOpenDeadline<Value: Sendable>(
         _ open: @escaping @Sendable () async throws -> Value,
         cleanupLateSuccess: @escaping @Sendable (Value) async -> Void,
-        closingForKeepalive: Bool = false
+        closingFor cause: VoiceMuxSSHRootCloseCause? = nil
     ) async throws -> Value {
         do {
             return try await VoiceMuxOperationTimeout.run(
@@ -244,8 +267,8 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
         } catch let error as VoiceMuxSSHRootServiceError where error == .channelOpenTimedOut {
             GhosttyRuntimeTrace.latency("sshRoot.open.unanswered closing")
             // Marked before closing, so sessions see it when their channels end.
-            if closingForKeepalive {
-                keepaliveClosed.withLockedValue { $0 = true }
+            if let cause {
+                closedFor.withLockedValue { $0 = cause }
             }
             await close()
             throw error
@@ -271,11 +294,12 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
                     )
                 },
                 cleanupLateSuccess: { channel in channel.close(promise: nil) },
-                closingForKeepalive: isKeepalive
+                closingFor: isKeepalive ? .keepalive : VoiceMuxSSHRootCloseCause(checkReason: reason)
             )
             channel.close(promise: nil)
         } catch let error as VoiceMuxSSHRootServiceError where error == .channelOpenTimedOut {
             GhosttyRuntimeTrace.latency("sshRoot.check dead reason=\(reason)")
+            VoiceMuxLog.warning(.ssh, "root.unanswered", ["reason": reason], error: error)
         } catch {
             // A refusal is an answer, and any other failure means the connection is already going away.
         }
@@ -811,6 +835,9 @@ final class VoiceMuxSSHClaimedRoot: @unchecked Sendable {
 }
 
 actor VoiceMuxSSHRootService {
+    /// The reason the connection check runs with after a usable network path change.
+    static let networkCheckReason = "network"
+
     nonisolated let tailscaleSSHCheckChallengeBroker = TailscaleSSHCheckChallengeBroker()
 
     /// One pooled connection. A server usually has one per purpose; another is signed in only when the server

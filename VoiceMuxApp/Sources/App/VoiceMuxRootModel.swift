@@ -723,7 +723,7 @@ final class VoiceMuxRootModel: ObservableObject {
         self.dependencies = dependencies
         self.reconnectLog = reconnectLog
         self.networkPathObserver = makeNetworkPathObserver {
-            Task { await dependencies.checkSSHConnections(reason: "network") }
+            Task { await dependencies.checkSSHConnections(reason: VoiceMuxSSHRootService.networkCheckReason) }
         }
         self.preparedTransportCoordinator = VoiceMuxPreparedTransportCoordinator { target in
             dependencies.makeTransport(for: target)
@@ -1853,6 +1853,9 @@ final class VoiceMuxRootModel: ObservableObject {
         reconnectLog.record("reconnect.begin", [
             ("session", VoiceMuxReconnectLog.sessionTag(id)),
             ("source", source.traceLabel),
+        ])
+        VoiceMuxLog.info(.reconnect, "begin", [
+            "session": VoiceMuxReconnectLog.sessionTag(id), "source": source.traceLabel,
         ])
         cancelLibrarySSHPrewarm()
         closePreparedTransport(for: id)

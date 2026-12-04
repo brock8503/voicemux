@@ -25,7 +25,12 @@ final class VoiceMuxNetworkPathObserver: @unchecked Sendable {
                 return self.lastPath
             }
             // The first report is the path at start, not a change.
-            guard let previous, previous != path, path.status == .satisfied else { return }
+            guard let previous, previous != path else { return }
+            VoiceMuxLog.info(.ssh, "network.pathChanged", [
+                "status": "\(path.status)", "interfaces": Self.interfaceLabel(path),
+                "expensive": path.isExpensive, "constrained": path.isConstrained,
+            ])
+            guard path.status == .satisfied else { return }
             onUsablePathChange()
         }
         monitor.start(queue: DispatchQueue(label: "io.github.brock8503.voicemux.network-path", qos: .utility))
@@ -33,6 +38,15 @@ final class VoiceMuxNetworkPathObserver: @unchecked Sendable {
 
     deinit {
         monitor.cancel()
+    }
+
+    /// The kinds of interface a path can use, such as `wifi,cellular`; never their names or addresses.
+    private static func interfaceLabel(_ path: NWPath) -> String {
+        let kinds: [(NWInterface.InterfaceType, String)] = [
+            (.wifi, "wifi"), (.cellular, "cellular"), (.wiredEthernet, "wired"), (.loopback, "loopback"), (.other, "other"),
+        ]
+        let used = kinds.filter { path.usesInterfaceType($0.0) }.map(\.1)
+        return used.isEmpty ? "none" : used.joined(separator: ",")
     }
 
     /// Whether the last reported path was usable; true before the first report, so nothing waits on it.

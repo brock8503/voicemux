@@ -168,6 +168,8 @@ enum SSHTmuxControlTransportError: LocalizedError, Equatable, CustomStringConver
     case connectionUnresponsive
     /// The keepalive closed the connection: it went quiet and didn't answer a probe.
     case keepaliveTimeout
+    /// The network path changed and the connection didn't answer the check that followed, so it was closed.
+    case pathChanged
 
     var description: String {
         switch self {
@@ -195,6 +197,8 @@ enum SSHTmuxControlTransportError: LocalizedError, Equatable, CustomStringConver
             return "connectionUnresponsive"
         case .keepaliveTimeout:
             return "keepaliveTimeout"
+        case .pathChanged:
+            return "pathChanged"
         }
     }
 
@@ -214,7 +218,7 @@ enum SSHTmuxControlTransportError: LocalizedError, Equatable, CustomStringConver
             return "The prepared SSH root reservation is no longer valid."
         case .controlSessionNoResponse(let timeout):
             return "The remote tmux control session produced no output within \(timeout)."
-        case .connectionUnresponsive, .keepaliveTimeout:
+        case .connectionUnresponsive, .keepaliveTimeout, .pathChanged:
             return "The server stopped answering."
         }
     }
@@ -240,6 +244,16 @@ private extension TmuxControlTransportCloseDisposition {
 }
 
 actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenessChecking {
+    /// What the control channel's end reports: the reason VoiceMux closed the connection, when it closed it as
+    /// dead (the keepalive, the check after a network change), so the reconnect after it says so; else `error`.
+    static func finishError(closeCause: VoiceMuxSSHRootCloseCause?, error: (any Error)?) -> (any Error)? {
+        switch closeCause {
+        case .keepalive: SSHTmuxControlTransportError.keepaliveTimeout
+        case .pathChange: SSHTmuxControlTransportError.pathChanged
+        case nil: error
+        }
+    }
+
     nonisolated let receivedBytes: AsyncThrowingStream<Data, Error>
 
     private let configuration: SSHTmuxControlConfiguration
@@ -314,12 +328,9 @@ actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenes
                     inboundStream.yield(data)
                 },
                 onFinish: { [inboundStream, claimedConnection] error in
-                    // Tell a keepalive close apart, so the reconnect after it is reported as one.
-                    if claimedConnection.sshRoot.closedByKeepalive {
-                        inboundStream.finish(SSHTmuxControlTransportError.keepaliveTimeout)
-                    } else {
-                        inboundStream.finish(error)
-                    }
+                    inboundStream.finish(
+                        Self.finishError(closeCause: claimedConnection.sshRoot.closeCause, error: error)
+                    )
                 }
             )
             startedConnection = establishedConnection

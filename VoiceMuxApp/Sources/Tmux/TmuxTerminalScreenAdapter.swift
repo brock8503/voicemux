@@ -1082,6 +1082,12 @@ extension TmuxSessionController.DetachReason {
                 message: "the server stopped answering",
                 closedByKeepalive: true
             )
+        case .pathChanged:
+            TerminalDisconnectReason(
+                kind: .transportIO,
+                message: "the network changed and the server stopped answering",
+                closedForPathChange: true
+            )
         case .channelAborted:
             TerminalDisconnectReason(
                 kind: .runtime,

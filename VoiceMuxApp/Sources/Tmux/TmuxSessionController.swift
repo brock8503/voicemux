@@ -60,6 +60,8 @@ final class TmuxSessionController: @unchecked Sendable {
         case transportClosed
         /// The keepalive closed the connection: it went quiet and didn't answer a probe.
         case keepaliveTimeout
+        /// The network path changed and the connection didn't answer the check that followed.
+        case pathChanged
         /// tmux refused to attach: the server doesn't have the session.
         case sessionEnded
     }
@@ -2342,7 +2344,7 @@ final class TmuxSessionController: @unchecked Sendable {
     /// Whether `reason` lost the connection to tmux, rather than tmux ending the client: the session goes on in
     /// tmux, so a command running in it keeps running.
     private static func losesConnection(_ reason: DetachReason) -> Bool {
-        reason == .transportClosed || reason == .keepaliveTimeout
+        reason == .transportClosed || reason == .keepaliveTimeout || reason == .pathChanged
     }
 
     /// The connection to tmux was lost and nothing has shut this controller down since.

@@ -213,6 +213,41 @@ final class TmuxSessionLinkWriteFailureTests: XCTestCase {
         withExtendedLifetime(runtime) {}
     }
 
+    /// The network check closed the connection after a path change: the session detaches saying so, and the log
+    /// says why, so an exported log tells the reconnect after it from a dropped connection.
+    func testPathChangeCloseDetachesAsPathChangedAndIsLogged() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+        let stateRecorder = SessionStateRecorder()
+        let transport = LinkTestTransport(failWrites: false)
+        let controller = TmuxSessionController(
+            callbacks: TmuxSessionController.Callbacks(
+                onState: { state in
+                    stateRecorder.append(state)
+                }
+            )
+        )
+        let link = TmuxSessionLink(controller: controller, transport: transport)
+
+        try await link.start(viewport: .default)
+        await transport.finishInput(throwing: SSHTmuxControlTransportError.pathChanged)
+        try await waitUntil("controller did not publish pathChanged after a path-change close") {
+            stateRecorder.contains(.detached(.pathChanged))
+        }
+        XCTAssertFalse(stateRecorder.contains(.detached(.transportClosed)))
+
+        store.flush()
+        let text = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+        XCTAssertTrue(text.contains(" warning ssh transport.closed reason=pathChanged "), text)
+
+        await link.stop()
+        await withCheckedContinuation { continuation in
+            controller.shutdown { continuation.resume() }
+        }
+        withExtendedLifetime(runtime) {}
+    }
+
     /// tmux ends the client when its session is destroyed, for example by `exit` in its last pane: it sends
     /// %exit and closes the channel (bytes as tmux 3.5a sent them). The session ended; the channel closing
     /// after it is no lost connection to reconnect.

@@ -67,6 +67,8 @@ enum GhosttyTerminalDisconnectReasonClassifier {
                 return TerminalDisconnectReason(kind: .transportIO, message: message)
             case .keepaliveTimeout:
                 return TerminalDisconnectReason(kind: .transportIO, message: message, closedByKeepalive: true)
+            case .pathChanged:
+                return TerminalDisconnectReason(kind: .transportIO, message: message, closedForPathChange: true)
             case .alreadyStarted, .unsupportedInboundChannel, .controlSessionNoResponse:
                 return TerminalDisconnectReason(kind: .profile, message: message)
             }

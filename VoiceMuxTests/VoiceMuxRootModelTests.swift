@@ -3679,6 +3679,43 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(harness.model.state, .library)
     }
 
+    /// A connection the check after a network path change closed reconnects at once, saying why, in the session's
+    /// state and in the log, rather than as a plain loss or after the keepalive gives up.
+    func testAPathChangeCloseReconnectsAndLogsItsCause() async throws {
+        let server = SavedServer(
+            displayName: "Build Host",
+            host: "build.example.test",
+            username: "builder"
+        )
+        let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
+        let harness = makeRootModelHarness(servers: [server], workspaces: [workspace])
+        try await harness.credentialHelper.savePassword("secret", for: server.id)
+        await harness.model.load()
+        await harness.model.connect(to: workspace.id)
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+
+        let instanceID = try XCTUnwrap(harness.model.activeSessions.first?.instanceID)
+        _ = harness.model.handleTerminalRuntimeStateUpdate(
+            TerminalRuntimeStateUpdate(
+                workspaceID: workspace.id,
+                instanceID: instanceID,
+                state: .disconnected(TerminalDisconnectReason(
+                    kind: .transportIO,
+                    message: "the network changed and the server stopped answering",
+                    closedForPathChange: true
+                )),
+                source: .runtime
+            )
+        )
+
+        XCTAssertEqual(harness.model.activeSessions.first?.runtimeState, .reconnecting(.pathChange))
+        store.flush()
+        let text = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+        XCTAssertTrue(text.contains(" info reconnect begin session="), text)
+        XCTAssertTrue(text.contains(" source=path_change"), text)
+    }
+
     func testRuntimeUpdateOutcomeReportsMissingSessionWithoutMutation() {
         let harness = makeRootModelHarness()
         let update = TerminalRuntimeStateUpdate(
