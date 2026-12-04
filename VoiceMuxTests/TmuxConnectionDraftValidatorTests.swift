@@ -24,6 +24,35 @@ final class TmuxConnectionDraftValidatorTests: XCTestCase {
         XCTAssertEqual(secondServer.serverID, expectedID)
     }
 
+    func testServerSubmitHintSaysWhatIsMissing() {
+        var draft = TmuxConnectionDraft()
+        draft.authenticationKind = .password
+        XCTAssertEqual(
+            TmuxConnectionDraftValidator.serverSubmitHint(draft),
+            "Enter a name, a host, a user and a password."
+        )
+
+        draft = validServerDraft()
+        XCTAssertNil(TmuxConnectionDraftValidator.serverSubmitHint(draft))
+
+        draft.host = " "
+        XCTAssertEqual(TmuxConnectionDraftValidator.serverSubmitHint(draft), "Enter a host.")
+
+        draft.username = ""
+        XCTAssertEqual(TmuxConnectionDraftValidator.serverSubmitHint(draft), "Enter a host and a user.")
+
+        draft = validServerDraft()
+        draft.port = "0"
+        XCTAssertEqual(TmuxConnectionDraftValidator.serverSubmitHint(draft), "Port must be between 1 and 65535.")
+
+        draft = validServerDraft()
+        draft.tmuxExecutablePath = "tmux"
+        XCTAssertEqual(
+            TmuxConnectionDraftValidator.serverSubmitHint(draft),
+            "Enter an absolute path beginning with /."
+        )
+    }
+
     func testTmuxExecutablePathProblem() {
         XCTAssertNil(TmuxConnectionDraftValidator.executablePathProblem(""))
         XCTAssertNil(TmuxConnectionDraftValidator.executablePathProblem("   "))

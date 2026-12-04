@@ -3089,7 +3089,7 @@ struct ConnectionSetupView: View {
                 Section {
                     textInputRow(
                         title: "Name",
-                        placeholder: "Mac mini",
+                        placeholder: "Required",
                         keyPath: \.displayName,
                         field: .displayName,
                         validationMessage: validation.displayName,
@@ -3100,7 +3100,7 @@ struct ConnectionSetupView: View {
 
                     textInputRow(
                         title: "IP or Hostname",
-                        placeholder: "server.local or 100.64.0.10",
+                        placeholder: "Required",
                         keyPath: \.host,
                         field: .host,
                         validationMessage: validation.host,
@@ -3120,7 +3120,7 @@ struct ConnectionSetupView: View {
 
                     textInputRow(
                         title: "User",
-                        placeholder: "macbook",
+                        placeholder: "Required",
                         keyPath: \.username,
                         field: .username,
                         validationMessage: validation.username,
@@ -3135,6 +3135,7 @@ struct ConnectionSetupView: View {
                     if let serverSectionFooter {
                         Text(serverSectionFooter)
                             .font(VoiceMuxFont.footnote)
+                            .accessibilityIdentifier("connection.server.footer")
                     }
                 }
                 .connectionSetupListRowSurface(usesLibraryChrome: showsEditableServerFields)
@@ -3476,12 +3477,14 @@ struct ConnectionSetupView: View {
         }
     }
 
+    /// What the server still needs while Add or Save is disabled; once it can be saved, what saving changes.
     private var serverSectionFooter: String? {
         switch mode {
         case .newServer:
-            nil
+            isClosing ? nil : TmuxConnectionDraftValidator.serverSubmitHint(draft)
         case .editServer:
-            "Changes apply the next time you connect."
+            (isClosing ? nil : TmuxConnectionDraftValidator.serverSubmitHint(draft))
+                ?? "Changes apply the next time you connect."
         case .newWorkspace, .editWorkspace:
             nil
         }

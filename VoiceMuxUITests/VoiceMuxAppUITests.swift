@@ -110,6 +110,34 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(app.secureTextFields["connection.password"].label, "Password")
     }
 
+    /// While Add is disabled, the form says what it still needs, and the line goes once it has it all.
+    func testServerFormSaysWhatItStillNeeds() {
+        launchSimulatorApp()
+        openConnectionSetup()
+        let footer = app.staticTexts["connection.server.footer"]
+        XCTAssertTrue(footer.waitForExistence(timeout: 5))
+        XCTAssertEqual(footer.label, "Enter a name, a host, a user and a password.")
+        XCTAssertEqual(app.textFields["connection.host"].placeholderValue, "Required")
+
+        app.textFields["connection.name"].tap()
+        app.textFields["connection.name"].typeText("Example Server")
+        app.textFields["connection.host"].tap()
+        app.textFields["connection.host"].typeText("127.0.0.1")
+        XCTAssertTrue(waitForLabel(footer, "Enter a user and a password."))
+
+        tapFormField(app.textFields["connection.username"])
+        typeTextThenReturn("demo", into: app.textFields["connection.username"])
+        let password = app.secureTextFields["connection.password"]
+        XCTAssertTrue(password.waitForExistence(timeout: 2))
+        password.typeText("demo-password")
+        XCTAssertTrue(footer.waitForNonExistence(timeout: 3), "the line stayed once the form could be added")
+    }
+
+    private func waitForLabel(_ element: XCUIElement, _ label: String) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: element)
+        return XCTWaiter.wait(for: [expectation], timeout: 3) == .completed
+    }
+
     /// The server form closes when pulled down, as an iOS sheet does, and the setup ends with it, so Add Server
     /// opens it again. Once something has been typed, the pull asks first, and keeping on editing keeps the typing.
     func testServerFormClosesOnPullAndAsksBeforeDiscardingTyping() {

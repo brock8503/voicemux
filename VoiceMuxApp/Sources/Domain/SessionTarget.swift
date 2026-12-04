@@ -755,6 +755,36 @@ enum TmuxConnectionDraftValidator {
         return nil
     }
 
+    /// One line under a server form whose Add or Save is disabled, saying what it still needs ("Enter a host
+    /// and a user."), then any other problem in the field's own words. The fields' own messages show only once
+    /// the form is submitted, which a disabled button never does. Nil when the form can be submitted.
+    static func serverSubmitHint(_ draft: TmuxConnectionDraft) -> String? {
+        guard case .invalid(let validation) = validateServer(draft, existingServerID: nil) else { return nil }
+        let key = draft.privateKeyCredential
+        let keyIsMissing = key.privateKeyPEM.isEmpty && key.secureEnclaveKey == nil
+        let needed = [
+            validation.displayName.map { _ in "a name" },
+            validation.host.map { _ in "a host" },
+            validation.username.map { _ in "a user" },
+            validation.password.map { _ in "a password" },
+            keyIsMissing ? validation.privateKey.map { _ in "a private key" } : nil,
+            validation.privateKeyPassphrase.map { _ in "the key's passphrase" },
+        ].compactMap { $0 }
+        let problems = [
+            validation.port,
+            keyIsMissing ? nil : validation.privateKey,
+            validation.tmuxExecutablePath,
+        ].compactMap { $0 }
+        let lines = (needed.isEmpty ? [] : ["Enter \(listed(needed))."]) + problems
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
+    }
+
+    /// "a", "a and b", "a, b and c".
+    private static func listed(_ items: [String]) -> String {
+        guard items.count > 1 else { return items.first ?? "" }
+        return items.dropLast().joined(separator: ", ") + " and " + items.last!
+    }
+
     static func validateServer(
         _ draft: TmuxConnectionDraft,
         existingServerID: SavedServer.ID?
