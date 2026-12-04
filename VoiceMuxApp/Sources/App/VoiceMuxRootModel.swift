@@ -2424,6 +2424,11 @@ final class VoiceMuxRootModel: ObservableObject {
         resolvedTerminalSettings(serverID: serverID).settings
     }
 
+    /// The settings the library shows and warms the renderer with: this device's overrides, else the defaults.
+    var libraryTerminalSettings: TerminalSettings {
+        effectiveTerminalSettings(serverID: nil)
+    }
+
     /// The server of the session on screen; nil in the library.
     var settingsServerID: UUID? {
         guard case .terminal(let id) = state else { return nil }

@@ -629,6 +629,19 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         XCTAssertEqual(fixture.model.terminalSettings.overriddenKeys, [.theme])
     }
 
+    /// The library's renderer warms up with what the library shows: a cleared override leaves its old value in
+    /// this device's layer, but the library follows the default again.
+    func testLibrarySettingsAreTheEffectiveOnes() async throws {
+        let fixture = try await makeFixture()
+        await fixture.model.setTerminalSettingOverride { $0.theme = .voicemuxLight }
+        XCTAssertEqual(fixture.model.libraryTerminalSettings.theme, .voicemuxLight)
+
+        await fixture.model.clearTerminalSettingOverride(.theme)
+        XCTAssertEqual(fixture.model.terminalSettings.theme, .voicemuxLight, "the device layer keeps the old value")
+        XCTAssertEqual(fixture.model.libraryTerminalSettings, fixture.model.effectiveTerminalSettings(serverID: nil))
+        XCTAssertNotEqual(fixture.model.libraryTerminalSettings.theme, .voicemuxLight)
+    }
+
     /// Each row's source and the server's value beside it, for the server of the session on screen.
     func testSourcesAndTmuxValuesFollowTheServer() async throws {
         let fixture = try await makeFixture()

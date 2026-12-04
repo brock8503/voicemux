@@ -1052,7 +1052,7 @@ private struct VoiceMuxWorkspaceShell: View {
                 snapshot: model.library,
                 activeSessions: model.activeSessions,
                 discoveries: model.sessionDiscoveries,
-                terminalSettings: terminalSettingsBinding,
+                terminalSettings: model.libraryTerminalSettings,
                 settingsModel: model,
                 shortcutStore: shortcutStore,
                 presentedServerID: $presentedServerID,
@@ -1109,19 +1109,6 @@ private struct VoiceMuxWorkspaceShell: View {
         // The row the agent is opening shows it.
         .agentHomeHighlight(from: model.agent, servers: model.library.servers, sessionTiers: agentSessionNameTiers)
         .zIndex(2)
-    }
-
-    private var terminalSettingsBinding: Binding<TerminalSettings> {
-        Binding(
-            get: { model.terminalSettings },
-            set: { settings in
-                Task {
-                    await model.updateTerminalSettings { current in
-                        current = settings
-                    }
-                }
-            }
-        )
     }
 
     private func traceSessionOpenTap(_ workspaceID: SavedWorkspace.ID) {
@@ -1410,7 +1397,8 @@ private struct ConnectionLibraryView: View {
     let snapshot: ConnectionLibrarySnapshot
     let activeSessions: [ActiveTerminalSession]
     let discoveries: [SavedServer.ID: ServerSessionDiscovery]
-    @Binding var terminalSettings: TerminalSettings
+    /// The settings the library shows (`libraryTerminalSettings`), which the terminal renderer warms up with.
+    let terminalSettings: TerminalSettings
     /// What Settings shows and edits: in the library, this iPhone's settings and the defaults.
     let settingsModel: VoiceMuxRootModel
     let shortcutStore: ShortcutStore
