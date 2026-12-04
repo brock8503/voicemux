@@ -148,6 +148,13 @@ enum TerminalRuntime {
         }
     }
 
+    /// Reads the server's `@voicemux-*` options again at once, if the session is attached.
+    func readTmuxConfigAgain() {
+        switch self {
+        case .tmux(let model): model.readTmuxConfigAgain()
+        }
+    }
+
     /// Whether the root shows this session; only a shown session draws. A tmux session stays attached
     /// either way, and its screen claims the viewport once selected.
     func setSelected(_ selected: Bool) {
@@ -879,8 +886,10 @@ final class VoiceMuxRootModel: ObservableObject {
     }
 
     private func updateLibrary(_ snapshot: ConnectionLibrarySnapshot) {
+        let previous = library
         library = snapshot
         forgetTmuxConfigsNoLongerUsed()
+        readTmuxConfigsSwitchedBackOn(since: previous)
     }
 
     func beginNewServer() {
@@ -2326,6 +2335,18 @@ final class VoiceMuxRootModel: ObservableObject {
         await saveDeviceTerminalSettings(updated)
     }
 
+    /// Sets `key` on screen and pins it on this device even when the value is the one already in effect: picking
+    /// the server's own value keeps it when the server's tmux config changes.
+    func pinTerminalSetting(_ key: TerminalSettingKey, _ mutation: (inout TerminalSettings) -> Void) async {
+        var after = onScreenTerminalSettings
+        mutation(&after)
+        var updated = terminalSettings
+        updated.setValue(of: key, from: after)
+        updated.overriddenKeys.insert(key)
+        guard updated != terminalSettings else { return }
+        await saveDeviceTerminalSettings(updated)
+    }
+
     /// Lets `key` follow each server's tmux options again, then the built-in default.
     func clearTerminalSettingOverride(_ key: TerminalSettingKey) async {
         guard terminalSettings.overriddenKeys.contains(key) else { return }
@@ -2356,6 +2377,26 @@ final class VoiceMuxRootModel: ObservableObject {
     func tmuxConfigProblems(serverID: UUID) -> [TmuxConfigProblem] {
         guard let config = tmuxConfigs[serverID] else { return [] }
         return config.problems + resolvedTerminalSettings(serverID: serverID).problems
+    }
+
+    /// Where the value of `key` on `serverID`'s sessions comes from. A tmux font this iPhone doesn't have isn't the
+    /// one in use, so it counts as the default.
+    func terminalSettingSource(of key: TerminalSettingKey, serverID: UUID?) -> TerminalSettingSource {
+        let source = TerminalSettingsResolver.source(
+            of: key,
+            device: terminalSettings,
+            tmux: serverID.flatMap { tmuxConfigs[$0] }?.scalars
+        )
+        if source == .tmux, key == .font,
+           resolvedTerminalSettings(serverID: serverID).problems.contains(where: { $0.option == "@voicemux-font" }) {
+            return .builtIn
+        }
+        return source
+    }
+
+    /// The value `serverID`'s tmux config sets for `key`, in words, or nil when it sets none.
+    func tmuxValueDescription(of key: TerminalSettingKey, serverID: UUID?) -> String? {
+        TerminalSettingsResolver.tmuxValueDescription(of: key, tmux: serverID.flatMap { tmuxConfigs[$0] }?.scalars)
     }
 
     private func resolvedTerminalSettings(
@@ -3001,6 +3042,18 @@ final class VoiceMuxRootModel: ObservableObject {
     private func forgetTmuxConfigsNoLongerUsed() {
         for serverID in Array(tmuxConfigs.keys) where library.server(id: serverID)?.usesTmuxConfig != true {
             forgetTmuxConfig(serverID: serverID)
+        }
+    }
+
+    /// A server whose tmux config is switched back on reads it at once in its open sessions. Their monitors
+    /// would otherwise wait for the server's revision to change, as the options they read while it was off
+    /// were dropped.
+    private func readTmuxConfigsSwitchedBackOn(since previous: ConnectionLibrarySnapshot) {
+        for server in library.servers where server.usesTmuxConfig {
+            guard previous.server(id: server.id)?.usesTmuxConfig == false else { continue }
+            for session in activeSessions where session.target.server.id == server.id {
+                terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]?.readTmuxConfigAgain()
+            }
         }
     }
 

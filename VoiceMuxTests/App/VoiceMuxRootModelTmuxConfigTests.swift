@@ -327,6 +327,66 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         fixture.model.showActiveSession(fixture.workspaceB.id)
         XCTAssertTrue(Haptic.rules.allows(.keysAndButtons))
     }
+
+    /// Picking the value tmux already sets keeps it on this device, even when tmux changes later.
+    func testPinningTheTmuxValueKeepsItWhenTmuxChanges() async throws {
+        let fixture = try await makeFixture()
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        try fixture.receive(["@voicemux-theme": "latte"], on: fixture.workspaceA)
+        let serverID = fixture.serverA.id
+
+        await fixture.model.pinTerminalSetting(.theme) { $0.theme = .voicemuxLight }
+
+        XCTAssertEqual(fixture.model.terminalSettings.overriddenKeys, [.theme])
+        XCTAssertEqual(fixture.model.terminalSettings.theme, .voicemuxLight)
+        XCTAssertEqual(fixture.model.terminalSettingSource(of: .theme, serverID: serverID), .thisDevice)
+        let saved = try await fixture.harness.settingsRepository.loadSettings()
+        XCTAssertEqual(saved.overriddenKeys, [.theme])
+
+        try fixture.receive(["@voicemux-theme": "mocha"], on: fixture.workspaceA)
+        XCTAssertEqual(fixture.session(fixture.workspaceA)?.target.terminalSettings.theme, .voicemuxLight)
+
+        // Pinning a new value sets it, and pins nothing else.
+        await fixture.model.pinTerminalSetting(.theme) { $0.theme = .ghosttyDefault }
+        XCTAssertEqual(fixture.session(fixture.workspaceA)?.target.terminalSettings.theme, .ghosttyDefault)
+        XCTAssertEqual(fixture.model.terminalSettings.overriddenKeys, [.theme])
+    }
+
+    /// Each row's source and the server's value beside it, for the server of the session on screen.
+    func testSourcesAndTmuxValuesFollowTheServer() async throws {
+        let fixture = try await makeFixture()
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        try fixture.receive(["@voicemux-theme": "latte"], on: fixture.workspaceA)
+        let serverID = fixture.serverA.id
+
+        XCTAssertEqual(fixture.model.terminalSettingSource(of: .theme, serverID: serverID), .tmux)
+        XCTAssertEqual(fixture.model.tmuxValueDescription(of: .theme, serverID: serverID), "Catppuccin Latte")
+        XCTAssertEqual(fixture.model.terminalSettingSource(of: .fontSize, serverID: serverID), .builtIn)
+        XCTAssertNil(fixture.model.tmuxValueDescription(of: .fontSize, serverID: serverID))
+
+        await fixture.model.setTerminalSettingOverride { $0.theme = .dracula }
+        XCTAssertEqual(fixture.model.terminalSettingSource(of: .theme, serverID: serverID), .thisDevice)
+        XCTAssertEqual(fixture.model.tmuxValueDescription(of: .theme, serverID: serverID), "Catppuccin Latte")
+
+        // The library has no tmux layer.
+        XCTAssertEqual(fixture.model.terminalSettingSource(of: .theme, serverID: nil), .thisDevice)
+        XCTAssertEqual(fixture.model.terminalSettingSource(of: .fontSize, serverID: nil), .builtIn)
+        XCTAssertNil(fixture.model.tmuxValueDescription(of: .theme, serverID: nil))
+    }
+
+    /// A tmux font this iPhone doesn't have isn't the one in use: its row says Default, beside the tmux font.
+    func testMissingTmuxFontCountsAsTheDefault() async throws {
+        let fixture = try await makeFixture()
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        let serverID = fixture.serverA.id
+
+        try fixture.receive(["@voicemux-font": "Not Installed Mono"], on: fixture.workspaceA)
+        XCTAssertEqual(fixture.model.terminalSettingSource(of: .font, serverID: serverID), .builtIn)
+        XCTAssertEqual(fixture.model.tmuxValueDescription(of: .font, serverID: serverID), "Not Installed Mono")
+
+        try fixture.receive(["@voicemux-font": "JetBrains Mono"], on: fixture.workspaceA)
+        XCTAssertEqual(fixture.model.terminalSettingSource(of: .font, serverID: serverID), .tmux)
+    }
 }
 
 /// Keeps the target each screen model was made with.

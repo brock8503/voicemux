@@ -308,4 +308,22 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertTrue(received[..<reprint.lowerBound].contains("%output %4 \\015\\033[2K⠋ Working 0\n"), received)
         XCTAssertTrue(received[reprint.upperBound...].contains(" Working "), received)
     }
+
+    /// `VOICEMUX_UI_TEST_TMUX_OPTIONS` seeds the server's `@voicemux-*` options, which `show-options -g` lists
+    /// the way tmux does and the app reads back; the revision the app polls never changes.
+    func testSeededOptionsAnswerShowOptionsAndAStableRevision() throws {
+        var tmux = try XCTUnwrap(SimulatedTmuxServer(environment: [
+            "VOICEMUX_UI_TEST_TMUX_OPTIONS": #"{"@voicemux-theme":"latte","@voicemux-font":"Fira \"Code\""}"#,
+        ]), "options alone make a server of one window")
+        XCTAssertEqual(tmux.windows.map(\.panes), [[0]])
+
+        // The reply block's own lines aren't options, so the whole answer parses as its body would.
+        XCTAssertEqual(
+            TmuxOptionLineParser.voiceMuxOptions(fromShowOptionsReply: tmux.answer(TmuxConfigMonitor.readCommand)),
+            ["@voicemux-theme": "latte", "@voicemux-font": "Fira \"Code\""]
+        )
+        let revision = tmux.answer(TmuxConfigMonitor.revisionCommand)
+        XCTAssertTrue(revision.contains("\n1\n%end"), revision)
+        XCTAssertEqual(tmux.answer(TmuxConfigMonitor.revisionCommand).components(separatedBy: "\n")[1], "1")
+    }
 }

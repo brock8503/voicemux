@@ -67,6 +67,13 @@ final class TmuxConfigMonitor {
         readAtOnceThenPollIfActive()
     }
 
+    /// Reads at once whatever the revision, as when the server's tmux config is switched back on. A stopped
+    /// monitor reads nothing.
+    func readAgain() {
+        guard isRunning else { return }
+        readAtOnceThenPollIfActive()
+    }
+
     func appDidEnterBackground() {
         isActive = false
         guard isRunning else { return }

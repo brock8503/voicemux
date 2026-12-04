@@ -298,6 +298,32 @@ final class TmuxConnectionDraftValidatorTests: XCTestCase {
         XCTAssertEqual(draft.tmuxExecutablePath, "/opt/tmux/bin/tmux")
     }
 
+    /// The server's "Use this server's tmux config" switch is kept through an edit, and is on for a new server.
+    func testUsesTmuxConfigSurvivesTheDraft() throws {
+        XCTAssertTrue(TmuxConnectionDraft().usesTmuxConfig)
+        guard case .valid(let fresh) = TmuxConnectionDraftValidator.validateServer(
+            validServerDraft(),
+            existingServerID: nil
+        ) else { return XCTFail("expected a valid draft") }
+        XCTAssertTrue(fresh.savedServer(identityID: UUID()).usesTmuxConfig)
+
+        let server = SavedServer(
+            displayName: "Laptop",
+            host: "laptop.example.com",
+            username: "demo",
+            identityID: UUID(),
+            usesTmuxConfig: false
+        )
+        var draft = TmuxConnectionDraft(server: server, workspace: SavedWorkspace(serverID: server.id, sessionName: ""))
+        XCTAssertFalse(draft.usesTmuxConfig)
+        draft.password = "demo-password"
+        guard case .valid(let edited) = TmuxConnectionDraftValidator.validateServer(
+            draft,
+            existingServerID: server.id
+        ) else { return XCTFail("expected a valid draft") }
+        XCTAssertFalse(edited.savedServer(identityID: server.identityID).usesTmuxConfig)
+    }
+
     func testValidPrivateKeyDraftProducesPrivateKeyCredential() {
         var draft = validServerDraft()
         draft.authenticationKind = .privateKey

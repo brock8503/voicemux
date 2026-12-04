@@ -462,6 +462,11 @@ final class TmuxScreenModel: ObservableObject {
         report(currentRuntimeState(for: state, connecting: false))
     }
 
+    /// Reads the server's `@voicemux-*` options again at once, as when its tmux config is switched back on.
+    func readTmuxConfigAgain() {
+        configMonitor?.readAgain()
+    }
+
     private func startConfigMonitor() {
         guard configMonitor == nil, !stopped, let controller = session?.controller else { return }
         let monitor = TmuxConfigMonitor(run: { try await controller.run($0) })

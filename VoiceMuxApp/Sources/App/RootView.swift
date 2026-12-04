@@ -306,7 +306,7 @@ private struct VoiceMuxWorkspaceShell: View {
         .sheet(isPresented: $isTerminalSettingsPresented, onDismiss: { terminalSettingsOpensAtAgent = false }) {
             NavigationStack {
                 TerminalSettingsView(
-                    settings: terminalSettingsBinding,
+                    model: model,
                     shortcutStore: shortcutStore,
                     opensAtAgent: terminalSettingsOpensAtAgent
                 )
@@ -1045,6 +1045,7 @@ private struct VoiceMuxWorkspaceShell: View {
                 activeSessions: model.activeSessions,
                 discoveries: model.sessionDiscoveries,
                 terminalSettings: terminalSettingsBinding,
+                settingsModel: model,
                 shortcutStore: shortcutStore,
                 presentedServerID: $presentedServerID,
                 onAddServer: model.beginNewServer,
@@ -1402,6 +1403,8 @@ private struct ConnectionLibraryView: View {
     let activeSessions: [ActiveTerminalSession]
     let discoveries: [SavedServer.ID: ServerSessionDiscovery]
     @Binding var terminalSettings: TerminalSettings
+    /// What Settings shows and edits: in the library, this iPhone's settings and the defaults.
+    let settingsModel: VoiceMuxRootModel
     let shortcutStore: ShortcutStore
     @Binding var presentedServerID: SavedServer.ID?
     let onAddServer: () -> Void
@@ -1474,7 +1477,7 @@ private struct ConnectionLibraryView: View {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationLink {
                     TerminalSettingsView(
-                        settings: $terminalSettings,
+                        model: settingsModel,
                         shortcutStore: shortcutStore
                     )
                 } label: {
@@ -2584,9 +2587,12 @@ private func serverSummary(
     return parts.joined(separator: " · ")
 }
 
+/// The settings of what is on screen: over a session, each setting its server's tmux config can set says where its
+/// value comes from, and an edit becomes this iPhone's override. In the library, this iPhone's settings.
 private struct TerminalSettingsView: View {
-    @Binding private var sourceSettings: TerminalSettings
+    @ObservedObject private var model: VoiceMuxRootModel
     private let shortcutStore: ShortcutStore
+    /// The settings shown, which follow the model's but change at once as they are edited, before the save.
     @State private var settings: TerminalSettings
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var isImportingFont = false
@@ -2610,14 +2616,73 @@ private struct TerminalSettingsView: View {
     private let opensAtAgent: Bool
 
     init(
-        settings: Binding<TerminalSettings>,
+        model: VoiceMuxRootModel,
         shortcutStore: ShortcutStore,
         opensAtAgent: Bool = false
     ) {
-        _sourceSettings = settings
+        self.model = model
         self.shortcutStore = shortcutStore
         self.opensAtAgent = opensAtAgent
-        _settings = State(initialValue: settings.wrappedValue)
+        _settings = State(initialValue: model.onScreenTerminalSettings)
+    }
+
+    /// The server of the session on screen, while its tmux config applies.
+    private var tmuxServer: SavedServer? {
+        guard let server = model.settingsServerID.flatMap({ model.library.server(id: $0) }),
+              server.usesTmuxConfig
+        else { return nil }
+        return server
+    }
+
+    /// Where `key`'s value comes from, with `Use tmux value` when this iPhone overrides the server's.
+    @ViewBuilder
+    private func sourceRow(_ key: TerminalSettingKey, title: String) -> some View {
+        if let server = tmuxServer {
+            TerminalSettingSourceRow(
+                key: key,
+                title: title,
+                source: model.terminalSettingSource(of: key, serverID: server.id),
+                tmuxValue: model.tmuxValueDescription(of: key, serverID: server.id),
+                onUseTmuxValue: {
+                    Task { await model.clearTerminalSettingOverride(key) }
+                }
+            )
+        }
+    }
+
+    /// Who the settings come from, and what the server's tmux config got wrong.
+    @ViewBuilder
+    private var tmuxConfigSection: some View {
+        if let server = tmuxServer {
+            let config = model.tmuxConfigs[server.id]
+            let problems = model.tmuxConfigProblems(serverID: server.id)
+            Section {
+                Text("Config from: \(server.displayName) (tmux)")
+                    .accessibilityIdentifier("settings.tmux.header")
+                if config?.isNewerSchema == true {
+                    Text(TmuxConfigProblemsView.newerSchemaMessage)
+                        .font(VoiceMuxFont.footnote)
+                        .foregroundStyle(.orange)
+                        .accessibilityIdentifier("settings.tmux.newer-schema")
+                }
+                NavigationLink {
+                    TmuxConfigProblemsView(problems: problems, isNewerSchema: config?.isNewerSchema == true)
+                } label: {
+                    LabeledContent("tmux config") {
+                        Text(problems.isEmpty ? "No problems" : "\(problems.count)")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityValue(
+                    problems.isEmpty ? "No problems" : "\(problems.count) problem\(problems.count == 1 ? "" : "s")"
+                )
+                .accessibilityIdentifier("settings.tmuxProblems")
+            } footer: {
+                Text("Settings you change here stay on this iPhone and win over the server's.")
+                    .font(VoiceMuxFont.footnote)
+            }
+            .libraryHomeListRowSurface()
+        }
     }
 
     /// Segmented at regular sizes; a menu at accessibility sizes, where segment labels clip. The menu is the app's
@@ -2662,6 +2727,8 @@ private struct TerminalSettingsView: View {
 
     private var form: some View {
         Form {
+            tmuxConfigSection
+
             Section {
                 VoiceMuxMenuPicker(
                     title: "Typeface",
@@ -2675,6 +2742,7 @@ private struct TerminalSettingsView: View {
                 }
                 .tint(.secondary)
                 .accessibilityIdentifier("settings.typeface")
+                sourceRow(.font, title: "Typeface")
 
                 if let font = settings.font, settings.importedFonts.contains(font) {
                     Button("Remove \(font.familyName)", role: .destructive) {
@@ -2707,6 +2775,7 @@ private struct TerminalSettingsView: View {
                 }
                 .disabled(settings.fontSize == nil)
                 .accessibilityIdentifier("settings.font-size.stepper")
+                sourceRow(.fontSize, title: "Font size")
             } header: {
                 Text("Font")
                     .font(VoiceMuxFont.footnote)
@@ -2727,6 +2796,7 @@ private struct TerminalSettingsView: View {
 
             Section(voiceMuxHeader: "Theme") {
                 themePicker
+                sourceRow(.theme, title: "Theme")
 
                 TerminalThemePreviewPanel(settings: settings)
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
@@ -2740,6 +2810,7 @@ private struct TerminalSettingsView: View {
                 )
                 .tint(VoiceMuxAccent.fill)
                 .accessibilityIdentifier("settings.zoom-multipane-windows-by-default")
+                sourceRow(.zoomMultipane, title: "Zoom multipane windows")
             } header: {
                 Text("Windows & Panes")
                     .font(VoiceMuxFont.footnote)
@@ -2759,6 +2830,7 @@ private struct TerminalSettingsView: View {
                 Toggle("Predict typing", isOn: predictsTypingBinding)
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("settings.predict-typing")
+                sourceRow(.predictsTyping, title: "Predict typing")
             } header: {
                 Text("Typing")
                     .font(VoiceMuxFont.footnote)
@@ -2840,6 +2912,7 @@ private struct TerminalSettingsView: View {
                     }
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("settings.haptics.bells-and-agents")
+                    sourceRow(.hapticsBells, title: "Bells and agents")
 
                     Toggle(isOn: vibratesForKeysAndButtonsBinding) {
                         Text("Keys and buttons")
@@ -2847,6 +2920,7 @@ private struct TerminalSettingsView: View {
                     }
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("settings.haptics.keys-and-buttons")
+                    sourceRow(.hapticsKeys, title: "Keys and buttons")
                 }
                 .homeListRowSurface()
             }
@@ -2941,12 +3015,14 @@ private struct TerminalSettingsView: View {
             Button("OK", role: .cancel) {}
         }
         .onAppear {
-            settings = sourceSettings
+            settings = model.onScreenTerminalSettings
             PresentationLog.screen("settings")
         }
         .onDisappear { PresentationLog.closed("settings") }
-        .onChange(of: sourceSettings) { previousSettings, updatedSettings in
-            guard settings == previousSettings else { return }
+        .onChange(of: model.onScreenTerminalSettings) { previousSettings, updatedSettings in
+            // An edit still saving keeps what it shows. Which keys are pinned isn't shown, and an edit doesn't
+            // change them here, so they don't count.
+            guard Self.shown(settings) == Self.shown(previousSettings) else { return }
             settings = updatedSettings
         }
     }
@@ -2984,13 +3060,36 @@ private struct TerminalSettingsView: View {
         }
     }
 
+    private static func shown(_ settings: TerminalSettings) -> TerminalSettings {
+        var shown = settings
+        shown.overriddenKeys = []
+        return shown
+    }
+
+    /// Sets `key` and makes it this iPhone's override. Where the server's tmux config sets `key`, the value is
+    /// pinned even when it is the server's own, so it stays when the server's changes.
+    private func set(_ key: TerminalSettingKey, _ mutation: @escaping (inout TerminalSettings) -> Void) {
+        mutation(&settings)
+        let pins = model.tmuxValueDescription(of: key, serverID: tmuxServer?.id) != nil
+        Task {
+            if pins {
+                await model.pinTerminalSetting(key, mutation)
+            } else {
+                await model.setTerminalSettingOverride(mutation)
+            }
+        }
+    }
+
+    /// Edits a setting only this iPhone has, which no server's tmux config sets.
+    private func setDeviceOnly(_ mutation: @escaping (inout TerminalSettings) -> Void) {
+        mutation(&settings)
+        Task { await model.updateTerminalSettings(mutation) }
+    }
+
     private var typefaceBinding: Binding<TerminalFontChoice?> {
         Binding(
             get: { settings.font },
-            set: { value in
-                settings.font = value
-                sourceSettings = settings
-            }
+            set: { value in set(.font) { $0.font = value } }
         )
     }
 
@@ -3008,7 +3107,14 @@ private struct TerminalSettingsView: View {
             settings.importedFonts.removeAll { $0.fileName == font.fileName }
             settings.importedFonts.append(font)
             settings.font = font
-            sourceSettings = settings
+            // The font joins this iPhone's list before it is chosen, and choosing it is this iPhone's choice.
+            Task {
+                await model.updateTerminalSettings { settings in
+                    settings.importedFonts.removeAll { $0.fileName == font.fileName }
+                    settings.importedFonts.append(font)
+                }
+                await model.pinTerminalSetting(.font) { $0.font = font }
+            }
         } catch {
             fontImportFailed = true
         }
@@ -3021,17 +3127,17 @@ private struct TerminalSettingsView: View {
         } catch {
             VoiceMuxLog.warning(.settings, "font.removeFailed", error: error)
         }
-        if settings.font == font { settings.font = nil }
-        settings.importedFonts.removeAll { $0 == font }
-        sourceSettings = settings
+        setDeviceOnly { settings in
+            if settings.font == font { settings.font = nil }
+            settings.importedFonts.removeAll { $0 == font }
+        }
     }
 
     private var useDefaultFontBinding: Binding<Bool> {
         Binding(
             get: { settings.fontSize == nil },
             set: { useDefault in
-                settings.fontSize = useDefault ? nil : TerminalSettings.defaultExplicitFontSize
-                sourceSettings = settings
+                set(.fontSize) { $0.fontSize = useDefault ? nil : TerminalSettings.defaultExplicitFontSize }
             }
         )
     }
@@ -3039,100 +3145,70 @@ private struct TerminalSettingsView: View {
     private var explicitFontSizeBinding: Binding<Double> {
         Binding(
             get: { Double(settings.fontSize ?? TerminalSettings.defaultExplicitFontSize) },
-            set: { value in
-                settings.fontSize = Float32(value)
-                sourceSettings = settings
-            }
+            set: { value in set(.fontSize) { $0.fontSize = Float32(value) } }
         )
     }
 
     private var themeBinding: Binding<TerminalTheme> {
         Binding(
             get: { settings.theme },
-            set: { value in
-                settings.theme = value
-                sourceSettings = settings
-            }
+            set: { value in set(.theme) { $0.theme = value } }
         )
     }
 
     private var allowInsecureRSAHostKeysBinding: Binding<Bool> {
         Binding(
             get: { settings.allowInsecureRSAHostKeys },
-            set: { value in
-                settings.allowInsecureRSAHostKeys = value
-                sourceSettings = settings
-            }
+            set: { value in setDeviceOnly { $0.allowInsecureRSAHostKeys = value } }
         )
     }
 
     private var zoomMultipaneWindowsByDefaultBinding: Binding<Bool> {
         Binding(
             get: { settings.zoomMultipaneWindowsByDefault },
-            set: { value in
-                settings.zoomMultipaneWindowsByDefault = value
-                sourceSettings = settings
-            }
+            set: { value in set(.zoomMultipane) { $0.zoomMultipaneWindowsByDefault = value } }
         )
     }
 
     private var keepsScreenOnBinding: Binding<Bool> {
         Binding(
             get: { settings.keepsScreenOn },
-            set: { value in
-                settings.keepsScreenOn = value
-                sourceSettings = settings
-            }
+            set: { value in setDeviceOnly { $0.keepsScreenOn = value } }
         )
     }
 
     private var predictsTypingBinding: Binding<Bool> {
         Binding(
             get: { settings.predictsTyping },
-            set: { value in
-                settings.predictsTyping = value
-                sourceSettings = settings
-            }
+            set: { value in set(.predictsTyping) { $0.predictsTyping = value } }
         )
     }
 
     private var vibratesForBellsAndAgentsBinding: Binding<Bool> {
         Binding(
             get: { settings.vibratesForBellsAndAgents },
-            set: { value in
-                settings.vibratesForBellsAndAgents = value
-                sourceSettings = settings
-            }
+            set: { value in set(.hapticsBells) { $0.vibratesForBellsAndAgents = value } }
         )
     }
 
     private var agentTypesFreelyBinding: Binding<Bool> {
         Binding(
             get: { settings.agentTypesFreely },
-            set: { value in
-                settings.agentTypesFreely = value
-                sourceSettings = settings
-            }
+            set: { value in setDeviceOnly { $0.agentTypesFreely = value } }
         )
     }
 
     private var vibratesForKeysAndButtonsBinding: Binding<Bool> {
         Binding(
             get: { settings.vibratesForKeysAndButtons },
-            set: { value in
-                settings.vibratesForKeysAndButtons = value
-                sourceSettings = settings
-            }
+            set: { value in set(.hapticsKeys) { $0.vibratesForKeysAndButtons = value } }
         )
     }
 
     private var toolbarKeysBinding: Binding<TerminalToolbarKeys> {
         Binding(
             get: { settings.toolbarKeys },
-            set: { value in
-                settings.toolbarKeys = value
-                sourceSettings = settings
-            }
+            set: { value in setDeviceOnly { $0.toolbarKeys = value } }
         )
     }
 }
@@ -3491,6 +3567,19 @@ struct ConnectionSetupView: View {
             }
 
             if showsEditableServerFields {
+                Section {
+                    Toggle("Use this server's tmux config", isOn: usesTmuxConfigBinding)
+                        .tint(VoiceMuxAccent.fill)
+                        .accessibilityIdentifier("server.usesTmuxConfig")
+                } footer: {
+                    Text(
+                        "Theme, font and other settings from the server's @voicemux tmux options. "
+                            + "What you change in Settings on this iPhone still wins."
+                    )
+                        .font(VoiceMuxFont.footnote)
+                }
+                .connectionSetupListRowSurface()
+
                 Section {
                     advancedToggleRow
                     if isAdvancedShown {
@@ -4071,6 +4160,17 @@ struct ConnectionSetupView: View {
         case .privateKey: "Private Key"
         case .none: "Tailscale SSH"
         }
+    }
+
+    private var usesTmuxConfigBinding: Binding<Bool> {
+        Binding(
+            get: { draft.usesTmuxConfig },
+            set: { newValue in
+                onChange { draft in
+                    draft.usesTmuxConfig = newValue
+                }
+            }
+        )
     }
 
     private var authenticationKindBinding: Binding<SSHAuthenticationKind> {

@@ -600,6 +600,8 @@ struct TmuxConnectionDraft: Equatable, Sendable {
     var port: String = ""
     var username: String = ""
     var tmuxExecutablePath: String = ""
+    /// Whether the server's `@voicemux-*` tmux options apply to its sessions.
+    var usesTmuxConfig = true
     var authenticationKind: SSHAuthenticationKind = .password
     var password: String = ""
     var secureEnclaveKey: SecureEnclaveSSHKey?
@@ -630,6 +632,7 @@ struct TmuxConnectionDraft: Equatable, Sendable {
         self.port = server.port == Self.defaultPort ? "" : String(server.port)
         self.username = server.username
         self.tmuxExecutablePath = server.tmuxExecutablePath ?? ""
+        self.usesTmuxConfig = server.usesTmuxConfig
         self.backend = workspace.backend
         self.sessionName = workspace.sessionName
     }
@@ -734,6 +737,7 @@ struct ValidatedTmuxServerDraft: Equatable, Sendable {
     let port: Int
     let username: String
     let tmuxExecutablePath: String?
+    var usesTmuxConfig = true
     let credential: Credential
 
     func savedServer(identityID: SSHIdentity.ID) -> SavedServer {
@@ -744,7 +748,8 @@ struct ValidatedTmuxServerDraft: Equatable, Sendable {
             port: port,
             username: username,
             identityID: identityID,
-            tmuxExecutablePath: tmuxExecutablePath
+            tmuxExecutablePath: tmuxExecutablePath,
+            usesTmuxConfig: usesTmuxConfig
         )
     }
 }
@@ -930,6 +935,7 @@ enum TmuxConnectionDraftValidator {
                 port: port,
                 username: username,
                 tmuxExecutablePath: tmuxExecutablePath,
+                usesTmuxConfig: draft.usesTmuxConfig,
                 credential: credential
             )
         )

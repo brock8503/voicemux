@@ -168,6 +168,29 @@ final class TmuxConfigMonitorTests: XCTestCase {
         monitor.stop()
     }
 
+    /// A server's tmux config switched back on is read at once, though its revision hasn't changed.
+    func testReadAgainReadsAtOnceAndKeepsPolling() async {
+        let script = Script(revisions: ["a"])
+        let clock = ManualClock()
+        let monitor = makeMonitor(script, clock: clock)
+        monitor.start()
+        await waitForTimer(clock)
+        XCTAssertEqual(script.readCalls, 1)
+
+        monitor.readAgain()
+        await waitForOptions(script, 2)
+        await waitForTimer(clock)
+        XCTAssertEqual(script.readCalls, 2)
+        await tick(clock)
+        XCTAssertEqual(script.readCalls, 2, "the same revision isn't read again")
+
+        // A stopped monitor reads nothing.
+        monitor.stop()
+        monitor.readAgain()
+        await Task.yield()
+        XCTAssertEqual(script.readCalls, 2)
+    }
+
     func testStartWhileInactiveReadsOnceAndDoesNotPoll() async {
         let script = Script(revisions: ["a", "b"])
         let clock = ManualClock()

@@ -334,6 +334,8 @@ struct SimulatedTmuxServer: Sendable {
     var hasPrinted = false
     /// History captures return only the last `lateHistoryTail` lines (`historyComesLate`).
     var isHistoryShort = false
+    /// The server's global user options, by name, which `show-options -g` lists: its `@voicemux-*` tmux config.
+    var options: [String: String] = [:]
     /// The window on screen, by id.
     private(set) var activeWindow: UInt64
     private var activePanes: [UInt64: UInt64] = [:]
@@ -346,13 +348,19 @@ struct SimulatedTmuxServer: Sendable {
     }
 
     /// The server `VOICEMUX_UI_TEST_TMUX_WINDOWS` describes as JSON, for example
-    /// `[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]`.
+    /// `[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]`,
+    /// with the options `VOICEMUX_UI_TEST_TMUX_OPTIONS` holds as a JSON object of names and values, for example
+    /// `{"@voicemux-theme":"latte"}`. Options alone make a server of one window of one pane.
     init?(environment: [String: String]) {
-        guard let json = environment["VOICEMUX_UI_TEST_TMUX_WINDOWS"],
-              let windows = try? JSONDecoder().decode([Window].self, from: Data(json.utf8)),
-              !windows.isEmpty
-        else { return nil }
+        let options = environment["VOICEMUX_UI_TEST_TMUX_OPTIONS"].flatMap {
+            try? JSONDecoder().decode([String: String].self, from: Data($0.utf8))
+        }
+        let windows = environment["VOICEMUX_UI_TEST_TMUX_WINDOWS"].flatMap {
+            try? JSONDecoder().decode([Window].self, from: Data($0.utf8))
+        } ?? (options == nil ? [] : [Window(id: 0, index: 0, name: "window-0", panes: [0])])
+        guard !windows.isEmpty else { return nil }
         self.init(windows: windows)
+        self.options = options ?? [:]
         scrollbackLines = environment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"].flatMap(Int.init) ?? 0
         zoomsMultipaneWindows = environment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] == "1"
         dropAfter = environment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"].flatMap(Double.init).map { .seconds($0) }
@@ -409,6 +417,11 @@ struct SimulatedTmuxServer: Sendable {
         switch words.first {
         case "display-message" where command.contains("#{version}"):
             return ("", "3.1\n")
+        case "display-message" where command.contains("#{@voicemux-rev}"):
+            // The plugin's revision, which never changes: the options are read once, on attach.
+            return ("", "1\n")
+        case "show-options":
+            return ("", optionLines)
         case "list-windows" where command.contains("#{window_layout}"):
             return ("", windows.map(windowRecord).joined())
         case "list-windows" where command.contains("#{window_zoomed_flag}"):
@@ -510,6 +523,15 @@ struct SimulatedTmuxServer: Sendable {
         rows = size[1]
         resizes += 1
         return windows.map(layoutChange).joined()
+    }
+
+    /// `options` as `show-options -g` lists them, each value quoted as tmux quotes one with spaces.
+    private var optionLines: String {
+        options.sorted { $0.key < $1.key }.map { name, value in
+            let escaped = value.replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+            return "\(name) \"\(escaped)\"\n"
+        }.joined()
     }
 
     private mutating func newWindow(named name: String?) -> String {
