@@ -110,6 +110,42 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(app.secureTextFields["connection.password"].label, "Password")
     }
 
+    /// A new server form opens ready to type in its first field, with no tap first.
+    func testNewServerFormFocusesName() {
+        launchSimulatorApp()
+        openConnectionSetup()
+        let name = app.textFields["connection.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForKeyboardFocus(name), "New Server opened without Name focused")
+    }
+
+    /// A new session form opens ready to type its name.
+    func testNewSessionFormFocusesItsName() {
+        app.launchEnvironment.merge(
+            [
+                "VOICEMUX_UI_TESTING": "1",
+                "VOICEMUX_DEBUG_SEED_CONNECTION": "1",
+                "VOICEMUX_DEBUG_SERVER_HOST": "example.com",
+                "VOICEMUX_DEBUG_SERVER_USERNAME": "tester",
+                "VOICEMUX_DEBUG_SERVER_PASSWORD": "password",
+            ],
+            uniquingKeysWith: { _, new in new }
+        )
+        app.launch()
+        openFirstServerDetail()
+        let newSession = app.buttons["library.server.new-session.toolbar"]
+        XCTAssertTrue(newSession.waitForExistence(timeout: 5))
+        newSession.tap()
+        let session = app.textFields["connection.session"]
+        XCTAssertTrue(session.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForKeyboardFocus(session), "New Session opened without its name focused")
+    }
+
+    private func waitForKeyboardFocus(_ element: XCUIElement) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: element)
+        return XCTWaiter.wait(for: [expectation], timeout: 3) == .completed
+    }
+
     /// While Add is disabled, the form says what it still needs, and the line goes once it has it all.
     func testServerFormSaysWhatItStillNeeds() {
         launchSimulatorApp()

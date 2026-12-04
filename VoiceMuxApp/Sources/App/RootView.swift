@@ -3189,6 +3189,7 @@ struct ConnectionSetupView: View {
     @State private var publicKeyInstallConfirmation: SSHPublicKeyInstallConfirmation?
     @State private var isAdvancedExpanded = false
     @FocusState private var focusedField: Field?
+    @State private var hasFocusedOnOpen = false
 
     var body: some View {
         Form(content: {
@@ -3311,6 +3312,12 @@ struct ConnectionSetupView: View {
         .onAppear {
             if opensAdvanced {
                 isAdvancedExpanded = true
+            }
+            // A new server or session starts with typing, so its first field takes the keyboard, once: coming
+            // back from a screen it pushed (Install on Server) leaves the focus where the user put it.
+            if !hasFocusedOnOpen, let firstField = fieldFocusedOnOpen {
+                hasFocusedOnOpen = true
+                focusedField = firstField
             }
         }
         .scrollDismissesKeyboard(.interactively)
@@ -3506,6 +3513,19 @@ struct ConnectionSetupView: View {
                 return true
             }
             return false
+        }
+    }
+
+    /// The field a new server or session form focuses when it opens. Editing leaves the keyboard down, since a
+    /// change can be anywhere in the form.
+    private var fieldFocusedOnOpen: Field? {
+        switch mode {
+        case .newServer:
+            .displayName
+        case .newWorkspace:
+            .sessionName
+        case .editServer, .editWorkspace:
+            nil
         }
     }
 
