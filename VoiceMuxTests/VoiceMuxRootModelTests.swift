@@ -29,65 +29,6 @@ extension SavedServer {
 
 @MainActor
 final class VoiceMuxRootModelTests: XCTestCase {
-    func testRapidServerMovesAndLibraryReloadKeepLatestOrder() async throws {
-        let servers = ["Alpha", "Beta", "Gamma"].map {
-            SavedServer(displayName: $0, host: "server.example.test", username: "demo")
-        }
-        let harness = makeRootModelHarness(servers: servers)
-        await harness.model.load()
-        let firstOrder = [servers[1].id, servers[0].id, servers[2].id]
-        let lastOrder = [servers[2].id, servers[1].id, servers[0].id]
-        let started = expectation(description: "first save started")
-        let saved = expectation(description: "latest order saved")
-        let gate = AsyncStream<Void>.makeStream()
-        await harness.profileRepository.observeServerOrderSaves(before: { ids in
-            if ids == firstOrder {
-                started.fulfill()
-                for await _ in gate.stream { break }
-            }
-        }, after: { ids in
-            if ids == lastOrder { saved.fulfill() }
-        })
-        harness.model.moveServers(from: IndexSet(integer: 1), to: 0)
-        await fulfillment(of: [started], timeout: 5)
-        harness.model.moveServers(from: IndexSet(integer: 2), to: 0)
-        await harness.model.showLibrary()
-        XCTAssertEqual(harness.model.library.servers.map(\.id), lastOrder)
-        gate.continuation.yield(())
-        gate.continuation.finish()
-        await fulfillment(of: [saved], timeout: 5)
-        let snapshot = try await harness.profileRepository.loadSnapshot()
-        XCTAssertEqual(snapshot.servers.map(\.id), lastOrder)
-        XCTAssertEqual(harness.model.library.servers.map(\.id), lastOrder)
-    }
-
-    func testFailedServerOrderSaveKeepsArrangementAndCanRetry() async throws {
-        let servers = ["Alpha", "Beta"].map {
-            SavedServer(displayName: $0, host: "server.example.test", username: "demo")
-        }
-        let harness = makeRootModelHarness(servers: servers)
-        await harness.model.load()
-        let failed = expectation(description: "save failure presented")
-        let observation = harness.model.$serverOrderSaveFailed.filter { $0 }.sink { _ in failed.fulfill() }
-        defer { observation.cancel() }
-        await harness.profileRepository.observeServerOrderSaves(before: { _ in
-            throw CocoaError(.fileWriteNoPermission)
-        }, after: { _ in })
-        harness.model.moveServers(from: IndexSet(integer: 1), to: 0)
-        await fulfillment(of: [failed], timeout: 5)
-        await harness.model.showLibrary()
-        XCTAssertEqual(harness.model.library.servers, servers.reversed())
-        let unchanged = try await harness.profileRepository.loadSnapshot()
-        XCTAssertEqual(unchanged.servers, servers)
-        let saved = expectation(description: "retry saved")
-        await harness.profileRepository.observeServerOrderSaves(before: { _ in }, after: { _ in saved.fulfill() })
-        harness.model.retryServerOrderSave()
-        await fulfillment(of: [saved], timeout: 5)
-        let restored = try await harness.profileRepository.loadSnapshot()
-        XCTAssertEqual(restored.servers, servers.reversed())
-        XCTAssertFalse(harness.model.serverOrderSaveFailed)
-    }
-
     func testAppLifecycleProjectionMapsScenePhases() {
         XCTAssertEqual(VoiceMuxAppLifecycleProjection(scenePhase: .active).appLifecyclePhase, .active)
         XCTAssertEqual(VoiceMuxAppLifecycleProjection(scenePhase: .inactive).appLifecyclePhase, .inactive)

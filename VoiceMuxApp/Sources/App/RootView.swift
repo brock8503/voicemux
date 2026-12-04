@@ -1030,7 +1030,6 @@ private struct VoiceMuxWorkspaceShell: View {
                     model.showActiveSession(workspaceID)
                 },
                 onDisconnectActiveSession: model.disconnectActiveSession,
-                onMoveServers: model.moveServers,
                 onDeleteServer: { serverID in
                     Task { await model.deleteServer(serverID) }
                 },
@@ -1051,15 +1050,6 @@ private struct VoiceMuxWorkspaceShell: View {
         // The row the agent is opening shows it.
         .agentHomeHighlight(from: model.agent, servers: model.library.servers, sessionTiers: agentSessionNameTiers)
         .zIndex(2)
-        .alert("Server Order Couldn’t Be Saved", isPresented: Binding(
-            get: { model.serverOrderSaveFailed },
-            set: { if !$0 { model.dismissServerOrderSaveFailure() } }
-        )) {
-            Button("Retry", action: model.retryServerOrderSave)
-            Button("Cancel", role: .cancel, action: model.dismissServerOrderSaveFailure)
-        } message: {
-            Text("Your order is still shown, but may be lost when you close VoiceMux. Try saving it again.")
-        }
     }
 
     private var terminalSettingsBinding: Binding<TerminalSettings> {
@@ -1374,13 +1364,11 @@ private struct ConnectionLibraryView: View {
     let onTrustDiscoveryHostKey: (SSHHostKeyTrustChallenge) -> Void
     let onShowActiveSession: (SavedWorkspace.ID) -> Void
     let onDisconnectActiveSession: (SavedWorkspace.ID) -> Void
-    let onMoveServers: (IndexSet, Int) -> Void
     let onDeleteServer: (SavedServer.ID) -> Void
     let onDeleteWorkspace: (SavedWorkspace.ID) -> Void
 
     @State private var showsAllConnectedSessions = false
     @State private var showsAllRecentSessions = false
-    @State private var serverEditMode: EditMode = .inactive
     @State private var serverPendingDeletion: SavedServer?
 
     var body: some View {
@@ -1406,7 +1394,6 @@ private struct ConnectionLibraryView: View {
                 }
                 // Rows on the screen itself, split by inset hairlines, with no grouped cards.
                 .listStyle(.plain)
-                .environment(\.editMode, $serverEditMode)
                 .accessibilityIdentifier("library.list")
             }
         }
@@ -1432,9 +1419,6 @@ private struct ConnectionLibraryView: View {
             GhosttyKitRuntime.prewarmTerminalRenderer(terminalSettings: terminalSettings)
         }
         .navigationTitle("Home")
-        .onChange(of: snapshot.servers.count) { _, count in
-            if count < 2 { serverEditMode = .inactive }
-        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -1658,26 +1642,8 @@ private struct ConnectionLibraryView: View {
                 }
                 .libraryHomeListRowSurface()
             }
-            .onMove(perform: onMoveServers)
         } header: {
-            HStack {
-                LibraryHomeSectionHeader("Servers")
-                Spacer()
-                if snapshot.servers.count > 1 {
-                    Button {
-                        withAnimation {
-                            serverEditMode = serverEditMode.isEditing ? .inactive : .active
-                        }
-                    } label: {
-                        Text(serverEditMode.isEditing ? "Done" : "Reorder")
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                    .font(VoiceMuxFont.subheadline)
-                    .textCase(nil)
-                    .accessibilityLabel(serverEditMode.isEditing ? "Done Reordering Servers" : "Reorder Servers")
-                    .accessibilityIdentifier("library.servers.edit")
-                }
-            }
+            LibraryHomeSectionHeader("Servers")
         }
     }
 

@@ -531,7 +531,6 @@ final class VoiceMuxRootModel: ObservableObject {
     }
     @Published private(set) var connectionSetup: ConnectionSetupState?
     @Published private(set) var library: ConnectionLibrarySnapshot = .empty
-    @Published private(set) var serverOrderSaveFailed = false
     @Published private(set) var terminalSettings: TerminalSettings = .default {
         didSet {
             Haptic.follow(terminalSettings)
@@ -710,9 +709,6 @@ final class VoiceMuxRootModel: ObservableObject {
     private var editServerTrustSnapshot: EditServerTrustSnapshot?
     private var sessionRefreshes: [SavedServer.ID: SessionRefresh] = [:]
     // Keep the user's order across library reloads, including reads started before a move.
-    private var preferredServerOrder: [SavedServer.ID]?
-    private var pendingServerOrder: [SavedServer.ID]?
-    private var isSavingServerOrder = false
 
     /// `makeNetworkPathObserver` gets what to run when the path changes and is usable; by default the device's.
     init(
@@ -829,40 +825,7 @@ final class VoiceMuxRootModel: ObservableObject {
     }
 
     private func updateLibrary(_ snapshot: ConnectionLibrarySnapshot) {
-        library = preferredServerOrder.map { snapshot.orderingServers(by: $0) } ?? snapshot
-    }
-
-    func moveServers(from offsets: IndexSet, to destination: Int) {
-        var ids = library.servers.map(\.id)
-        ids.move(fromOffsets: offsets, toOffset: destination)
-        guard ids != library.servers.map(\.id) else { return }
-        preferredServerOrder = ids
-        updateLibrary(library)
-        retryServerOrderSave()
-    }
-
-    func dismissServerOrderSaveFailure() {
-        serverOrderSaveFailed = false
-    }
-
-    func retryServerOrderSave() {
-        guard let preferredServerOrder else { return }
-        serverOrderSaveFailed = false
-        pendingServerOrder = preferredServerOrder
-        guard !isSavingServerOrder else { return }
-        isSavingServerOrder = true
-        Task {
-            while let order = pendingServerOrder {
-                pendingServerOrder = nil
-                do {
-                    try await dependencies.profileRepository.saveServerOrder(order)
-                    serverOrderSaveFailed = false
-                } catch {
-                    serverOrderSaveFailed = pendingServerOrder == nil
-                }
-            }
-            isSavingServerOrder = false
-        }
+        library = snapshot
     }
 
     func beginNewServer() {
