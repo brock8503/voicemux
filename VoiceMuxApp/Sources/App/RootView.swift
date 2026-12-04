@@ -3495,10 +3495,6 @@ private struct TerminalInputProfileSettingsView: View {
 
     private var additionsFooter: String {
         if isEveryProfile { return "Added after each app's own items, on every server." }
-        let lists = (kind == .toolbar ? config?.toolbars : config?.composers) ?? [:]
-        if profile != InputSurfaceResolver.defaultProfile, lists[profile] == nil {
-            return "Used while a server's tmux config has a list for \(profile); otherwise \(profile) uses default."
-        }
         return "Added after the items above, on every server."
     }
 

@@ -35,8 +35,8 @@ struct InputSurfaceItem: Identifiable, Equatable {
 
 /// Which items the toolbar or the composer row shows for the focused pane (spec section 4, "Toolbar or
 /// composer row"):
-/// 1. The pane's profile, or `default` when the server has no list for it; this device's additions follow the same
-///    profile.
+/// 1. The pane's profile, or `default` when the server has no list for it. This device's additions are the
+///    profile's own when the server has a list for it or this device adds items for it, else `default`'s.
 /// 2. The base list: the server's list when it defines any list of that kind (an empty one when it has neither
 ///    the profile nor `default`), otherwise this device's own base list.
 /// 3. This device's additions for the profile, then those for every profile (`"*"`).
@@ -54,11 +54,15 @@ enum InputSurfaceResolver {
         shortcuts: [Shortcut]
     ) -> [InputSurfaceItem] {
         let lists = (kind == .toolbar ? config?.toolbars : config?.composers) ?? [:]
-        // An app the server has no list for is `default`, for this device's additions as for the server's list.
-        let profile = profile.flatMap { lists[$0] == nil ? nil : $0 } ?? defaultProfile
+        let additions = kind == .toolbar ? settings.toolbarAdditions : settings.composerAdditions
+        // The server's list is the app's, else `default`'s. This device's additions are the app's own when the
+        // server has a list for it or this device adds anything for it, else `default`'s.
+        let listProfile = profile.flatMap { lists[$0] == nil ? nil : $0 } ?? defaultProfile
+        let additionsProfile = profile.flatMap { lists[$0] != nil || !(additions[$0] ?? []).isEmpty ? $0 : nil }
+            ?? defaultProfile
         var entries: [Entry] = []
         if let config, config.definesAny(kind) {
-            let list = lists[profile] ?? []
+            let list = lists[listProfile] ?? []
             entries = list.compactMap { item in
                 switch item {
                 case .key(let key, let label):
@@ -73,8 +77,7 @@ enum InputSurfaceResolver {
             entries = base.compactMap { entry(for: $0, shortcuts: shortcuts) }
         }
 
-        let additions = kind == .toolbar ? settings.toolbarAdditions : settings.composerAdditions
-        for item in (additions[profile] ?? []) + (additions[everyProfile] ?? []) {
+        for item in (additions[additionsProfile] ?? []) + (additions[everyProfile] ?? []) {
             if let entry = entry(for: item, shortcuts: shortcuts) { entries.append(entry) }
         }
 

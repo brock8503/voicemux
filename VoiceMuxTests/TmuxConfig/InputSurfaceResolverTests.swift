@@ -226,4 +226,27 @@ final class InputSurfaceResolverTests: XCTestCase {
                 + ["key.tab.6"]
         )
     }
+
+    /// An app this device adds items for keeps them even when the server has no list for it: the base list falls
+    /// back to tmux's `default` (or this device's), and the app's own additions follow, not `default`'s.
+    func testAnAppWithItsOwnDeviceAdditionsKeepsThem() {
+        let config = TmuxVoiceMuxConfig.parse(["@voicemux-toolbar-default": "esc"])
+        let device = settings(
+            toolbarKeys: TerminalToolbarKeys([.enter]),
+            toolbarAdditions: ["default": [.key(.tab)], "vim": [.key(.home)], "*": [.key(.end)]]
+        )
+        XCTAssertEqual(
+            ids(InputSurfaceResolver.items(kind: .toolbar, profile: "vim", config: config, settings: device, shortcuts: [])),
+            ["key.escape.0", "key.home.1", "key.end.2"]
+        )
+        XCTAssertEqual(
+            ids(InputSurfaceResolver.items(kind: .toolbar, profile: "vim", config: nil, settings: device, shortcuts: [])),
+            ["key.enter.0", "key.home.1", "key.end.2"]
+        )
+        // No vim list and no vim additions: default's additions, then every app's.
+        XCTAssertEqual(
+            ids(InputSurfaceResolver.items(kind: .toolbar, profile: "zsh", config: nil, settings: device, shortcuts: [])),
+            ["key.enter.0", "key.tab.1", "key.end.2"]
+        )
+    }
 }
