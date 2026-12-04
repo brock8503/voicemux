@@ -1269,6 +1269,9 @@ final class VoiceMuxRootModel: ObservableObject {
             savedIdentity = true
             try await dependencies.profileRepository.saveServer(server)
             savedServer = true
+            VoiceMuxLog.info(.settings, "server.added", [
+                "server": server.displayName, "host": server.host, "port": server.port, "user": server.username,
+            ])
             updateLibrary(try await dependencies.profileRepository.loadSnapshot())
             guard isCurrentSetupAction(action) else { return nil }
             finishSetupSession(action.setupID)
@@ -1385,7 +1388,13 @@ final class VoiceMuxRootModel: ObservableObject {
                         await restoreIdentity(previousIdentity)
                         return
                     }
+                    let previous = library.server(id: server.id)
                     try await dependencies.profileRepository.saveServer(server)
+                    VoiceMuxLog.info(.settings, "server.edited", [
+                        "server": server.displayName, "host": server.host, "port": server.port, "user": server.username,
+                        "host_changed": previous.map { $0.host != server.host || $0.port != server.port } ?? false,
+                        "live_sessions": activeSessions.filter { $0.target.server.id == server.id }.count,
+                    ])
                     libraryMatchesSavedServer = false
                     guard isCurrentSetupAction(action) else { return }
                     discardEditServerTrustSnapshot(setupID: action.setupID)
@@ -2178,6 +2187,10 @@ final class VoiceMuxRootModel: ObservableObject {
                 try await dependencies.profileRepository.deleteIdentity(id: identityID)
                 snapshot = try await dependencies.profileRepository.loadSnapshot()
             }
+            VoiceMuxLog.info(.settings, "server.deleted", [
+                "server": deletedServer?.displayName ?? "unknown",
+                "live_sessions": activeSessions.filter { $0.target.server.id == id }.count,
+            ])
             closePreparedTransports(forServerID: id)
             dependencies.closeIdleSSHConnections(forServerID: id)
             stopTerminalRuntimes(serverID: id)
@@ -2186,12 +2199,16 @@ final class VoiceMuxRootModel: ObservableObject {
             state = .library
             scheduleLibrarySSHPrewarm(snapshot: library)
         } catch {
+            VoiceMuxLog.error(.settings, "server.deleteFailed", error: error)
             transitionToFailed(error)
         }
     }
 
     func deleteWorkspace(_ id: SavedWorkspace.ID) async {
         do {
+            VoiceMuxLog.info(.settings, "session.deleted", [
+                "session": library.workspace(id: id)?.sessionName ?? "unknown",
+            ])
             try await dependencies.profileRepository.deleteWorkspace(id: id)
             closePreparedTransport(for: id)
             stopTerminalRuntimes(workspaceID: id)
@@ -3032,6 +3049,7 @@ final class VoiceMuxRootModel: ObservableObject {
     }
 
     private func transitionToFailed(_ error: any Error) {
+        VoiceMuxLog.error(.app, "failed", ["sessions": activeSessions.count], error: error)
         finishSetupSession(currentSetupID)
         stopAllTerminalRuntimes()
         activeSessions.removeAll()
