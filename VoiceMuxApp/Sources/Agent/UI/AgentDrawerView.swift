@@ -37,14 +37,18 @@ struct AgentDrawerView: View {
             if let audio = startVoice?.audio {
                 // At the top, over the off-screen chip, while a call has paused the microphone.
                 AgentPausedForCallReader(audio: audio) { isPaused in
-                    if isPaused {
-                        AgentPausedForCallCue(
-                            audio: audio, identifier: "agent.drawer.paused",
-                            font: VoiceMuxFont.font(.footnote, weight: .semibold)
-                        )
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
+                    VStack(spacing: 0) {
+                        if isPaused {
+                            AgentPausedForCallCue(
+                                audio: audio, identifier: "agent.drawer.paused",
+                                font: VoiceMuxFont.font(.footnote, weight: .semibold)
+                            )
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16)
+                            .transition(Self.lineTransition)
+                        }
                     }
+                    .animation(Self.lineAnimation, value: isPaused)
                 }
             }
             if let offscreenActivity {
@@ -54,6 +58,7 @@ struct AgentDrawerView: View {
                     jump?(offscreenActivity)
                 }
                 .padding(.horizontal, 16)
+                .transition(Self.lineTransition)
             }
             if let audio = startVoice?.audio {
                 AgentMicrophoneDeniedBanner(audio: audio)
@@ -68,6 +73,7 @@ struct AgentDrawerView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(Self.lineAnimation, value: offscreenActivity?.id)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent.drawer")
         .accessibilityAction(.escape) { session.presentation = .docked }
@@ -83,6 +89,11 @@ struct AgentDrawerView: View {
     }
 
     @State private var announcedMessageIDs: Set<String> = []
+
+    /// How a line over the transcript (the call cue, the off-screen chip, the microphone banner) comes and
+    /// goes: it fades and slides, and what is below it moves with it instead of jumping.
+    static let lineTransition: AnyTransition = .move(edge: .top).combined(with: .opacity)
+    static let lineAnimation: Animation = .easeOut(duration: 0.2)
 
     static let voiceOrbDiameter: CGFloat = 28
     /// Clears the sheet's grabber above the orb's 44-point button.
@@ -124,36 +135,43 @@ private struct AgentMicrophoneDeniedBanner: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        if audio.banner == AgentAudioCoordinator.microphoneDeniedBanner {
-            HStack(spacing: 8) {
-                Text(AgentAudioCoordinator.microphoneDeniedBanner)
-                    .font(VoiceMuxFont.font(.caption))
-                    .foregroundStyle(.primary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("agent.audio.banner")
-                Button("Open Settings") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                }
-                .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                .accessibilityIdentifier("agent.audio.banner.settings")
-                Button {
-                    audio.dismissBanner()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Dismiss")
-                .accessibilityIdentifier("agent.audio.banner.dismiss")
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(VoiceMuxAppPalette.rowSurface))
-            .padding(.horizontal, 12)
+        VStack(spacing: 0) {
+            if isShown { banner.transition(AgentDrawerView.lineTransition) }
         }
+        .animation(AgentDrawerView.lineAnimation, value: isShown)
+    }
+
+    private var isShown: Bool { audio.banner == AgentAudioCoordinator.microphoneDeniedBanner }
+
+    private var banner: some View {
+        HStack(spacing: 8) {
+            Text(AgentAudioCoordinator.microphoneDeniedBanner)
+                .font(VoiceMuxFont.font(.caption))
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("agent.audio.banner")
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            }
+            .font(VoiceMuxFont.font(.caption, weight: .semibold))
+            .accessibilityIdentifier("agent.audio.banner.settings")
+            Button {
+                audio.dismissBanner()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss")
+            .accessibilityIdentifier("agent.audio.banner.dismiss")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(VoiceMuxAppPalette.rowSurface))
+        .padding(.horizontal, 12)
     }
 }
 

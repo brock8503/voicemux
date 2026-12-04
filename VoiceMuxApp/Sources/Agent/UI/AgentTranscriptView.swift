@@ -47,6 +47,7 @@ struct AgentTranscriptView: View {
                     }
                     ForEach(session.transcript) { item in
                         row(item)
+                            .transition(.opacity)
                     }
                     Color.clear
                         .frame(height: 1)
@@ -55,6 +56,10 @@ struct AgentTranscriptView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
+                // A row that goes (a card resolved into another, a reply left empty) fades, and the rows
+                // below slide up instead of jumping. Keyed on the rows, not their text, so a streaming
+                // reply doesn't animate as it grows.
+                .animation(.easeOut(duration: 0.2), value: session.transcript.map(\.id))
             }
             // On the scroll view alone, so the pill over it keeps its own identifier.
             .accessibilityIdentifier("agent.transcript")
