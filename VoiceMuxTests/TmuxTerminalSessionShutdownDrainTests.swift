@@ -311,6 +311,26 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         for fixture in [kept, fresh] { await fixture.session.shutdown() }
     }
 
+    /// A recapture replaces the pane's rows with tmux's: its history and its screen, no more. Rows from before it
+    /// left behind would show twice, as a line repeated where the replayed history meets them.
+    func testARecaptureLeavesTmuxsRowsAndNoMore() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+
+        try await refreshPane(fixture, token: 10, historyLines: 150)
+        surface.refreshInteractionState()
+        XCTAssertEqual(surface.scrollState.total, 150 + 44, "tmux's 150 history rows and its 44-row screen")
+
+        try await refreshPane(fixture, token: 20, historyLines: 160)
+        surface.refreshInteractionState()
+        XCTAssertEqual(surface.scrollState.total, 160 + 44, "a second recapture replaces the first's rows too")
+
+        await fixture.session.shutdown()
+    }
+
     /// tmux rehydrates a pane whose size its terminal couldn't follow, which erases the pane's history and
     /// replays it. A viewport the user had scrolled up stays the same rows above the bottom instead of
     /// landing at the top, as does the position a reconnect restored; a pane at the bottom stays there.
