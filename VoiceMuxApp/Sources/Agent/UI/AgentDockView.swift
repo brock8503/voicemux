@@ -19,6 +19,7 @@ struct AgentDockView: View {
     /// What the agent does out of sight of the terminal, named in place of the caption, and how to go there.
     @Environment(\.agentOffscreenActivity) private var offscreenActivity
     @Environment(\.agentActivityJump) private var jump
+    @Environment(\.agentActions) private var actions
 
     /// The bar's height including its vertical margins.
     static let height: CGFloat = 68
@@ -83,7 +84,8 @@ struct AgentDockView: View {
 
     private var summary: AgentDockSummary {
         AgentDockSummary.make(
-            phase: session.phase, activity: session.activity, transcript: session.transcript, approvals: approvals
+            phase: session.phase, activity: session.activity, transcript: session.transcript, approvals: approvals,
+            actions: actions
         )
     }
 
@@ -458,6 +460,20 @@ private struct AgentApprovalDockHost: View {
     }
 }
 
+/// Puts the calls the agent ran (`AgentActivityTracker.actions`) in the environment as `agentActions`, observed so
+/// the bar's caption and the tool cards name each call's target as soon as it runs.
+struct AgentActionsSource: ViewModifier {
+    @ObservedObject var tracker: AgentActivityTracker
+
+    func body(content: Content) -> some View {
+        content.environment(\.agentActions, tracker.actions)
+    }
+}
+
+private struct AgentActionsKey: EnvironmentKey {
+    static let defaultValue: [AgentAction] = []
+}
+
 private struct AgentDockSessionKey: EnvironmentKey {
     static let defaultValue: AgentSession? = nil
 }
@@ -467,6 +483,12 @@ private struct AgentDockApprovalsKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    /// The calls the agent ran, newest last, for naming a transcript's tool records by what they acted on.
+    var agentActions: [AgentAction] {
+        get { self[AgentActionsKey.self] }
+        set { self[AgentActionsKey.self] = newValue }
+    }
+
     /// The agent session whose dock the terminal shows; nil hides the dock (as while the SDK widget is on).
     var agentDockSession: AgentSession? {
         get { self[AgentDockSessionKey.self] }

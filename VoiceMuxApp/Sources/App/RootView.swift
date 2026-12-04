@@ -915,6 +915,8 @@ private struct VoiceMuxWorkspaceShell: View {
             terminal: agentVoiceTerminal,
             activity: model.router.activity
         )
+        // Outside the drawer and the voice screen, so their sheets see the calls too.
+        .modifier(AgentActionsSource(tracker: model.router.activity))
     }
 
     /// Where the voice screen's keyboard, minimize and "!" controls go: the drawer, over the terminal on screen

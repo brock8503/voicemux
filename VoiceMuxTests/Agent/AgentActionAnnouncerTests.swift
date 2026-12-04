@@ -86,6 +86,27 @@ final class AgentActionAnnouncerTests: XCTestCase {
             "Agent closed window 2:server")
     }
 
+    /// The agent's bar and its tool cards name a call in the announcer's words, not by its API name.
+    func testTitlesAndWhatARunningCallIsDoing() {
+        let read = action("read_pane", target: Self.pane("%4"))
+        XCTAssertEqual(AgentActionPhrase.title(tool: "read_pane", action: read), "Read pane %4")
+        XCTAssertEqual(AgentActionPhrase.progressive(tool: "read_pane", action: read), "Reading pane %4")
+
+        let run = action("run_command", detail: "make test", target: Self.pane("%3", window: "@2", index: 2))
+        XCTAssertEqual(AgentActionPhrase.progressive(tool: "run_command", action: run), "Running make test in window 2")
+        let close = action("close_window", target: Self.window("@2", index: 2, name: "server"))
+        XCTAssertEqual(AgentActionPhrase.title(tool: "close_window", action: close), "Close window 2:server")
+        XCTAssertEqual(AgentActionPhrase.progressive(tool: "close_window", action: close), "Closing window 2:server")
+        let keys = action("send_keys", target: Self.pane("%3"))
+        XCTAssertEqual(AgentActionPhrase.progressive(tool: "send_keys", action: keys), "Sending keys in pane %3")
+
+        // Before a call runs, or for a tool the terminal shows nothing for: its name in words.
+        XCTAssertEqual(AgentActionPhrase.title(tool: "close_window", action: nil), "Close window")
+        XCTAssertEqual(AgentActionPhrase.progressive(tool: "type_text", action: nil), "Typing text")
+        XCTAssertEqual(AgentActionPhrase.title(tool: "list_servers", action: nil), "List servers")
+        XCTAssertEqual(AgentActionPhrase.progressive(tool: "list_servers", action: nil), "Listing servers")
+    }
+
     func testAWindowWithoutAnIndexGoesByItsName() {
         XCTAssertEqual(
             AgentActionPhrase.pastTense(action("close_window", target: Self.window("@2", name: "server"))),

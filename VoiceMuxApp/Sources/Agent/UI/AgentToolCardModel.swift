@@ -12,8 +12,9 @@ struct AgentToolCardModel: Equatable {
     let statusLabel: String
     let statusRole: StatusRole
 
-    init(_ record: AgentToolRecord) {
-        title = record.name
+    /// `action` is the call as it ran (`AgentActivityTracker`), which names its target; nil before it runs.
+    init(_ record: AgentToolRecord, action: AgentAction? = nil) {
+        title = AgentActionPhrase.title(tool: record.name, action: action)
         let lines = record.summary
             .split(separator: "\n", omittingEmptySubsequences: true)
             .map { $0.trimmingCharacters(in: .whitespaces) }

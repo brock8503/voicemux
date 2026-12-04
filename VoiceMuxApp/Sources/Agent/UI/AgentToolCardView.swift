@@ -6,6 +6,7 @@ struct AgentToolCardView: View {
     let record: AgentToolRecord
 
     @Environment(\.voicemuxAppTheme) private var environmentTheme
+    @Environment(\.agentActions) private var actions
     @State private var isExpanded = false
     /// The collapsed summary's height and the height it would need unlimited; a taller full height means
     /// three lines cut off text that wrapped past them.
@@ -14,7 +15,7 @@ struct AgentToolCardView: View {
 
     private var isClipped: Bool { fullHeight > limitedHeight + 0.5 }
 
-    private var model: AgentToolCardModel { AgentToolCardModel(record) }
+    private var model: AgentToolCardModel { AgentToolCardModel(record, action: actions.last { $0.id == record.id }) }
     private var theme: TerminalTheme { environmentTheme ?? .ghosttyDefault }
 
     var body: some View {

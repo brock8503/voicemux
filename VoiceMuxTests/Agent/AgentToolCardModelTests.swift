@@ -32,7 +32,7 @@ final class AgentToolCardModelTests: XCTestCase {
 
     func testShortSummaryIsNotTruncated() {
         let m = model(.done, summary: "a\nb")
-        XCTAssertEqual(m.title, "read_pane")
+        XCTAssertEqual(m.title, "Read pane")
         XCTAssertEqual(m.summaryLines, ["a", "b"])
         XCTAssertFalse(m.isTruncated)
     }

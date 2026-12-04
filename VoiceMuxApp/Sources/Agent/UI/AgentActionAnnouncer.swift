@@ -101,6 +101,52 @@ enum AgentActionPhrase {
         return ["Agent", verb, parts.object].compactMap { $0 }.joined(separator: " ")
     }
 
+    /// A call in plain words, as its card is titled: "Read pane %4", "Close window 2:server". Before it runs, or
+    /// for a tool the terminal shows nothing for, its name alone: "Read pane", "List servers".
+    static func title(tool: String, action: AgentAction?) -> String {
+        guard let action, knownTools.contains(tool) else { return words(tool) }
+        let parts = parts(of: action)
+        return capitalized(joined(parts.base, parts.object) ?? parts.base)
+    }
+
+    /// What a running call is doing, as the agent's bar says it: "Reading pane %4", or from the name alone,
+    /// "Listing servers".
+    static func progressive(tool: String, action: AgentAction?) -> String {
+        guard let action, knownTools.contains(tool) else {
+            var name = words(tool).lowercased().split(separator: " ").map(String.init)
+            guard let first = name.first else { return tool }
+            name[0] = presentParticiple(first)
+            return capitalized(name.joined(separator: " "))
+        }
+        let parts = parts(of: action)
+        let verb = parts.base.split(separator: " ").map(String.init)
+        let doing = ([presentParticiple(verb[0])] + verb.dropFirst()).joined(separator: " ")
+        return capitalized(joined(doing, parts.object) ?? doing)
+    }
+
+    /// The tools `parts(of:)` has words for.
+    private static let knownTools: Set<String> = [
+        "read_pane", "type_text", "send_keys", "run_command", "run_shortcut", "tmux", "split_pane", "zoom_pane",
+        "focus_pane", "close_pane", "focus_window", "rename_window", "close_window", "new_window", "switch_session",
+        "open_session", "kill_session",
+    ]
+
+    /// "read_pane" as words: "Read pane".
+    private static func words(_ tool: String) -> String {
+        capitalized(tool.replacingOccurrences(of: "_", with: " "))
+    }
+
+    private static func capitalized(_ text: String) -> String {
+        text.prefix(1).uppercased() + text.dropFirst()
+    }
+
+    /// "read" as "reading", "close" as "closing", "run" as "running".
+    private static func presentParticiple(_ verb: String) -> String {
+        if ["run", "split", "get", "set", "put", "stop"].contains(verb) { return verb + String(verb.last!) + "ing" }
+        if verb.hasSuffix("e"), !verb.hasSuffix("ee") { return verb.dropLast() + "ing" }
+        return verb + "ing"
+    }
+
     /// The target the ticker names: the window as the tabs show it (`2:server`), else the pane (`%3`), else
     /// the session.
     static func target(_ target: AgentActionTarget) -> String {

@@ -38,19 +38,19 @@ final class AgentDockSummaryTests: XCTestCase {
 
     func testRunningToolCaptionWithLastAgentText() {
         let s = make(.live, .thinking, [agent("Checking the pane"), tool("read_pane", .running)])
-        XCTAssertEqual(s.caption, "read_pane · running")
+        XCTAssertEqual(s.caption, "Reading pane")
         XCTAssertEqual(s.line, "Checking the pane")
     }
 
     func testRunningToolWithoutAgentTextSaysWorking() {
         let s = make(.live, .thinking, [tool("read_pane", .running)])
-        XCTAssertEqual(s.caption, "read_pane · running")
+        XCTAssertEqual(s.caption, "Reading pane")
         XCTAssertEqual(s.line, "Working…")
     }
 
     func testToolAwaitingApproval() {
         let s = make(.live, .thinking, [agent("Sending"), tool("send_keys", .awaitingApproval)], reviewing: "t-send_keys")
-        XCTAssertEqual(s.caption, "send_keys · needs approval")
+        XCTAssertEqual(s.caption, "Send keys · needs approval")
         XCTAssertEqual(s.line, "Tap to review")
         XCTAssertEqual(s.reviewTargetID, "t-send_keys", "tapping the bar goes to the card")
     }
@@ -60,7 +60,7 @@ final class AgentDockSummaryTests: XCTestCase {
             .live, .speaking, [tool("run_command", .awaitingApproval), agent("I need you to approve that.")],
             reviewing: "t-run_command"
         )
-        XCTAssertEqual(s.caption, "run_command · needs approval")
+        XCTAssertEqual(s.caption, "Run command · needs approval")
         XCTAssertEqual(s.line, "Tap to review")
         XCTAssertEqual(s.reviewTargetID, "t-run_command")
     }
@@ -78,20 +78,20 @@ final class AgentDockSummaryTests: XCTestCase {
     func testTheReviewTargetIsTheRequestUnderReview() {
         let transcript = [tool("send_keys", .awaitingApproval), tool("run_command", .awaitingApproval)]
         XCTAssertEqual(make(.live, .listening, transcript, reviewing: "t-send_keys").reviewTargetID, "t-send_keys")
-        XCTAssertEqual(make(.live, .listening, transcript, reviewing: "t-send_keys").caption, "send_keys · needs approval")
+        XCTAssertEqual(make(.live, .listening, transcript, reviewing: "t-send_keys").caption, "Send keys · needs approval")
         XCTAssertNil(make(.live, .listening, transcript).reviewTargetID, "a record without a request has nothing to review")
     }
 
     func testAnApprovedCallThatIsRunningDoesNotNeedApproval() {
         let s = make(.live, .thinking, [agent("Running it"), tool("run_command", .awaitingApproval)], running: ["t-run_command"])
-        XCTAssertEqual(s.caption, "run_command · running")
+        XCTAssertEqual(s.caption, "Running command")
         XCTAssertEqual(s.line, "Running it")
         XCTAssertNil(s.reviewTargetID)
     }
 
     func testDoneToolWithinLastThreeItemsShowsSummary() {
         let s = make(.live, .listening, [tool("read_pane", .done, summary: "pane: \"%3\""), agent("Done"), agent("Anything else?", id: "b")])
-        XCTAssertEqual(s.caption, "read_pane · pane: \"%3\"")
+        XCTAssertEqual(s.caption, "Read pane · pane: \"%3\"")
         XCTAssertEqual(s.line, "Anything else?")
     }
 
@@ -106,7 +106,7 @@ final class AgentDockSummaryTests: XCTestCase {
     func testLongToolSummaryIsTruncated() {
         let long = String(repeating: "x", count: 80)
         let s = make(.live, .listening, [tool("t", .done, summary: long)])
-        XCTAssertEqual(s.caption, "t · " + String(repeating: "x", count: 59) + "…")
+        XCTAssertEqual(s.caption, "T · " + String(repeating: "x", count: 59) + "…")
     }
 
     func testActivityFallbacks() {
@@ -130,23 +130,23 @@ final class AgentDockSummaryTests: XCTestCase {
 
     func testFailedToolIsLastShowsFailedCaption() {
         let s = make(.live, .thinking, [agent("Reading"), tool("read_pane", .failed("timed out"), summary: "lines: 40")])
-        XCTAssertEqual(s.caption, "read_pane · failed")
+        XCTAssertEqual(s.caption, "Read pane · failed")
         XCTAssertEqual(s.line, "Reading")
     }
 
     func testDeniedToolIsLastShowsDeniedCaption() {
         let s = make(.live, .listening, [tool("send_keys", .denied)])
-        XCTAssertEqual(s.caption, "send_keys · denied")
+        XCTAssertEqual(s.caption, "Send keys · denied")
         XCTAssertEqual(s.line, "Listening")
     }
 
     func testEmptyToolSummaryShowsBareName() {
-        XCTAssertEqual(make(.live, .listening, [tool("list_servers", .done)]).caption, "list_servers")
+        XCTAssertEqual(make(.live, .listening, [tool("list_servers", .done)]).caption, "List servers")
     }
 
     func testMultiLineToolSummaryCollapsesToFirstLine() {
         let s = make(.live, .listening, [tool("run_command", .done, summary: "command: \"make\"\nmore")])
-        XCTAssertEqual(s.caption, "run_command · command: \"make\"")
+        XCTAssertEqual(s.caption, "Run command · command: \"make\"")
     }
 
     func testStreamingAgentTextShows() {

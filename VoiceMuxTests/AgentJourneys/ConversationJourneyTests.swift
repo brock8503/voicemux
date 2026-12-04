@@ -55,7 +55,7 @@ final class ConversationJourneyTests: XCTestCase {
         )
         await journey.openSession()
         Task { await journey.launch() }
-        let running = await journey.waitUntil { journey.dock.caption?.contains("read_pane · running") == true }
+        let running = await journey.waitUntil { journey.dock.caption?.contains("Reading pane") == true }
         XCTAssertTrue(running, "caption: \(String(describing: journey.dock.caption))")
         XCTAssertTrue(journey.dock.line.contains("Working"), journey.dock.line)
         // The record shows running before the router has the call, so the recorded call may come a moment later.
@@ -64,7 +64,7 @@ final class ConversationJourneyTests: XCTestCase {
 
         let answered = await journey.waitUntil { journey.dock.line.contains("DrainTests") }
         XCTAssertTrue(answered, "line: \(journey.dock.line)")
-        XCTAssertTrue(journey.dock.caption?.contains("read_pane · lines: 40") == true, "caption: \(String(describing: journey.dock.caption))")
+        XCTAssertTrue(journey.dock.caption?.contains("· lines: 40") == true, "caption: \(String(describing: journey.dock.caption))")
     }
 
     /// AgentUITests.testDockPersistsAcrossSessionSwitch: going Home and back to the session keeps the conversation.

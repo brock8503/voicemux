@@ -444,7 +444,7 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
             phase: h.session.phase, activity: h.session.activity, transcript: h.session.transcript,
             approvals: h.coordinator.dockApprovals
         )
-        XCTAssertEqual(dock.caption, "run_command · running")
+        XCTAssertEqual(dock.caption, "Running command")
         XCTAssertNil(dock.reviewTargetID)
         XCTAssertNotEqual(dock.line, "Tap to review")
 

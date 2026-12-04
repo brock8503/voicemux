@@ -23,8 +23,17 @@ struct AgentDockSummary: Equatable {
         phase: AgentPhase,
         activity: AgentActivity,
         transcript: [AgentTranscriptItem],
-        approvals: Approvals = Approvals()
+        approvals: Approvals = Approvals(),
+        actions: [AgentAction] = []
     ) -> AgentDockSummary {
+        // A call named in plain words, with its target once it has run (`actions`, matched by call id).
+        func title(_ record: AgentToolRecord) -> String {
+            AgentActionPhrase.title(tool: record.name, action: actions.last { $0.id == record.id })
+        }
+        func doing(_ record: AgentToolRecord) -> String {
+            AgentActionPhrase.progressive(tool: record.name, action: actions.last { $0.id == record.id })
+        }
+
         switch phase {
         case .connecting:
             return AgentDockSummary(caption: nil, line: "Connecting…")
@@ -39,25 +48,25 @@ struct AgentDockSummary: Equatable {
         // A call waiting for approval outranks everything said after it: nothing goes on until it is answered.
         if let id = approvals.reviewTargetID {
             for case .tool(let record) in transcript where record.id == id && record.status == .awaitingApproval {
-                return AgentDockSummary(caption: "\(record.name) · needs approval", line: "Tap to review", reviewTargetID: record.id)
+                return AgentDockSummary(caption: "\(title(record)) · needs approval", line: "Tap to review", reviewTargetID: record.id)
             }
         }
         // Then an approved call that is running: it no longer needs the user.
         for case .tool(let record) in transcript.reversed()
         where record.status == .awaitingApproval && approvals.running.contains(record.id) {
-            return AgentDockSummary(caption: "\(record.name) · running", line: lastAgentLine(transcript) ?? "Working…")
+            return AgentDockSummary(caption: doing(record), line: lastAgentLine(transcript) ?? "Working…")
         }
 
         if case .tool(let record)? = transcript.last {
             switch record.status {
             case .running:
-                return AgentDockSummary(caption: "\(record.name) · running", line: lastAgentLine(transcript) ?? "Working…")
+                return AgentDockSummary(caption: doing(record), line: lastAgentLine(transcript) ?? "Working…")
             case .awaitingApproval:
                 break
             case .failed:
-                return AgentDockSummary(caption: "\(record.name) · failed", line: generalLine(activity, transcript))
+                return AgentDockSummary(caption: "\(title(record)) · failed", line: generalLine(activity, transcript))
             case .denied:
-                return AgentDockSummary(caption: "\(record.name) · denied", line: generalLine(activity, transcript))
+                return AgentDockSummary(caption: "\(title(record)) · denied", line: generalLine(activity, transcript))
             case .done:
                 break
             }
@@ -67,7 +76,7 @@ struct AgentDockSummary: Equatable {
         for item in transcript.suffix(recentWindow).reversed() {
             if case .tool(let record) = item, record.status == .done {
                 let summary = firstLine(record.summary)
-                caption = summary.isEmpty ? record.name : "\(record.name) · \(truncated(summary))"
+                caption = summary.isEmpty ? title(record) : "\(title(record)) · \(truncated(summary))"
                 break
             }
         }

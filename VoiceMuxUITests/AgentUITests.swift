@@ -33,12 +33,12 @@ final class AgentUITests: AgentUITestCase {
         startAgentDocked()
         let caption = app.staticTexts["agent.dock.caption"]
         let line = app.staticTexts["agent.dock.line"]
-        XCTAssertTrue(caption.waitForLabel(containing: "read_pane · running", timeout: 3))
+        XCTAssertTrue(caption.waitForLabel(containing: "Reading pane", timeout: 3))
         XCTAssertTrue(line.waitForLabel(containing: "Working", timeout: 2))
         XCTAssertTrue(waitForRecordedControlCall(prefix: "readPane(", timeout: 3), "calls: \(recordedControlCalls())")
 
         XCTAssertTrue(line.waitForLabel(containing: "DrainTests", timeout: 15))
-        XCTAssertTrue(caption.waitForLabel(containing: "read_pane · lines: 40", timeout: 2), "caption: \(caption.label)")
+        XCTAssertTrue(caption.waitForLabel(containing: "· lines: 40", timeout: 2), "caption: \(caption.label)")
     }
 
     /// Before any conversation the agent's bar shows its placeholder over the toolbar, as Home's does, with no
@@ -1011,7 +1011,7 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(drawer.waitForNonExistence(timeout: 3))
         let card = element("agent.ask-bar.tool")
         XCTAssertTrue(card.waitForExistence(timeout: 2))
-        XCTAssertEqual(card.staticTexts["open_session"].exists, true)
+        XCTAssertEqual(card.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Open session")).firstMatch.exists, true)
         XCTAssertTrue(card.staticTexts["agent.tool.t1.status"].label == "connecting")
 
         XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 20))
