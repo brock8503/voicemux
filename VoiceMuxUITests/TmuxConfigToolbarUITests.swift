@@ -88,6 +88,34 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         XCTAssertNotEqual(key(0).value as? String, "Armed")
     }
 
+    /// The server's collections are tabs in the shortcut palette, after Favorites; an alias there sends as one on
+    /// the toolbar does.
+    func testPaletteTmuxCollectionRunsItsAlias() {
+        launchWithTmuxOptions([
+            "@voicemux-alias-x": #"label=hi send="hi{Enter}""#,
+            "@voicemux-collection-c": "title=Claude items=@x",
+        ])
+
+        let control = key(0)
+        XCTAssertTrue(control.waitForExistence(timeout: 10))
+        control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
+        let tab = app.buttons["terminal.shortcuts.tab.tmux.c"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 10), "the palette has no tab for tmux's collection")
+        tab.tap()
+
+        let alias = app.buttons["terminal.shortcuts.alias.x"]
+        XCTAssertTrue(alias.waitForExistence(timeout: 5), "the tmux tab doesn't show its alias")
+        XCTAssertEqual(alias.label, "hi")
+        saveScreenshot(named: "palette-tmux-collection")
+
+        alias.tap()
+        waitForReceivedInput(#"hi\r"#)
+        XCTAssertTrue(
+            app.buttons["terminal.shortcuts.settings"].waitForNonExistence(timeout: 5),
+            "the palette stays open after the alias sent"
+        )
+    }
+
     /// A key tmux lists twice arms as one: both copies show armed, and either turns it off.
     func testRepeatedModifierArmsBothCopies() {
         launchWithTmuxOptions(["@voicemux-toolbar-default": "ctrl esc ctrl=^"])
