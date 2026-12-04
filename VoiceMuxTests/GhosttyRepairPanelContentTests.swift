@@ -15,6 +15,24 @@ final class GhosttyRepairPanelContentTests: XCTestCase {
         content.actions.map(\.title)
     }
 
+    /// Offline, the server isn't the problem: the panel says the network is gone and that the session comes back
+    /// with it, while Retry stays.
+    func testOfflineSaysTheNetworkIsGoneRatherThanTheServer() {
+        let content = panel(TerminalDisconnectReason(kind: .serverUnreachable, message: "connect failed", isOffline: true))
+        XCTAssertEqual(content.title, "No Network")
+        XCTAssertEqual(content.message, "VoiceMux reconnects when the network is back.")
+        XCTAssertEqual(titles(content).first, "Retry")
+
+        let online = panel(TerminalDisconnectReason(kind: .serverUnreachable, message: "connect failed"))
+        XCTAssertEqual(online.title, "Server Unreachable")
+        XCTAssertEqual(
+            TerminalRuntimeStatusPresentation.projection(for: .disconnected(
+                TerminalDisconnectReason(kind: .serverUnreachable, message: "x", isOffline: true)
+            )).label,
+            "Offline"
+        )
+    }
+
     func testAServerSeenForTheFirstTimeShowsItsKey() {
         let challenge = hostKeyChallenge(.unknown, key: Self.validKey)
         let content = panel(TerminalDisconnectReason(kind: .hostKey, message: "trust required", hostKeyChallenge: challenge))

@@ -722,8 +722,10 @@ final class VoiceMuxRootModel: ObservableObject {
     ) {
         self.dependencies = dependencies
         self.reconnectLog = reconnectLog
+        let networkRelay = VoiceMuxNetworkPathRelay()
         self.networkPathObserver = makeNetworkPathObserver {
             Task { await dependencies.checkSSHConnections(reason: VoiceMuxSSHRootService.networkCheckReason) }
+            Task { @MainActor in networkRelay.model?.networkBecameUsable() }
         }
         self.preparedTransportCoordinator = VoiceMuxPreparedTransportCoordinator { target in
             dependencies.makeTransport(for: target)
@@ -754,6 +756,7 @@ final class VoiceMuxRootModel: ObservableObject {
             permission: dependencies.agentMicrophonePermission
         )
         agentSource.model = self
+        networkRelay.model = self
         agentAudio.isAgentSetUp = { [weak self] in
             !(self?.agentConfiguration?.agentID.isEmpty ?? true)
         }
@@ -2003,9 +2006,34 @@ final class VoiceMuxRootModel: ObservableObject {
     }
 
     @discardableResult
+    /// A server that couldn't be reached while the phone had no usable network: the reason says so, for the
+    /// panel to name the network rather than the server.
+    static func markingOffline(_ update: TerminalRuntimeStateUpdate, isNetworkUsable: Bool) -> TerminalRuntimeStateUpdate {
+        guard !isNetworkUsable, case .disconnected(var reason) = update.state, reason.kind == .serverUnreachable,
+              !reason.isOffline else { return update }
+        reason.isOffline = true
+        return TerminalRuntimeStateUpdate(
+            workspaceID: update.workspaceID, instanceID: update.instanceID, state: .disconnected(reason),
+            source: update.source
+        )
+    }
+
+    /// The network is usable again after a change: the session on screen, if it lost its connection or couldn't
+    /// reach its server, reconnects now rather than waiting for a tap.
+    func networkBecameUsable() {
+        guard connectionSetup == nil, case .terminal(let id) = state,
+              let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions),
+              let reason = session.runtimeState.disconnectedReason, reason.allowsForegroundReconnect else { return }
+        VoiceMuxLog.info(.reconnect, "network.back", [
+            "session": VoiceMuxReconnectLog.sessionTag(id), "was": "\(reason.kind)", "offline": reason.isOffline,
+        ])
+        reconnectActiveSession(id, source: .pathChange)
+    }
+
     func handleTerminalRuntimeStateUpdate(
         _ update: TerminalRuntimeStateUpdate
     ) -> ActiveSessionRuntimeTransitionOutcome {
+        let update = Self.markingOffline(update, isNetworkUsable: networkPathObserver.isUsable)
         let outcome = VoiceMuxActiveSessionCollection.applyRuntimeStateUpdate(
             update,
             to: &activeSessions,
@@ -3234,4 +3262,9 @@ private final class AgentSessionSource {
     func dynamicVariables() -> [String: String] {
         model?.agentDynamicVariablesForStart() ?? AgentContextBuilder.dynamicVariables(from: .home)
     }
+}
+
+/// Lets the network path observer, made before the root model exists, reach it once it does.
+@MainActor final class VoiceMuxNetworkPathRelay {
+    weak var model: VoiceMuxRootModel?
 }

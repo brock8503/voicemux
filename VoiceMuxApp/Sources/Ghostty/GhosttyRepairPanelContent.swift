@@ -74,6 +74,10 @@ struct GhosttyRepairPanelContent: Equatable {
             title = "Verification Expired"
             message = "Tailscale verification wasn't completed in time."
             actions = [Self.retry("verificationExpired")]
+        case .serverUnreachable where reason?.isOffline == true:
+            title = "No Network"
+            message = "VoiceMux reconnects when the network is back."
+            actions = [Self.retry("unreachable"), Self.editServer("unreachable")]
         case .serverUnreachable:
             title = "Server Unreachable"
             message = "Check the address, port, network, or VPN."

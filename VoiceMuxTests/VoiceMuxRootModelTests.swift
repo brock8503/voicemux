@@ -3657,6 +3657,43 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertTrue(text.contains(" source=path_change"), text)
     }
 
+    /// A session that couldn't reach its server while the phone was offline says so, and reconnects by itself once
+    /// the network is back, rather than waiting for a tap.
+    func testASessionLostOfflineSaysSoAndReconnectsWhenTheNetworkIsBack() async throws {
+        let server = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
+        let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
+        let networkPath = TestNetworkPath(isUsable: false)
+        let harness = makeRootModelHarness(servers: [server], workspaces: [workspace], networkPath: networkPath)
+        try await harness.credentialHelper.savePassword("secret", for: server.id)
+        await harness.model.load()
+        await harness.model.connect(to: workspace.id)
+        let instanceID = try XCTUnwrap(harness.model.activeSessions.first?.instanceID)
+
+        _ = harness.model.handleTerminalRuntimeStateUpdate(
+            TerminalRuntimeStateUpdate(
+                workspaceID: workspace.id,
+                instanceID: instanceID,
+                state: .disconnected(TerminalDisconnectReason(kind: .serverUnreachable, message: "connect failed")),
+                source: .runtime
+            )
+        )
+        guard case .disconnected(let reason)? = harness.model.activeSessions.first?.runtimeState else {
+            return XCTFail("\(String(describing: harness.model.activeSessions.first?.runtimeState))")
+        }
+        XCTAssertTrue(reason.isOffline, "the reason doesn't say the phone was offline")
+
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+        networkPath.becomeUsable()
+        let reconnecting = await waitUntil {
+            harness.model.activeSessions.first?.runtimeState == .reconnecting(.pathChange)
+        }
+        XCTAssertTrue(reconnecting, "\(String(describing: harness.model.activeSessions.first?.runtimeState))")
+        store.flush()
+        let log = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+        XCTAssertTrue(log.contains(" source=path_change"), log)
+    }
+
     func testRuntimeUpdateOutcomeReportsMissingSessionWithoutMutation() {
         let harness = makeRootModelHarness()
         let update = TerminalRuntimeStateUpdate(

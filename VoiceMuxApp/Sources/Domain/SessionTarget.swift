@@ -377,6 +377,9 @@ struct TerminalDisconnectReason: Equatable, Sendable {
     let closedByKeepalive: Bool
     /// The check after a network path change closed the connection: it didn't answer.
     let closedForPathChange: Bool
+    /// The server couldn't be reached while the phone had no usable network, so the network, not the server, is
+    /// what to wait for.
+    var isOffline: Bool
 
     init(
         kind: Kind,
@@ -384,8 +387,10 @@ struct TerminalDisconnectReason: Equatable, Sendable {
         detail: String? = nil,
         hostKeyChallenge: SSHHostKeyTrustChallenge? = nil,
         closedByKeepalive: Bool = false,
-        closedForPathChange: Bool = false
+        closedForPathChange: Bool = false,
+        isOffline: Bool = false
     ) {
+        self.isOffline = isOffline
         self.kind = kind
         self.message = message
         self.detail = detail

@@ -59,7 +59,7 @@ struct TerminalRuntimeStatusPresentation: Equatable, Sendable {
         case .sessionEnded:
             "Ended"
         case .serverUnreachable:
-            "Unreachable"
+            reason.isOffline ? "Offline" : "Unreachable"
         case .hostKey:
             "Host Key"
         case .profile:
