@@ -31,12 +31,18 @@ struct VoiceMuxMenuPicker<Selection: Hashable, Options: View>: View {
         } label: {
             HStack(spacing: 4) {
                 Text(valueTitle)
+                    .accessibilityHidden(true)
                 Image(systemName: "chevron.up.chevron.down")
                     .imageScale(.small)
+                    .accessibilityHidden(true)
             }
             .font(VoiceMuxFont.body)
+            // A full row's height to tap, not the text's.
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-        // As a menu-style Picker reads: its title, then its value.
+        // As a menu-style Picker reads: its title, then its value. The label's text and chevron are hidden, so
+        // they aren't read again.
         .accessibilityLabel("\(title), \(valueTitle)")
     }
 }
