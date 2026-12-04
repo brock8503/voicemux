@@ -2628,7 +2628,7 @@ private struct TerminalSettingsView: View {
                         .foregroundStyle(.red)
                 }
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
             .fileImporter(
                 isPresented: $isImportingFont,
                 allowedContentTypes: Self.fontContentTypes,
@@ -2641,7 +2641,7 @@ private struct TerminalSettingsView: View {
                 TerminalThemePreviewPanel(settings: settings)
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
 
             Section {
                 Toggle(
@@ -2661,7 +2661,7 @@ private struct TerminalSettingsView: View {
                 )
                     .font(VoiceMuxFont.footnote)
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
 
             Section {
                 Toggle("Predict typing", isOn: predictsTypingBinding)
@@ -2677,7 +2677,7 @@ private struct TerminalSettingsView: View {
                 )
                     .font(VoiceMuxFont.footnote)
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
 
             Section {
                 Toggle("Keep screen on", isOn: keepsScreenOnBinding)
@@ -2690,7 +2690,7 @@ private struct TerminalSettingsView: View {
                 Text("While VoiceMux is open, the screen doesn't dim or lock. This uses more battery.")
                     .font(VoiceMuxFont.footnote)
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
 
             Section(voiceMuxHeader: "Keyboard") {
                 NavigationLink {
@@ -2721,7 +2721,7 @@ private struct TerminalSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.shortcuts")
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
 
             // Only a phone vibrates.
             if UIDevice.current.userInterfaceIdiom == .phone {
@@ -2740,7 +2740,7 @@ private struct TerminalSettingsView: View {
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("settings.haptics.keys-and-buttons")
                 }
-                .libraryHomeListRowSurface()
+                .homeListRowSurface()
             }
 
             AgentSettingsSection(typesFreely: agentTypesFreelyBinding)
@@ -2768,7 +2768,7 @@ private struct TerminalSettingsView: View {
                 )
                     .font(VoiceMuxFont.footnote)
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
 
             Section {
                 Button("Copy Reconnect Log") {
@@ -2802,7 +2802,7 @@ private struct TerminalSettingsView: View {
                 )
                     .font(VoiceMuxFont.footnote)
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
 
             Section(voiceMuxHeader: "About") {
                 NavigationLink("Acknowledgements") {
@@ -2810,7 +2810,7 @@ private struct TerminalSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.acknowledgements")
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
         }
         .libraryHomeGroupedScrollBackground()
         .navigationTitle("Settings")
@@ -3055,7 +3055,7 @@ private struct TerminalToolbarKeysSettingsView: View {
                 )
                     .font(VoiceMuxFont.footnote)
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
 
             if toolbarKeys != .default {
                 Section {
@@ -3064,7 +3064,7 @@ private struct TerminalToolbarKeysSettingsView: View {
                     }
                     .accessibilityIdentifier("settings.toolbar-keys.reset")
                 }
-                .libraryHomeListRowSurface()
+                .homeListRowSurface()
             }
         }
         .libraryHomeGroupedScrollBackground()
@@ -3128,7 +3128,7 @@ private struct TerminalToolbarKeyAddView: View {
                 .accessibilityIdentifier("settings.toolbar-keys.add.\(key.rawValue)")
             }
         }
-        .libraryHomeListRowSurface()
+        .homeListRowSurface()
     }
 }
 

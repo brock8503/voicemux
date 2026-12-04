@@ -8,7 +8,7 @@ private enum ShortcutsSettingsSheetPalette {
 }
 
 private enum ShortcutEditorPalette {
-    static let sectionFill = VoiceMuxAppPalette.rowSurface
+    static let sectionFill = VoiceMuxAppPalette.homeRowSurface
     static let sectionStroke = VoiceMuxAppPalette.separator
     static let separator = VoiceMuxAppPalette.separator
     static let modeRailFill = VoiceMuxAppPalette.rowIconSurface
@@ -287,7 +287,7 @@ private struct ShortcutCollectionDetailView: View {
 
 private extension View {
     func shortcutSettingsListRowSurface() -> some View {
-        voicemuxAppListRowSurface()
+        homeListRowSurface()
     }
 }
 
@@ -389,18 +389,16 @@ private struct ShortcutCollectionSettingsRow: View {
     let favoriteCount: Int
 
     var body: some View {
-        HStack(spacing: 13) {
+        // As Home's rows: the glyph alone in the theme's accent, the title over one secondary line.
+        HStack(spacing: 14) {
             ShortcutCollectionIconView(icon: collection.icon)
-                .foregroundStyle(GhosttySheetPalette.primary)
-                .frame(width: 34, height: 34)
-                .background(
-                    ShortcutsSettingsSheetPalette.iconSurface,
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                )
+                .foregroundStyle(VoiceMuxAccent.fill)
+                .frame(width: 26, height: 26)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(collection.title)
-                    .font(VoiceMuxFont.headline)
+                    .font(VoiceMuxFont.body)
                     .foregroundStyle(GhosttySheetPalette.primary)
                 Text(summary)
                     .font(VoiceMuxFont.footnote)

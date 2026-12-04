@@ -43,7 +43,7 @@ struct AcknowledgementsView: View {
                 Text("This app is built on open source software. Thank you to everyone who made it.")
                     .font(VoiceMuxFont.footnote)
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
         }
         .libraryHomeGroupedScrollBackground()
         .navigationTitle("Acknowledgements")

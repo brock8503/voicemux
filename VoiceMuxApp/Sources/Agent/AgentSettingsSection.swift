@@ -152,7 +152,7 @@ struct AgentSettingsSection: View {
                 )
                 .font(VoiceMuxFont.font(.footnote))
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
             .task {
                 guard !hasLoaded else { return }
                 hasLoaded = true
@@ -275,7 +275,7 @@ struct AgentDeveloperSection: View {
                 Text("Overlays the ElevenLabs SDK widget wired to VoiceMux's tools, to compare with the VoiceMux agent UI. Remembered until you turn it off.")
                     .font(VoiceMuxFont.font(.footnote))
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
             .task {
                 guard !hasLoaded else { return }
                 hasLoaded = true
