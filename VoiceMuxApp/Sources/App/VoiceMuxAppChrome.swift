@@ -56,7 +56,8 @@ struct VoiceMuxAppPaletteStyle: ShapeStyle {
         case .separator:
             return foreground.withAlphaComponent(0.1)
         case .sectionHeader:
-            return foreground.withAlphaComponent(0.65)
+            // 65% of a light theme's dark text is too faint on its pale page (3.1:1 in Latte); 85% reads at 4.5:1.
+            return foreground.withAlphaComponent(theme.isLight ? 0.85 : 0.65)
         case .rowIconForeground:
             return foreground.withAlphaComponent(0.85)
         case .rowIconSurface:

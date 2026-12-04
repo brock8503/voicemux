@@ -47,13 +47,21 @@ final class AgentCaptionInkTests: XCTestCase {
     func testLatteStatusAndChipTextIsDarkenedToReachAA() {
         let theme = TerminalTheme.voicemuxLight
         for (tone, surface) in [(AgentCaptionInk.Tone.palette(2), AgentCaptionInk.Surface.pill),
-                                (.palette(2), .drawer), (.secondary, .drawer)] {
+                                (.palette(2), .drawer)] {
             let background = AgentCaptionInk.surfaceColor(surface, theme: theme)
             let raw = AgentCaptionInk.rawColor(tone, over: background, theme: theme)
             XCTAssertLessThan(AgentCaptionInk.contrastRatio(raw, background), AgentCaptionInk.minimumContrast, "\(tone)")
             let ink = AgentCaptionInk.uiColor(tone, on: surface, theme: theme)
             XCTAssertLessThan(AgentCaptionInk.relativeLuminance(ink), AgentCaptionInk.relativeLuminance(raw), "\(tone) wasn't darkened")
         }
+    }
+
+    /// Latte's secondary text is dark enough on its own now (`VoiceMuxAppPalette.sectionHeader`).
+    func testLatteSecondaryTextReadsWithoutDarkening() {
+        let theme = TerminalTheme.voicemuxLight
+        let background = AgentCaptionInk.surfaceColor(.drawer, theme: theme)
+        let raw = AgentCaptionInk.rawColor(.secondary, over: background, theme: theme)
+        XCTAssertGreaterThanOrEqual(AgentCaptionInk.contrastRatio(raw, background), AgentCaptionInk.minimumContrast)
     }
 
     /// A tone that already reads well is left as it is.

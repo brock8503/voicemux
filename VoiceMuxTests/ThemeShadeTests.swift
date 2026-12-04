@@ -41,4 +41,19 @@ final class ThemeShadeTests: XCTestCase {
         XCTAssertEqual(ThemeShade.contrastRatio(0x000000, 0xFFFFFF), 21, accuracy: 0.01)
         XCTAssertEqual(ThemeShade.contrastRatio(0x777777, 0x777777), 1, accuracy: 0.001)
     }
+
+    /// Section headers and secondary text, the foreground at part opacity, still read at 4.5:1 on the page in
+    /// every theme, light ones included.
+    func testSectionHeadersAreReadableInEveryTheme() {
+        for theme in TerminalTheme.allCases {
+            let page = theme.terminalBackgroundUIColor
+            let header = VoiceMuxAppPalette.sectionHeader.uiColor(for: theme)
+            var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+            var (pr, pg, pb, pa): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+            header.getRed(&r, green: &g, blue: &b, alpha: &a)
+            page.getRed(&pr, green: &pg, blue: &pb, alpha: &pa)
+            let drawn = UIColor(red: r * a + pr * (1 - a), green: g * a + pg * (1 - a), blue: b * a + pb * (1 - a), alpha: 1)
+            XCTAssertGreaterThanOrEqual(AgentCaptionInk.contrastRatio(drawn, page), 4.5, "\(theme)")
+        }
+    }
 }

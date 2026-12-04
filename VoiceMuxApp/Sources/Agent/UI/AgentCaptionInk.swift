@@ -5,7 +5,7 @@ import UIKit
 ///
 /// Each tone starts as the colour it stands for (a palette entry, the accent, or the secondary text colour)
 /// and, where that falls short of `minimumContrast` against what it sits on, is moved toward the theme's
-/// foreground until it doesn't. Latte's green, yellow and teal, and its secondary text, all need this.
+/// foreground until it doesn't. Latte's green, yellow and teal need this.
 enum AgentCaptionInk {
     /// WCAG AA for small text.
     static let minimumContrast = 4.5
