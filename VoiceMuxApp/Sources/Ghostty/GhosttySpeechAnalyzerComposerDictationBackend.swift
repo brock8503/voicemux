@@ -19,6 +19,27 @@ struct GhosttyComposerProgressiveTranscript {
     }
 }
 
+/// The steps of a SpeechAnalyzer dictation start, in order, reported to the controller as they go. The controller's
+/// start deadline begins at `.starting`, so that comes only once the analyzer is running: starting it loads the
+/// speech model, which on a cold launch can take longer than the deadline, and counts as preparing. The deadline
+/// then covers only the microphone.
+enum GhosttySpeechAnalyzerStartSequence {
+    /// `prepare` returns nil and `startAnalysis` false when the start is no longer wanted; it stops there.
+    static func run<Prepared>(
+        isolation: isolated (any Actor)? = #isolation,
+        report: (GhosttyComposerDictationBackendEvent) -> Void,
+        prepare: () async throws -> Prepared?,
+        startAnalysis: (Prepared) async throws -> Bool,
+        startCapture: (Prepared) async throws -> Void
+    ) async throws {
+        report(.preparing)
+        guard let prepared = try await prepare() else { return }
+        guard try await startAnalysis(prepared) else { return }
+        report(.starting)
+        try await startCapture(prepared)
+    }
+}
+
 @available(iOS 26.0, *)
 final class GhosttySpeechAnalyzerComposerDictationBackend:
     GhosttyComposerDictationBackendProtocol,
@@ -136,6 +157,8 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
             var phase = RunPhase.starting
             var transcript = GhosttyComposerProgressiveTranscript()
             var captureSession: GhosttyComposerAudioCaptureSession?
+            /// Where the capture's converted buffers go into the analyzer.
+            var inputContinuation: AsyncStream<AnalyzerInput>.Continuation?
             var resultsTask: Task<Void, Never>?
             var resultsError: Error?
 
@@ -185,74 +208,83 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
             guard isDesired() else { return }
 
             do {
-                handler(.preparing)
-                let prepared = try await takePreparedSession(for: locale)
-                traceStartup("analyzer.prepared", id: id, requestedAt: requestedAt)
-                guard isDesired() else {
-                    returnPreparedSession(prepared)
-                    return
-                }
+                try await GhosttySpeechAnalyzerStartSequence.run(
+                    report: handler,
+                    prepare: { () async throws -> PreparedSession? in
+                        let prepared = try await takePreparedSession(for: locale)
+                        traceStartup("analyzer.prepared", id: id, requestedAt: requestedAt)
+                        guard isDesired() else {
+                            returnPreparedSession(prepared)
+                            return nil
+                        }
+                        return prepared
+                    },
+                    startAnalysis: { prepared in
+                        let (inputSequence, inputContinuation) = AsyncStream.makeStream(
+                            of: AnalyzerInput.self
+                        )
+                        let run = Run(
+                            id: id,
+                            locale: prepared.locale,
+                            handler: handler,
+                            analyzer: prepared.analyzer,
+                            transcriber: prepared.transcriber
+                        )
+                        run.inputContinuation = inputContinuation
+                        activeRun = run
 
-                handler(.starting)
-                let (inputSequence, inputContinuation) = AsyncStream.makeStream(
-                    of: AnalyzerInput.self
-                )
-                let run = Run(
-                    id: id,
-                    locale: prepared.locale,
-                    handler: handler,
-                    analyzer: prepared.analyzer,
-                    transcriber: prepared.transcriber
-                )
-                activeRun = run
-
-                run.resultsTask = makeResultsTask(for: run)
-                try await prepared.analyzer.start(inputSequence: inputSequence)
-                traceStartup("analyzer.analysisStarted", id: id, requestedAt: requestedAt)
-                guard activeRun === run, isDesired() else {
-                    await cancelActiveRun()
-                    return
-                }
-
-                let captureSession = GhosttyComposerAudioCaptureSession()
-                run.captureSession = captureSession
-                let audioLevelHandler: @Sendable (CGFloat) -> Void = { [weak self] level in
-                    Task { [weak self] in
-                        await self?.publishAudioLevel(level, runID: id)
-                    }
-                }
-                do {
-                    try captureSession.start(
-                        makeConsumer: { recordingFormat in
-                            try GhosttySpeechAnalyzerAudioProcessor(
-                                inputFormat: recordingFormat,
-                                analyzerFormat: prepared.analyzerFormat,
-                                continuation: inputContinuation,
-                                onLevel: audioLevelHandler
-                            )
-                        },
-                        onStarted: { [weak self] in
-                            Task {
-                                await self?.captureStarted(
-                                    runID: id,
-                                    requestedAt: requestedAt
-                                )
-                            }
-                        },
-                        onFailure: { [weak self] in
-                            Task {
-                                await self?.audioProcessingFailed(runID: id)
+                        run.resultsTask = makeResultsTask(for: run)
+                        try await prepared.analyzer.start(inputSequence: inputSequence)
+                        traceStartup("analyzer.analysisStarted", id: id, requestedAt: requestedAt)
+                        guard activeRun === run, isDesired() else {
+                            await cancelActiveRun()
+                            return false
+                        }
+                        return true
+                    },
+                    startCapture: { prepared in
+                        guard let run = activeRun, let inputContinuation = run.inputContinuation else { return }
+                        let captureSession = GhosttyComposerAudioCaptureSession()
+                        run.captureSession = captureSession
+                        let audioLevelHandler: @Sendable (CGFloat) -> Void = { [weak self] level in
+                            Task { [weak self] in
+                                await self?.publishAudioLevel(level, runID: id)
                             }
                         }
-                    )
-                } catch {
-                    inputContinuation.finish()
-                    throw error
-                }
-                guard activeRun === run, isDesired() else {
-                    await cancelActiveRun()
-                    return
-                }
+                        do {
+                            try captureSession.start(
+                                makeConsumer: { recordingFormat in
+                                    try GhosttySpeechAnalyzerAudioProcessor(
+                                        inputFormat: recordingFormat,
+                                        analyzerFormat: prepared.analyzerFormat,
+                                        continuation: inputContinuation,
+                                        onLevel: audioLevelHandler
+                                    )
+                                },
+                                onStarted: { [weak self] in
+                                    Task {
+                                        await self?.captureStarted(
+                                            runID: id,
+                                            requestedAt: requestedAt
+                                        )
+                                    }
+                                },
+                                onFailure: { [weak self] in
+                                    Task {
+                                        await self?.audioProcessingFailed(runID: id)
+                                    }
+                                }
+                            )
+                        } catch {
+                            inputContinuation.finish()
+                            throw error
+                        }
+                        guard activeRun === run, isDesired() else {
+                            await cancelActiveRun()
+                            return
+                        }
+                    }
+                )
             } catch {
                 await cancelActiveRun()
                 handler(.failed(userMessage(for: error)))
