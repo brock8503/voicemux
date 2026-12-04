@@ -210,15 +210,15 @@ struct SSHPublicKeyInstallSheet: View {
         }
 
         guard let fingerprint = challenge.receivedKeyFingerprint else {
-            return "VoiceMux couldn’t verify the SSH host key for \(challenge.host), so trust is unavailable."
+            return "VoiceMux couldn’t verify the SSH host key for \(challenge.displayHost), so trust is unavailable."
         }
         let verification = "Received \(challenge.receivedKeyType) \(fingerprint)"
 
         switch challenge.kind {
         case .unknown:
-            return "This is the first time VoiceMux has seen the SSH host key for \(challenge.host). Trust it only if this fingerprint matches the server you expect.\n\n\(verification)"
+            return "This is the first time VoiceMux has seen the SSH host key for \(challenge.displayHost). Trust it only if this fingerprint matches the server you expect.\n\n\(verification)"
         case .changed:
-            return "The SSH host key for \(challenge.host) changed. Update trust only if this matches the server you expect.\n\n\(verification)"
+            return "The SSH host key for \(challenge.displayHost) changed. Update trust only if this matches the server you expect.\n\n\(verification)"
         }
     }
 

@@ -40,13 +40,13 @@ struct GhosttyRepairPanelContent: Equatable {
             case .unknown:
                 title = "Verify Server"
                 message = canTrust
-                    ? "First connection to \(challenge.host). Trust it only if this fingerprint matches the server."
-                    : Self.unreadableKeyMessage(host: challenge.host)
+                    ? "First connection to \(challenge.displayHost). Trust it only if this fingerprint matches the server."
+                    : Self.unreadableKeyMessage(host: challenge.displayHost)
             case .changed:
                 title = "Host Key Changed"
                 message = canTrust
-                    ? "\(challenge.host) has a different key than last time. Trust it only if you expected this."
-                    : Self.unreadableKeyMessage(host: challenge.host)
+                    ? "\(challenge.displayHost) has a different key than last time. Trust it only if you expected this."
+                    : Self.unreadableKeyMessage(host: challenge.displayHost)
             }
             let trust = Action(
                 kind: .trustHostKey,

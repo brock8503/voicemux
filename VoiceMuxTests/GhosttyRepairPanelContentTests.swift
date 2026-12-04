@@ -29,6 +29,18 @@ final class GhosttyRepairPanelContentTests: XCTestCase {
         XCTAssertEqual(content.actions.last?.isPrimary, true)
     }
 
+    /// Off port 22 the panel names the port with the host, so the key is checked against the right server.
+    func testAServerOffPort22IsNamedWithItsPort() {
+        var challenge = hostKeyChallenge(.unknown, key: Self.validKey)
+        challenge.port = 2222
+        let content = panel(TerminalDisconnectReason(kind: .hostKey, message: "trust required", hostKeyChallenge: challenge))
+
+        XCTAssertEqual(
+            content.message,
+            "First connection to lab.example.test:2222. Trust it only if this fingerprint matches the server."
+        )
+    }
+
     func testTheTrustAlertNamesTheKeyTypeAndBreaksTheFingerprintIntoWholeLines() {
         let challenge = hostKeyChallenge(.unknown, key: Self.validKey)
         let fingerprint = challenge.receivedKeyFingerprint!

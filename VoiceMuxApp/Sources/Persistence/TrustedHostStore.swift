@@ -21,9 +21,9 @@ enum TrustedHostStoreError: LocalizedError, Sendable {
         case .hostKeyTrustRequired(let challenge):
             switch challenge.kind {
             case .unknown:
-                return "The SSH host key for \(challenge.host) is unknown. VoiceMux refused the connection until you trust it."
+                return "The SSH host key for \(challenge.displayHost) is unknown. VoiceMux refused the connection until you trust it."
             case .changed:
-                return "The SSH host key for \(challenge.host) changed. VoiceMux refused the connection."
+                return "The SSH host key for \(challenge.displayHost) changed. VoiceMux refused the connection."
             }
         case .staleHostKeyTrust(let host):
             return "The SSH host key trust state for \(host) changed. Try connecting again."
@@ -128,14 +128,14 @@ final class TrustedHostStore: @unchecked Sendable {
             if let existing = identities.first(where: { $0.serverID == server.id }) {
                 guard existing.openSSHPublicKey == identity.openSSHPublicKey else {
                     throw TrustedHostStoreError.hostKeyTrustRequired(
-                        Self.challenge(kind: .changed, trusted: existing, received: identity)
+                        Self.challenge(kind: .changed, trusted: existing, received: identity, port: server.port)
                     )
                 }
                 return
             }
 
             throw TrustedHostStoreError.hostKeyTrustRequired(
-                Self.challenge(kind: .unknown, trusted: nil, received: identity)
+                Self.challenge(kind: .unknown, trusted: nil, received: identity, port: server.port)
             )
         }
     }
@@ -192,7 +192,8 @@ final class TrustedHostStore: @unchecked Sendable {
     private static func challenge(
         kind: SSHHostKeyTrustChallenge.Kind,
         trusted: TrustedHostIdentity?,
-        received: TrustedHostIdentity
+        received: TrustedHostIdentity,
+        port: Int
     ) -> SSHHostKeyTrustChallenge {
         SSHHostKeyTrustChallenge(
             kind: kind,
@@ -201,7 +202,8 @@ final class TrustedHostStore: @unchecked Sendable {
             trustedKeyType: trusted?.keyType,
             trustedOpenSSHPublicKey: trusted?.openSSHPublicKey,
             receivedKeyType: received.keyType,
-            receivedOpenSSHPublicKey: received.openSSHPublicKey
+            receivedOpenSSHPublicKey: received.openSSHPublicKey,
+            port: port
         )
     }
 }

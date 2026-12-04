@@ -283,9 +283,16 @@ struct SSHHostKeyTrustChallenge: Equatable, Sendable {
     let trustedOpenSSHPublicKey: String?
     let receivedKeyType: String
     let receivedOpenSSHPublicKey: String
+    /// The server's SSH port, which names the host in the trust prompt when it isn't 22.
+    var port: Int = 22
 }
 
 extension SSHHostKeyTrustChallenge {
+    /// The host as the trust prompt names it: "example.com", or "example.com:2222" off the usual port.
+    var displayHost: String {
+        port == 22 ? host : "\(host):\(port)"
+    }
+
     var receivedKeyFingerprint: String? {
         let parts = receivedOpenSSHPublicKey.split(separator: " ", maxSplits: 2)
         guard parts.count >= 2, let blob = Data(base64Encoded: String(parts[1])) else {

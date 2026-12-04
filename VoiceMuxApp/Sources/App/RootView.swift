@@ -2038,12 +2038,12 @@ private struct ServerDetailView: View {
 
 private func sshHostKeyTrustMessage(for challenge: SSHHostKeyTrustChallenge) -> String {
     guard let fingerprint = challenge.receivedKeyFingerprintLines else {
-        return "VoiceMux couldn’t verify the SSH host key for \(challenge.host), so trust is unavailable."
+        return "VoiceMux couldn’t verify the SSH host key for \(challenge.displayHost), so trust is unavailable."
     }
     if challenge.kind == .changed {
-        return "The SSH host key for \(challenge.host) changed. Update trust only if this fingerprint is correct:\n\n\(fingerprint)"
+        return "The SSH host key for \(challenge.displayHost) changed. Update trust only if this fingerprint is correct:\n\n\(fingerprint)"
     }
-    return "Trust only if this fingerprint matches \(challenge.host):\n\n\(fingerprint)"
+    return "Trust only if this fingerprint matches \(challenge.displayHost):\n\n\(fingerprint)"
 }
 
 private struct AvailableServerSessionRow: View {

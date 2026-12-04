@@ -260,6 +260,33 @@ final class TrustedHostStoreTests: XCTestCase {
         )
     }
 
+    /// A server off the usual port is named with its port wherever its key is to be trusted.
+    func testTheTrustChallengeCarriesAPortOtherThan22() throws {
+        let server = SavedServer(
+            id: UUID(),
+            displayName: "Server",
+            host: "server.example.com",
+            port: 2222,
+            username: "macbook",
+            identityID: UUID()
+        )
+        let store = TrustedHostStore(rootURL: temporaryRoot())
+        let promise = MultiThreadedEventLoopGroup.singleton.next().makePromise(of: Void.self)
+        store.validator(for: server).validateHostKey(
+            hostKey: try makeHostKey(comment: "unknown"),
+            validationCompletePromise: promise
+        )
+
+        XCTAssertThrowsError(try promise.futureResult.wait()) { error in
+            guard case TrustedHostStoreError.hostKeyTrustRequired(let challenge) = error else {
+                return XCTFail("unexpected error: \(error)")
+            }
+            XCTAssertEqual(challenge.port, 2222)
+            XCTAssertEqual(challenge.displayHost, "server.example.com:2222")
+            XCTAssertTrue(error.localizedDescription.contains("server.example.com:2222"), error.localizedDescription)
+        }
+    }
+
     func testValidatorRequiresExplicitTrustForUnknownHostKey() throws {
         let root = temporaryRoot()
         let server = SavedServer(
@@ -298,6 +325,8 @@ final class TrustedHostStoreTests: XCTestCase {
             FileManager.default.fileExists(atPath: root.appendingPathComponent("trusted-hosts.json").path)
         )
 
+        XCTAssertEqual(capturedChallenge?.port, 22)
+        XCTAssertEqual(capturedChallenge?.displayHost, "server.example.com")
         try store.trustHostKey(try XCTUnwrap(capturedChallenge))
 
         let acceptedPromise = MultiThreadedEventLoopGroup.singleton.next().makePromise(of: Void.self)
