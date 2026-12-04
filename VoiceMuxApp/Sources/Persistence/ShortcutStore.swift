@@ -12,6 +12,8 @@ struct ShortcutStoreSnapshot: Codable, Equatable, Sendable {
     var favoriteIDs: [UUID]
     var hiddenAppActionTabs: Set<AppActionTabID>
     var lastSelectedTab: ShortcutPaletteTabID
+    /// Favourites among servers' tmux aliases, as `"<serverID>:<alias name>"`.
+    var tmuxFavoriteKeys: [String]
 
     init(
         schemaVersion: Int = Self.currentSchemaVersion,
@@ -22,7 +24,8 @@ struct ShortcutStoreSnapshot: Codable, Equatable, Sendable {
         shortcuts: [Shortcut] = [],
         favoriteIDs: [UUID] = [],
         hiddenAppActionTabs: Set<AppActionTabID> = [.upload],
-        lastSelectedTab: ShortcutPaletteTabID = .favorites
+        lastSelectedTab: ShortcutPaletteTabID = .favorites,
+        tmuxFavoriteKeys: [String] = []
     ) {
         self.schemaVersion = schemaVersion
         self.installedStarterIDs = installedStarterIDs
@@ -31,6 +34,7 @@ struct ShortcutStoreSnapshot: Codable, Equatable, Sendable {
         self.collections = collections
         self.shortcuts = shortcuts
         self.favoriteIDs = favoriteIDs
+        self.tmuxFavoriteKeys = tmuxFavoriteKeys
         self.hiddenAppActionTabs = hiddenAppActionTabs
         self.lastSelectedTab = lastSelectedTab
         repairCollectionReferences()
@@ -46,6 +50,7 @@ struct ShortcutStoreSnapshot: Codable, Equatable, Sendable {
         case favoriteIDs
         case hiddenAppActionTabs
         case lastSelectedTab
+        case tmuxFavoriteKeys
     }
 
     init(from decoder: Decoder) throws {
@@ -59,6 +64,7 @@ struct ShortcutStoreSnapshot: Codable, Equatable, Sendable {
         favoriteIDs = try container.decodeIfPresent([UUID].self, forKey: .favoriteIDs) ?? []
         hiddenAppActionTabs = try container.decodeIfPresent(Set<AppActionTabID>.self, forKey: .hiddenAppActionTabs) ?? [.upload]
         lastSelectedTab = try container.decodeIfPresent(ShortcutPaletteTabID.self, forKey: .lastSelectedTab) ?? .favorites
+        tmuxFavoriteKeys = try container.decodeIfPresent([String].self, forKey: .tmuxFavoriteKeys) ?? []
         schemaVersion = Self.currentSchemaVersion
         repairCollectionReferences()
     }

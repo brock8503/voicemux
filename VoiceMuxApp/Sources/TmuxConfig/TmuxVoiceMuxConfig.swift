@@ -42,6 +42,14 @@ enum TmuxListItem: Equatable, Codable, Sendable {
     case reference(String, label: String?)
 }
 
+/// A palette collection from `@voicemux-collection-<id>`: a tab of the server's aliases.
+struct TmuxCollection: Equatable, Codable, Sendable {
+    let id: String
+    let title: String
+    let label: String?
+    let items: [TmuxListItem]
+}
+
 enum TmuxInputSurfaceKind: Sendable {
     case toolbar, composer
 }
@@ -61,6 +69,8 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
     /// layer's list applies. A list that is defined and empty is one whose items were each refused.
     var toolbars: [String: [TmuxListItem]] = [:]
     var composers: [String: [TmuxListItem]] = [:]
+    /// The server's palette collections, in option-name order.
+    var collections: [TmuxCollection] = []
 
     static let supportedSchema = 1
     static let empty = TmuxVoiceMuxConfig(schema: nil, scalars: TmuxConfigScalars(), appFormat: nil, problems: [])
@@ -123,7 +133,7 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
             }
         }
 
-        var isParsed: Bool { self != .menu && self != .collection }
+        var isParsed: Bool { self != .menu }
 
         static func of(_ name: String) -> (Family, String)? {
             for family in allCases where name.hasPrefix(family.prefix) {
@@ -138,6 +148,7 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
     }
 
     private static let aliasFields: Set<String> = ["label", "symbol", "hint", "send", "insert"]
+    private static let collectionFields: Set<String> = ["title", "label", "symbol", "items"]
 
     private typealias Handler = @Sendable (String, inout TmuxVoiceMuxConfig) throws(Rejection) -> Void
 
@@ -277,7 +288,9 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
                        let items = config.readList(option: name, value: value, defined: definedReferences) {
                         config.composers[suffix] = items
                     }
-                case .menu, .collection:
+                case .collection:
+                    if !tooLong { config.readCollection(id: suffix, option: name, value: value, defined: definedReferences) }
+                case .menu:
                     break
                 }
                 continue
@@ -413,6 +426,58 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
             if usable, aliases[reference] != nil { items.append(.reference(reference, label: label)) }
         }
         return items
+    }
+
+    /// A collection needs a title and at least one item; an optional label follows the label rules. Each item is
+    /// an `@name` reference, at most 40 of them. A collection with a problem of its own is dropped; an item with
+    /// one is reported and left out, and so, quietly, is a reference to a refused alias or to a menu, which this
+    /// version doesn't show yet.
+    private mutating func readCollection(id: String, option: String, value: String, defined: Set<String>) {
+        func problem(_ code: TmuxConfigProblemCode, _ message: String) {
+            problems.append(TmuxConfigProblem(option: option, code: code, message: message))
+        }
+        let record: [String: String]
+        do {
+            record = try Self.record(value, fields: Self.collectionFields, ignoresUnknownFields: isNewerSchema)
+        } catch {
+            problem(.badGrammar, error.message)
+            return
+        }
+        var isValid = true
+        let title = record["title"] ?? ""
+        if title.isEmpty {
+            problem(.missingField, "title= is required.")
+            isValid = false
+        }
+        let label = record["label"].flatMap { $0.isEmpty ? nil : $0 }
+        if let label, let message = Self.labelProblem(label, what: "label", max: Self.maxLabelCharacters) {
+            problem(message.code, message.text)
+            isValid = false
+        }
+        var names = (record["items"] ?? "").split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" }).map(String.init)
+        guard !names.isEmpty else {
+            problem(.missingField, "items= needs at least one @name.")
+            return
+        }
+        if names.count > Self.maxListItems {
+            problem(.tooMany, "\(names.count) items; a collection holds up to \(Self.maxListItems).")
+            names = Array(names.prefix(Self.maxListItems))
+        }
+        var items: [TmuxListItem] = []
+        for item in names {
+            let reference = String(item.dropFirst())
+            guard item.hasPrefix("@"), TmuxConfigGrammar.isValidName(reference) else {
+                problem(.badGrammar, "\"\(item)\" is not @name.")
+                continue
+            }
+            guard defined.contains(reference) else {
+                problem(.unknownReference, "@\(reference) is not defined as an alias or a menu.")
+                continue
+            }
+            if aliases[reference] != nil { items.append(.reference(reference, label: nil)) }
+        }
+        guard isValid else { return }
+        collections.append(TmuxCollection(id: id, title: title, label: label, items: items))
     }
 
     private struct LabelProblem {
