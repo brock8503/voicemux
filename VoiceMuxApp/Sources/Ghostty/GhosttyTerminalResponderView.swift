@@ -126,6 +126,8 @@ struct GhosttyTerminalResponderRepresentable: UIViewRepresentable {
         let view = GhosttyTerminalResponderUIView(trackpadDriver: trackpadDriver)
         view.backgroundColor = .clear
         view.isAccessibilityElement = false
+        // UIKit still offers a key-input view to VoiceOver as a text area, so it gets a name.
+        view.accessibilityLabel = "Terminal input"
         responderHandoff.register(view, as: .terminal)
         return view
     }
