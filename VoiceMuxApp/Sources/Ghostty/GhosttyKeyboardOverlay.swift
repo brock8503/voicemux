@@ -31,8 +31,10 @@ final class GhosttyKeyboardWindowTracker {
             object: nil,
             queue: .main
         ) { [weak self] notification in
-            guard let window = notification.object as? UIWindow, window.windowLevel > .alert else { return }
+            guard let window = notification.object as? UIWindow else { return }
+            // The queue is the main one, so the window's level is read on the main actor.
             MainActor.assumeIsolated {
+                guard window.windowLevel > .alert else { return }
                 self?.window = window
             }
         }
