@@ -80,6 +80,10 @@ final class GhosttyManagedSurface {
         /// Its rows haven't been found yet (the pane's history hasn't come back): quiet output doesn't end the
         /// hold then, only the limit, input or a scroll of the user's.
         var isAwaitingRows: Bool
+        /// How often a terminal change reapplied it, and the outcome last logged, so the log gets a line only
+        /// when the outcome changes and the count when the hold ends.
+        var reapplied = 0
+        var lastLoggedReapply: String?
     }
 
     /// How a restored place's wait for its rows ended (`onAnchorSettled`).
@@ -516,9 +520,14 @@ final class GhosttyManagedSurface {
             restore(held.anchor.position)
             moved = showAnchorRows(held.anchor)
         }
-        VoiceMuxLog.debug(.reconnect, "anchor.reapplied", [
-            "found": moved != nil, "distance": moved ?? 0, "dropped_to_bottom": droppedToBottom,
-        ])
+        heldAnchor?.reapplied += 1
+        let outcome = "\(moved != nil) \(moved ?? 0) \(droppedToBottom)"
+        if heldAnchor?.lastLoggedReapply != outcome {
+            heldAnchor?.lastLoggedReapply = outcome
+            VoiceMuxLog.debug(.reconnect, "anchor.reapplied", [
+                "found": moved != nil, "distance": moved ?? 0, "dropped_to_bottom": droppedToBottom,
+            ])
+        }
         if let moved, heldAnchor?.isAwaitingRows == true {
             heldAnchor?.isAwaitingRows = false
             VoiceMuxLog.info(.reconnect, "anchor.found", [
@@ -537,7 +546,9 @@ final class GhosttyManagedSurface {
     private func releaseHeldAnchor(reason: StaticString) {
         guard let held = heldAnchor else { return }
         heldAnchor = nil
-        VoiceMuxLog.info(.reconnect, "anchor.released", ["reason": "\(reason)", "found": !held.isAwaitingRows])
+        VoiceMuxLog.info(.reconnect, "anchor.released", [
+            "reason": "\(reason)", "found": !held.isAwaitingRows, "reapplied": held.reapplied,
+        ])
         if held.isAwaitingRows { onAnchorSettled?(.released("\(reason)")) }
     }
 

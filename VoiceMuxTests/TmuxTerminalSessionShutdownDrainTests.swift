@@ -329,6 +329,41 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         for fixture in [kept, fresh] { await fixture.session.shutdown() }
     }
 
+    /// A held place is reapplied at every terminal change while a reconnect settles, a hundred times or more; the
+    /// log gets a line only when the outcome changes, and the count when the hold ends.
+    func testAHeldAnchorLogsItsReappliesOnlyWhenTheyChange() async throws {
+        let settings = VoiceMuxLogSettings.shared
+        let wasDetailed = settings.isDetailed
+        settings.setDetailed(true)
+        defer { settings.setDetailed(wasDetailed) }
+        let kept = try await makeNativeFixture()
+        defer { kept.window.isHidden = true }
+        let fresh = try await makeNativeFixture()
+        defer { fresh.window.isHidden = true }
+        for fixture in [kept, fresh] { fixture.session.handleStateForTesting(.ready) }
+        try await fillScrollback(kept, lines: 200)
+        try await fillScrollback(fresh, lines: 200)
+        let keptSurface = try XCTUnwrap(kept.surface.renderer.managedSurface)
+        let freshSurface = try XCTUnwrap(fresh.surface.renderer.managedSurface)
+        keptSurface.scrollToPosition(row: keptSurface.scrollState.maxRow - 60, cellOffset: 0)
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+
+        freshSurface.restore(keptSurface.keptScrollAnchor)
+        for _ in 0..<20 { freshSurface.terminalDidChange() }
+        freshSurface.releaseHeldAnchor()
+
+        store.flush()
+        let lines = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+            .split(separator: "\n").map(String.init)
+        let reapplied = lines.filter { $0.contains(" anchor.reapplied ") }
+        XCTAssertEqual(reapplied.count, 1, "\(reapplied)")
+        let released = try XCTUnwrap(lines.first { $0.contains(" anchor.released ") }, "\(lines)")
+        XCTAssertTrue(released.contains(" reapplied=20"), released)
+
+        for fixture in [kept, fresh] { await fixture.session.shutdown() }
+    }
+
     /// A recapture replaces the pane's rows with tmux's: its history and its screen, no more. Rows from before it
     /// left behind would show twice, as a line repeated where the replayed history meets them.
     func testARecaptureLeavesTmuxsRowsAndNoMore() async throws {
