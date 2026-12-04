@@ -1713,7 +1713,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 
     private func removePendingAttachment(_ id: GhosttyPendingAttachment.ID) {
-        _ = withAnimation(.easeOut(duration: 0.14)) {
+        withAnimation(.easeOut(duration: 0.14)) {
             composer.removeAttachment(id)
         }
     }
