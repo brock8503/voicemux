@@ -35,8 +35,60 @@ Build Host (me@build.local): main, connected
 2026-12-04T16:06:30.000Z warning ssh library.prewarmFailed server="Build Host" error_domain=NIOCore.IOError error_code=61 error_type=IOError error_description="Connection refused"
 2026-12-04T16:07:30.000Z warning ssh library.prewarmFailed server="Build Host" error_domain=NIOCore.IOError error_code=61 error_type=IOError error_description="Connection refused"
 2026-12-04T16:08:00.000Z info ssh auth.resolved server="Build \"Lab\" = 2" user=me method=key
+2026-12-04T16:09:00.000Z warning ssh transport.closed reason=transportClosed state=ready
+2026-12-04T16:09:01.000Z info reconnect anchor.carried panes=1 scrolled=1
+2026-12-04T16:09:01.500Z info reconnect anchor.restored rows_above_bottom=40 findable=true found=true distance=0 history_rows=2000
+2026-12-04T16:09:02.000Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:02.250Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:02.500Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:02.750Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:03.000Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:03.250Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:03.500Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:03.750Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:04.000Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:04.250Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:04.500Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:04.750Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:05.000Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:05.250Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:05.500Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:05.750Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:06.000Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:06.250Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:06.500Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:06.750Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:07.000Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:07.100Z debug reconnect anchor.reapplied found=true distance=4 dropped_to_bottom=false
+2026-12-04T16:09:07.250Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:07.500Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:07.750Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:08.000Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:08.250Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:08.500Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:08.750Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:09.000Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:09.250Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:09.500Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:09.750Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:10.000Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:10.250Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:10.500Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:10.750Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:11.000Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:11.250Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:11.500Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:11.750Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:12.000Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:12.250Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:12.500Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:12.750Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:13.000Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:13.250Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
+2026-12-04T16:09:13.500Z debug reconnect anchor.reapplied found=true distance=0 dropped_to_bottom=false
 
 == Reconnects ==
-VoiceMux reconnect log (2 events)
+VoiceMux reconnect log (3 events)
 2026-12-04T16:05:00.010Z reconnect.begin session=1A2B3C4D source=keepalive_timeout
 2026-12-04T16:06:00.010Z reconnect.begin session=1A2B3C4D source=transport_loss
+2026-12-04T16:09:00.010Z reconnect.begin session=1A2B3C4D source=transport_loss

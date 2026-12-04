@@ -103,7 +103,18 @@ class SupplementExportTests(unittest.TestCase):
         self.assertIn("-> fell back", reconnects[2])
         self.assertIn("-> skipped (not_viewport)", reconnects[3])
         self.assertIn("no anchor lines", reconnects[5])
-        self.assertEqual(reconnects[-1], "  anchor outcomes: fell back 1, skipped 1")
+        self.assertEqual(reconnects[-1], "  anchor outcomes: fell back 1, found 49, skipped 1")
+
+    def test_repeated_identical_reconnect_lines_collapse_with_a_count(self):
+        reconnects = section(self.text, "Reconnects")
+        start = next(i for i, line in enumerate(reconnects) if line.startswith("  2026-12-04T16:09:00.010Z"))
+        self.assertEqual(reconnects[start + 1:start + 5], [
+            "      anchor.carried panes=1 scrolled=1",
+            "      anchor.restored rows_above_bottom=40 findable=true found=true distance=0 history_rows=2000"
+            "  -> found, moved 0",
+            "      anchor.reapplied found=true distance=0 dropped_to_bottom=false  -> found, moved 0  (x47)",
+            "      anchor.reapplied found=true distance=4 dropped_to_bottom=false  -> found, moved 4",
+        ])
 
     def test_repeated_errors_are_counted_once_with_first_and_last_time(self):
         problems = section(self.text, "Warnings and errors")

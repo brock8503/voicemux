@@ -8,7 +8,8 @@ EXPORT is the .txt or .zip that Settings > Export Logs shares. The summary lists
   - launches: version, build and GhosttyKit, from each launch line
   - warnings and errors by category and event: count, first and last time, error domains and codes
   - reconnects: each attempt from the Reconnects section, the transport close before it, and what became of
-    the scroll anchor (found, fell back to the bottom, skipped), with the distance it moved
+    the scroll anchor (found, fell back to the bottom, skipped), with the distance it moved; identical lines
+    within an attempt are shown once with a count
   - redraw.settled: count, p50, p90 and max duration_ms, how they ended (quiet, cap, input), by cause
   - pane.resized lines with mismatch=true
   - dictation: each start, its step timings, the phases it went through and any failure with its error
@@ -217,20 +218,30 @@ def reconnects_section(export, entries, since):
         out.append("  %s  session=%s source=%s (%s)" % (begin.time, begin.fields.get("session", "?"),
                                                         begin.fields.get("source", "?"), cause))
         window = [a for a in anchors if start <= seconds(a.time) < end]
+        # Identical lines (an anchor reapplied at every redraw) collapse into the first, with a count.
+        shown = OrderedDict()
         for a in window:
             outcome = anchor_outcome(a)
             if outcome:
                 tallies[outcome.split(",")[0].split(" (")[0]] += 1
-            out.append("      %s %s%s" % (a.event, " ".join("%s=%s" % kv for kv in a.fields.items()),
-                                          ("  -> " + outcome) if outcome else ""))
+            text = "      %s %s%s" % (a.event, " ".join("%s=%s" % kv for kv in a.fields.items()),
+                                      ("  -> " + outcome) if outcome else "")
+            shown[text] = shown.get(text, 0) + 1
+        for text, count in shown.items():
+            out.append(text + ("  (x%d)" % count if count > 1 else ""))
         if not window:
             out.append("      no anchor lines")
     if not begins:
+        shown = OrderedDict()
         for a in anchors:
             outcome = anchor_outcome(a)
             if outcome:
                 tallies[outcome.split(",")[0].split(" (")[0]] += 1
-            out.append("  %s %s %s" % (a.time, a.event, " ".join("%s=%s" % kv for kv in a.fields.items())))
+            text = "%s %s" % (a.event, " ".join("%s=%s" % kv for kv in a.fields.items()))
+            first, count = shown.get(text, (a.time, 0))
+            shown[text] = (first, count + 1)
+        for text, (first, count) in shown.items():
+            out.append("  %s %s%s" % (first, text, "  (x%d)" % count if count > 1 else ""))
     if tallies:
         out.append("  anchor outcomes: " + ", ".join("%s %d" % kv for kv in sorted(tallies.items())))
     return out
