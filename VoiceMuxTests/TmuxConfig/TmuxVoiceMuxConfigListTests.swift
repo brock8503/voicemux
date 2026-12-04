@@ -122,11 +122,22 @@ final class TmuxVoiceMuxConfigListTests: XCTestCase {
         XCTAssertEqual(config.toolbars.count, 32)
     }
 
-    func testARefusedListIsStillDefinedAndEmpty() {
+    func testARefusedListIsDroppedNotKeptEmpty() {
         let config = TmuxVoiceMuxConfig.parse(["@voicemux-toolbar-vim": "esc=\"x tab"])
         XCTAssertEqual(codes(config), ["@voicemux-toolbar-vim bad-grammar"])
-        XCTAssertEqual(config.toolbars["vim"], [])
-        XCTAssertTrue(config.definesAny(.toolbar))
+        XCTAssertNil(config.toolbars["vim"])
+        XCTAssertFalse(config.definesAny(.toolbar))
+    }
+
+    func testATooLongListIsDroppedNotKeptEmpty() {
+        let value = String(repeating: "tab ", count: 1100)
+        XCTAssertGreaterThan(value.utf8.count, TmuxVoiceMuxConfig.maxValueBytes)
+        let config = TmuxVoiceMuxConfig.parse(["@voicemux-toolbar-vim": value, "@voicemux-composer-vim": value])
+        XCTAssertEqual(codes(config), ["@voicemux-toolbar-vim too-long", "@voicemux-composer-vim too-long"])
+        XCTAssertNil(config.toolbars["vim"])
+        XCTAssertNil(config.composers["vim"])
+        XCTAssertFalse(config.definesAny(.toolbar))
+        XCTAssertFalse(config.definesAny(.composer))
     }
 
     func testUnknownAliasFieldDependsOnTheSchema() {

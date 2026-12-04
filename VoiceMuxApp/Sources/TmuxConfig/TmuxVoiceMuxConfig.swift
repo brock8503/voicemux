@@ -56,8 +56,9 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
     var problems: [TmuxConfigProblem]
     /// The valid aliases, by name.
     var aliases: [String: TmuxAlias] = [:]
-    /// Each toolbar and composer list, by profile name. A profile whose value was refused is an empty list:
-    /// it is still defined, so the device's own list doesn't come back.
+    /// Each toolbar and composer list, by profile name. A profile whose whole value was refused (too
+    /// long, or an unterminated quote) is not here at all: it is dropped like any bad option, and the next
+    /// layer's list applies. A list that is defined and empty is one whose items were each refused.
     var toolbars: [String: [TmuxListItem]] = [:]
     var composers: [String: [TmuxListItem]] = [:]
 
@@ -267,13 +268,15 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
                 case .alias:
                     if !tooLong { config.readAlias(name: suffix, option: name, value: value) }
                 case .toolbar:
-                    config.toolbars[suffix] = tooLong ? [] : config.readList(
-                        option: name, value: value, defined: definedReferences
-                    )
+                    if !tooLong,
+                       let items = config.readList(option: name, value: value, defined: definedReferences) {
+                        config.toolbars[suffix] = items
+                    }
                 case .composer:
-                    config.composers[suffix] = tooLong ? [] : config.readList(
-                        option: name, value: value, defined: definedReferences
-                    )
+                    if !tooLong,
+                       let items = config.readList(option: name, value: value, defined: definedReferences) {
+                        config.composers[suffix] = items
+                    }
                 case .menu, .collection:
                     break
                 }
@@ -355,7 +358,8 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
 
     /// The items of a toolbar or composer list. An item with a problem is reported and left out, and so is a
     /// reference to an alias that is defined but refused, or to a menu, which this version doesn't show yet.
-    private mutating func readList(option: String, value: String, defined: Set<String>) -> [TmuxListItem] {
+    /// Nil when the whole value is refused.
+    private mutating func readList(option: String, value: String, defined: Set<String>) -> [TmuxListItem]? {
         func problem(_ code: TmuxConfigProblemCode, _ message: String) {
             problems.append(TmuxConfigProblem(option: option, code: code, message: message))
         }
@@ -364,7 +368,7 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
             words = try TmuxConfigGrammar.words(value)
         } catch {
             problem(.badGrammar, "Unterminated double quote.")
-            return []
+            return nil
         }
         if words.count > Self.maxListItems {
             problem(.tooMany, "\(words.count) items; a list holds up to \(Self.maxListItems).")
