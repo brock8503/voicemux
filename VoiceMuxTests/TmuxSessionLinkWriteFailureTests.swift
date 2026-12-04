@@ -179,6 +179,40 @@ final class TmuxSessionLinkWriteFailureTests: XCTestCase {
         withExtendedLifetime(runtime) {}
     }
 
+    /// A silent stall that the keepalive ends is logged with its reason, so an exported log tells it apart from a
+    /// dropped connection.
+    func testKeepaliveCloseIsLoggedWithItsReason() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+        let stateRecorder = SessionStateRecorder()
+        let transport = LinkTestTransport(failWrites: false)
+        let controller = TmuxSessionController(
+            callbacks: TmuxSessionController.Callbacks(
+                onState: { state in
+                    stateRecorder.append(state)
+                }
+            )
+        )
+        let link = TmuxSessionLink(controller: controller, transport: transport)
+
+        try await link.start(viewport: .default)
+        await transport.finishInput(throwing: SSHTmuxControlTransportError.keepaliveTimeout)
+        try await waitUntil("controller did not publish keepaliveTimeout after a keepalive close") {
+            stateRecorder.contains(.detached(.keepaliveTimeout))
+        }
+
+        store.flush()
+        let text = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+        XCTAssertTrue(text.contains(" warning ssh transport.closed reason=keepaliveTimeout "), text)
+
+        await link.stop()
+        await withCheckedContinuation { continuation in
+            controller.shutdown { continuation.resume() }
+        }
+        withExtendedLifetime(runtime) {}
+    }
+
     /// tmux ends the client when its session is destroyed, for example by `exit` in its last pane: it sends
     /// %exit and closes the channel (bytes as tmux 3.5a sent them). The session ended; the channel closing
     /// after it is no lost connection to reconnect.
