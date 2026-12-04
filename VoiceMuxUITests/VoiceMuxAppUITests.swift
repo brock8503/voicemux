@@ -1329,7 +1329,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.staticTexts["Catppuccin Mocha"].waitForExistence(timeout: 2))
 
         let legacyRSAHostKeys = app.switches["settings.allow-insecure-rsa"]
-        for _ in 0..<3 where !legacyRSAHostKeys.exists {
+        for _ in 0..<6 where !legacyRSAHostKeys.exists {
             settingsForm.swipeUp()
         }
         XCTAssertTrue(legacyRSAHostKeys.waitForExistence(timeout: 2))
@@ -1343,7 +1343,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         let bellsAndAgents = app.switches["settings.haptics.bells-and-agents"]
         let keysAndButtons = app.switches["settings.haptics.keys-and-buttons"]
-        for _ in 0..<3 where !keysAndButtons.isHittable {
+        for _ in 0..<6 where !keysAndButtons.isHittable {
             settingsForm.swipeUp()
         }
         XCTAssertTrue(bellsAndAgents.waitForExistence(timeout: 2))
@@ -1351,6 +1351,32 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(bellsAndAgents.value as? String, "1")
         XCTAssertEqual(keysAndButtons.value as? String, "1")
         attachScreenshot(named: "settings-haptics")
+    }
+
+    /// Keep screen on starts off, and once turned on it stays on when Settings is opened again.
+    func testKeepScreenOnIsOffByDefaultAndStaysOn() {
+        launchSimulatorApp()
+        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
+        app.buttons["library.settings"].tap()
+
+        let keepScreenOn = app.switches["settings.keep-screen-on"]
+        for _ in 0..<3 where !keepScreenOn.isHittable {
+            settingsForm.swipeUp()
+        }
+        XCTAssertTrue(keepScreenOn.waitForExistence(timeout: 2))
+        XCTAssertEqual(keepScreenOn.label, "Keep screen on")
+        XCTAssertEqual(keepScreenOn.value as? String, "0")
+        keepScreenOn.switches.firstMatch.tap()
+        XCTAssertEqual(keepScreenOn.value as? String, "1")
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
+        app.buttons["library.settings"].tap()
+        for _ in 0..<3 where !keepScreenOn.isHittable {
+            settingsForm.swipeUp()
+        }
+        XCTAssertTrue(keepScreenOn.waitForExistence(timeout: 2))
+        XCTAssertEqual(keepScreenOn.value as? String, "1", "the setting didn't stay on")
     }
 
     /// Settings' Export Logs builds a file holding this device's header and the launch's line, and offers it in the
@@ -1361,7 +1387,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.buttons["library.settings"].tap()
 
         let export = app.buttons["settings.export-logs"]
-        for _ in 0..<8 where !export.isHittable {
+        for _ in 0..<10 where !export.isHittable {
             settingsForm.swipeUp()
         }
         XCTAssertTrue(export.waitForExistence(timeout: 2))

@@ -489,6 +489,10 @@ struct TerminalSettings: Equatable, Codable, Sendable {
     /// Fonts the user imported, in import order.
     var importedFonts: [TerminalFontChoice]
 
+    /// Keep the screen from dimming and locking while VoiceMux is in front. Defaults to `false`, also when
+    /// absent from persisted settings.
+    var keepsScreenOn: Bool
+
     init(
         fontSize: Float32?,
         theme: TerminalTheme,
@@ -500,7 +504,8 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         vibratesForKeysAndButtons: Bool = true,
         font: TerminalFontChoice? = nil,
         importedFonts: [TerminalFontChoice] = [],
-        agentTypesFreely: Bool = false
+        agentTypesFreely: Bool = false,
+        keepsScreenOn: Bool = false
     ) {
         self.fontSize = Self.normalizedFontSize(fontSize)
         self.theme = theme
@@ -513,6 +518,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         self.font = font
         self.importedFonts = importedFonts
         self.agentTypesFreely = agentTypesFreely
+        self.keepsScreenOn = keepsScreenOn
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -527,6 +533,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         case font
         case importedFonts
         case agentTypesFreely
+        case keepsScreenOn
     }
 
     // Custom decoding keeps older persisted settings (written before these keys
@@ -556,7 +563,8 @@ struct TerminalSettings: Equatable, Codable, Sendable {
             ) ?? true,
             font: try container.decodeIfPresent(TerminalFontChoice.self, forKey: .font),
             importedFonts: try container.decodeIfPresent([TerminalFontChoice].self, forKey: .importedFonts) ?? [],
-            agentTypesFreely: try container.decodeIfPresent(Bool.self, forKey: .agentTypesFreely) ?? false
+            agentTypesFreely: try container.decodeIfPresent(Bool.self, forKey: .agentTypesFreely) ?? false,
+            keepsScreenOn: try container.decodeIfPresent(Bool.self, forKey: .keepsScreenOn) ?? false
         )
     }
 

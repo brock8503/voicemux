@@ -102,6 +102,17 @@ final class TerminalSettingsTests: XCTestCase {
         XCTAssertTrue(decoded.agentTypesFreely)
     }
 
+    func testTheScreenSleepsAsUsualByDefaultAndForSettingsSavedBeforeTheSwitch() throws {
+        XCTAssertFalse(TerminalSettings.default.keepsScreenOn)
+        let data = Data(#"{"fontSize":16,"theme":"voicemuxLight"}"#.utf8)
+        XCTAssertFalse(try JSONDecoder().decode(TerminalSettings.self, from: data).keepsScreenOn)
+
+        var settings = TerminalSettings.default
+        settings.keepsScreenOn = true
+        let decoded = try JSONDecoder().decode(TerminalSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertTrue(decoded.keepsScreenOn)
+    }
+
     func testEachHapticsSwitchIsSavedOnItsOwn() throws {
         for (bells, keys) in [(false, true), (true, false), (false, false)] {
             var settings = TerminalSettings.default

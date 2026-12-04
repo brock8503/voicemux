@@ -188,6 +188,7 @@ private struct VoiceMuxWorkspaceShell: View {
             VoiceMuxAccent.theme = theme
         }
         .voicemuxAppFont()
+        .keepsScreenOn(model.terminalSettings.keepsScreenOn)
         .onChange(of: terminalFontSizeInputs, initial: true) { _, _ in
             VoiceMuxFontScale.shared.update(
                 terminalFontSize: GhosttyTerminalAppearancePolicy.currentDeviceFontSize(settings: model.terminalSettings)
@@ -2610,6 +2611,19 @@ private struct TerminalSettingsView: View {
             }
             .libraryHomeListRowSurface()
 
+            Section {
+                Toggle("Keep screen on", isOn: keepsScreenOnBinding)
+                    .tint(VoiceMuxAccent.fill)
+                    .accessibilityIdentifier("settings.keep-screen-on")
+            } header: {
+                Text("Screen")
+                    .font(VoiceMuxFont.footnote)
+            } footer: {
+                Text("While VoiceMux is open, the screen doesn't dim or lock. This uses more battery.")
+                    .font(VoiceMuxFont.footnote)
+            }
+            .libraryHomeListRowSurface()
+
             Section(voiceMuxHeader: "Keyboard") {
                 NavigationLink {
                     TerminalToolbarKeysSettingsView(toolbarKeys: toolbarKeysBinding)
@@ -2872,6 +2886,16 @@ private struct TerminalSettingsView: View {
             get: { settings.zoomMultipaneWindowsByDefault },
             set: { value in
                 settings.zoomMultipaneWindowsByDefault = value
+                sourceSettings = settings
+            }
+        )
+    }
+
+    private var keepsScreenOnBinding: Binding<Bool> {
+        Binding(
+            get: { settings.keepsScreenOn },
+            set: { value in
+                settings.keepsScreenOn = value
                 sourceSettings = settings
             }
         )
