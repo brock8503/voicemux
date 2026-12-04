@@ -449,6 +449,12 @@ struct TerminalToolbarKeys: Equatable, Codable, Sendable {
     }
 }
 
+/// An item this device adds to a toolbar or composer row: a built-in key or one of its shortcuts.
+enum DeviceInputItem: Equatable, Codable, Sendable {
+    case key(TerminalToolbarKey)
+    case shortcut(UUID)
+}
+
 /// A setting a server's tmux options can set and this device can override.
 enum TerminalSettingKey: String, Codable, CaseIterable, Sendable {
     case theme, font, fontSize, predictsTyping, zoomMultipane, hapticsBells, hapticsKeys
@@ -504,6 +510,14 @@ struct TerminalSettings: Equatable, Codable, Sendable {
     /// the server, then the built-in default.
     var overriddenKeys: Set<TerminalSettingKey>
 
+    /// Items this device adds after a toolbar's or composer row's base list, by profile name, with `"*"` for every
+    /// profile. They follow a server's tmux lists too.
+    var toolbarAdditions: [String: [DeviceInputItem]]
+    var composerAdditions: [String: [DeviceInputItem]]
+
+    /// The composer row's own list when the server defines none, as `toolbarKeys` is the toolbar's. Starts empty.
+    var composerBase: [DeviceInputItem]
+
     init(
         fontSize: Float32?,
         theme: TerminalTheme,
@@ -517,7 +531,10 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         importedFonts: [TerminalFontChoice] = [],
         agentTypesFreely: Bool = false,
         keepsScreenOn: Bool = false,
-        overriddenKeys: Set<TerminalSettingKey> = []
+        overriddenKeys: Set<TerminalSettingKey> = [],
+        toolbarAdditions: [String: [DeviceInputItem]] = [:],
+        composerAdditions: [String: [DeviceInputItem]] = [:],
+        composerBase: [DeviceInputItem] = []
     ) {
         self.fontSize = Self.normalizedFontSize(fontSize)
         self.theme = theme
@@ -532,6 +549,9 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         self.agentTypesFreely = agentTypesFreely
         self.keepsScreenOn = keepsScreenOn
         self.overriddenKeys = overriddenKeys
+        self.toolbarAdditions = toolbarAdditions
+        self.composerAdditions = composerAdditions
+        self.composerBase = composerBase
     }
 
     /// The defaults a setting follows when neither the device nor the server sets it.
@@ -555,6 +575,9 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         case agentTypesFreely
         case keepsScreenOn
         case overriddenKeys
+        case toolbarAdditions
+        case composerAdditions
+        case composerBase
     }
 
     // Custom decoding keeps older persisted settings (written before these keys
@@ -586,7 +609,16 @@ struct TerminalSettings: Equatable, Codable, Sendable {
             font: try container.decodeIfPresent(TerminalFontChoice.self, forKey: .font),
             importedFonts: try container.decodeIfPresent([TerminalFontChoice].self, forKey: .importedFonts) ?? [],
             agentTypesFreely: try container.decodeIfPresent(Bool.self, forKey: .agentTypesFreely) ?? false,
-            keepsScreenOn: try container.decodeIfPresent(Bool.self, forKey: .keepsScreenOn) ?? false
+            keepsScreenOn: try container.decodeIfPresent(Bool.self, forKey: .keepsScreenOn) ?? false,
+            toolbarAdditions: try container.decodeIfPresent(
+                [String: [DeviceInputItem]].self,
+                forKey: .toolbarAdditions
+            ) ?? [:],
+            composerAdditions: try container.decodeIfPresent(
+                [String: [DeviceInputItem]].self,
+                forKey: .composerAdditions
+            ) ?? [:],
+            composerBase: try container.decodeIfPresent([DeviceInputItem].self, forKey: .composerBase) ?? []
         )
         if let keys = try container.decodeIfPresent(Set<TerminalSettingKey>.self, forKey: .overriddenKeys) {
             overriddenKeys = keys

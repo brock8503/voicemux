@@ -1,0 +1,111 @@
+import Foundation
+
+/// One item on the toolbar or the composer row, with where it came from.
+struct InputSurfaceItem: Identifiable, Equatable {
+    enum Origin: Equatable {
+        /// The server's tmux options.
+        case tmux
+        /// This device's settings.
+        case device
+        /// The built-in default, shown when nothing else gives the toolbar a key.
+        case builtIn
+    }
+
+    enum Action: Equatable {
+        case key(TerminalToolbarKey)
+        case alias(TmuxAlias)
+        case shortcut(Shortcut)
+    }
+
+    let id: String
+    let label: String
+    let symbol: String?
+    let origin: Origin
+    let action: Action
+}
+
+/// Which items the toolbar or the composer row shows for the focused pane (spec section 4, "Toolbar or
+/// composer row"):
+/// 1. The pane's profile, or `default` when the server has no list for it.
+/// 2. The base list: the server's list when it defines any list of that kind (an empty one when it has neither
+///    the profile nor `default`), otherwise this device's own base list.
+/// 3. This device's additions for the profile, then those for every profile (`"*"`).
+/// 4. The toolbar is never empty: with nothing from the steps above, it shows the built-in default. The
+///    composer row may be empty.
+enum InputSurfaceResolver {
+    static let everyProfile = "*"
+    static let defaultProfile = "default"
+
+    static func items(
+        kind: TmuxInputSurfaceKind,
+        profile: String?,
+        config: TmuxVoiceMuxConfig?,
+        settings: TerminalSettings,
+        shortcuts: [Shortcut]
+    ) -> [InputSurfaceItem] {
+        let profile = profile ?? defaultProfile
+        var entries: [Entry] = []
+        if let config, config.definesAny(kind) {
+            let lists = kind == .toolbar ? config.toolbars : config.composers
+            let list = lists[profile] ?? lists[defaultProfile] ?? []
+            entries = list.compactMap { item in
+                switch item {
+                case .key(let key, let label):
+                    return Entry(action: .key(key), label: label, origin: .tmux)
+                case .reference(let name, let label):
+                    return config.aliases[name].map { Entry(action: .alias($0), label: label, origin: .tmux) }
+                }
+            }
+        } else {
+            let base = kind == .toolbar ? settings.toolbarKeys.values.map(DeviceInputItem.key) : settings.composerBase
+            entries = base.compactMap { entry(for: $0, shortcuts: shortcuts) }
+        }
+
+        let additions = kind == .toolbar ? settings.toolbarAdditions : settings.composerAdditions
+        for item in (additions[profile] ?? []) + (additions[everyProfile] ?? []) {
+            if let entry = entry(for: item, shortcuts: shortcuts) { entries.append(entry) }
+        }
+
+        if kind == .toolbar, entries.isEmpty {
+            entries = TerminalToolbarKeys.default.values.map { Entry(action: .key($0), label: nil, origin: .builtIn) }
+        }
+        return entries.enumerated().map { index, entry in entry.item(at: index) }
+    }
+
+    private struct Entry {
+        let action: InputSurfaceItem.Action
+        /// The list's own `=label`, which wins over the item's.
+        let label: String?
+        let origin: InputSurfaceItem.Origin
+
+        func item(at index: Int) -> InputSurfaceItem {
+            switch action {
+            case .key(let key):
+                InputSurfaceItem(
+                    id: "key.\(key.rawValue).\(index)", label: label ?? key.toolbarTitle, symbol: nil,
+                    origin: origin, action: action
+                )
+            case .alias(let alias):
+                InputSurfaceItem(
+                    id: "alias.\(alias.name).\(index)", label: label ?? alias.label, symbol: alias.symbol,
+                    origin: origin, action: action
+                )
+            case .shortcut(let shortcut):
+                InputSurfaceItem(
+                    id: "shortcut.\(shortcut.id.uuidString)", label: label ?? shortcut.title, symbol: nil,
+                    origin: origin, action: action
+                )
+            }
+        }
+    }
+
+    /// A device item; a shortcut that no longer exists is left out.
+    private static func entry(for item: DeviceInputItem, shortcuts: [Shortcut]) -> Entry? {
+        switch item {
+        case .key(let key):
+            Entry(action: .key(key), label: nil, origin: .device)
+        case .shortcut(let id):
+            shortcuts.first { $0.id == id }.map { Entry(action: .shortcut($0), label: nil, origin: .device) }
+        }
+    }
+}
