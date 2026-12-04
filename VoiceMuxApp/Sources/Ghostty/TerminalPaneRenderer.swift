@@ -441,6 +441,11 @@ final class TerminalPaneRenderer {
         managedSurface?.refreshInteractionState()
     }
 
+    /// The terminal's size in cells and pixels as Ghostty has it; nil without a renderer.
+    func surfaceSize() -> ghostty_surface_size_s? {
+        renderer?.control.currentSize()
+    }
+
     /// The pane's terminal changed: new output, or tmux replacing its contents.
     func terminalDidChange() {
         managedSurface?.terminalDidChange()

@@ -76,6 +76,10 @@ final class TmuxTerminalSession: ObservableObject {
     /// Renderers whose surfaces aren't freed yet. Ghostty requires the app to outlive every surface,
     /// so a shutdown returns, and its owner frees the app, only once this is back to zero.
     private var closingRenderers = 0
+    /// Each pane's size as last logged, so a resize logs once.
+    private var loggedPaneSizes: [TmuxPaneID: PaneSizeLog] = [:]
+    /// The pane focused when the last switch was logged.
+    private var loggedFocusedPaneID: TmuxPaneID?
     private var bottomOverscanObserver: NSObjectProtocol?
     private var topOverscanObserver: NSObjectProtocol?
     private var closesDrainedContinuation: CheckedContinuation<Void, Never>?
@@ -255,6 +259,7 @@ final class TmuxTerminalSession: ObservableObject {
     }
 
     private func handlePaneRemoved(_ paneID: TmuxPaneID) {
+        loggedPaneSizes.removeValue(forKey: paneID)
         livePaneIDs.remove(paneID)
         pendingTerminalsByPaneID.removeValue(forKey: paneID)
         presentationFailures.removeValue(forKey: paneID)
@@ -417,29 +422,79 @@ final class TmuxTerminalSession: ObservableObject {
 
     private func applyCurrentPresentationConfiguration(to surface: TmuxPaneSurface) {
         guard let topology,
-              let metrics = presentationMetrics(for: surface.paneID, in: topology),
+              let geometry = presentationGeometry(for: surface.paneID, in: topology),
               surface.renderer.applyTerminalConfiguration(theme: paneViewTheme()),
-              surface.renderer.updateDisplay(metrics: metrics)
+              surface.renderer.updateDisplay(metrics: geometry.metrics)
         else {
             surface.renderer.failPresentation(message: "Terminal renderer could not apply its current configuration. Reconnect to try again.")
             return
         }
+        logSize(of: surface, geometry: geometry)
     }
 
     private func reconcileSurfaceDisplayMetrics() {
         guard let topology else { return }
         for (paneID, surface) in surfacesByPaneID {
-            guard let metrics = presentationMetrics(for: paneID, in: topology) else {
+            guard let geometry = presentationGeometry(for: paneID, in: topology) else {
                 continue
             }
-            _ = surface.renderer.updateDisplay(metrics: metrics)
+            if surface.renderer.updateDisplay(metrics: geometry.metrics) {
+                logSize(of: surface, geometry: geometry)
+            }
         }
+    }
+
+    /// What a pane's surface is sized from: tmux's size for it (the window's, for the zoomed pane) and the
+    /// overscan rows drawn under the bars.
+    private struct PaneGeometry {
+        let metrics: GhosttySurfaceDisplayMetrics
+        let tmuxColumns: UInt32
+        let tmuxRows: UInt32
+        let overscanRows: UInt32
+    }
+
+    private struct PaneSizeLog: Equatable {
+        let columns: UInt16
+        let rows: UInt16
+        let widthPx: UInt32
+        let heightPx: UInt32
+        let tmuxColumns: UInt32
+        let tmuxRows: UInt32
+    }
+
+    /// Logs a pane's surface size against tmux's whenever either changes. A mismatch means the terminal
+    /// draws a grid tmux isn't writing for, which duplicates or drops rows in a redraw.
+    private func logSize(of surface: TmuxPaneSurface, geometry: PaneGeometry) {
+        guard let size = surface.renderer.surfaceSize() else { return }
+        let logged = PaneSizeLog(
+            columns: size.columns, rows: size.rows, widthPx: size.width_px, heightPx: size.height_px,
+            tmuxColumns: geometry.tmuxColumns, tmuxRows: geometry.tmuxRows
+        )
+        guard loggedPaneSizes[surface.paneID] != logged else { return }
+        loggedPaneSizes[surface.paneID] = logged
+        let mismatch = UInt32(size.columns) != geometry.tmuxColumns
+            || UInt32(size.rows) != geometry.tmuxRows + geometry.overscanRows
+        VoiceMuxLog.info(.terminal, "pane.resized", [
+            "pane": "\(surface.paneID)",
+            "surface_cells": "\(size.columns)x\(size.rows)",
+            "surface_px": "\(size.width_px)x\(size.height_px)",
+            "tmux_cells": "\(geometry.tmuxColumns)x\(geometry.tmuxRows)",
+            "overscan_rows": geometry.overscanRows,
+            "mismatch": mismatch,
+        ])
     }
 
     private func presentationMetrics(
         for paneID: TmuxPaneID,
         in topology: TmuxSessionController.TopologySnapshot
     ) -> GhosttySurfaceDisplayMetrics? {
+        presentationGeometry(for: paneID, in: topology)?.metrics
+    }
+
+    private func presentationGeometry(
+        for paneID: TmuxPaneID,
+        in topology: TmuxSessionController.TopologySnapshot
+    ) -> PaneGeometry? {
         guard let viewportMeasurement,
               let pane = topology.panes.first(where: { $0.id == paneID }),
               let window = topology.windows.first(where: { $0.id == pane.windowID })
@@ -452,10 +507,12 @@ final class TmuxTerminalSession: ObservableObject {
         let topOverscan = topOverscanRows(reachesTop: isVisibleZoomPane || pane.y == 0)
         surfacesByPaneID[paneID]?.renderer.bottomOverscanRows = overscan
         surfacesByPaneID[paneID]?.renderer.topOverscanRows = topOverscan
-        return viewportMeasurement.displayMetrics(
-            columns: isVisibleZoomPane ? window.width : pane.width,
-            rows: rows + UInt32(overscan) + UInt32(topOverscan)
-        )
+        let columns = isVisibleZoomPane ? window.width : pane.width
+        let overscanRows = UInt32(overscan) + UInt32(topOverscan)
+        guard let metrics = viewportMeasurement.displayMetrics(columns: columns, rows: rows + overscanRows) else {
+            return nil
+        }
+        return PaneGeometry(metrics: metrics, tmuxColumns: columns, tmuxRows: rows, overscanRows: overscanRows)
     }
 
     /// A pane on the window's bottom edge draws under the toolbar (`TerminalBottomOverscan`).
@@ -656,7 +713,25 @@ final class TmuxTerminalSession: ObservableObject {
             surface.renderer.setFocused(isFocused && isVisible)
             surface.renderer.setPresented(isVisible)
         }
+        logPaneSwitch(to: activeWindow)
         presentationDidChange()
+    }
+
+    /// One line per switch of the focused pane: where from and to, and the new pane's size against tmux's.
+    /// A redraw it starts logs its own `redraw.settled`.
+    private func logPaneSwitch(to activeWindow: TmuxSessionController.WindowInfo?) {
+        guard let focused = activeWindow?.activePaneID, focused != loggedFocusedPaneID else { return }
+        let previous = loggedFocusedPaneID
+        loggedFocusedPaneID = focused
+        guard let previous else { return }
+        let size = loggedPaneSizes[focused]
+        VoiceMuxLog.info(.terminal, "pane.switched", [
+            "from": "\(previous)",
+            "to": "\(focused)",
+            "zoomed": activeWindow?.zoomed == true,
+            "surface_cells": size.map { "\($0.columns)x\($0.rows)" } ?? "none",
+            "tmux_cells": size.map { "\($0.tmuxColumns)x\($0.tmuxRows)" } ?? "none",
+        ])
     }
 
     private func closeRetainedSurface(_ surface: TmuxPaneSurface) {
