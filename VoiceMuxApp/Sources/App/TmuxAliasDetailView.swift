@@ -57,7 +57,12 @@ struct TmuxAliasDetailView: View {
                 Text(alias.sends ? "Sends" : "Inserts")
                     .font(VoiceMuxFont.footnote)
             } footer: {
-                Text("Exactly as this server's tmux config writes it. Key tokens such as {Enter} are keys.")
+                Text(
+                    alias.sends
+                        ? "Exactly as this server's tmux config writes it. Key tokens such as {Enter} are keys."
+                        : "Exactly as this server's tmux config writes it. {Enter} is a new line, {Space} a space, "
+                            + "and other key tokens are left out."
+                )
                     .font(VoiceMuxFont.footnote)
             }
             .libraryHomeListRowSurface()

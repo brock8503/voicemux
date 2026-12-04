@@ -3495,12 +3495,17 @@ private struct TerminalInputProfileSettingsView: View {
 
     private var additionsFooter: String {
         if isEveryProfile { return "Added after each app's own items, on every server." }
+        // Without a From tmux section above, the list these follow is this iPhone's own.
+        guard config?.definesAny(kind) == true else { return "Added after this iPhone's list, on every server." }
         return "Added after the items above, on every server."
     }
 
     private var tmuxFooter: String {
         let lists = (kind == .toolbar ? config?.toolbars : config?.composers) ?? [:]
         if lists[profile] != nil { return "Set in this server's tmux config." }
+        if profile == InputSurfaceResolver.defaultProfile {
+            return "tmux sets no default list, so apps without their own list get no tmux items."
+        }
         if lists[InputSurfaceResolver.defaultProfile] != nil {
             return "tmux sets no list for \(profile), so its default list applies."
         }
