@@ -12,9 +12,9 @@ final class TmuxAliasDetailTests: XCTestCase {
         )
     }
 
-    func testKeyTokensShowAsWritten() {
+    func testKeyTokensShowAsWritten() throws {
         let config = TmuxVoiceMuxConfig.parse(["@voicemux-alias-c": #"label=c send="/compact{Enter}{C-c}""#])
-        let compact = try! XCTUnwrap(config.aliases["c"])
+        let compact = try XCTUnwrap(config.aliases["c"])
         XCTAssertEqual(compact.visibleSourceText, "/compact{Enter}{C-c}")
         XCTAssertTrue(compact.sends)
         XCTAssertFalse(alias("x", insert: true).sends)
