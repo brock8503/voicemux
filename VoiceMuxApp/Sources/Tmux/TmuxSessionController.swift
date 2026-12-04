@@ -408,6 +408,7 @@ final class TmuxSessionController: @unchecked Sendable {
     func transportClosed(_ reason: DetachReason = .transportClosed) {
         queue.async { [self] in
             guard !shuttingDown else { return }
+            VoiceMuxLog.warning(.ssh, "transport.closed", ["reason": "\(reason)", "state": "\(state)"])
             let isLost = Self.losesConnection(reason)
             failOutstandingPaneDirectoryQueries(with: isLost ? .connectionLost : .sessionUnavailable)
             failOutstandingCommandReplies(with: isLost ? .connectionLost : .sessionUnavailable)

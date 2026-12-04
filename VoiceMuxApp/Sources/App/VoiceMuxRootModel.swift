@@ -2329,9 +2329,21 @@ final class VoiceMuxRootModel: ObservableObject {
     }
 
     private func resolveSSHAuth(for server: SavedServer) async throws -> ResolvedSSHAuth {
-        try await SSHAuthResolver(
-            credentialStore: dependencies.credentialStore
-        ).resolve(server: server, in: library)
+        do {
+            let auth = try await SSHAuthResolver(
+                credentialStore: dependencies.credentialStore
+            ).resolve(server: server, in: library)
+            let method = switch auth.credential {
+            case .password: "password"
+            case .privateKey: "privateKey"
+            case .none: "none"
+            }
+            VoiceMuxLog.info(.ssh, "auth.resolved", ["server": server.displayName, "user": auth.username, "method": method])
+            return auth
+        } catch {
+            VoiceMuxLog.error(.ssh, "auth.resolveFailed", ["server": server.displayName], error: error)
+            throw error
+        }
     }
 
     private func resolvedSSHAuth(

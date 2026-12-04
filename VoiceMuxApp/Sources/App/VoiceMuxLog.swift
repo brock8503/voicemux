@@ -75,6 +75,17 @@ enum VoiceMuxLog {
         VoiceMuxLogger.shared.log(.error, category, event, fields, error: error)
     }
 
+    /// An event whose fields are built at run time, as a startup trace's are.
+    static func log(
+        _ level: VoiceMuxLogLevel,
+        _ category: VoiceMuxLogCategory,
+        _ event: StaticString,
+        pairs: [(String, String)],
+        error: (any Error)? = nil
+    ) {
+        VoiceMuxLogger.shared.log(level, category, event, pairs: pairs, error: error)
+    }
+
     /// A line of GhosttyRuntimeTrace's, recorded at debug while Detailed Logging is on. Its text is scrubbed and cut
     /// like a field value; the trace replaces terminal bytes with their count before it gets here.
     static func trace(_ category: VoiceMuxLogCategory, _ line: @autoclosure () -> String) {
@@ -122,8 +133,18 @@ final class VoiceMuxLogger: @unchecked Sendable {
         _ fields: KeyValuePairs<String, Any>,
         error: (any Error)? = nil
     ) {
+        log(level, category, event, pairs: fields.map { ($0.key, "\($0.value)") }, error: error)
+    }
+
+    func log(
+        _ level: VoiceMuxLogLevel,
+        _ category: VoiceMuxLogCategory,
+        _ event: StaticString,
+        pairs fields: [(String, String)],
+        error: (any Error)? = nil
+    ) {
         guard level > .debug || settings.isDetailed else { return }
-        var pairs = fields.map { ($0.key, "\($0.value)") }
+        var pairs = fields
         if let error { pairs += Self.errorFields(error) }
         record(level, category, message: "\(event)" + pairs.map { " \($0.0)=\(value($0.1))" }.joined())
     }

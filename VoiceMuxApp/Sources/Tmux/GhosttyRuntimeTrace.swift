@@ -346,19 +346,28 @@ struct VoiceMuxTransportStartupTrace: Sendable {
         do {
             let result = try await operation()
             let finishedAt = GhosttyRuntimeTrace.nowNanos()
-            event(
-                "\(name).end",
-                fields: stageFields(fields, stageStart: stageStart, finishedAt: finishedAt),
-                at: finishedAt
-            )
+            let endFields = stageFields(fields, stageStart: stageStart, finishedAt: finishedAt)
+            event("\(name).end", fields: endFields, at: finishedAt)
+            VoiceMuxLog.log(.info, .ssh, "startup.stage", pairs: logPairs(name, endFields, at: finishedAt))
             return result
         } catch {
             let failedAt = GhosttyRuntimeTrace.nowNanos()
+            VoiceMuxLog.log(
+                .error, .ssh, "startup.stageFailed",
+                pairs: logPairs(name, stageFields(fields, stageStart: stageStart, finishedAt: failedAt), at: failedAt),
+                error: error
+            )
             var failureFields = stageFields(fields, stageStart: stageStart, finishedAt: failedAt)
             failureFields["error"] = String(describing: error)
             event("\(name).failed", fields: failureFields, at: failedAt)
             throw error
         }
+    }
+
+    /// A stage's fields for the log: its name, how long it took and since the start, then its own fields.
+    private func logPairs(_ name: String, _ fields: [String: String], at timestamp: UInt64) -> [(String, String)] {
+        [("stage", name), ("since_ms", GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt, to: timestamp))]
+            + fields.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
     }
 
     private func stageFields(
