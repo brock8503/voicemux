@@ -1317,6 +1317,29 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attachScreenshot(named: "settings-haptics")
     }
 
+    /// Settings' Export Logs builds a file holding this device's header and the launch's line, and offers it in the
+    /// share sheet.
+    func testExportLogsOffersAFileWithTheHeaderAndTheLaunch() {
+        launchSimulatorApp()
+        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
+        app.buttons["library.settings"].tap()
+
+        let export = app.buttons["settings.export-logs"]
+        for _ in 0..<8 where !export.isHittable {
+            settingsForm.swipeUp()
+        }
+        XCTAssertTrue(export.waitForExistence(timeout: 2))
+        export.tap()
+
+        let shareSheet = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == 'ActivityListView' OR identifier == 'UIActivityContentView'")
+        ).firstMatch
+        let sheetOrCopy = shareSheet.waitForExistence(timeout: 8) || app.buttons["Copy"].waitForExistence(timeout: 2)
+        attachScreenshot(named: "export-logs-share-sheet")
+        XCTAssertTrue(sheetOrCopy, "no share sheet")
+        XCTAssertEqual(export.value as? String, "VoiceMux logs; launch")
+    }
+
     func testFreshPhoneInstallShowsMultipaneZoomDefaultEnabled() {
         launchSimulatorApp()
         XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))

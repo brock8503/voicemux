@@ -903,6 +903,7 @@ private struct VoiceMuxWorkspaceShell: View {
         .modifier(AgentHighlightSource(model: model.agentHighlights) { activity in
             Task { await model.showAgentActivity(activity) }
         })
+        .environment(\.logExportSessions, { [model] in model.logExportSessionLines() })
         // Voice mode covers the whole screen, Home included; it waits for the drawer's sheet to go.
         .agentVoiceMode(
             session: model.agent,
@@ -2436,6 +2437,16 @@ private struct TerminalSettingsView: View {
     @State private var fontImportFailed = false
     /// Settings' Detailed Logging, which records debug lines for 24 hours (`VoiceMuxLogSettings`).
     @State private var detailedLoggingUntil = VoiceMuxLogSettings.shared.detailedUntil
+    @Environment(\.logExportSessions) private var logExportSessions
+    /// The exported log file the share sheet offers, nil when it's closed.
+    @State private var exportedLogs: ExportedLogs?
+    @State private var logExportFailed = false
+    @State private var lastExportSummary = ""
+
+    private struct ExportedLogs: Identifiable {
+        let url: URL
+        var id: URL { url }
+    }
 
     private static let fontContentTypes: [UTType] = ["otf", "ttf"].compactMap { UTType(filenameExtension: $0) }
 
@@ -2664,12 +2675,32 @@ private struct TerminalSettingsView: View {
                 }
                 .tint(VoiceMuxAccent.fill)
                 .accessibilityIdentifier("settings.detailed-logging")
+                Button("Export Logs") { exportLogs() }
+                    .tint(VoiceMuxAccent.fill)
+                    .accessibilityIdentifier("settings.export-logs")
+                    // UI tests read what the last export held: its first line and whether it has the launch.
+                    .accessibilityValue(VoiceMuxLogExport.exposesSummary ? lastExportSummary : "")
+                Button("Clear Logs", role: .destructive) {
+                    VoiceMuxLogExport.clear()
+                    VoiceMuxLog.info(.settings, "logs.cleared")
+                }
+                .accessibilityIdentifier("settings.clear-logs")
             } header: {
                 Text("Diagnostics")
                     .font(VoiceMuxFont.footnote)
             } footer: {
-                Text("The last reconnects and what they kept on screen, with no terminal text or server names.")
+                Text(
+                    "Export Logs saves the recent logs, from this launch and those before it, to share. They name "
+                        + "servers and sessions, but never hold terminal text, typing, passwords, keys or tokens."
+                )
                     .font(VoiceMuxFont.footnote)
+            }
+            .sheet(item: $exportedLogs) { logs in
+                VoiceMuxShareSheet(url: logs.url)
+                    .ignoresSafeArea()
+            }
+            .alert("Couldn't export the logs", isPresented: $logExportFailed) {
+                Button("OK", role: .cancel) {}
             }
             .libraryHomeListRowSurface()
 
@@ -2712,6 +2743,19 @@ private struct TerminalSettingsView: View {
             return "Records more to help find a problem, for 24 hours. Never terminal text, typing or speech."
         }
         return "On until \(until.formatted(date: .omitted, time: .shortened)). Never terminal text, typing or speech."
+    }
+
+    /// Builds the export (`VoiceMuxLogExport`) and offers it in the share sheet.
+    private func exportLogs() {
+        do {
+            let export = try VoiceMuxLogExport.make(sessions: logExportSessions())
+            lastExportSummary = export.summary
+            exportedLogs = ExportedLogs(url: export.url)
+            VoiceMuxLog.info(.settings, "logs.exported", ["zip": export.url.pathExtension == "zip"])
+        } catch {
+            VoiceMuxLog.error(.settings, "logs.exportFailed", error: error)
+            logExportFailed = true
+        }
     }
 
     private var typefaceBinding: Binding<TerminalFontChoice?> {

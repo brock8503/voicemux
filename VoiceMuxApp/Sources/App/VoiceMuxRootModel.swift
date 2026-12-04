@@ -2843,6 +2843,15 @@ final class VoiceMuxRootModel: ObservableObject {
         return dependencies.agentTransportFactory(agentConfiguration)
     }
 
+    /// The open sessions for Export Logs, one line each: the server's name and host, the session, its state.
+    func logExportSessionLines() -> [String] {
+        activeSessions.map { session in
+            let server = session.target.server
+            return "\(server.displayName) (\(server.username)@\(server.host)): \(session.target.workspace.sessionName), "
+                + session.runtimeState.traceLabel
+        }
+    }
+
     /// The conversation's start hands it the context as dynamic variables; later updates are told from there.
     fileprivate func agentDynamicVariablesForStart() -> [String: String] {
         agentContextTold = agentContext
