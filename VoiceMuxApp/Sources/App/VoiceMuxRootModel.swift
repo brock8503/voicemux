@@ -3005,7 +3005,7 @@ final class VoiceMuxRootModel: ObservableObject {
         where shouldStop: (TerminalRuntimeAttemptKey, TerminalRuntime) -> Bool
     ) {
         let removed = terminalRuntimes.filter(shouldStop)
-        for (key, runtime) in removed {
+        for key in removed.keys {
             terminalRuntimes[key] = nil
         }
         // A session that ends takes its kept terminal with it. A new attempt leaves it to the reconnect.
