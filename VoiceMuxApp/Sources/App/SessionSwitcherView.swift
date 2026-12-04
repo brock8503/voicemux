@@ -680,6 +680,12 @@ struct SessionLastOpenedText: View {
         formatter.unitsStyle = .abbreviated
         return "Opened \(formatter.localizedString(for: date, relativeTo: referenceDate))"
     }
+
+    /// The same without "Opened", for a row's trailing value: "just now", "4m ago".
+    static func shortValue(for date: Date, relativeTo referenceDate: Date = Date()) -> String {
+        let value = Self.value(for: date, relativeTo: referenceDate)
+        return value.hasPrefix("Opened ") ? String(value.dropFirst("Opened ".count)) : value
+    }
 }
 
 private struct AvailableSessionsBrowserView: View {

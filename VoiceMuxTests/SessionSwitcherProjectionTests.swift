@@ -32,6 +32,22 @@ final class SessionSwitcherProjectionTests: XCTestCase {
         )
     }
 
+    /// Home's trailing time drops "Opened": "just now", then the relative time.
+    @MainActor
+    func testShortLastOpenedDropsOpened() {
+        let referenceDate = Date(timeIntervalSince1970: 10_000)
+        XCTAssertEqual(
+            SessionLastOpenedText.shortValue(for: referenceDate.addingTimeInterval(-30), relativeTo: referenceDate),
+            "just now"
+        )
+        let hours = SessionLastOpenedText.shortValue(
+            for: referenceDate.addingTimeInterval(-7_200),
+            relativeTo: referenceDate
+        )
+        XCTAssertFalse(hours.hasPrefix("Opened"), hours)
+        XCTAssertTrue(hours.hasSuffix("ago"), hours)
+    }
+
     func testProjectionPreservesCanonicalActiveOrderAndMarksSelection() {
         let production = makeServer(name: "Production")
         let macMini = makeServer(name: "Mac Mini")

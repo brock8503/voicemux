@@ -2141,16 +2141,16 @@ private struct DeviceKeyInfoButton: View {
     }
 }
 
-/// Home's row icon: one small rounded square for sessions and servers alike.
+/// Home's row icon, as Mail's mailbox list draws one: the glyph alone, tinted with the theme's accent.
 private struct LibraryHomeRowIcon: View {
     let systemName: String
 
     var body: some View {
         Image(systemName: systemName)
-            .font(VoiceMuxFont.font(.callout, weight: .semibold))
-            .foregroundStyle(LibraryHomePalette.rowIconForeground)
-            .frame(width: 30, height: 30)
-            .background(LibraryHomePalette.rowIconSurface, in: RoundedRectangle(cornerRadius: 7))
+            .font(.system(size: 18))
+            .foregroundStyle(VoiceMuxAccent.fill)
+            .frame(width: 26)
+            .accessibilityHidden(true)
     }
 }
 
@@ -2233,7 +2233,7 @@ private struct ActiveSessionLibraryRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(session.target.workspace.sessionName)
-                    .font(VoiceMuxFont.headline)
+                    .font(VoiceMuxFont.body)
                     .voicemuxRowLineLimit()
                 Text(isOpening ? AgentHomeOpeningRow.subtitle(server: session.target.server.displayName) : session.target.server.displayName)
                     .font(VoiceMuxFont.footnote)
@@ -2298,7 +2298,7 @@ private struct SessionLibraryRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(workspace.sessionName)
-                    .font(VoiceMuxFont.headline)
+                    .font(VoiceMuxFont.body)
                     .voicemuxRowLineLimit()
 
                 subtitle
@@ -2308,6 +2308,12 @@ private struct SessionLibraryRow: View {
 
             if let runtimeState {
                 TerminalRuntimeStateIndicator(state: runtimeState)
+            } else if subtitleMode == .serverAndLastOpened, !isOpening, problem == nil {
+                Text(SessionLastOpenedText.shortValue(for: workspace.lastOpenedAt))
+                    .font(VoiceMuxFont.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize()
             }
 
             LibraryRowChevron()
@@ -2341,15 +2347,11 @@ private struct SessionLibraryRow: View {
     private var lastOpenedSubtitle: some View {
         switch subtitleMode {
         case .serverAndLastOpened:
-            HStack(spacing: 4) {
-                Text(server.displayName)
-                Text("·")
-                    .accessibilityHidden(true)
-                SessionLastOpenedText(date: workspace.lastOpenedAt)
-            }
-            .font(VoiceMuxFont.footnote)
-            .foregroundStyle(.secondary)
-            .voicemuxRowLineLimit()
+            // When it was opened is the row's trailing value (`trailingLastOpened`).
+            Text(server.displayName)
+                .font(VoiceMuxFont.footnote)
+                .foregroundStyle(.secondary)
+                .voicemuxRowLineLimit()
 
         case .lastOpenedOnly:
             SessionLastOpenedText(date: workspace.lastOpenedAt)
@@ -2372,27 +2374,28 @@ private struct ServerLibraryRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(server.displayName)
-                    .font(VoiceMuxFont.headline)
+                    .font(VoiceMuxFont.body)
                     .voicemuxRowLineLimit()
 
                 Text(server.displayAddress)
                     .font(VoiceMuxFont.footnote)
                     .foregroundStyle(.secondary)
                     .voicemuxRowLineLimit()
+            }
 
-                Text(
+            Spacer(minLength: 0)
+
+            // The session count, as Mail counts a mailbox; VoiceOver reads the whole summary.
+            Text("\(sessionCount)")
+                .font(VoiceMuxFont.callout)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel(
                     serverSummary(
                         sessionCount: sessionCount,
                         connectedSessionCount: connectedSessionCount,
                         latestWorkspace: nil
                     )
                 )
-                .font(VoiceMuxFont.footnote)
-                .foregroundStyle(.secondary)
-                .voicemuxRowLineLimit()
-            }
-
-            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
