@@ -4335,7 +4335,9 @@ private struct SheetDismissAttemptObserver: UIViewControllerRepresentable {
     }
 
     final class DismissAttemptProxy: NSObject, UIAdaptivePresentationControllerDelegate {
-        private weak var forwardee: (any UIAdaptivePresentationControllerDelegate)?
+        /// Set once, in init. The Objective-C overrides below read it outside the main actor's view, and a weak
+        /// reference is safe to read from any thread.
+        nonisolated(unsafe) private weak var forwardee: (any UIAdaptivePresentationControllerDelegate)?
         private let onAttempt: () -> Void
 
         init(forwardingTo forwardee: (any UIAdaptivePresentationControllerDelegate)?, onAttempt: @escaping () -> Void) {
