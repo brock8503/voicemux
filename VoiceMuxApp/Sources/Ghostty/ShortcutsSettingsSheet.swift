@@ -18,12 +18,15 @@ private enum ShortcutEditorPalette {
 
 struct ShortcutsSettingsSheet: View {
     @ObservedObject var store: ShortcutStore
+    /// The session's server's tmux config, whose collections show read-only.
+    var tmux: TmuxSessionConfig? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             ShortcutsSettingsView(
                 store: store,
+                tmux: tmux,
                 onDismiss: { dismiss() }
             )
         }
@@ -32,22 +35,35 @@ struct ShortcutsSettingsSheet: View {
 
 struct ShortcutsSettingsView: View {
     @ObservedObject var store: ShortcutStore
+    var tmux: TmuxSessionConfig?
     var onDismiss: (() -> Void)?
 
     @State private var editorRequest: ShortcutEditorRequest?
+    /// What the last Duplicate to iPhone copied, said under the tmux collections.
+    @State private var duplicateNote: String?
     @State private var collectionEditorRequest: ShortcutCollectionEditorRequest?
     @State private var editMode: EditMode = .inactive
 
     init(
         store: ShortcutStore,
+        tmux: TmuxSessionConfig? = nil,
         onDismiss: (() -> Void)? = nil
     ) {
         self.store = store
+        self.tmux = tmux
         self.onDismiss = onDismiss
+    }
+
+    private var source: ShortcutPaletteSource {
+        ShortcutPaletteSource(snapshot: store.snapshot, tmux: tmux)
     }
 
     var body: some View {
         List {
+            if !source.tmuxCollections.isEmpty {
+                tmuxSection
+            }
+
             Section {
                 ForEach(store.snapshot.orderedCollections) { collection in
                     collectionRow(collection)
@@ -134,6 +150,49 @@ struct ShortcutsSettingsView: View {
             .presentationDragIndicator(.visible)
             .voicemuxSheetPresentationBackground()
         }
+    }
+
+    /// The server's collections, which only its tmux config changes; each can be copied to this device to edit.
+    private var tmuxSection: some View {
+        Section {
+            ForEach(source.tmuxCollections, id: \.id) { collection in
+                let aliases = source.aliases(in: collection)
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(collection.title)
+                            .font(VoiceMuxFont.body)
+                        Text(aliases.count == 1 ? "1 alias" : "\(aliases.count) aliases")
+                            .font(VoiceMuxFont.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Button("Duplicate to iPhone") {
+                        var result = (added: 0, skipped: 0)
+                        store.update { result = $0.duplicate(collection, aliases: aliases) }
+                        duplicateNote = Self.duplicateNote(title: collection.title, result: result)
+                    }
+                    .font(VoiceMuxFont.footnote)
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("terminal.shortcuts.tmux.duplicate.\(collection.id)")
+                }
+                .accessibilityElement(children: .combine)
+                .shortcutSettingsListRowSurface()
+            }
+        } header: {
+            Text("From tmux")
+                .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+        } footer: {
+            Text(duplicateNote ?? "Set in this server's tmux config. Duplicate one to edit a copy on this iPhone.")
+                .font(VoiceMuxFont.footnote)
+        }
+    }
+
+    static func duplicateNote(title: String, result: (added: Int, skipped: Int)) -> String {
+        let copied = result.added == 1 ? "1 alias" : "\(result.added) aliases"
+        guard result.skipped > 0 else { return "Copied \(copied) to \(title)." }
+        let skipped = result.skipped == 1 ? "1 couldn't be" : "\(result.skipped) couldn't be"
+        return "Copied \(copied) to \(title); \(skipped) (an insert, or more than one step)."
     }
 
     private func favoriteCount(in collection: ShortcutCollectionID) -> Int {

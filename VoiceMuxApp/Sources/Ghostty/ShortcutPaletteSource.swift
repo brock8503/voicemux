@@ -100,3 +100,41 @@ extension ShortcutStoreSnapshot {
         if favorite { tmuxFavoriteKeys.append(key) }
     }
 }
+
+extension ShortcutSequence {
+    /// The device shortcut an alias's steps make, when they fit one: text, text then Enter, a control
+    /// character, or a key. Longer runs of steps, and an empty one, don't.
+    init?(aliasSteps steps: [AliasStep]) {
+        if steps.count == 2, case .text(let text) = steps[0], steps[1] == .key(.enter, []) {
+            self = .text(text, submit: true)
+            return
+        }
+        guard steps.count == 1 else { return nil }
+        switch steps[0] {
+        case .text(let text): self = .text(text, submit: false)
+        case .control(let character): self = .control(character)
+        case .key(let key, let modifiers): self = .key(key, modifiers: modifiers)
+        }
+    }
+}
+
+extension ShortcutStoreSnapshot {
+    /// Copies a server's tmux collection to this device as a collection of its own, which can then be edited
+    /// like any other. Aliases that fit a device shortcut are copied; the rest (an insert alias, or several
+    /// steps) are counted as skipped.
+    @discardableResult
+    mutating func duplicate(_ collection: TmuxCollection, aliases: [TmuxAlias]) -> (added: Int, skipped: Int) {
+        let id = addCollection(title: collection.title)
+        var added = 0
+        for alias in aliases {
+            guard case .send(let steps) = alias.action, let sequence = ShortcutSequence(aliasSteps: steps) else {
+                continue
+            }
+            upsertShortcut(Shortcut(
+                collection: id, title: alias.label, hint: alias.hint, sequence: sequence, sortIndex: added
+            ))
+            added += 1
+        }
+        return (added, aliases.count - added)
+    }
+}

@@ -72,3 +72,39 @@ final class ShortcutPaletteSourceTests: XCTestCase {
         XCTAssertEqual(ShortcutPaletteSource(snapshot: snapshot, tmux: tmux).favoriteAliases, [])
     }
 }
+
+final class TmuxCollectionDuplicateTests: XCTestCase {
+    func testStepsThatFitAShortcut() {
+        XCTAssertEqual(ShortcutSequence(aliasSteps: [.text("ls")]), .text("ls", submit: false))
+        XCTAssertEqual(ShortcutSequence(aliasSteps: [.text("/compact"), .key(.enter, [])]), .text("/compact", submit: true))
+        XCTAssertEqual(ShortcutSequence(aliasSteps: [.control("c")]), .control("c"))
+        XCTAssertEqual(ShortcutSequence(aliasSteps: [.key(.tab, .shift)]), .key(.tab, modifiers: .shift))
+        XCTAssertNil(ShortcutSequence(aliasSteps: []))
+        XCTAssertNil(ShortcutSequence(aliasSteps: [.text("a"), .key(.tab, [])]))
+        XCTAssertNil(ShortcutSequence(aliasSteps: [.text("a"), .key(.enter, []), .text("b")]))
+    }
+
+    func testDuplicatingCopiesWhatFitsToADeviceCollection() throws {
+        let config = TmuxVoiceMuxConfig.parse([
+            "@voicemux-alias-compact": #"label=/compact hint=Compact send="/compact{Enter}""#,
+            "@voicemux-alias-ultra": "label=think insert=ultrathink",
+            "@voicemux-alias-two": #"label=two send="a{Tab}b""#,
+            "@voicemux-collection-claude": #"title=Claude items="@compact @ultra @two""#,
+        ])
+        let tmux = TmuxSessionConfig(serverID: UUID(), config: config)
+        var snapshot = ShortcutStoreSnapshot()
+        let source = ShortcutPaletteSource(snapshot: snapshot, tmux: tmux)
+        let collection = try XCTUnwrap(source.tmuxCollections.first)
+
+        let result = snapshot.duplicate(collection, aliases: source.aliases(in: collection))
+
+        XCTAssertEqual(result.added, 1)
+        XCTAssertEqual(result.skipped, 2)
+        let copy = try XCTUnwrap(snapshot.collections.last)
+        XCTAssertEqual(copy.title, "Claude")
+        let shortcuts = snapshot.visibleShortcuts(in: copy.id)
+        XCTAssertEqual(shortcuts.map(\.title), ["/compact"])
+        XCTAssertEqual(shortcuts.first?.hint, "Compact")
+        XCTAssertEqual(shortcuts.first?.sequence, .text("/compact", submit: true))
+    }
+}

@@ -880,7 +880,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     }
             }
             .sheet(isPresented: $isShortcutsSettingsPresented) {
-                ShortcutsSettingsSheet(store: shortcutStore)
+                ShortcutsSettingsSheet(store: shortcutStore, tmux: presentation.tmuxConfig)
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
                     .voicemuxSheetPresentationBackground()
