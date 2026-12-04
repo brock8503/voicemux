@@ -1,0 +1,7 @@
+: 1733300000:0;cd ~/src
+: 1733300005:2;for f in *; do\
+echo $f\
+done
+: 1733300010:0;echo cafƒãƒ‰
+plain command
+: 1733300020:0;cd ~/src
