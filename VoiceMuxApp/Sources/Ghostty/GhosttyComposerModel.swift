@@ -206,8 +206,8 @@ final class GhosttyComposerModel: ObservableObject {
         open()
     }
 
-    /// Puts `text` in the draft where the caret is when the composer opens, after what is already written (the
-    /// field puts its caret at the end of a draft changed from outside), and opens the composer. Nothing is sent.
+    /// Appends `text` to the end of the draft, whatever the caret's position, and opens the composer. Nothing is
+    /// sent. It doesn't insert at the caret yet.
     func insert(_ text: String) {
         guard !text.isEmpty else { return }
         draft += text

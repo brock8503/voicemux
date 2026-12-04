@@ -2091,96 +2091,68 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         }
     }
 
-    /// Runs a toolbar, composer-row or palette item. Every caller that runs an `InputSurfaceItem` goes through
-    /// here, the toolbar's taps among them; the shortcut palette's tmux collections should too, rather than
-    /// running aliases themselves.
+    /// Runs a toolbar, composer-row or palette item: the one path for every caller that runs an
+    /// `InputSurfaceItem`, the toolbar's taps among them. The shortcut palette's tmux collections should call this
+    /// too (or `runAlias` for a bare alias), rather than running aliases themselves.
     /// - A key arms its modifier (Control, Shift, Alt), or goes to the terminal as a toolbar key does, settling
     ///   the keyboard's draft first.
-    /// - An alias runs as `runAlias` does.
+    /// - A `send` alias goes to this session's focused pane through `ShortcutExecutor.execute(steps:)`, without
+    ///   the armed modifiers; an `insert` alias appends its text to the composer's draft and opens it.
     /// - A shortcut runs as the palette's do.
-    /// Returns whether it ran or started; an alias or a shortcut sends after this returns.
+    ///
+    /// Returns true when the item ran: a key armed or was sent, an insert alias filled the composer, or a send
+    /// alias or a shortcut was accepted and has started sending (it sends after this returns). False means nothing
+    /// happened. Every failure, including a send that fails after this returns, is logged by
+    /// `InputSurfaceItemRunner` as `inputItem.runFailed`.
     @discardableResult
     func runInputSurfaceItem(_ item: InputSurfaceItem) -> Bool {
-        switch item.action {
-        case .key(let key):
-            return activateToolbarKey(key)
-        case .alias(let alias):
-            return runAlias(alias)
-        case .shortcut(let shortcut):
-            executeShortcut(shortcut)
-            return true
-        }
+        itemRunner.run(item)
     }
 
-    /// Runs one of the session's server's tmux aliases. A `send` alias goes to this session's focused pane as
-    /// its steps say, through `ShortcutExecutor.execute(steps:)`, which refuses an alias with a step that can't
-    /// be sent before sending any; the armed modifiers don't apply to it, and are let go. An `insert` alias puts
-    /// its text in the composer's draft and opens the composer, sending nothing.
+    /// Runs one of the session's server's tmux aliases, as `runInputSurfaceItem` runs an alias item.
     @discardableResult
     func runAlias(_ alias: TmuxAlias) -> Bool {
-        switch alias.action {
-        case .send(let steps):
-            // The alias follows what was typed, so a draft is finished once before it.
-            guard keyboardResponderHandoff.resolveTerminalComposition(
-                for: .finish(preservingModifiers: false)
-            ) != .refused else { return false }
-            terminalInputController.clearModifiers()
-            Task { @MainActor in
-                let executor = ShortcutExecutor(
-                    sendText: { sendTerminalText($0, appliesModifiers: false) },
-                    sendKey: { sendTerminalKeyEvent($0, appliesModifiers: false) }
-                )
-                if await executor.execute(steps: steps) {
-                    isShortcutPalettePresented = false
-                }
-            }
-            return true
-        case .insert(let text):
-            guard !composer.isSubmitting else { return false }
-            withAnimation(GhosttyKeyboardChromeAnimation.composerTransition) {
-                composer.insert(text)
-            }
-            isShortcutPalettePresented = false
-            return true
-        }
+        itemRunner.runAlias(alias)
     }
 
-    /// A modifier key arms or lets go of its modifier; any other key goes to the terminal.
-    private func activateToolbarKey(_ key: TerminalToolbarKey) -> Bool {
-        if let modifier = key.modifier {
-            toggleModifier(modifier)
-            return true
-        }
-        guard let shortcutKey = key.shortcutKey else { return false }
-        return performToolbarKey(
-            GhosttySurfaceKeyEvent(keyCode: shortcutKey.ghosttyKeyCode, mods: key.shortcutModifiers.ghosttyModifiers)
+    /// Runs this screen's items against its terminal and composer.
+    private var itemRunner: InputSurfaceItemRunner {
+        InputSurfaceItemRunner(
+            finishDraft: { preservingModifiers in
+                keyboardResponderHandoff.resolveTerminalComposition(
+                    for: .finish(preservingModifiers: preservingModifiers)
+                ) != .refused
+            },
+            toggleModifier: toggleModifier,
+            sendToolbarKey: performToolbarKey,
+            clearModifiers: { terminalInputController.clearModifiers() },
+            sendText: { sendTerminalText($0, appliesModifiers: $1) },
+            sendKey: { sendTerminalKeyEvent($0, appliesModifiers: $1) },
+            isComposerSubmitting: { composer.isSubmitting },
+            insertIntoComposer: { text in
+                withAnimation(GhosttyKeyboardChromeAnimation.composerTransition) {
+                    composer.insert(text)
+                }
+            },
+            didRun: { isShortcutPalettePresented = false }
         )
     }
 
+    /// Runs a shortcut from the palette; a failure is logged by the runner.
     private func executeShortcut(_ shortcut: Shortcut) {
-        // A shortcut's sequence follows what was typed, so a draft is finished once before it.
-        guard keyboardResponderHandoff.resolveTerminalComposition(
-            for: .finish(preservingModifiers: true)
-        ) != .refused else { return }
-        Task { @MainActor in
-            let executor = ShortcutExecutor(
-                sendText: { sendTerminalText($0) },
-                sendKey: { sendTerminalKeyEvent($0) }
-            )
-            if await executor.execute(shortcut) {
-                isShortcutPalettePresented = false
-            }
-        }
+        itemRunner.runShortcut(shortcut)
     }
 
-    private func toggleModifier(_ modifier: ShortcutModifiers) {
+    /// Arms or lets go of `modifier`; false when arming was refused, as a draft that can't be finished refuses it.
+    @discardableResult
+    private func toggleModifier(_ modifier: ShortcutModifiers) -> Bool {
         // A modifier arms for what comes next, so a draft typed before it is finished first.
         let arms = !terminalInputController.armedModifiers.contains(modifier)
         if arms,
            keyboardResponderHandoff.resolveTerminalComposition(
                for: .finish(preservingModifiers: true)
            ) == .refused {
-            return
+            return false
         }
         terminalInputController.toggleModifier(modifier)
         // Control and Alt usually go with a letter, so they bring up the keyboard. Shift doesn't: the
@@ -2188,6 +2160,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         if arms, modifier != .shift, inputCoordinator.keyboardMode == .hidden {
             showSystemKeyboard()
         }
+        return true
     }
 
     /// A toolbar key settles the keyboard's draft first: Return confirms it and Escape cancels it,
