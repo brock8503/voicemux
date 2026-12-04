@@ -41,6 +41,28 @@ enum GhosttyRuntimeTrace {
         if isDetailed { VoiceMuxLog.trace(.terminal, "diag \(message)") }
     }
 
+    /// A line about one key or one piece of text on its way in, for a developer's VOICEMUX_TRACE_GHOSTTY_DIAGNOSTICS
+    /// only: Detailed Logging records no per-key events (see `typedInput`).
+    static func inputDiagnostics(_ message: @autoclosure () -> String) {
+        guard diagnosticsEnabled else { return }
+        NSLog("VoiceMux diag %@", message())
+    }
+
+    /// Text sent to `pane`'s terminal. VOICEMUX_TRACE_PERF logs each send; Detailed Logging only counts them, one
+    /// line per burst of typing (`GhosttyInputBurstLog`), so a log never shows a password's keys or their timing.
+    static func typedInput(
+        pane: UUID?,
+        bytes: Int,
+        accepted: Bool,
+        _ message: @autoclosure () -> String
+    ) {
+        if perfEnabled {
+            let threadLabel = Thread.isMainThread ? "main" : (Thread.current.name ?? "bg")
+            NSLog("VoiceMux perf t=%llu thread=%@ %@", nowNanos(), threadLabel, message())
+        }
+        if VoiceMuxLog.isDetailed { GhosttyInputBurstLog.shared.record(pane: pane, bytes: bytes, accepted: accepted) }
+    }
+
     /// Logs `message` with the calling thread's label when VOICEMUX_TRACE_PERF=1
     /// (some Ghostty callbacks run off the main thread); otherwise `message` is
     /// not evaluated.
@@ -304,6 +326,63 @@ enum GhosttyRuntimeTrace {
             .replacingOccurrences(of: " ", with: "_")
             .replacingOccurrences(of: "\n", with: "\\n")
             .replacingOccurrences(of: "\r", with: "\\r")
+    }
+}
+
+/// Detailed Logging's account of typing: keys and bytes counted over a burst, written as one line once typing stops
+/// for `idleInterval` or moves to another pane. No line per key, so neither a password's keys nor their timing
+/// reach the log.
+final class GhosttyInputBurstLog: @unchecked Sendable {
+    static let shared = GhosttyInputBurstLog()
+    static let idleInterval: TimeInterval = 5
+
+    private let lock = NSLock()
+    private var pane: UUID?
+    private var keys = 0
+    private var bytes = 0
+    private var rejected = 0
+    private var generation = 0
+    private let schedule: @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void
+    private let write: @Sendable (String) -> Void
+
+    init(
+        schedule: @escaping @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void = { delay, work in
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay, execute: work)
+        },
+        write: @escaping @Sendable (String) -> Void = { VoiceMuxLog.trace(.terminal, $0) }
+    ) {
+        self.schedule = schedule
+        self.write = write
+    }
+
+    func record(pane: UUID?, bytes: Int, accepted: Bool) {
+        let (switched, current) = lock.withLock { () -> (String?, Int) in
+            let switched = keys > 0 && self.pane != pane ? takeLine(reason: "paneSwitch") : nil
+            self.pane = pane
+            keys += 1
+            self.bytes += bytes
+            if !accepted { rejected += 1 }
+            generation += 1
+            return (switched, generation)
+        }
+        if let switched { write(switched) }
+        schedule(Self.idleInterval) { [weak self] in self?.flush(ifStill: current) }
+    }
+
+    /// Writes the burst so far, if typing hasn't gone on since `generation`.
+    private func flush(ifStill generation: Int) {
+        let line = lock.withLock { self.generation == generation ? takeLine(reason: "idle") : nil }
+        if let line { write(line) }
+    }
+
+    /// The burst's line, and a fresh count; the lock is held.
+    private func takeLine(reason: String) -> String? {
+        guard keys > 0 else { return nil }
+        let line = "input.burst keys=\(keys) bytes=\(bytes) rejected=\(rejected) pane=\(ghosttyDiagnosticShortID(pane)) reason=\(reason)"
+        keys = 0
+        bytes = 0
+        rejected = 0
+        return line
     }
 }
 

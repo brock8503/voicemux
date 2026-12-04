@@ -2278,7 +2278,10 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             at: submittedAt
         )
         let result = model.sendInputToFocusedSurface(outbound)
-        GhosttyRuntimeTrace.perf(
+        GhosttyRuntimeTrace.typedInput(
+            pane: model.focusedInputSurfaceID,
+            bytes: outbound.lengthOfBytes(using: .utf8),
+            accepted: result.isAccepted,
             "input.sendText bytes=\(outbound.lengthOfBytes(using: .utf8)) result=\(result) accepted=\(result.isAccepted) elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: start))"
         )
         GhosttyRuntimeTrace.flowEventIfActive(

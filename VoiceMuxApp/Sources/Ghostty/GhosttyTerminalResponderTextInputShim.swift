@@ -432,7 +432,7 @@ extension GhosttyTerminalResponderUIView: UITextInput {
     /// where the composition is drawn.
     func firstRect(for range: UITextRange) -> CGRect {
         let rect = compositionCaretRect() ?? .zero
-        GhosttyRuntimeTrace.diagnostics(
+        GhosttyRuntimeTrace.inputDiagnostics(
             "responder.firstRect range=\((range as? GhosttyVirtualTextRange).map { NSStringFromRange($0.nsRange) } ?? "nil") rect=\(NSCoder.string(for: rect)) window=\(NSCoder.string(for: convert(rect, to: nil)))"
         )
         return rect
@@ -442,7 +442,7 @@ extension GhosttyTerminalResponderUIView: UITextInput {
         _ = position
         guard let cell = compositionCaretRect() else { return .zero }
         let caret = CGRect(x: cell.minX, y: cell.minY, width: 2, height: cell.height)
-        GhosttyRuntimeTrace.diagnostics("responder.caretRect rect=\(NSCoder.string(for: caret))")
+        GhosttyRuntimeTrace.inputDiagnostics("responder.caretRect rect=\(NSCoder.string(for: caret))")
         return caret
     }
 

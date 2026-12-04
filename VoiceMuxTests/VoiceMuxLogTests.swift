@@ -113,6 +113,65 @@ final class VoiceMuxLogTests: XCTestCase {
         XCTAssertTrue(written(store).contains("app after"))
     }
 
+    /// With Detailed Logging on, typing writes no line per key: five keys and fifty leave the same lines, so neither
+    /// a password's length nor its key timing reaches the log.
+    @MainActor func testTypingWritesNoLinePerKeyWithDetailedLogging() {
+        let settings = VoiceMuxLogSettings.shared
+        let wasDetailed = settings.isDetailed
+        settings.setDetailed(true)
+        defer { settings.setDetailed(wasDetailed) }
+        let store = VoiceMuxLogger.shared.store
+
+        func linesAfterTyping(_ count: Int) -> Int {
+            store.clear()
+            let view = GhosttyTerminalResponderUIView(trackpadDriver: GhosttyKeyboardCursorTrackpadDriver())
+            view.update(
+                isEnabled: true,
+                wantsFirstResponder: true,
+                activationToken: 1,
+                sendText: { _ in true },
+                sendPaste: { _ in true },
+                sendKeyEvent: { _ in true }
+            )
+            for _ in 0..<count {
+                view.insertText("x")
+                view.deleteBackward()
+                view.insertText("y")
+            }
+            return written(store).split(separator: "\n").count
+        }
+
+        XCTAssertEqual(linesAfterTyping(5), linesAfterTyping(50))
+    }
+
+    /// Detailed Logging's typing line: one per burst, written once typing stops or moves to another pane.
+    func testABurstOfTypingIsOneLineWrittenWhenItStopsOrMovesPane() {
+        final class Recorder: @unchecked Sendable {
+            var lines: [String] = []
+            var pending: [@Sendable () -> Void] = []
+        }
+        let recorder = Recorder()
+        let burst = GhosttyInputBurstLog(
+            schedule: { _, work in recorder.pending.append(work) },
+            write: { recorder.lines.append($0) }
+        )
+        let first = UUID()
+        let second = UUID()
+
+        for _ in 0..<3 { burst.record(pane: first, bytes: 1, accepted: true) }
+        XCTAssertEqual(recorder.lines, [])
+        burst.record(pane: second, bytes: 4, accepted: false)
+        XCTAssertEqual(recorder.lines.count, 1)
+        XCTAssertTrue(recorder.lines[0].hasPrefix("input.burst keys=3 bytes=3 rejected=0 "), recorder.lines[0])
+        XCTAssertTrue(recorder.lines[0].hasSuffix(" reason=paneSwitch"), recorder.lines[0])
+
+        // Only the last key's idle timer finds typing stopped.
+        for work in recorder.pending { work() }
+        XCTAssertEqual(recorder.lines.count, 2)
+        XCTAssertTrue(recorder.lines[1].hasPrefix("input.burst keys=1 bytes=4 rejected=1 "), recorder.lines[1])
+        XCTAssertTrue(recorder.lines[1].hasSuffix(" reason=idle"), recorder.lines[1])
+    }
+
     /// Without a developer's launch variable, a trace counts terminal bytes rather than showing them.
     func testTracePreviewsCountBytesInsteadOfShowingThem() {
         XCTAssertEqual(GhosttyRuntimeTrace.tracePreview(Data("secret output".utf8)), "[13 bytes]")

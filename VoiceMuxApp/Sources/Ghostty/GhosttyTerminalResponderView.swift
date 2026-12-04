@@ -420,7 +420,7 @@ final class GhosttyTerminalResponderUIView: UIView, UIKeyInput, UITextInputTrait
     ) -> Bool {
         guard isInputEnabled else { return false }
         guard !text.isEmpty else { return false }
-        GhosttyRuntimeTrace.diagnostics(
+        GhosttyRuntimeTrace.inputDiagnostics(
             "responder.\(source) bytes=\(text.lengthOfBytes(using: .utf8)) firstResponder=\(isFirstResponder) token=\(activationToken)"
         )
         GhosttyRuntimeTrace.flowEventIfActive(
@@ -451,7 +451,7 @@ final class GhosttyTerminalResponderUIView: UIView, UIKeyInput, UITextInputTrait
             compositionSurface = surface
             compositionSurfaceID = surface?.id
         }
-        GhosttyRuntimeTrace.diagnostics(
+        GhosttyRuntimeTrace.inputDiagnostics(
             "responder.setMarkedText marked=\(composition.marked.map(NSStringFromRange) ?? "nil") selection=\(NSStringFromRange(composition.selection)) surface=\(ghosttyDiagnosticShortID(compositionSurfaceID))"
         )
         presentComposition()
@@ -466,7 +466,7 @@ final class GhosttyTerminalResponderUIView: UIView, UIKeyInput, UITextInputTrait
     func replaceComposition(_ range: NSRange, with text: String) {
         guard isInputEnabled else { return }
         keyboardContextNeedsSync = true
-        GhosttyRuntimeTrace.diagnostics(
+        GhosttyRuntimeTrace.inputDiagnostics(
             "responder.replace range=\(NSStringFromRange(range)) utf16=\((text as NSString).length) document=\(composition.length) marked=\(composition.marked.map(NSStringFromRange) ?? "nil")"
         )
         switch composition.replace(range, with: text) {
@@ -735,7 +735,7 @@ final class GhosttyTerminalResponderUIView: UIView, UIKeyInput, UITextInputTrait
     func deleteBackward() {
         guard isInputEnabled else { return }
         keyboardContextNeedsSync = true
-        GhosttyRuntimeTrace.diagnostics(
+        GhosttyRuntimeTrace.inputDiagnostics(
             "responder.deleteBackward firstResponder=\(isFirstResponder) token=\(activationToken)"
         )
         switch composition.deleteBackward() {
@@ -774,14 +774,14 @@ final class GhosttyTerminalResponderUIView: UIView, UIKeyInput, UITextInputTrait
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         guard isInputEnabled else {
-            GhosttyRuntimeTrace.diagnostics(
+            GhosttyRuntimeTrace.inputDiagnostics(
                 "responder.pressesBegan disabled count=\(presses.count) firstResponder=\(isFirstResponder) token=\(activationToken)"
             )
             super.pressesBegan(presses, with: event)
             return
         }
 
-        GhosttyRuntimeTrace.diagnostics(
+        GhosttyRuntimeTrace.inputDiagnostics(
             "responder.pressesBegan count=\(presses.count) firstResponder=\(isFirstResponder) token=\(activationToken)"
         )
         // While an input method composes, its keys edit, convert and confirm the draft.
@@ -811,11 +811,11 @@ final class GhosttyTerminalResponderUIView: UIView, UIKeyInput, UITextInputTrait
                    characters: key.characters,
                    modifiers: key.modifierFlags
                ) == text {
-                GhosttyRuntimeTrace.diagnostics(
+                GhosttyRuntimeTrace.inputDiagnostics(
                     "responder.pressesBegan text keyCode=\(GhosttyRuntimeTrace.keyCodeLabel(key.keyCode.rawValue)) modifiers=\(key.modifierFlags.rawValue) bytes=\(text.lengthOfBytes(using: .utf8))"
                 )
             } else {
-                GhosttyRuntimeTrace.diagnostics(
+                GhosttyRuntimeTrace.inputDiagnostics(
                     "responder.pressesBegan action keyCode=\(GhosttyRuntimeTrace.keyCodeLabel(key.keyCode.rawValue)) modifiers=\(key.modifierFlags.rawValue)"
                 )
                 // A terminal command, unlike typed text, ends the keyboard's context.
@@ -825,7 +825,7 @@ final class GhosttyTerminalResponderUIView: UIView, UIKeyInput, UITextInputTrait
         }
 
         if !unhandledPresses.isEmpty {
-            GhosttyRuntimeTrace.diagnostics(
+            GhosttyRuntimeTrace.inputDiagnostics(
                 "responder.pressesBegan unhandled count=\(unhandledPresses.count)"
             )
             super.pressesBegan(unhandledPresses, with: event)
