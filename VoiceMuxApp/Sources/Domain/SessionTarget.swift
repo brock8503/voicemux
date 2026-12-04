@@ -296,10 +296,11 @@ extension SSHHostKeyTrustChallenge {
         return "SHA256:\(digest.base64EncodedString().trimmingCharacters(in: CharacterSet(charactersIn: "=")))"
     }
 
-    /// The fingerprint in lines of `width` characters, for an alert: left to wrap on its own, the one long word
-    /// breaks with a hyphen that reads as part of the key.
+    /// The key's type on a line of its own, then its fingerprint in lines of `width` characters, for an alert:
+    /// left to wrap on its own, the one long word breaks with a hyphen that reads as part of the key. The type
+    /// says which of the server's host keys to compare, as the repair panel's key does.
     var receivedKeyFingerprintLines: String? {
-        receivedKeyFingerprint.map { Self.lines($0, width: 25) }
+        receivedKeyFingerprint.map { "\(receivedKeyType)\n" + Self.lines($0, width: 25) }
     }
 
     static func lines(_ text: String, width: Int) -> String {

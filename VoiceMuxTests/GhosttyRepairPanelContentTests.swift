@@ -29,13 +29,14 @@ final class GhosttyRepairPanelContentTests: XCTestCase {
         XCTAssertEqual(content.actions.last?.isPrimary, true)
     }
 
-    func testTheTrustAlertBreaksTheFingerprintIntoWholeLines() {
+    func testTheTrustAlertNamesTheKeyTypeAndBreaksTheFingerprintIntoWholeLines() {
         let challenge = hostKeyChallenge(.unknown, key: Self.validKey)
         let fingerprint = challenge.receivedKeyFingerprint!
         let lines = challenge.receivedKeyFingerprintLines!.split(separator: "\n").map(String.init)
 
-        XCTAssertEqual(lines.joined(), fingerprint)
-        XCTAssertEqual(lines.map(\.count), [25, fingerprint.count - 25])
+        XCTAssertEqual(lines.first, "ssh-ed25519", "the alert says which of the server's keys it shows")
+        XCTAssertEqual(lines.dropFirst().joined(), fingerprint)
+        XCTAssertEqual(lines.dropFirst().map(\.count), [25, fingerprint.count - 25])
     }
 
     func testAChangedKeyIsTrustedAsANewKey() {
