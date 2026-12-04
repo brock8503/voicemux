@@ -190,10 +190,45 @@ when the library loads and before a session opens, so the session starts with
 the server's settings before its first read. The raw options are cached, so a
 newer app parses them again.
 
-A server can opt out (`SavedServer.usesTmuxConfig`). Then its options are
+A server can opt out (`SavedServer.usesTmuxConfig`). Then its monitor never
+starts (switching it off stops reads and the subscription), its options are
 dropped, its cache is deleted and its sessions fall back to the device and
 built-in values. Connection settings, credentials, host trust, the tmux path,
 the agent, URLs and font files never come from tmux.
+
+Besides settings, the config can define what the user taps
+(`TmuxVoiceMuxConfig`):
+
+- aliases (`@voicemux-alias-<name>`): a label, an optional hint, and either
+  `send=` steps (text and key tokens, run by `ShortcutExecutor.execute(steps:)`)
+  or `insert=` text for the composer;
+- menus (`@voicemux-menu-<name>`): a titled list of aliases behind one key
+  (`InputSurfaceMenuButton`);
+- toolbar and composer lists (`@voicemux-toolbar-<profile>`,
+  `@voicemux-composer-<profile>`): keys, aliases and menus, per app;
+- collections (`@voicemux-collection-<name>`): palette tabs of aliases.
+  `StarterVisibility` hides the built-in starter shortcuts the user never
+  touched when a server brings its own collections or turns them off.
+
+`InputSurfaceResolver.items(kind:profile:...)` decides what the toolbar and
+the composer row show for the focused pane: the app's tmux list, else tmux's
+`default` list, else this device's base list (when tmux sets no list of that
+kind); then this device's additions for that app (or `default`'s), then the
+additions for every app (`"*"`). Items run through `InputSurfaceItemRunner`.
+Settings' Toolbar & Composer screen shows the tmux items read-only and edits
+only the device's lists and additions. `TmuxAliasDetailView` shows an alias's
+exact text, with hidden characters written out, wherever an alias is listed,
+and the agent's approval card shows it too, so a label can't hide what an
+alias sends.
+
+The focused pane's app picks the profile. `TmuxPaneAppMonitor` subscribes to
+`@voicemux-app-format` (default `#{pane_current_command}`) for every pane, and
+only when a profile other than `default` matters (from tmux or this device's
+additions). tmux 3.1, or a failed subscribe, falls back to polling the focused
+pane while it is on screen. `TmuxSubscriptionRouter` hands each
+`%subscription-changed` to the monitor that subscribed under that name.
+Reloads, subscriptions, cache failures and config problems are logged in the
+`settings` and `tmux` categories, without option values or alias text.
 
 ## Persistence
 
