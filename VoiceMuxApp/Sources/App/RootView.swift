@@ -1484,10 +1484,9 @@ private struct ConnectionLibraryView: View {
                     }
                     .buttonStyle(.plain)
                     .swipeActions(edge: .trailing) {
-                        Button("Disconnect") {
+                        HomeSwipeButton("Disconnect", systemImage: "xmark") {
                             disconnectActiveSession(session.id)
                         }
-                        .tint(.red)
                     }
                     .homeListRowSurface(opening: session.target.server.id, session: session.target.workspace.sessionName)
                 }
@@ -1531,15 +1530,13 @@ private struct ConnectionLibraryView: View {
                         }
                         .buttonStyle(.plain)
                         .swipeActions(edge: .trailing) {
-                            Button("Edit") {
+                            HomeSwipeButton("Edit", systemImage: "pencil") {
                                 onEditWorkspace(server.id, workspace.id)
                             }
-                            .tint(VoiceMuxAccent.fill)
 
-                            Button("Delete", role: .destructive) {
+                            HomeSwipeButton("Delete", systemImage: "trash", role: .destructive) {
                                 onDeleteWorkspace(workspace.id)
                             }
-                            .tint(.red)
                         }
                         .homeListRowSurface(opening: server.id, session: workspace.sessionName)
                     }
@@ -1619,26 +1616,24 @@ private struct ConnectionLibraryView: View {
                     }
                 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    Button("Delete", role: .destructive) {
+                    // Asks first (`serverPendingDeletion`'s alert).
+                    HomeSwipeButton("Delete", systemImage: "trash", role: .destructive) {
                         serverPendingDeletion = server
                     }
-                    .tint(.red)
 
                     if let latest {
-                        Button("Resume") {
+                        HomeSwipeButton("Resume", systemImage: "play.fill") {
                             onConnect(latest.id)
                         }
-                        .tint(VoiceMuxAccent.fill)
                     }
                 }
                 .swipeActions(edge: .leading) {
-                    Button("New Session") {
+                    HomeSwipeButton("New Session", systemImage: "plus") {
                         beginNewWorkspace(
                             for: server.id,
                             showsServerSummary: true
                         )
                     }
-                    .tint(VoiceMuxAccent.fill)
                 }
                 .homeListRowSurface()
             }
@@ -2141,14 +2136,42 @@ private struct DeviceKeyInfoButton: View {
     }
 }
 
+/// A Home swipe action: its glyph alone, on the theme's accent, the same accent as the rows' glyphs, Delete
+/// included. VoiceOver reads `title` among the row's actions.
+private struct HomeSwipeButton: View {
+    let title: String
+    let systemImage: String
+    var role: ButtonRole?
+    let action: () -> Void
+    @Environment(\.voicemuxAppTheme) private var theme
+
+    init(_ title: String, systemImage: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.role = role
+        self.action = action
+    }
+
+    var body: some View {
+        Button(role: role, action: action) {
+            Label(title, systemImage: systemImage)
+                .labelStyle(.iconOnly)
+        }
+        .tint(theme.map(VoiceMuxAccent.color(for:)) ?? VoiceMuxAccent.fill)
+        .accessibilityLabel(title)
+    }
+}
+
 /// Home's row icon, as Mail's mailbox list draws one: the glyph alone, tinted with the theme's accent.
 private struct LibraryHomeRowIcon: View {
     let systemName: String
+    /// Read from the environment, so a theme change redraws the glyph in the new accent.
+    @Environment(\.voicemuxAppTheme) private var theme
 
     var body: some View {
         Image(systemName: systemName)
             .font(.system(size: 18))
-            .foregroundStyle(VoiceMuxAccent.fill)
+            .foregroundStyle(theme.map(VoiceMuxAccent.color(for:)) ?? VoiceMuxAccent.fill)
             .frame(width: 26)
             .accessibilityHidden(true)
     }

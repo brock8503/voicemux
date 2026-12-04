@@ -2265,6 +2265,39 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.otherElements["terminal.input.ready"].waitForExistence(timeout: 2))
     }
 
+    /// A server row swipes on both edges to glyph-only buttons that VoiceOver still names, and Home has no
+    /// way to reorder servers.
+    func testServerRowSwipesShowGlyphOnlyActionsAndHomeHasNoReorder() {
+        app.launchEnvironment.merge(
+            [
+                "VOICEMUX_UI_TESTING": "1",
+                "VOICEMUX_DEBUG_SEED_CONNECTION": "1",
+                "VOICEMUX_DEBUG_SERVER_HOST": "example.com",
+                "VOICEMUX_DEBUG_SERVER_USERNAME": "tester",
+                "VOICEMUX_DEBUG_SERVER_PASSWORD": "password",
+            ],
+            uniquingKeysWith: { _, new in new }
+        )
+        app.launch()
+
+        let server = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
+        XCTAssertTrue(server.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["library.servers.edit"].exists, "Home still offers to reorder servers")
+
+        server.swipeRight()
+        let newSession = app.buttons["New Session"]
+        XCTAssertTrue(newSession.waitForExistence(timeout: 2), "no New Session on the leading edge")
+        XCTAssertFalse(app.staticTexts["New Session"].exists, "the leading swipe shows its title")
+        server.swipeLeft()
+        XCTAssertTrue(newSession.waitForNonExistence(timeout: 2))
+
+        server.swipeLeft()
+        let delete = app.buttons["Delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 2), "no Delete on the trailing edge")
+        XCTAssertTrue(app.buttons["Resume"].exists, "no Resume on the trailing edge")
+        XCTAssertFalse(app.staticTexts["Delete"].exists, "the trailing swipe shows its titles")
+    }
+
     func testDeleteServerAsksFirst() {
         app.launchEnvironment.merge(
             [
