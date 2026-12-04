@@ -29,6 +29,7 @@ struct VoiceMuxApp: App {
     init() {
         VoiceMuxLaunchHeader.current.log()
         VoiceMuxMetricKitSubscriber.shared.start()
+        VoiceMuxSystemConditionLog.shared.start()
         NotificationCenter.default.addObserver(
             forName: UIApplication.willTerminateNotification, object: nil, queue: nil
         ) { _ in VoiceMuxLog.flush() }

@@ -121,3 +121,57 @@ final class VoiceMuxMetricKitSubscriber: NSObject, MXMetricManagerSubscriber, @u
         }
     }
 }
+
+/// Logs what the system does to the app as a whole: memory warnings, with the app's footprint then, thermal state
+/// and Low Power Mode changes.
+final class VoiceMuxSystemConditionLog: @unchecked Sendable {
+    static let shared = VoiceMuxSystemConditionLog()
+    private var observers: [NSObjectProtocol] = []
+
+    func start() {
+        guard observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil
+        ) { _ in
+            VoiceMuxLog.warning(.app, "memory.warning", ["footprint_mb": Self.footprintMegabytes()])
+        })
+        observers.append(center.addObserver(
+            forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: nil
+        ) { _ in
+            VoiceMuxLog.info(.app, "thermal.changed", ["state": Self.label(ProcessInfo.processInfo.thermalState)])
+        })
+        observers.append(center.addObserver(
+            forName: Notification.Name.NSProcessInfoPowerStateDidChange, object: nil, queue: nil
+        ) { _ in
+            VoiceMuxLog.info(.app, "lowPower.changed", ["on": ProcessInfo.processInfo.isLowPowerModeEnabled])
+        })
+        VoiceMuxLog.info(.app, "conditions", [
+            "thermal": Self.label(ProcessInfo.processInfo.thermalState),
+            "low_power": ProcessInfo.processInfo.isLowPowerModeEnabled,
+            "footprint_mb": Self.footprintMegabytes(),
+        ])
+    }
+
+    /// The app's memory footprint as iOS counts it toward its limit, in megabytes.
+    static func footprintMegabytes() -> Int {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? Int(info.phys_footprint / 1_000_000) : -1
+    }
+
+    private static func label(_ state: ProcessInfo.ThermalState) -> String {
+        switch state {
+        case .nominal: "nominal"
+        case .fair: "fair"
+        case .serious: "serious"
+        case .critical: "critical"
+        @unknown default: "unknown"
+        }
+    }
+}

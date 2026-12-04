@@ -2072,6 +2072,10 @@ final class VoiceMuxRootModel: ObservableObject {
     func handleAppLifecyclePhase(_ phase: GhosttyAppLifecyclePhase) {
         if phase != currentAppLifecyclePhase {
             reconnectLog.record("phase", [("phase", "\(phase)")])
+            VoiceMuxLog.info(.app, "lifecycle.phase", [
+                "phase": "\(phase)", "sessions": activeSessions.count,
+                "footprint_mb": VoiceMuxSystemConditionLog.footprintMegabytes(),
+            ])
         }
         currentAppLifecyclePhase = phase
         if phase == .background {
