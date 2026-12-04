@@ -271,15 +271,15 @@ extension View {
 enum VoiceMuxFontAppearance {
     @MainActor
     static func apply() {
-        let title: [NSAttributedString.Key: Any] = [.font: VoiceMuxFont.uiFont(.headline, weight: .semibold)]
+        let title: [NSAttributedString.Key: Any] = [.font: barFont(.headline, weight: .semibold)]
         let largeTitle: [NSAttributedString.Key: Any] = [.font: VoiceMuxFont.uiFont(.largeTitle, weight: .bold)]
         // The subtitle under a title (a server's user and host); without a color it would draw as primary text.
         let subtitle: [NSAttributedString.Key: Any] = [
-            .font: VoiceMuxFont.uiFont(.footnote),
+            .font: barFont(.footnote),
             .foregroundColor: UIColor.secondaryLabel,
         ]
 
-        let doneButton: [NSAttributedString.Key: Any] = [.font: VoiceMuxFont.uiFont(.body, weight: .semibold)]
+        let doneButton: [NSAttributedString.Key: Any] = [.font: barFont(.body, weight: .semibold)]
 
         func style(_ appearance: UINavigationBarAppearance) {
             appearance.titleTextAttributes = title
@@ -307,7 +307,7 @@ enum VoiceMuxFontAppearance {
         bar.compactScrollEdgeAppearance = scrollEdge
         bar.scrollEdgeAppearance = scrollEdge
 
-        let buttonFont: [NSAttributedString.Key: Any] = [.font: VoiceMuxFont.uiFont(.body)]
+        let buttonFont: [NSAttributedString.Key: Any] = [.font: barFont(.body)]
         for state in [UIControl.State.normal, .highlighted, .disabled, .focused] {
             UIBarButtonItem.appearance().setTitleTextAttributes(buttonFont, for: state)
         }
@@ -315,6 +315,22 @@ enum VoiceMuxFontAppearance {
         let segmentFont: [NSAttributedString.Key: Any] = [.font: VoiceMuxFont.uiFont(.footnote, weight: .medium)]
         UISegmentedControl.appearance().setTitleTextAttributes(segmentFont, for: .normal)
         UISegmentedControl.appearance().setTitleTextAttributes(segmentFont, for: .selected)
+    }
+
+    /// A navigation bar's inline title, subtitle and buttons stop growing at the system's extra large size, as
+    /// UIKit's own do: past it, "New Server" and a server's name truncated between the bar's buttons. The large
+    /// content viewer shows them bigger on a long press.
+    static func barFont(
+        _ style: UIFont.TextStyle,
+        weight: UIFont.Weight = .regular,
+        compatibleWith traits: UITraitCollection? = nil
+    ) -> UIFont {
+        let font = VoiceMuxFont.uiFont(style, weight: weight, compatibleWith: traits)
+        let largest = UIFont.preferredFont(
+            forTextStyle: style,
+            compatibleWith: UITraitCollection(preferredContentSizeCategory: .extraLarge)
+        ).pointSize
+        return font.pointSize > largest ? font.withSize(largest) : font
     }
 }
 

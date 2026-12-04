@@ -80,4 +80,26 @@ final class VoiceMuxFontTests: XCTestCase {
         XCTAssertEqual(VoiceMuxFont.faceName(for: .bold), "JetBrainsMono-Bold")
         XCTAssertEqual(VoiceMuxFont.uiFont(.body).fontName, "JetBrainsMono-Regular")
     }
+
+    /// The navigation bar's title stops at the system's extra large size, so at the accessibility sizes it
+    /// doesn't truncate between the bar's buttons, while body text goes on growing.
+    @MainActor
+    func testBarTitleStopsGrowingAtExtraLarge() {
+        VoiceMuxFontScale.shared.update(terminalFontSize: nil)
+        let largest = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+        let extraLarge = UIFont.preferredFont(
+            forTextStyle: .headline,
+            compatibleWith: UITraitCollection(preferredContentSizeCategory: .extraLarge)
+        ).pointSize
+        let title = VoiceMuxFontAppearance.barFont(.headline, weight: .semibold, compatibleWith: largest)
+        XCTAssertEqual(title.pointSize, extraLarge, accuracy: 0.01)
+        XCTAssertEqual(title.fontName, "JetBrainsMono-SemiBold")
+        XCTAssertGreaterThan(VoiceMuxFont.uiFont(.headline, compatibleWith: largest).pointSize, extraLarge)
+
+        let regular = UITraitCollection(preferredContentSizeCategory: .large)
+        XCTAssertEqual(
+            VoiceMuxFontAppearance.barFont(.headline, compatibleWith: regular).pointSize,
+            VoiceMuxFont.uiFont(.headline, compatibleWith: regular).pointSize
+        )
+    }
 }
