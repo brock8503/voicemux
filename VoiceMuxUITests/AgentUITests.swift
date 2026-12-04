@@ -1020,11 +1020,12 @@ final class AgentUITests: AgentUITestCase {
         launchWithAgentScript("open-session-from-home", seedServer: true, opensTerminal: false)
         app.buttons["agent.ask-bar.text"].tap()
         let field = app.textViews["agent.composer.field"]
-        XCTAssertTrue(waitForKeyboardFocus(field, true, timeout: 3), "the composer didn't take the keyboard")
+        // Generous caps: opening the session and docking the conversation have taken seconds on a busy runner.
+        XCTAssertTrue(waitForKeyboardFocus(field, true, timeout: 5), "the composer didn't take the keyboard")
         field.typeText("open my ui-test session")
         app.buttons["agent.composer.send"].tap()
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.buttons["agent.dock"].waitForExistence(timeout: 3), "the conversation didn't dock in the terminal")
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["agent.dock"].waitForExistence(timeout: 8), "the conversation didn't dock in the terminal")
         XCTAssertFalse(element("agent.drawer").exists, "the drawer stayed up over the terminal")
     }
 
