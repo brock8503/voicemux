@@ -2926,7 +2926,7 @@ private struct TerminalToolbarKeyAddView: View {
     }
 
     private func section(_ title: String, _ keys: [TerminalToolbarKey]) -> some View {
-        Section(title) {
+        Section(voiceMuxHeader: title) {
             ForEach(keys, id: \.self) { key in
                 Button(key.settingsTitle) {
                     add(key)
