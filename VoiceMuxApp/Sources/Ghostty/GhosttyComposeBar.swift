@@ -246,6 +246,9 @@ private struct GhosttyComposerInputLayout: Layout {
 }
 
 struct GhosttyComposeBar: View {
+    /// The side of the bar's round controls' frames (attach, dictation, send): a full 44-point touch.
+    static let controlSide: CGFloat = 44
+
     /// What every composer's empty field says: the terminal's, the agent's and Home's.
     static let placeholder = "Compose\u{2026}"
 
@@ -740,7 +743,7 @@ struct GhosttyComposeBar: View {
             ProgressView()
                 .controlSize(.small)
                 .tint(GhosttyPhoneChromePalette.chromeForeground)
-                .frame(width: 42, height: 42)
+                .frame(width: Self.controlSide, height: Self.controlSide)
         }
     }
 
@@ -771,7 +774,7 @@ struct GhosttyComposeBar: View {
                     GhosttyPhoneChromePalette.toolbarButtonPressedFill,
                     in: Circle()
                 )
-                .frame(width: 42, height: 42)
+                .frame(width: Self.controlSide, height: Self.controlSide)
         }
         .buttonStyle(GhosttyComposerPressButtonStyle())
         .accessibilityLabel(accessibilityLabel)
@@ -820,7 +823,7 @@ struct GhosttyComposeBar: View {
                 .font(.system(size: 20, weight: .regular))
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(GhosttyPhoneChromePalette.chromeForeground)
-                .frame(width: 42, height: 42)
+                .frame(width: Self.controlSide, height: Self.controlSide)
                 .contentShape(Rectangle())
         }
         .menuStyle(.button)
@@ -844,7 +847,7 @@ struct GhosttyComposeBar: View {
                 // The menu grows out of the + and shrinks back into it, so the + gives way while it is open.
                 .opacity(attachmentMenu?.coversSource == true ? 0 : 1)
                 .animation(.easeOut(duration: 0.14), value: attachmentMenu?.coversSource)
-                .frame(width: 42, height: 42)
+                .frame(width: Self.controlSide, height: Self.controlSide)
                 .contentShape(Rectangle())
         }
         .buttonStyle(GhosttyComposerPressButtonStyle())
@@ -873,7 +876,7 @@ struct GhosttyComposeBar: View {
                 .font(.system(size: 20, weight: .regular))
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(GhosttyPhoneChromePalette.chromeForeground)
-                .frame(width: 42, height: 42)
+                .frame(width: Self.controlSide, height: Self.controlSide)
         }
         .buttonStyle(GhosttyComposerPressButtonStyle())
         .disabled(!allowsDictation)
@@ -908,7 +911,7 @@ struct GhosttyComposeBar: View {
                 }
             }
                 .frame(width: 34, height: 34)
-                .frame(width: 42, height: 42)
+                .frame(width: Self.controlSide, height: Self.controlSide)
         }
         .buttonStyle(GhosttyComposerPressButtonStyle())
         .disabled(!allowsTap)
@@ -1017,9 +1020,10 @@ private struct GhosttyComposerClearButton: View {
     let action: () -> Void
 
     static let diameter: CGFloat = 20
-    /// The text sits `editingContentInset` (8) in from the bar's edge and the send button's 42 pt frame flush with
-    /// it, so the send button's centre is 21 - 8 = 13 pt in from the text's trailing edge.
-    static let centreFromTextEdge: CGFloat = 13
+    /// The text sits `editingContentInset` (8) in from the bar's edge and the send button's frame
+    /// (`GhosttyComposeBar.controlSide`) flush with it, so the send button's centre is half that, less 8, in from
+    /// the text's trailing edge.
+    static let centreFromTextEdge: CGFloat = GhosttyComposeBar.controlSide / 2 - 8
     /// The text's trailing room: the button's width from its centre outwards, and a gap.
     static let textClearance: CGFloat = centreFromTextEdge + diameter / 2 + 6
     private static let tapSize: CGFloat = 44
