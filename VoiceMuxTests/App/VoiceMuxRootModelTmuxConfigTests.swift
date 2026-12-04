@@ -41,7 +41,8 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         settings: TerminalSettings = .default,
         usesTmuxConfigA: Bool = true,
         cache: InMemoryTmuxConfigCacheStore = InMemoryTmuxConfigCacheStore(),
-        cachedA: [String: String]? = nil
+        cachedA: [String: String]? = nil,
+        log: TestLogSink = TestLogSink()
     ) async throws -> Fixture {
         let identityA = SSHIdentity(name: "Alpha", authenticationKind: .password)
         let identityB = SSHIdentity(name: "Bravo", authenticationKind: .password)
@@ -70,7 +71,8 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
             identities: [identityA, identityB],
             settings: settings,
             tmuxConfigCache: cache,
-            terminalScreenModelFactory: models.factory
+            terminalScreenModelFactory: models.factory,
+            logger: log.logger
         )
         try await harness.credentialHelper.savePassword("alpha-password", for: serverA.id)
         try await harness.credentialHelper.savePassword("bravo-password", for: serverB.id)
@@ -467,6 +469,54 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         let problems = fixture.model.tmuxConfigProblems(serverID: fixture.serverA.id)
         XCTAssertEqual(problems.map(\.option), ["@voicemux-theme", "@voicemux-font"])
         XCTAssertEqual(fixture.model.tmuxConfigProblems(serverID: fixture.serverB.id), [])
+    }
+
+    func testLiveReadLogsReloadAppliedWithCountsAndNoValues() async throws {
+        let log = TestLogSink()
+        let fixture = try await makeFixture(log: log)
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        try fixture.receive(
+            ["@voicemux-theme": "sentinelneon", "@voicemux-font-size": "17"],
+            on: fixture.workspaceA
+        )
+
+        let applied = log.lines("tmuxConfig.reloadApplied")
+        XCTAssertEqual(applied.count, 1, "\(log.lines)")
+        XCTAssertTrue(log.contains("info", "settings", "tmuxConfig.reloadApplied"))
+        XCTAssertTrue(applied[0].contains(" server=Alpha "), applied[0])
+        XCTAssertTrue(applied[0].contains(" server_id=\(fixture.serverA.id.uuidString) "), applied[0])
+        XCTAssertTrue(applied[0].hasSuffix(" options=2 problems=1 source=live"), applied[0])
+
+        let problems = log.lines("tmuxConfig.problems")
+        XCTAssertEqual(problems.count, 1)
+        XCTAssertTrue(problems[0].contains(" count=1 codes=invalid-enum options=@voicemux-theme"), problems[0])
+
+        XCTAssertFalse(log.lines.contains { $0.contains("sentinelneon") }, "option values stay out of the log: \(log.lines)")
+    }
+
+    func testCachedReadLogsReloadAppliedFromTheCache() async throws {
+        let log = TestLogSink()
+        let fixture = try await makeFixture(cachedA: ["@voicemux-theme": "latte"], log: log)
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        XCTAssertTrue(log.lines("tmuxConfig.reloadApplied").contains { $0.hasSuffix(" options=1 problems=0 source=cache") },
+                      "\(log.lines)")
+        XCTAssertTrue(log.lines("tmuxConfig.problems").isEmpty, "no problems, no problems line")
+    }
+
+    func testOptingOutLogsForgotten() async throws {
+        let log = TestLogSink()
+        let fixture = try await makeFixture(log: log)
+        try await openBothWithThemes(fixture)
+
+        var optedOut = fixture.serverA
+        optedOut.usesTmuxConfig = false
+        try await fixture.harness.profileRepository.saveServer(optedOut)
+        await fixture.model.showLibrary()
+
+        let forgotten = log.lines("tmuxConfig.forgotten")
+        XCTAssertEqual(forgotten.count, 1, "\(log.lines)")
+        XCTAssertTrue(forgotten[0].hasSuffix(" reason=optedOut"), forgotten[0])
+        XCTAssertTrue(forgotten[0].contains(" server=Alpha "), forgotten[0])
     }
 
     func testHapticsFollowTheSessionOnScreen() async throws {

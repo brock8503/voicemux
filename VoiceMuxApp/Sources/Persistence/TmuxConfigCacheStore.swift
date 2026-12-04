@@ -14,25 +14,45 @@ protocol TmuxConfigCacheStore: Sendable {
     func delete(serverID: UUID) async
 }
 
-/// Keeps each server's entry in `tmux-config/<uuid>.json` under the VoiceMux storage root.
+/// Keeps each server's entry in `tmux-config/<uuid>.json` under the VoiceMux storage root. A cache is only an
+/// optimization, so a failure is logged and otherwise treated as no entry; a missing file is no failure.
 actor FileBackedTmuxConfigCacheStore: TmuxConfigCacheStore {
     private let directory: URL
+    private let logger: VoiceMuxLogger
 
-    init(rootURL: URL) {
+    init(rootURL: URL, logger: VoiceMuxLogger = .shared) {
         directory = rootURL.appendingPathComponent("tmux-config", isDirectory: true)
+        self.logger = logger
     }
 
     func load(serverID: UUID) async -> TmuxConfigCacheEntry? {
-        // A cache is only an optimization: an unreadable file is the same as no file.
-        try? await store(for: serverID).load().first
+        do {
+            return try await store(for: serverID).load().first
+        } catch {
+            logger.log(.warning, .settings, "tmuxConfig.cacheLoadFailed",
+                       ["server_id": serverID.uuidString], error: error)
+            return nil
+        }
     }
 
     func save(_ entry: TmuxConfigCacheEntry, serverID: UUID) async {
-        try? await store(for: serverID).save([entry])
+        do {
+            try await store(for: serverID).save([entry])
+        } catch {
+            logger.log(.warning, .settings, "tmuxConfig.cacheSaveFailed",
+                       ["server_id": serverID.uuidString], error: error)
+        }
     }
 
     func delete(serverID: UUID) async {
-        try? FileManager.default.removeItem(at: fileURL(for: serverID))
+        do {
+            try FileManager.default.removeItem(at: fileURL(for: serverID))
+        } catch CocoaError.fileNoSuchFile {
+            // Nothing cached: already as wanted.
+        } catch {
+            logger.log(.warning, .settings, "tmuxConfig.cacheDeleteFailed",
+                       ["server_id": serverID.uuidString], error: error)
+        }
     }
 
     private func fileURL(for serverID: UUID) -> URL {

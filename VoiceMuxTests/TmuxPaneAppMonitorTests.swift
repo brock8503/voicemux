@@ -8,6 +8,8 @@ final class TmuxPaneAppMonitorTests: XCTestCase {
     @MainActor
     private final class Script {
         var acceptsSubscription = true
+        /// What a refused subscribe throws: by default tmux's `%error` reply, as tmux 3.1 sends.
+        var subscribeFailure: any Error = TmuxCommandError.commandFailed("unknown flag -B")
         var failsPolls = false
         var apps: [UInt64: String] = [3: " Claude \n"]
         private(set) var commands: [String] = []
@@ -15,7 +17,7 @@ final class TmuxPaneAppMonitorTests: XCTestCase {
         func run(_ command: String) async throws -> String {
             commands.append(command)
             if command.hasPrefix("refresh-client -B '\(TmuxPaneAppMonitor.subscriptionName):") {
-                if !acceptsSubscription { throw Failure() }
+                if !acceptsSubscription { throw subscribeFailure }
                 return ""
             }
             if command.hasPrefix("display-message") {
@@ -30,7 +32,13 @@ final class TmuxPaneAppMonitorTests: XCTestCase {
         var polls: [String] { commands.filter { $0.hasPrefix("display-message") } }
     }
 
-    private final class Counter { var changes = 0; var refusals = 0; var failures = 0; var polled: [(TmuxPaneID, String)] = [] }
+    private final class Counter {
+        var changes = 0
+        var refusals = 0
+        var subscribeFailures = 0
+        var failures = 0
+        var polled: [(TmuxPaneID, String)] = []
+    }
 
     private func makeMonitor(_ script: Script, _ clock: ManualClock, _ counter: Counter) -> TmuxPaneAppMonitor {
         let monitor = TmuxPaneAppMonitor(
@@ -38,7 +46,8 @@ final class TmuxPaneAppMonitorTests: XCTestCase {
             clock: clock,
             pollInterval: .seconds(3),
             failures: RepeatedFailureFilter { _ in counter.failures += 1 },
-            logRefusal: { _ in counter.refusals += 1 }
+            logRefusal: { _ in counter.refusals += 1 },
+            logSubscribeFailure: { _ in counter.subscribeFailures += 1 }
         )
         monitor.onChange = { counter.changes += 1 }
         monitor.onFocusedApp = { counter.polled.append(($0, $1)) }
@@ -195,6 +204,52 @@ final class TmuxPaneAppMonitorTests: XCTestCase {
         while counter.failures < 2 { await settle() }
         XCTAssertEqual(counter.failures, 2, "a failure after a recovery logs again")
         monitor.isAttached = false
+    }
+
+    func testTmuxErrorReplyIsRefusalButTransportErrorIsNot() async {
+        // tmux 3.1 answers with a `%error` block: a refusal, and the focused pane is polled instead.
+        let refusing = Script(), refusedCounter = Counter()
+        refusing.acceptsSubscription = false
+        let refusedClock = ManualClock()
+        let refused = makeMonitor(refusing, refusedClock, refusedCounter)
+        refused.isAttached = true
+        refused.wantsApps = true
+        refused.isSelected = true
+        await settle()
+        XCTAssertEqual(refusedCounter.refusals, 1)
+        XCTAssertEqual(refusedCounter.subscribeFailures, 0)
+        let polling = await refusedClock.waitForPendingSleepers(1)
+        XCTAssertTrue(polling, "a refusal falls back to the poll")
+        refused.isAttached = false
+
+        // A lost connection is not tmux refusing: no poll, and the next change tries the subscription again.
+        let dropping = Script(), droppedCounter = Counter()
+        dropping.acceptsSubscription = false
+        dropping.subscribeFailure = TmuxCommandError.connectionLost
+        let droppedClock = ManualClock()
+        let dropped = makeMonitor(dropping, droppedClock, droppedCounter)
+        dropped.isAttached = true
+        dropped.wantsApps = true
+        await settle()
+        XCTAssertEqual(droppedCounter.refusals, 0)
+        XCTAssertEqual(droppedCounter.subscribeFailures, 1)
+        dropped.isSelected = true
+        await settle()
+        XCTAssertEqual(dropping.subscribes.count, 2, "a failed subscribe isn't a refusal; it is tried again")
+        XCTAssertEqual(droppedClock.startedSleeps, 0, "only a refusal polls")
+        dropped.isAttached = false
+
+        // A cancelled subscribe is neither.
+        let cancelling = Script(), cancelledCounter = Counter()
+        cancelling.acceptsSubscription = false
+        cancelling.subscribeFailure = CancellationError()
+        let cancelled = makeMonitor(cancelling, ManualClock(), cancelledCounter)
+        cancelled.isAttached = true
+        cancelled.wantsApps = true
+        await settle()
+        XCTAssertEqual(cancelledCounter.refusals, 0)
+        XCTAssertEqual(cancelledCounter.subscribeFailures, 0)
+        cancelled.isAttached = false
     }
 
     func testRouterSendsEachSubscriptionToItsOwner() {

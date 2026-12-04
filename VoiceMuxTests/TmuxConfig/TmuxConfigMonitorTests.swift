@@ -13,6 +13,8 @@ final class TmuxConfigMonitorTests: XCTestCase {
         var failRevisions = 0
         /// Takes `refresh-client -B` as tmux 3.2 does; by default it refuses it, as tmux 3.1 does.
         var acceptsSubscription = false
+        /// What a refused subscribe throws: by default tmux's `%error` reply, as tmux 3.1 sends.
+        var subscribeFailure: any Error = TmuxCommandError.commandFailed("unknown flag -B")
         /// Holds each options read until `releaseReads`.
         var holdsReads = false
         private var heldReads: [CheckedContinuation<Void, Never>] = []
@@ -45,7 +47,7 @@ final class TmuxConfigMonitorTests: XCTestCase {
             }
             if command == TmuxConfigMonitor.subscribeCommand {
                 subscribeCalls += 1
-                if !acceptsSubscription { throw Failure() }
+                if !acceptsSubscription { throw subscribeFailure }
                 return ""
             }
             XCTAssertEqual(command, TmuxConfigMonitor.readCommand)
@@ -56,8 +58,13 @@ final class TmuxConfigMonitorTests: XCTestCase {
         }
     }
 
-    private func makeMonitor(_ script: Script, clock: ManualClock) -> TmuxConfigMonitor {
-        let monitor = TmuxConfigMonitor(run: { try await script.run($0) }, clock: clock, pollInterval: interval)
+    private func makeMonitor(_ script: Script, clock: ManualClock, log: TestLogSink = TestLogSink()) -> TmuxConfigMonitor {
+        let monitor = TmuxConfigMonitor(
+            run: { try await script.run($0) },
+            clock: clock,
+            pollInterval: interval,
+            logger: log.logger
+        )
         monitor.onOptions = { script.record($0) }
         return monitor
     }
@@ -348,6 +355,129 @@ final class TmuxConfigMonitorTests: XCTestCase {
         await waitFor({ script.subscribeCalls == 2 }, "a new attach didn't subscribe again")
         await waitForNoTimer(clock)
         monitor.stop()
+    }
+
+    // MARK: Logging
+
+    func testSubscriptionChangeLogsChangeSeen() async {
+        let script = Script(revisions: ["a"])
+        script.acceptsSubscription = true
+        let log = TestLogSink()
+        let monitor = makeMonitor(script, clock: ManualClock(), log: log)
+        monitor.start()
+        await waitForOptions(script, 1)
+        await waitFor({ log.contains("info", "tmux", "tmuxConfig.subscribed") }, "the subscription was never logged")
+        XCTAssertEqual(log.lines("tmuxConfig.changeSeen").count, 1)
+        XCTAssertTrue(log.contains("info", "settings", "tmuxConfig.changeSeen"))
+        XCTAssertTrue(log.lines("tmuxConfig.changeSeen")[0].hasSuffix(" revision=a previous=none via=start"))
+
+        script.revisions = ["b"]
+        monitor.subscriptionChanged(name: "voicemux-rev", value: "b")
+        await waitForOptions(script, 2)
+        let seen = log.lines("tmuxConfig.changeSeen")
+        XCTAssertEqual(seen.count, 2)
+        XCTAssertTrue(seen.last?.hasSuffix(" revision=b previous=a via=subscription") == true, "\(seen)")
+        XCTAssertFalse(log.lines.contains { $0.contains("@voicemux-font-size") }, "option values stay out of the log")
+        monitor.stop()
+    }
+
+    func testPollLogsChangeSeen() async {
+        let script = Script(revisions: ["a", "b"])
+        let clock = ManualClock()
+        let log = TestLogSink()
+        let monitor = makeMonitor(script, clock: clock, log: log)
+        monitor.start()
+        await waitForTimer(clock)
+        await tick(clock)
+        XCTAssertTrue(log.lines("tmuxConfig.changeSeen").last?.hasSuffix(" revision=b previous=a via=poll") == true)
+        await tick(clock)
+        XCTAssertEqual(log.lines("tmuxConfig.changeSeen").count, 2, "an unchanged revision logs nothing")
+        monitor.stop()
+    }
+
+    func testFailedReadLogsReloadFailed() async {
+        let script = Script(revisions: ["a"])
+        script.failReads = 1
+        let clock = ManualClock()
+        let log = TestLogSink()
+        let monitor = makeMonitor(script, clock: clock, log: log)
+        monitor.start()
+        await waitForTimer(clock)
+        await waitFor({ !log.lines("tmuxConfig.reloadFailed").isEmpty }, "the failed read was never logged")
+        let failed = log.lines("tmuxConfig.reloadFailed")
+        XCTAssertEqual(failed.count, 1)
+        XCTAssertTrue(log.contains("error", "settings", "tmuxConfig.reloadFailed"))
+        XCTAssertTrue(failed[0].contains("error_type=Failure"), failed[0])
+        monitor.stop()
+    }
+
+    func testRepeatedRevisionFailuresLogOnce() async {
+        let script = Script(revisions: ["a"])
+        let clock = ManualClock()
+        let log = TestLogSink()
+        let monitor = makeMonitor(script, clock: clock, log: log)
+        monitor.start()
+        await waitForTimer(clock)
+        script.failRevisions = 3
+        await tick(clock)
+        await tick(clock)
+        await tick(clock)
+        XCTAssertEqual(log.lines("tmuxConfig.revisionFailed").count, 1, "a dead connection logs once, not per poll")
+        XCTAssertTrue(log.contains("warning", "settings", "tmuxConfig.revisionFailed"))
+        XCTAssertTrue(log.lines("tmuxConfig.revisionRecovered").isEmpty)
+
+        await tick(clock)
+        XCTAssertEqual(log.lines("tmuxConfig.revisionRecovered").count, 1)
+        XCTAssertTrue(log.contains("info", "settings", "tmuxConfig.revisionRecovered"))
+
+        script.failRevisions = 1
+        await tick(clock)
+        XCTAssertEqual(log.lines("tmuxConfig.revisionFailed").count, 2, "a failure after a recovery logs again")
+        monitor.stop()
+    }
+
+    func testTmuxErrorReplyIsRefusalButTransportErrorIsNot() async {
+        // tmux 3.1 answers `refresh-client -B` with a `%error` block: polling stays for this attach.
+        let refusing = Script(revisions: ["a"])
+        let refusedLog = TestLogSink()
+        let refused = makeMonitor(refusing, clock: ManualClock(), log: refusedLog)
+        refused.start()
+        await waitFor({ refusing.subscribeCalls == 1 }, "the monitor never tried to subscribe")
+        await waitFor({ !refusedLog.lines("tmuxConfig.subscriptionRefused").isEmpty }, "the refusal was never logged")
+        XCTAssertTrue(refusedLog.contains("info", "tmux", "tmuxConfig.subscriptionRefused"))
+        XCTAssertTrue(refusedLog.lines("tmuxConfig.subscriptionRefused")[0].contains(" fallback=poll"))
+        XCTAssertTrue(refusedLog.lines("tmuxConfig.subscribeFailed").isEmpty)
+        refused.appDidBecomeActive()
+        await waitForOptions(refusing, 2)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(refusing.subscribeCalls, 1, "a refusal holds for the attach")
+        refused.stop()
+
+        // A lost connection is not tmux refusing: it is logged as an error and tried again.
+        let dropping = Script(revisions: ["a"])
+        dropping.subscribeFailure = TmuxCommandError.connectionLost
+        let droppedLog = TestLogSink()
+        let dropped = makeMonitor(dropping, clock: ManualClock(), log: droppedLog)
+        dropped.start()
+        await waitFor({ !droppedLog.lines("tmuxConfig.subscribeFailed").isEmpty }, "the failure was never logged")
+        XCTAssertTrue(droppedLog.contains("error", "tmux", "tmuxConfig.subscribeFailed"))
+        XCTAssertTrue(droppedLog.lines("tmuxConfig.subscribeFailed")[0].contains("error_type=TmuxCommandError"))
+        XCTAssertTrue(droppedLog.lines("tmuxConfig.subscriptionRefused").isEmpty)
+        dropped.appDidBecomeActive()
+        await waitFor({ dropping.subscribeCalls == 2 }, "a failed subscribe isn't a refusal; it is tried again")
+        dropped.stop()
+
+        // A cancelled subscribe is neither.
+        let cancelling = Script(revisions: ["a"])
+        cancelling.subscribeFailure = CancellationError()
+        let cancelledLog = TestLogSink()
+        let cancelled = makeMonitor(cancelling, clock: ManualClock(), log: cancelledLog)
+        cancelled.start()
+        await waitFor({ cancelling.subscribeCalls == 1 }, "the monitor never tried to subscribe")
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(cancelledLog.lines("tmuxConfig.subscribeFailed").isEmpty)
+        XCTAssertTrue(cancelledLog.lines("tmuxConfig.subscriptionRefused").isEmpty)
+        cancelled.stop()
     }
 
     func testSubscribeCommandNamesTheRevision() {

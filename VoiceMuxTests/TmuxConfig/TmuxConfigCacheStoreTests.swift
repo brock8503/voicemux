@@ -61,6 +61,50 @@ final class TmuxConfigCacheStoreTests: XCTestCase {
         XCTAssertNil(loaded)
     }
 
+    func testFailuresAreLoggedButAMissingFileIsNot() async throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let log = TestLogSink()
+        let store = FileBackedTmuxConfigCacheStore(rootURL: root, logger: log.logger)
+        let serverID = UUID()
+
+        _ = await store.load(serverID: serverID)
+        await store.delete(serverID: serverID)
+        XCTAssertEqual(log.lines, [], "no file is not a failure")
+
+        let directory = root.appendingPathComponent("tmux-config", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: directory.appendingPathComponent("\(serverID.uuidString).json"))
+        _ = await store.load(serverID: serverID)
+        XCTAssertTrue(log.contains("warning", "settings", "tmuxConfig.cacheLoadFailed"), "\(log.lines)")
+        XCTAssertTrue(log.lines("tmuxConfig.cacheLoadFailed")[0].contains(" server_id=\(serverID.uuidString) "))
+
+        // A file where the folder should be: neither a save nor a delete can work.
+        try FileManager.default.removeItem(at: directory)
+        try Data("x".utf8).write(to: directory)
+        await store.save(entry, serverID: serverID)
+        XCTAssertTrue(log.contains("warning", "settings", "tmuxConfig.cacheSaveFailed"), "\(log.lines)")
+        XCTAssertFalse(log.lines.contains { $0.contains("@voicemux-theme") || $0.contains("dark") },
+                       "option values stay out of the log")
+    }
+
+    func testAFailedDeleteIsLogged() async throws {
+        let root = temporaryRoot()
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path + "/tmux-config")
+            try? FileManager.default.removeItem(at: root)
+        }
+        let log = TestLogSink()
+        let store = FileBackedTmuxConfigCacheStore(rootURL: root, logger: log.logger)
+        let serverID = UUID()
+        await store.save(entry, serverID: serverID)
+        let directory = root.appendingPathComponent("tmux-config", isDirectory: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+
+        await store.delete(serverID: serverID)
+        XCTAssertTrue(log.contains("warning", "settings", "tmuxConfig.cacheDeleteFailed"), "\(log.lines)")
+    }
+
     func testInMemoryStoreSavesLoadsAndDeletes() async {
         let store = InMemoryTmuxConfigCacheStore()
         let serverID = UUID()

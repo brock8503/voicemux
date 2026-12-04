@@ -20,8 +20,11 @@ enum TmuxCommandError: LocalizedError, Equatable, Sendable {
     /// empty or only a comment, or held a line break or a `;` that would start
     /// a second command.
     case invalidCommand
-    /// tmux answered with an error; the associated text is tmux's message.
+    /// tmux answered with an error (a `%error` reply); the associated text is tmux's message.
     case commandFailed(String)
+    /// tmux didn't take the command, skipped it, or sent a reply that isn't one. Not tmux refusing the
+    /// command, so a caller can tell an old tmux's `%error` from a client that failed.
+    case commandUnanswered(String)
 
     var errorDescription: String? {
         switch self {
@@ -35,6 +38,8 @@ enum TmuxCommandError: LocalizedError, Equatable, Sendable {
             return "A tmux command must be one non-empty command on a single line."
         case .commandFailed(let detail):
             return detail.isEmpty ? "tmux reported an error." : detail
+        case .commandUnanswered(let detail):
+            return detail
         }
     }
 }
@@ -2431,7 +2436,7 @@ final class TmuxSessionController: @unchecked Sendable {
         case GHOSTTY_TMUX_RESULT_NOT_READY, GHOSTTY_TMUX_RESULT_CLOSED:
             return .sessionUnavailable
         default:
-            return .commandFailed("tmux didn't accept the command.")
+            return .commandUnanswered("tmux didn't accept the command.")
         }
     }
 
@@ -2450,9 +2455,9 @@ final class TmuxSessionController: @unchecked Sendable {
             VoiceMuxLog.warning(.tmux, "command.failed", ["tmux": detail])
             return .failure(.commandFailed(detail))
         case GHOSTTY_TMUX_COMMAND_SKIPPED:
-            return .failure(.commandFailed("tmux skipped the command."))
+            return .failure(.commandUnanswered("tmux skipped the command."))
         default:
-            return .failure(.commandFailed("tmux sent an unrecognized reply."))
+            return .failure(.commandUnanswered("tmux sent an unrecognized reply."))
         }
     }
 

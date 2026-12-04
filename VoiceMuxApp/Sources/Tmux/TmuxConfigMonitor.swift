@@ -6,10 +6,11 @@ import Foundation
 ///
 /// On tmux 3.2 and later the revision is pushed instead: after its first read the monitor subscribes to
 /// `@voicemux-rev` (`refresh-client -B`), and once tmux takes that, polling stops and each change it reports
-/// reads the options again. tmux 3.1 refuses the subscription, and polling stays. The subscription belongs to
-/// this client, so each start (a new attach) subscribes again and polls until it succeeds. The first read
-/// comes after the attach, so the subscription is sent once the client takes commands, when tmux's first
-/// report of the value can't be dropped.
+/// reads the options again. tmux 3.1 refuses the subscription with a `%error` reply, and polling stays for the
+/// attach; any other failure to subscribe is logged and tried again on the next forced read. The subscription
+/// belongs to this client, so each start (a new attach) subscribes again and polls until it succeeds. The
+/// first read comes after the attach, so the subscription is sent once the client takes commands, when
+/// tmux's first report of the value can't be dropped.
 @MainActor
 final class TmuxConfigMonitor {
     nonisolated static let readCommand = "show-options -g"
@@ -19,9 +20,17 @@ final class TmuxConfigMonitor {
 
     var onOptions: (@MainActor ([String: String]) -> Void)?
 
+    /// What made a read look at the revision, as the log names it.
+    private enum Trigger: String {
+        case start, poll, subscription
+    }
+
     private let run: @MainActor (String) async throws -> String
     private let clock: any Clock<Duration>
     private let pollInterval: Duration
+    private let logger: VoiceMuxLogger
+    /// A poll's revision fetch fails every few seconds while the link is down; this logs it once.
+    private let revisionFailures: RepeatedFailureFilter
 
     private var isRunning = false
     private var isActive = true
@@ -46,11 +55,17 @@ final class TmuxConfigMonitor {
     init(
         run: @escaping @MainActor (String) async throws -> String,
         clock: any Clock<Duration> = ContinuousClock(),
-        pollInterval: Duration = .seconds(15)
+        pollInterval: Duration = .seconds(15),
+        logger: VoiceMuxLogger = .shared
     ) {
         self.run = run
         self.clock = clock
         self.pollInterval = pollInterval
+        self.logger = logger
+        revisionFailures = RepeatedFailureFilter(
+            report: { error in logger.log(.warning, .settings, "tmuxConfig.revisionFailed", [:], error: error) },
+            reportRecovery: { logger.log(.info, .settings, "tmuxConfig.revisionRecovered", [:]) }
+        )
     }
 
     deinit {
@@ -80,7 +95,7 @@ final class TmuxConfigMonitor {
         }
         let token = generation
         forcedReadTask = Task { [weak self] in
-            await self?.readNow(token: token, force: true)
+            await self?.readNow(token: token, force: true, trigger: .subscription)
         }
     }
 
@@ -117,24 +132,31 @@ final class TmuxConfigMonitor {
         stopPollTimer()
         let token = generation
         forcedReadTask = Task { [weak self] in
-            await self?.readNow(token: token, force: true)
+            await self?.readNow(token: token, force: true, trigger: .start)
             await self?.subscribeIfNeeded(token: token)
         }
         if isActive, !isSubscribed { startPollTimer(token: token) }
     }
 
-    /// Asks tmux to push the revision. Taken, polling stops; refused, it carries on.
+    /// Asks tmux to push the revision. Taken, polling stops. Refused by tmux (a `%error` reply, tmux before
+    /// 3.2), polling carries on for this attach. Any other failure polls too, and the next forced read asks again.
     private func subscribeIfNeeded(token: Int) async {
         guard token == generation, isRunning, !isSubscribed, !subscriptionRefused else { return }
         do {
             _ = try await run(Self.subscribeCommand)
         } catch {
             guard token == generation else { return }
-            subscriptionRefused = true
+            if case TmuxCommandError.commandFailed = error {
+                subscriptionRefused = true
+                logger.log(.info, .tmux, "tmuxConfig.subscriptionRefused", ["fallback": "poll"], error: error)
+            } else if !(error is CancellationError) {
+                logger.log(.error, .tmux, "tmuxConfig.subscribeFailed", [:], error: error)
+            }
             return
         }
         guard token == generation, isRunning else { return }
         isSubscribed = true
+        logger.log(.info, .tmux, "tmuxConfig.subscribed", [:])
         stopPollTimer()
     }
 
@@ -153,7 +175,7 @@ final class TmuxConfigMonitor {
             while !Task.isCancelled {
                 do { try await clock.sleep(for: interval) } catch { return }
                 guard let self else { return }
-                await self.readNow(token: token, force: false)
+                await self.readNow(token: token, force: false, trigger: .poll)
             }
         }
     }
@@ -165,27 +187,44 @@ final class TmuxConfigMonitor {
 
     /// The one read path. Asks for the revision and reads the options when it changed, or whenever `force`
     /// is set. A failed revision fetch skips a poll's read, and a failed read reports nothing; both leave
-    /// the last revision alone, so the next poll tries again.
-    private func readNow(token: Int, force: Bool) async {
+    /// the last revision alone, so the next poll tries again. Both are logged; the fetch's failure once
+    /// until it succeeds again.
+    private func readNow(token: Int, force: Bool, trigger: Trigger) async {
         readsInFlight += 1
         defer {
             readsInFlight -= 1
             if rereadRequested, token == generation, isRunning {
                 rereadRequested = false
                 forcedReadTask = Task { [weak self] in
-                    await self?.readNow(token: token, force: true)
+                    await self?.readNow(token: token, force: true, trigger: .subscription)
                 }
             }
         }
-        let revision = (try? await run(Self.revisionCommand))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let revision: String?
+        do {
+            revision = try await run(Self.revisionCommand).trimmingCharacters(in: .whitespacesAndNewlines)
+            if token == generation { revisionFailures.recovered() }
+        } catch {
+            revision = nil
+            if token == generation, !(error is CancellationError) { revisionFailures.failed(error) }
+        }
         guard token == generation else { return }
         if !force {
             guard let revision, revision != lastRevision else { return }
+        }
+        if let revision, revision != lastRevision {
+            logger.log(.info, .settings, "tmuxConfig.changeSeen", [
+                "revision": revision,
+                "previous": lastRevision ?? "none",
+                "via": trigger.rawValue,
+            ])
         }
         let reply: String
         do {
             reply = try await run(Self.readCommand)
         } catch {
+            guard token == generation, !(error is CancellationError) else { return }
+            logger.log(.error, .settings, "tmuxConfig.reloadFailed", ["via": trigger.rawValue], error: error)
             return
         }
         guard token == generation else { return }

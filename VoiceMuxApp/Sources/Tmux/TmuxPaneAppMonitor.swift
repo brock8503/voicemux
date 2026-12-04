@@ -1,28 +1,5 @@
 import Foundation
 
-/// Logs a failure that repeats once: the first, then another only when the failure differs or after a success,
-/// so a dropped link does not write a line each time it is retried.
-@MainActor
-final class RepeatedFailureFilter {
-    private let report: (any Error) -> Void
-    private var lastFailure: String?
-
-    init(report: @escaping (any Error) -> Void) {
-        self.report = report
-    }
-
-    func failed(_ error: any Error) {
-        let description = String(describing: error)
-        guard description != lastFailure else { return }
-        lastFailure = description
-        report(error)
-    }
-
-    func recovered() {
-        lastFailure = nil
-    }
-}
-
 /// Routes tmux's `%subscription-changed` notifications to whoever subscribed, by the subscription's name.
 @MainActor
 final class TmuxSubscriptionRouter {
@@ -42,8 +19,9 @@ final class TmuxSubscriptionRouter {
 /// Once the session is attached and the server's config names a profile besides `default`, it subscribes to the
 /// app format for every pane (`refresh-client -B`, tmux 3.2 and later); each change tmux reports asks for the
 /// panes' apps again (`onChange`). With no such profile it neither subscribes nor polls, since the apps don't
-/// matter. tmux 3.1 refuses the subscription; the monitor then polls the focused pane's app only, and only while
-/// the session is the one shown and the app is active.
+/// matter. tmux 3.1 refuses the subscription (a `%error` reply); the monitor then polls the focused pane's app
+/// only, and only while the session is the one shown and the app is active. Any other failure to subscribe is
+/// logged and not taken as a refusal: the next change to what the monitor follows subscribes again.
 @MainActor
 final class TmuxPaneAppMonitor {
     nonisolated static let subscriptionName = "voicemux-app"
@@ -88,6 +66,7 @@ final class TmuxPaneAppMonitor {
     private let pollInterval: Duration
     private let failures: RepeatedFailureFilter
     private let logRefusal: (any Error) -> Void
+    private let logSubscribeFailure: (any Error) -> Void
     private var phase = Phase.idle
     private var subscribedFormat: String?
     private var generation = 0
@@ -102,6 +81,9 @@ final class TmuxPaneAppMonitor {
         },
         logRefusal: @escaping (any Error) -> Void = { error in
             VoiceMuxLog.info(.tmux, "paneApps.subscriptionRefused", ["fallback": "poll", "error": String(describing: error)])
+        },
+        logSubscribeFailure: @escaping (any Error) -> Void = { error in
+            VoiceMuxLog.error(.tmux, "paneApps.subscribeFailed", error: error)
         }
     ) {
         self.run = run
@@ -109,6 +91,7 @@ final class TmuxPaneAppMonitor {
         self.pollInterval = pollInterval
         self.failures = failures
         self.logRefusal = logRefusal
+        self.logSubscribeFailure = logSubscribeFailure
     }
 
     deinit {
@@ -163,9 +146,17 @@ final class TmuxPaneAppMonitor {
                 _ = try await self.run(Self.subscribeCommand(appFormat: format))
             } catch {
                 guard token == self.generation else { return }
-                self.phase = .refused
-                self.logRefusal(error)
-                self.updatePoll()
+                if case TmuxCommandError.commandFailed = error {
+                    // tmux's own `%error`: tmux before 3.2 has no subscriptions, so this attach polls.
+                    self.phase = .refused
+                    self.logRefusal(error)
+                    self.updatePoll()
+                } else {
+                    // Not a refusal: the next change subscribes again.
+                    self.phase = .idle
+                    self.subscribedFormat = nil
+                    if !(error is CancellationError) { self.logSubscribeFailure(error) }
+                }
                 return
             }
             guard token == self.generation else { return }

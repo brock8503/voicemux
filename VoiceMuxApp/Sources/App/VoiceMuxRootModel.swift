@@ -811,6 +811,8 @@ final class VoiceMuxRootModel: ObservableObject {
     private var foregroundReconnectOwed: Set<SavedWorkspace.ID> = []
     /// What happened around reconnects, for Settings' "Copy reconnect log".
     let reconnectLog: VoiceMuxReconnectLog
+    /// Where the tmux config's reloads are logged; tests read their own.
+    private let logger: VoiceMuxLogger
     private let networkPathObserver: any VoiceMuxNetworkPathObserving
     private var currentSetupID: UUID?
     private var activeSetupAction: SetupAction?
@@ -824,12 +826,14 @@ final class VoiceMuxRootModel: ObservableObject {
         terminalScreenModelFactory: TerminalScreenModelFactory? = nil,
         composer: GhosttyComposerModel = GhosttyComposerModel(),
         reconnectLog: VoiceMuxReconnectLog = .shared,
+        logger: VoiceMuxLogger = .shared,
         makeNetworkPathObserver: (
             @escaping @Sendable () -> Void
         ) -> any VoiceMuxNetworkPathObserving = { VoiceMuxNetworkPathObserver(onUsablePathChange: $0) }
     ) {
         self.dependencies = dependencies
         self.reconnectLog = reconnectLog
+        self.logger = logger
         let networkRelay = VoiceMuxNetworkPathRelay()
         self.networkPathObserver = makeNetworkPathObserver {
             Task { await dependencies.checkSSHConnections(reason: VoiceMuxSSHRootService.networkCheckReason) }
@@ -3075,12 +3079,14 @@ final class VoiceMuxRootModel: ObservableObject {
         // A server deleted while its session read is gone; caching its options would bring its file back.
         guard let server = library.server(id: serverID) else { return }
         guard server.usesTmuxConfig else {
-            forgetTmuxConfig(serverID: serverID)
+            forgetTmuxConfig(serverID: serverID, reason: .optedOut)
             return
         }
         let entry = TmuxConfigCacheEntry(options: options, readAt: Date())
         writeTmuxConfigCache { await $0.save(entry, serverID: serverID) }
-        setTmuxConfig(TmuxVoiceMuxConfig.parse(options), serverID: serverID)
+        let config = TmuxVoiceMuxConfig.parse(options)
+        logTmuxConfigApplied(config, optionCount: options.count, server: server, source: "live")
+        setTmuxConfig(config, serverID: serverID)
     }
 
     /// Applies the server's cached options, so a session opens with them before its first read. A live read, or
@@ -3095,14 +3101,42 @@ final class VoiceMuxRootModel: ObservableObject {
               tmuxConfigs[server.id] == nil,
               (library.server(id: server.id) ?? server).usesTmuxConfig
         else { return }
-        setTmuxConfig(TmuxVoiceMuxConfig.parse(entry.options), serverID: server.id)
+        let config = TmuxVoiceMuxConfig.parse(entry.options)
+        logTmuxConfigApplied(config, optionCount: entry.options.count, server: server, source: "cache")
+        setTmuxConfig(config, serverID: server.id)
+    }
+
+    /// Logs a read being applied: counts, and each problem's code and option name. Never the options' values,
+    /// nor the problems' messages, which quote them.
+    private func logTmuxConfigApplied(
+        _ config: TmuxVoiceMuxConfig,
+        optionCount: Int,
+        server: SavedServer,
+        source: StaticString
+    ) {
+        logger.log(.info, .settings, "tmuxConfig.reloadApplied", [
+            "server": server.displayName,
+            "server_id": server.id.uuidString,
+            "options": optionCount,
+            "problems": config.problems.count,
+            "source": source,
+        ])
+        guard !config.problems.isEmpty else { return }
+        logger.log(.info, .settings, "tmuxConfig.problems", [
+            "server": server.displayName,
+            "server_id": server.id.uuidString,
+            "count": config.problems.count,
+            "codes": Set(config.problems.map(\.code.rawValue)).sorted().joined(separator: ","),
+            "options": Set(config.problems.map(\.option)).sorted().joined(separator: ","),
+            "source": source,
+        ])
     }
 
     /// Drops the tmux config of each server that opted out or is gone, so its sessions fall back to this
     /// device's settings and the built-in defaults.
     private func forgetTmuxConfigsNoLongerUsed() {
         for serverID in Array(tmuxConfigs.keys) where library.server(id: serverID)?.usesTmuxConfig != true {
-            forgetTmuxConfig(serverID: serverID)
+            forgetTmuxConfig(serverID: serverID, reason: library.server(id: serverID) == nil ? .deleted : .optedOut)
         }
     }
 
@@ -3118,8 +3152,18 @@ final class VoiceMuxRootModel: ObservableObject {
         }
     }
 
-    private func forgetTmuxConfig(serverID: SavedServer.ID) {
+    private enum TmuxConfigForgetReason: String {
+        case optedOut, deleted
+    }
+
+    private func forgetTmuxConfig(serverID: SavedServer.ID, reason: TmuxConfigForgetReason) {
         writeTmuxConfigCache { await $0.delete(serverID: serverID) }
+        guard tmuxConfigs[serverID] != nil else { return }
+        logger.log(.info, .settings, "tmuxConfig.forgotten", [
+            "server": library.server(id: serverID)?.displayName ?? "unknown",
+            "server_id": serverID.uuidString,
+            "reason": reason.rawValue,
+        ])
         setTmuxConfig(nil, serverID: serverID)
     }
 
