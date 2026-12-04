@@ -488,10 +488,10 @@ final class TmuxSessionController: @unchecked Sendable {
     #endif
 
     func pump(_ data: Data) {
-        let enqueuedAt = GhosttyRuntimeTrace.perfEnabled ? GhosttyRuntimeTrace.nowNanos() : 0
+        let enqueuedAt = GhosttyRuntimeTrace.perfStart()
         queue.async { [self, data] in
             guard let client, !shuttingDown else { return }
-            let applyStart = GhosttyRuntimeTrace.perfEnabled ? GhosttyRuntimeTrace.nowNanos() : 0
+            let applyStart = GhosttyRuntimeTrace.perfStart()
             let result = data.withUnsafeBytes { bytes in
                 ghostty_tmux_client_feed(
                     client,

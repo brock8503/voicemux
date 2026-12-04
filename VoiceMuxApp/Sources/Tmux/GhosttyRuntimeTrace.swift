@@ -94,6 +94,12 @@ enum GhosttyRuntimeTrace {
         if isDetailed { VoiceMuxLog.trace(.terminal, "perf thread=\(threadLabel) \(message)") }
     }
 
+    /// The start of a span a `perf` line will time: now when the line will be recorded (VOICEMUX_TRACE_PERF or
+    /// Detailed Logging), else 0, which saves reading the clock.
+    static func perfStart() -> UInt64 {
+        perfEnabled || VoiceMuxLog.isDetailed ? nowNanos() : 0
+    }
+
     /// Runs `body`, logging its entry thread and elapsed time when
     /// VOICEMUX_TRACE_PERF=1.
     static func perfMeasure<T>(_ label: @autoclosure () -> String, _ body: () -> T) -> T {
