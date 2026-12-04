@@ -552,6 +552,7 @@ final class TmuxSessionController: @unchecked Sendable {
             endRenderHoldTracking()
             let exit = action.value.exit
             let detail = decodeTmuxString(exit.detail)
+            VoiceMuxLog.info(.tmux, "exit", ["reason": exit.reason.rawValue, "detail": detail])
             switch exit.reason {
             case GHOSTTY_TMUX_EXIT_UNSUPPORTED_VERSION:
                 publishState(.closed(.unsupportedVersion(detail)))
@@ -618,6 +619,11 @@ final class TmuxSessionController: @unchecked Sendable {
             renderHolds.removeValue(forKey: paneID)
         }
         let didBecomeReady = state != .ready
+        VoiceMuxLog.info(.tmux, "topology", [
+            "windows": snapshot.windows.count, "panes": snapshot.panes.count, "removed": removed.count,
+            "revision": topologyRevision, "first": didBecomeReady,
+        ])
+        if didBecomeReady { VoiceMuxLog.info(.tmux, "state", ["state": "ready"]) }
         state = .ready
         DispatchQueue.main.async {
             if didBecomeReady { self.callbacks.onState(.ready) }
@@ -1989,6 +1995,7 @@ final class TmuxSessionController: @unchecked Sendable {
             reportImmediateFailure(result, request: .setClientSize)
             return false
         }
+        VoiceMuxLog.info(.tmux, "clientSize.sent", ["cols": size.cols, "rows": size.rows])
         return true
     }
 
@@ -2177,6 +2184,7 @@ final class TmuxSessionController: @unchecked Sendable {
     private func publishState(_ next: SessionState) {
         preconditionOnWriterQueue()
         guard state != next else { return }
+        VoiceMuxLog.info(.tmux, "state", ["state": "\(next)", "from": "\(state)"])
         state = next
         DispatchQueue.main.async { self.callbacks.onState(next) }
     }
@@ -2184,6 +2192,7 @@ final class TmuxSessionController: @unchecked Sendable {
     private func handleClientFailure(_ result: ghostty_tmux_result_e) {
         preconditionOnWriterQueue()
         guard !shuttingDown else { return }
+        VoiceMuxLog.error(.tmux, "client.failed", ["result": result.rawValue, "state": "\(state)"])
         failOutstandingPaneDirectoryQueries(with: .sessionUnavailable)
         failOutstandingCommandReplies()
         failOutstandingTrackedInput()
@@ -2216,6 +2225,7 @@ final class TmuxSessionController: @unchecked Sendable {
     }
 
     private func reportRequestFailure(_ request: Request) {
+        VoiceMuxLog.warning(.tmux, "request.failed", ["request": "\(request)", "state": "\(state)"])
         DispatchQueue.main.async { self.callbacks.onRequestFailed(request) }
     }
 
@@ -2300,6 +2310,8 @@ final class TmuxSessionController: @unchecked Sendable {
         case GHOSTTY_TMUX_COMMAND_ERROR_BLOCK:
             let detail = decodeTmuxString(completion.body)
                 .trimmingCharacters(in: .newlines)
+            // tmux's own message; the command, which can hold typed text, isn't logged.
+            VoiceMuxLog.warning(.tmux, "command.failed", ["tmux": detail])
             return .failure(.commandFailed(detail))
         case GHOSTTY_TMUX_COMMAND_SKIPPED:
             return .failure(.commandFailed("tmux skipped the command."))
