@@ -274,9 +274,28 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
         try await withTimeout { try await reply.value }
     }
 
+    /// A session called "it's" is killed, not refused: tmux 3.6a kills it from `'=it'\''s'`, and the `=` keeps
+    /// it from killing "it's-longer" too.
+    func testKillSessionQuotesANameWithAQuote() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        var n = h.nextCommandNumber
+        let reply = Task { try await h.controller.killSession(named: "it's") }
+        try await waitUntil("not written") { h.recorder.hasWrites }
+        XCTAssertEqual(h.recorder.takeStrings(), [#"kill-session -t '=it'\''s'"# + "\n"])
+        h.controller.pump(Data(responseBlock(commandNumber: &n).utf8))
+        try await withTimeout { try await reply.value }
+
+        // A `;` inside the quotes is part of the name, not a second command.
+        let semicolon = Task { try await h.controller.killSession(named: "a;b") }
+        try await waitUntil("not written") { h.recorder.hasWrites }
+        XCTAssertEqual(h.recorder.takeStrings(), ["kill-session -t '=a;b'\n"])
+        h.controller.pump(Data(responseBlock(commandNumber: &n).utf8))
+        try await withTimeout { try await semicolon.value }
+    }
+
     func testKillSessionRejectsUnquotableNames() async throws {
         let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
-        for name in ["it's", "a\nb", ""] {
+        for name in ["a\nb", ""] {
             await XCTAssertThrowsErrorAsync(try await h.controller.killSession(named: name)) {
                 XCTAssertEqual($0 as? TmuxCommandError, .invalidCommand)
             }

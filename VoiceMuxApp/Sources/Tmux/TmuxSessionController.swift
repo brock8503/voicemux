@@ -1475,15 +1475,17 @@ final class TmuxSessionController: @unchecked Sendable {
 
     /// Kills the session called exactly `name`. The target is `=name`, so tmux
     /// matches the name exactly rather than as a prefix or a glob (`dev` must
-    /// not kill `dev-backend`). The name is single-quoted for tmux, so an empty
-    /// one or one holding a quote or a line break is rejected. Killing the
+    /// not kill `dev-backend`). The name is single-quoted for tmux, a quote in it
+    /// written `'\''`; an empty one or one holding a line break is rejected. A
+    /// target isn't a format, so `#` stays as it is. Killing the
     /// session this client is attached to may throw `.sessionUnavailable` even
     /// though the kill succeeded: tmux sends `%exit` and closes before it replies.
     func killSession(named name: String) async throws {
-        guard !name.isEmpty, !name.contains("'"), !name.contains(where: \.isNewline) else {
+        guard !name.isEmpty, !name.contains(where: \.isNewline) else {
             throw TmuxCommandError.invalidCommand
         }
-        _ = try await run("kill-session -t '=\(name)'")
+        let quoted = name.replacingOccurrences(of: "'", with: #"'\''"#)
+        _ = try await run("kill-session -t '=\(quoted)'")
     }
 
     /// The id (`$N`) of the session this client is attached to.
