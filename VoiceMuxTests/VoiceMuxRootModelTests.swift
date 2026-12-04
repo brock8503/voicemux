@@ -1389,11 +1389,12 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(identity.name, "Example Server")
         XCTAssertEqual(identity.authenticationKind, .password)
         XCTAssertEqual(savedCredential, .password("demo-password"))
-        // Discovery runs after the server is saved, not as its verification.
-        let didDiscover = await waitUntil {
-            harness.model.sessionDiscovery(for: serverID).tmux.sessionNames == ["base", "ops"]
+        // Discovery runs after the server is saved, not as its verification. Waited for as it is published, not
+        // polled against a clock a busy runner outran.
+        let didDiscover = await firstPublished(harness.model.$sessionDiscoveries) {
+            ($0[serverID] ?? .idle).tmux.sessionNames == ["base", "ops"]
         }
-        XCTAssertTrue(didDiscover)
+        XCTAssertTrue(didDiscover, "\(harness.model.sessionDiscovery(for: serverID))")
         let verifiedTargets = await verifier.targets()
         let verifiedTarget = try XCTUnwrap(verifiedTargets.first)
         XCTAssertEqual(verifiedTarget.server, server)
@@ -4979,6 +4980,19 @@ final class VoiceMuxRootModelTests: XCTestCase {
             try? await Task.sleep(for: .milliseconds(10))
         }
         return await condition()
+    }
+
+    /// Whether `publisher` publishes a value meeting `condition` (its current one included), within a cap that
+    /// only keeps a broken run from hanging.
+    private func firstPublished<Value>(
+        _ publisher: Published<Value>.Publisher,
+        cap: TimeInterval = 30,
+        where condition: @escaping (Value) -> Bool
+    ) async -> Bool {
+        let published = XCTestExpectation(description: "published")
+        let subscription = publisher.first(where: condition).sink { _ in published.fulfill() }
+        defer { subscription.cancel() }
+        return await XCTWaiter().fulfillment(of: [published], timeout: cap) == .completed
     }
 
     private func waitUntil(
