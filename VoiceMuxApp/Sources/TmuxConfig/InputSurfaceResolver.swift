@@ -92,7 +92,7 @@ enum InputSurfaceResolver {
                 )
             case .shortcut(let shortcut):
                 InputSurfaceItem(
-                    id: "shortcut.\(shortcut.id.uuidString)", label: label ?? shortcut.title, symbol: nil,
+                    id: "shortcut.\(shortcut.id.uuidString).\(index)", label: label ?? shortcut.title, symbol: nil,
                     origin: origin, action: action
                 )
             }

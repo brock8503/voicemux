@@ -92,9 +92,32 @@ final class InputSurfaceResolverTests: XCTestCase {
             ]),
             shortcuts: [review]
         )
-        XCTAssertEqual(ids(items), ["alias.compact.0", "shortcut.\(review.id.uuidString)", "key.enter.2"])
+        XCTAssertEqual(ids(items), ["alias.compact.0", "shortcut.\(review.id.uuidString).1", "key.enter.2"])
         XCTAssertEqual(items.map(\.origin), [.tmux, .device, .device])
         XCTAssertEqual(items[1].action, .shortcut(review))
+    }
+
+    func testIdsAreUniqueWhenAnItemRepeats() {
+        let twice = settings(
+            toolbarAdditions: ["claude": [.shortcut(review.id)], "*": [.shortcut(review.id), .key(.tab)]],
+            composerAdditions: ["*": [.shortcut(review.id)]],
+            composerBase: [.shortcut(review.id), .key(.tab), .key(.tab)]
+        )
+        let config = TmuxVoiceMuxConfig.parse([
+            "@voicemux-alias-compact": compact,
+            "@voicemux-toolbar-claude": "esc esc @compact @compact tab",
+        ])
+        let lists = [
+            InputSurfaceResolver.items(kind: .toolbar, profile: "claude", config: config, settings: twice, shortcuts: [review]),
+            InputSurfaceResolver.items(kind: .composer, profile: "claude", config: nil, settings: twice, shortcuts: [review]),
+        ]
+        for items in lists {
+            XCTAssertEqual(Set(ids(items)).count, items.count, "\(ids(items))")
+        }
+        XCTAssertEqual(lists[1].filter { $0.action == .shortcut(review) }.count, 2)
+        XCTAssertEqual(ids(lists[1]), ids(InputSurfaceResolver.items(
+            kind: .composer, profile: "claude", config: nil, settings: twice, shortcuts: [review]
+        )))
     }
 
     func testLabelPrecedence() {
