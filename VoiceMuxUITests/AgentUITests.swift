@@ -324,35 +324,27 @@ final class AgentUITests: AgentUITestCase {
         }
     }
 
-    /// Rows fade out as they reach the surface at the bottom instead of running hard against it: the fade's top
-    /// edge sits about 20 points above the compose bar's top, then above the drawer's.
-    func testBottomFadeEndsAboveTheComposeBarAndTheDrawer() {
+    /// The bottom fade mirrors the top one, so it is the same short band at the screen's bottom edge whatever is
+    /// at the bottom: the toolbar, the compose bar or the drawer.
+    func testBottomFadeKeepsItsHeightWhateverIsAtTheBottom() {
         launchWithAgentScript("live-on-start")
         startAgentDocked()
         let fadeTop = app.descendants(matching: .any)["terminal.bottom-fade.top"].firstMatch
         XCTAssertTrue(fadeTop.waitForExistence(timeout: 5))
-
-        app.buttons["terminal.composer.toggle"].tap()
-        let composer = app.descendants(matching: .any)["terminal.composer.bounds"].firstMatch
-        XCTAssertTrue(composer.waitForExistence(timeout: 3))
-        let aboveComposer = NSPredicate { _, _ in fadeTop.frame.minY <= composer.frame.minY - 15 }
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: aboveComposer, object: nil)], timeout: 3),
-            .completed, "fade top \(fadeTop.frame.minY), compose bar top \(composer.frame.minY)"
-        )
+        let screenBottom = app.windows.firstMatch.frame.maxY
+        let height = screenBottom - fadeTop.frame.minY
+        XCTAssertLessThanOrEqual(height, 50, "the bottom fade reaches up past the screen's edge band: \(height)")
 
         app.buttons["agent.dock"].tap()
         let drawer = app.descendants(matching: .any)["agent.drawer"].firstMatch
         XCTAssertTrue(drawer.waitForExistence(timeout: 3))
-        // The drawer's content starts a little below the sheet's rounded edge, which the fade straddles.
-        let aboveDrawer = NSPredicate { _, _ in
-            let gap = drawer.frame.minY - fadeTop.frame.minY
-            return gap >= 25 && gap <= 55
-        }
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: aboveDrawer, object: nil)], timeout: 3),
-            .completed, "fade top \(fadeTop.frame.minY), drawer top \(drawer.frame.minY)"
-        )
+        XCTAssertEqual(screenBottom - fadeTop.frame.minY, height, accuracy: 1, "the drawer moved the fade")
+        dragSheet(drawer, toY: 0.98)
+        XCTAssertTrue(drawer.waitForNonExistence(timeout: 4))
+
+        app.buttons["terminal.composer.toggle"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["terminal.composer.bounds"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertEqual(screenBottom - fadeTop.frame.minY, height, accuracy: 1, "the compose bar moved the fade")
     }
 
     /// The toolbar's keys and buttons, and the agent bar's, take touches over their group's full height, at

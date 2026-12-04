@@ -1,74 +1,53 @@
 import SwiftUI
 
-/// A soft blur and shadow where the terminal runs under the floating top bar and toolbar, in the manner of
-/// iOS's scroll edge effect: text fades into the bars instead of being cut by them.
+/// A soft blur and shadow at the screen's top and bottom edges, where the terminal runs under the floating top
+/// bar and toolbar, in the manner of iOS's scroll edge effect. The two edges mirror each other.
 struct TerminalEdgeFade: View {
     enum Edge { case top, bottom }
 
-    /// How strongly each edge blurs and darkens.
-    struct Style {
+    /// How strongly the fade blurs and darkens.
+    struct Style: Equatable {
         /// The blur's strength.
         let materialOpacity: Double
         /// The tint's opacity at the screen's edge, and partway in (at `location`), fading to none at the far end.
-        let tintStops: [(opacity: Double, location: CGFloat)]
+        let tintStops: [TintStop]
         /// How far from the edge the effect stays at full strength before it fades out.
         let solidFraction: CGFloat
 
-        /// Under the status bar and top bar, which cover most of it.
-        static let top = Style(materialOpacity: 0.35, tintStops: [(0.45, 0), (0, 1)], solidFraction: 0.45)
-        /// Below the toolbar, where nothing else covers the rows: they blur and darken into the screen's edge.
-        static let bottom = Style(materialOpacity: 0.85, tintStops: [(0.6, 0), (0.48, 0.4), (0, 1)], solidFraction: 0.4)
-    }
-
-    /// How far above the surface at the bottom the bottom fade ends, as the top fade ends below the top bar,
-    /// and how far below that surface's top edge it reaches full strength.
-    static let bottomMargin: CGFloat = 20
-
-    /// How far above the drawer's top edge its fade reaches.
-    static let drawerFadeAbove: CGFloat = 32
-
-    /// Where the bottom fade sits, measured up from the screen's bottom edge.
-    struct BottomFrame: Equatable {
-        /// From the fade's bottom to its top.
-        var height: CGFloat
-        /// From the screen's bottom edge to the fade's bottom.
-        var bottom: CGFloat
-        /// The part, at its top, over which it fades out.
-        var fadeLength: CGFloat
-    }
-
-    /// The bottom fade for the surface at the bottom, whose top edge it straddles: rows fade out as they reach
-    /// it instead of running hard against it, and it carries on to the screen's edge. Over the bar, the toolbar
-    /// and the compose bar, which don't cover the strip below them, so no row shows sharp there. Under the
-    /// agent's drawer as well, whose sheet floats clear of the screen's sides and bottom with rounded corners,
-    /// so the rows in those gaps soften with the rest of its edge. In one coordinate space: `chromeTop` is the
-    /// top of the bar, toolbar and compose bar, and `drawerTop` the drawer's top while it is up.
-    static func bottomFrame(screenBottom: CGFloat, chromeTop: CGFloat, drawerTop: CGFloat?) -> BottomFrame {
-        if let drawerTop, drawerTop < chromeTop {
-            // Above the drawer's solid edge the fade has only what is above to show in, unlike the bars' with
-            // their transparent stretches, so it reaches a little higher there to read as a fade.
-            return BottomFrame(
-                height: max(0, screenBottom - drawerTop + drawerFadeAbove), bottom: 0, fadeLength: drawerFadeAbove
-            )
+        struct TintStop: Equatable {
+            let opacity: Double
+            let location: CGFloat
         }
-        // The bars are glass the rows show through, so the fade carries on fading a little way under them.
-        return BottomFrame(
-            height: max(0, screenBottom - chromeTop + bottomMargin), bottom: 0, fadeLength: 2 * bottomMargin
+
+        /// Under the status bar and top bar, which cover most of it; the bottom edge mirrors it.
+        static let top = Style(
+            materialOpacity: 0.35,
+            tintStops: [TintStop(opacity: 0.45, location: 0), TintStop(opacity: 0, location: 1)],
+            solidFraction: 0.45
         )
+    }
+
+    /// How tall the fade is at `edge`: half of the top bar's reach, the safe area and 20 points, at the top, and
+    /// the same at the bottom, measured up from the screen's bottom edge, whatever surface is there.
+    static func height(of edge: Edge, safeAreaTop: CGFloat) -> CGFloat {
+        (safeAreaTop + 20) / 2
+    }
+
+    /// How the fade at `edge` blurs and darkens: the bottom mirrors the top.
+    static func style(of edge: Edge) -> Style {
+        .top
     }
 
     let edge: Edge
     let height: CGFloat
-    /// The part, at the far end from the edge, over which it fades out; nil for the style's own proportion.
-    var fadeLength: CGFloat?
     /// The terminal's background, so the shadow darkens toward the edge without a grey cast.
     let tint: Color
 
     var body: some View {
         let toward: UnitPoint = edge == .top ? .top : .bottom
         let away: UnitPoint = edge == .top ? .bottom : .top
-        let style = edge == .top ? Style.top : Style.bottom
-        let solidFraction = fadeLength.map { height > 0 ? max(0, 1 - $0 / height) : 0 } ?? style.solidFraction
+        let style = Self.style(of: edge)
+        let solidFraction = style.solidFraction
         Rectangle()
             .fill(.ultraThinMaterial)
             .opacity(style.materialOpacity)
