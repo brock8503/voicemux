@@ -49,4 +49,14 @@ final class VoiceMuxPathChangeReasonTests: XCTestCase {
         let presentation = TerminalRuntimeStatusPresentation.projection(for: .reconnecting(.pathChange))
         XCTAssertEqual(presentation.label, "Reconnecting")
     }
+
+    /// The screen that was showing stays up while it reconnects, and its scroll places carry over, as after the
+    /// keepalive's close.
+    @MainActor func testAPathChangeReconnectKeepsTheLastScreen() {
+        let lost = TerminalDisconnectReason(kind: .transportIO, message: "x", closedForPathChange: true)
+        XCTAssertEqual(
+            VoiceMuxRootModel.lastScreenDecision(runtimeState: .disconnected(lost), source: .pathChange, hasFrozenFrame: false),
+            .freeze
+        )
+    }
 }
