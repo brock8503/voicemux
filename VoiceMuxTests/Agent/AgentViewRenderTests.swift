@@ -245,7 +245,7 @@ final class AgentViewRenderTests: XCTestCase {
         struct Composer: View {
             @State var text: String
             let isEnabled: Bool
-            var body: some View { AgentComposerView(text: $text, isEnabled: isEnabled, onSend: { _ in }) }
+            var body: some View { AgentComposerView(text: $text, isEnabled: isEnabled, onSend: { _, _ in }) }
         }
         let host = await show(VStack {
             Composer(text: "", isEnabled: true)
@@ -271,7 +271,7 @@ final class AgentViewRenderTests: XCTestCase {
             @State var focus = true
             let sent: Sent
             var body: some View {
-                AgentComposerView(text: $text, isEnabled: true, focusRequest: $focus, onSend: { sent.messages.append($0) })
+                AgentComposerView(text: $text, isEnabled: true, focusRequest: $focus, onSend: { message, _ in sent.messages.append(message) })
             }
         }
         let sent = Sent()

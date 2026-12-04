@@ -267,9 +267,9 @@ import Foundation
     /// Sends a message written in the drawer, starting a text conversation for it when none is connecting or
     /// live; the drawer stays up. A message sent before the conversation is live waits for it, and goes back into
     /// the draft if the conversation fails or ends first, as when no agent is set up.
-    func sendStartingConversation(_ text: String) async {
+    func sendStartingConversation(_ text: String, dictated: Bool = false) async {
         // Kept before anything is tried, so a send that fails or never finishes doesn't lose it.
-        let historyID = composerHistory?.recordBeforeSend(text, target: .agent)
+        let historyID = composerHistory?.recordBeforeSend(text, target: .agent, dictated: dictated)
         if phase == .live, transport != nil, pendingSend == nil {
             await deliver(text, historyIDs: historyID.map { [$0] } ?? [])
             return

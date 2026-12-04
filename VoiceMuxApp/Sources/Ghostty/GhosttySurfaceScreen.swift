@@ -2475,7 +2475,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 },
                 sendEnter: {
                     await sendComposerEnter(to: surfaceID)
-                }
+                },
+                historyPath: [navigationLocation.session, navigationLocation.window, navigationLocation.pane]
+                    .compactMap { $0 }
             )
         )
     }

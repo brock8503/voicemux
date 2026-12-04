@@ -43,6 +43,8 @@ struct GhosttyComposerSubmissionDestination {
     let prepareTerminalInput: () -> Void
     let sendPaste: (String) async -> Bool
     let sendEnter: () async -> Bool
+    /// The session, window and pane it goes to, for the composer history.
+    var historyPath: [String] = []
 
     nonisolated static func label(sessionName: String?, windowName: String?) -> String? {
         let parts = [sessionName, windowName]
@@ -99,11 +101,14 @@ final class GhosttyComposerModel: ObservableObject {
             guard oldValue != draft else { return }
             clearStatusMessage()
             if draft.isEmpty, isHeldInput { isHeldInput = false }
+            if draft.isEmpty { usedDictation = false }
         }
     }
     /// The draft holds what was typed into the terminal while it reconnected, which the compose bar marks. It
     /// ends once the draft is emptied, by an edit, the clear button or a send, or the composer is closed.
     @Published private(set) var isHeldInput = false
+    /// Whether dictation wrote into the draft since it was last empty, for its history entry.
+    private(set) var usedDictation = false
     @Published var attachments: [GhosttyPendingAttachment] = []
     /// How many photos the draft has named, so a removed photo's number is never given to another photo. It starts
     /// again once the draft holds no photo.
@@ -213,6 +218,7 @@ final class GhosttyComposerModel: ObservableObject {
             draft: draft,
             onTranscript: { [weak self] transcript in
                 self?.draft = transcript
+                self?.usedDictation = true
             },
             onFailure: { [weak self] message in
                 self?.statusMessage = message
@@ -452,7 +458,12 @@ final class GhosttyComposerModel: ObservableObject {
         statusMessage = nil
         // Kept before anything is tried, so a send that fails or never finishes doesn't lose it.
         historyEntryID = history?.recordBeforeSend(
-            session.draft, target: .terminal(label: destination.destinationLabel)
+            session.draft,
+            target: .terminal(
+                label: destination.destinationLabel,
+                path: destination.historyPath.isEmpty ? nil : destination.historyPath
+            ),
+            dictated: usedDictation
         )
         submissionTask = Task { @MainActor [weak self] in
             await self?.performSubmission(session, to: destination)

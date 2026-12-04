@@ -111,6 +111,59 @@ final class ComposerHistoryStoreTests: XCTestCase {
     }
 }
 
+/// What the Settings section shows of the history.
+@MainActor
+final class ComposerHistoryViewTests: XCTestCase {
+    private func entry(_ text: String, _ date: Date, _ target: ComposerHistoryTarget = .agent) -> ComposerHistoryEntry {
+        ComposerHistoryEntry(id: UUID(), text: text, date: date, target: target, outcome: .sent, dictated: nil)
+    }
+
+    func testDaysAreNewestFirstUnderTodayYesterdayAndTheDate() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let now = Date(timeIntervalSince1970: 1_796_400_000)
+        let entries = [
+            entry("older", now.addingTimeInterval(-3 * 86_400)),
+            entry("yesterday", now.addingTimeInterval(-86_400)),
+            entry("today 1", now.addingTimeInterval(-60)),
+            entry("today 2", now),
+        ]
+        let days = ComposerHistoryView.days(entries, now: now, calendar: calendar)
+        XCTAssertEqual(days.map(\.title).prefix(2), ["Today", "Yesterday"])
+        XCTAssertEqual(days.count, 3)
+        XCTAssertEqual(days[0].entries.map(\.text), ["today 2", "today 1"])
+        XCTAssertEqual(days[2].entries.map(\.text), ["older"])
+    }
+
+    func testTheRowsBreadcrumbAndBadge() {
+        XCTAssertEqual(ComposerHistoryTarget.terminal(label: "init: voicemux", path: ["init", "voicemux", "claude"]).breadcrumb,
+                       "init › voicemux › claude")
+        XCTAssertEqual(ComposerHistoryTarget.terminal(label: "init: voicemux").breadcrumb, "init: voicemux")
+        XCTAssertEqual(ComposerHistoryTarget.agent.breadcrumb, "Agent")
+        XCTAssertEqual(ComposerHistoryView.outcomeLabel(.sent), "Sent")
+        XCTAssertEqual(ComposerHistoryView.outcomeLabel(.failed), "Failed to send")
+        XCTAssertEqual(ComposerHistoryView.outcomeLabel(.rejected), "Failed to send")
+        XCTAssertEqual(ComposerHistoryView.footnote, "Kept on this iPhone only, last 500 messages. Never logged or exported.")
+    }
+
+    /// Entries saved before dictation and the full path were kept still read.
+    func testOlderEntriesStillDecode() throws {
+        let json = #"[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","text":"ls","date":0,"target":{"terminal":{"label":"main"}},"outcome":"sent"}]"#
+        let entries = try JSONDecoder().decode([ComposerHistoryEntry].self, from: Data(json.utf8))
+        XCTAssertEqual(entries.first?.target, .terminal(label: "main"))
+        XCTAssertEqual(entries.first?.isDictated, false)
+    }
+
+    /// Dictation in the draft is kept with the message.
+    func testADictatedDraftIsKeptAsDictated() async {
+        let recorder = ComposerHistoryRecorder()
+        let session = AgentSession(transportFactory: { throw AgentConfigurationError.missingAgent }, contextProvider: { [:] },
+                                   composerHistory: recorder)
+        await session.sendStartingConversation("said aloud", dictated: true)
+        XCTAssertEqual(recorder.dictated, [true])
+    }
+}
+
 /// Records in memory, for the composers' tests.
 @MainActor final class ComposerHistoryRecorder: ComposerHistoryRecording {
     struct Recorded: Equatable {
@@ -120,11 +173,13 @@ final class ComposerHistoryStoreTests: XCTestCase {
     }
 
     private(set) var recorded: [UUID: Recorded] = [:]
+    private(set) var dictated: [Bool] = []
     private var order: [UUID] = []
 
     var all: [Recorded] { order.compactMap { recorded[$0] } }
 
-    func recordBeforeSend(_ text: String, target: ComposerHistoryTarget) -> UUID? {
+    func recordBeforeSend(_ text: String, target: ComposerHistoryTarget, dictated: Bool) -> UUID? {
+        self.dictated.append(dictated)
         let id = UUID()
         recorded[id] = Recorded(text: text, target: target, outcome: .pending)
         order.append(id)

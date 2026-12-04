@@ -3,8 +3,19 @@ import Foundation
 /// Where a composer message went: the terminal's compose bar (named by its session and window when known) or
 /// the agent's drawer.
 enum ComposerHistoryTarget: Codable, Equatable, Sendable {
-    case terminal(label: String?)
+    /// `path` is the session, window and pane, as the terminal's title shows them; older entries have only the
+    /// short label.
+    case terminal(label: String?, path: [String]? = nil)
     case agent
+
+    /// What the history row says: "init › voicemux › claude", or "Agent".
+    var breadcrumb: String {
+        switch self {
+        case .agent: "Agent"
+        case .terminal(let label, let path):
+            path.flatMap { $0.isEmpty ? nil : $0.joined(separator: " › ") } ?? label ?? "Terminal"
+        }
+    }
 }
 
 /// What became of a composer message. It is kept as `pending` before the send is tried, so a send that never
@@ -24,12 +35,16 @@ struct ComposerHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     let date: Date
     let target: ComposerHistoryTarget
     var outcome: ComposerHistoryOutcome
+    /// Whether dictation wrote any of it; nil in entries from before this was kept.
+    var dictated: Bool?
+
+    var isDictated: Bool { dictated ?? false }
 }
 
 /// Records a composer message before its send and its outcome after; `ComposerHistoryStore` is the app's.
 @MainActor protocol ComposerHistoryRecording: AnyObject {
     /// Keeps `text` as pending, unless saving is off or it is empty; the id to give its outcome with.
-    func recordBeforeSend(_ text: String, target: ComposerHistoryTarget) -> UUID?
+    func recordBeforeSend(_ text: String, target: ComposerHistoryTarget, dictated: Bool) -> UUID?
     func setOutcome(_ outcome: ComposerHistoryOutcome, for id: UUID?)
 }
 
@@ -74,9 +89,11 @@ struct ComposerHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
-    func recordBeforeSend(_ text: String, target: ComposerHistoryTarget) -> UUID? {
+    func recordBeforeSend(_ text: String, target: ComposerHistoryTarget, dictated: Bool = false) -> UUID? {
         guard isSaving, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        let entry = ComposerHistoryEntry(id: UUID(), text: text, date: now(), target: target, outcome: .pending)
+        let entry = ComposerHistoryEntry(
+            id: UUID(), text: text, date: now(), target: target, outcome: .pending, dictated: dictated
+        )
         entries.append(entry)
         trim()
         save()

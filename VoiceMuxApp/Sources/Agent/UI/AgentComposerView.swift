@@ -13,7 +13,8 @@ struct AgentComposerView: View {
     var focusRequest: Binding<Bool> = .constant(false)
     /// While the agent's voice conversation has the microphone.
     var isDictationBlocked = false
-    let onSend: (String) -> Void
+    /// Called with the message and whether dictation wrote any of it.
+    let onSend: (String, Bool) -> Void
 
     @StateObject private var composer = GhosttyComposerModel()
     @State private var responderHandoff = GhosttyKeyboardResponderHandoff()
@@ -110,9 +111,10 @@ struct AgentComposerView: View {
     }
 
     private func send() {
+        let dictated = composer.usedDictation
         Self.send(from: composer, isEnabled: isEnabled) { message in
             text = ""
-            onSend(message)
+            onSend(message, dictated)
         }
     }
 

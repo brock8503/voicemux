@@ -966,6 +966,10 @@ private struct VoiceMuxWorkspaceShell: View {
             Task { await model.showAgentActivity(activity) }
         })
         .environment(\.logExportSessions, { [model] in model.logExportSessionLines() })
+        .environment(\.composerHistoryInsert, ComposerHistoryInsertAction { [composer = model.composer] text in
+            composer.draft = composer.draft.isEmpty ? text : composer.draft + " " + text
+            composer.open()
+        })
         // Offers starting voice to the dock, the drawer and the Ask bar.
         .agentVoiceMode(audio: model.agentAudio, docking: agentDrawerDocking)
         // Outside the agent's sheet, so the drawer and the voice screen see the calls too.
@@ -2726,6 +2730,18 @@ private struct TerminalSettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("settings.shortcuts")
+
+                NavigationLink {
+                    ComposerHistoryView(store: ComposerHistoryStore.shared)
+                } label: {
+                    Label {
+                        Text("Composer History")
+                    } icon: {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .foregroundStyle(VoiceMuxAccent.fill)
+                    }
+                }
+                .accessibilityIdentifier("settings.composer-history")
             }
             .homeListRowSurface()
 

@@ -84,8 +84,8 @@ struct AgentDrawerView: View {
                 text: $session.composerDraft,
                 focusRequest: $session.composerFocusRequested,
                 isDictationBlocked: session.mode == .voice
-            ) { text in
-                Task { await session.sendStartingConversation(text) }
+            ) { text, dictated in
+                Task { await session.sendStartingConversation(text, dictated: dictated) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
