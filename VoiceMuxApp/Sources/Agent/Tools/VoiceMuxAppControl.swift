@@ -42,6 +42,10 @@ import GhosttyKit
 
     static let stillRunningNote = "The command may still be running. Call read_pane to check."
     static let sessionClosed = AgentControlError.failed("The session closed while the command was running.")
+    /// A dropped connection leaves the session, and the command, running in tmux.
+    static let connectionDropped = AgentControlError.failed(
+        "The connection dropped while the command was running. It keeps running in tmux: read the pane once the session reconnects."
+    )
 
     private weak var model: VoiceMuxRootModel?
     private let waiting: Waiting
@@ -360,6 +364,8 @@ import GhosttyKit
             return AgentPaneText(pane: Self.paneID(capture.paneID), text: capture.text, truncated: capture.truncated)
         } catch TmuxCommandError.sessionUnavailable where whileRunning {
             throw Self.sessionClosed
+        } catch TmuxCommandError.connectionLost where whileRunning {
+            throw Self.connectionDropped
         } catch TmuxCommandError.paneUnavailable {
             throw AgentControlError.failed("Pane \(Self.paneID(paneID)) is no longer in the session.")
         } catch let error as TmuxCommandError {
@@ -474,6 +480,8 @@ import GhosttyKit
                 throw AgentControlError.failed("Pane \(Self.paneID(paneID)) closed while the command was running.")
             } catch TmuxSessionController.PaneCurrentDirectoryError.sessionUnavailable {
                 throw Self.sessionClosed
+            } catch TmuxSessionController.PaneCurrentDirectoryError.connectionLost {
+                throw Self.connectionDropped
             } catch {
                 atShell = nil
                 continue

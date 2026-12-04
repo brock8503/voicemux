@@ -536,6 +536,30 @@ final class VoiceMuxAppControlTests: XCTestCase {
         }
     }
 
+    /// A dropped connection isn't a closed session: tmux keeps running the command, so the agent is told to read
+    /// the pane once the session has reconnected rather than that the session closed.
+    func testRunCommandWhoseConnectionDropsSaysTheCommandKeepsRunning() async throws {
+        let transport = ScriptedTmuxServerTransport { [polls = ScriptedAnswers(["make"], then: "drop")] line in
+            guard line == Self.currentCommandQuery else { return Self.reply(line) }
+            let answer = polls.next()
+            return answer == "drop" ? .drop : .body(answer)
+        }
+        let (fixture, control) = try await makeControl(transport: transport)
+        try await control.openSession(server: "Build Host", session: "main")
+        let window = try await showPane(of: fixture.model)
+        defer { window.isHidden = true }
+
+        do {
+            _ = try await control.runCommand("make", pane: nil, budget: .seconds(115))
+            XCTFail("expected the run to fail")
+        } catch {
+            XCTAssertEqual(error as? AgentControlError, .failed(
+                "The connection dropped while the command was running. It keeps running in tmux: "
+                    + "read the pane once the session reconnects."
+            ))
+        }
+    }
+
     func testTypeTextPastesThenPressesEnterInThePane() async throws {
         let transport = ScriptedTmuxServerTransport(respond: Self.reply)
         let (fixture, control) = try await makeControl(transport: transport)

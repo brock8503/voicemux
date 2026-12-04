@@ -10,6 +10,8 @@ actor ScriptedTmuxServerTransport: TmuxControlTransport {
         case error(String)
         /// tmux exits without answering, as it does after killing the session its client is in.
         case exit
+        /// The connection drops without an answer, as when the network goes; tmux and the session go on.
+        case drop
     }
 
     nonisolated let receivedBytes: AsyncThrowingStream<Data, Error>
@@ -80,6 +82,9 @@ actor ScriptedTmuxServerTransport: TmuxControlTransport {
             case .exit:
                 continuation.yield(Data("%exit\n".utf8))
                 continuation.finish()
+                return
+            case .drop:
+                continuation.finish(throwing: URLError(.networkConnectionLost))
                 return
             }
         }

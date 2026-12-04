@@ -198,8 +198,9 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
         h.controller.transportClosed()
         await drain(h.controller)
         let controller = h.controller
+        // A closed transport lost the connection; the session goes on in tmux.
         await XCTAssertThrowsErrorAsync(try await withTimeout { try await controller.run("list-sessions") }) {
-            XCTAssertEqual($0 as? TmuxCommandError, .sessionUnavailable)
+            XCTAssertEqual($0 as? TmuxCommandError, .connectionLost)
         }
         await drain(h.controller)
         XCTAssertFalse(h.recorder.hasWrites)

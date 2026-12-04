@@ -12,6 +12,8 @@ private func decodeTmuxString(_ bytes: ghostty_tmux_bytes_s) -> String {
 /// Why a tmux command sent through `TmuxSessionController.run(_:)` failed.
 enum TmuxCommandError: LocalizedError, Equatable, Sendable {
     case sessionUnavailable
+    /// The connection to tmux was lost; the session goes on in tmux, and a reconnect attaches to it again.
+    case connectionLost
     case paneUnavailable
     /// The command can't go out as exactly one command with one reply: it was
     /// empty or only a comment, or held a line break or a `;` that would start
@@ -24,6 +26,8 @@ enum TmuxCommandError: LocalizedError, Equatable, Sendable {
         switch self {
         case .sessionUnavailable:
             return "The tmux session is no longer available."
+        case .connectionLost:
+            return "The connection to the tmux server was lost."
         case .paneUnavailable:
             return "That pane is not in the current tmux session."
         case .invalidCommand:
@@ -153,6 +157,8 @@ final class TmuxSessionController: @unchecked Sendable {
 
     enum PaneCurrentDirectoryError: LocalizedError, Equatable, Sendable {
         case sessionUnavailable
+        /// The connection to tmux was lost; the session goes on in tmux.
+        case connectionLost
         case paneUnavailable
         case commandSkipped
         case commandFailed(String)
@@ -162,6 +168,8 @@ final class TmuxSessionController: @unchecked Sendable {
             switch self {
             case .sessionUnavailable:
                 return "The terminal session is no longer available."
+            case .connectionLost:
+                return "The connection to the tmux server was lost."
             case .paneUnavailable:
                 return "The originating terminal pane is no longer available."
             case .commandSkipped:
@@ -400,8 +408,9 @@ final class TmuxSessionController: @unchecked Sendable {
     func transportClosed(_ reason: DetachReason = .transportClosed) {
         queue.async { [self] in
             guard !shuttingDown else { return }
-            failOutstandingPaneDirectoryQueries(with: .sessionUnavailable)
-            failOutstandingCommandReplies()
+            let isLost = Self.losesConnection(reason)
+            failOutstandingPaneDirectoryQueries(with: isLost ? .connectionLost : .sessionUnavailable)
+            failOutstandingCommandReplies(with: isLost ? .connectionLost : .sessionUnavailable)
             failOutstandingTrackedInput()
             deferredNavigationIntent = nil
             successfulMutationRequiredAfterRevision = nil
@@ -1988,7 +1997,7 @@ final class TmuxSessionController: @unchecked Sendable {
     ) {
         preconditionOnWriterQueue()
         guard let client, outboundSink != nil, !shuttingDown else {
-            completion(.failure(.sessionUnavailable))
+            completion(.failure(isConnectionLost ? .connectionLost : .sessionUnavailable))
             return
         }
         guard retainedPaneIDs.contains(paneID) else {
@@ -2016,7 +2025,7 @@ final class TmuxSessionController: @unchecked Sendable {
     ) {
         preconditionOnWriterQueue()
         guard let client, outboundSink != nil, !shuttingDown, isAttached else {
-            completion(.failure(.sessionUnavailable))
+            completion(.failure(isConnectionLost ? .connectionLost : .sessionUnavailable))
             return
         }
         let (result, token) = enqueueCommandTokenOnWriter(command, client: client)
@@ -2304,14 +2313,26 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    private func failOutstandingCommandReplies() {
+    private func failOutstandingCommandReplies(with error: TmuxCommandError = .sessionUnavailable) {
         preconditionOnWriterQueue()
         let completions = outstandingCommandReplies()
         requestsByToken = requestsByToken.filter {
             guard case .commandReply = $0.value else { return true }
             return false
         }
-        completions.forEach { $0(.failure(.sessionUnavailable)) }
+        completions.forEach { $0(.failure(error)) }
+    }
+
+    /// Whether `reason` lost the connection to tmux, rather than tmux ending the client: the session goes on in
+    /// tmux, so a command running in it keeps running.
+    private static func losesConnection(_ reason: DetachReason) -> Bool {
+        reason == .transportClosed || reason == .keepaliveTimeout
+    }
+
+    /// The connection to tmux was lost and nothing has shut this controller down since.
+    private var isConnectionLost: Bool {
+        guard !shuttingDown, case .detached(let reason?) = state else { return false }
+        return Self.losesConnection(reason)
     }
 
     private func outstandingTrackedInputCompletions() -> [@Sendable (Bool) -> Void] {
