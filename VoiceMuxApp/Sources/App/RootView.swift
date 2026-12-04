@@ -2476,22 +2476,32 @@ private struct TerminalSettingsView: View {
         _settings = State(initialValue: settings.wrappedValue)
     }
 
-    /// Segmented at regular sizes; a menu at accessibility sizes, where segment labels clip.
+    /// Segmented at regular sizes; a menu at accessibility sizes, where segment labels clip. The menu is the app's
+    /// own, since a menu-style Picker draws its value in the system font and tint.
     @ViewBuilder
     private var themePicker: some View {
-        let picker = Picker("Terminal theme", selection: themeBinding) {
-            ForEach(TerminalTheme.allCases) { theme in
-                Text(theme.pickerTitle).tag(theme)
-            }
-        }
         if dynamicTypeSize.isAccessibilitySize {
-            picker
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("settings.theme")
+            VoiceMuxMenuPicker(
+                title: "Terminal theme",
+                selection: themeBinding,
+                valueTitle: settings.theme.pickerTitle
+            ) {
+                themeOptions
+            }
+            .tint(.secondary)
+            .accessibilityIdentifier("settings.theme")
         } else {
-            picker
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("settings.theme")
+            Picker("Terminal theme", selection: themeBinding) {
+                themeOptions
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("settings.theme")
+        }
+    }
+
+    private var themeOptions: some View {
+        ForEach(TerminalTheme.allCases) { theme in
+            Text(theme.pickerTitle).tag(theme)
         }
     }
 

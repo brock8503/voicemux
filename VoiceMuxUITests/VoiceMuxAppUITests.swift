@@ -65,6 +65,25 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.switches["settings.use-default-font"].isHittable)
     }
 
+    /// At the largest text size the theme is a menu, the app's own like Typeface's, read as its title and the
+    /// theme in use, and it still changes the theme.
+    func testThemeIsAMenuAtTheLargestTextSize() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        launchSimulatorApp()
+        app.buttons["library.settings"].firstMatch.tap()
+        let theme = app.buttons["settings.theme"]
+        for _ in 0..<3 where !theme.isHittable {
+            settingsForm.swipeUp()
+        }
+        XCTAssertTrue(theme.waitForExistence(timeout: 3))
+        XCTAssertTrue(theme.label.hasPrefix("Terminal theme, "), "read as \(theme.label)")
+        theme.tap()
+        let latte = app.buttons["Latte"]
+        XCTAssertTrue(latte.waitForExistence(timeout: 2), "the menu didn't open")
+        latte.tap()
+        XCTAssertTrue(waitForLabel(theme, "Terminal theme, Latte"))
+    }
+
     /// The typeface menu reads as the picker it replaced: its title, then the face in use.
     func testTypefaceMenuNamesTheFaceInUse() {
         launchSimulatorApp()
