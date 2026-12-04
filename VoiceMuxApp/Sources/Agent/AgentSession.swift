@@ -149,6 +149,8 @@ import Foundation
             return
         }
         let carriesOn = mode == .voice && self.mode == .text && (phase == .connecting || phase == .live)
+        // The phase line that follows can't name the mode yet: it is set just after.
+        VoiceMuxLog.info(.agent, "launch", ["mode": "\(mode)", "carries_on": carriesOn])
         // A newer launch or an end while this one waits on the old transport's end wins.
         conversation += 1
         let launchConversation = conversation
