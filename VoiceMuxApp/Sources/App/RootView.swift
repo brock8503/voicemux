@@ -2634,23 +2634,27 @@ private struct TerminalSettingsView: View {
         _settings = State(initialValue: model.onScreenTerminalSettings)
     }
 
-    /// The server of the session on screen, while its tmux config applies.
+    /// The server of the session on screen, while its tmux config applies and sets something for VoiceMux. A
+    /// server with no `@voicemux-*` options leaves Settings as it is on every other server.
     private var tmuxServer: SavedServer? {
         guard let server = model.settingsServerID.flatMap({ model.library.server(id: $0) }),
-              server.usesTmuxConfig
+              server.usesTmuxConfig,
+              model.tmuxConfigs[server.id]?.hasOptions == true
         else { return nil }
         return server
     }
 
-    /// Where `key`'s value comes from, with `Use tmux value` when this iPhone overrides the server's.
+    /// Where `key`'s value comes from, with `Use tmux value` when this iPhone overrides the server's; it goes
+    /// under the setting's control, in the control's row.
     @ViewBuilder
-    private func sourceRow(_ key: TerminalSettingKey, title: String) -> some View {
+    private func sourceLine(_ key: TerminalSettingKey, title: String) -> some View {
         if let server = tmuxServer {
-            TerminalSettingSourceRow(
+            TerminalSettingSourceLine(
                 key: key,
                 title: title,
                 source: model.terminalSettingSource(of: key, serverID: server.id),
                 tmuxValue: model.tmuxValueDescription(of: key, serverID: server.id),
+                tmuxValueIsMissing: model.tmuxValueIsMissing(of: key, serverID: server.id),
                 onUseTmuxValue: {
                     Task { await model.clearTerminalSettingOverride(key) }
                 }
@@ -2750,7 +2754,7 @@ private struct TerminalSettingsView: View {
                 }
                 .tint(.secondary)
                 .accessibilityIdentifier("settings.typeface")
-                sourceRow(.font, title: "Typeface")
+                .settingSourceLine(sourceLine(.font, title: "Typeface"))
 
                 if let font = settings.font, settings.importedFonts.contains(font) {
                     Button("Remove \(font.familyName)", role: .destructive) {
@@ -2783,7 +2787,7 @@ private struct TerminalSettingsView: View {
                 }
                 .disabled(settings.fontSize == nil)
                 .accessibilityIdentifier("settings.font-size.stepper")
-                sourceRow(.fontSize, title: "Font size")
+                .settingSourceLine(sourceLine(.fontSize, title: "Font size"))
             } header: {
                 Text("Font")
                     .font(VoiceMuxFont.footnote)
@@ -2804,7 +2808,7 @@ private struct TerminalSettingsView: View {
 
             Section(voiceMuxHeader: "Theme") {
                 themePicker
-                sourceRow(.theme, title: "Theme")
+                    .settingSourceLine(sourceLine(.theme, title: "Theme"))
 
                 TerminalThemePreviewPanel(settings: settings)
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
@@ -2818,7 +2822,7 @@ private struct TerminalSettingsView: View {
                 )
                 .tint(VoiceMuxAccent.fill)
                 .accessibilityIdentifier("settings.zoom-multipane-windows-by-default")
-                sourceRow(.zoomMultipane, title: "Zoom multipane windows")
+                .settingSourceLine(sourceLine(.zoomMultipane, title: "Zoom multipane windows"))
             } header: {
                 Text("Windows & Panes")
                     .font(VoiceMuxFont.footnote)
@@ -2838,7 +2842,7 @@ private struct TerminalSettingsView: View {
                 Toggle("Predict typing", isOn: predictsTypingBinding)
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("settings.predict-typing")
-                sourceRow(.predictsTyping, title: "Predict typing")
+                    .settingSourceLine(sourceLine(.predictsTyping, title: "Predict typing"))
             } header: {
                 Text("Typing")
                     .font(VoiceMuxFont.footnote)
@@ -2924,7 +2928,7 @@ private struct TerminalSettingsView: View {
                     }
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("settings.haptics.bells-and-agents")
-                    sourceRow(.hapticsBells, title: "Bells and agents")
+                    .settingSourceLine(sourceLine(.hapticsBells, title: "Bells and agents"))
 
                     Toggle(isOn: vibratesForKeysAndButtonsBinding) {
                         Text("Keys and buttons")
@@ -2932,7 +2936,7 @@ private struct TerminalSettingsView: View {
                     }
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("settings.haptics.keys-and-buttons")
-                    sourceRow(.hapticsKeys, title: "Keys and buttons")
+                    .settingSourceLine(sourceLine(.hapticsKeys, title: "Keys and buttons"))
                 }
                 .homeListRowSurface()
             }
@@ -5252,6 +5256,16 @@ private extension View {
                         .accessibilityElement(children: .combine)
                     }
                 }
+        }
+    }
+}
+
+private extension View {
+    /// Puts a setting's source line under it, in the same Form row.
+    func settingSourceLine<Line: View>(_ line: Line) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            self
+            line
         }
     }
 }

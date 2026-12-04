@@ -31,4 +31,15 @@ final class TerminalSettingSourceLabelTests: XCTestCase {
         XCTAssertEqual(label.primary, "Default")
         XCTAssertEqual(label.secondary, "tmux: Fira Code isn't on this iPhone")
     }
+
+    /// A tmux font this iPhone doesn't have can't be gone back to, so the row says why instead.
+    func testThisDeviceBesideAMissingTmuxFontSaysItIsNotOnThisIPhone() {
+        let label = TerminalSettingSourceLabel.text(source: .thisDevice, tmuxValue: "Fira Code", tmuxValueIsMissing: true)
+        XCTAssertEqual(label.primary, "This iPhone")
+        XCTAssertEqual(label.secondary, "tmux: Fira Code isn't on this iPhone")
+        XCTAssertFalse(TerminalSettingSourceLabel.offersTmuxValue(source: .thisDevice, tmuxValue: "Fira Code", tmuxValueIsMissing: true))
+        XCTAssertTrue(TerminalSettingSourceLabel.offersTmuxValue(source: .thisDevice, tmuxValue: "Fira Code", tmuxValueIsMissing: false))
+        XCTAssertFalse(TerminalSettingSourceLabel.offersTmuxValue(source: .thisDevice, tmuxValue: nil, tmuxValueIsMissing: false))
+        XCTAssertFalse(TerminalSettingSourceLabel.offersTmuxValue(source: .tmux, tmuxValue: "Fira Code", tmuxValueIsMissing: false))
+    }
 }

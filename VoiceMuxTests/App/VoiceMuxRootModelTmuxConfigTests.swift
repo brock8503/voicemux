@@ -592,6 +592,23 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         try fixture.receive(["@voicemux-font": "JetBrains Mono"], on: fixture.workspaceA)
         XCTAssertEqual(fixture.model.terminalSettingSource(of: .font, serverID: serverID), .tmux)
     }
+
+    /// Overriding a tmux font this iPhone doesn't have leaves nothing to go back to: the font is still missing.
+    func testOverriddenMissingTmuxFontIsStillMissing() async throws {
+        let fixture = try await makeFixture()
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        let serverID = fixture.serverA.id
+        try fixture.receive(["@voicemux-font": "Not Installed Mono"], on: fixture.workspaceA)
+        XCTAssertTrue(fixture.model.tmuxValueIsMissing(of: .font, serverID: serverID))
+
+        await fixture.model.pinTerminalSetting(.font) { $0.font = nil }
+        XCTAssertEqual(fixture.model.terminalSettingSource(of: .font, serverID: serverID), .thisDevice)
+        XCTAssertTrue(fixture.model.tmuxValueIsMissing(of: .font, serverID: serverID))
+        XCTAssertFalse(fixture.model.tmuxValueIsMissing(of: .theme, serverID: serverID))
+
+        try fixture.receive(["@voicemux-font": "JetBrains Mono"], on: fixture.workspaceA)
+        XCTAssertFalse(fixture.model.tmuxValueIsMissing(of: .font, serverID: serverID))
+    }
 }
 
 /// Keeps the target each screen model was made with.

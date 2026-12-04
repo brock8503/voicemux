@@ -2461,6 +2461,13 @@ final class VoiceMuxRootModel: ObservableObject {
         TerminalSettingsResolver.tmuxValueDescription(of: key, tmux: serverID.flatMap { tmuxConfigs[$0] }?.scalars)
     }
 
+    /// Whether the value `serverID`'s tmux config sets for `key` can't be used here: a font this iPhone doesn't
+    /// have. Settings doesn't offer it back, as following it would show the default.
+    func tmuxValueIsMissing(of key: TerminalSettingKey, serverID: UUID?) -> Bool {
+        guard key == .font, let family = serverID.flatMap({ tmuxConfigs[$0] })?.scalars.fontFamily else { return false }
+        return TerminalSettingsResolver.isMissing(family, importedFonts: terminalSettings.importedFonts)
+    }
+
     private func resolvedTerminalSettings(
         serverID: UUID?
     ) -> (settings: TerminalSettings, problems: [TmuxConfigProblem]) {

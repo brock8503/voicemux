@@ -86,4 +86,16 @@ final class TmuxVoiceMuxConfigScalarTests: XCTestCase {
         }
         XCTAssertEqual(TmuxVoiceMuxConfig.parse(["@voicemux-app-format": "#{@pane_app}"]).appFormat, "#{@pane_app}")
     }
+
+    /// Settings shows where values come from only for a server that sets something for VoiceMux. The schema
+    /// and revision the plugin writes on its own aren't settings.
+    func testHasOptionsOnlyWhenTheServerSetsSomething() {
+        XCTAssertFalse(TmuxVoiceMuxConfig.parse([:]).hasOptions)
+        XCTAssertFalse(TmuxVoiceMuxConfig.parse(["@voicemux-schema": "1", "@voicemux-rev": "1700000000-1"]).hasOptions)
+        XCTAssertFalse(TmuxVoiceMuxConfig.empty.hasOptions)
+        XCTAssertTrue(TmuxVoiceMuxConfig.parse(["@voicemux-theme": "latte"]).hasOptions)
+        XCTAssertTrue(TmuxVoiceMuxConfig.parse(["@voicemux-theme": "neon"]).hasOptions, "a refused option is a problem to show")
+        XCTAssertTrue(TmuxVoiceMuxConfig.parse(["@voicemux-schema": "2"]).hasOptions, "a newer schema asks for an update")
+        XCTAssertTrue(TmuxVoiceMuxConfig.parse(["@voicemux-alias-x": "label=x send=y"]).hasOptions)
+    }
 }

@@ -102,6 +102,14 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
         (Array(toolbars.keys) + Array(composers.keys)).contains { $0 != InputSurfaceResolver.defaultProfile }
     }
 
+    /// Whether the server sets anything for VoiceMux: an option read or refused. The schema the plugin writes on
+    /// its own isn't a setting, unless it is newer than this app knows.
+    var hasOptions: Bool {
+        var withoutSchema = self
+        withoutSchema.schema = nil
+        return withoutSchema != .empty || isNewerSchema
+    }
+
     static let supportedSchema = 1
     static let empty = TmuxVoiceMuxConfig(schema: nil, scalars: TmuxConfigScalars(), appFormat: nil, problems: [])
 

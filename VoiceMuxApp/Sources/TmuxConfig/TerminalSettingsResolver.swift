@@ -126,6 +126,12 @@ enum TerminalSettingsResolver {
         }
     }
 
+    /// Whether the tmux font `family` is neither the bundled font nor one imported on this iPhone.
+    static func isMissing(_ family: String, importedFonts: [TerminalFontChoice]) -> Bool {
+        family.caseInsensitiveCompare(bundledFontFamily) != .orderedSame
+            && !importedFonts.contains { matches($0, family) }
+    }
+
     private static func matches(_ font: TerminalFontChoice, _ family: String) -> Bool {
         font.familyName.caseInsensitiveCompare(family) == .orderedSame
             || font.postScriptName.caseInsensitiveCompare(family) == .orderedSame

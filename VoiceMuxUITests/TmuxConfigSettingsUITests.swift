@@ -46,6 +46,23 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         }
     }
 
+    /// Asserts that `key`'s source line sits in the same Form row as its control, not in a row of its own.
+    private func assertSourceInRow(
+        _ key: String,
+        control: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let row = app.cells.containing(.any, identifier: "settings.source.\(key)").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "no row holds the \(key) source", file: file, line: line)
+        XCTAssertTrue(
+            row.descendants(matching: .any)[control].exists,
+            "the \(key) source isn't in the row of \(control)",
+            file: file,
+            line: line
+        )
+    }
+
     private func saveScreenshot(named name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
@@ -60,6 +77,8 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         XCTAssertTrue(element("settings.tmux.header").waitForExistence(timeout: 5), "no tmux config header")
         XCTAssertEqual(element("settings.tmux.header").label, "Config from: UI Test Server (tmux)")
         waitForSource("theme", "tmux")
+        assertSourceInRow("theme", control: "settings.theme")
+        assertSourceInRow("font", control: "settings.typeface")
         XCTAssertTrue(app.buttons["Latte"].isSelected, "the theme shown is the one tmux sets")
         XCTAssertFalse(app.buttons["settings.useTmux.theme"].exists, "nothing to go back to")
         saveScreenshot(named: "settings-theme-from-tmux")
@@ -80,6 +99,37 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         let predictsTyping = element("settings.source.predictsTyping")
         for _ in 0..<4 where !predictsTyping.exists { settingsForm.swipeUp() }
         waitForSource("predictsTyping", "Default")
+    }
+
+    /// A server that sets nothing for VoiceMux leaves Settings as it was: no tmux header, no problems row and
+    /// no source lines.
+    func testServerWithoutOptionsShowsNoTmuxRows() {
+        launchWithTmuxOptions(["@voicemux-schema": "1"])
+        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitForExistence(timeout: 10), "the session didn't open")
+        openSettingsFromTerminal()
+
+        XCTAssertFalse(element("settings.tmux.header").waitForExistence(timeout: 3), "a tmux header with no options")
+        XCTAssertFalse(element("settings.tmuxProblems").exists, "a problems row with no options")
+        XCTAssertFalse(element("settings.source.theme").exists, "a source line with no options")
+        XCTAssertFalse(element("settings.source.font").exists, "a source line with no options")
+        for _ in 0..<4 { settingsForm.swipeUp() }
+        XCTAssertFalse(element("settings.source.predictsTyping").exists, "a source line with no options")
+    }
+
+    /// A tmux font this iPhone doesn't have isn't offered back once overridden; the row says why.
+    func testMissingTmuxFontIsNotOfferedBack() {
+        launchWithTmuxOptions(["@voicemux-font": "Not Installed Mono", "@voicemux-theme": "latte"])
+        openSettingsFromTerminal()
+        waitForSource("font", "Default, tmux: Not Installed Mono isn't on this iPhone")
+
+        let typeface = app.buttons["settings.typeface"]
+        XCTAssertTrue(typeface.waitForExistence(timeout: 3))
+        typeface.tap()
+        let defaultFont = app.buttons["JetBrains Mono (default)"]
+        XCTAssertTrue(defaultFont.waitForExistence(timeout: 3), "no default typeface in the menu")
+        defaultFont.tap()
+        waitForSource("font", "This iPhone, tmux: Not Installed Mono isn't on this iPhone")
+        XCTAssertFalse(app.buttons["settings.useTmux.font"].exists, "the missing tmux font is offered back")
     }
 
     func testProblemsListTheRefusedOptions() {
