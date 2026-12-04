@@ -31,6 +31,9 @@ import Foundation
                 if let pending = pendingSend {
                     pendingSend = nil
                     keepUnsent(pending)
+                    let isMissingAgent = phase == .failed(message: AgentConfigurationError.missingAgent.localizedDescription)
+                    for id in pendingHistoryIDs { composerHistory?.setOutcome(isMissingAgent ? .rejected : .failed, for: id) }
+                    pendingHistoryIDs = []
                 }
                 hideAfterEnding()
             case .live:
@@ -59,6 +62,10 @@ import Foundation
     @Published var composerFocusRequested = false
     /// A message sent before the conversation was live (`sendStartingConversation`).
     private var pendingSend: String?
+    /// The history entries of the messages in `pendingSend`.
+    private var pendingHistoryIDs: [UUID] = []
+    /// Where the drawer's messages are kept before their send (`ComposerHistoryStore`); nil keeps none.
+    private let composerHistory: (any ComposerHistoryRecording)?
     /// How the agent is on screen. A new conversation always starts docked. An ended or failed one hides
     /// after `endedLineDuration`, but only from the dock: the timer never closes `.expanded` or `.voice`, and
     /// coming back to the dock after the end starts the timer again.
@@ -149,8 +156,10 @@ import Foundation
         transportFactory: @escaping @MainActor () throws -> any AgentTransport,
         contextProvider: @escaping @MainActor () -> [String: String],
         sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) },
-        connectTimeoutSleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+        connectTimeoutSleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+        composerHistory: (any ComposerHistoryRecording)? = nil
     ) {
+        self.composerHistory = composerHistory
         self.transportFactory = transportFactory
         self.contextProvider = contextProvider
         self.sleep = sleep
@@ -259,12 +268,15 @@ import Foundation
     /// live; the drawer stays up. A message sent before the conversation is live waits for it, and goes back into
     /// the draft if the conversation fails or ends first, as when no agent is set up.
     func sendStartingConversation(_ text: String) async {
+        // Kept before anything is tried, so a send that fails or never finishes doesn't lose it.
+        let historyID = composerHistory?.recordBeforeSend(text, target: .agent)
         if phase == .live, transport != nil, pendingSend == nil {
-            await send(text)
+            await deliver(text, historyIDs: historyID.map { [$0] } ?? [])
             return
         }
         // Joins a message still waiting, so the two go in the order they were written.
         pendingSend = pendingSend.map { $0 + "\n" + text } ?? text
+        if let historyID { pendingHistoryIDs.append(historyID) }
         guard phase != .connecting, phase != .live else { return }
         VoiceMuxLog.info(.agent, "send.startsConversation")
         await launch(mode: .text, presentation: presentation == .voice ? .voice : .expanded)
@@ -274,12 +286,20 @@ import Foundation
     private func sendPending() async {
         guard phase == .live, let pending = pendingSend else { return }
         pendingSend = nil
-        await send(pending)
+        let ids = pendingHistoryIDs
+        pendingHistoryIDs = []
+        await deliver(pending, historyIDs: ids)
     }
 
     func send(_ text: String) async {
+        await deliver(text, historyIDs: [])
+    }
+
+    /// Sends `text`, then gives the history entries it was kept under its outcome.
+    private func deliver(_ text: String, historyIDs: [UUID]) async {
         guard let transport, phase == .live else {
             keepUnsent(text)
+            for id in historyIDs { composerHistory?.setOutcome(.failed, for: id) }
             return
         }
         localCounter += 1
@@ -287,8 +307,10 @@ import Foundation
         upsert(.user(id: id, text: text))
         do {
             try await transport.send(text: text)
+            for historyID in historyIDs { composerHistory?.setOutcome(.sent, for: historyID) }
         } catch {
             VoiceMuxLog.error(.agent, "send.failed", error: error)
+            for historyID in historyIDs { composerHistory?.setOutcome(.failed, for: historyID) }
             transcript.removeAll { $0.id == id }
             keepUnsent(text)
             phase = .failed(message: error.localizedDescription)

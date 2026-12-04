@@ -743,7 +743,8 @@ final class VoiceMuxRootModel: ObservableObject {
         let agentSource = AgentSessionSource()
         let agent = AgentSession(
             transportFactory: { try agentSource.makeTransport() },
-            contextProvider: { agentSource.dynamicVariables() }
+            contextProvider: { agentSource.dynamicVariables() },
+            composerHistory: ComposerHistoryStore.shared
         )
         self.agent = agent
         self.composer = composer

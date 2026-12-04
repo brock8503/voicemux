@@ -122,12 +122,18 @@ final class GhosttyComposerModel: ObservableObject {
     ] = [:]
     private var submissionTask: Task<Void, Never>?
     private var dictationObservation: AnyCancellable?
+    /// Where each message is kept before its send (`ComposerHistoryStore`).
+    private let history: (any ComposerHistoryRecording)?
+    /// The history entry of the message being sent.
+    private var historyEntryID: UUID?
 
     init(
         dictationController: GhosttyComposerDictationController =
-            GhosttyComposerDictationController.makeDefault()
+            GhosttyComposerDictationController.makeDefault(),
+        history: (any ComposerHistoryRecording)? = ComposerHistoryStore.shared
     ) {
         self.dictationController = dictationController
+        self.history = history
         dictationObservation = dictationController.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
@@ -444,6 +450,10 @@ final class GhosttyComposerModel: ObservableObject {
 
         isSubmitting = true
         statusMessage = nil
+        // Kept before anything is tried, so a send that fails or never finishes doesn't lose it.
+        historyEntryID = history?.recordBeforeSend(
+            session.draft, target: .terminal(label: destination.destinationLabel)
+        )
         submissionTask = Task { @MainActor [weak self] in
             await self?.performSubmission(session, to: destination)
         }
@@ -526,6 +536,15 @@ final class GhosttyComposerModel: ObservableObject {
         finishDelivery(result, session: session, destination: destination)
     }
 
+    /// What a delivery's result means for the message's history entry: refused by the terminal, or not finished.
+    static func historyOutcome(_ result: GhosttyComposerSubmissionController.DraftResult) -> ComposerHistoryOutcome {
+        switch result {
+        case .submitted: .sent
+        case .pasteRejected: .rejected
+        case .pastedAwaitingSubmit, .notStarted: .failed
+        }
+    }
+
     /// The draft once `sent` has gone: empty when nothing was added during the send, else what was added after
     /// it, which `offerHeldInput` joins with a space.
     static func draft(_ draft: String, afterSending sent: String) -> String {
@@ -536,6 +555,8 @@ final class GhosttyComposerModel: ObservableObject {
     }
 
     private func finishBeforeDelivery(status: String?) {
+        history?.setOutcome(.failed, for: historyEntryID)
+        historyEntryID = nil
         attachmentTransferState = nil
         submissionTask = nil
         isSubmitting = false
@@ -550,6 +571,8 @@ final class GhosttyComposerModel: ObservableObject {
         var controller = submissionController
         let result = controller.finishSubmission(proposedResult)
         submissionController = controller
+        history?.setOutcome(Self.historyOutcome(result), for: historyEntryID)
+        historyEntryID = nil
         attachmentTransferState = nil
         submissionTask = nil
         isSubmitting = false
