@@ -288,6 +288,9 @@ private struct VoiceMuxWorkspaceShell: View {
                 onRefresh: model.refreshSessions,
                 discoveries: model.sessionDiscoveries
             )
+            // A sheet doesn't see the theme set inside the view it is attached to; without this its rows fell
+            // back to the system's colours.
+            .voicemuxAppTheme(shownTerminalTheme)
             .voicemuxSheetPresentationBackground()
             .ghosttyTerminalChromePresentation(model.terminalSettings.theme)
             .tailscaleSSHCheckAlert(
@@ -310,8 +313,10 @@ private struct VoiceMuxWorkspaceShell: View {
                     }
             }
             // A sheet doesn't see the environment set inside the view it is attached to, so without this the
-            // agent's section was missing from Settings opened from a terminal.
+            // agent's section was missing from Settings opened from a terminal, and its rows took the system's
+            // colours rather than the theme's.
             .agentSettingsEnvironment(agentSettingsActions, developer: agentDeveloperActions)
+            .voicemuxAppTheme(shownTerminalTheme)
             .voicemuxSheetPresentationBackground()
             .ghosttyTerminalChromePresentation(model.terminalSettings.theme)
         }
@@ -331,6 +336,7 @@ private struct VoiceMuxWorkspaceShell: View {
             }
         ) {
             connectionSetupSheet
+                .voicemuxAppTheme(shownTerminalTheme)
                 .tailscaleSSHCheckAlert(
                     request: $tailscaleSSHCheckRequest,
                     isActive: true
@@ -1766,14 +1772,9 @@ private struct ConnectionLibraryView: View {
 }
 
 private extension View {
-    @ViewBuilder
-    func connectionSetupListRowSurface(usesLibraryChrome: Bool) -> some View {
-        if usesLibraryChrome {
-            voicemuxAppListRowSurface()
-        } else {
-            listRowBackground(Color.clear)
-                .listRowSeparatorTint(TerminalSelectionSheetPalette.stroke)
-        }
+    /// The forms' rows sit on Home's section surface, the server forms and the session form alike.
+    func connectionSetupListRowSurface() -> some View {
+        homeListRowSurface()
     }
 
     @ViewBuilder
@@ -3341,14 +3342,14 @@ struct ConnectionSetupView: View {
                             .accessibilityIdentifier("connection.server.footer")
                     }
                 }
-                .connectionSetupListRowSurface(usesLibraryChrome: showsEditableServerFields)
+                .connectionSetupListRowSurface()
             }
 
             if showsServerSummary {
                 Section(voiceMuxHeader: "Server") {
                     ConnectionServerSummaryRow(draft: draft)
                 }
-                .connectionSetupListRowSurface(usesLibraryChrome: showsEditableServerFields)
+                .connectionSetupListRowSurface()
             }
 
             if showsAuthenticationFields {
@@ -3367,7 +3368,7 @@ struct ConnectionSetupView: View {
                     Text("Authentication")
                         .font(VoiceMuxFont.footnote)
                 }
-                .connectionSetupListRowSurface(usesLibraryChrome: showsEditableServerFields)
+                .connectionSetupListRowSurface()
             }
 
             if showsEditableServerFields {
@@ -3382,7 +3383,7 @@ struct ConnectionSetupView: View {
                             .font(VoiceMuxFont.footnote)
                     }
                 }
-                .connectionSetupListRowSurface(usesLibraryChrome: showsEditableServerFields)
+                .connectionSetupListRowSurface()
             } else if showsSessionFields {
                 Section {
                     sessionNameInputRow(title: "Name")
@@ -3393,7 +3394,7 @@ struct ConnectionSetupView: View {
                     Text(sessionSectionFooter)
                         .font(VoiceMuxFont.footnote)
                 }
-                .connectionSetupListRowSurface(usesLibraryChrome: showsEditableServerFields)
+                .connectionSetupListRowSurface()
             }
         })
         .disabled(isActionInProgress)
