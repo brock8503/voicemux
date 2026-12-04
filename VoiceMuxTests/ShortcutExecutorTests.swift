@@ -223,6 +223,54 @@ final class ShortcutExecutorTests: XCTestCase {
         )
     }
 
+    func testAliasControlTokensTheTerminalHasNoLetterFor() async {
+        var operations: [SentShortcutOperation] = []
+        let executor = ShortcutExecutor(
+            sendText: {
+                operations.append(.text($0))
+                return true
+            },
+            sendKey: {
+                operations.append(.key($0))
+                return true
+            }
+        )
+
+        let didExecute = await executor.execute(steps: [.control("?"), .control("/"), .control("2"), .control("1"), .control("{")])
+
+        XCTAssertTrue(didExecute)
+        XCTAssertEqual(operations, [.text("\u{7F}"), .text("\u{1F}"), .text("\u{00}"), .text("1"), .text("{")])
+    }
+
+    func testAliasEveryParsedControlTokenIsSendable() throws {
+        for value in 33...126 {
+            let character = String(UnicodeScalar(UInt8(value)))
+            if character == "}" { continue }
+            let steps = try TmuxKeyTokens.parse("{C-\(character)}")
+            guard case .control(let text) = steps.first else { return XCTFail("no control step for \(character)") }
+            XCTAssertNotNil(ShortcutExecutor.aliasControlText(for: text), character)
+        }
+    }
+
+    func testAliasWithAnUnsendableStepSendsNothing() async {
+        var operations: [SentShortcutOperation] = []
+        let executor = ShortcutExecutor(
+            sendText: {
+                operations.append(.text($0))
+                return true
+            },
+            sendKey: {
+                operations.append(.key($0))
+                return true
+            }
+        )
+
+        let didExecute = await executor.execute(steps: [.text("a"), .control("ab")])
+
+        XCTAssertFalse(didExecute)
+        XCTAssertEqual(operations, [])
+    }
+
     func testAliasStepsStopAtTheFirstRejectedStep() async {
         var operations: [SentShortcutOperation] = []
         let executor = ShortcutExecutor(
