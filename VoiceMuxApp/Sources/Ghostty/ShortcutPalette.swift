@@ -7,8 +7,18 @@ struct ShortcutPalette: View {
     let onAddShortcut: () -> Void
     let onEditShortcut: (Shortcut) -> Void
     let onOpenSettings: () -> Void
+    /// The session's server's tmux config, whose collections are tabs here.
+    var tmux: TmuxSessionConfig? = nil
+    /// Runs one of the server's aliases; false when it didn't run.
+    var runAlias: (TmuxAlias) -> Bool = { _ in false }
 
     @State private var pendingDelete: Shortcut?
+    /// The tmux collection shown, when one is: kept here rather than in the store, as it belongs to a server.
+    @State private var tmuxSelection: String?
+
+    private var source: ShortcutPaletteSource {
+        ShortcutPaletteSource(snapshot: store.snapshot, tmux: tmux)
+    }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -47,30 +57,41 @@ struct ShortcutPalette: View {
     }
 
     private var currentContentHeight: CGFloat {
-        selectedTab == .favorites && selectedShortcuts.isEmpty
-            ? ShortcutPaletteLayout.emptyContentHeight
-            : ShortcutPaletteLayout.populatedContentHeight
+        isFavoritesEmpty ? ShortcutPaletteLayout.emptyContentHeight : ShortcutPaletteLayout.populatedContentHeight
     }
 
-    private var selectedTab: ShortcutPaletteTabID {
-        let visible = store.snapshot.visiblePaletteTabs
-        if visible.contains(store.snapshot.lastSelectedTab) {
-            return store.snapshot.lastSelectedTab
-        }
-        return visible.first ?? .favorites
+    private var isFavoritesEmpty: Bool {
+        selectedTab == .store(.favorites) && selectedShortcuts.isEmpty && selectedAliases.isEmpty
+    }
+
+    private var selectedTab: ShortcutPaletteTab {
+        let tabs = source.tabs
+        if let tmuxSelection, tabs.contains(.tmux(tmuxSelection)) { return .tmux(tmuxSelection) }
+        if tabs.contains(.store(store.snapshot.lastSelectedTab)) { return .store(store.snapshot.lastSelectedTab) }
+        return tabs.first ?? .store(.favorites)
     }
 
     private var tabRail: some View {
         HStack(spacing: 9) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
-                    ForEach(store.snapshot.visiblePaletteTabs) { tab in
-                        ShortcutPaletteTabButton(
-                            tab: tab,
-                            snapshot: store.snapshot,
-                            isSelected: selectedTab == tab
-                        ) {
-                            store.update { $0.setLastSelectedTab(tab) }
+                    ForEach(source.tabs) { tab in
+                        switch tab {
+                        case .store(let storeTab):
+                            ShortcutPaletteTabButton(
+                                tab: storeTab,
+                                snapshot: store.snapshot,
+                                isSelected: selectedTab == tab
+                            ) {
+                                tmuxSelection = nil
+                                store.update { $0.setLastSelectedTab(storeTab) }
+                            }
+                        case .tmux(let id):
+                            if let collection = source.collection(id) {
+                                TmuxCollectionTabButton(collection: collection, isSelected: selectedTab == tab) {
+                                    tmuxSelection = id
+                                }
+                            }
                         }
                     }
                 }
@@ -97,12 +118,16 @@ struct ShortcutPalette: View {
 
     @ViewBuilder
     private var paletteContent: some View {
-        if selectedTab == .favorites, selectedShortcuts.isEmpty {
+        if isFavoritesEmpty {
             EmptyFavoritesView(addShortcut: onAddShortcut)
         } else {
             ShortcutGridView(
                 shortcuts: selectedShortcuts,
-                allowsAdd: selectedTab == .favorites,
+                aliases: selectedAliases,
+                isFavoriteAlias: { source.isFavorite($0) },
+                runAlias: run,
+                toggleFavoriteAlias: toggleFavorite,
+                allowsAdd: selectedTab == .store(.favorites),
                 isFavorite: { store.snapshot.isFavorite($0) },
                 executeShortcut: executeShortcut,
                 toggleFavorite: toggleFavorite,
@@ -115,13 +140,34 @@ struct ShortcutPalette: View {
 
     private var selectedShortcuts: [Shortcut] {
         switch selectedTab {
-        case .favorites:
+        case .store(.favorites):
             return store.snapshot.favoriteShortcuts
-        case .collection(let collection):
-            return store.snapshot.visibleShortcuts(in: collection)
-        case .appAction:
+        case .store(.collection(let collection)):
+            return source.shortcuts(in: collection)
+        case .store(.appAction), .tmux:
             return []
         }
+    }
+
+    /// The server's aliases the selected tab shows: a tmux collection's, or the favourite ones under Favorites.
+    private var selectedAliases: [TmuxAlias] {
+        switch selectedTab {
+        case .store(.favorites): source.favoriteAliases
+        case .tmux(let id): source.collection(id).map { source.aliases(in: $0) } ?? []
+        case .store: []
+        }
+    }
+
+    /// A failure is logged where aliases run (`InputSurfaceItemRunner`).
+    private func run(_ alias: TmuxAlias) {
+        _ = runAlias(alias)
+    }
+
+    private func toggleFavorite(_ alias: TmuxAlias) {
+        guard let tmux else { return }
+        let key = ShortcutPaletteSource.favoriteKey(serverID: tmux.serverID, alias: alias.name)
+        let favorite = !source.isFavorite(alias)
+        store.update { $0.setTmuxFavorite(favorite, key: key) }
     }
 
     private func toggleFavorite(_ shortcut: Shortcut) {
@@ -144,6 +190,10 @@ private enum ShortcutPaletteLayout {
 
 private struct ShortcutGridView: View {
     let shortcuts: [Shortcut]
+    var aliases: [TmuxAlias] = []
+    var isFavoriteAlias: (TmuxAlias) -> Bool = { _ in false }
+    var runAlias: (TmuxAlias) -> Void = { _ in }
+    var toggleFavoriteAlias: (TmuxAlias) -> Void = { _ in }
     let allowsAdd: Bool
     let isFavorite: (UUID) -> Bool
     let executeShortcut: (Shortcut) -> Void
@@ -170,7 +220,7 @@ private struct ShortcutGridView: View {
     }
 
     private var tileCount: Int {
-        shortcuts.count + (allowsAdd ? 1 : 0)
+        shortcuts.count + aliases.count + (allowsAdd ? 1 : 0)
     }
 
     private var shortcutGrid: some View {
@@ -186,8 +236,17 @@ private struct ShortcutGridView: View {
                 )
             }
 
+            ForEach(aliases, id: \.name) { alias in
+                TmuxAliasTile(
+                    alias: alias,
+                    isFavorite: isFavoriteAlias(alias),
+                    run: { runAlias(alias) },
+                    toggleFavorite: { toggleFavoriteAlias(alias) }
+                )
+            }
+
             if allowsAdd {
-                AddShortcutTile(isEmpty: shortcuts.isEmpty, action: addShortcut)
+                AddShortcutTile(isEmpty: shortcuts.isEmpty && aliases.isEmpty, action: addShortcut)
             }
         }
     }
@@ -237,6 +296,88 @@ private struct ShortcutPaletteTabButton: View {
         .accessibilityLabel(snapshot.displayTitle(for: tab))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("terminal.shortcuts.tab.\(tab.id)")
+    }
+}
+
+/// A tab for one of the server's tmux collections: its label, or a terminal symbol, marked "tmux".
+private struct TmuxCollectionTabButton: View {
+    let collection: TmuxCollection
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 0) {
+                if let label = collection.label {
+                    Text(label)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                } else {
+                    Image(systemName: "terminal")
+                        .font(.system(size: 14, weight: .semibold))
+                }
+                Text("tmux")
+                    .font(.system(size: 7, weight: .bold))
+                    .foregroundStyle(Color.secondary.opacity(0.8))
+            }
+        }
+        .buttonStyle(.plain)
+        .frame(width: 38, height: 34)
+        .contentShape(Capsule())
+        .foregroundStyle(isSelected ? Color.primary.opacity(0.88) : Color.secondary.opacity(0.78))
+        .background(isSelected ? ShortcutPaletteStyle.embeddedFill : Color.clear, in: Capsule())
+        .overlay {
+            if isSelected {
+                Capsule()
+                    .stroke(ShortcutPaletteStyle.embeddedStroke, lineWidth: 1)
+            }
+        }
+        .accessibilityLabel("\(collection.title), tmux")
+        .accessibilityIdentifier("terminal.shortcuts.tab.tmux.\(collection.id)")
+    }
+}
+
+/// One of the server's aliases: its label and hint. It is the server's, so it can be favourited here but not edited.
+private struct TmuxAliasTile: View {
+    let alias: TmuxAlias
+    let isFavorite: Bool
+    let run: () -> Void
+    let toggleFavorite: () -> Void
+
+    var body: some View {
+        Button(action: run) {
+            VStack(spacing: 5) {
+                Text(alias.label)
+                    .font(GhosttyShortcutTypography.shortcutCommandCompact)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+
+                if let hint = alias.hint, !hint.isEmpty {
+                    Text(hint)
+                        .font(GhosttyShortcutTypography.shortcutHintCompact)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(Color.secondary.opacity(0.78))
+                }
+            }
+            .frame(height: ShortcutPaletteLayout.shortcutTileHeight)
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(ShortcutTileButtonStyle())
+        .contextMenu {
+            Button {
+                toggleFavorite()
+            } label: {
+                Label(
+                    isFavorite ? "Remove from Favorites" : "Add to Favorites",
+                    systemImage: isFavorite ? "star.slash" : "star"
+                )
+            }
+        }
+        .accessibilityLabel(alias.label)
+        .accessibilityHint(alias.hint ?? "")
+        .accessibilityIdentifier("terminal.shortcuts.alias.\(alias.name)")
     }
 }
 

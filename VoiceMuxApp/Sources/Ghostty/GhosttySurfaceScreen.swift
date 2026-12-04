@@ -1837,7 +1837,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     onOpenSettings: {
                         isShortcutPalettePresented = false
                         presentAfterDockingAgent { isShortcutsSettingsPresented = true }
-                    }
+                    },
+                    tmux: presentation.tmuxConfig,
+                    runAlias: { runAlias($0) }
                 )
                 .padding(.horizontal, 18)
                 .padding(.bottom, 8)

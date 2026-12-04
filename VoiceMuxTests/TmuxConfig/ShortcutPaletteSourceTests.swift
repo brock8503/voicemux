@@ -1,0 +1,74 @@
+import XCTest
+
+@testable import VoiceMux
+
+final class ShortcutPaletteSourceTests: XCTestCase {
+    private let serverID = UUID()
+
+    private func starters() -> ShortcutStoreSnapshot {
+        ShortcutStoreSnapshot(
+            installedStarterIDs: Set(StarterShortcuts.all.map(\.id)),
+            shortcuts: StarterShortcuts.all.map { $0.makeShortcut() }
+        )
+    }
+
+    private func config(_ options: [String: String]) -> TmuxSessionConfig {
+        TmuxSessionConfig(serverID: serverID, config: TmuxVoiceMuxConfig.parse(options))
+    }
+
+    private let aliases = [
+        "@voicemux-alias-compact": #"label=/compact hint="Compact" send="/compact{Enter}""#,
+        "@voicemux-alias-review": #"label=review send="/review{Enter}""#,
+    ]
+
+    func testTmuxCollectionsComeAfterFavoritesAndHideUntouchedStarters() {
+        var options = aliases
+        options["@voicemux-collection-claude"] = #"title=Claude items="@compact @review""#
+        let source = ShortcutPaletteSource(snapshot: starters(), tmux: config(options))
+
+        XCTAssertEqual(source.tabs.prefix(2), [.store(.favorites), .tmux("claude")])
+        XCTAssertFalse(source.tabs.contains(.store(.collection(.shell))), "untouched starter collections go")
+        XCTAssertEqual(source.aliases(in: source.tmuxCollections[0]).map(\.name), ["compact", "review"])
+        XCTAssertEqual(source.title(of: .tmux("claude")), "Claude")
+    }
+
+    func testNoConfigShowsTheStoresTabs() {
+        let snapshot = starters()
+        let source = ShortcutPaletteSource(snapshot: snapshot, tmux: nil)
+        XCTAssertEqual(source.tabs, snapshot.visiblePaletteTabs.map { .store($0) })
+        XCTAssertEqual(source.shortcuts(in: .shell), snapshot.visibleShortcuts(in: .shell))
+    }
+
+    func testACollectionWithNothingToShowHasNoTab() {
+        var options = aliases
+        options["@voicemux-menu-git"] = "label=git items=@review"
+        options["@voicemux-collection-menus"] = "title=Menus items=@git"
+        options["@voicemux-collection-real"] = "title=Real items=@review"
+        let source = ShortcutPaletteSource(snapshot: starters(), tmux: config(options))
+        XCTAssertEqual(source.tmuxCollections.map(\.id), ["real"])
+        XCTAssertFalse(source.tabs.contains(.tmux("menus")))
+    }
+
+    func testStartersOffHidesThemWithoutCollections() {
+        var options = aliases
+        options["@voicemux-starter-shortcuts"] = "off"
+        let source = ShortcutPaletteSource(snapshot: starters(), tmux: config(options))
+        XCTAssertEqual(source.shortcuts(in: .shell), [])
+        XCTAssertFalse(source.tabs.contains(.store(.collection(.shell))))
+    }
+
+    func testTmuxFavoritesArePerServer() {
+        var snapshot = starters()
+        let tmux = config(aliases)
+        let compact = try! XCTUnwrap(tmux.config.aliases["compact"])
+        snapshot.setTmuxFavorite(true, key: ShortcutPaletteSource.favoriteKey(serverID: serverID, alias: "compact"))
+        snapshot.setTmuxFavorite(true, key: ShortcutPaletteSource.favoriteKey(serverID: UUID(), alias: "review"))
+
+        let source = ShortcutPaletteSource(snapshot: snapshot, tmux: tmux)
+        XCTAssertEqual(source.favoriteAliases.map(\.name), ["compact"], "another server's favourite isn't this one's")
+        XCTAssertTrue(source.isFavorite(compact))
+
+        snapshot.setTmuxFavorite(false, key: ShortcutPaletteSource.favoriteKey(serverID: serverID, alias: "compact"))
+        XCTAssertEqual(ShortcutPaletteSource(snapshot: snapshot, tmux: tmux).favoriteAliases, [])
+    }
+}
