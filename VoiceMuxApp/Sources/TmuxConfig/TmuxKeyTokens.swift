@@ -57,14 +57,15 @@ enum TmuxKeyTokens {
         return steps
     }
 
-    /// The text an `insert=` puts in the draft: the same tokens are valid, but only `{Enter}` (a line break)
-    /// and the literal braces become text. Any other key token is skipped.
+    /// The text an `insert=` puts in the draft: the same tokens are valid, but only `{Enter}` (a line break),
+    /// `{Space}` and `{S-Space}` (a space) and the literal braces become text. Any other key token is skipped.
     static func insertText(_ s: String) throws(TmuxKeyTokenError) -> String {
         var text = ""
         for piece in try pieces(s) {
             switch piece {
             case .literal(let more): text += more
             case .token("Enter", _): text += "\n"
+            case .token("Space", _), .token("S-Space", _): text += " "
             case .token: break
             }
         }

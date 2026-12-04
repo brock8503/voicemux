@@ -74,9 +74,9 @@ final class TmuxKeyTokensTests: XCTestCase {
         }
     }
 
-    func testInsertTextKeepsLineBreaksAndBracesAndSkipsOtherKeys() throws {
+    func testInsertTextKeepsLineBreaksSpacesAndBracesAndSkipsOtherKeys() throws {
         XCTAssertEqual(try TmuxKeyTokens.insertText("ultrathink "), "ultrathink ")
-        XCTAssertEqual(try TmuxKeyTokens.insertText("a{Enter}b{{c}}{Tab}{C-c}{M-x}{Space}d"), "a\nb{c}d")
+        XCTAssertEqual(try TmuxKeyTokens.insertText("a{Enter}b{{c}}{Tab}{C-c}{M-x}{Space}d{S-Space}e"), "a\nb{c} d e")
         XCTAssertThrowsError(try TmuxKeyTokens.insertText("{Nope}")) {
             XCTAssertEqual($0 as? TmuxKeyTokenError, .unknownToken("Nope"))
         }
