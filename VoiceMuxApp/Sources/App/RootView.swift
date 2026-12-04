@@ -2845,7 +2845,12 @@ private struct TerminalToolbarKeysSettingsView: View {
                 NavigationLink {
                     TerminalToolbarKeyAddView { toolbarKeys.append($0) }
                 } label: {
-                    Label("Add Key", systemImage: "plus")
+                    Label {
+                        Text("Add Key")
+                    } icon: {
+                        Image(systemName: "plus")
+                            .foregroundStyle(VoiceMuxAccent.fill)
+                    }
                 }
                 .accessibilityIdentifier("settings.toolbar-keys.add")
             } header: {
