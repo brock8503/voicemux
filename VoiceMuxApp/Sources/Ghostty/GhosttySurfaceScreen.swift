@@ -3077,9 +3077,7 @@ enum GhosttySurfaceScreenPerfProbe {
         let elapsedNanos = GhosttyRuntimeTrace.nowNanos() - pass.startedAt
         updatePassCount &+= 1
         updatePassTotalNanos &+= elapsedNanos
-        GhosttyRuntimeTrace.perf(
-            "composer.updatePass evals=\(bodyEvalCount - pass.evalsAtStart) elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: pass.startedAt))"
-        )
+        GhosttyRuntimeTrace.composerUpdatePass(evals: bodyEvalCount - pass.evalsAtStart, startedAt: pass.startedAt)
     }
 
     static var markerValue: String {

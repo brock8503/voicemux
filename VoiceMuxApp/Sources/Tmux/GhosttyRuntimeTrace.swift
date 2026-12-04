@@ -60,7 +60,26 @@ enum GhosttyRuntimeTrace {
             let threadLabel = Thread.isMainThread ? "main" : (Thread.current.name ?? "bg")
             NSLog("VoiceMux perf t=%llu thread=%@ %@", nowNanos(), threadLabel, message())
         }
-        if VoiceMuxLog.isDetailed { GhosttyInputBurstLog.shared.record(pane: pane, bytes: bytes, accepted: accepted) }
+        if VoiceMuxLog.isDetailed { GhosttyBurstLogs.input.record(pane: pane, bytes: bytes, accepted: accepted) }
+    }
+
+    private static let composerPerfEnabled = VoiceMuxProcessEnvironment.current["VOICEMUX_TRACE_COMPOSER_PERF"] == "1"
+
+    /// One of the composer's layout passes, which run on every draft edit. VOICEMUX_TRACE_PERF or
+    /// VOICEMUX_TRACE_COMPOSER_PERF logs each pass; Detailed Logging only sums them up per burst
+    /// (`GhosttyComposerUpdateBurst`), so a log never shows the draft's typing rhythm.
+    static func composerUpdatePass(evals: UInt64, startedAt: UInt64) {
+        let end = nowNanos()
+        if perfEnabled || composerPerfEnabled {
+            let threadLabel = Thread.isMainThread ? "main" : (Thread.current.name ?? "bg")
+            NSLog(
+                "VoiceMux perf t=%llu thread=%@ composer.updatePass evals=%llu elapsed_ms=%@",
+                end, threadLabel, evals, elapsedMilliseconds(from: startedAt, to: end)
+            )
+        }
+        if VoiceMuxLog.isDetailed {
+            GhosttyBurstLogs.composerUpdate.record(passMilliseconds: Double(end &- startedAt) / 1_000_000)
+        }
     }
 
     /// Logs `message` with the calling thread's label when VOICEMUX_TRACE_PERF=1
@@ -329,18 +348,23 @@ enum GhosttyRuntimeTrace {
     }
 }
 
-/// Detailed Logging's account of typing: keys and bytes counted over a burst, written as one line once typing stops
-/// for `idleInterval` or moves to another pane. No line per key, so neither a password's keys nor their timing
-/// reach the log.
-final class GhosttyInputBurstLog: @unchecked Sendable {
-    static let shared = GhosttyInputBurstLog()
-    static let idleInterval: TimeInterval = 5
+/// One kind of activity counted over a burst, for `GhosttyBurstLog`.
+protocol GhosttyBurstTally {
+    init()
+    var isEmpty: Bool { get }
+    /// The burst's line; `scope` is what the burst happened in, such as a pane.
+    func line(scope: UUID?, reason: String) -> String
+}
+
+/// Detailed Logging's account of something that happens on every key, such as typing or the composer's layout:
+/// counted over a burst and written as one line once it stops for `idleInterval` or moves to another scope. No line
+/// per key, so neither a password's keys nor their rhythm reach the log.
+final class GhosttyBurstLog<Tally: GhosttyBurstTally>: @unchecked Sendable {
+    static var idleInterval: TimeInterval { 5 }
 
     private let lock = NSLock()
-    private var pane: UUID?
-    private var keys = 0
-    private var bytes = 0
-    private var rejected = 0
+    private var scope: UUID?
+    private var tally = Tally()
     private var generation = 0
     private let schedule: @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void
     private let write: @Sendable (String) -> Void
@@ -355,13 +379,11 @@ final class GhosttyInputBurstLog: @unchecked Sendable {
         self.write = write
     }
 
-    func record(pane: UUID?, bytes: Int, accepted: Bool) {
+    func record(scope: UUID?, _ update: (inout Tally) -> Void) {
         let (switched, current) = lock.withLock { () -> (String?, Int) in
-            let switched = keys > 0 && self.pane != pane ? takeLine(reason: "paneSwitch") : nil
-            self.pane = pane
-            keys += 1
-            self.bytes += bytes
-            if !accepted { rejected += 1 }
+            let switched = self.scope != scope ? takeLine(reason: "paneSwitch") : nil
+            self.scope = scope
+            update(&tally)
             generation += 1
             return (switched, generation)
         }
@@ -369,20 +391,75 @@ final class GhosttyInputBurstLog: @unchecked Sendable {
         schedule(Self.idleInterval) { [weak self] in self?.flush(ifStill: current) }
     }
 
-    /// Writes the burst so far, if typing hasn't gone on since `generation`.
+    /// Writes the burst so far, if nothing has been recorded since `generation`.
     private func flush(ifStill generation: Int) {
         let line = lock.withLock { self.generation == generation ? takeLine(reason: "idle") : nil }
         if let line { write(line) }
     }
 
-    /// The burst's line, and a fresh count; the lock is held.
+    /// The burst's line, and a fresh tally; the lock is held.
     private func takeLine(reason: String) -> String? {
-        guard keys > 0 else { return nil }
-        let line = "input.burst keys=\(keys) bytes=\(bytes) rejected=\(rejected) pane=\(ghosttyDiagnosticShortID(pane)) reason=\(reason)"
-        keys = 0
-        bytes = 0
-        rejected = 0
+        guard !tally.isEmpty else { return nil }
+        let line = tally.line(scope: scope, reason: reason)
+        tally = Tally()
         return line
+    }
+}
+
+/// Keys sent to a pane's terminal: sends, bytes and sends the terminal refused.
+struct GhosttyInputBurst: GhosttyBurstTally {
+    var keys = 0
+    var bytes = 0
+    var rejected = 0
+
+    var isEmpty: Bool { keys == 0 }
+
+    func line(scope: UUID?, reason: String) -> String {
+        "input.burst keys=\(keys) bytes=\(bytes) rejected=\(rejected) pane=\(ghosttyDiagnosticShortID(scope)) reason=\(reason)"
+    }
+}
+
+/// The composer's layout passes, one per draft edit: how many, and the longest and mean main-thread time.
+struct GhosttyComposerUpdateBurst: GhosttyBurstTally {
+    var passes = 0
+    var totalMilliseconds = 0.0
+    var maxMilliseconds = 0.0
+
+    var isEmpty: Bool { passes == 0 }
+
+    func line(scope: UUID?, reason: String) -> String {
+        let mean = totalMilliseconds / Double(max(passes, 1))
+        return "composer.burst passes=\(passes) max_ms=\(String(format: "%.3f", maxMilliseconds)) "
+            + "mean_ms=\(String(format: "%.3f", mean)) reason=\(reason)"
+    }
+}
+
+typealias GhosttyInputBurstLog = GhosttyBurstLog<GhosttyInputBurst>
+typealias GhosttyComposerUpdateBurstLog = GhosttyBurstLog<GhosttyComposerUpdateBurst>
+
+/// The app's burst logs, which Detailed Logging writes to.
+enum GhosttyBurstLogs {
+    static let input = GhosttyInputBurstLog()
+    static let composerUpdate = GhosttyComposerUpdateBurstLog()
+}
+
+extension GhosttyBurstLog where Tally == GhosttyInputBurst {
+    func record(pane: UUID?, bytes: Int, accepted: Bool) {
+        record(scope: pane) { burst in
+            burst.keys += 1
+            burst.bytes += bytes
+            if !accepted { burst.rejected += 1 }
+        }
+    }
+}
+
+extension GhosttyBurstLog where Tally == GhosttyComposerUpdateBurst {
+    func record(passMilliseconds: Double) {
+        record(scope: nil) { burst in
+            burst.passes += 1
+            burst.totalMilliseconds += passMilliseconds
+            burst.maxMilliseconds = max(burst.maxMilliseconds, passMilliseconds)
+        }
     }
 }
 

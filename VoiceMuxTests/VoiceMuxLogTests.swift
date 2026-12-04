@@ -172,6 +172,44 @@ final class VoiceMuxLogTests: XCTestCase {
         XCTAssertTrue(recorder.lines[1].hasSuffix(" reason=idle"), recorder.lines[1])
     }
 
+    /// The composer's layout passes, one per draft edit, write no line each with Detailed Logging on: five edits and
+    /// fifty leave the same lines, so the draft's typing rhythm stays out of the log.
+    func testComposerPassesWriteNoLinePerEditWithDetailedLogging() {
+        let settings = VoiceMuxLogSettings.shared
+        let wasDetailed = settings.isDetailed
+        settings.setDetailed(true)
+        defer { settings.setDetailed(wasDetailed) }
+        let store = VoiceMuxLogger.shared.store
+
+        func linesAfterEdits(_ count: Int) -> Int {
+            store.clear()
+            for _ in 0..<count {
+                GhosttyRuntimeTrace.composerUpdatePass(evals: 1, startedAt: GhosttyRuntimeTrace.nowNanos())
+            }
+            return written(store).split(separator: "\n").count
+        }
+
+        XCTAssertEqual(linesAfterEdits(5), linesAfterEdits(50))
+    }
+
+    func testABurstOfComposerPassesIsOneLineWithTheLongestAndMeanTime() {
+        final class Recorder: @unchecked Sendable {
+            var lines: [String] = []
+            var pending: [@Sendable () -> Void] = []
+        }
+        let recorder = Recorder()
+        let burst = GhosttyComposerUpdateBurstLog(
+            schedule: { _, work in recorder.pending.append(work) },
+            write: { recorder.lines.append($0) }
+        )
+
+        for milliseconds in [2.0, 10.0, 3.0] { burst.record(passMilliseconds: milliseconds) }
+        XCTAssertEqual(recorder.lines, [])
+        for work in recorder.pending { work() }
+
+        XCTAssertEqual(recorder.lines, ["composer.burst passes=3 max_ms=10.000 mean_ms=5.000 reason=idle"])
+    }
+
     /// Without a developer's launch variable, a trace counts terminal bytes rather than showing them.
     func testTracePreviewsCountBytesInsteadOfShowingThem() {
         XCTAssertEqual(GhosttyRuntimeTrace.tracePreview(Data("secret output".utf8)), "[13 bytes]")
