@@ -29,11 +29,15 @@ struct AgentIdleToolbar: View {
                     accessibilityHint: "Type to the agent.",
                     accessibilityIdentifier: textIdentifier,
                     isEnabled: true,
+                    verticalTouchPadding: GhosttyKeyboardChromeSizing.controlGroupVerticalPadding,
                     action: onText
                 )
                 Button { onVoice?() } label: {
                     AgentOrb(level: 0, activity: .listening, diameter: Self.orbDiameter, isStill: true)
                         .frame(width: GhosttyKeyboardChromeSizing.dockButtonWidth, height: GhosttyKeyboardChromeSizing.dockButtonHeight)
+                        // The group's padding, which the buttons supply themselves so each takes touches over
+                        // its full height.
+                        .padding(.vertical, GhosttyKeyboardChromeSizing.controlGroupVerticalPadding)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -43,7 +47,6 @@ struct AgentIdleToolbar: View {
                 .accessibilityIdentifier(voiceIdentifier)
             }
             .padding(.horizontal, 5)
-            .padding(.vertical, GhosttyKeyboardChromeSizing.controlGroupVerticalPadding)
             .ghosttyToolbarGroupSurface()
         }
         .accessibilityElement(children: .contain)

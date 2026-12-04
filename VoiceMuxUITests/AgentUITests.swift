@@ -352,6 +352,20 @@ final class AgentUITests: AgentUITestCase {
         )
     }
 
+    /// The toolbar's keys and buttons, and the agent bar's, take touches over their group's full height, at
+    /// least 44 points, and a touch near the top of that height works.
+    func testToolbarControlsAreFullHeightTargets() {
+        launchWithAgentScript("live-on-start")
+        startAgentDocked()
+        for id in ["terminal.composer.toggle", "terminal.keyboard", "terminal.toolbar-key.0", "agent.dock", "agent.dock.voice"] {
+            let control = app.buttons[id]
+            XCTAssertTrue(control.waitForExistence(timeout: 3), "\(id) missing")
+            XCTAssertGreaterThanOrEqual(control.frame.height, 44, "\(id) is \(control.frame.height) points tall")
+        }
+        app.buttons["terminal.composer.toggle"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+        XCTAssertTrue(app.textViews["terminal.composer.field"].waitForExistence(timeout: 3), "a touch near its top missed")
+    }
+
     func testComposerDraftSurvivesDocking() {
         launchWithAgentScript("live-on-start")
         openAgentDrawer()

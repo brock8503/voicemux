@@ -474,7 +474,9 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
                     // While a key on the page on show is armed the dots step aside, so its disc has the room.
                     .overlay(alignment: .bottom) {
                         keyPageDots(pages)
-                            .offset(y: GhosttyKeyboardChromeSizing.pageDotsOffset)
+                            // The keys reach to the group's edge, taking its padding as their own.
+                            .offset(y: GhosttyKeyboardChromeSizing.pageDotsOffset
+                                - GhosttyKeyboardChromeSizing.controlGroupVerticalPadding)
                             .opacity(shownPageHoldsArmedKey(pages) ? 0 : 1)
                             .animation(.easeOut(duration: 0.15), value: armedModifiers)
                     }
@@ -641,6 +643,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             accessibilityHint: "Prepare an editable message before sending it to the terminal.",
             accessibilityIdentifier: "terminal.composer.toggle",
             isEnabled: !isInteractionLocked,
+            verticalTouchPadding: GhosttyKeyboardChromeSizing.controlGroupVerticalPadding,
             action: onOpenComposer
         )
     }
@@ -657,14 +660,17 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             accessibilityHint: nil,
             accessibilityIdentifier: "terminal.keyboard",
             isEnabled: isEnabled,
+            verticalTouchPadding: GhosttyKeyboardChromeSizing.controlGroupVerticalPadding,
             action: onToggleKeyboard
         )
     }
 
+    /// A glass group of controls. Its vertical padding is its controls' own, so each takes touches over the
+    /// group's full height; content without it is centred in that height.
     private func controlGroup<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
             .padding(.horizontal, isCompact ? 3 : 5)
-            .padding(.vertical, GhosttyKeyboardChromeSizing.controlGroupVerticalPadding)
+            .frame(minHeight: GhosttyKeyboardChromeSizing.baselineHeight)
             .ghosttyToolbarGroupSurface()
     }
 
@@ -729,6 +735,9 @@ struct GhosttyKeyboardChromeDockButton: View {
     let accessibilityHint: String?
     let accessibilityIdentifier: String
     let isEnabled: Bool
+    /// Room above and below the button, in a group, that takes its touches: the group's padding, which the
+    /// button supplies itself so its target is the group's full height.
+    var verticalTouchPadding: CGFloat = 0
     let action: () -> Void
 
     var body: some View {
@@ -750,7 +759,8 @@ struct GhosttyKeyboardChromeDockButton: View {
         .buttonStyle(GhosttyChromeDockButtonStyle(
             isEnabled: isEnabled,
             width: width,
-            height: height
+            height: height,
+            verticalTouchPadding: verticalTouchPadding
         ))
         .disabled(!isEnabled)
         .accessibilityLabel(accessibilityLabel)
@@ -835,6 +845,8 @@ private struct GhosttyKeyboardKeyButton: View {
             // Dimmed as one image, so a disabled button's symbol doesn't show through its badge or surface.
             .compositingGroup()
             .opacity(isEnabled ? 1 : 0.42)
+            // The key group's padding, which the key supplies itself so its target is the group's full height.
+            .padding(.vertical, GhosttyKeyboardChromeSizing.controlGroupVerticalPadding)
             .contentShape(Rectangle())
             .accessibilityLabel(accessibilityLabel)
             .accessibilityHint(accessibilityHint ?? "")
@@ -977,6 +989,7 @@ private struct GhosttyChromeDockButtonStyle: ButtonStyle {
     let isEnabled: Bool
     let width: CGFloat
     let height: CGFloat
+    let verticalTouchPadding: CGFloat
 
     func makeBody(configuration: Configuration) -> some View {
         GhosttyChromePressBody(
@@ -988,6 +1001,7 @@ private struct GhosttyChromeDockButtonStyle: ButtonStyle {
                 .foregroundStyle(GhosttyPhoneChromePalette.chromeForeground)
                 .frame(width: width, height: height)
                 .ghosttyToolbarButtonSurface(isPressed: configuration.isPressed, isEnabled: isEnabled)
+                .padding(.vertical, verticalTouchPadding)
                 .contentShape(Rectangle())
         }
     }
