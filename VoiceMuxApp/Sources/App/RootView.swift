@@ -2206,6 +2206,9 @@ private extension View {
         self
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
+            // The accent fill with its text color, as every other primary action; untinted it took the system blue.
+            .tint(VoiceMuxAccent.fill)
+            .foregroundStyle(VoiceMuxAccent.onFill)
     }
 }
 
