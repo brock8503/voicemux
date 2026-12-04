@@ -96,4 +96,193 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertFalse(tmux.answer("resize-pane -Z -t %4").contains("%layout-change"))
         XCTAssertTrue(tmux.answer("list-windows -F '#{window_id} #{window_zoomed_flag} '").contains("@1 0 \n"))
     }
+
+    // MARK: Redraws
+
+    /// A server that follows the client's size, with each pane's `lines` lines printed.
+    private func redrawingServer(_ list: String, lines: Int = 0, reprintMilliseconds: Int? = nil) -> SimulatedTmuxServer {
+        var tmux = server()
+        tmux.followsClientSize = true
+        tmux.scrollbackLines = lines
+        tmux.redraw = .init(list: list, reprintMilliseconds: reprintMilliseconds)
+        return tmux
+    }
+
+    /// The `%output` data `text` sends `pane`, joined across its lines.
+    private func output(_ text: String, of pane: UInt64) -> String {
+        text.split(separator: "\n").compactMap { line in
+            line.hasPrefix("%output %\(pane) ") ? String(line.dropFirst("%output %\(pane) ".count)) : nil
+        }.joined()
+    }
+
+    func testRedrawsComeFromTheEnvironment() throws {
+        let tmux = try XCTUnwrap(SimulatedTmuxServer(environment: [
+            "VOICEMUX_UI_TEST_TMUX_WINDOWS": #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#,
+            "VOICEMUX_UI_TEST_TMUX_REDRAW": "reprint_on_resize,clear_3j_after=4,straddle_live=34,sync_block=3000,"
+                + "spinner_fps=12,alternate_after=5.5,wide_client_after=6,unknown=1",
+            "VOICEMUX_UI_TEST_TMUX_REPRINT_MS": "900",
+        ]))
+        XCTAssertTrue(tmux.followsClientSize)
+        XCTAssertTrue(tmux.redraw.reprintsOnResize)
+        XCTAssertEqual(tmux.redraw.clearAfter, .seconds(4))
+        XCTAssertEqual(tmux.redraw.straddleRows, 34)
+        XCTAssertEqual(tmux.redraw.syncBlock, .milliseconds(3000))
+        XCTAssertEqual(tmux.redraw.spinnerFPS, 12)
+        XCTAssertEqual(tmux.redraw.alternateAfter, .milliseconds(5500))
+        XCTAssertEqual(tmux.redraw.wideClientAfter, .seconds(6))
+        XCTAssertEqual(tmux.redraw.reprintPacing, .milliseconds(900))
+
+        let defaults = try XCTUnwrap(SimulatedTmuxServer(environment: [
+            "VOICEMUX_UI_TEST_TMUX_WINDOWS": #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#,
+            "VOICEMUX_UI_TEST_TMUX_REDRAW": "",
+        ]))
+        XCTAssertTrue(defaults.followsClientSize)
+        XCTAssertEqual(defaults.redraw, .init())
+        XCTAssertEqual(defaults.redraw.reprintPacing, .milliseconds(1500))
+
+        let older = try XCTUnwrap(SimulatedTmuxServer(environment: [
+            "VOICEMUX_UI_TEST_TMUX_WINDOWS": #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#,
+        ]))
+        XCTAssertFalse(older.followsClientSize)
+    }
+
+    func testTheClientsSizeResizesEveryWindow() {
+        var tmux = redrawingServer("")
+        let answer = tmux.answer("refresh-client -C 100x30")
+        let split = SimulatedTmuxServer.checksum("100x30,0,0{49x30,0,0,0,50x30,50,0,1}") + ",100x30,0,0{49x30,0,0,0,50x30,50,0,1}"
+        let single = SimulatedTmuxServer.checksum("100x30,0,0,4") + ",100x30,0,0,4"
+        XCTAssertEqual(answer, "%layout-change @0 \(split) \(split) *\n%layout-change @1 \(single) \(single) *\n%begin 1 2 1\n%end 1 2 1\n")
+        XCTAssertEqual(tmux.columns, 100)
+        XCTAssertEqual(tmux.rows, 30)
+        XCTAssertEqual(tmux.resizes, 1)
+        XCTAssertTrue(tmux.answer("list-windows -F '#{window_layout}'").contains("$42 @1 0 %4 100 30 "))
+        XCTAssertTrue(tmux.answer("list-panes -t @1").contains("%4;100;30;0;0;1;;;;0;"))
+        XCTAssertTrue(tmux.answer("list-panes -t @0").contains("%1;50;30;"))
+        // The same size again changes nothing, as in tmux.
+        XCTAssertFalse(tmux.answer("refresh-client -C 100x30").contains("%layout-change"))
+        XCTAssertEqual(tmux.resizes, 1)
+    }
+
+    func testAServerThatDoesNotFollowTheClientKeepsItsSize() {
+        var tmux = server()
+        XCTAssertEqual(tmux.answer("refresh-client -C 100x30"), "%begin 1 2 1\n%end 1 2 1\n")
+        XCTAssertEqual(tmux.clientSize?.columns, 100)
+        XCTAssertEqual(tmux.clientSize?.rows, 30)
+        XCTAssertTrue(tmux.answer("list-windows -F '#{window_layout}'").contains("$42 @1 0 %4 83 44 "))
+    }
+
+    func testAResizeReprintsEveryPaneAfterAClearOfItsScreenAndHistory() {
+        var tmux = redrawingServer("reprint_on_resize", lines: 30, reprintMilliseconds: 300)
+        _ = tmux.answer("refresh-client -C 100x30")
+        let redraws = tmux.redrawAfterResize()
+        // Ink's 150 ms wait, then a part every 50 ms over the 300 ms pacing.
+        XCTAssertEqual(redraws.map(\.0), [.milliseconds(150)] + Array(repeating: .milliseconds(50), count: 5))
+        let text = redraws.map(\.1).joined()
+        for pane: UInt64 in [0, 1, 4] {
+            let lines = (1...30).map { "pane \(pane) line \($0)\\015\\012" }.joined()
+            XCTAssertEqual(output(text, of: pane), "\\033[2J\\033[3J\\033[H" + lines)
+        }
+        XCTAssertFalse(text.contains("2026"))
+    }
+
+    func testWithoutReprintsAResizeRedrawsNothing() {
+        var tmux = redrawingServer("", lines: 30)
+        _ = tmux.answer("refresh-client -C 100x30")
+        XCTAssertTrue(tmux.redrawAfterResize().isEmpty)
+    }
+
+    func testASyncBlockHoldsTheWholeReprint() {
+        let tmux = redrawingServer("sync_block=3000", lines: 100)
+        let reprint = tmux.reprint(of: [4])
+        // 60 parts 50 ms apart, then the block's end a whole 3 s after its start.
+        XCTAssertEqual(reprint.count, 61)
+        XCTAssertEqual(reprint.dropFirst().map(\.0).reduce(.zero, +), .seconds(3))
+        XCTAssertTrue(reprint[0].1.hasPrefix("%output %4 \\033[?2026h\\033[2J\\033[3J\\033[H"), reprint[0].1)
+        XCTAssertEqual(reprint.last?.1, "%output %4 \\033[?2026l\n")
+        let data = output(reprint.map(\.1).joined(), of: 4)
+        XCTAssertEqual(data.components(separatedBy: "2026h").count, 2)
+        XCTAssertEqual(data.components(separatedBy: "2026l").count, 2)
+        XCTAssertTrue(data.hasSuffix("pane 4 line 100\\015\\012\\033[?2026l"))
+    }
+
+    func testAClearReprintsTheLinesTheBusyPaneStreamed() {
+        var tmux = redrawingServer("clear_3j_after=4", lines: 3)
+        XCTAssertEqual(tmux.busyPane, 0)
+        XCTAssertEqual(tmux.streamLine(), "%output %0 \\015\\033[2Kpane 0 line 4\\015\\012\n")
+        _ = tmux.streamLine()
+        XCTAssertEqual(tmux.lineCount(of: 0), 5)
+        XCTAssertEqual(tmux.lineCount(of: 1), 3)
+        let data = output(tmux.reprint(of: [tmux.busyPane]).map(\.1).joined(), of: 0)
+        XCTAssertEqual(data, "\\033[2J\\033[3J\\033[H" + (1...5).map { "pane 0 line \($0)\\015\\012" }.joined())
+    }
+
+    func testTheSpinnerRedrawsItsRowWithoutMovingDown() {
+        let tmux = redrawingServer("spinner_fps=12")
+        XCTAssertEqual(tmux.spinnerFrame(0), "%output %0 \\015\\033[2K⠋ Working 0\n")
+        XCTAssertEqual(tmux.spinnerFrame(11), "%output %0 \\015\\033[2K⠙ Working 11\n")
+    }
+
+    func testAStraddlingRegionErasesUpOneRowFewerThanItHas() {
+        let tmux = redrawingServer("straddle_live=34")
+        let first = tmux.straddleFrame(0)
+        XCTAssertTrue(first.hasPrefix("%output %0 pane 0 live 0 row 1\\015\\012"), first)
+        XCTAssertFalse(first.contains("\\033["))
+        let next = tmux.straddleFrame(1)
+        let erase = String(repeating: "\\033[2K\\033[1A", count: 33) + "\\033[2K\\033[G"
+        XCTAssertTrue(next.hasPrefix("%output %0 " + erase + "pane 0 live 1 row 1\\015\\012"), next)
+        XCTAssertEqual(next.components(separatedBy: "\\033[1A").count - 1, 33)
+        XCTAssertTrue(next.hasSuffix("pane 0 live 1 row 34\n"), next)
+    }
+
+    func testTheAlternateScreenIsFilledAndReportedInListPanes() {
+        var tmux = redrawingServer("alternate_after=5")
+        _ = tmux.answer("refresh-client -C 30x4")
+        _ = tmux.answer("select-window -t @1")
+        let entry = tmux.enterAlternateScreen()
+        let screen = "\\033[H\\033[2J" + (1...4).map { "\\033[\($0);1Hpane 4 alternate row \($0)" }.joined()
+        XCTAssertEqual(entry, "%output %4 \\033[?1049h" + screen + "\n")
+        XCTAssertTrue(tmux.answer("list-panes -t @1").contains("%4;30;4;0;3;1;;;;1;"))
+        XCTAssertTrue(tmux.answer("list-panes -t @0").contains("%0;14;4;0;0;1;;;;0;"))
+        // A resize has it fill the screen again at the new size, and reprint nothing.
+        _ = tmux.answer("refresh-client -C 20x2")
+        let redraw = tmux.redrawAfterResize()
+        XCTAssertEqual(redraw.map(\.0), [.milliseconds(150)])
+        XCTAssertEqual(redraw.first?.1, "%output %4 \\033[H\\033[2J\\033[1;1Hpane 4 alternate row\\033[2;1Hpane 4 alternate row\n")
+    }
+
+    func testAWiderClientWidensEveryWindowAndHoldsItsWidth() {
+        var tmux = redrawingServer("wide_client_after=6")
+        _ = tmux.answer("refresh-client -C 60x30")
+        let wide = tmux.attachWideClient()
+        let single = SimulatedTmuxServer.checksum("120x30,0,0,4") + ",120x30,0,0,4"
+        XCTAssertTrue(wide.contains("%layout-change @1 \(single) \(single) *\n"), wide)
+        XCTAssertEqual(wide.components(separatedBy: "%layout-change").count - 1, 2)
+        XCTAssertEqual(tmux.resizes, 2)
+        // This client's own size changes the rows, but the windows stay as wide as the other client.
+        XCTAssertTrue(tmux.answer("refresh-client -C 60x20").contains("%layout-change @1 " + SimulatedTmuxServer.checksum("120x20,0,0,4")))
+        XCTAssertEqual(tmux.columns, 120)
+        XCTAssertEqual(tmux.rows, 20)
+    }
+
+    func testTheTransportReprintsAfterTheClientResizesWhileTheSpinnerTurns() async throws {
+        var tmux = redrawingServer("reprint_on_resize,spinner_fps=20", reprintMilliseconds: 100)
+        _ = tmux.answer("kill-window -t @0")
+        let transport = SimulatedTmuxControlTransport(server: tmux)
+        try await transport.start(initialViewport: nil)
+        try await transport.send(Data("refresh-client -C 100x30\n".utf8))
+        let clear = "%output %4 \\033[2J\\033[3J\\033[H"
+        var received = ""
+        let deadline = ContinuousClock.now + .seconds(5)
+        for try await data in transport.receivedBytes {
+            received += String(decoding: data, as: UTF8.self)
+            // The spinner turns again once the reprint is done.
+            if let reprint = received.range(of: clear), received[reprint.upperBound...].contains(" Working ") { break }
+            if ContinuousClock.now > deadline { break }
+        }
+        await transport.close(disposition: .invalidated)
+        XCTAssertTrue(received.contains("%layout-change @1 "), received)
+        let reprint = try XCTUnwrap(received.range(of: clear), received)
+        XCTAssertTrue(received[..<reprint.lowerBound].contains("%output %4 \\015\\033[2K⠋ Working 0\n"), received)
+        XCTAssertTrue(received[reprint.upperBound...].contains(" Working "), received)
+    }
 }

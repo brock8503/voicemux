@@ -14,6 +14,14 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     private let continuation: AsyncThrowingStream<Data, Error>.Continuation
     private var server: SimulatedTmuxServer
     private var started = false
+    /// The connection has ended, so the redraws that repeat stop.
+    private var finished = false
+    /// The panes have printed what they print on attach, so a redraw has something to reprint.
+    private var panesHavePrinted = false
+    /// Panes in the middle of a paced reprint, which the busy pane's streaming waits for.
+    private var reprinting: Set<UInt64> = []
+    /// Counts the windows' size changes; a reprint stops when a newer one starts its own.
+    private var resizeGeneration = 0
 
     init(server: SimulatedTmuxServer) {
         self.server = server
@@ -69,14 +77,118 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
                 self.drop()
             }
         }
+        scheduleTimedRedraws()
         // Output tmux would send once the panes are on screen; sent late, as a shell's would be, so the
         // client has a terminal for each pane by then. Only the first connection's panes print it.
         let output = server.scrollbackOutput
-        guard !output.isEmpty, !connection.hasPrinted else { return }
+        guard !output.isEmpty, !connection.hasPrinted else {
+            startLiveRedraws()
+            return
+        }
         Task {
             try? await Task.sleep(for: .seconds(2))
             self.yield(output)
             Self.history.markPrinted()
+            self.startLiveRedraws()
+        }
+    }
+
+    // MARK: Redraws
+
+    /// The one-off redraws `SimulatedTmuxServer.Redraw` times from the attach: the busy pane's full clear, its
+    /// switch to the alternate screen, and the wider second client.
+    private func scheduleTimedRedraws() {
+        let redraw = server.redraw
+        if let clearAfter = redraw.clearAfter {
+            Task {
+                try? await Task.sleep(for: clearAfter)
+                let pane = self.server.busyPane
+                await self.play(self.server.reprint(of: [pane]), reprinting: [pane])
+            }
+        }
+        if let alternateAfter = redraw.alternateAfter {
+            Task {
+                try? await Task.sleep(for: alternateAfter)
+                guard !self.finished else { return }
+                self.yield(self.server.enterAlternateScreen())
+            }
+        }
+        if let wideClientAfter = redraw.wideClientAfter {
+            Task {
+                try? await Task.sleep(for: wideClientAfter)
+                guard !self.finished else { return }
+                let resizes = self.server.resizes
+                self.yield(self.server.attachWideClient())
+                if self.server.resizes != resizes { self.redrawAfterResize() }
+            }
+        }
+    }
+
+    /// The redraws that repeat for as long as the connection lasts, from once the panes have printed: the busy
+    /// pane's streamed lines, its spinner and its straddling live region.
+    private func startLiveRedraws() {
+        panesHavePrinted = true
+        let redraw = server.redraw
+        if redraw.clearAfter != nil { repeatEvery(SimulatedTmuxServer.streamInterval, .stream) }
+        if let fps = redraw.spinnerFPS { repeatEvery(.seconds(1) / fps, .spinner) }
+        if redraw.straddleRows != nil { repeatEvery(SimulatedTmuxServer.straddleInterval, .straddle) }
+    }
+
+    /// A redraw that repeats.
+    private enum LiveRedraw {
+        case stream, spinner, straddle
+    }
+
+    /// Sends `redraw`'s next frame every `interval` until the connection ends. The streamed lines and the
+    /// spinner wait while the busy pane reprints, as its program would.
+    private func repeatEvery(_ interval: Duration, _ redraw: LiveRedraw) {
+        Task {
+            var tick = 0
+            while !self.finished {
+                let waits = self.reprinting.contains(self.server.busyPane)
+                switch redraw {
+                case .stream where !waits: self.yield(self.server.streamLine())
+                case .spinner where !waits: self.yield(self.server.spinnerFrame(tick))
+                case .straddle: self.yield(self.server.straddleFrame(tick))
+                default: break
+                }
+                tick += 1
+                try? await Task.sleep(for: interval)
+            }
+        }
+    }
+
+    /// The panes redraw for the windows' new size (`SimulatedTmuxServer.redrawAfterResize()`), unless they
+    /// have not printed yet or the size changes again first.
+    private func redrawAfterResize() {
+        resizeGeneration += 1
+        let generation = resizeGeneration
+        guard panesHavePrinted else { return }
+        Task {
+            try? await Task.sleep(for: SimulatedTmuxServer.redrawDelay)
+            guard generation == self.resizeGeneration else { return }
+            // Worked out now, so the lines streamed meanwhile are in it.
+            var redraws = self.server.redrawAfterResize()
+            guard !redraws.isEmpty else { return }
+            redraws[0].0 = .zero
+            let panes = Set(self.server.windows.flatMap(\.panes))
+            await self.play(redraws, reprinting: panes, resizeGeneration: generation)
+        }
+    }
+
+    /// Sends each of `parts` after the delay before it, with `panes` marked as reprinting until the last, and
+    /// stops early when the connection ends or, for a resize's redraw, when the size changes again.
+    private func play(
+        _ parts: [(Duration, String)],
+        reprinting panes: Set<UInt64>,
+        resizeGeneration generation: Int? = nil
+    ) async {
+        reprinting.formUnion(panes)
+        defer { reprinting.subtract(panes) }
+        for (delay, text) in parts {
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !finished, generation.map({ $0 == resizeGeneration }) ?? true else { return }
+            if !text.isEmpty { yield(text) }
         }
     }
 
@@ -86,6 +198,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
 
     /// The connection goes, as a network drop does: the stream ends with an error and tmux keeps running.
     private func drop() {
+        finished = true
         continuation.finish(throwing: SimulatedDrop())
     }
 
@@ -125,21 +238,26 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     func send(_ data: Data) async throws {
         for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
             if line == TmuxControlClientExit.command {
+                finished = true
                 continuation.finish()
                 return
             }
+            let resizes = server.resizes
             let answer = server.answer(String(line))
             continuation.yield(Data(answer.utf8))
+            if server.resizes != resizes { redrawAfterResize() }
         }
     }
 
     func close(disposition: TmuxControlTransportCloseDisposition) async {
+        finished = true
         continuation.finish()
     }
 }
 
 /// The windows and panes of one tmux session, and what tmux answers each control-mode command with.
-/// Windows are 83x44; a window has one pane, or two side by side, and a window of two can be zoomed on one.
+/// Windows start 83x44; a window has one pane, or two side by side, and a window of two can be zoomed on one.
+/// A server that follows the client's size (`followsClientSize`) takes the size each `refresh-client -C` sends.
 struct SimulatedTmuxServer: Sendable {
     struct Window: Sendable, Decodable {
         var id: UInt64
@@ -173,6 +291,24 @@ struct SimulatedTmuxServer: Sendable {
     static let lateHistoryTail = 10
     /// The windows' width.
     var columns = 83
+    /// The windows' height, which the client's size sets when the server follows it.
+    var rows = 44
+    /// Whether `refresh-client -C WxH` resizes every window to the client's size, as tmux does for its only
+    /// client, with a `%layout-change` for each. Off, the windows keep their size whatever the client sends, as
+    /// the tests written before the redraw modes expect.
+    var followsClientSize = false
+    /// The size the client last sent with `refresh-client -C`, as columns and rows; nil until it sends one.
+    private(set) var clientSize: (columns: Int, rows: Int)?
+    /// How many times the windows changed size for the client, so the transport knows to redraw the panes.
+    private(set) var resizes = 0
+    /// The width a wider second client holds the windows at once it attaches (`Redraw.wideClientAfter`).
+    private var wideClientColumns: Int?
+    /// The redraws the panes' programs make (`VOICEMUX_UI_TEST_TMUX_REDRAW`).
+    var redraw = Redraw()
+    /// Lines the busy pane streamed after its scrollback, by pane, which follow its numbered lines.
+    private var streamedLines: [UInt64: Int] = [:]
+    /// Panes on their alternate screen, as a full-screen program puts them (`Redraw.alternateAfter`).
+    private(set) var alternatePanes: Set<UInt64> = []
     /// The width the windows have when a client reconnects (another client's), until this one's returns.
     var reconnectColumns: Int?
     /// How long each printed line is; longer than `columns`, it wraps.
@@ -225,6 +361,15 @@ struct SimulatedTmuxServer: Sendable {
         historyComesLate = environment["VOICEMUX_UI_TEST_TMUX_LATE_HISTORY"] == "1"
         reconnectColumns = environment["VOICEMUX_UI_TEST_TMUX_RECONNECT_WIDTH"].flatMap(Int.init)
         lineWidth = environment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"].flatMap(Int.init)
+        // The redraw modes measure the app against a server that takes its size, so any list, even an empty
+        // one, turns that on.
+        if let list = environment["VOICEMUX_UI_TEST_TMUX_REDRAW"] {
+            followsClientSize = true
+            redraw = Redraw(
+                list: list,
+                reprintMilliseconds: environment["VOICEMUX_UI_TEST_TMUX_REPRINT_MS"].flatMap(Int.init)
+            )
+        }
     }
 
     /// The `number`th line `pane` prints: it names both, then runs to `lineWidth` when that is set, with the
@@ -277,6 +422,8 @@ struct SimulatedTmuxServer: Sendable {
             // GhosttyKit's metadata refresh for a window's panes: each at a shell prompt in the home folder.
             let shown = target(words, "@").map { id in windows.filter { $0.id == id } } ?? windows
             return ("", shown.flatMap(\.panes).map { "%\($0);zsh;/home/demo\n" }.joined())
+        case "refresh-client" where words.contains("-C"):
+            return (resizeClient(words), "")
         case "capture-pane" where hasPrinted && scrollbackLines > 0:
             return ("", capture(words))
         case "list-panes":
@@ -306,13 +453,13 @@ struct SimulatedTmuxServer: Sendable {
         }
     }
 
-    /// A pane that printed `scrollbackLines` lines, each with CR LF, has the last 43 on screen above the empty
-    /// line the cursor waits on; the rest are its history. `-S -<n> -E -1` reads the last n history lines (`-S -`
+    /// A pane that printed `scrollbackLines` lines, each with CR LF, has the last `rows - 1` on screen above the
+    /// empty line the cursor waits on; the rest are its history. `-S -<n> -E -1` reads the last n history lines (`-S -`
     /// all of them), `-a` the alternate screen's saved one (none), `-P` pending output (none), and a plain
     /// capture the screen.
     private func capture(_ words: [String]) -> String {
         guard let pane = target(words, "%") else { return "" }
-        let screenRows = 44
+        let screenRows = rows
         let lines = printedRows(of: pane)
         let onScreen = Array(lines.suffix(screenRows - 1)) + [""]
         let history = Array(lines.dropLast(screenRows - 1))
@@ -328,7 +475,7 @@ struct SimulatedTmuxServer: Sendable {
 
     /// The pane's printed lines as rows of the windows' width, as tmux wraps them.
     private func printedRows(of pane: UInt64) -> [String] {
-        (1...scrollbackLines).flatMap { number -> [String] in
+        (1..<lineCount(of: pane) + 1).flatMap { number -> [String] in
             let characters = Array(line(number, of: pane))
             return stride(from: 0, to: characters.count, by: columns).map {
                 String(characters[$0..<min($0 + columns, characters.count)])
@@ -339,6 +486,22 @@ struct SimulatedTmuxServer: Sendable {
     /// Every window to `columns` wide, with the `%layout-change` tmux sends for each.
     mutating func resizeWindows(to columns: Int) -> String {
         self.columns = columns
+        return windows.map(layoutChange).joined()
+    }
+
+    /// `refresh-client -C WxH` (or tmux 2's `W,H`): the client's new size, which every window takes when the
+    /// server follows it, with a `%layout-change` for each. A wider second client keeps the windows at least its
+    /// width. A size the windows already have changes nothing, as in tmux.
+    private mutating func resizeClient(_ words: [String]) -> String {
+        guard let flag = words.firstIndex(of: "-C"), flag + 1 < words.count else { return "" }
+        let size = words[flag + 1].split(whereSeparator: { $0 == "x" || $0 == "," }).compactMap { Int($0) }
+        guard size.count == 2, size[0] > 0, size[1] > 0 else { return "" }
+        clientSize = (size[0], size[1])
+        let width = max(size[0], wideClientColumns ?? 0)
+        guard followsClientSize, width != columns || size[1] != rows else { return "" }
+        columns = width
+        rows = size[1]
+        resizes += 1
         return windows.map(layoutChange).joined()
     }
 
@@ -413,7 +576,7 @@ struct SimulatedTmuxServer: Sendable {
 
     private func windowRecord(_ window: Window) -> String {
         let active = window.id == activeWindow ? 1 : 0
-        return "$42 @\(window.id) \(active) %\(activePane(of: window)) \(columns) 44 \(layout(of: window)) \(visibleLayout(of: window)) \(window.name)\n"
+        return "$42 @\(window.id) \(active) %\(activePane(of: window)) \(columns) \(rows) \(layout(of: window)) \(visibleLayout(of: window)) \(window.name)\n"
     }
 
     /// A zoom only counts with a pane to hide; tmux unzooms a window left with one.
@@ -429,27 +592,37 @@ struct SimulatedTmuxServer: Sendable {
     /// The layout tmux shows: the whole window's, or the zoomed pane's alone, filling it.
     private func visibleLayout(of window: Window) -> String {
         guard isZoomed(window) else { return layout(of: window) }
-        let body = "\(columns)x44,0,0,\(activePane(of: window))"
+        let body = "\(columns)x\(rows),0,0,\(activePane(of: window))"
         return Self.checksum(body) + "," + body
     }
 
-    /// A pane's state in the client's `list-panes -F` format, at a prompt. The zoomed pane fills its window.
+    /// A pane's state in the client's `list-panes -F` format, at a prompt or, on its alternate screen, in a
+    /// full-screen program. The zoomed pane fills its window.
     private func paneRecord(_ pane: UInt64, in window: Window) -> String {
         let fills = window.panes.count == 1 || (isZoomed(window) && activePane(of: window) == pane)
-        let width = fills ? columns : 41
-        // After printing its scrollback, the cursor waits on the bottom row and the rest is history.
+        let width = fills ? columns : window.panes.first == pane ? splitWidths.left : splitWidths.right
+        let alternate = alternatePanes.contains(pane)
+        // After printing its scrollback, the cursor waits on the bottom row and the rest is history. A full-screen
+        // program leaves it on its last row too.
         let printed = hasPrinted && scrollbackLines > 0
-        let cursorY = printed ? 43 : 0
-        let history = printed ? max(windows.isEmpty ? 0 : printedRows(of: pane).count - 43, 0) : 0
-        return "%\(pane);\(width);44;0;\(cursorY);1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;\(history);0;43;8,16;zsh;/home/demo\n"
+        let cursorY = printed || alternate ? rows - 1 : 0
+        let history = printed ? max(windows.isEmpty ? 0 : printedRows(of: pane).count - (rows - 1), 0) : 0
+        return "%\(pane);\(width);\(rows);0;\(cursorY);1;;;;\(alternate ? 1 : 0);4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;\(history);0;\(rows - 1);8,16;zsh;/home/demo\n"
+    }
+
+    /// The widths of the two panes side by side, either side of the column tmux draws between them.
+    private var splitWidths: (left: Int, right: Int) {
+        let left = (columns - 1) / 2
+        return (left, columns - 1 - left)
     }
 
     /// tmux's layout string for `window`: its one pane, or its first two side by side.
     private func layout(of window: Window) -> String {
+        let (left, right) = splitWidths
         let body = if window.panes.count > 1 {
-            "83x44,0,0{41x44,0,0,\(window.panes[0]),41x44,42,0,\(window.panes[1])}"
+            "\(columns)x\(rows),0,0{\(left)x\(rows),0,0,\(window.panes[0]),\(right)x\(rows),\(left + 1),0,\(window.panes[1])}"
         } else {
-            "\(columns)x44,0,0,\(window.panes.first ?? 0)"
+            "\(columns)x\(rows),0,0,\(window.panes.first ?? 0)"
         }
         return Self.checksum(body) + "," + body
     }
@@ -481,6 +654,181 @@ struct SimulatedTmuxServer: Sendable {
         return String(command[command.index(after: open)..<close])
             .replacingOccurrences(of: #"'\''"#, with: "'")
             .replacingOccurrences(of: "##", with: "#")
+    }
+}
+
+// MARK: Redraws
+
+extension SimulatedTmuxServer {
+    /// The ways the panes' programs redraw, which the redraw-smoothness tests measure the app against. Each comes
+    /// from one item of `VOICEMUX_UI_TEST_TMUX_REDRAW`, a comma-separated list such as
+    /// `reprint_on_resize,sync_block=3000,spinner_fps=12`; times in seconds count from the client's attach.
+    struct Redraw: Sendable, Equatable {
+        /// `reprint_on_resize`: every change of the windows' size makes every pane clear its screen and history
+        /// and print its lines again, `redrawDelay` later and paced over `reprintPacing`, as Ink does.
+        var reprintsOnResize = false
+        /// `clear_3j_after=<s>`: the busy pane streams lines, and this long after the attach clears its screen
+        /// and history and prints them all again, as Ink does when its output no longer fits.
+        var clearAfter: Duration?
+        /// `straddle_live=<rows>`: the busy pane keeps a live region of this many rows, erased and drawn again
+        /// every `straddleInterval`. Taller than the screen, its erase stops at the screen's top, so the region's
+        /// top rows stay in history above the scrollback line and the rest are drawn again below them.
+        var straddleRows: Int?
+        /// `sync_block=<ms>`: every reprint goes inside one synchronized update (DEC mode 2026) this long, paced
+        /// over it instead of `reprintPacing`.
+        var syncBlock: Duration?
+        /// `spinner_fps=<n>`: the busy pane draws a spinner on its cursor's row this many times a second, a footer
+        /// that never goes quiet.
+        var spinnerFPS: Int?
+        /// `alternate_after=<s>`: the busy pane switches to its alternate screen and fills it, as a full-screen
+        /// program like vim does, and `list-panes` reports it there.
+        var alternateAfter: Duration?
+        /// `wide_client_after=<s>`: a second client `wideClientColumns` wide attaches and holds every window at
+        /// least that wide, as `reconnectColumns` does but without a reconnect.
+        var wideClientAfter: Duration?
+        /// `VOICEMUX_UI_TEST_TMUX_REPRINT_MS`: how long a reprint takes, from its clear to its last line.
+        var reprintPacing: Duration = .milliseconds(1500)
+
+        init() {}
+
+        /// The redraws `list` names, an item each; items it does not know, or without the value they need, are
+        /// left out.
+        init(list: String, reprintMilliseconds: Int? = nil) {
+            for item in list.split(separator: ",") {
+                let parts = item.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                let value = parts.count > 1 ? Double(parts[1]).flatMap { $0 > 0 ? $0 : nil } : nil
+                switch parts.first {
+                case "reprint_on_resize": reprintsOnResize = true
+                case "clear_3j_after": clearAfter = value.map { .seconds($0) }
+                case "straddle_live": straddleRows = value.map { Int($0) }
+                case "sync_block": syncBlock = value.map { .milliseconds($0) }
+                case "spinner_fps": spinnerFPS = value.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
+                case "alternate_after": alternateAfter = value.map { .seconds($0) }
+                case "wide_client_after": wideClientAfter = value.map { .seconds($0) }
+                default: break
+                }
+            }
+            if let reprintMilliseconds, reprintMilliseconds > 0 { reprintPacing = .milliseconds(reprintMilliseconds) }
+        }
+    }
+
+    /// How long after a resize a pane's program redraws, as Ink waits before it reprints.
+    static let redrawDelay: Duration = .milliseconds(150)
+    /// How often a paced reprint sends its next part.
+    static let reprintFrame: Duration = .milliseconds(50)
+    /// How often the busy pane streams a line while `clearAfter` is set.
+    static let streamInterval: Duration = .milliseconds(100)
+    /// How often the straddling live region is erased and drawn again.
+    static let straddleInterval: Duration = .milliseconds(250)
+    /// The width of the wider second client (`Redraw.wideClientAfter`).
+    static let wideClientColumns = 120
+
+    /// Erase the screen, erase the history (`ESC[3J`) and home the cursor: Ink's full clear before a reprint.
+    static let fullClear = "\\033[2J\\033[3J\\033[H"
+    /// The start and end of a synchronized update (DEC private mode 2026).
+    static let beginSynchronizedUpdate = "\\033[?2026h"
+    static let endSynchronizedUpdate = "\\033[?2026l"
+    /// Switch to the alternate screen, saving the cursor, as vim does on start.
+    static let enterAlternateScreen = "\\033[?1049h"
+    /// The frames of the busy pane's spinner.
+    static let spinnerFrames = Array("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+
+    /// The pane the redraws happen in: the active pane of the window on screen.
+    var busyPane: UInt64 {
+        windows.first { $0.id == activeWindow }.map { activePane(of: $0) } ?? windows.first?.panes.first ?? 0
+    }
+
+    /// How many numbered lines `pane` has printed: its scrollback and any it streamed after.
+    func lineCount(of pane: UInt64) -> Int {
+        scrollbackLines + streamedLines[pane, default: 0]
+    }
+
+    /// What the panes send after the windows change size, each after the delay before it: `redrawDelay` later,
+    /// a pane on its alternate screen fills it again at the new size, and with `reprintsOnResize` every other
+    /// pane reprints.
+    func redrawAfterResize() -> [(Duration, String)] {
+        let panes = windows.flatMap(\.panes)
+        let full = panes.filter(alternatePanes.contains).map { "%output %\($0) " + alternateScreen(of: $0) + "\n" }
+        var redraws = reprint(of: redraw.reprintsOnResize ? panes.filter { !alternatePanes.contains($0) } : [])
+        guard !full.isEmpty || !redraws.isEmpty else { return [] }
+        if redraws.isEmpty { redraws = [(.zero, "")] }
+        redraws[0] = (Self.redrawDelay, full.joined() + redraws[0].1)
+        return redraws
+    }
+
+    /// `panes` clearing their screens and history and printing all their lines again, paced over
+    /// `reprintPacing` (or the `syncBlock`, which the reprint then starts and ends), each part after the delay
+    /// before it. The first part goes at once; every pane ends as it was, with its cursor below its last line.
+    func reprint(of panes: [UInt64]) -> [(Duration, String)] {
+        guard !panes.isEmpty else { return [] }
+        let span = redraw.syncBlock ?? redraw.reprintPacing
+        let parts = max(1, Int(span / Self.reprintFrame))
+        let interval = span / parts
+        let pieces = panes.map { pane in
+            [Self.fullClear] + (1..<lineCount(of: pane) + 1).map { line($0, of: pane) + "\\015\\012" }
+        }
+        var reprint: [(Duration, String)] = (0..<parts).map { part in
+            let text = zip(panes, pieces).map { pane, pieces in
+                var data = pieces[part * pieces.count / parts..<(part + 1) * pieces.count / parts].joined()
+                if part == 0, redraw.syncBlock != nil { data = Self.beginSynchronizedUpdate + data }
+                return data.isEmpty ? "" : "%output %\(pane) \(data)\n"
+            }.joined()
+            return (part == 0 ? .zero : interval, text)
+        }
+        if redraw.syncBlock != nil {
+            // The block ends a whole span after it starts.
+            reprint.append((interval, panes.map { "%output %\($0) \(Self.endSynchronizedUpdate)\n" }.joined()))
+        }
+        return reprint
+    }
+
+    /// The busy pane prints one more numbered line, first erasing its cursor's row, where a spinner may be.
+    mutating func streamLine() -> String {
+        let pane = busyPane
+        streamedLines[pane, default: 0] += 1
+        return "%output %\(pane) \\015\\033[2K" + line(lineCount(of: pane), of: pane) + "\\015\\012\n"
+    }
+
+    /// The busy pane's spinner at its `tick`th frame, drawn over its cursor's row without moving down.
+    func spinnerFrame(_ tick: Int) -> String {
+        let frame = Self.spinnerFrames[tick % Self.spinnerFrames.count]
+        return "%output %\(busyPane) \\015\\033[2K\(frame) Working \(tick)\n"
+    }
+
+    /// The busy pane's straddling live region at its `number`th frame: from the second on, up `straddleRows - 1`
+    /// rows erasing each (the terminal stops at the screen's top), then every row of the region again, the cursor
+    /// left at the end of its last row.
+    func straddleFrame(_ number: Int) -> String {
+        guard let regionRows = redraw.straddleRows, regionRows > 0 else { return "" }
+        let pane = busyPane
+        let erase = number == 0 ? "" : String(repeating: "\\033[2K\\033[1A", count: regionRows - 1) + "\\033[2K\\033[G"
+        let region = (1...regionRows).map { "pane \(pane) live \(number) row \($0)" }.joined(separator: "\\015\\012")
+        return "%output %\(pane) " + erase + region + "\n"
+    }
+
+    /// The busy pane goes to its alternate screen and fills it, as vim does on start; `list-panes` reports it
+    /// there from now on.
+    mutating func enterAlternateScreen() -> String {
+        let pane = busyPane
+        alternatePanes.insert(pane)
+        return "%output %\(pane) " + Self.enterAlternateScreen + alternateScreen(of: pane) + "\n"
+    }
+
+    /// A full-screen program's screen at the windows' size: cleared, then each row placed and written, cut to the
+    /// width so no row wraps and the screen never scrolls.
+    func alternateScreen(of pane: UInt64) -> String {
+        "\\033[H\\033[2J" + (1...max(rows, 1)).map { row in
+            "\\033[\(row);1H" + String("pane \(pane) alternate row \(row)".prefix(columns))
+        }.joined()
+    }
+
+    /// A second client `wideClientColumns` wide attaches: every window widens to it, with a `%layout-change`
+    /// each, and stays at least that wide whatever this client sends.
+    mutating func attachWideClient() -> String {
+        wideClientColumns = Self.wideClientColumns
+        guard columns < Self.wideClientColumns else { return "" }
+        resizes += 1
+        return resizeWindows(to: Self.wideClientColumns)
     }
 }
 #endif
