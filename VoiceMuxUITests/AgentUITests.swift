@@ -614,13 +614,16 @@ final class AgentUITests: AgentUITestCase {
         for _ in 0..<8 where !toggle.exists || !toggle.isHittable { form.swipeUp() }
         XCTAssertTrue(toggle.waitForExistence(timeout: 2))
         toggle.switches.firstMatch.tap()
+        // Settled before leaving Settings, so the terminal comes back with the widget off.
+        XCTAssertTrue(toggle.waitForValue("0", timeout: 3), "the switch didn't turn off: \(String(describing: toggle.value))")
         app.navigationBars.buttons.firstMatch.tap()
 
         let resume = app.descendants(matching: .any)["library.active-session.show"].firstMatch
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
         resume.tap()
         XCTAssertTrue(app.buttons["agent.dock"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Open agent widget"].exists)
+        // The widget's overlay can still be going as the dock comes back.
+        XCTAssertTrue(app.buttons["Open agent widget"].waitForNonExistence(timeout: 3), "the widget stayed after it was turned off")
     }
 
     func testDebugWidgetShowsSetupNoteWithoutAgentConfiguration() {
