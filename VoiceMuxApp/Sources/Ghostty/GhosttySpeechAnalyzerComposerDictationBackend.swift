@@ -614,7 +614,8 @@ final class GhosttySpeechAnalyzerAudioProcessor:
             return false
         }
 
-        var suppliedInput = false
+        // The converter calls the input block synchronously, inside convert, so nothing else touches this.
+        nonisolated(unsafe) var suppliedInput = false
         var conversionError: NSError?
         let status = converter.convert(to: converted, error: &conversionError) { _, inputStatus in
             if suppliedInput {
