@@ -195,6 +195,9 @@ struct ShortcutsSettingsView: View {
     }
 
     static func duplicateNote(title: String, result: (added: Int, skipped: Int)) -> String {
+        guard result.added > 0 else {
+            return "Nothing in \(title) could be copied: each alias is an insert, or more than one step."
+        }
         let copied = result.added == 1 ? "1 alias" : "\(result.added) aliases"
         guard result.skipped > 0 else { return "Copied \(copied) to \(title)." }
         let skipped = result.skipped == 1 ? "1 couldn't be" : "\(result.skipped) couldn't be"

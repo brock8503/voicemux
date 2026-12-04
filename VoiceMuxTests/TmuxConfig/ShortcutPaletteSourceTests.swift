@@ -107,4 +107,27 @@ final class TmuxCollectionDuplicateTests: XCTestCase {
         XCTAssertEqual(shortcuts.first?.hint, "Compact")
         XCTAssertEqual(shortcuts.first?.sequence, .text("/compact", submit: true))
     }
+
+    func testNothingCopyableMakesNoCollectionAndSaysSo() throws {
+        let config = TmuxVoiceMuxConfig.parse([
+            "@voicemux-alias-ultra": "label=think insert=ultrathink",
+            "@voicemux-alias-two": #"label=two send="a{Tab}b""#,
+            "@voicemux-collection-claude": #"title=Claude items="@ultra @two""#,
+        ])
+        let tmux = TmuxSessionConfig(serverID: UUID(), config: config)
+        var snapshot = ShortcutStoreSnapshot()
+        let before = snapshot.collections
+        let source = ShortcutPaletteSource(snapshot: snapshot, tmux: tmux)
+        let collection = try XCTUnwrap(source.tmuxCollections.first)
+
+        let result = snapshot.duplicate(collection, aliases: source.aliases(in: collection))
+
+        XCTAssertEqual(result.added, 0)
+        XCTAssertEqual(result.skipped, 2)
+        XCTAssertEqual(snapshot.collections, before, "no empty copy is made")
+        XCTAssertEqual(
+            ShortcutsSettingsView.duplicateNote(title: "Claude", result: result),
+            "Nothing in Claude could be copied: each alias is an insert, or more than one step."
+        )
+    }
 }

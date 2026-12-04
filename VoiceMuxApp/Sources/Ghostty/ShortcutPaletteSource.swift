@@ -121,20 +121,22 @@ extension ShortcutSequence {
 extension ShortcutStoreSnapshot {
     /// Copies a server's tmux collection to this device as a collection of its own, which can then be edited
     /// like any other. Aliases that fit a device shortcut are copied; the rest (an insert alias, or several
-    /// steps) are counted as skipped.
+    /// steps) are counted as skipped. With nothing to copy, no collection is made.
     @discardableResult
     mutating func duplicate(_ collection: TmuxCollection, aliases: [TmuxAlias]) -> (added: Int, skipped: Int) {
-        let id = addCollection(title: collection.title)
-        var added = 0
-        for alias in aliases {
+        let copies = aliases.compactMap { alias -> (TmuxAlias, ShortcutSequence)? in
             guard case .send(let steps) = alias.action, let sequence = ShortcutSequence(aliasSteps: steps) else {
-                continue
+                return nil
             }
-            upsertShortcut(Shortcut(
-                collection: id, title: alias.label, hint: alias.hint, sequence: sequence, sortIndex: added
-            ))
-            added += 1
+            return (alias, sequence)
         }
-        return (added, aliases.count - added)
+        guard !copies.isEmpty else { return (0, aliases.count) }
+        let id = addCollection(title: collection.title)
+        for (index, (alias, sequence)) in copies.enumerated() {
+            upsertShortcut(Shortcut(
+                collection: id, title: alias.label, hint: alias.hint, sequence: sequence, sortIndex: index
+            ))
+        }
+        return (copies.count, aliases.count - copies.count)
     }
 }
