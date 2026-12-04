@@ -144,6 +144,37 @@ final class GhosttyComposerSubmissionControllerTests: XCTestCase {
         XCTAssertNil(composer.statusMessage)
     }
 
+    /// What a reconnect offers while a send is under way joins the draft after the message being sent; the send
+    /// clears only that message, so what was typed offline is still there to send.
+    @MainActor
+    func testHeldInputOfferedDuringASendOutlastsIt() async {
+        let composer = GhosttyComposerModel()
+        composer.draft = "Explain this"
+        let gate = AgentTestGate()
+        let destination = GhosttyComposerSubmissionDestination(
+            workspaceID: UUID(),
+            surfaceID: UUID(),
+            destinationLabel: nil,
+            makeAttachmentTransferService: { FailingComposerAttachmentTransferService() },
+            prepareTerminalInput: {},
+            sendPaste: { _ in
+                await gate.wait()
+                return true
+            },
+            sendEnter: { true }
+        )
+
+        composer.submit(to: destination)
+        let reached = await gate.reached()
+        XCTAssertTrue(reached, "the paste never started")
+        composer.offerHeldInput("ls -la")
+        gate.open()
+        await waitUntil { !composer.isSubmitting }
+
+        XCTAssertEqual(composer.draft, "ls -la")
+        XCTAssertTrue(composer.isHeldInput)
+    }
+
     @MainActor
     func testRejectedPastePreservesComposerContentAndNeverSendsEnter() async {
         let composer = GhosttyComposerModel()

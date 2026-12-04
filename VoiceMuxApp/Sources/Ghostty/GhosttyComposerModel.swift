@@ -521,6 +521,15 @@ final class GhosttyComposerModel: ObservableObject {
         finishDelivery(result, session: session, destination: destination)
     }
 
+    /// The draft once `sent` has gone: empty when nothing was added during the send, else what was added after
+    /// it, which `offerHeldInput` joins with a space.
+    static func draft(_ draft: String, afterSending sent: String) -> String {
+        guard draft != sent else { return "" }
+        guard draft.hasPrefix(sent) else { return draft }
+        let rest = draft.dropFirst(sent.count)
+        return String(rest.hasPrefix(" ") ? rest.dropFirst() : rest)
+    }
+
     private func finishBeforeDelivery(status: String?) {
         attachmentTransferState = nil
         submissionTask = nil
@@ -541,7 +550,8 @@ final class GhosttyComposerModel: ObservableObject {
         isSubmitting = false
 
         if result.didDeliverDraft {
-            draft = ""
+            // Only what was sent goes: a reconnect may have offered held input after it meanwhile.
+            draft = Self.draft(draft, afterSending: session.draft)
             attachments.removeAll()
             GhosttyAttachmentStagingStore.cleanup(session.attachments)
         }
