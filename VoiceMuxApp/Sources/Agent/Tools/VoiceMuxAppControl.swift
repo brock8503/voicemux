@@ -392,7 +392,8 @@ import GhosttyKit
                             + "prompt unsent. Send Enter with send_keys rather than typing it again."
                     )
                 }
-                adapter.sendKeyEvent(Self.enterRelease, to: surfaceID)
+                // A release only ends the press that went through; nothing to report if it doesn't.
+                _ = adapter.sendKeyEvent(Self.enterRelease, to: surfaceID)
             }
         }
     }
@@ -408,7 +409,7 @@ import GhosttyKit
                     try check(tmux.adapter.sendInput(text, to: surfaceID), "send keys")
                 case .key(let event):
                     try check(tmux.adapter.sendKeyEvent(event, to: surfaceID), "send keys")
-                    tmux.adapter.sendKeyEvent(Self.release(event), to: surfaceID)
+                    _ = tmux.adapter.sendKeyEvent(Self.release(event), to: surfaceID)
                 }
             }
         }
@@ -435,7 +436,7 @@ import GhosttyKit
             guard await adapter.sendKeyEventAwaitingCommandCompletion(Self.enterPress, to: surfaceID) else {
                 throw AgentControlError.failed("Couldn't press Enter in \(Self.paneID(paneID)).")
             }
-            adapter.sendKeyEvent(Self.enterRelease, to: surfaceID)
+            _ = adapter.sendKeyEvent(Self.enterRelease, to: surfaceID)
             if let done = try await waitForCompletion(paneID, in: session, before: before, deadline: deadline) {
                 var output = done
                 output.stillRunning = false
