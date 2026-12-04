@@ -15,6 +15,7 @@ struct InputSurfaceItem: Identifiable, Equatable {
         case key(TerminalToolbarKey)
         case alias(TmuxAlias)
         case shortcut(Shortcut)
+        case menu(TmuxMenu)
     }
 
     let id: String
@@ -22,6 +23,14 @@ struct InputSurfaceItem: Identifiable, Equatable {
     let symbol: String?
     let origin: Origin
     let action: Action
+
+    /// The item that runs `alias`, the entry at `index` of this menu item, as the toolbar runs any alias item.
+    func menuEntryItem(_ alias: TmuxAlias, at index: Int) -> InputSurfaceItem {
+        InputSurfaceItem(
+            id: "\(id).\(index).\(alias.name)", label: alias.label, symbol: alias.symbol, origin: origin,
+            action: .alias(alias)
+        )
+    }
 }
 
 /// Which items the toolbar or the composer row shows for the focused pane (spec section 4, "Toolbar or
@@ -53,7 +62,8 @@ enum InputSurfaceResolver {
                 case .key(let key, let label):
                     return Entry(action: .key(key), label: label, origin: .tmux)
                 case .reference(let name, let label):
-                    return config.aliases[name].map { Entry(action: .alias($0), label: label, origin: .tmux) }
+                    if let alias = config.aliases[name] { return Entry(action: .alias(alias), label: label, origin: .tmux) }
+                    return config.menus[name].map { Entry(action: .menu($0), label: label, origin: .tmux) }
                 }
             }
         } else {
@@ -93,6 +103,11 @@ enum InputSurfaceResolver {
             case .shortcut(let shortcut):
                 InputSurfaceItem(
                     id: "shortcut.\(shortcut.id.uuidString).\(index)", label: label ?? shortcut.title, symbol: nil,
+                    origin: origin, action: action
+                )
+            case .menu(let menu):
+                InputSurfaceItem(
+                    id: "menu.\(menu.name).\(index)", label: label ?? menu.label, symbol: menu.symbol,
                     origin: origin, action: action
                 )
             }

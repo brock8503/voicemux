@@ -159,4 +159,15 @@ final class InputSurfaceItemRunnerTests: XCTestCase {
         )
         XCTAssertFalse(log.contains(secret), log)
     }
+
+    /// A menu opens itself; it is not something to run, so running one does nothing and says why.
+    func testAMenuDoesNotRunAndLogs() {
+        let terminal = Terminal()
+        let menu = TmuxMenu(name: "gitmenu", label: "git", symbol: nil, entries: [])
+        let item = InputSurfaceItem(id: "menu.gitmenu.0", label: "git", symbol: nil, origin: .tmux, action: .menu(menu))
+        XCTAssertFalse(runner(terminal).run(item))
+        XCTAssertEqual(terminal.ran, 0)
+        let log = logTail()
+        XCTAssertTrue(log.contains("warning ui inputItem.runFailed kind=menu name=gitmenu reason=isMenu"), log)
+    }
 }

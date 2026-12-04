@@ -39,9 +39,13 @@ struct InputSurfaceItemRunner {
     @discardableResult
     func run(_ item: InputSurfaceItem) -> Bool {
         switch item.action {
-        case .key(let key): runKey(key)
-        case .alias(let alias): runAlias(alias)
-        case .shortcut(let shortcut): runShortcut(shortcut)
+        case .key(let key): return runKey(key)
+        case .alias(let alias): return runAlias(alias)
+        case .shortcut(let shortcut): return runShortcut(shortcut)
+        case .menu(let menu):
+            // A menu opens itself and runs its entries as alias items; it has nothing of its own to run.
+            Self.logRunFailure(kind: "menu", name: menu.name, reason: "isMenu")
+            return false
         }
     }
 

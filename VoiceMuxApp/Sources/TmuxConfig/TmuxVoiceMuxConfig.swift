@@ -36,6 +36,28 @@ enum TmuxAliasAction: Equatable, Codable, Sendable {
     case insert(String)
 }
 
+/// A dropdown of aliases from `@voicemux-menu-<name>`, which a toolbar, composer list or collection shows as one
+/// item. Its entries are the aliases it names that are valid, with dividers only between them.
+struct TmuxMenu: Equatable, Codable, Sendable {
+    let name: String
+    let label: String
+    let symbol: String?
+    let entries: [Entry]
+
+    enum Entry: Equatable, Codable, Sendable {
+        case alias(TmuxAlias)
+        case divider
+    }
+
+    /// Entries show their symbols only when every one has a symbol; a mix shows text labels alone
+    /// (`mixed-menu-icons`).
+    var showsIcons: Bool {
+        entries.allSatisfy { entry in
+            if case .alias(let alias) = entry { alias.symbol != nil } else { true }
+        }
+    }
+}
+
 /// One item of a toolbar or composer list: a built-in key or an `@name` reference, either one relabelled.
 enum TmuxListItem: Equatable, Codable, Sendable {
     case key(TerminalToolbarKey, label: String?)
@@ -69,6 +91,8 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
     /// layer's list applies. A list that is defined and empty is one whose items were each refused.
     var toolbars: [String: [TmuxListItem]] = [:]
     var composers: [String: [TmuxListItem]] = [:]
+    /// The valid menus, by name.
+    var menus: [String: TmuxMenu] = [:]
     /// The server's palette collections, in option-name order.
     var collections: [TmuxCollection] = []
 
@@ -116,8 +140,7 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
     ]
     private static let reservedPrefix = "@voicemux-state-"
     /// Option families: one option per `<name>`, `<profile>` or `<id>`, which must be a valid name, and at most
-    /// `limit` of them, the rest by name past it refused. Menus and collections are a later task; until then they
-    /// are accepted without a problem, but a menu still counts as defined for references.
+    /// `limit` of them, the rest by name past it refused.
     private enum Family: CaseIterable {
         case alias, menu, toolbar, composer, collection
 
@@ -139,8 +162,6 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
             }
         }
 
-        var isParsed: Bool { self != .menu }
-
         static func of(_ name: String) -> (Family, String)? {
             for family in allCases where name.hasPrefix(family.prefix) {
                 return (family, String(name.dropFirst(family.prefix.count)))
@@ -154,6 +175,8 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
     }
 
     private static let aliasFields: Set<String> = ["label", "symbol", "hint", "send", "insert"]
+    private static let menuFields: Set<String> = ["label", "symbol", "items"]
+    static let maxMenuEntries = 12
     private static let collectionFields: Set<String> = ["title", "label", "symbol", "items"]
 
     private typealias Handler = @Sendable (String, inout TmuxVoiceMuxConfig) throws(Rejection) -> Void
@@ -235,6 +258,8 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
         // Family members count in name order, as tmux sorts them, so the ones past a limit are the last.
         var membership: [String: Membership] = [:]
         var counts: [Family: Int] = [:]
+        // "Defined" is a member within its family's limit, valid or not: a refused alias is still defined.
+        var definedAliases: Set<String> = []
         var definedReferences: Set<String> = []
         for name in names {
             guard let (family, suffix) = Family.of(name) else { continue }
@@ -248,15 +273,22 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
                 continue
             }
             membership[name] = .member
+            if family == .alias { definedAliases.insert(suffix) }
             if family == .alias || family == .menu { definedReferences.insert(suffix) }
         }
 
-        // Aliases before the lists that refer to them.
-        let ordered = names.filter { Family.of($0)?.0 == .alias } + names.filter { Family.of($0)?.0 != .alias }
+        // Aliases before the menus that hold them, and both before the lists that refer to them.
+        let rank: (String) -> Int = { name in
+            switch Family.of(name)?.0 {
+            case .alias: 0
+            case .menu: 1
+            default: 2
+            }
+        }
+        let ordered = (0...2).flatMap { level in names.filter { rank($0) == level } }
         for name in ordered {
             guard let value = options[name], name != "@voicemux-schema" else { continue }
             if let (family, suffix) = Family.of(name) {
-                guard family.isParsed else { continue }
                 switch membership[name] {
                 case .badName:
                     config.problems.append(TmuxConfigProblem(
@@ -297,7 +329,7 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
                 case .collection:
                     if !tooLong { config.readCollection(id: suffix, option: name, value: value, defined: definedReferences) }
                 case .menu:
-                    break
+                    if !tooLong { config.readMenu(name: suffix, option: name, value: value, definedAliases: definedAliases) }
                 }
                 continue
             }
@@ -375,8 +407,77 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
         )
     }
 
-    /// The items of a toolbar or composer list. An item with a problem is reported and left out, and so is a
-    /// reference to an alias that is defined but refused, or to a menu, which this version doesn't show yet.
+    /// A menu that shares its name with an alias is refused for the clash alone. A menu with a problem of its own
+    /// (its record, its label, no items) is dropped. Past 12 entries the rest are refused; an entry that is not
+    /// `-` or `@alias` is reported and left out, and so, quietly, is an alias that is defined but refused. A mix of
+    /// entries with and without a symbol is reported, and the menu shows without icons. A menu left with no alias
+    /// is not shown.
+    private mutating func readMenu(name: String, option: String, value: String, definedAliases: Set<String>) {
+        func problem(_ code: TmuxConfigProblemCode, _ message: String) {
+            problems.append(TmuxConfigProblem(option: option, code: code, message: message))
+        }
+        if definedAliases.contains(name) {
+            problem(.nameClash, "@\(name) is also an alias; the menu is ignored.")
+            return
+        }
+        let record: [String: String]
+        do {
+            record = try Self.record(value, fields: Self.menuFields, ignoresUnknownFields: isNewerSchema)
+        } catch {
+            problem(.badGrammar, error.message)
+            return
+        }
+        var isValid = true
+        let label = record["label"] ?? ""
+        if label.isEmpty {
+            problem(.missingField, "label= is required.")
+            isValid = false
+        } else if let message = Self.labelProblem(label, what: "label", max: Self.maxLabelCharacters) {
+            problem(message.code, message.text)
+            isValid = false
+        }
+        var words = (record["items"] ?? "").split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" }).map(String.init)
+        guard !words.isEmpty else {
+            problem(.missingField, "items= needs at least one @alias.")
+            return
+        }
+        if words.count > Self.maxMenuEntries {
+            problem(.tooMany, "\(words.count) entries; a menu holds up to \(Self.maxMenuEntries).")
+            words = Array(words.prefix(Self.maxMenuEntries))
+        }
+        var entries: [TmuxMenu.Entry] = []
+        for word in words {
+            if word == "-" {
+                // A divider only between aliases: never first, and never two in a row.
+                if let last = entries.last, last != .divider { entries.append(.divider) }
+                continue
+            }
+            let reference = String(word.dropFirst())
+            guard word.hasPrefix("@"), TmuxConfigGrammar.isValidName(reference) else {
+                problem(.badGrammar, "\"\(word)\" is not @name or -.")
+                continue
+            }
+            guard definedAliases.contains(reference) else {
+                problem(.unknownReference, "@\(reference) is not defined as an alias.")
+                continue
+            }
+            if let alias = aliases[reference] { entries.append(.alias(alias)) }
+        }
+        if entries.last == .divider { entries.removeLast() }
+        let symbols = entries.compactMap { entry -> Bool? in
+            if case .alias(let alias) = entry { alias.symbol != nil } else { nil }
+        }
+        if symbols.contains(true), symbols.contains(false) {
+            problem(.mixedMenuIcons, "Some entries have a symbol and some do not, so none are shown.")
+        }
+        guard isValid, !symbols.isEmpty else { return }
+        menus[name] = TmuxMenu(
+            name: name, label: label, symbol: record["symbol"].flatMap { $0.isEmpty ? nil : $0 }, entries: entries
+        )
+    }
+
+    /// The items of a toolbar or composer list. An item with a problem is reported and left out, and so, quietly,
+    /// is a reference to an alias or a menu that is defined but refused.
     /// Nil when the whole value is refused.
     private mutating func readList(option: String, value: String, defined: Set<String>) -> [TmuxListItem]? {
         func problem(_ code: TmuxConfigProblemCode, _ message: String) {
@@ -429,15 +530,16 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
                 problem(.unknownReference, "@\(reference) is not defined as an alias or a menu.")
                 continue
             }
-            if usable, aliases[reference] != nil { items.append(.reference(reference, label: label)) }
+            if usable, aliases[reference] != nil || menus[reference] != nil {
+                items.append(.reference(reference, label: label))
+            }
         }
         return items
     }
 
     /// A collection needs a title and at least one item; an optional label follows the label rules. Each item is
     /// an `@name` reference, at most 40 of them. A collection with a problem of its own is dropped; an item with
-    /// one is reported and left out, and so, quietly, is a reference to a refused alias or to a menu, which this
-    /// version doesn't show yet.
+    /// one is reported and left out, and so, quietly, is a reference to a refused alias or menu.
     private mutating func readCollection(id: String, option: String, value: String, defined: Set<String>) {
         func problem(_ code: TmuxConfigProblemCode, _ message: String) {
             problems.append(TmuxConfigProblem(option: option, code: code, message: message))
@@ -480,7 +582,7 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
                 problem(.unknownReference, "@\(reference) is not defined as an alias or a menu.")
                 continue
             }
-            if aliases[reference] != nil { items.append(.reference(reference, label: nil)) }
+            if aliases[reference] != nil || menus[reference] != nil { items.append(.reference(reference, label: nil)) }
         }
         guard isValid else { return }
         collections.append(TmuxCollection(id: id, title: title, label: label, items: items))

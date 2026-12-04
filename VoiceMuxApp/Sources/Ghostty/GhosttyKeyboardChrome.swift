@@ -70,12 +70,17 @@ enum GhosttyKeyboardChromeSizing {
 
     /// The most characters of a text label a toolbar item grows to show; a longer one is cut short.
     static let toolbarLabelMaxCharacters = 16
+    /// The gap between a menu's label and its chevron.
+    static let toolbarMenuChevronSpacing: CGFloat = 3
+    /// Room for a menu's chevron beside its label: the 9 pt chevron and the gap before it.
+    static let toolbarMenuChevronWidth: CGFloat = 9 + toolbarMenuChevronSpacing
     /// Room either side of a text label wider than a key.
     static let toolbarLabelPadding: CGFloat = 8
 
     /// A key keeps its fixed width under its own glyph or title, so the built-in toolbar looks as it always has.
-    /// A text label (an alias, a shortcut, a key tmux relabels) is at least a key wide and grows to fit, up to
-    /// `toolbarLabelMaxCharacters` characters. `measure` is the label font's width of a string.
+    /// A text label (an alias, a shortcut, a key tmux relabels, a menu) is at least a key wide and grows to fit, up
+    /// to `toolbarLabelMaxCharacters` characters; a menu's chevron takes room beside it. `measure` is the label
+    /// font's width of a string.
     static func toolbarItemWidth(
         _ item: InputSurfaceItem,
         keyWidth: CGFloat,
@@ -83,7 +88,8 @@ enum GhosttyKeyboardChromeSizing {
     ) -> CGFloat {
         if case .key(let key) = item.action, item.label == key.toolbarTitle { return keyWidth }
         let widest = measure(String(repeating: "0", count: toolbarLabelMaxCharacters))
-        let labelWidth = min(measure(item.label), widest)
+        var labelWidth = min(measure(item.label), widest)
+        if case .menu = item.action { labelWidth += toolbarMenuChevronWidth }
         return max(keyWidth, ceil(labelWidth) + toolbarLabelPadding * 2)
     }
 
@@ -440,17 +446,30 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             ForEach(Array(page.values.enumerated()), id: \.offset) { slot, entry in
                 let item = entry.item
                 let isArmed = isArmed(item)
-                accessoryKey(
-                    title: item.label,
-                    accessibilityLabel: GhosttyKeyboardChromeSizing.toolbarItemAccessibilityLabel(item),
-                    accessibilityHint: toolbarItemAccessibilityHint(item),
-                    accessibilityIdentifier: "terminal.toolbar-key.\(page.start + slot)",
-                    accessibilityValue: isArmed ? "Armed" : nil,
-                    width: entry.width,
-                    isArmed: isArmed,
-                    onLongPress: slot == 0 ? onShowShortcuts : nil
-                ) {
-                    onRunItem(item)
+                if case .menu(let menu) = item.action {
+                    InputSurfaceMenuButton(
+                        item: item,
+                        menu: menu,
+                        accessibilityIdentifier: "terminal.toolbar-key.\(page.start + slot)",
+                        accessibilityHint: toolbarItemAccessibilityHint(item),
+                        width: entry.width,
+                        isEnabled: areTerminalKeysUsable,
+                        onShowShortcuts: slot == 0 ? onShowShortcuts : nil,
+                        onRunItem: onRunItem
+                    )
+                } else {
+                    accessoryKey(
+                        title: item.label,
+                        accessibilityLabel: GhosttyKeyboardChromeSizing.toolbarItemAccessibilityLabel(item),
+                        accessibilityHint: toolbarItemAccessibilityHint(item),
+                        accessibilityIdentifier: "terminal.toolbar-key.\(page.start + slot)",
+                        accessibilityValue: isArmed ? "Armed" : nil,
+                        width: entry.width,
+                        isArmed: isArmed,
+                        onLongPress: slot == 0 ? onShowShortcuts : nil
+                    ) {
+                        onRunItem(item)
+                    }
                 }
             }
         }
@@ -608,6 +627,9 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             }
         case .shortcut(let shortcut):
             return shortcut.hint ?? "Runs the shortcut \(item.label)."
+        case .menu(let menu):
+            let count = menu.entries.filter { $0 != .divider }.count
+            return count == 1 ? "Opens a menu of 1 alias." : "Opens a menu of \(count) aliases."
         }
     }
 

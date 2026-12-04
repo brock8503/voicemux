@@ -55,6 +55,19 @@ final class GhosttyPhoneChromeLayoutTests: XCTestCase {
         )
     }
 
+    /// A menu's label has its chevron beside it, so it takes the chevron's room on top of the label's.
+    func testMenuMakesRoomForItsChevron() {
+        let padding = GhosttyKeyboardChromeSizing.toolbarLabelPadding * 2
+        let chevron = GhosttyKeyboardChromeSizing.toolbarMenuChevronWidth
+        XCTAssertGreaterThan(chevron, 0)
+        let menu = item(.menu(TmuxMenu(name: "git", label: "g", symbol: nil, entries: [])), label: "g")
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.toolbarItemWidth(menu, keyWidth: 44, measure: measure), 44)
+        let wide = item(.menu(TmuxMenu(name: "git", label: "compact", symbol: nil, entries: [])), label: "compact")
+        XCTAssertEqual(
+            GhosttyKeyboardChromeSizing.toolbarItemWidth(wide, keyWidth: 44, measure: measure), 7 * 7 + chevron + padding
+        )
+    }
+
     /// With every item a key's width, the pages hold what `keysPerPage` says; a wide item takes more room.
     func testToolbarPagesFillByItemWidth() {
         let keys = Array(repeating: CGFloat(44), count: 12)

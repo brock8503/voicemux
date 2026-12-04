@@ -46,12 +46,12 @@ final class TmuxVoiceMuxConfigCollectionTests: XCTestCase {
         XCTAssertEqual(config.collections.first?.items, [.reference("a", label: nil), .reference("b", label: nil)])
     }
 
-    func testMenuReferenceIsDroppedQuietlyForNow() {
+    func testMenuReferenceIsKept() {
         let config = parse([
             "@voicemux-menu-git": "label=git items=@a",
             "@voicemux-collection-c": #"title=C items="@git @a""#,
         ])
         XCTAssertEqual(config.problems, [])
-        XCTAssertEqual(config.collections.first?.items, [.reference("a", label: nil)])
+        XCTAssertEqual(config.collections.first?.items, [.reference("git", label: nil), .reference("a", label: nil)])
     }
 }
