@@ -633,6 +633,8 @@ final class GhosttyComposerDictationController: ObservableObject {
     @Published private(set) var phase = GhosttyComposerDictationPhase.idle {
         didSet {
             guard phase != oldValue else { return }
+            // The lock would stop a long dictation, so the screen stays on while one runs.
+            ScreenAwakeController.shared.set(.dictation(ObjectIdentifier(self)), phase.isActive)
             if let startRequestedAt, phase != .idle {
                 VoiceMuxLog.info(.dictation, "phase", [
                     "phase": "\(phase)", "id": sessionID,
@@ -695,6 +697,9 @@ final class GhosttyComposerDictationController: ObservableObject {
 
     deinit {
         backend.cancelAll {}
+        // A drawer composer can go while it dictates; its reason mustn't keep the screen on after it.
+        let reason = ScreenAwakeReason.dictation(ObjectIdentifier(self))
+        Task { @MainActor in ScreenAwakeController.shared.set(reason, false) }
     }
 
     func prepare() {

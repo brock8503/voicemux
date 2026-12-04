@@ -185,6 +185,9 @@ private struct VoiceMuxWorkspaceShell: View {
         }
         .voicemuxAppFont()
         .keepsScreenOn(model.terminalSettings.keepsScreenOn)
+        #if DEBUG
+        .overlay(alignment: .topLeading) { ScreenAwakeTestMarker() }
+        #endif
         .onChange(of: terminalFontSizeInputs, initial: true) { _, _ in
             VoiceMuxFontScale.shared.update(
                 terminalFontSize: GhosttyTerminalAppearancePolicy.currentDeviceFontSize(settings: model.terminalSettings)

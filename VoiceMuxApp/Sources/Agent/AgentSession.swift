@@ -18,6 +18,7 @@ import Foundation
     @Published private(set) var phase: AgentPhase = .idle {
         didSet {
             guard phase != oldValue else { return }
+            updateScreenAwake()
             VoiceMuxLog.info(.agent, "phase", [
                 "phase": "\(phase)", "mode": mode.map { "\($0)" } ?? "none", "conversation": conversation,
             ])
@@ -89,7 +90,17 @@ import Foundation
     private let contextProvider: @MainActor () -> [String: String]
     private var transport: (any AgentTransport)?
     /// The mode of the conversation that is connecting or live; nil once it ends.
-    private(set) var mode: AgentMode?
+    private(set) var mode: AgentMode? {
+        didSet { updateScreenAwake() }
+    }
+
+    /// The voice conversation keeps the screen on while it connects or is live, so the lock doesn't stop it.
+    var screenAwake: ScreenAwakeController = .shared
+
+    private func updateScreenAwake() {
+        let inVoice = mode == .voice && (phase == .connecting || phase == .live)
+        screenAwake.set(.voiceSession, inVoice)
+    }
     /// Identifies the current conversation. Bumped by each `launch` that starts one and by `end`, so
     /// work begun for one conversation can tell it is stale.
     private(set) var conversation = 0

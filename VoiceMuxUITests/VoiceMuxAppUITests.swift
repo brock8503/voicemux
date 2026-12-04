@@ -604,6 +604,27 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertFalse(app.buttons["terminal.shortcuts.settings"].waitForExistence(timeout: 1))
     }
 
+    /// Dictation keeps the screen from locking with Keep Screen On off, and stopping it lets the screen sleep
+    /// again, so a long dictation isn't cut off by the lock.
+    func testDictationHoldsTheScreenOnUntilItStops() {
+        app.launchEnvironment["VOICEMUX_DEBUG_DICTATION_TRANSCRIPT"] = "Run the focused tests"
+        launchSeededSimulatorTerminal(attachesTmux: false)
+        let awake = app.descendants(matching: .any)["screen.awake"]
+        XCTAssertTrue(awake.waitForExistence(timeout: 5))
+        XCTAssertTrue(awake.waitForValue("off", timeout: 3), "the screen is held on before dictating")
+
+        app.buttons["terminal.composer.toggle"].tap()
+        let mic = app.buttons["terminal.composer.mic"]
+        XCTAssertTrue(mic.waitForExistence(timeout: 3))
+        mic.tap()
+        let stop = app.buttons["terminal.composer.dictation.stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 3))
+        XCTAssertTrue(awake.waitForValue("on", timeout: 3), "dictation let the screen lock")
+
+        stop.tap()
+        XCTAssertTrue(awake.waitForValue("off", timeout: 5), "the screen stayed held on after dictation stopped")
+    }
+
     func testComposerDictationStopAndCancelFlow() {
         let transcript = "Review the current changes and run the focused tests"
         app.launchEnvironment["VOICEMUX_DEBUG_DICTATION_TRANSCRIPT"] = transcript
