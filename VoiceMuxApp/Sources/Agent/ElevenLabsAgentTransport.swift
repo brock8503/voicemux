@@ -133,6 +133,13 @@ import Synchronization
         try await requireClient().setMicMuted(muted)
     }
 
+    func pauseAgentSpeech(_ paused: Bool) async throws {
+        let client = try requireClient()
+        // Muted first, so nothing more is heard while the interruption reaches the agent.
+        client.setAgentMuted(paused)
+        if paused { try? await client.interruptAgent() }
+    }
+
     func sendToolResult(callID: String, reply: AgentToolReply) async throws {
         let client = try requireClient()
         setToolStatus(callID, reply.toolStatus)

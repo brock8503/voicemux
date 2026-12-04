@@ -270,7 +270,8 @@ struct AgentDockView: View {
     /// Voice Control and Switch Control.
     private func accessible(_ bar: some View, line: String, captionLine: AgentDockCaptionLine) -> some View {
         let summary = summary
-        let label = captionLine == .pausedForCall ? "Agent, \(AgentAudioCoordinator.interruptedBanner) \(line)" : "Agent, \(line)"
+        let paused = audio?.banner ?? AgentAudioCoordinator.interruptedBanner
+        let label = captionLine == .pausedForCall ? "Agent, \(paused) \(line)" : "Agent, \(line)"
         return bar
             .accessibilityElement(children: isVoiceOverEnabled ? .ignore : .contain)
             .accessibilityLabel(Text(label))
@@ -357,9 +358,10 @@ enum AgentDockCaptionLine: Equatable {
     /// Resuming while a call has paused the microphone, as the cue says; otherwise expanding the dock.
     var activation: Activation { self == .pausedForCall ? .resume : .expand }
 
-    /// Whether `banner` (`AgentAudioCoordinator.banner`) says an interruption muted the microphone.
+    /// Whether `banner` (`AgentAudioCoordinator.banner`) says a call or the headphones' going paused the
+    /// conversation.
     @MainActor static func isPausedForCall(banner: String?) -> Bool {
-        banner == AgentAudioCoordinator.interruptedBanner
+        AgentAudioCoordinator.isResumable(banner)
     }
 }
 
@@ -371,10 +373,12 @@ struct AgentPausedForCallCue: View {
     var font: Font = VoiceMuxFont.font(.caption2, weight: .semibold)
 
     var body: some View {
+        let isOutputLost = audio.banner == AgentAudioCoordinator.outputLostBanner
+        let message = isOutputLost ? AgentAudioCoordinator.outputLostBanner : AgentAudioCoordinator.interruptedBanner
         Button {
             Task { await audio.resume() }
         } label: {
-            Label(AgentAudioCoordinator.interruptedBanner, systemImage: "phone.fill")
+            Label(message, systemImage: isOutputLost ? "headphones" : "phone.fill")
                 .labelStyle(AgentPausedForCallLabelStyle())
                 .font(font)
                 .foregroundStyle(AgentAccent.fill)
@@ -383,7 +387,7 @@ struct AgentPausedForCallCue: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(AgentAudioCoordinator.interruptedBanner)
+        .accessibilityLabel(message)
         .accessibilityIdentifier(identifier)
     }
 }

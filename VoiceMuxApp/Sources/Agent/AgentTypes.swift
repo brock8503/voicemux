@@ -97,6 +97,8 @@ enum AgentTransportEvent: Sendable {
     func send(text: String) async throws
     func updateContext(_ text: String) async throws
     func setMicMuted(_ muted: Bool) async throws
+    /// Stops what the agent is saying and keeps it quiet, or lets it speak again.
+    func pauseAgentSpeech(_ paused: Bool) async throws
     func sendToolResult(callID: String, reply: AgentToolReply) async throws
     /// Answers an MCP call that waits for approval; `callID` is the agent's call id, not the record id.
     func answerMCPApproval(callID: String, approved: Bool) async throws

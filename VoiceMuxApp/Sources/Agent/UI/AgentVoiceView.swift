@@ -107,10 +107,10 @@ struct AgentVoiceView: View {
         .accessibilityIdentifier(identifier)
     }
 
-    /// The interruption's "Tap to resume", which unmutes the microphone a call took.
+    /// A pause's "Tap to resume", which brings back what a call or the headphones' going paused.
     @ViewBuilder
     private var banner: some View {
-        if let message = audio.banner, message == AgentAudioCoordinator.interruptedBanner {
+        if let message = audio.banner, AgentAudioCoordinator.isResumable(message) {
             Button {
                 Task { await audio.resume() }
             } label: {

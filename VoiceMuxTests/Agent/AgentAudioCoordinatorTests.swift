@@ -487,20 +487,60 @@ import XCTest
         XCTAssertEqual(harness.transport.micMutedStates, [])
     }
 
-    func testRouteChangeKeepsTheVoiceConversation() async {
+    private func postRouteChange(_ reason: AVAudioSession.RouteChangeReason, on center: NotificationCenter) {
+        center.post(
+            name: AVAudioSession.routeChangeNotification,
+            object: nil,
+            userInfo: [AVAudioSessionRouteChangeReasonKey: reason.rawValue]
+        )
+    }
+
+    /// AirPods taken out or a Bluetooth drop: as a media app pauses, the microphone is muted and the agent stops
+    /// talking, so it doesn't go on out of the speaker, until the user resumes. The conversation stays live.
+    func testLosingTheOutputDeviceMutesAndPausesTheAgentUntilResumed() async {
         let harness = makeHarness()
         await harness.coordinator.startVoice()
 
-        harness.notifications.post(
-            name: AVAudioSession.routeChangeNotification,
-            object: nil,
-            userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue]
-        )
+        postRouteChange(.oldDeviceUnavailable, on: harness.notifications)
+        let paused = await agentWaitUntil { harness.session.isMicMuted && harness.session.isAgentSpeechPaused }
+        XCTAssertTrue(paused)
+        XCTAssertEqual(harness.session.phase, .live)
+        XCTAssertEqual(harness.coordinator.banner, "Headphones disconnected. Tap to resume.")
+        XCTAssertEqual(harness.transport.micMutedStates, [true])
+        XCTAssertEqual(harness.transport.agentSpeechPausedStates, [true])
+
+        await harness.coordinator.resume()
+        XCTAssertFalse(harness.session.isMicMuted)
+        XCTAssertFalse(harness.session.isAgentSpeechPaused)
+        XCTAssertNil(harness.coordinator.banner)
+        XCTAssertEqual(harness.transport.micMutedStates, [true, false])
+        XCTAssertEqual(harness.transport.agentSpeechPausedStates, [true, false])
+    }
+
+    /// AirPods coming in, or any change that keeps the output, goes on as it is.
+    func testANewOutputDeviceChangesNothing() async {
+        let harness = makeHarness()
+        await harness.coordinator.startVoice()
+
+        postRouteChange(.newDeviceAvailable, on: harness.notifications)
+        postRouteChange(.categoryChange, on: harness.notifications)
         try? await Task.sleep(for: .milliseconds(50))
 
-        XCTAssertEqual(harness.session.phase, .live)
         XCTAssertFalse(harness.session.isMicMuted)
         XCTAssertNil(harness.coordinator.banner)
+        XCTAssertEqual(harness.transport.agentSpeechPausedStates, [])
+    }
+
+    func testLosingTheOutputDeviceOutsideAVoiceConversationIsIgnored() async {
+        let harness = makeHarness()
+        await harness.session.launch(mode: .text)
+
+        postRouteChange(.oldDeviceUnavailable, on: harness.notifications)
+        try? await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertNil(harness.coordinator.banner)
+        XCTAssertEqual(harness.transport.micMutedStates, [])
+        XCTAssertEqual(harness.transport.agentSpeechPausedStates, [])
     }
 
     func testPermissionDeniedFallsBackToText() async {

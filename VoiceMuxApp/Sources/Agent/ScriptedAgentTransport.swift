@@ -19,6 +19,7 @@ import Foundation
     private(set) var toolReplies: [String: AgentToolReply] = [:]
     private(set) var mcpApprovals: [String: Bool] = [:]
     private(set) var micMutedStates: [Bool] = []
+    private(set) var agentSpeechPausedStates: [Bool] = []
     private(set) var sentToolResults: [String] = []
     private(set) var startCount = 0
     private(set) var startedDynamicVariables: [String: String]?
@@ -108,6 +109,11 @@ import Foundation
         if failSetMicMuted { throw ScriptedFailure() }
         micMutedStates.append(muted)
         log.append("mic(\(muted))")
+    }
+
+    func pauseAgentSpeech(_ paused: Bool) async throws {
+        agentSpeechPausedStates.append(paused)
+        log.append("agentSpeech(\(paused ? "paused" : "resumed"))")
     }
 
     /// Resolves a previously pending call. Immediate replies are recorded from the handler's return value.

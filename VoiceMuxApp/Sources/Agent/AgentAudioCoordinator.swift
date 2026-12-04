@@ -38,12 +38,19 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
 /// Hands the microphone between the composer's dictation and the agent's voice conversation, so two are
 /// never open: starting voice finishes dictation first, and dictation is blocked while voice is live. It also
 /// pauses the conversation's microphone when another app (a phone call, Siri) interrupts the audio, until the
-/// user resumes it. A route change (AirPods connecting or leaving) is left to the SDK and ends nothing.
+/// user resumes it. When the output device goes (AirPods taken out, a Bluetooth drop) it pauses the microphone
+/// and the agent's speech, as a media app pauses, so the agent doesn't go on out of the speaker.
 @MainActor final class AgentAudioCoordinator: ObservableObject {
     /// What the voice screen tells the user about the microphone, nil when nothing.
     @Published private(set) var banner: String?
 
     static let interruptedBanner = "Paused for a call. Tap to resume."
+    static let outputLostBanner = "Headphones disconnected. Tap to resume."
+
+    /// Whether `banner` asks the user to tap to resume: a call's pause or the headphones' going.
+    static func isResumable(_ banner: String?) -> Bool {
+        banner == interruptedBanner || banner == outputLostBanner
+    }
     static let microphoneDeniedBanner = "VoiceMux can't use the microphone. Allow it in Settings."
 
     /// What an interruption notification says. Since iOS 16 none comes for an app that was only suspended.
@@ -59,6 +66,8 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     private let sleep: @MainActor (Duration) async -> Void
     /// Whether the interruption muted the microphone, so resuming unmutes only what it muted.
     private var mutedByInterruption = false
+    /// Whether losing the output device paused the agent's speech, so resuming lets it speak again.
+    private var pausedSpeechForOutput = false
     /// The latest change to the microphone. Each waits for the one before, so a resume never overtakes the
     /// interruption's mute.
     private var microphoneChange: Task<Void, Never>?
@@ -98,6 +107,18 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] interruption in
                 MainActor.assumeIsolated { self?.handle(interruption) }
+            }
+            .store(in: &observations)
+        notificationCenter.publisher(for: AVAudioSession.routeChangeNotification)
+            .compactMap { notification -> AVAudioSession.RouteChangeReason? in
+                (notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt)
+                    .flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+            }
+            .filter { $0 == .oldDeviceUnavailable }
+            // iOS posts route changes on a thread of its own.
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.outputDeviceWentAway() }
             }
             .store(in: &observations)
     }
@@ -166,18 +187,36 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     }
 
     private var isPausedByInterruption: Bool {
-        mutedByInterruption || banner == Self.interruptedBanner
+        mutedByInterruption || banner == Self.interruptedBanner || banner == Self.outputLostBanner
     }
 
     private func resume(unmute: Bool) async {
-        if banner == Self.interruptedBanner { banner = nil }
+        if banner == Self.interruptedBanner || banner == Self.outputLostBanner { banner = nil }
         mutedByInterruption = false
+        let resumesSpeech = pausedSpeechForOutput
+        pausedSpeechForOutput = false
         await changeMicrophone { [session, activateAudioSession] in
             // iOS deactivates the session for the call, and LiveKit doesn't reactivate it on unmute. Whether
             // this brings the microphone back after a real call needs a check on a device.
             activateAudioSession()
             if unmute { await session.setMicMuted(false) }
+            if resumesSpeech { await session.setAgentSpeechPaused(false) }
         }.value
+    }
+
+    /// The output device went (AirPods out, a Bluetooth drop) during a voice conversation: the microphone and the
+    /// agent's speech pause until the user resumes, as a media app pauses rather than going on out of the speaker.
+    private func outputDeviceWentAway() {
+        guard isVoiceConversation else { return }
+        banner = Self.outputLostBanner
+        let mutes = !session.isMicMuted && !mutedByInterruption
+        if mutes { mutedByInterruption = true }
+        let pausesSpeech = !pausedSpeechForOutput
+        pausedSpeechForOutput = true
+        changeMicrophone { [session] in
+            if mutes { await session.setMicMuted(true) }
+            if pausesSpeech { await session.setAgentSpeechPaused(true) }
+        }
     }
 
     @discardableResult
@@ -202,7 +241,8 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
         case .idle, .ended, .failed:
             dictation.isDictationBlocked = false
             mutedByInterruption = false
-            if banner == Self.interruptedBanner { banner = nil }
+            pausedSpeechForOutput = false
+            if banner == Self.interruptedBanner || banner == Self.outputLostBanner { banner = nil }
         case .live:
             dictation.isDictationBlocked = session.mode == .voice
         case .connecting:

@@ -35,6 +35,8 @@ import Foundation
     let meter = AgentAudioLevel()
     var audioLevel: Float { meter.level }
     @Published private(set) var isMicMuted = false
+    /// The agent's speech is stopped and kept quiet (`setAgentSpeechPaused`), as when the headphones went.
+    @Published private(set) var isAgentSpeechPaused = false
     /// What the drawer's composer holds and hasn't sent. It lives here rather than in the composer, whose
     /// view goes with the drawer's sheet each time the drawer docks. Emptied on send and when a new
     /// conversation starts, except one that carries on a text conversation by voice; a draft left when a
@@ -167,6 +169,7 @@ import Foundation
         activity = .listening
         meter.reset()
         isMicMuted = false
+        isAgentSpeechPaused = false
 
         let transport: any AgentTransport
         do {
@@ -248,6 +251,16 @@ import Foundation
 
     func toggleMic() async {
         await setMicMuted(!isMicMuted)
+    }
+
+    /// Stops the agent's speech and keeps it quiet, or lets it speak again; nothing without a conversation.
+    /// `isAgentSpeechPaused` changes only once the transport has taken it.
+    func setAgentSpeechPaused(_ paused: Bool) async {
+        guard let transport else { return }
+        do {
+            try await transport.pauseAgentSpeech(paused)
+            isAgentSpeechPaused = paused
+        } catch {}
     }
 
     /// Mutes or unmutes the microphone of the current conversation; nothing without one. `isMicMuted`
