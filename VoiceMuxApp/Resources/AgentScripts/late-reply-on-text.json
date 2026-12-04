@@ -13,7 +13,7 @@
     {"type":"agent","text":"Reading the test log, part 10 of 12.","final":true},
     {"type":"agent","text":"Reading the test log, part 11 of 12.","final":true},
     {"type":"agent","text":"Reading the test log, part 12 of 12.","final":true},
-    {"type":"delay","ms":7000},
+    {"type":"delay","ms":15000},
     {"type":"agent","text":"Late reply: DrainTests is fixed.","final":true}
   ]}
 ]}

@@ -520,18 +520,35 @@ final class AgentUITests: AgentUITestCase {
         // In the transcript: the dock under the drawer shows the latest line too.
         let lastEarly = transcript.staticTexts["Reading the test log, part 12 of 12."]
         XCTAssertTrue(lastEarly.waitForExistence(timeout: 3))
+        // The script sends the late reply 15 s after the early ones, which come as the conversation starts. That
+        // gap has to outlast this test's own steps (opening the drawer, finding the last early reply, the
+        // swipe), each a query or a gesture that takes seconds on a busy runner: at 7 s the reply sometimes came
+        // while the transcript still followed, and no pill was due. Load-bound, so the gap is generous.
+        let late = transcript.staticTexts["Late reply: DrainTests is fixed."]
+        XCTAssertFalse(late.exists, "the late reply came before the swipe: the script's gap was shorter than the test's steps")
         transcript.swipeDown()
         XCTAssertFalse(lastEarly.isHittable, "the swipe didn't scroll the transcript up")
 
         let pill = app.buttons["agent.transcript.new-messages"]
-        XCTAssertTrue(pill.waitForExistence(timeout: 10), "no pill for the late reply")
-        let late = transcript.staticTexts["Late reply: DrainTests is fixed."]
+        XCTAssertTrue(pill.waitForExistence(timeout: 20), "no pill for the late reply")
         XCTAssertFalse(late.exists && late.isHittable, "the transcript jumped to the late reply")
 
         pill.tap()
         let atBottom = NSPredicate { _, _ in late.exists && late.isHittable }
+        // Once seen covered at the bottom for 3 s; what covers it then is attached.
+        let probeResult = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: atBottom, object: nil)], timeout: 3)
+        if probeResult != .completed {
+            let dump = XCTAttachment(string: app.debugDescription)
+            dump.name = "tree when the late reply wasn't hittable"
+            dump.lifetime = .keepAlways
+            add(dump)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "screen when the late reply wasn't hittable"
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
         XCTAssertEqual(
-            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: atBottom, object: nil)], timeout: 3),
+            probeResult,
             .completed,
             "late \(late.exists) \(late.frame) transcript \(transcript.frame) pill \(pill.exists)"
         )
