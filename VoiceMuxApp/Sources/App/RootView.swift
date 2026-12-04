@@ -3868,7 +3868,7 @@ struct ConnectionSetupView: View {
     private func privateKeyEmptyRows() -> some View {
         VStack(alignment: .leading, spacing: 0) {
             privateKeyActionButton(
-                title: "Import private key",
+                title: "Import Private Key",
                 systemImage: "square.and.arrow.down",
                 accessibilityIdentifier: "connection.private-key.import"
             ) {
@@ -3878,7 +3878,7 @@ struct ConnectionSetupView: View {
             privateKeyActionDivider()
 
             privateKeyActionButton(
-                title: "Paste private key",
+                title: "Paste Private Key",
                 systemImage: "doc.on.clipboard",
                 accessibilityIdentifier: "connection.private-key.paste"
             ) {
@@ -3889,7 +3889,7 @@ struct ConnectionSetupView: View {
 
             if SecureEnclaveSSHKey.isSupported {
                 privateKeyActionButton(
-                    title: "Generate Secure Enclave key",
+                    title: "Generate Secure Enclave Key",
                     systemImage: "lock.shield",
                     accessibilityIdentifier: "connection.private-key.generate-secure-enclave",
                     showsDeviceKeyInfo: true
@@ -3901,7 +3901,7 @@ struct ConnectionSetupView: View {
             }
 
             privateKeyActionButton(
-                title: "Generate ED25519 key",
+                title: "Generate ED25519 Key",
                 systemImage: "key.horizontal",
                 accessibilityIdentifier: "connection.private-key.generate"
             ) {
@@ -3954,7 +3954,7 @@ struct ConnectionSetupView: View {
             copyPublicKey(inspection.publicKeyLine)
         } label: {
             privateKeyOutcomeLabel(
-                title: "Copy public key",
+                title: "Copy Public Key",
                 subtitle: "Add to ~/.ssh/authorized_keys on the server",
                 systemImage: "doc.on.doc",
                 outcome: publicKeyCopyMessage.map { message in
