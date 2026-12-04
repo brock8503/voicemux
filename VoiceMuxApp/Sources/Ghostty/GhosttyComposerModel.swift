@@ -206,12 +206,32 @@ final class GhosttyComposerModel: ObservableObject {
         open()
     }
 
-    /// Appends `text` to the end of the draft, whatever the caret's position, and opens the composer. Nothing is
-    /// sent. It doesn't insert at the caret yet.
+    /// The field's selection in `draft`, in UTF-16 offsets, as the field last reported it; nil until the field has
+    /// had the keyboard. Not published: the field reports it on every caret move.
+    var draftSelection: NSRange?
+    /// The draft an insert produced and the caret after its text, for the field to show once it shows that draft.
+    private var insertedCaret: (draft: String, caret: NSRange)?
+
+    /// Puts `text` at the field's caret, replacing what is selected, and opens the composer; with no caret known,
+    /// or one the draft no longer reaches, at the end of the draft. Nothing is sent.
     func insert(_ text: String) {
         guard !text.isEmpty else { return }
-        draft += text
+        let current = draft as NSString
+        let range = draftSelection.flatMap { NSMaxRange($0) <= current.length ? $0 : nil }
+            ?? NSRange(location: current.length, length: 0)
+        let caret = NSRange(location: range.location + (text as NSString).length, length: 0)
+        let updated = current.replacingCharacters(in: range, with: text)
+        draftSelection = caret
+        insertedCaret = (updated, caret)
+        draft = updated
         open()
+    }
+
+    /// Where the field puts its caret on showing `shownDraft` in place of what it held: after an insert's text
+    /// when `shownDraft` is what that insert produced, otherwise nil, for the end of the draft.
+    func caretAfterInsert(showing shownDraft: String) -> NSRange? {
+        guard let insertedCaret, insertedCaret.draft == shownDraft else { return nil }
+        return insertedCaret.caret
     }
 
     /// Set while the agent's voice conversation has the microphone, so dictation never opens a second one.

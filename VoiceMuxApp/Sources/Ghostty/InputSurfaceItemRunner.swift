@@ -19,7 +19,7 @@ struct InputSurfaceItemRunner {
     var sendText: (_ text: String, _ appliesModifiers: Bool) -> Bool
     var sendKey: (_ event: GhosttySurfaceKeyEvent, _ appliesModifiers: Bool) -> Bool
     var isComposerSubmitting: () -> Bool
-    /// Appends to the composer's draft and opens it.
+    /// Puts text at the composer's caret and opens it.
     var insertIntoComposer: (String) -> Void
     /// After an alias or a shortcut has gone out, or an insert alias has filled the composer: closes the palette.
     var didRun: () -> Void
@@ -75,7 +75,7 @@ struct InputSurfaceItemRunner {
 
     /// A `send` alias goes to the focused pane as its steps say, through `ShortcutExecutor.execute(steps:)`, which
     /// refuses an alias with a step that can't be sent before sending any; the armed modifiers don't apply to it
-    /// and are let go. An `insert` alias appends its text to the composer's draft and opens the composer.
+    /// and are let go. An `insert` alias puts its text at the composer's caret and opens the composer.
     @discardableResult
     func runAlias(_ alias: TmuxAlias) -> Bool {
         switch alias.action {

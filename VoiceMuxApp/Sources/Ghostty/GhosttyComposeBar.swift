@@ -40,6 +40,12 @@ struct GhosttyComposeBarOptions {
     var onHardwareReturn: (() -> Void)?
     var tracksExternalTextInput = false
     var onEndEditing: (() -> Void)?
+    /// The composer row's items, after the +: the server's or this device's list for the focused pane's app. Always
+    /// empty for the agent's composer.
+    var rowItems: [InputSurfaceItem] = []
+    /// Runs a row item, or an entry of a row menu: an insert alias into this composer's draft, anything else to
+    /// the pane.
+    var onRunRowItem: ((InputSurfaceItem) -> Void)?
 
     static var terminal: GhosttyComposeBarOptions { GhosttyComposeBarOptions() }
 
@@ -125,7 +131,7 @@ extension GhosttyComposerDictationPhase {
     }
 }
 
-private struct GhosttyComposerInputLayout: Layout {
+struct GhosttyComposerInputLayout: Layout {
     let isDictationActive: Bool
     let horizontalSpacing: CGFloat
     let verticalSpacing: CGFloat
@@ -175,7 +181,15 @@ private struct GhosttyComposerInputLayout: Layout {
             subviews[0].place(
                 at: CGPoint(x: bounds.minX, y: bounds.maxY),
                 anchor: .bottomLeading,
-                proposal: ProposedViewSize(metrics.leading)
+                proposal: ProposedViewSize(
+                    width: Self.leadingWidth(
+                        barWidth: bounds.width,
+                        dictationWidth: metrics.dictation.width,
+                        sendWidth: metrics.send.width,
+                        horizontalSpacing: horizontalSpacing
+                    ),
+                    height: metrics.leading.height
+                )
             )
             subviews[3].place(
                 at: CGPoint(x: bounds.maxX, y: bounds.maxY),
@@ -208,10 +222,31 @@ private struct GhosttyComposerInputLayout: Layout {
         }
     }
 
+    /// Outside dictation, the width the leading controls (the + and the composer row) are offered: what the
+    /// microphone and Send leave, less the spacing before each.
+    static func leadingWidth(
+        barWidth: CGFloat,
+        dictationWidth: CGFloat,
+        sendWidth: CGFloat,
+        horizontalSpacing: CGFloat
+    ) -> CGFloat {
+        max(0, barWidth - dictationWidth - sendWidth - (horizontalSpacing * 2))
+    }
+
     private func metrics(width: CGFloat, subviews: Subviews) -> Metrics {
-        let leading = subviews[0].sizeThatFits(.unspecified)
         let dictation = subviews[2].sizeThatFits(.unspecified)
         let send = subviews[3].sizeThatFits(.unspecified)
+        let leading = isDictationActive
+            ? subviews[0].sizeThatFits(.unspecified)
+            : subviews[0].sizeThatFits(ProposedViewSize(
+                width: Self.leadingWidth(
+                    barWidth: width,
+                    dictationWidth: dictation.width,
+                    sendWidth: send.width,
+                    horizontalSpacing: horizontalSpacing
+                ),
+                height: nil
+            ))
         let controlsHeight = max(leading.height, max(dictation.height, send.height))
         let centerWidth = isDictationActive
             ? max(
@@ -420,13 +455,15 @@ struct GhosttyComposeBar: View {
             isShowingKeyboardDismissHint = true
             hasShownKeyboardDismissHint = true
         }
-        .overlay {
+        // Behind the bar rather than over it: an element over the row's scroll view would answer an accessibility
+        // hit test at the row's items in their place.
+        .background {
             Color.clear
                 .accessibilityElement()
                 .accessibilityIdentifier(options.identifier(".bounds"))
         }
 #if DEBUG
-        .overlay {
+        .background {
             if GhosttySurfaceScreenPerfProbe.isEnabled {
                 GhosttyComposeBarPerfMarker(
                     value: GhosttySurfaceScreenPerfProbe.markerValue
@@ -672,7 +709,9 @@ struct GhosttyComposeBar: View {
                     trailingInset: showsClearButton ? GhosttyComposerClearButton.textClearance : 0,
                     onExcessHeight: { excess in
                         if abs(excess - textExcessHeight) > 0.5 { textExcessHeight = excess }
-                    }
+                    },
+                    onSelectionChange: { [composer] in composer.draftSelection = $0 },
+                    caretAfterExternalEdit: { [composer] in composer.caretAfterInsert(showing: $0) }
                 )
                 .frame(height: dictationPhase.isActive ? 32 : nil)
                 .opacity(dictationPhase.isActive ? 0 : 1)
@@ -725,8 +764,56 @@ struct GhosttyComposeBar: View {
         } else {
             HStack(spacing: 2) {
                 if options.allowsAttachments { attachmentButton }
+                if !options.rowItems.isEmpty { composerItemRow }
             }
         }
+    }
+
+    /// The row's items, scrolling sideways when they don't fit: the toolbar's plain labels and menus, with no
+    /// surface of their own.
+    private var composerItemRow: some View {
+        let font = VoiceMuxFont.uiFixed(GhosttyKeyboardChromeSizing.keyLabelFontSize, weight: .semibold)
+        let measure: (String) -> CGFloat = { ($0 as NSString).size(withAttributes: [.font: font]).width }
+        let runItem: (InputSurfaceItem) -> Bool = { item in
+            options.onRunRowItem?(item)
+            return true
+        }
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(Array(options.rowItems.enumerated()), id: \.offset) { index, item in
+                    let width = GhosttyKeyboardChromeSizing.toolbarItemWidth(
+                        item, keyWidth: GhosttyKeyboardChromeSizing.toolbarKeyWidth, measure: measure
+                    )
+                    let identifier = options.identifier(".item.\(index)")
+                    let hint = GhosttyKeyboardChromeSizing.toolbarItemAccessibilityHint(item)
+                    if case .menu(let menu) = item.action {
+                        InputSurfaceMenuButton(
+                            item: item,
+                            menu: menu,
+                            accessibilityIdentifier: identifier,
+                            accessibilityHint: hint,
+                            width: width,
+                            isEnabled: allowsInput,
+                            onRunItem: runItem
+                        )
+                    } else {
+                        GhosttyKeyboardKeyButton(
+                            title: item.label,
+                            accessibilityLabel: GhosttyKeyboardChromeSizing.toolbarItemAccessibilityLabel(item),
+                            accessibilityHint: hint,
+                            accessibilityIdentifier: identifier,
+                            accessibilityValue: nil,
+                            fontSize: GhosttyKeyboardChromeSizing.keyLabelFontSize,
+                            width: width,
+                            isEnabled: allowsInput
+                        ) {
+                            runItem(item)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(height: 42)
     }
 
     @ViewBuilder
@@ -1090,6 +1177,10 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
     var trailingInset: CGFloat = 0
     /// Told how much taller than its lines the field is drawn.
     var onExcessHeight: ((CGFloat) -> Void)?
+    /// Told each time the selection moves, in UTF-16 offsets.
+    var onSelectionChange: ((NSRange) -> Void)?
+    /// Where the caret goes when the text is replaced from outside the field: nil for the end.
+    var caretAfterExternalEdit: ((String) -> NSRange?)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -1149,7 +1240,7 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         if textView.text != text {
             context.coordinator.isSettingText = true
             textView.text = text
-            textView.selectedRange = NSRange(
+            textView.selectedRange = caretAfterExternalEdit?(text) ?? NSRange(
                 location: textView.text.utf16.count,
                 length: 0
             )
@@ -1212,6 +1303,8 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
+            // The caret is kept while typing too, so an insert lands where the user left it.
+            parent.onSelectionChange?(textView.selectedRange)
             guard !isTyping, !isSettingText else { return }
             parent.spelling.selectionDidChange(in: textView)
         }

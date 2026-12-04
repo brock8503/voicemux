@@ -208,6 +208,7 @@ struct ActiveTerminalScreenEntry: Identifiable {
     init(
         session: ActiveTerminalSession,
         toolbarItems: [InputSurfaceItem],
+        composerItems: [InputSurfaceItem],
         tmuxConfig: TmuxSessionConfig?,
         runtime: TerminalRuntime,
         reconnectCarryover: GhosttyReconnectCarryover,
@@ -223,6 +224,7 @@ struct ActiveTerminalScreenEntry: Identifiable {
             serverName: session.target.server.displayName,
             terminalTheme: session.target.terminalSettings.theme,
             toolbarItems: toolbarItems,
+            composerItems: composerItems,
             tmuxConfig: tmuxConfig,
             loadingTitle: TerminalRuntimeStatusPresentation.projection(
                 for: session.runtimeState
@@ -734,8 +736,21 @@ final class VoiceMuxRootModel: ObservableObject {
     /// device's additions, for the app in the session's focused pane (`profile`; the server's `default` list when
     /// it names no profile).
     func toolbarItems(serverID: UUID, profile: String? = nil) -> [InputSurfaceItem] {
+        inputSurfaceItems(.toolbar, serverID: serverID, profile: profile)
+    }
+
+    /// The composer row of a session on `serverID`, resolved as its toolbar is; it may be empty.
+    func composerItems(serverID: UUID, profile: String? = nil) -> [InputSurfaceItem] {
+        inputSurfaceItems(.composer, serverID: serverID, profile: profile)
+    }
+
+    private func inputSurfaceItems(
+        _ kind: TmuxInputSurfaceKind,
+        serverID: UUID,
+        profile: String?
+    ) -> [InputSurfaceItem] {
         InputSurfaceResolver.items(
-            kind: .toolbar,
+            kind: kind,
             profile: profile,
             config: tmuxConfigs[serverID],
             settings: effectiveTerminalSettings(serverID: serverID),
@@ -754,9 +769,11 @@ final class VoiceMuxRootModel: ObservableObject {
             let runtime = terminalRuntime(for: session)
             let serverTarget = runtime.target
             let serverID = session.target.server.id
+            let profile = focusedProfile(for: session)
             return ActiveTerminalScreenEntry(
                 session: session,
-                toolbarItems: toolbarItems(serverID: serverID, profile: focusedProfile(for: session)),
+                toolbarItems: toolbarItems(serverID: serverID, profile: profile),
+                composerItems: composerItems(serverID: serverID, profile: profile),
                 tmuxConfig: tmuxConfigs[serverID].map { TmuxSessionConfig(serverID: serverID, config: $0) },
                 runtime: runtime,
                 reconnectCarryover: reconnectCarryover(for: session.id),

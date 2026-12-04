@@ -99,6 +99,28 @@ enum GhosttyKeyboardChromeSizing {
         return item.label
     }
 
+    /// What VoiceOver says an item does, on the toolbar or the composer row.
+    static func toolbarItemAccessibilityHint(_ item: InputSurfaceItem) -> String {
+        switch item.action {
+        case .key(let key):
+            if key.modifier != nil {
+                return "Arms \(key.settingsTitle) for the next terminal input."
+            }
+            return "Sends \(key.settingsTitle) to the terminal."
+        case .alias(let alias):
+            if let hint = alias.hint { return hint }
+            switch alias.action {
+            case .send: return "Sends \(item.label) to the terminal."
+            case .insert: return "Puts \(item.label) in the composer."
+            }
+        case .shortcut(let shortcut):
+            return shortcut.hint ?? "Runs the shortcut \(item.label)."
+        case .menu(let menu):
+            let count = menu.entries.filter { $0 != .divider }.count
+            return count == 1 ? "Opens a menu of 1 alias." : "Opens a menu of \(count) aliases."
+        }
+    }
+
     /// Toolbar key labels, sized so every label fits a compact key without shrinking.
     static let keyLabelFontSize: CGFloat = 12
     /// The disc behind an armed or pressed key, smaller than the key at either width: it stays clear of the page
@@ -451,7 +473,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
                         item: item,
                         menu: menu,
                         accessibilityIdentifier: "terminal.toolbar-key.\(page.start + slot)",
-                        accessibilityHint: toolbarItemAccessibilityHint(item),
+                        accessibilityHint: GhosttyKeyboardChromeSizing.toolbarItemAccessibilityHint(item),
                         width: entry.width,
                         isEnabled: areTerminalKeysUsable,
                         onShowShortcuts: slot == 0 ? onShowShortcuts : nil,
@@ -461,7 +483,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
                     accessoryKey(
                         title: item.label,
                         accessibilityLabel: GhosttyKeyboardChromeSizing.toolbarItemAccessibilityLabel(item),
-                        accessibilityHint: toolbarItemAccessibilityHint(item),
+                        accessibilityHint: GhosttyKeyboardChromeSizing.toolbarItemAccessibilityHint(item),
                         accessibilityIdentifier: "terminal.toolbar-key.\(page.start + slot)",
                         accessibilityValue: isArmed ? "Armed" : nil,
                         width: entry.width,
@@ -612,27 +634,6 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         )
     }
 
-    private func toolbarItemAccessibilityHint(_ item: InputSurfaceItem) -> String {
-        switch item.action {
-        case .key(let key):
-            if key.modifier != nil {
-                return "Arms \(key.settingsTitle) for the next terminal input."
-            }
-            return "Sends \(key.settingsTitle) to the terminal."
-        case .alias(let alias):
-            if let hint = alias.hint { return hint }
-            switch alias.action {
-            case .send: return "Sends \(item.label) to the terminal."
-            case .insert: return "Puts \(item.label) in the composer."
-            }
-        case .shortcut(let shortcut):
-            return shortcut.hint ?? "Runs the shortcut \(item.label)."
-        case .menu(let menu):
-            let count = menu.entries.filter { $0 != .divider }.count
-            return count == 1 ? "Opens a menu of 1 alias." : "Opens a menu of \(count) aliases."
-        }
-    }
-
     private var dockButtonWidth: CGFloat {
         isCompact
             ? GhosttyKeyboardChromeSizing.compactDockButtonWidth
@@ -713,7 +714,7 @@ private extension View {
     }
 }
 
-private struct GhosttyKeyboardKeyButton: View {
+struct GhosttyKeyboardKeyButton: View {
     /// How long a key is held to open Shortcuts: as long as iOS's own controls that act on a tap and open a menu on a
     /// hold, such as a button with a menu.
     static let holdDuration = 0.4

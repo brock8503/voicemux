@@ -14,6 +14,8 @@ struct GhosttySurfaceScreenPresentation: Equatable {
     let terminalTheme: TerminalTheme
     /// The toolbar's keys, aliases and shortcuts, resolved for the session's server.
     let toolbarItems: [InputSurfaceItem]
+    /// The composer row's items, resolved as the toolbar's are; empty for none.
+    let composerItems: [InputSurfaceItem]
     /// The session's server's tmux config, nil when it has none; for the shortcut palette's tmux collections.
     let tmuxConfig: TmuxSessionConfig?
     let loadingTitle: String
@@ -1262,9 +1264,18 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 onStartDictation: startComposerDictation,
                 onCancelDictation: cancelComposerDictation,
                 onFinishDictation: finishComposerDictation,
-                onSend: submitComposer
+                onSend: submitComposer,
+                options: terminalComposeBarOptions
             )
         }
+    }
+
+    /// The terminal's compose bar, with the composer row for the focused pane's app.
+    private var terminalComposeBarOptions: GhosttyComposeBarOptions {
+        var options = GhosttyComposeBarOptions.terminal
+        options.rowItems = presentation.composerItems
+        options.onRunRowItem = { item in runInputSurfaceItem(item) }
+        return options
     }
 
     /// Whether the terminal takes keys: from the keyboard to its pane, or, while it reconnects, into the
@@ -2099,7 +2110,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     /// - A key arms its modifier (Control, Shift, Alt), or goes to the terminal as a toolbar key does, settling
     ///   the keyboard's draft first.
     /// - A `send` alias goes to this session's focused pane through `ShortcutExecutor.execute(steps:)`, without
-    ///   the armed modifiers; an `insert` alias appends its text to the composer's draft and opens it.
+    ///   the armed modifiers; an `insert` alias puts its text at the composer's caret and opens it.
     /// - A shortcut runs as the palette's do.
     ///
     /// Returns true when the item ran: a key armed or was sent, an insert alias filled the composer, or a send

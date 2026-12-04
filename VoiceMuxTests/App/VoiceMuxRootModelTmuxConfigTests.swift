@@ -324,6 +324,24 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         XCTAssertNil(b.tmuxConfig)
     }
 
+    /// The composer row is resolved as the toolbar is, from the same server's lists; a server with none leaves it
+    /// empty rather than giving it the toolbar's built-in keys.
+    func testComposerItemsFollowEachSessionsServer() async throws {
+        let fixture = try await makeFixture()
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        await fixture.model.connect(to: fixture.workspaceB.id)
+        try fixture.receive(
+            ["@voicemux-composer-default": "@u esc", "@voicemux-alias-u": #"label=think insert="ultrathink ""#],
+            on: fixture.workspaceA
+        )
+
+        let entries = fixture.model.activeTerminalScreenEntries
+        let a = try XCTUnwrap(entries.first { $0.id == fixture.workspaceA.id }).presentation
+        let b = try XCTUnwrap(entries.first { $0.id == fixture.workspaceB.id }).presentation
+        XCTAssertEqual(a.composerItems.map(\.label), ["think", TerminalToolbarKey.escape.toolbarTitle])
+        XCTAssertEqual(b.composerItems, [])
+    }
+
     /// The toolbar follows the app in the focused pane: `claude` gets the `claude` profile, a shell the `default`
     /// one, and moving focus (or a pane's app changing) redraws it.
     func testFocusedPaneProfileSelectsToolbar() async throws {

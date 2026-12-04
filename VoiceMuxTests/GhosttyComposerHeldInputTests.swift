@@ -49,4 +49,36 @@ final class GhosttyComposerHeldInputTests: XCTestCase {
         composer.insert("\"fix\"")
         XCTAssertEqual(composer.draft, "git commit -m \"fix\"")
     }
+
+    /// Once the field has reported its caret, an insert goes there, and the caret follows the inserted text.
+    func testInsertedTextGoesAtTheCaret() {
+        let composer = GhosttyComposerModel()
+        composer.draft = "git commit"
+        composer.draftSelection = NSRange(location: 3, length: 0)
+        composer.insert(" -a")
+        XCTAssertEqual(composer.draft, "git -a commit")
+        XCTAssertEqual(composer.draftSelection, NSRange(location: 6, length: 0))
+        XCTAssertEqual(composer.caretAfterInsert(showing: "git -a commit"), NSRange(location: 6, length: 0))
+        XCTAssertNil(composer.caretAfterInsert(showing: "something else"))
+    }
+
+    /// A selection is replaced by the inserted text; offsets are the field's UTF-16 ones.
+    func testInsertedTextReplacesTheSelection() {
+        let composer = GhosttyComposerModel()
+        composer.draft = "say 👋 hello"
+        composer.draftSelection = NSRange(location: 7, length: 5)
+        composer.insert("bye")
+        XCTAssertEqual(composer.draft, "say 👋 bye")
+        XCTAssertEqual(composer.draftSelection, NSRange(location: 10, length: 0))
+    }
+
+    /// A caret the draft has since outgrown, as after the draft was cleared, leaves the insert at the end.
+    func testInsertWithAStaleCaretAppends() {
+        let composer = GhosttyComposerModel()
+        composer.draft = "ls"
+        composer.draftSelection = NSRange(location: 20, length: 0)
+        composer.insert(" -la")
+        XCTAssertEqual(composer.draft, "ls -la")
+        XCTAssertEqual(composer.draftSelection, NSRange(location: 6, length: 0))
+    }
 }
