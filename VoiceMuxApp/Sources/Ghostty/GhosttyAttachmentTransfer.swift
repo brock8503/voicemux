@@ -671,7 +671,28 @@ struct GhosttyRemoteAttachmentPathBuilder: Equatable, Sendable {
             return "attachment"
         }
 
-        return String(sanitized.prefix(180))
+        return fittingName(sanitized)
+    }
+
+    /// Servers cap a name at 255 bytes. `maxNameBytes` leaves room for the upload's `.<name>.part` and a `-N`
+    /// that tells duplicates apart.
+    static let maxNameBytes = 200
+
+    /// `name` cut at whole characters to `maxNameBytes` of UTF-8, keeping a short extension.
+    private static func fittingName(_ name: String) -> String {
+        guard name.utf8.count > maxNameBytes else { return name }
+        let fileExtension = (name as NSString).pathExtension
+        let suffix = !fileExtension.isEmpty && fileExtension.utf8.count <= 16 ? "." + fileExtension : ""
+        let stem = suffix.isEmpty ? name : String(name.dropLast(suffix.count))
+        var kept = ""
+        var bytes = suffix.utf8.count
+        for character in stem {
+            let size = character.utf8.count
+            guard bytes + size <= maxNameBytes else { break }
+            kept.append(character)
+            bytes += size
+        }
+        return kept + suffix
     }
 
     static func directoryPrefixes(for directory: String) -> [String] {

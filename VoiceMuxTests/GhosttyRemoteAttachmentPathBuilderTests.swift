@@ -57,6 +57,18 @@ final class GhosttyRemoteAttachmentPathBuilderTests: XCTestCase {
         )
     }
 
+    /// Servers cap a name at 255 bytes, not characters: a long Japanese or emoji name is cut to fit with room
+    /// for the upload's `.<name>.part` and a `-N` suffix, and keeps its extension.
+    func testLongNonASCIINamesFitTheServersByteLimitAndKeepTheirExtension() {
+        for name in [String(repeating: "報告書", count: 60) + ".pdf", String(repeating: "🎉", count: 150) + ".png"] {
+            let sanitized = GhosttyRemoteAttachmentPathBuilder.sanitizedFilename(name)
+            XCTAssertLessThanOrEqual(("." + sanitized + "-99.part").utf8.count, 255, "\(sanitized.utf8.count) bytes")
+            XCTAssertEqual((sanitized as NSString).pathExtension, (name as NSString).pathExtension)
+            XCTAssertTrue(name.hasPrefix((sanitized as NSString).deletingPathExtension), "cut mid-character: \(sanitized)")
+        }
+        XCTAssertEqual(GhosttyRemoteAttachmentPathBuilder.sanitizedFilename("report.pdf"), "report.pdf")
+    }
+
     func testDeduplicatesFilenamesWithinTransfer() {
         let workspaceID = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
         let transferID = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
