@@ -49,6 +49,16 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
         XCTAssertEqual(h.recorder.takeStrings(), ["rename-window -t @0 -- '-x'\n"])
     }
 
+    /// tmux 3.6a's own layout after splitting the active pane until no room is left: ten panes nested eight deep,
+    /// down to 1x1 cells. Every pane is hydrated.
+    func testHydratesEveryPaneOfADeeplyNestedLayoutFromTmux() async throws {
+        let layout = "ea37,83x44,0,0[83x22,0,0,0,83x21,0,23{41x21,0,23,1,41x21,42,23[41x10,42,23,2,41x10,42,34"
+            + "{20x10,42,34,3,20x10,63,34[20x5,63,34,4,20x4,63,40{10x4,63,40,5,9x4,74,40[9x2,74,40,6,9x1,74,43"
+            + "{4x1,74,43,7,2x1,79,43,8,1x1,82,43,9}]}]}]}]"
+        let record = Self.windowRecord(id: 0, active: true, paneID: 9, layout: layout, visibleLayout: layout, name: "deep")
+        _ = try await readyController(listWindowsBody: record, expectedPaneCount: 10)
+    }
+
     func testRunRejectsNewlines() async throws {
         let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
         await XCTAssertThrowsErrorAsync(try await h.controller.run("ls\nkill-server")) {
