@@ -1792,9 +1792,8 @@ final class VoiceMuxSSHRootHandshakeHandler: ChannelInboundHandler, Sendable {
                     id: requestID,
                     challenge: challenge,
                     cancel: { [weak self] in
-                        eventLoop.execute {
-                            self?.complete(.failure(CancellationError()))
-                        }
+                        guard let self else { return }
+                        eventLoop.execute { self.complete(.failure(CancellationError())) }
                     }
                 )
             }
