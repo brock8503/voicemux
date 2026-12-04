@@ -60,6 +60,17 @@ enum GhosttyPaneScrollGeometry {
         return min(max(rawOffset, 0), max(maxContentOffsetY, 0))
     }
 
+    /// Where a scroll comes to rest: on the whole row nearest the one it was heading for, so with the grid's shift
+    /// (`TerminalTopOverscan.gridShift`) a row boundary meets the screen's bottom edge and no row is cut there.
+    /// Within half a row of the bottom it rests at the bottom, which needn't be a whole number of rows down.
+    static func restingContentOffsetY(target: CGFloat, cellHeight: CGFloat, maxContentOffsetY: CGFloat) -> CGFloat {
+        let maxOffset = max(maxContentOffsetY, 0)
+        guard cellHeight.isFinite, cellHeight > 0, target.isFinite else { return target }
+        let clamped = min(max(target, 0), maxOffset)
+        if maxOffset - clamped < cellHeight / 2 { return maxOffset }
+        return min((clamped / cellHeight).rounded() * cellHeight, maxOffset)
+    }
+
     static func position(
         forContentOffsetY contentOffsetY: CGFloat,
         cellHeight: CGFloat,
@@ -294,6 +305,23 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         isUserViewportScrolling = true
         endViewportScrollSignpost()
         viewportScrollSignpost = Self.signposter.beginInterval("Viewport scroll")
+    }
+
+    /// A scroll of the pane's history comes to rest on a whole row, so no row is left cut at the screen's
+    /// bottom edge (`GhosttyPaneScrollGeometry.restingContentOffsetY`).
+    func scrollViewWillEndDragging(
+        _ scrollView: UIScrollView,
+        withVelocity velocity: CGPoint,
+        targetContentOffset: UnsafeMutablePointer<CGPoint>
+    ) {
+        guard scrollView === self.scrollView, let surface, surface.scrollRoute == .viewport else { return }
+        let maxOffset = scrollView.contentSize.height - scrollView.bounds.height
+            + scrollView.adjustedContentInset.bottom
+        targetContentOffset.pointee.y = GhosttyPaneScrollGeometry.restingContentOffsetY(
+            target: targetContentOffset.pointee.y,
+            cellHeight: cellHeight(for: surface),
+            maxContentOffsetY: maxOffset
+        )
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
