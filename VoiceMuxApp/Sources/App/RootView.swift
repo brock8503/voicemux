@@ -3382,7 +3382,7 @@ private struct TerminalInputSurfaceSettingsView: View {
             items: $settings.composerBase,
             shortcutStore: shortcutStore,
             header: baseHeader,
-            footer: "Shown above the composer's text field. It starts empty.",
+            footer: "Shown in the composer's button row under the text field, after +. It starts empty.",
             identifier: "settings.inputs.composer.base"
         )
 
