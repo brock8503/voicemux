@@ -15,7 +15,25 @@ final class GhosttyComposerGrabberTests: XCTestCase {
         XCTAssertTrue(g.isShown)
         XCTAssertEqual(g.dragAction, .closeComposer)
         XCTAssertEqual(g.hint, "Drag down to close")
-        XCTAssertEqual(g.accessibilityActions, [.closeComposer])
+        XCTAssertEqual(g.swipeUpAction, .showKeyboard)
+        XCTAssertEqual(g.accessibilityActions, [.showKeyboard, .closeComposer])
+    }
+
+    func testSwipeUpDoesNothingWithTheKeyboardUp() {
+        let g = GhosttyComposerGrabber(closesComposer: true, isCloseAllowed: true, isSoftwareKeyboardVisible: true, isDictationActive: false, isKeyboardDismissalActive: false)
+        XCTAssertNil(g.swipeUpAction)
+    }
+
+    func testAgentComposerWithKeyboardDownTakesASwipeUp() {
+        let g = GhosttyComposerGrabber(closesComposer: false, isCloseAllowed: true, isSoftwareKeyboardVisible: false, isDictationActive: false, isKeyboardDismissalActive: false)
+        XCTAssertEqual(g.swipeUpAction, .showKeyboard)
+    }
+
+    func testSwipeUpDoesNothingWhileDictatingOrSending() {
+        let dictating = GhosttyComposerGrabber(closesComposer: true, isCloseAllowed: true, isSoftwareKeyboardVisible: false, isDictationActive: true, isKeyboardDismissalActive: false)
+        XCTAssertNil(dictating.swipeUpAction)
+        let sending = GhosttyComposerGrabber(closesComposer: true, isCloseAllowed: false, isSoftwareKeyboardVisible: false, isDictationActive: false, isKeyboardDismissalActive: false)
+        XCTAssertNil(sending.swipeUpAction)
     }
 
     func testDictationHidesGrabber() {

@@ -835,6 +835,43 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(reclosedContinuity.effectiveViewport, hiddenContinuity.effectiveViewport)
     }
 
+    func testSwipeUpOnTheComposerBringsBackTheKeyboard() {
+        launchSeededSimulatorTerminal()
+
+        hideKeyboardIfPresent()
+        let composerToggle = app.buttons["terminal.composer.toggle"]
+        XCTAssertTrue(composerToggle.waitForExistence(timeout: 5))
+        composerToggle.tap()
+        let field = app.textViews["terminal.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        if app.keyboards.firstMatch.exists { dragComposerGrabber() }
+        XCTAssertNotNil(waitForKeyboardPresence(false, label: "keyboard down before the swipe", stableFor: 0.5))
+
+        // On the text area.
+        swipeUp(on: field)
+        XCTAssertNotNil(waitForKeyboardPresence(true, label: "keyboard after a swipe up on the field"))
+        XCTAssertNotNil(waitForKeyboardContinuity(owner: "composer"))
+
+        // With it up, another swipe up leaves it, and the composer, as they are.
+        swipeUp(on: field)
+        XCTAssertNotNil(waitForKeyboardPresence(true, label: "keyboard after a second swipe up", stableFor: 0.75))
+        XCTAssertTrue(field.exists)
+
+        // On the grabber.
+        dragComposerGrabber()
+        XCTAssertNotNil(waitForKeyboardPresence(false, label: "keyboard down before the grabber swipe", stableFor: 0.5))
+        let grabber = app.descendants(matching: .any)["terminal.composer.keyboard-dismiss"].firstMatch
+        XCTAssertTrue(grabber.waitForExistence(timeout: 3))
+        swipeUp(on: grabber)
+        XCTAssertNotNil(waitForKeyboardPresence(true, label: "keyboard after a swipe up on the grabber"))
+        XCTAssertTrue(field.exists, "a swipe up on the grabber closed the composer")
+    }
+
+    private func swipeUp(on element: XCUIElement) {
+        let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -60)))
+    }
+
     func testComposerHandleDismissesAndEditorRestoresKeyboard() {
         app.launchArguments += ["-terminal.composer.keyboardDismissHintShown", "NO"]
         launchSeededSimulatorTerminal()

@@ -523,6 +523,7 @@ struct GhosttyComposeBar: View {
 
     private func perform(_ action: GhosttyComposerGrabberAction) {
         switch action {
+        case .showKeyboard: onKeyboardFocusRequest()
         case .hideKeyboard: onDismissKeyboard()
         case .closeComposer: onClose()
         }
@@ -538,6 +539,7 @@ struct GhosttyComposeBar: View {
             leadingControls
 
             composerTextRegion
+                .simultaneousGesture(swipeUpForKeyboardGesture)
 
             dictationControl
 
@@ -574,13 +576,15 @@ struct GhosttyComposeBar: View {
         .accessibilityLabel(grabber.dragAction == .closeComposer ? "Composer handle" : "Keyboard handle")
         .accessibilityHint(
             grabber.dragAction == .closeComposer
-                ? "Drag down to close the composer, keeping the draft."
+                ? "Swipe up to show the keyboard, or drag down to close the composer, keeping the draft."
                 : "Drag down to hide the keyboard."
         )
         .accessibilityIdentifier(options.identifier(".keyboard-dismiss"))
         .accessibilityActions {
             ForEach(grabber.accessibilityActions, id: \.self) { action in
                 switch action {
+                case .showKeyboard:
+                    Button("Show Keyboard") { perform(.showKeyboard) }
                 case .hideKeyboard:
                     Button("Hide Keyboard") { perform(.hideKeyboard) }
                 case .closeComposer:
@@ -593,18 +597,30 @@ struct GhosttyComposeBar: View {
     private var keyboardDismissGesture: some Gesture {
         DragGesture(minimumDistance: 6)
             .onChanged { value in
-                guard showsKeyboardDismissAffordance,
-                      !hasCommittedKeyboardDismissDrag,
-                      let action = grabber.dragAction else { return }
+                guard showsKeyboardDismissAffordance, !hasCommittedKeyboardDismissDrag else { return }
                 let downwardDistance = value.translation.height
-                guard downwardDistance >= 10,
-                      downwardDistance > abs(value.translation.width) else { return }
+                guard abs(downwardDistance) >= 10,
+                      abs(downwardDistance) > abs(value.translation.width),
+                      let action = downwardDistance > 0 ? grabber.dragAction : grabber.swipeUpAction else { return }
                 hasCommittedKeyboardDismissDrag = true
                 Haptic.chromeControlPress()
                 perform(action)
             }
             .onEnded { _ in
                 hasCommittedKeyboardDismissDrag = false
+            }
+    }
+
+    /// A swipe up on the text brings the keyboard back while it is down, as on the grabber. Simultaneous, so
+    /// the field still scrolls a long draft and takes its taps.
+    private var swipeUpForKeyboardGesture: some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onEnded { value in
+                guard let action = grabber.swipeUpAction,
+                      value.translation.height <= -24,
+                      -value.translation.height > abs(value.translation.width) else { return }
+                Haptic.chromeControlPress()
+                perform(action)
             }
     }
 

@@ -290,6 +290,18 @@ final class AgentUITests: AgentUITestCase {
     }
 
     /// The drawer's sheet goes each time it docks; the draft in its composer comes back with it.
+    func testSwipeUpOnTheAgentComposerBringsUpTheKeyboard() {
+        launchWithAgentScript("live-on-start")
+        openAgentDrawer()
+        let field = app.textViews["agent.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(waitForKeyboardFocus(field, false), "the drawer came up with the keyboard")
+
+        let start = field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -60)))
+        XCTAssertTrue(waitForKeyboardFocus(field, true), "a swipe up on the composer didn't bring up the keyboard")
+    }
+
     func testComposerDraftSurvivesDocking() {
         launchWithAgentScript("live-on-start")
         openAgentDrawer()
