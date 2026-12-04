@@ -18,6 +18,9 @@ import Foundation
     @Published private(set) var phase: AgentPhase = .idle {
         didSet {
             guard phase != oldValue else { return }
+            VoiceMuxLog.info(.agent, "phase", [
+                "phase": "\(phase)", "mode": mode.map { "\($0)" } ?? "none", "conversation": conversation,
+            ])
             switch phase {
             case .ended, .failed:
                 // A launch that fails, or a conversation that ends, before the composer took the keyboard
@@ -175,6 +178,7 @@ import Foundation
         do {
             transport = try transportFactory()
         } catch {
+            VoiceMuxLog.error(.agent, "transport.makeFailed", ["mode": "\(mode)"], error: error)
             phase = .failed(message: error.localizedDescription)
             return
         }
@@ -199,6 +203,7 @@ import Foundation
             await self?.connectTimeoutSleep(Self.connectTimeout)
             guard !Task.isCancelled, let self, self.conversation == launchConversation, self.phase == .connecting else { return }
             let message = mode == .voice ? Self.voiceConnectTimeoutMessage : Self.textConnectTimeoutMessage
+            VoiceMuxLog.error(.agent, "connect.timedOut", ["mode": "\(mode)", "limit_s": Self.connectTimeout.components.seconds])
             self.conversation += 1
             self.failAwaitingApprovals()
             self.carriedContext = nil
@@ -210,6 +215,7 @@ import Foundation
         do {
             try await transport.start(mode: mode, dynamicVariables: contextProvider())
         } catch {
+            VoiceMuxLog.error(.agent, "start.failed", ["mode": "\(mode)"], error: error)
             if conversation == launchConversation { phase = .failed(message: error.localizedDescription) }
         }
     }
@@ -227,6 +233,7 @@ import Foundation
         do {
             try await transport.send(text: text)
         } catch {
+            VoiceMuxLog.error(.agent, "send.failed", error: error)
             transcript.removeAll { $0.id == id }
             keepUnsent(text)
             phase = .failed(message: error.localizedDescription)

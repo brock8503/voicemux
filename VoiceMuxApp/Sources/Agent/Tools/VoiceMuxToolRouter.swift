@@ -129,6 +129,7 @@ struct AgentApprovalCancellation: Equatable, Sendable {
     /// no such request is waiting.
     func resolveApproval(id: String, approved: Bool) async -> AgentToolReply? {
         guard let request = approvals.resolve(id: id, approved: approved) else { return nil }
+        VoiceMuxLog.info(.agent, "approval.answered", ["tool": request.toolName, "approved": approved])
         guard approved else {
             return .failure(message: "The user declined \(request.toolName).", userRejected: true)
         }
@@ -245,6 +246,7 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         request.conversation = conversation
         // A duplicate id only refuses this call; the earlier request stays
         // pending and must be answered through resolveApproval as usual.
+        VoiceMuxLog.info(.agent, "approval.requested", ["tool": call.name])
         guard approvals.enqueue(request) else {
             return Self.failure("A tool call with id \(call.id) is already waiting for approval.")
         }
@@ -349,6 +351,24 @@ struct AgentApprovalCancellation: Equatable, Sendable {
             }
         }
         let reply = reply(for: outcome, tool: tool, limit: limit)
+        // By name only: arguments and results can hold terminal content.
+        let result = switch outcome {
+        case .finished(.success): "ok"
+        case .finished(.failure): "failed"
+        case .timedOut: "timedOut"
+        case .cancelled: "cancelled"
+        }
+        if case .finished(.failure(let error)) = outcome {
+            VoiceMuxLog.warning(.agent, "tool.finished", [
+                "tool": tool.name, "tier": tool.tier.rawValue, "result": result, "approved": approved,
+                "elapsed_ms": Int((ContinuousClock.now - arrival) / .milliseconds(1)),
+            ], error: error)
+        } else {
+            VoiceMuxLog.info(.agent, "tool.finished", [
+                "tool": tool.name, "tier": tool.tier.rawValue, "result": result, "approved": approved,
+                "elapsed_ms": Int((ContinuousClock.now - arrival) / .milliseconds(1)),
+            ])
+        }
         if reported {
             let succeeded = if case .result = reply { true } else { false }
             activity.end(callID: callID, succeeded: succeeded)
