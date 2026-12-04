@@ -126,6 +126,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var isShortcutPalettePresented = false
     @State private var isShortcutsSettingsPresented = false
     @State private var shortcutEditorRequest: ShortcutEditorRequest?
+    /// The server alias whose detail is open, from the palette.
+    @State private var aliasDetailRequest: TmuxAliasDetailRequest?
     @State private var isAttachmentCameraPresented = false
     @State private var isAttachmentPhotosPickerPresented = false
     @State private var isAttachmentFileImporterPresented = false
@@ -887,6 +889,21 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     .presentationDragIndicator(.visible)
                     .voicemuxSheetPresentationBackground()
                     .ghosttyTerminalChromePresentation(presentation.terminalTheme)
+            }
+            .sheet(item: $aliasDetailRequest) { request in
+                NavigationStack {
+                    TmuxAliasDetailView(alias: request.alias)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { aliasDetailRequest = nil }
+                                    .accessibilityIdentifier("tmuxAlias.done")
+                            }
+                        }
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .voicemuxSheetPresentationBackground()
+                .ghosttyTerminalChromePresentation(presentation.terminalTheme)
             }
             .sheet(item: $shortcutEditorRequest) { request in
                 ShortcutEditorSheet(request: request) { shortcut, favorite in
@@ -1850,7 +1867,11 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         presentAfterDockingAgent { isShortcutsSettingsPresented = true }
                     },
                     tmux: presentation.tmuxConfig,
-                    runAlias: { runAlias($0) }
+                    runAlias: { runAlias($0) },
+                    showAliasDetail: { alias in
+                        isShortcutPalettePresented = false
+                        presentAfterDockingAgent { aliasDetailRequest = TmuxAliasDetailRequest(alias: alias) }
+                    }
                 )
                 .padding(.horizontal, 18)
                 .padding(.bottom, 8)

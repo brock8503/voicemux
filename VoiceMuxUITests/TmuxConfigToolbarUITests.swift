@@ -19,6 +19,11 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         app.descendants(matching: .any)["simulated-tmux.received-input"].firstMatch
     }
 
+    /// What the simulated server received so far, or empty when it has received nothing.
+    private var receivedInputValue: String {
+        receivedInput.exists ? (receivedInput.value as? String ?? "") : ""
+    }
+
     private func waitForReceivedInput(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(receivedInput.waitForExistence(timeout: 5), "no received-input probe", file: file, line: line)
         let matches = expectation(for: NSPredicate(format: "value == %@", expected), evaluatedWith: receivedInput)
@@ -114,6 +119,35 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
             app.buttons["terminal.shortcuts.settings"].waitForNonExistence(timeout: 5),
             "the palette stays open after the alias sent"
         )
+    }
+
+    /// Touching and holding an alias in the palette offers what it sends; the detail shows its text as written.
+    func testPaletteAliasShowsWhatItSends() {
+        launchWithTmuxOptions([
+            "@voicemux-alias-x": #"label=hi send="hi{Enter}""#,
+            "@voicemux-collection-c": "title=Claude items=@x",
+        ])
+
+        let control = key(0)
+        XCTAssertTrue(control.waitForExistence(timeout: 10))
+        control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
+        let tab = app.buttons["terminal.shortcuts.tab.tmux.c"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        tab.tap()
+        let alias = app.buttons["terminal.shortcuts.alias.x"]
+        XCTAssertTrue(alias.waitForExistence(timeout: 5))
+        alias.press(forDuration: 1.2)
+        let show = app.buttons["Show What It Sends"]
+        XCTAssertTrue(show.waitForExistence(timeout: 5), "no Show What It Sends in the context menu")
+        show.tap()
+
+        let text = app.descendants(matching: .any)["tmuxAlias.text"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 5), "the alias detail didn't open")
+        XCTAssertEqual(text.label, "hi{Enter}")
+        saveScreenshot(named: "palette-alias-detail")
+        app.buttons["tmuxAlias.done"].tap()
+        XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(receivedInputValue, "", "showing the alias sent nothing")
     }
 
     /// A key tmux lists twice arms as one: both copies show armed, and either turns it off.

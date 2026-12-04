@@ -175,6 +175,33 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         XCTAssertFalse(toolbarKey(2).exists, "the toolbar is tmux's key, then this iPhone's")
     }
 
+    /// An alias on the server's toolbar opens from Settings to show exactly what it sends, key tokens and all.
+    func testAliasDetailShowsTheExactSendText() {
+        launchWithTmuxOptions([
+            "@voicemux-toolbar-default": "esc @c",
+            "@voicemux-alias-c": #"label=hi hint="Says hi" send="hi{Enter}""#,
+        ])
+        XCTAssertTrue(app.buttons["terminal.toolbar-key.1"].waitForExistence(timeout: 10))
+        openSettingsFromTerminal()
+
+        let row = app.buttons["settings.toolbar-keys"]
+        for _ in 0..<6 where !row.isHittable { settingsForm.swipeUp() }
+        row.tap()
+        let profile = app.buttons["settings.inputs.profile.default"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 3))
+        profile.tap()
+        let alias = element("settings.inputs.toolbar.default.tmux.1")
+        XCTAssertTrue(alias.waitForExistence(timeout: 3), "no alias row")
+        alias.tap()
+
+        let text = element("tmuxAlias.text")
+        XCTAssertTrue(text.waitForExistence(timeout: 3), "the alias detail didn't open")
+        XCTAssertEqual(text.label, "hi{Enter}")
+        XCTAssertTrue(element("tmuxAlias.action").label.contains("Sends keys"), element("tmuxAlias.action").label)
+        XCTAssertTrue(element("tmuxAlias.hint").label.contains("Says hi"), element("tmuxAlias.hint").label)
+        saveScreenshot(named: "settings-alias-detail")
+    }
+
     /// Edits the seeded server from Home, sets its tmux config switch, saves and goes back to its session.
     private func setServerUsesTmuxConfig(_ isOn: Bool, file: StaticString = #filePath, line: UInt = #line) {
         goHomeThroughMenu(file: file, line: line)

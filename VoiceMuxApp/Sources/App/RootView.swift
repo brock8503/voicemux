@@ -3451,7 +3451,7 @@ private struct TerminalInputProfileSettingsView: View {
             if !isEveryProfile, config?.definesAny(kind) == true {
                 Section {
                     ForEach(Array(tmuxItems.enumerated()), id: \.element.id) { index, item in
-                        TmuxInputItemRow(item: item)
+                        tmuxItemRow(item)
                             .accessibilityIdentifier("\(identifierPrefix).tmux.\(index)")
                     }
                 } header: {
@@ -3476,6 +3476,21 @@ private struct TerminalInputProfileSettingsView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { EditButton() }
+    }
+
+    /// An alias opens its detail, with the exact text it sends; a menu lists its aliases.
+    @ViewBuilder
+    private func tmuxItemRow(_ item: InputSurfaceItem) -> some View {
+        switch item.action {
+        case .alias(let alias):
+            NavigationLink { TmuxAliasDetailView(alias: alias) } label: { TmuxInputItemRow(item: item) }
+        case .menu(let menu):
+            NavigationLink { TmuxAliasListView(title: menu.label, aliases: menu.aliases) } label: {
+                TmuxInputItemRow(item: item)
+            }
+        case .key, .shortcut:
+            TmuxInputItemRow(item: item)
+        }
     }
 
     private var additionsFooter: String {
@@ -3539,7 +3554,7 @@ private struct TmuxInputItemRow: View {
             case .send: "Alias: sends keys"
             case .insert: "Alias: inserts text"
             }
-        case .menu(let menu): menu.entries.isEmpty ? "Menu" : "Menu of \(menu.entries.filter { $0 != .divider }.count)"
+        case .menu(let menu): "Menu of \(menu.aliases.count)"
         case .shortcut(let shortcut): shortcut.title
         }
     }

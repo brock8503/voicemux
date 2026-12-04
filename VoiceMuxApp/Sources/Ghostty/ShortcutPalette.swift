@@ -11,6 +11,8 @@ struct ShortcutPalette: View {
     var tmux: TmuxSessionConfig? = nil
     /// Runs one of the server's aliases; false when it didn't run.
     var runAlias: (TmuxAlias) -> Bool = { _ in false }
+    /// Shows what one of the server's aliases sends.
+    var showAliasDetail: (TmuxAlias) -> Void = { _ in }
 
     @State private var pendingDelete: Shortcut?
     /// The tmux collection shown, when one is: kept here rather than in the store, as it belongs to a server.
@@ -127,6 +129,7 @@ struct ShortcutPalette: View {
                 isFavoriteAlias: { source.isFavorite($0) },
                 runAlias: run,
                 toggleFavoriteAlias: toggleFavorite,
+                showAliasDetail: showAliasDetail,
                 allowsAdd: selectedTab == .store(.favorites),
                 isFavorite: { store.snapshot.isFavorite($0) },
                 executeShortcut: executeShortcut,
@@ -194,6 +197,7 @@ private struct ShortcutGridView: View {
     var isFavoriteAlias: (TmuxAlias) -> Bool = { _ in false }
     var runAlias: (TmuxAlias) -> Void = { _ in }
     var toggleFavoriteAlias: (TmuxAlias) -> Void = { _ in }
+    var showAliasDetail: (TmuxAlias) -> Void = { _ in }
     let allowsAdd: Bool
     let isFavorite: (UUID) -> Bool
     let executeShortcut: (Shortcut) -> Void
@@ -241,7 +245,8 @@ private struct ShortcutGridView: View {
                     alias: alias,
                     isFavorite: isFavoriteAlias(alias),
                     run: { runAlias(alias) },
-                    toggleFavorite: { toggleFavoriteAlias(alias) }
+                    toggleFavorite: { toggleFavoriteAlias(alias) },
+                    showDetail: { showAliasDetail(alias) }
                 )
             }
 
@@ -344,6 +349,7 @@ private struct TmuxAliasTile: View {
     let isFavorite: Bool
     let run: () -> Void
     let toggleFavorite: () -> Void
+    let showDetail: () -> Void
 
     var body: some View {
         Button(action: run) {
@@ -373,6 +379,11 @@ private struct TmuxAliasTile: View {
                     isFavorite ? "Remove from Favorites" : "Add to Favorites",
                     systemImage: isFavorite ? "star.slash" : "star"
                 )
+            }
+            Button {
+                showDetail()
+            } label: {
+                Label("Show What It Sends", systemImage: "info.circle")
             }
         }
         .accessibilityLabel(alias.label)

@@ -157,25 +157,31 @@ struct ShortcutsSettingsView: View {
         Section {
             ForEach(source.tmuxCollections, id: \.id) { collection in
                 let aliases = source.aliases(in: collection)
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(collection.title)
-                            .font(VoiceMuxFont.body)
-                        Text(aliases.count == 1 ? "1 alias" : "\(aliases.count) aliases")
-                            .font(VoiceMuxFont.footnote)
-                            .foregroundStyle(.secondary)
+                // Opens the collection's aliases, each with exactly what it sends. The borderless button acts alone.
+                NavigationLink {
+                    TmuxAliasListView(title: collection.title, aliases: aliases)
+                } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(collection.title)
+                                .font(VoiceMuxFont.body)
+                            Text(aliases.count == 1 ? "1 alias" : "\(aliases.count) aliases")
+                                .font(VoiceMuxFont.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("terminal.shortcuts.tmux.collection.\(collection.id)")
+                        Spacer(minLength: 0)
+                        Button("Duplicate to iPhone") {
+                            var result = (added: 0, skipped: 0)
+                            store.update { result = $0.duplicate(collection, aliases: aliases) }
+                            duplicateNote = Self.duplicateNote(title: collection.title, result: result)
+                        }
+                        .font(VoiceMuxFont.footnote)
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("terminal.shortcuts.tmux.duplicate.\(collection.id)")
                     }
-                    Spacer(minLength: 0)
-                    Button("Duplicate to iPhone") {
-                        var result = (added: 0, skipped: 0)
-                        store.update { result = $0.duplicate(collection, aliases: aliases) }
-                        duplicateNote = Self.duplicateNote(title: collection.title, result: result)
-                    }
-                    .font(VoiceMuxFont.footnote)
-                    .buttonStyle(.borderless)
-                    .accessibilityIdentifier("terminal.shortcuts.tmux.duplicate.\(collection.id)")
                 }
-                .accessibilityElement(children: .combine)
                 .shortcutSettingsListRowSurface()
             }
         } header: {
