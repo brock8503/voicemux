@@ -105,6 +105,29 @@ final class GhosttyRemoteAttachmentPathBuilderTests: XCTestCase {
         ])
     }
 
+    /// A Mac server's disk ignores case by default, so names that differ only in case would be one file there:
+    /// the second upload would replace the first, under both inserted paths.
+    func testDeduplicatesFilenamesThatDifferOnlyInCase() {
+        let job = GhosttyAttachmentTransferJob(
+            workspaceID: UUID(),
+            transferID: UUID(),
+            sources: [
+                GhosttyAttachmentTransferSource(
+                    title: "First",
+                    payload: .file(URL(fileURLWithPath: "/tmp/a/Photo.JPG"), filename: "Photo.JPG")
+                ),
+                GhosttyAttachmentTransferSource(
+                    title: "Second",
+                    payload: .file(URL(fileURLWithPath: "/tmp/b/photo.jpg"), filename: "photo.jpg")
+                ),
+            ]
+        )
+
+        let paths = GhosttyRemoteAttachmentPathBuilder().paths(for: job)
+
+        XCTAssertEqual(paths.map(\.filename), ["Photo.JPG", "photo-2.jpg"])
+    }
+
     func testBuildsPathForSecurityScopedFileSources() {
         let workspaceID = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
         let transferID = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!

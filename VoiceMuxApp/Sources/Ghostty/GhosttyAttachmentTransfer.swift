@@ -713,12 +713,14 @@ struct GhosttyRemoteAttachmentPathBuilder: Equatable, Sendable {
         return prefixes
     }
 
+    /// Compared without case: a Mac server's disk ignores it by default, so `Photo.JPG` and `photo.jpg` would
+    /// be one file there.
     private static func uniqueFilename(
         _ filename: String,
         usedFilenames: inout Set<String>
     ) -> String {
-        guard usedFilenames.contains(filename) else {
-            usedFilenames.insert(filename)
+        guard usedFilenames.contains(filename.lowercased()) else {
+            usedFilenames.insert(filename.lowercased())
             return filename
         }
 
@@ -733,8 +735,8 @@ struct GhosttyRemoteAttachmentPathBuilder: Equatable, Sendable {
             let candidate = fileExtension.isEmpty
                 ? "\(stem)-\(counter)"
                 : "\(stem)-\(counter).\(fileExtension)"
-            if !usedFilenames.contains(candidate) {
-                usedFilenames.insert(candidate)
+            if !usedFilenames.contains(candidate.lowercased()) {
+                usedFilenames.insert(candidate.lowercased())
                 return candidate
             }
             counter += 1
