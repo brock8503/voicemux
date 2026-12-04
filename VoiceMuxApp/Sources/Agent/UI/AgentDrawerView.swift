@@ -68,12 +68,24 @@ struct AgentDrawerView: View {
                 AgentMicrophoneDeniedBanner(audio: audio)
             }
             AgentTranscriptView(session: session, approvalCard: approvalCard)
+            // Why the conversation couldn't start or stopped, above the draft that waits for it; with no agent set
+            // up, the set-up hint at the top says so already.
+            if setUp == nil, let status = Self.status(session.phase) {
+                Text(status)
+                    .font(VoiceMuxFont.font(.footnote))
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
+                    .accessibilityIdentifier("agent.drawer.status")
+                    .transition(Self.lineTransition)
+            }
             AgentComposerView(
-                text: $session.composerDraft, isEnabled: AgentComposerView.isEnabled(phase: session.phase),
+                text: $session.composerDraft,
                 focusRequest: $session.composerFocusRequested,
                 isDictationBlocked: session.mode == .voice
             ) { text in
-                Task { await session.send(text) }
+                Task { await session.sendStartingConversation(text) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -122,6 +134,12 @@ struct AgentDrawerView: View {
     }
 
     /// The conversation's connection in words, for VoiceOver.
+    /// The line over the composer: why the conversation failed, nil otherwise.
+    static func status(_ phase: AgentPhase) -> String? {
+        if case .failed(let message) = phase { return message }
+        return nil
+    }
+
     static func connectionDescription(_ phase: AgentPhase) -> String {
         switch phase {
         case .live: "connected"

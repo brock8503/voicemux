@@ -96,25 +96,27 @@ final class ConversationJourneyTests: XCTestCase {
         XCTAssertEqual(userTexts(journey).count, 1, "\(userTexts(journey))")
     }
 
-    /// AgentUITests.testComposerDisabledWhenNotLive: once the conversation fails, the composer is off and says to
-    /// start the conversation, through the rule and placeholder the drawer's composer uses. (The status pill's
-    /// wording is the UI test's.)
-    func testComposerDisabledWhenNotLive() async throws {
+    /// AgentUITests.testComposerStaysUsableWhenNotLive: once the conversation fails, a message from the drawer
+    /// starts a new one in text and goes in it.
+    func testSendingAfterAFailureStartsANewConversation() async throws {
         let journey = try await makeAgentJourney(script: "fail-on-text")
         await journey.openSession()
         await journey.launch()
         XCTAssertEqual(journey.model.agent.phase, .live)
-        XCTAssertTrue(AgentComposerView.isEnabled(phase: journey.model.agent.phase))
         await journey.model.agent.send("boom")
-        let ended = await journey.waitUntil {
+        let stopped = await journey.waitUntil {
             if case .ended = journey.model.agent.phase { return true }
             if case .failed = journey.model.agent.phase { return true }
             return false
         }
-        XCTAssertTrue(ended, "phase: \(journey.model.agent.phase)")
-        let enabled = AgentComposerView.isEnabled(phase: journey.model.agent.phase)
-        XCTAssertFalse(enabled, "the composer still takes a message")
-        XCTAssertEqual(AgentComposerView.placeholder(isEnabled: enabled), "Start the conversation to type")
+        XCTAssertTrue(stopped, "phase: \(journey.model.agent.phase)")
+
+        await journey.model.agent.sendStartingConversation("again")
+        let live = await journey.waitUntil { journey.model.agent.phase == .live }
+        XCTAssertTrue(live, "phase: \(journey.model.agent.phase)")
+        XCTAssertEqual(journey.model.agent.mode, .text)
+        let sent = await journey.waitUntil { userTexts(journey).contains("again") }
+        XCTAssertTrue(sent, "\(userTexts(journey))")
     }
 
     /// AgentE2ETests.testJ2ReadPaneAndAnswer: the agent reads the pane and answers from it.

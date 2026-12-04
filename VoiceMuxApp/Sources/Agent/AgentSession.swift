@@ -26,8 +26,15 @@ import Foundation
                 // A launch that fails, or a conversation that ends, before the composer took the keyboard
                 // drops the request, so a later drawer doesn't take it unasked.
                 composerFocusRequested = false
+                // A message waiting for the conversation goes back into the draft, to send once one is live.
+                if let pending = pendingSend {
+                    pendingSend = nil
+                    keepUnsent(pending)
+                }
                 hideAfterEnding()
-            case .idle, .connecting, .live: break
+            case .live:
+                if pendingSend != nil { Task { await sendPending() } }
+            case .idle, .connecting: break
             }
         }
     }
@@ -49,6 +56,8 @@ import Foundation
     /// as the Ask bar on Home does; the composer clears it once it has. It is dropped when the drawer goes
     /// down, or the conversation fails or ends, before then.
     @Published var composerFocusRequested = false
+    /// A message sent before the conversation was live (`sendStartingConversation`).
+    private var pendingSend: String?
     /// How the agent is on screen. A new conversation always starts docked. An ended or failed one hides
     /// after `endedLineDuration`, but only from the dock: the timer never closes `.expanded` or `.voice`, and
     /// coming back to the dock after the end starts the timer again.
@@ -224,6 +233,28 @@ import Foundation
 
     /// Sends a message the user wrote. One that can't go, the conversation not live or the send failing, goes back
     /// into the draft, ahead of anything written since, and the conversation's phase says why.
+    /// Sends a message written in the drawer, starting a text conversation for it when none is connecting or
+    /// live; the drawer stays up. A message sent before the conversation is live waits for it, and goes back into
+    /// the draft if the conversation fails or ends first, as when no agent is set up.
+    func sendStartingConversation(_ text: String) async {
+        if phase == .live, transport != nil, pendingSend == nil {
+            await send(text)
+            return
+        }
+        // Joins a message still waiting, so the two go in the order they were written.
+        pendingSend = pendingSend.map { $0 + "\n" + text } ?? text
+        guard phase != .connecting, phase != .live else { return }
+        VoiceMuxLog.info(.agent, "send.startsConversation")
+        await launch(mode: .text, presentation: presentation == .voice ? .voice : .expanded)
+    }
+
+    /// Sends the message that waited for the conversation, now live.
+    private func sendPending() async {
+        guard phase == .live, let pending = pendingSend else { return }
+        pendingSend = nil
+        await send(pending)
+    }
+
     func send(_ text: String) async {
         guard let transport, phase == .live else {
             keepUnsent(text)

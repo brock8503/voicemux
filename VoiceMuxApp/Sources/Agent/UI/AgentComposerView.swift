@@ -2,12 +2,13 @@ import SwiftUI
 import UIKit
 
 /// The drawer's text box: the terminal's compose bar with its text, dictation and send, without attachments.
-/// Only usable while the conversation is live; otherwise the box says how to get going. A hardware keyboard's
-/// Return sends and Shift-Return starts a new line.
+/// It takes the keyboard whether or not a conversation is live; sending without one starts it. A hardware
+/// keyboard's Return sends and Shift-Return starts a new line.
 struct AgentComposerView: View {
     /// The draft, kept by the session so it outlasts the drawer's sheet.
     @Binding var text: String
-    let isEnabled: Bool
+    /// Whether it takes text and sends; the drawer's always does.
+    var isEnabled = true
     /// Set to have the text box take the keyboard once it is enabled; cleared once it has.
     var focusRequest: Binding<Bool> = .constant(false)
     /// While the agent's voice conversation has the microphone.
@@ -19,14 +20,7 @@ struct AgentComposerView: View {
     @State private var isFocused = false
     @State private var activationToken = 0
 
-    static let enabledPlaceholder = GhosttyComposeBar.placeholder
-    static let disabledPlaceholder = "Start the conversation to type"
-
-    /// Whether the composer takes a message: only while the conversation is live.
-    static func isEnabled(phase: AgentPhase) -> Bool { phase == .live }
-
-    /// What the empty field says, enabled or not.
-    static func placeholder(isEnabled: Bool) -> String { isEnabled ? enabledPlaceholder : disabledPlaceholder }
+    static let placeholder = GhosttyComposeBar.placeholder
 
     /// Whether Send is on: with something to send, or while dictating, when Send waits for the words.
     static func canSend(draft: String, isEnabled: Bool, isDictating: Bool) -> Bool {
@@ -68,7 +62,7 @@ struct AgentComposerView: View {
             onSend: send,
             options: GhosttyComposeBarOptions(
                 identifierPrefix: "agent.composer",
-                placeholder: Self.placeholder(isEnabled: isEnabled),
+                placeholder: Self.placeholder,
                 allowsAttachments: false,
                 showsKeyboardDismissHandle: true,
                 grabberClosesComposer: false,

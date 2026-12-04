@@ -216,21 +216,21 @@ final class AgentUITests: AgentUITestCase {
         )
     }
 
-    /// Once the conversation is no longer live the composer can't be used and says why.
-    func testComposerDisabledWhenNotLive() {
+    /// Once the conversation is no longer live the composer still takes text, to send in the next one.
+    func testComposerStaysUsableWhenNotLive() {
         launchWithAgentScript("fail-on-text")
         openAgentDrawer()
         let field = app.textViews["agent.composer.field"]
-        let send = app.buttons["agent.composer.send"]
         XCTAssertTrue(field.waitForExistence(timeout: 3))
-        XCTAssertTrue(field.isEnabled)
         triggerScriptedText("boom")
+        XCTAssertTrue(app.buttons["agent.drawer.voice"].waitForValue("ended", timeout: 3))
 
-        let placeholder = app.staticTexts["Start the conversation to type"]
-        XCTAssertTrue(placeholder.waitForExistence(timeout: 3))
-        XCTAssertFalse(field.isEnabled)
-        XCTAssertFalse(send.isEnabled)
-        XCTAssertTrue(app.buttons["agent.drawer.voice"].waitForValue("ended", timeout: 2))
+        XCTAssertTrue(field.isEnabled)
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        field.typeText("next")
+        XCTAssertEqual(field.value as? String, "next")
+        XCTAssertTrue(app.buttons["agent.composer.send"].isEnabled)
     }
 
     /// The on-screen keyboard's Return adds a line rather than sending; the send button sends the whole text

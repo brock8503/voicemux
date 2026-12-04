@@ -374,6 +374,40 @@ import XCTest
         XCTAssertEqual(session.phase, .failed(message: "Set up the agent in Settings first."))
     }
 
+    /// With no agent set up, a message from the drawer can't start a conversation: the phase says to set the agent
+    /// up, the drawer stays, and the message goes back into the draft.
+    func testSendingWithoutAnAgentKeepsTheDraftAndSaysToSetUp() async {
+        let session = AgentSession(
+            transportFactory: { throw AgentConfigurationError.missingAgent },
+            contextProvider: { [:] })
+        session.presentation = .expanded
+        await session.sendStartingConversation("hello")
+        XCTAssertEqual(session.phase, .failed(message: "Set up the agent in Settings first."))
+        XCTAssertEqual(session.composerDraft, "hello")
+        XCTAssertEqual(session.presentation, .expanded)
+    }
+
+    /// A message sent while the conversation connects goes once it is live; one sent with none starts it in text.
+    func testAMessageSentBeforeLiveGoesOnceLive() async {
+        let transport = ScriptedAgentTransport(script: AgentScript(steps: [
+            AgentScript.Step(on: .start, emit: [.phase(.connecting), .delay(milliseconds: 100), .phase(.live)]),
+        ]))
+        let session = AgentSession(transportFactory: { transport }, contextProvider: { [:] })
+        session.presentation = .expanded
+
+        await session.sendStartingConversation("first")
+        await session.sendStartingConversation("second")
+        XCTAssertEqual(session.mode, .text)
+        XCTAssertEqual(transport.startCount, 1, "a second message started another conversation")
+        // The second joins the first while it waits, or goes after it once it has gone: in order either way.
+        let sent = await agentWaitUntil {
+            transport.sentTexts == ["first\nsecond"] || transport.sentTexts == ["first", "second"]
+        }
+        XCTAssertTrue(sent, "\(transport.sentTexts), phase \(session.phase)")
+        XCTAssertEqual(session.composerDraft, "")
+        XCTAssertEqual(session.presentation, .expanded)
+    }
+
     func testEndStopsTransport() async {
         let (session, transport) = makeSession(script: .liveOnStart)
         await session.launch(mode: .text)

@@ -346,8 +346,14 @@ final class AgentE2ETests: AgentUITestCase {
         XCTAssertTrue(drawer.waitForExistence(timeout: navigation))
     }
 
-    /// Docks the drawer with a tap on the terminal above it.
+    /// Docks the drawer with a tap on the terminal above it. While the composer has the keyboard (it keeps it
+    /// after a conversation ends), the drawer rides up over that part of the terminal, so a swipe down hides the
+    /// keyboard first, as it does for the user.
     private func dockDrawer() {
+        if app.keyboards.firstMatch.exists {
+            drawer.swipeDown()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: navigation), "the swipe didn't hide the keyboard")
+        }
         app.otherElements["terminal.screen"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
         XCTAssertTrue(drawer.waitForNonExistence(timeout: navigation), "the tap on the terminal didn't dock the drawer")
     }

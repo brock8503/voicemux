@@ -7,14 +7,10 @@ final class ComposerPlaceholderTests: XCTestCase {
         XCTAssertEqual(GhosttyComposeBar.placeholder, "Compose\u{2026}")
         XCTAssertEqual(AgentAskBar.placeholder, GhosttyComposeBar.placeholder)
         XCTAssertEqual(AgentDockView.placeholder, GhosttyComposeBar.placeholder)
-        XCTAssertEqual(AgentComposerView.placeholder(isEnabled: true), GhosttyComposeBar.placeholder)
+        XCTAssertEqual(AgentComposerView.placeholder, GhosttyComposeBar.placeholder)
     }
 
     func testVoiceOverNamesTheFieldByItsPlaceholder() {
         XCTAssertEqual(GhosttyComposeBar.accessibilityLabel(forPlaceholder: GhosttyComposeBar.placeholder), "Compose")
-        XCTAssertEqual(
-            GhosttyComposeBar.accessibilityLabel(forPlaceholder: AgentComposerView.placeholder(isEnabled: false)),
-            "Start the conversation to type"
-        )
     }
 }
