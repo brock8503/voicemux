@@ -1300,6 +1300,40 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(runningSessions.element(boundBy: 1).waitForExistence(timeout: 5))
     }
 
+    /// At every font size the terminal runs to the screen's bottom edge under the toolbar: the rows drawn under it
+    /// start at the grid's last row, which ends short of the terminal's bottom edge by part of a row that depends
+    /// on the font, and still reach the screen's edge, so no row is cut off above it.
+    func testTheTerminalReachesTheScreensBottomEdgeAtEveryFontSize() {
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        let bottom = app.descendants(matching: .any)["terminal.surface.bottom"].firstMatch
+        var size = 10
+        for steps in [0, 3, 3, 3, 3, 3] {
+            if steps > 0 {
+                openHomeFromTerminal()
+                app.buttons["library.settings"].tap()
+                XCTAssertTrue(settingsForm.waitForExistence(timeout: 2))
+                if !app.steppers["settings.font-size.stepper"].waitForExistence(timeout: 1) { tapFontDefaultToggle() }
+                let stepper = app.steppers["settings.font-size.stepper"]
+                XCTAssertTrue(stepper.waitForExistence(timeout: 2))
+                for _ in 0..<steps { stepper.buttons.element(boundBy: 1).tap() }
+                size += steps
+                app.navigationBars["Settings"].buttons.firstMatch.tap()
+                app.buttons["library.active-session.show"].firstMatch.tap()
+                waitForLiveTerminalReady(timeout: 10)
+                hideKeyboardIfPresent()
+            }
+            XCTAssertTrue(bottom.waitForExistence(timeout: 5))
+            let screenBottom = app.windows.firstMatch.frame.maxY
+            let reaches = NSPredicate { _, _ in bottom.frame.maxY >= screenBottom - 0.5 }
+            let result = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: reaches, object: nil)], timeout: 3)
+            XCTAssertEqual(
+                result, .completed,
+                "at font size \(size) the terminal ends at \(bottom.frame.maxY), the screen at \(screenBottom)"
+            )
+        }
+    }
+
     func testSettingsExposeFontAndThemeControls() {
         launchSimulatorApp()
         XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))

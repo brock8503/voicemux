@@ -324,6 +324,40 @@ final class AgentUITests: AgentUITestCase {
         }
     }
 
+    /// The terminal runs to the screen's bottom edge under whatever is at the bottom (the toolbar, the drawer, the
+    /// compose bar), so its rows are only softened by the fade there, never cut short above the edge.
+    func testTheTerminalReachesTheScreensBottomEdge() {
+        launchWithAgentScript("live-on-start")
+        startAgentDocked()
+        let bottom = app.descendants(matching: .any)["terminal.surface.bottom"].firstMatch
+        XCTAssertTrue(bottom.waitForExistence(timeout: 5))
+        let screenBottom = app.windows.firstMatch.frame.maxY
+        func expectReachesTheEdge(_ what: String) {
+            let reaches = NSPredicate { _, _ in bottom.frame.maxY >= screenBottom - 0.5 }
+            XCTAssertEqual(
+                XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: reaches, object: nil)], timeout: 3),
+                .completed, "with \(what) the terminal ends at \(bottom.frame.maxY), the screen at \(screenBottom)"
+            )
+        }
+        expectReachesTheEdge("the toolbar")
+
+        app.buttons["agent.dock"].tap()
+        let drawer = app.descendants(matching: .any)["agent.drawer"].firstMatch
+        XCTAssertTrue(drawer.waitForExistence(timeout: 3))
+        expectReachesTheEdge("the drawer")
+        dragSheet(drawer, toY: 0.98)
+        XCTAssertTrue(drawer.waitForNonExistence(timeout: 4))
+
+        let toggle = app.buttons["terminal.composer.toggle"]
+        let hittable = NSPredicate { _, _ in toggle.exists && toggle.isHittable }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: hittable, object: nil)], timeout: 5), .completed
+        )
+        toggle.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["terminal.composer.bounds"].firstMatch.waitForExistence(timeout: 5))
+        expectReachesTheEdge("the compose bar")
+    }
+
     /// The bottom fade mirrors the top one, so it is the same short band at the screen's bottom edge whatever is
     /// at the bottom: the toolbar, the compose bar or the drawer.
     func testBottomFadeKeepsItsHeightWhateverIsAtTheBottom() {

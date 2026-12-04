@@ -572,12 +572,31 @@ private final class GhosttyCompositeViewportContainerView: UIView,
                 changed = true
             }
             placeResizeHandles(layout: layout)
+            placeSurfaceBottomProbe()
         }
         if let startedAt {
             GhosttyRuntimeTrace.perf(
                 "viewport.layout bounds=\(ghosttyDiagnosticRect(bounds)) panes=\(containersBySurfaceID.count) changed=\(changed) elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt))"
             )
         }
+    }
+
+    /// For UI tests: a point at the bottom of the lowest pane's surface, so a test can see where the terminal
+    /// ends against the screen's bottom edge.
+    private lazy var surfaceBottomProbe: UIView = {
+        let probe = UIView()
+        probe.isUserInteractionEnabled = false
+        probe.isAccessibilityElement = true
+        probe.accessibilityLabel = "Terminal bottom"
+        probe.accessibilityIdentifier = "terminal.surface.bottom"
+        return probe
+    }()
+
+    private func placeSurfaceBottomProbe() {
+        guard GhosttySurfaceScreenPerfProbe.isEnabled else { return }
+        guard let bottom = containersBySurfaceID.values.map(\.frame.maxY).max() else { return }
+        surfaceBottomProbe.frame = CGRect(x: 0, y: bottom - 1, width: 1, height: 1)
+        if surfaceBottomProbe.superview !== self { addSubview(surfaceBottomProbe) }
     }
 
     /// Above the panes.
