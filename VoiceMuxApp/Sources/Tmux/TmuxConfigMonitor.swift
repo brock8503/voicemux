@@ -31,12 +31,16 @@ final class TmuxConfigMonitor {
     private let logger: VoiceMuxLogger
     /// A poll's revision fetch fails every few seconds while the link is down; this logs it once.
     private let revisionFailures: RepeatedFailureFilter
+    /// The options read can fail on every poll too, while the revision fetch works; this logs it once.
+    private let readFailures: RepeatedFailureFilter
 
     private var isRunning = false
     private var isActive = true
     /// The revision the last successful read saw. Nil until one succeeds; an empty string is a real revision
     /// (tmux 3.1, or no plugin loaded), so an empty revision never differs from an empty revision.
     private var lastRevision: String?
+    /// The last revision logged as seen, so a revision whose read keeps failing is logged as seen once.
+    private var lastSeenRevision: String?
     /// The timer that asks for the revision. Stopping it leaves reads alone.
     private var pollTask: Task<Void, Never>?
     /// A start or foreground read, which runs on its own so the timer can stop without dropping it.
@@ -66,6 +70,10 @@ final class TmuxConfigMonitor {
             report: { error in logger.log(.warning, .settings, "tmuxConfig.revisionFailed", [:], error: error) },
             reportRecovery: { logger.log(.info, .settings, "tmuxConfig.revisionRecovered", [:]) }
         )
+        readFailures = RepeatedFailureFilter(
+            report: { error in logger.log(.error, .settings, "tmuxConfig.reloadFailed", [:], error: error) },
+            reportRecovery: { logger.log(.info, .settings, "tmuxConfig.reloadRecovered", [:]) }
+        )
     }
 
     deinit {
@@ -79,6 +87,7 @@ final class TmuxConfigMonitor {
         guard !isRunning else { return }
         isRunning = true
         lastRevision = nil
+        lastSeenRevision = nil
         isSubscribed = false
         subscriptionRefused = false
         readAtOnceThenPollIfActive()
@@ -187,8 +196,8 @@ final class TmuxConfigMonitor {
 
     /// The one read path. Asks for the revision and reads the options when it changed, or whenever `force`
     /// is set. A failed revision fetch skips a poll's read, and a failed read reports nothing; both leave
-    /// the last revision alone, so the next poll tries again. Both are logged; the fetch's failure once
-    /// until it succeeds again.
+    /// the last revision alone, so the next poll tries again. Each is logged once until it succeeds again,
+    /// and a revision is logged as seen once however often its read fails.
     private func readNow(token: Int, force: Bool, trigger: Trigger) async {
         readsInFlight += 1
         defer {
@@ -212,7 +221,8 @@ final class TmuxConfigMonitor {
         if !force {
             guard let revision, revision != lastRevision else { return }
         }
-        if let revision, revision != lastRevision {
+        if let revision, revision != lastRevision, revision != lastSeenRevision {
+            lastSeenRevision = revision
             logger.log(.info, .settings, "tmuxConfig.changeSeen", [
                 "revision": revision,
                 "previous": lastRevision ?? "none",
@@ -224,10 +234,11 @@ final class TmuxConfigMonitor {
             reply = try await run(Self.readCommand)
         } catch {
             guard token == generation, !(error is CancellationError) else { return }
-            logger.log(.error, .settings, "tmuxConfig.reloadFailed", ["via": trigger.rawValue], error: error)
+            readFailures.failed(error)
             return
         }
         guard token == generation else { return }
+        readFailures.recovered()
         lastRevision = revision
         onOptions?(TmuxOptionLineParser.voiceMuxOptions(fromShowOptionsReply: reply))
     }

@@ -424,6 +424,29 @@ final class TmuxConfigMonitorTests: XCTestCase {
         monitor.stop()
     }
 
+    func testRepeatedReadFailuresLogOnceAndTheRevisionIsSeenOnce() async {
+        let script = Script(revisions: ["a"])
+        script.failReads = 3
+        let clock = ManualClock()
+        let log = TestLogSink()
+        let monitor = makeMonitor(script, clock: clock, log: log)
+        monitor.start()
+        await waitForTimer(clock)
+        await tick(clock)
+        await tick(clock)
+        XCTAssertEqual(script.readCalls, 3, "each poll reads again while the read keeps failing")
+        XCTAssertEqual(log.lines("tmuxConfig.reloadFailed").count, 1, "a failing read logs once, not per poll")
+        XCTAssertEqual(log.lines("tmuxConfig.changeSeen").count, 1, "a revision whose read failed is seen once")
+        XCTAssertTrue(log.lines("tmuxConfig.reloadRecovered").isEmpty)
+
+        await tick(clock)
+        XCTAssertEqual(script.options.count, 1)
+        XCTAssertEqual(log.lines("tmuxConfig.reloadRecovered").count, 1)
+        XCTAssertTrue(log.contains("info", "settings", "tmuxConfig.reloadRecovered"))
+        XCTAssertEqual(log.lines("tmuxConfig.changeSeen").count, 1)
+        monitor.stop()
+    }
+
     func testRepeatedRevisionFailuresLogOnce() async {
         let script = Script(revisions: ["a"])
         let clock = ManualClock()
