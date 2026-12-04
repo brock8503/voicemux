@@ -34,6 +34,11 @@ import SwiftUI
         let confirmVerb: String
         let isMCP: Bool
 
+        /// The detail as the card shows it (`AgentApprovalCopy.shownDetail`).
+        var shownDetail: String {
+            AgentApprovalCopy.shownDetail(toolName: toolName, title: title, detail: detail)
+        }
+
         /// What VoiceOver and UI tests read on the Run button: the verb and the exact text it runs.
         var runLabel: String { detail.isEmpty ? confirmVerb : "\(confirmVerb): \(detail)" }
     }
@@ -275,21 +280,18 @@ struct AgentApprovalCardView: View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         let id = "agent.approval.\(record.id)"
         return VStack(alignment: .leading, spacing: 5) {
+            // The title says what the call will do in plain words, so the tool's API name isn't shown over it.
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(content.toolName)
-                    .font(VoiceMuxFont.font(.caption, weight: .medium))
-                    .foregroundStyle(ink(.palette(6)))
-                    .lineLimit(1)
+                Text(content.title)
+                    .font(VoiceMuxFont.font(.footnote, weight: .semibold))
+                    .foregroundStyle(foreground)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("\(id).title")
                 Spacer(minLength: 0)
                 statusPill(state)
             }
-            Text(content.title)
-                .font(VoiceMuxFont.font(.footnote, weight: .semibold))
-                .foregroundStyle(foreground)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("\(id).title")
-            if !content.detail.isEmpty {
-                Text(content.detail)
+            if !content.shownDetail.isEmpty {
+                Text(content.shownDetail)
                     .font(VoiceMuxFont.font(.footnote))
                     .foregroundStyle(foreground)
                     .textSelection(.enabled)

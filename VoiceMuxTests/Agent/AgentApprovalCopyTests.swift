@@ -145,6 +145,16 @@ import XCTest
         XCTAssertEqual(AgentApprovalCopy.title(for: close, screen: screen), "Close window 2:a\\rb")
     }
 
+    /// A card names the window to close once: in its title, when the title could name it, else in its detail.
+    func testACloseWindowCardNamesTheWindowOnce() {
+        let detail = "\"server\" (@3)"
+        XCTAssertEqual(
+            AgentApprovalCopy.shownDetail(toolName: "close_window", title: "Close window 2:server", detail: detail), "")
+        XCTAssertEqual(AgentApprovalCopy.shownDetail(toolName: "close_window", title: "Close window", detail: detail), detail)
+        XCTAssertEqual(
+            AgentApprovalCopy.shownDetail(toolName: "run_command", title: "Run a command", detail: "make"), "make")
+    }
+
     // MARK: Location
 
     func testLocationOfAPaneNamesItsWindowAndDirectory() {

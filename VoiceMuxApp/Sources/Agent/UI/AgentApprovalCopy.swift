@@ -51,6 +51,15 @@ import Foundation
         }
     }
 
+    /// The line a card shows under its `title`: the call's exact text or target, except a window the title already
+    /// names, which the card would otherwise name twice ("Close window 2:server" over "\"server\" (@3)").
+    nonisolated static func shownDetail(toolName: String, title: String, detail: String) -> String {
+        switch toolName {
+        case "close_window" where title != "Close window": ""
+        default: detail
+        }
+    }
+
     /// The action of a host server (MCP) tool in plain words: "Run a command on the host".
     static func hostTitle(_ toolName: String) -> String {
         switch toolName {
