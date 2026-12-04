@@ -124,7 +124,18 @@ import Foundation
     private var carriedToolIDs: [Int: [String: String]] = [:]
 
     /// How long the dock shows the end or error line before it goes.
-    static let endedLineDuration: Duration = .seconds(4)
+    static let defaultEndedLineDuration: Duration = .seconds(4)
+
+    /// How long the end or error line stays: `VOICEMUX_UI_TEST_AGENT_ENDED_LINE_MS` in DEBUG and live UI testing
+    /// builds, for UI tests that look for a line a busy runner could miss in 4 s; else the default.
+    static func endedLineDuration(environment: [String: String] = VoiceMuxProcessEnvironment.current) -> Duration {
+#if DEBUG || VOICEMUX_LIVE_UI_TESTING
+        if let value = environment["VOICEMUX_UI_TEST_AGENT_ENDED_LINE_MS"].flatMap(Int.init), value >= 0 {
+            return .milliseconds(value)
+        }
+#endif
+        return defaultEndedLineDuration
+    }
     /// How long a conversation may stay connecting before it fails instead of hanging.
     static let connectTimeout: Duration = .seconds(20)
     static let voiceConnectTimeoutMessage = "Couldn't connect. Check the microphone and try again."
@@ -377,7 +388,7 @@ import Foundation
         hideTask?.cancel()
         let endedConversation = conversation
         hideTask = Task { [weak self, sleep] in
-            await sleep(Self.endedLineDuration)
+            await sleep(Self.endedLineDuration())
             guard let self, !Task.isCancelled, self.conversation == endedConversation,
                   self.presentation == .docked else { return }
             switch self.phase {

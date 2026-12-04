@@ -408,6 +408,15 @@ import XCTest
         XCTAssertEqual(session.presentation, .expanded)
     }
 
+    /// UI tests can hold the end line longer, so a busy runner sees it; 4 s otherwise.
+    func testTheEndLineLastsFourSecondsUnlessAUITestAsksForLonger() {
+        XCTAssertEqual(AgentSession.endedLineDuration(environment: [:]), .seconds(4))
+        XCTAssertEqual(
+            AgentSession.endedLineDuration(environment: ["VOICEMUX_UI_TEST_AGENT_ENDED_LINE_MS": "12000"]), .seconds(12)
+        )
+        XCTAssertEqual(AgentSession.endedLineDuration(environment: ["VOICEMUX_UI_TEST_AGENT_ENDED_LINE_MS": "x"]), .seconds(4))
+    }
+
     func testEndStopsTransport() async {
         let (session, transport) = makeSession(script: .liveOnStart)
         await session.launch(mode: .text)

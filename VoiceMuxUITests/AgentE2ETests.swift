@@ -173,6 +173,9 @@ final class AgentE2ETests: AgentUITestCase {
     // MARK: J7
 
     func testJ7TransportDropAndRelaunch() {
+        // The dock shows why the conversation ended for 4 s from docking, a window a busy runner's queries can
+        // miss; this test holds it 12 s and waits that long for the line, then for it to go.
+        app.launchEnvironment["VOICEMUX_UI_TEST_AGENT_ENDED_LINE_MS"] = "12000"
         launchWithAgentScript("transport-drop")
         openAgentDrawer()
         triggerScriptedText("hello")
@@ -180,9 +183,9 @@ final class AgentE2ETests: AgentUITestCase {
 
         dockDrawer()
         // The dock says why, for `AgentSession.endedLineDuration`, then goes.
-        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "Connection lost", timeout: inDrawer))
+        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "Connection lost", timeout: 12))
         // Then the bar is back to its placeholder, as on Home, ready for a new conversation.
-        XCTAssertTrue(element("agent.dock.placeholder").waitForExistence(timeout: navigation), "the end line outlived the failed conversation")
+        XCTAssertTrue(element("agent.dock.placeholder").waitForExistence(timeout: 20), "the end line outlived the failed conversation")
 
         startAgentDocked()
         XCTAssertTrue(dock.waitForExistence(timeout: navigation))
