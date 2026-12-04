@@ -134,7 +134,7 @@ actor FileBackedConnectionProfileRepository: ConnectionProfileRepository {
             order = try await serverOrderStore.load()
         } catch {
             // Display preferences must not make saved connections unavailable.
-            NSLog("[VoiceMux] Could not load server order; using alphabetical order: %@", error.localizedDescription)
+            VoiceMuxLog.warning(.settings, "serverOrder.loadFailed", error: error)
             order = []
         }
 

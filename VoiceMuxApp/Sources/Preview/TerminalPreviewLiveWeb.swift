@@ -115,10 +115,7 @@ final class TerminalPreviewLiveWebResource: @unchecked Sendable, Equatable {
             do {
                 try await closeForward()
             } catch {
-                NSLog(
-                    "VoiceMux live web preview forward close failed: %@",
-                    String(describing: error)
-                )
+                VoiceMuxLog.warning(.ssh, "preview.liveWebForwardCloseFailed", error: error)
             }
         }
     }
@@ -159,10 +156,7 @@ struct TerminalPreviewLiveWebClient: Sendable {
                 do {
                     try await handle.close()
                 } catch {
-                    NSLog(
-                        "VoiceMux live web failed-open forward close failed: %@",
-                        String(describing: error)
-                    )
+                    VoiceMuxLog.warning(.ssh, "preview.liveWebFailedOpenCloseFailed", error: error)
                 }
                 throw error
             }

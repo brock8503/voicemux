@@ -569,11 +569,7 @@ struct GhosttyAttachmentSFTPTransferService<Client: VoiceMuxSFTPUploadClient>: S
         do {
             try await client.removeFileIfExists(atPath: remotePath)
         } catch {
-            NSLog(
-                "VoiceMux attachment temporary cleanup failed for %@: %@",
-                remotePath,
-                String(describing: error)
-            )
+            VoiceMuxLog.warning(.ssh, "attachment.tempCleanupFailed", ["path": remotePath], error: error)
         }
     }
 }

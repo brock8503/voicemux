@@ -2434,6 +2434,8 @@ private struct TerminalSettingsView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var isImportingFont = false
     @State private var fontImportFailed = false
+    /// Settings' Detailed Logging, which records debug lines for 24 hours (`VoiceMuxLogSettings`).
+    @State private var detailedLoggingUntil = VoiceMuxLogSettings.shared.detailedUntil
 
     private static let fontContentTypes: [UTType] = ["otf", "ttf"].compactMap { UTType(filenameExtension: $0) }
 
@@ -2656,6 +2658,12 @@ private struct TerminalSettingsView: View {
                 }
                 .tint(VoiceMuxAccent.fill)
                 .accessibilityIdentifier("settings.copy-reconnect-log")
+                Toggle(isOn: detailedLoggingBinding) {
+                    Text("Detailed Logging")
+                    Text(detailedLoggingDetail)
+                }
+                .tint(VoiceMuxAccent.fill)
+                .accessibilityIdentifier("settings.detailed-logging")
             } header: {
                 Text("Diagnostics")
                     .font(VoiceMuxFont.footnote)
@@ -2687,6 +2695,24 @@ private struct TerminalSettingsView: View {
     }
 
     private static let defaultTypefaceTitle = "JetBrains Mono (default)"
+
+    private var detailedLoggingBinding: Binding<Bool> {
+        Binding(
+            get: { detailedLoggingUntil.map { Date() < $0 } ?? false },
+            set: { on in
+                VoiceMuxLogSettings.shared.setDetailed(on)
+                detailedLoggingUntil = VoiceMuxLogSettings.shared.detailedUntil
+                VoiceMuxLog.info(.settings, "detailedLogging.changed", ["on": on])
+            }
+        )
+    }
+
+    private var detailedLoggingDetail: String {
+        guard let until = detailedLoggingUntil, Date() < until else {
+            return "Records more to help find a problem, for 24 hours. Never terminal text, typing or speech."
+        }
+        return "On until \(until.formatted(date: .omitted, time: .shortened)). Never terminal text, typing or speech."
+    }
 
     private var typefaceBinding: Binding<TerminalFontChoice?> {
         Binding(
@@ -2723,7 +2749,7 @@ private struct TerminalSettingsView: View {
         do {
             try CustomFontStore.shared.remove(font)
         } catch {
-            NSLog("VoiceMux font removal failed: %@", String(describing: error))
+            VoiceMuxLog.warning(.settings, "font.removeFailed", error: error)
         }
         if settings.font == font { settings.font = nil }
         settings.importedFonts.removeAll { $0 == font }

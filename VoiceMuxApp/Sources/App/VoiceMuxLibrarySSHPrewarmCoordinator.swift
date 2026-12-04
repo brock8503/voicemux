@@ -96,11 +96,7 @@ final class VoiceMuxLibrarySSHPrewarmCoordinator {
                 } catch is CancellationError {
                     return
                 } catch {
-                    NSLog(
-                        "VoiceMux library SSH prewarm failed for %@: %@",
-                        candidate.server.displayName,
-                        String(describing: error)
-                    )
+                    VoiceMuxLog.warning(.ssh, "library.prewarmFailed", ["server": candidate.server.displayName], error: error)
                 }
             }
         }

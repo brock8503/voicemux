@@ -812,11 +812,11 @@ final class GhosttyTerminalResponderUIView: UIView, UIKeyInput, UITextInputTrait
                    modifiers: key.modifierFlags
                ) == text {
                 GhosttyRuntimeTrace.diagnostics(
-                    "responder.pressesBegan text keyCode=\(key.keyCode.rawValue) modifiers=\(key.modifierFlags.rawValue) bytes=\(text.lengthOfBytes(using: .utf8))"
+                    "responder.pressesBegan text keyCode=\(GhosttyRuntimeTrace.keyCodeLabel(key.keyCode.rawValue)) modifiers=\(key.modifierFlags.rawValue) bytes=\(text.lengthOfBytes(using: .utf8))"
                 )
             } else {
                 GhosttyRuntimeTrace.diagnostics(
-                    "responder.pressesBegan action keyCode=\(key.keyCode.rawValue) modifiers=\(key.modifierFlags.rawValue)"
+                    "responder.pressesBegan action keyCode=\(GhosttyRuntimeTrace.keyCodeLabel(key.keyCode.rawValue)) modifiers=\(key.modifierFlags.rawValue)"
                 )
                 // A terminal command, unlike typed text, ends the keyboard's context.
                 guard resolveComposition(for: .finish(preservingModifiers: true)) != .refused else { continue }

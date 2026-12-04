@@ -1124,11 +1124,7 @@ final class VoiceMuxRootModel: ObservableObject {
             do {
                 try dependencies.trustedHostStore.deleteIdentity(for: setup.draft.serverID)
             } catch {
-                NSLog(
-                    "VoiceMux provisional trusted-host cleanup failed for server %@: %@",
-                    setup.draft.serverID.uuidString,
-                    String(describing: error)
-                )
+                VoiceMuxLog.warning(.settings, "trustedHost.provisionalCleanupFailed", ["server_id": setup.draft.serverID.uuidString], error: error)
             }
         case .editServer(let serverID, _, _):
             do {
@@ -1284,19 +1280,13 @@ final class VoiceMuxRootModel: ObservableObject {
                 do {
                     try await dependencies.profileRepository.deleteIdentity(id: identity.id)
                 } catch {
-                    NSLog(
-                        "VoiceMux new-server identity cleanup failed: %@",
-                        String(describing: error)
-                    )
+                    VoiceMuxLog.warning(.settings, "server.identityCleanupFailed", error: error)
                 }
             }
             if !savedServer {
                 await cleanupCreatedCredential(identity, savedCredential: savedCredential)
                 guard isCurrentSetupAction(action) else { return nil }
-                NSLog(
-                    "VoiceMux new-server persistence failed before server save: %@",
-                    String(describing: error)
-                )
+                VoiceMuxLog.error(.settings, "server.saveFailed", error: error)
                 connectionSetup = setupWithSubmissionIssue(.saveFailed, from: setup)
                 return nil
             }
@@ -1477,10 +1467,7 @@ final class VoiceMuxRootModel: ObservableObject {
                 setupID: action.setupID
             )
         } catch let restoreError {
-            NSLog(
-                "VoiceMux trusted-host restore failed: %@",
-                String(describing: restoreError)
-            )
+            VoiceMuxLog.error(.settings, "trustedHost.restoreFailed", error: restoreError)
         }
         finishSetupSession(action.setupID)
         transitionToFailed(error)
@@ -2084,6 +2071,8 @@ final class VoiceMuxRootModel: ObservableObject {
         }
         currentAppLifecyclePhase = phase
         if phase == .background {
+            // The app may not come back: what was logged reaches the disk now.
+            VoiceMuxLog.flush()
             hasBeenInBackground = true
             foregroundReconnectOwed = Set(activeSessions.map(\.id))
             for index in activeSessions.indices {
@@ -2214,7 +2203,7 @@ final class VoiceMuxRootModel: ObservableObject {
         do {
             try await dependencies.settingsRepository.saveSettings(updated)
         } catch {
-            NSLog("VoiceMux terminal settings save failed: %@", String(describing: error))
+            VoiceMuxLog.error(.settings, "terminalSettings.saveFailed", error: error)
             terminalSettingsSaveFailed = true
             return
         }
@@ -2245,7 +2234,7 @@ final class VoiceMuxRootModel: ObservableObject {
             do {
                 try runtime.applyTerminalSettings(settings)
             } catch {
-                NSLog("VoiceMux terminal settings apply failed: %@", String(describing: error))
+                VoiceMuxLog.error(.settings, "terminalSettings.applyFailed", error: error)
             }
         }
     }
@@ -2532,10 +2521,7 @@ final class VoiceMuxRootModel: ObservableObject {
             do {
                 try await dependencies.credentialStore.deleteCredential(identityID: identity.id)
             } catch {
-                NSLog(
-                    "VoiceMux SSH credential cleanup failed: %@",
-                    String(describing: error)
-                )
+                VoiceMuxLog.warning(.settings, "credential.cleanupFailed", error: error)
             }
         }
     }
@@ -2554,10 +2540,7 @@ final class VoiceMuxRootModel: ObservableObject {
                 try await dependencies.credentialStore.deleteCredential(identityID: identityID)
             }
         } catch {
-            NSLog(
-                "VoiceMux SSH credential restore failed: %@",
-                String(describing: error)
-            )
+            VoiceMuxLog.error(.settings, "credential.restoreFailed", error: error)
         }
     }
 
@@ -2565,10 +2548,7 @@ final class VoiceMuxRootModel: ObservableObject {
         do {
             try await dependencies.profileRepository.saveIdentity(identity)
         } catch {
-            NSLog(
-                "VoiceMux SSH identity restore failed: %@",
-                String(describing: error)
-            )
+            VoiceMuxLog.error(.settings, "identity.restoreFailed", error: error)
         }
     }
 
@@ -2774,7 +2754,7 @@ final class VoiceMuxRootModel: ObservableObject {
         do {
             agentConfiguration = try await dependencies.agentCredentialStore.loadConfiguration()
         } catch {
-            NSLog("VoiceMux agent configuration load failed: %@", String(describing: error))
+            VoiceMuxLog.error(.agent, "configuration.loadFailed", error: error)
             agentConfiguration = nil
         }
     }

@@ -94,10 +94,7 @@ struct TerminalPreviewStaticHTMLClient: Sendable {
                 do {
                     try await lease.close()
                 } catch {
-                    NSLog(
-                        "VoiceMux static HTML failed-open close failed: %@",
-                        String(describing: error)
-                    )
+                    VoiceMuxLog.warning(.ssh, "preview.staticHTMLFailedOpenCloseFailed", error: error)
                 }
                 throw error
             }
@@ -637,10 +634,7 @@ private actor TerminalPreviewStaticHTMLTransport {
         do {
             try await readLease.close()
         } catch {
-            NSLog(
-                "VoiceMux static HTML SFTP close failed: %@",
-                String(describing: error)
-            )
+            VoiceMuxLog.warning(.ssh, "preview.staticHTMLCloseFailed", error: error)
         }
     }
 

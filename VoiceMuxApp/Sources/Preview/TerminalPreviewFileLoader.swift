@@ -196,11 +196,7 @@ final class TerminalPreviewFileResource: @unchecked Sendable, Equatable {
             try FileManager.default.removeItem(at: directoryURL)
         } catch let error as CocoaError where error.code == .fileNoSuchFile {
         } catch {
-            NSLog(
-                "VoiceMux preview temp cleanup failed for %@: %@",
-                directoryURL.path,
-                String(describing: error)
-            )
+            VoiceMuxLog.warning(.terminal, "preview.tempCleanupFailed", ["path": directoryURL.path], error: error)
         }
     }
 }
@@ -264,10 +260,7 @@ where Provider: VoiceMuxSFTPClientProvider,
                     do {
                         try handle.close()
                     } catch {
-                        NSLog(
-                            "VoiceMux preview partial file close failed: %@",
-                            String(describing: error)
-                        )
+                        VoiceMuxLog.warning(.terminal, "preview.partialCloseFailed", error: error)
                     }
                     throw error
                 }
@@ -290,11 +283,7 @@ where Provider: VoiceMuxSFTPClientProvider,
                 } catch let cleanupError as CocoaError
                     where cleanupError.code == .fileNoSuchFile {
                 } catch {
-                    NSLog(
-                        "VoiceMux preview failed-open cleanup failed for %@: %@",
-                        directoryURL.path,
-                        String(describing: error)
-                    )
+                    VoiceMuxLog.warning(.terminal, "preview.failedOpenCleanupFailed", ["path": directoryURL.path], error: error)
                 }
                 throw error
             }

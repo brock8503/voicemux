@@ -22,7 +22,7 @@ final class SSHTmuxControlInboundStream: @unchecked Sendable {
         lock.withLock {
             guard !didFinish else { return }
             GhosttyRuntimeTrace.latency(
-                "transport.emit bytes=\(data.count) preview=\(GhosttyRuntimeTrace.preview(data, limit: 160))"
+                "transport.emit bytes=\(data.count) preview=\(GhosttyRuntimeTrace.tracePreview(data, limit: 160))"
             )
             continuation.yield(data)
         }

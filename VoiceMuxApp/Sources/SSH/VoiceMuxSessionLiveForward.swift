@@ -248,10 +248,7 @@ actor VoiceMuxLiveForwardListener {
             try await serverChannel.close()
         } catch ChannelError.alreadyClosed {
         } catch {
-            NSLog(
-                "VoiceMux live forward listener close failed: %@",
-                String(describing: error)
-            )
+            VoiceMuxLog.warning(.ssh, "forward.listenerCloseFailed", error: error)
         }
         let active = pairs.values
         pairs.removeAll()
@@ -298,10 +295,7 @@ actor VoiceMuxLiveForwardListener {
             try await remote.setOption(ChannelOptions.autoRead, value: true).get()
             remote.read()
         } catch {
-            NSLog(
-                "VoiceMux live forward bridge setup failed: %@",
-                String(describing: error)
-            )
+            VoiceMuxLog.warning(.ssh, "forward.bridgeSetupFailed", error: error)
             local.close(promise: nil)
             removePair(id)
         }

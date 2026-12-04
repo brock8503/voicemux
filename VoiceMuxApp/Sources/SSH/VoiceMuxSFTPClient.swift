@@ -218,10 +218,7 @@ actor VoiceMuxSFTPLeaseTeardown {
 
         Task {
             if case .failure(let error) = await task.value {
-                NSLog(
-                    "VoiceMux SFTP child close after invalidation failed: %@",
-                    String(describing: error)
-                )
+                VoiceMuxLog.warning(.ssh, "sftp.childCloseFailed", error: error)
             }
         }
     }
@@ -249,7 +246,7 @@ struct VoiceMuxShortLivedSFTPClientProvider<Client: Sendable>: VoiceMuxSFTPClien
     init(
         openLease: @escaping @Sendable () async throws -> VoiceMuxSFTPClientLease<Client>,
         closeFailureHandler: @escaping @Sendable (Error) -> Void = { error in
-            NSLog("VoiceMux SFTP close failed: %@", String(describing: error))
+            VoiceMuxLog.warning(.ssh, "sftp.closeFailed", error: error)
         }
     ) {
         self.openLease = openLease

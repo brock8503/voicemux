@@ -372,13 +372,13 @@ actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenes
         guard let connection else {
             pendingWrites.append(data)
             GhosttyRuntimeTrace.latency(
-                "transport.send queued-before-start bytes=\(data.count) pending=\(pendingWrites.count) elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: start)) preview=\(GhosttyRuntimeTrace.preview(data, limit: 160))"
+                "transport.send queued-before-start bytes=\(data.count) pending=\(pendingWrites.count) elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: start)) preview=\(GhosttyRuntimeTrace.tracePreview(data, limit: 160))"
             )
             return
         }
 
         GhosttyRuntimeTrace.latency(
-            "transport.send begin bytes=\(data.count) preview=\(GhosttyRuntimeTrace.preview(data, limit: 160))"
+            "transport.send begin bytes=\(data.count) preview=\(GhosttyRuntimeTrace.tracePreview(data, limit: 160))"
         )
         try await connection.write(data)
         GhosttyRuntimeTrace.latency(
@@ -553,7 +553,7 @@ private func traceControlByteChunk(
     guard GhosttyRuntimeTrace.tmuxViewportEnabled, !data.isEmpty else { return }
 
     GhosttyRuntimeTrace.tmuxViewport(
-        "io.chunk dir=\(direction) source=\(source) chunkBytes=\(data.count) viewport=\(viewportDescription) preview=\(GhosttyRuntimeTrace.preview(data, limit: 220))"
+        "io.chunk dir=\(direction) source=\(source) chunkBytes=\(data.count) viewport=\(viewportDescription) preview=\(GhosttyRuntimeTrace.tracePreview(data, limit: 220))"
     )
 }
 
@@ -584,7 +584,7 @@ private final class SSHTmuxControlConnection: @unchecked Sendable {
         )
         let start = GhosttyRuntimeTrace.nowNanos()
         GhosttyRuntimeTrace.latency(
-            "ssh.writeAndFlush begin bytes=\(data.count) preview=\(GhosttyRuntimeTrace.preview(data, limit: 160))"
+            "ssh.writeAndFlush begin bytes=\(data.count) preview=\(GhosttyRuntimeTrace.tracePreview(data, limit: 160))"
         )
         GhosttyRuntimeTrace.flowEventIfActive(
             GhosttyRuntimeTrace.paneSwitchFlow,
@@ -645,7 +645,7 @@ private enum SSHTmuxControlBootstrap {
         let completionState = SSHTmuxControlChannelCompletionState()
 
         GhosttyRuntimeTrace.tmuxViewport(
-            "startup.exec.request viewport=\(GhosttyRuntimeTrace.viewportDescription(viewport)) commandBytes=\(command.lengthOfBytes(using: .utf8)) preview=\(GhosttyRuntimeTrace.preview(Data(command.utf8), limit: 220))"
+            "startup.exec.request viewport=\(GhosttyRuntimeTrace.viewportDescription(viewport)) commandBytes=\(command.lengthOfBytes(using: .utf8)) preview=\(GhosttyRuntimeTrace.tracePreview(Data(command.utf8), limit: 220))"
         )
 
         // `tmux -C` (never `-CC`, which wraps the stream in a DCS envelope)
@@ -671,7 +671,7 @@ private enum SSHTmuxControlBootstrap {
                         viewportDescription: viewportTraceState.description()
                     )
                     GhosttyRuntimeTrace.latency(
-                        "ssh.channelRead bytes=\(output.count) preview=\(GhosttyRuntimeTrace.preview(output, limit: 160))"
+                        "ssh.channelRead bytes=\(output.count) preview=\(GhosttyRuntimeTrace.tracePreview(output, limit: 160))"
                     )
                     if isFirst {
                         firstOutputGate.succeed()
@@ -679,22 +679,22 @@ private enum SSHTmuxControlBootstrap {
                             "firstOutput",
                             fields: [
                                 "bytes": "\(output.count)",
-                                "preview": GhosttyRuntimeTrace.preview(output, limit: 80),
+                                "preview": GhosttyRuntimeTrace.tracePreview(output, limit: 80),
                             ]
                         )
                     }
                     onOutput(output)
                 case .startupOutput:
                     GhosttyRuntimeTrace.latency(
-                        "ssh.channelRead.startup bytes=\(data.count) preview=\(GhosttyRuntimeTrace.preview(data, limit: 160))"
+                        "ssh.channelRead.startup bytes=\(data.count) preview=\(GhosttyRuntimeTrace.tracePreview(data, limit: 160))"
                     )
                 case .stderr:
                     GhosttyRuntimeTrace.latency(
-                        "ssh.channelRead.stderr bytes=\(data.count) preview=\(GhosttyRuntimeTrace.preview(data, limit: 160))"
+                        "ssh.channelRead.stderr bytes=\(data.count) preview=\(GhosttyRuntimeTrace.tracePreview(data, limit: 160))"
                     )
                 case .extendedData:
                     GhosttyRuntimeTrace.latency(
-                        "ssh.channelRead.extended type=\(type.description) bytes=\(data.count) preview=\(GhosttyRuntimeTrace.preview(data, limit: 160))"
+                        "ssh.channelRead.extended type=\(type.description) bytes=\(data.count) preview=\(GhosttyRuntimeTrace.tracePreview(data, limit: 160))"
                     )
                 }
             },

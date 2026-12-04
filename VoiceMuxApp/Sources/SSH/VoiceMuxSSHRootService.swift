@@ -185,7 +185,7 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
         do {
             try await rootChannel.close()
         } catch {
-            NSLog("VoiceMux authenticated SSH root close failed: %@", String(describing: error))
+            VoiceMuxLog.warning(.ssh, "root.closeFailed", error: error)
         }
     }
 
@@ -665,7 +665,7 @@ struct VoiceMuxSSHPreparedRoot {
         } catch is CancellationError {
             GhosttyRuntimeTrace.latency("transport.prepare.cleanup cancelled")
         } catch {
-            NSLog("VoiceMux prepared SSH connection cleanup failed: %@", String(describing: error))
+            VoiceMuxLog.warning(.ssh, "root.preparedCleanupFailed", error: error)
         }
     }
 }
@@ -940,14 +940,7 @@ actor VoiceMuxSSHRootService {
                 var fields = poolTraceFields(key: key, reason: reason, readiness: .connecting)
                 fields["error"] = String(describing: error)
                 trace.event("sshRoot.prewarm.failed", fields: fields)
-                NSLog(
-                    "VoiceMux SSH root prewarm failed for %@@%@:%d (%@): %@",
-                    key.username,
-                    key.host,
-                    key.port,
-                    reason,
-                    String(describing: error)
-                )
+                VoiceMuxLog.warning(.ssh, "root.prewarmFailed", ["user": key.username, "host": key.host, "port": key.port, "reason": reason], error: error)
             }
         }
     }
@@ -1358,7 +1351,7 @@ actor VoiceMuxSSHRootService {
             } catch is CancellationError {
                 return
             } catch {
-                NSLog("VoiceMux SSH root idle close timer failed: %@", String(describing: error))
+                VoiceMuxLog.warning(.ssh, "root.idleCloseFailed", error: error)
             }
         }
         entries[generation] = entry
@@ -1554,7 +1547,7 @@ actor VoiceMuxSSHRootService {
             } catch is CancellationError {
                 GhosttyRuntimeTrace.latency("sshRoot.pool.close cancelled reason=\(reason)")
             } catch {
-                NSLog("VoiceMux SSH root pool close failed (%@): %@", reason, String(describing: error))
+                VoiceMuxLog.warning(.ssh, "root.poolCloseFailed", ["reason": reason], error: error)
             }
         }
     }

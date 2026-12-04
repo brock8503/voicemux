@@ -28,18 +28,29 @@ enum GhosttyRuntimeTrace {
         return UInt64(value.tv_sec) * 1_000_000_000 + UInt64(value.tv_nsec)
     }
 
+    /// Whether a launch variable turned any trace on, for a developer: their lines go to NSLog whole, terminal
+    /// bytes included. Without one, Detailed Logging records the traces in `VoiceMuxLog` at debug, bytes counted.
+    private static let isTracingForDeveloper = isEnabled || latencyEnabled || diagnosticsEnabled || perfEnabled
+        || tmuxViewportEnabled
+
     static func diagnostics(_ message: @autoclosure () -> String) {
-        guard diagnosticsEnabled else { return }
-        NSLog("VoiceMux diag %@", message())
+        let isDetailed = VoiceMuxLog.isDetailed
+        guard diagnosticsEnabled || isDetailed else { return }
+        let message = message()
+        if diagnosticsEnabled { NSLog("VoiceMux diag %@", message) }
+        if isDetailed { VoiceMuxLog.trace(.terminal, "diag \(message)") }
     }
 
     /// Logs `message` with the calling thread's label when VOICEMUX_TRACE_PERF=1
     /// (some Ghostty callbacks run off the main thread); otherwise `message` is
     /// not evaluated.
     static func perf(_ message: @autoclosure () -> String) {
-        guard perfEnabled else { return }
+        let isDetailed = VoiceMuxLog.isDetailed
+        guard perfEnabled || isDetailed else { return }
         let threadLabel = Thread.isMainThread ? "main" : (Thread.current.name ?? "bg")
-        NSLog("VoiceMux perf t=%llu thread=%@ %@", nowNanos(), threadLabel, message())
+        let message = message()
+        if perfEnabled { NSLog("VoiceMux perf t=%llu thread=%@ %@", nowNanos(), threadLabel, message) }
+        if isDetailed { VoiceMuxLog.trace(.terminal, "perf thread=\(threadLabel) \(message)") }
     }
 
     /// Runs `body`, logging its entry thread and elapsed time when
@@ -60,16 +71,23 @@ enum GhosttyRuntimeTrace {
     }
 
     static func latency(_ message: @autoclosure () -> String) {
-        guard latencyEnabled else { return }
+        let isDetailed = VoiceMuxLog.isDetailed
+        guard latencyEnabled || isDetailed else { return }
         let resolvedMessage = message()
-        guard verboseLatencyEnabled || isMinimalLatencyMessage(resolvedMessage) else { return }
-
-        NSLog("VoiceMux latency t=%llu %@", nowNanos(), resolvedMessage)
+        // Detailed Logging keeps only the milestones, as the minimal launch mode does.
+        let isMinimal = isMinimalLatencyMessage(resolvedMessage)
+        if latencyEnabled, verboseLatencyEnabled || isMinimal {
+            NSLog("VoiceMux latency t=%llu %@", nowNanos(), resolvedMessage)
+        }
+        if isDetailed, isMinimal { VoiceMuxLog.trace(.terminal, "latency \(resolvedMessage)") }
     }
 
     static func tmuxViewport(_ message: @autoclosure () -> String) {
-        guard tmuxViewportEnabled else { return }
-        NSLog("VoiceMux tmuxViewport t=%llu %@", nowNanos(), message())
+        let isDetailed = VoiceMuxLog.isDetailed
+        guard tmuxViewportEnabled || isDetailed else { return }
+        let message = message()
+        if tmuxViewportEnabled { NSLog("VoiceMux tmuxViewport t=%llu %@", nowNanos(), message) }
+        if isDetailed { VoiceMuxLog.trace(.tmux, "viewport \(message)") }
     }
 
     static func viewportDescription(_ viewport: TmuxControlViewport) -> String {
@@ -214,7 +232,7 @@ enum GhosttyRuntimeTrace {
         let hits = latencyProbeStore.recordHits(in: data)
         for hit in hits {
             latency(
-                "probe_hit label=\(hit.label) marker=\(hit.marker) hit=\(hit.hitCount) source=\(source) bytes=\(data.count) offset=\(hit.offset) delta_ms=\(elapsedMilliseconds(from: hit.submittedAt, to: now)) preview=\(preview(data, limit: 160))"
+                "probe_hit label=\(hit.label) marker=\(hit.marker) hit=\(hit.hitCount) source=\(source) bytes=\(data.count) offset=\(hit.offset) delta_ms=\(elapsedMilliseconds(from: hit.submittedAt, to: now)) preview=\(tracePreview(data, limit: 160))"
             )
             flowEventIfActive(
                 "terminal.input",
@@ -230,6 +248,18 @@ enum GhosttyRuntimeTrace {
         }
     }
 
+    /// A key's code for a developer's trace; otherwise hidden, as key codes spell out what was typed.
+    static func keyCodeLabel(_ code: Int) -> String {
+        isTracingForDeveloper ? "\(code)" : "-"
+    }
+
+    /// The first bytes of `data`, escaped, for a trace line: for a developer's trace; otherwise only their count, so
+    /// terminal content never reaches the log files.
+    static func tracePreview(_ data: Data, limit: Int = 48) -> String {
+        isTracingForDeveloper ? preview(data, limit: limit) : "[\(data.count) bytes]"
+    }
+
+    /// The first bytes of `data`, escaped.
     static func preview(_ data: Data, limit: Int = 48) -> String {
         data
             .prefix(limit)

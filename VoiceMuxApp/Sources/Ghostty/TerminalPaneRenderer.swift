@@ -485,12 +485,8 @@ final class TerminalPaneRenderer {
         guard lifecycle == .active, presentationFailure == nil, let renderer else { return false }
         let result = ghostty_terminal_surface_update_config(renderer.handle)
         guard result == GHOSTTY_TERMINAL_SURFACE_RESULT_OK else {
-            // Arguments, not the format: a `%` in the name would be read as a format specifier.
-            NSLog(
-                "terminalPane.configUpdate failed %@ result=%@",
-                diagnosticName,
-                String(describing: result)
-            )
+            // The name is a field, never part of the event: nothing in it is read as a format.
+            VoiceMuxLog.error(.terminal, "pane.configUpdateFailed", ["pane": diagnosticName, "result": String(describing: result)])
             return false
         }
         view.applyTerminalTheme(theme)

@@ -71,11 +71,7 @@ struct VoiceMuxCitadelSFTPClient: VoiceMuxSFTPUploadClient, VoiceMuxSFTPReadOnly
             do {
                 try await closeRemoteFile(remoteFile)
             } catch {
-                NSLog(
-                    "VoiceMux read-only SFTP file close failed for %@ after operation failure: %@",
-                    path,
-                    String(describing: error)
-                )
+                VoiceMuxLog.warning(.ssh, "sftp.readOnlyCloseFailed", ["path": path], error: error)
             }
             throw operationError
         }
@@ -179,11 +175,7 @@ struct VoiceMuxCitadelSFTPClient: VoiceMuxSFTPUploadClient, VoiceMuxSFTPReadOnly
                 do {
                     try await fileBox.file.close()
                 } catch {
-                    NSLog(
-                        "VoiceMux SFTP late file open close failed for %@: %@",
-                        remotePath,
-                        String(describing: error)
-                    )
+                    VoiceMuxLog.warning(.ssh, "sftp.lateOpenCloseFailed", ["path": remotePath], error: error)
                 }
             }
         )
@@ -307,7 +299,7 @@ struct VoiceMuxCitadelSFTPClientProvider: VoiceMuxSFTPUploadClientProvider {
         do {
             try await openClientLease().close()
         } catch {
-            NSLog("VoiceMux SFTP prepare failed: %@", String(describing: error))
+            VoiceMuxLog.warning(.ssh, "sftp.prepareFailed", error: error)
         }
     }
 
@@ -337,7 +329,7 @@ struct VoiceMuxCitadelSFTPClientProvider: VoiceMuxSFTPUploadClientProvider {
                         do {
                             try await sftp.close()
                         } catch {
-                            NSLog("VoiceMux Citadel SFTP late open close failed: %@", String(describing: error))
+                            VoiceMuxLog.warning(.ssh, "sftp.lateOpenSessionCloseFailed", error: error)
                         }
                     }
                 )
@@ -375,7 +367,7 @@ struct VoiceMuxCitadelSFTPClientProvider: VoiceMuxSFTPUploadClientProvider {
                     do {
                         try await leaseState.close()
                     } catch {
-                        NSLog("VoiceMux Citadel SFTP session close failed: %@", String(describing: error))
+                        VoiceMuxLog.warning(.ssh, "sftp.sessionCloseFailed", error: error)
                     }
                 }
             )
