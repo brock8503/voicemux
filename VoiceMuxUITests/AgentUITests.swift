@@ -1356,6 +1356,34 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(springboard.alerts.firstMatch.waitForExistence(timeout: 2), "iOS asked for the microphone")
     }
 
+    /// With no agent set up, the drawer says so, and its button opens Settings at the agent's section.
+    func testDrawerWithNoAgentOffersTheAgentSettings() {
+        app.launchEnvironment.merge(Self.seededServerEnvironment, uniquingKeysWith: { _, new in new })
+        app.launch()
+        let bar = app.buttons["agent.ask-bar.text"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        bar.tap()
+
+        let open = app.buttons["agent.setup.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 3), "the drawer has no set-up hint")
+        XCTAssertEqual(open.label, "Agent Settings")
+        open.tap()
+        let agentID = app.textFields["agent.settings.agent-id"]
+        XCTAssertTrue(agentID.waitForExistence(timeout: 5), "Settings didn't open at the agent's section")
+        XCTAssertTrue(agentID.isHittable, "the agent's section is off screen")
+        XCTAssertFalse(app.otherElements["agent.drawer"].exists, "the drawer stayed up")
+    }
+
+    /// With an agent set up, the drawer has no set-up hint.
+    func testDrawerWithAnAgentHasNoSetUpHint() {
+        launchWithAgentScript("live-on-start", opensTerminal: false)
+        let bar = app.buttons["agent.ask-bar.text"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        bar.tap()
+        XCTAssertTrue(app.otherElements["agent.drawer"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["agent.setup.open"].exists)
+    }
+
     /// The orb on the Ask bar starts voice mode.
     func testAskBarOrbStartsVoiceMode() {
         launchWithAgentScript("voice-captions", opensTerminal: false, recordControl: true, controlReplies: Self.readPaneReply)

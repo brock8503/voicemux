@@ -22,6 +22,9 @@ extension EnvironmentValues {
 
 /// The Settings "Agent" section: which agent to talk to, where to get its token, and whether it may type freely.
 struct AgentSettingsSection: View {
+    /// The section's id in Settings, for Settings to open scrolled to it (the drawer's set-up hint).
+    static let scrollAnchor = "settings.agent"
+
     @Environment(\.agentSettingsActions) private var actions
     /// Settings' "Let the agent type freely", saved with the terminal settings; nil leaves the switch out.
     var typesFreely: Binding<Bool>?

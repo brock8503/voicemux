@@ -157,6 +157,8 @@ private struct VoiceMuxWorkspaceShell: View {
     @State private var isSessionSwitcherPresented = false
     /// Settings over the terminal, from the navigation menu's Servers level.
     @State private var isTerminalSettingsPresented = false
+    /// Settings opens at the agent's section: the drawer's set-up hint opened it.
+    @State private var terminalSettingsOpensAtAgent = false
     /// The shell's presentations waiting for the agent drawer to dock and go, and the docking they wait on, which
     /// docks the drawer before the terminal or the shell presents anything of its own. Observed, so the shell's
     /// own presentations wait for the drawer's sheet to go.
@@ -290,9 +292,13 @@ private struct VoiceMuxWorkspaceShell: View {
                 isActive: true
             )
         }
-        .sheet(isPresented: $isTerminalSettingsPresented) {
+        .sheet(isPresented: $isTerminalSettingsPresented, onDismiss: { terminalSettingsOpensAtAgent = false }) {
             NavigationStack {
-                TerminalSettingsView(settings: terminalSettingsBinding, shortcutStore: shortcutStore)
+                TerminalSettingsView(
+                    settings: terminalSettingsBinding,
+                    shortcutStore: shortcutStore,
+                    opensAtAgent: terminalSettingsOpensAtAgent
+                )
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { isTerminalSettingsPresented = false }
@@ -696,6 +702,22 @@ private struct VoiceMuxWorkspaceShell: View {
 
     /// The terminal on screen sets the window's theme. Terminals stay alive
     /// behind Home, which wears the default terminal theme from settings.
+    private var isAgentSetUp: Bool {
+        !(model.agentConfiguration?.agentID.isEmpty ?? true)
+    }
+
+    /// The drawer's set-up hint: docks the agent, then opens Settings at the agent's section once the drawer's
+    /// sheet has gone, since one sheet can't come up while another is still leaving.
+    private func openAgentSettings() {
+        VoiceMuxLog.info(.agent, "setup.open")
+        model.agent.presentation = .docked
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            terminalSettingsOpensAtAgent = true
+            isTerminalSettingsPresented = true
+        }
+    }
+
     private var shownTerminalTheme: TerminalTheme {
         guard let selectedTerminalID,
               let entry = model.activeTerminalScreenEntries.first(where: { $0.id == selectedTerminalID })
@@ -925,6 +947,8 @@ private struct VoiceMuxWorkspaceShell: View {
         // The pane or window the request under review, or a running tool, acts on is outlined in the terminal
         // behind the drawer; an action out of sight is named in the dock, or in the drawer while it is up, so
         // outside the drawer's sheet.
+        // With no agent set up, the drawer offers to set one up.
+        .environment(\.agentSetUp, isAgentSetUp ? nil : AgentSetUpAction { openAgentSettings() })
         .modifier(AgentHighlightSource(model: model.agentHighlights) { activity in
             Task { await model.showAgentActivity(activity) }
         })
@@ -2493,12 +2517,17 @@ private struct TerminalSettingsView: View {
 
     private static let fontContentTypes: [UTType] = ["otf", "ttf"].compactMap { UTType(filenameExtension: $0) }
 
+    /// Opens scrolled to the agent's section, for the drawer's set-up hint.
+    private let opensAtAgent: Bool
+
     init(
         settings: Binding<TerminalSettings>,
-        shortcutStore: ShortcutStore
+        shortcutStore: ShortcutStore,
+        opensAtAgent: Bool = false
     ) {
         _sourceSettings = settings
         self.shortcutStore = shortcutStore
+        self.opensAtAgent = opensAtAgent
         _settings = State(initialValue: settings.wrappedValue)
     }
 
@@ -2532,6 +2561,17 @@ private struct TerminalSettingsView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            form.task {
+                guard opensAtAgent else { return }
+                // Once the sheet is up: a scroll while it still slides in is dropped.
+                try? await Task.sleep(for: .milliseconds(350))
+                withAnimation { proxy.scrollTo(AgentSettingsSection.scrollAnchor, anchor: UnitPoint(x: 0.5, y: 0.15)) }
+            }
+        }
+    }
+
+    private var form: some View {
         Form {
             Section {
                 VoiceMuxMenuPicker(
@@ -2704,6 +2744,7 @@ private struct TerminalSettingsView: View {
             }
 
             AgentSettingsSection(typesFreely: agentTypesFreelyBinding)
+                .id(AgentSettingsSection.scrollAnchor)
 
             #if DEBUG
             AgentDeveloperSection()

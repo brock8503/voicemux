@@ -18,6 +18,7 @@ struct AgentDrawerView: View {
     /// What the agent does out of sight of the terminal, named at the drawer's top while it covers the dock.
     @Environment(\.agentOffscreenActivity) private var offscreenActivity
     @Environment(\.agentActivityJump) private var jump
+    @Environment(\.agentSetUp) private var setUp
 
     /// The orb at the top trailing corner, then the content. A swipe down or the grabber docks it; VoiceOver's
     /// escape gesture does too. The orb sits in a plain row rather than a navigation bar: a toolbar on the
@@ -59,6 +60,9 @@ struct AgentDrawerView: View {
                 }
                 .padding(.horizontal, 16)
                 .transition(Self.lineTransition)
+            }
+            if let setUp {
+                AgentSetUpHint(action: setUp)
             }
             if let audio = startVoice?.audio {
                 AgentMicrophoneDeniedBanner(audio: audio)
@@ -126,6 +130,48 @@ struct AgentDrawerView: View {
         }
     }
 
+}
+
+/// Opens the agent's settings, from the drawer's set-up hint.
+struct AgentSetUpAction {
+    let open: @MainActor () -> Void
+}
+
+private struct AgentSetUpKey: EnvironmentKey {
+    static let defaultValue: AgentSetUpAction? = nil
+}
+
+extension EnvironmentValues {
+    /// Set while no agent is set up: the drawer then says so, with a button to the agent's settings.
+    var agentSetUp: AgentSetUpAction? {
+        get { self[AgentSetUpKey.self] }
+        set { self[AgentSetUpKey.self] = newValue }
+    }
+}
+
+/// Says no agent is set up, with the way to set one up, at the top of the drawer.
+private struct AgentSetUpHint: View {
+    let action: AgentSetUpAction
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Set up the agent to talk or type to it.")
+                .font(VoiceMuxFont.font(.caption))
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Agent Settings") { action.open() }
+                .font(VoiceMuxFont.font(.caption, weight: .semibold))
+                .tint(VoiceMuxAccent.fill)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("agent.setup.open")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 2)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(VoiceMuxAppPalette.rowSurface))
+        .padding(.horizontal, 12)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("agent.setup")
+    }
 }
 
 /// Says the microphone is off limits after voice mode couldn't start, with the way to allow it. The text
