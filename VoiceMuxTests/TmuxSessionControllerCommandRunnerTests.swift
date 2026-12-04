@@ -37,7 +37,16 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
 
         XCTAssertTrue(h.controller.requestRenameWindow(windowID: 0, name: "it's #(rm)"))
         try await waitUntil("not written") { h.recorder.hasWrites }
-        XCTAssertEqual(h.recorder.takeStrings(), [#"rename-window -t @0 'it'\''s ##(rm)'"# + "\n"])
+        XCTAssertEqual(h.recorder.takeStrings(), [#"rename-window -t @0 -- 'it'\''s ##(rm)'"# + "\n"])
+    }
+
+    /// tmux reads its flags after taking the quotes away, so a name starting with `-` would be a flag
+    /// ("unknown flag -x" from tmux 3.6a) without `--` before it.
+    func testRenameToANameStartingWithADashEndsTheFlags() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        XCTAssertTrue(h.controller.requestRenameWindow(windowID: 0, name: "-x"))
+        try await waitUntil("not written") { h.recorder.hasWrites }
+        XCTAssertEqual(h.recorder.takeStrings(), ["rename-window -t @0 -- '-x'\n"])
     }
 
     func testRunRejectsNewlines() async throws {

@@ -1191,7 +1191,8 @@ final class TmuxSessionController: @unchecked Sendable {
     @discardableResult
     func requestRenameWindow(windowID: TmuxWindowID, name: String) -> Bool {
         guard Self.isValidWindowName(name) else { return false }
-        let command = "rename-window -t @\(windowID.rawValue) \(Self.literalName(name))"
+        // `--`: tmux reads flags after taking the quotes away, so a name starting with `-` would be one.
+        let command = "rename-window -t @\(windowID.rawValue) -- \(Self.literalName(name))"
         queue.async { [self] in
             enqueueOnWriter(command: command, request: .renameWindow)
         }
