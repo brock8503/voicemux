@@ -594,10 +594,13 @@ struct GhosttyCompositeViewportLayout: Equatable {
     let canvasSize: CGSize
     let cellSize: CGSize
 
+    /// `gridShift` moves the canvas down, under a row, so a row boundary meets the screen's bottom edge
+    /// (`TerminalTopOverscan.gridShift`).
     init?(
         bounds: CGRect,
         grid: GhosttyTerminalGridSize,
-        cellMetrics: GhosttyTerminalCellDisplayMetrics
+        cellMetrics: GhosttyTerminalCellDisplayMetrics,
+        gridShift: CGFloat = 0
     ) {
         guard grid.columns > 0, grid.rows > 0,
               cellMetrics.pixelWidth > 0, cellMetrics.pixelHeight > 0,
@@ -613,11 +616,13 @@ struct GhosttyCompositeViewportLayout: Equatable {
             width: CGFloat(grid.columns) * cellSize.width,
             height: CGFloat(grid.rows) * cellSize.height
         )
-        // The canvas is centred across but anchored to the top. A grid that doesn't fill the
-        // viewport, as while a resize waits for the server, must not move when the viewport
-        // changes: centring it shifted the content each time the keyboard moved.
+        // The canvas is centred across but anchored to the top, moved down only by the grid's shift, which
+        // the keyboard doesn't change. A grid that doesn't fill the viewport, as while a resize waits for the
+        // server, must not move when the viewport changes: centring it shifted the content each time the
+        // keyboard moved.
         let unsnappedOriginX = max((bounds.width - canvasSize.width) / 2, 0)
-        origin = CGPoint(x: (unsnappedOriginX * scale).rounded() / scale, y: 0)
+        let shift = gridShift.isFinite ? max(0, gridShift) : 0
+        origin = CGPoint(x: (unsnappedOriginX * scale).rounded() / scale, y: (shift * scale).rounded() / scale)
     }
 
     func frame(for gridRect: GhosttyTerminalGridRect) -> CGRect {

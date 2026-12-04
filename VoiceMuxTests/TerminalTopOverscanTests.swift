@@ -6,6 +6,7 @@ import XCTest
 final class TerminalTopOverscanTests: XCTestCase {
     override func tearDown() {
         TerminalTopOverscan.points = 0
+        TerminalTopOverscan.screenBottom = 0
         super.tearDown()
     }
 
@@ -51,9 +52,50 @@ final class TerminalTopOverscanTests: XCTestCase {
         let changed = expectation(forNotification: TerminalTopOverscan.didChange, object: nil)
         TerminalTopOverscan.points = 103
         wait(for: [changed], timeout: 1)
-        XCTAssertEqual(TerminalTopOverscan.rows(cellHeight: 17), 7)
+        XCTAssertEqual(TerminalTopOverscan.rows(cellHeight: 17, scale: 1), 7)
         // Rotating to a shorter bar recomputes the rows.
         TerminalTopOverscan.points = 40
-        XCTAssertEqual(TerminalTopOverscan.rows(cellHeight: 17), 3)
+        XCTAssertEqual(TerminalTopOverscan.rows(cellHeight: 17, scale: 1), 3)
+    }
+
+    // MARK: The grid's shift
+
+    /// The grid moves down by what whole rows from the terminal's top edge leave short of the screen's bottom
+    /// edge, so a row boundary lands exactly on that edge.
+    func testTheShiftPutsARowBoundaryOnTheScreensBottomEdge() {
+        let shift = TerminalTopOverscan.gridShift(screenBottom: 874, terminalTop: 120, cellHeight: 20, scale: 3)
+        XCTAssertEqual(shift, 14, accuracy: 0.001)
+        XCTAssertEqual((874 - (120 + shift)).truncatingRemainder(dividingBy: 20), 0, accuracy: 0.001)
+    }
+
+    /// In device pixels, so a cell height that isn't a whole number of points still lands rows on the edge.
+    func testTheShiftWorksInDevicePixels() {
+        // 52 px cells at 3x: 17.333 points.
+        let cell: CGFloat = 52.0 / 3
+        let shift = TerminalTopOverscan.gridShift(screenBottom: 874, terminalTop: 103, cellHeight: cell, scale: 3)
+        XCTAssertLessThan(shift, cell)
+        XCTAssertGreaterThanOrEqual(shift, 0)
+        let pixelsBelow = ((874 - 103 - shift) * 3).rounded()
+        XCTAssertEqual(pixelsBelow.truncatingRemainder(dividingBy: 52), 0)
+        XCTAssertEqual(shift * 3, (shift * 3).rounded(), accuracy: 0.0001, "a whole number of pixels")
+    }
+
+    func testAnExactFitNeedsNoShift() {
+        XCTAssertEqual(TerminalTopOverscan.gridShift(screenBottom: 860, terminalTop: 100, cellHeight: 20, scale: 2), 0)
+    }
+
+    func testNoShiftWithoutAScreen() {
+        XCTAssertEqual(TerminalTopOverscan.gridShift(screenBottom: 0, terminalTop: 100, cellHeight: 20, scale: 2), 0)
+        XCTAssertEqual(TerminalTopOverscan.gridShift(screenBottom: 860, terminalTop: 100, cellHeight: 0, scale: 2), 0)
+        XCTAssertEqual(TerminalTopOverscan.gridShift(screenBottom: .infinity, terminalTop: 100, cellHeight: 20, scale: 2), 0)
+    }
+
+    /// The rows above the grid cover the shift too, so nothing opens under the top bar when the grid moves down.
+    func testTopRowsCoverTheShift() {
+        TerminalTopOverscan.points = 100
+        TerminalTopOverscan.screenBottom = 874
+        // 774 points below the terminal's top: 38 rows of 20 and 14 over, so the grid moves down 14.
+        XCTAssertEqual(TerminalTopOverscan.gridShift(cellHeight: 20, scale: 3), 14, accuracy: 0.001)
+        XCTAssertEqual(TerminalTopOverscan.rows(cellHeight: 20, scale: 3), 6, "114 points need 6 rows, 100 needed 5")
     }
 }

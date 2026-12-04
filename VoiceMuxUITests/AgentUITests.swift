@@ -333,7 +333,9 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(bottom.waitForExistence(timeout: 5))
         let screenBottom = app.windows.firstMatch.frame.maxY
         func expectReachesTheEdge(_ what: String) {
-            let reaches = NSPredicate { _, _ in bottom.frame.maxY >= screenBottom - 0.5 }
+            let reaches = NSPredicate { _, _ in
+                VoiceMuxAppUITests.aRowEndsOnTheEdge(probe: bottom, screenBottom: screenBottom)
+            }
             XCTAssertEqual(
                 XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: reaches, object: nil)], timeout: 3),
                 .completed, "with \(what) the terminal ends at \(bottom.frame.maxY), the screen at \(screenBottom)"

@@ -579,6 +579,12 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 ) { _, points in
                     TerminalTopOverscan.points = points
                 }
+                // Where the screen ends, for the grid's shift that puts a row boundary on that edge.
+                .onChange(
+                    of: screenProxy.frame(in: .global).maxY + screenProxy.safeAreaInsets.bottom, initial: true
+                ) { _, bottom in
+                    TerminalTopOverscan.screenBottom = bottom
+                }
                 // Bottom panes draw on under the toolbar, down to the screen's edge. Measured without the
                 // keyboard: rows under it can't be seen, and resizing every pane as a keyboard comes and goes,
                 // a sheet's included, pulls the keyboard back to the terminal.

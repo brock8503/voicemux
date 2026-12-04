@@ -1325,13 +1325,23 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             }
             XCTAssertTrue(bottom.waitForExistence(timeout: 5))
             let screenBottom = app.windows.firstMatch.frame.maxY
-            let reaches = NSPredicate { _, _ in bottom.frame.maxY >= screenBottom - 0.5 }
-            let result = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: reaches, object: nil)], timeout: 3)
+            let onTheEdge = NSPredicate { _, _ in Self.aRowEndsOnTheEdge(probe: bottom, screenBottom: screenBottom) }
+            let result = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: onTheEdge, object: nil)], timeout: 3)
             XCTAssertEqual(
                 result, .completed,
-                "at font size \(size) the terminal ends at \(bottom.frame.maxY), the screen at \(screenBottom)"
+                "at font size \(size) the terminal ends at \(bottom.frame.maxY), rows \(bottom.value ?? "?") pt, the screen at \(screenBottom)"
             )
         }
+    }
+
+    /// The terminal reaches the screen's bottom edge, and a row ends exactly on it (within 0.5 pt): the surface
+    /// runs past it only by whole rows. The probe's value is the row height.
+    nonisolated static func aRowEndsOnTheEdge(probe: XCUIElement, screenBottom: CGFloat) -> Bool {
+        guard let text = probe.value as? String, let cell = Double(text), cell > 0 else { return false }
+        let over = Double(probe.frame.maxY - screenBottom)
+        guard over >= -0.5 else { return false }
+        let remainder = over.truncatingRemainder(dividingBy: cell)
+        return min(remainder, cell - remainder) <= 0.5
     }
 
     func testSettingsExposeFontAndThemeControls() {

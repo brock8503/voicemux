@@ -544,7 +544,9 @@ final class TmuxTerminalSession: ObservableObject {
     /// A pane on the window's top edge draws under the top bars (`TerminalTopOverscan`).
     private func topOverscanRows(reachesTop: Bool) -> UInt16 {
         guard reachesTop, let cell = viewportMeasurement?.cellMetrics, cell.contentScale > 0 else { return 0 }
-        return TerminalTopOverscan.rows(cellHeight: CGFloat(cell.pixelHeight) / CGFloat(cell.contentScale))
+        return TerminalTopOverscan.rows(
+            cellHeight: CGFloat(cell.pixelHeight) / CGFloat(cell.contentScale), scale: CGFloat(cell.contentScale)
+        )
     }
 
     /// Runs one raw tmux command (not a shell command typed into a pane) and

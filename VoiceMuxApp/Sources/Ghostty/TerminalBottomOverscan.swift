@@ -56,9 +56,41 @@ enum TerminalTopOverscan {
         return clean(safeAreaTop) + clean(topChromeHeight) + gapRows * clean(cellHeight)
     }
 
-    /// Whole rows that cover `points`, rounded up so no part of the bars shows the background.
-    static func rows(cellHeight: CGFloat) -> UInt16 {
-        rows(points: points, cellHeight: cellHeight)
+    /// The screen's bottom edge, in points down from its top edge.
+    static var screenBottom: CGFloat = 0 {
+        didSet {
+            guard screenBottom != oldValue else { return }
+            NotificationCenter.default.post(name: didChange, object: nil)
+        }
+    }
+
+    /// Whole rows that cover `points` and the grid's shift, rounded up so no part of the bars shows the
+    /// background.
+    static func rows(cellHeight: CGFloat, scale: CGFloat) -> UInt16 {
+        rows(points: points + gridShift(cellHeight: cellHeight, scale: scale), cellHeight: cellHeight)
+    }
+
+    /// How far below `points` tmux's first row sits, under a row: the grid moves down by what whole rows from the
+    /// terminal's top edge leave short of the screen's bottom edge, so a row boundary meets that edge and no row
+    /// is cut there. It depends only on the screen and the font, not on the keyboard or what is at the bottom.
+    static func gridShift(cellHeight: CGFloat, scale: CGFloat) -> CGFloat {
+        gridShift(screenBottom: screenBottom, terminalTop: points, cellHeight: cellHeight, scale: scale)
+    }
+
+    /// `gridShift` in whole device pixels, so the rows land on pixel boundaries and the remainder is exact.
+    nonisolated static func gridShift(
+        screenBottom: CGFloat,
+        terminalTop: CGFloat,
+        cellHeight: CGFloat,
+        scale: CGFloat
+    ) -> CGFloat {
+        guard screenBottom.isFinite, terminalTop.isFinite, cellHeight.isFinite, scale.isFinite,
+              cellHeight > 0, scale > 0, screenBottom > terminalTop
+        else { return 0 }
+        let cellPixels = (cellHeight * scale).rounded()
+        guard cellPixels > 0 else { return 0 }
+        let spanPixels = ((screenBottom - terminalTop) * scale).rounded()
+        return spanPixels.truncatingRemainder(dividingBy: cellPixels) / scale
     }
 
     nonisolated static func rows(points: CGFloat, cellHeight: CGFloat) -> UInt16 {

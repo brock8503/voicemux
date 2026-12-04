@@ -372,7 +372,12 @@ struct AgentHighlightViewportAnchors: View {
     private var layout: GhosttyCompositeViewportLayout? {
         guard !panes.isEmpty || offersShownWindow, let grid = projection.windowGrid, let cell = projection.cellMetrics
         else { return nil }
-        return GhosttyCompositeViewportLayout(bounds: CGRect(origin: .zero, size: size), grid: grid, cellMetrics: cell)
+        return GhosttyCompositeViewportLayout(
+            bounds: CGRect(origin: .zero, size: size), grid: grid, cellMetrics: cell,
+            gridShift: TerminalTopOverscan.gridShift(
+                cellHeight: CGFloat(cell.pixelHeight) / CGFloat(cell.contentScale), scale: CGFloat(cell.contentScale)
+            )
+        )
     }
 
     /// A pane with no visible frame (closed, or hidden behind a zoomed one) offers none. A frame is cut to the

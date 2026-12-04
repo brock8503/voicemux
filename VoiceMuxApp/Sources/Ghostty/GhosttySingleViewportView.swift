@@ -528,7 +528,11 @@ private final class GhosttyCompositeViewportContainerView: UIView,
               let layout = GhosttyCompositeViewportLayout(
                   bounds: bounds,
                   grid: grid,
-                  cellMetrics: cell
+                  cellMetrics: cell,
+                  gridShift: TerminalTopOverscan.gridShift(
+                      cellHeight: CGFloat(cell.pixelHeight) / CGFloat(cell.contentScale),
+                      scale: CGFloat(cell.contentScale)
+                  )
               )
         else {
             linesView.update(lines: [], layout: nil, inks: inks)
@@ -561,7 +565,9 @@ private final class GhosttyCompositeViewportContainerView: UIView,
                 // A top pane's surface starts its rows above the bounds, so tmux's first row lands at the top.
                 if visibleFrame.y == 0 {
                     let above = CGFloat(
-                        TerminalTopOverscan.rows(cellHeight: layout.cellSize.height)
+                        TerminalTopOverscan.rows(
+                            cellHeight: layout.cellSize.height, scale: CGFloat(cell.contentScale)
+                        )
                     ) * layout.cellSize.height
                     targetFrame.origin.y -= above
                     targetFrame.size.height += above
@@ -572,7 +578,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
                 changed = true
             }
             placeResizeHandles(layout: layout)
-            placeSurfaceBottomProbe()
+            placeSurfaceBottomProbe(cellHeight: layout.cellSize.height)
         }
         if let startedAt {
             GhosttyRuntimeTrace.perf(
@@ -592,10 +598,12 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         return probe
     }()
 
-    private func placeSurfaceBottomProbe() {
+    /// Its value is the row height, so a test can tell where the row boundaries fall.
+    private func placeSurfaceBottomProbe(cellHeight: CGFloat) {
         guard GhosttySurfaceScreenPerfProbe.isEnabled else { return }
         guard let bottom = containersBySurfaceID.values.map(\.frame.maxY).max() else { return }
         surfaceBottomProbe.frame = CGRect(x: 0, y: bottom - 1, width: 1, height: 1)
+        surfaceBottomProbe.accessibilityValue = "\(cellHeight)"
         if surfaceBottomProbe.superview !== self { addSubview(surfaceBottomProbe) }
     }
 
