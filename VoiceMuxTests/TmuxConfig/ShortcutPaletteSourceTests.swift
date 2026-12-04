@@ -32,6 +32,14 @@ final class ShortcutPaletteSourceTests: XCTestCase {
         XCTAssertEqual(source.title(of: .tmux("claude")), "Claude")
     }
 
+    /// The palette's tiles are keyed by alias name, so a collection naming an alias twice shows it once.
+    func testACollectionShowsEachAliasOnce() {
+        var options = aliases
+        options["@voicemux-collection-claude"] = #"title=Claude items="@compact @review @compact""#
+        let source = ShortcutPaletteSource(snapshot: starters(), tmux: config(options))
+        XCTAssertEqual(source.aliases(in: source.tmuxCollections[0]).map(\.name), ["compact", "review"])
+    }
+
     func testNoConfigShowsTheStoresTabs() {
         let snapshot = starters()
         let source = ShortcutPaletteSource(snapshot: snapshot, tmux: nil)

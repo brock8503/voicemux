@@ -52,10 +52,12 @@ struct ShortcutPaletteSource {
         tmuxCollections.first { $0.id == id }
     }
 
-    /// The collection's aliases, in its order; references to anything else (a menu, for now) are left out.
+    /// The collection's aliases, in its order, each once (the palette keys its tiles by name); references to
+    /// anything else (a menu, for now) are left out.
     func aliases(in collection: TmuxCollection) -> [TmuxAlias] {
-        collection.items.compactMap { item in
-            guard case .reference(let name, _) = item else { return nil }
+        var seen: Set<String> = []
+        return collection.items.compactMap { item in
+            guard case .reference(let name, _) = item, seen.insert(name).inserted else { return nil }
             return tmux?.config.aliases[name]
         }
     }
