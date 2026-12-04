@@ -201,6 +201,57 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertLessThanOrEqual(menu.frame.maxY, key.frame.minY, "menu \(menu.frame) overlaps the toolbar \(key.frame)")
     }
 
+    /// A tap below the open menu, on the agent's bar or the toolbar under it, closes the menu and does nothing
+    /// else: the bar's empty space, a toolbar key, the composer button, and the agent's compose and orb buttons.
+    func testATapOnTheBottomChromeClosesTheMenuAndDoesNothingElse() {
+        launchSeededSimulatorTerminal()
+        let keyboardToggle = app.buttons["terminal.keyboard"]
+        XCTAssertTrue(keyboardToggle.waitForExistence(timeout: 5))
+        if !app.keyboards.firstMatch.exists { keyboardToggle.tap() }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        if app.buttons["Continue"].waitForExistence(timeout: 1) { app.buttons["Continue"].tap() }
+
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
+        let agentBar = app.descendants(matching: .any)["agent.dock.placeholder"].firstMatch
+        let ctrl = app.buttons["terminal.toolbar-key.0"]
+        XCTAssertTrue(agentBar.waitForExistence(timeout: 5))
+        func openPanes() {
+            app.buttons["terminal.navigation.title.pane"].tap()
+            XCTAssertTrue(menu.waitForExistence(timeout: 3), "the panes menu didn't open")
+        }
+        func assertOnlyClosed(_ what: String, line: UInt = #line) {
+            XCTAssertTrue(menu.waitForNonExistence(timeout: 2), "a tap on \(what) left the menu open", line: line)
+            XCTAssertFalse(app.otherElements["terminal.composer.bounds"].exists, "a tap on \(what) opened the composer", line: line)
+            XCTAssertFalse(app.descendants(matching: .any)["agent.drawer"].exists, "a tap on \(what) opened the agent", line: line)
+            XCTAssertFalse(app.descendants(matching: .any)["agent.voice"].exists, "a tap on \(what) started voice", line: line)
+            XCTAssertNotEqual(ctrl.value as? String, "Armed", "a tap on \(what) pressed a key", line: line)
+        }
+
+        // The bar's empty space, left of its buttons, at their height.
+        openPanes()
+        attach(app.screenshot(), name: "panes-menu-with-keyboard")
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.width * 0.25, dy: agentBar.frame.midY))
+            .tap()
+        assertOnlyClosed("the agent bar's empty space")
+
+        openPanes()
+        ctrl.tap()
+        assertOnlyClosed("a toolbar key")
+
+        openPanes()
+        app.buttons["terminal.composer.toggle"].tap()
+        assertOnlyClosed("the composer button")
+
+        openPanes()
+        app.buttons["agent.dock"].tap()
+        assertOnlyClosed("the agent's compose button")
+
+        openPanes()
+        app.buttons["agent.dock.voice"].tap()
+        assertOnlyClosed("the agent's orb")
+    }
+
     /// A window's leading icon goes to it at once; its title only opens its panes.
     func testAWindowsIconGoesThereAndItsTitleOpensItsPanes() {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =

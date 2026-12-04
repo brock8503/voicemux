@@ -651,6 +651,16 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .bottom)
+                    // The menu's tap catcher covers only the terminal, so the agent's bar and the toolbar get
+                    // their own: with a menu open, a tap on them closes it and does nothing else.
+                    .overlay {
+                        if isNavigationMenuPresented {
+                            Color.black.opacity(0.001)
+                                .contentShape(Rectangle())
+                                .onTapGesture { closeNavigationMenu() }
+                                .accessibilityHidden(true)
+                        }
+                    }
                     // Under the toolbar's controls, so a touch none of them takes reaches the terminal.
                     .background(TerminalBottomOverscanTouchForwarder().allowsHitTesting(!isBottomChromeCovered))
             }
