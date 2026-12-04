@@ -122,17 +122,23 @@ final class AgentSecretRedactorTests: XCTestCase {
     }
 
     /// Each rule takes time in line with its input's length: four times the text in under eight times the
-    /// time, where a rule that tries again from every start would take sixteen. Best of three, so a busy
-    /// machine doesn't fail it, and a floor of a millisecond, so timer noise on a quick scrub doesn't either.
+    /// time, where a rule that tries again from every start would take sixteen. The two lengths are timed in
+    /// turn, five rounds, and each keeps its best, so a busy spell slows both rather than only one; a best time
+    /// can't come in under what the rule really costs, so a slow rule still fails. A floor of a millisecond keeps
+    /// timer noise on a quick scrub from failing it.
     func testEachRuleScrubsInLinearTime() {
         let clock = ContinuousClock()
-        func best(_ text: String) -> Duration {
-            _ = redactor.scrub(text)
-            return (0..<3).map { _ in clock.measure { _ = redactor.scrub(text) } }.min()!
-        }
         for probe in Self.ruleProbes {
-            let once = best(Self.probe(probe.unit, tail: probe.tail, length: 4096))
-            let fourTimes = best(Self.probe(probe.unit, tail: probe.tail, length: 16384))
+            let short = Self.probe(probe.unit, tail: probe.tail, length: 4096)
+            let long = Self.probe(probe.unit, tail: probe.tail, length: 16384)
+            _ = redactor.scrub(short)
+            _ = redactor.scrub(long)
+            var once = Duration.seconds(60)
+            var fourTimes = Duration.seconds(60)
+            for _ in 0..<5 {
+                once = min(once, clock.measure { _ = redactor.scrub(short) })
+                fourTimes = min(fourTimes, clock.measure { _ = redactor.scrub(long) })
+            }
             XCTAssertLessThan(fourTimes, once * 8 + .milliseconds(1), "\(probe.rule): \(once) for 4K, \(fourTimes) for 16K")
         }
     }
