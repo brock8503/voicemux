@@ -93,11 +93,9 @@ import XCTest
 
     private func postInterruption(
         _ type: AVAudioSession.InterruptionType,
-        wasSuspended: Bool? = nil,
         on center: NotificationCenter
     ) {
-        var userInfo: [AnyHashable: Any] = [AVAudioSessionInterruptionTypeKey: type.rawValue]
-        if let wasSuspended { userInfo[AVAudioSessionInterruptionWasSuspendedKey] = wasSuspended }
+        let userInfo: [AnyHashable: Any] = [AVAudioSessionInterruptionTypeKey: type.rawValue]
         center.post(name: AVAudioSession.interruptionNotification, object: nil, userInfo: userInfo)
     }
 
@@ -444,17 +442,6 @@ import XCTest
         XCTAssertEqual(harness.transport.micMutedStates, [true, false])
         XCTAssertFalse(harness.session.isMicMuted)
         XCTAssertNil(harness.coordinator.banner)
-    }
-
-    func testInterruptionThatOnlyReportsASuspensionIsIgnored() async {
-        let harness = makeHarness()
-        await harness.coordinator.startVoice()
-
-        postInterruption(.began, wasSuspended: true, on: harness.notifications)
-        try? await Task.sleep(for: .milliseconds(50))
-
-        XCTAssertNil(harness.coordinator.banner)
-        XCTAssertEqual(harness.transport.micMutedStates, [])
     }
 
     func testStartingVoiceAgainKeepsTheInterruptionBanner() async {

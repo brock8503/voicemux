@@ -46,11 +46,9 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     static let interruptedBanner = "Paused for a call. Tap to resume."
     static let microphoneDeniedBanner = "VoiceMux can't use the microphone. Allow it in Settings."
 
-    /// What an interruption notification says.
+    /// What an interruption notification says. Since iOS 16 none comes for an app that was only suspended.
     private struct Interruption: Sendable {
         let type: AVAudioSession.InterruptionType
-        /// The app was suspended through the interruption and is told of it only now; nothing is interrupting.
-        let wasSuspended: Bool
     }
 
     private let session: AgentSession
@@ -94,10 +92,7 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
                 let info = notification.userInfo
                 guard let type = (info?[AVAudioSessionInterruptionTypeKey] as? UInt)
                     .flatMap(AVAudioSession.InterruptionType.init(rawValue:)) else { return nil }
-                return Interruption(
-                    type: type,
-                    wasSuspended: info?[AVAudioSessionInterruptionWasSuspendedKey] as? Bool ?? false
-                )
+                return Interruption(type: type)
             }
             // iOS posts interruptions on a thread of its own.
             .receive(on: DispatchQueue.main)
@@ -218,7 +213,7 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     private func handle(_ interruption: Interruption) {
         switch interruption.type {
         case .began:
-            guard !interruption.wasSuspended, isVoiceConversation else { return }
+            guard isVoiceConversation else { return }
             banner = Self.interruptedBanner
             guard !session.isMicMuted, !mutedByInterruption else { return }
             mutedByInterruption = true
