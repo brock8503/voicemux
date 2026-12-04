@@ -33,6 +33,9 @@ import Foundation
     func splitPane(_ direction: AgentSplitDirection, pane: String?) throws
     func renameWindow(_ window: String, to name: String) throws
     func runShortcut(named: String, pane: String?) async throws
+    /// The tmux alias `runShortcut(named:)` would run for `name`, for its approval card to show what it sends;
+    /// nil when a device shortcut has that title or no alias of the shown server matches.
+    func tmuxAlias(forShortcut name: String) -> TmuxAlias?
     func settings() -> TerminalSettings
     /// Where each setting on screen comes from.
     func settingSources() -> [TerminalSettingKey: TerminalSettingSource]

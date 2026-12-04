@@ -157,6 +157,11 @@ final class FakeVoiceMuxAppControl: VoiceMuxAppControlling {
 
     func settingSources() -> [TerminalSettingKey: TerminalSettingSource] { settingSourcesValue }
 
+    /// The tmux alias each shortcut name runs, as the shown server's config resolves it.
+    var tmuxAliases: [String: TmuxAlias] = [:]
+
+    func tmuxAlias(forShortcut name: String) -> TmuxAlias? { tmuxAliases[name] }
+
     func settings() -> TerminalSettings {
         log("settings()")
         return settingsValue

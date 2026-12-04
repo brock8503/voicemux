@@ -157,6 +157,10 @@ final class RecordingVoiceMuxAppControl: VoiceMuxAppControlling {
         return wrapped.settings()
     }
 
+    func tmuxAlias(forShortcut name: String) -> TmuxAlias? {
+        wrapped.tmuxAlias(forShortcut: name)
+    }
+
     func settingSources() -> [TerminalSettingKey: TerminalSettingSource] {
         record("settingSources()")
         return wrapped.settingSources()

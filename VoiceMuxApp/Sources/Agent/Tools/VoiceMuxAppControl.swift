@@ -506,6 +506,14 @@ import GhosttyKit
         return nil
     }
 
+    func tmuxAlias(forShortcut name: String) -> TmuxAlias? {
+        guard let model, let shown = try? requireTerminal(),
+              Self.match(name, in: model.deviceShortcuts.filter { !$0.isHidden }, name: \.title) == nil
+        else { return nil }
+        let aliases = Self.aliases(of: model.tmuxConfigs[shown.session.target.server.id])
+        return Self.match(name, in: aliases, name: \.name) ?? Self.match(name, in: aliases, name: \.label)
+    }
+
     /// A device shortcut by title, else an alias of the server the pane is on (the session on screen's), by
     /// name, then by label. Either runs as tapping it does.
     func runShortcut(named name: String, pane: String?) async throws {

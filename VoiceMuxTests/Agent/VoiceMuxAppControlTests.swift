@@ -912,6 +912,23 @@ final class VoiceMuxAppControlTests: XCTestCase {
         }
     }
 
+    /// The alias an approval card names is the one `run_shortcut` would run: by name, then by label, and none
+    /// when a device shortcut has the title.
+    func testTmuxAliasForShortcutResolvesAsRunningItDoes() async throws {
+        let (fixture, control) = try await makeControl(transport: Self.server(options: Self.buildAlias))
+        try await control.openSession(server: "Build Host", session: "main")
+        let loaded = await eventually { fixture.model.tmuxConfigs[self.server.id]?.aliases["build"] != nil }
+        XCTAssertTrue(loaded)
+
+        XCTAssertEqual(control.tmuxAlias(forShortcut: "build")?.sourceText, "make{Enter}")
+        XCTAssertEqual(control.tmuxAlias(forShortcut: "Make")?.name, "build")
+        XCTAssertNil(control.tmuxAlias(forShortcut: "nope"))
+        fixture.model.setDeviceShortcuts([
+            Shortcut(collection: .shell, title: "Make", sequence: .text("make", submit: true), sortIndex: 0),
+        ])
+        XCTAssertNil(control.tmuxAlias(forShortcut: "Make"), "a device shortcut by that title runs first")
+    }
+
     func testAgentRefusesAnInsertAliasForNow() async throws {
         let (fixture, control) = try await makeControl(
             transport: Self.server(options: #"@voicemux-alias-ultra "label=think insert=ultrathink""#)

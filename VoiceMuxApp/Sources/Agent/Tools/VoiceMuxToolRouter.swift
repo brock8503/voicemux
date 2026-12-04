@@ -539,6 +539,12 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         case "run_shortcut":
             title = "Run shortcut"
             detail = try args.string("name")
+            // A tmux alias's label is the server's to write, so the card shows what it sends, as its detail view
+            // does: every character that wouldn't show written out.
+            if let alias = control.tmuxAlias(forShortcut: detail) {
+                let action = alias.sends ? "sends" : "puts in the draft"
+                escapedDetail = "tmux alias \(Self.escapingNonPrintables(alias.name)) \(action): \(alias.visibleSourceText)"
+            }
         case "update_settings":
             let change = try VoiceMuxToolCatalog.settingsChange(args)
             title = "Change terminal settings"
