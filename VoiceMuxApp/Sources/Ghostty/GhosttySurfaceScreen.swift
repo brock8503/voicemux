@@ -75,6 +75,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var isExternalTextInputEditing = false
     /// Docks the agent drawer before this screen presents anything of its own.
     @Environment(\.agentDrawerDocking) private var agentDrawerDocking
+    /// Where the agent's drawer starts while it is up, so the bottom fade reaches above it.
+    @Environment(AgentDrawerEdge.self) private var agentDrawerEdge: AgentDrawerEdge?
     /// What the agent asks to have outlined; only the terminal in front shows it.
     @Environment(\.agentHighlights) private var agentHighlights
     /// The agent drawer's presentation as last seen, to act once when it comes up.
@@ -598,13 +600,30 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 // This overlay ends where the toolbar's space begins, so the fade is moved down to the screen's
                 // bottom edge, where it covers the strip below the toolbar and reaches up behind it.
                 let reach = bottomChromeHeight + screenProxy.safeAreaInsets.bottom
-                TerminalEdgeFade(edge: .bottom,
-                                 height: TerminalEdgeFade.bottomHeight(
-                                     safeAreaBottom: screenProxy.safeAreaInsets.bottom,
-                                     toolbarBottomPadding: chrome.bottomPadding
-                                 ),
+                let screenBottom = screenProxy.frame(in: .global).maxY + screenProxy.safeAreaInsets.bottom
+                let fade = TerminalEdgeFade.bottomFrame(
+                    screenBottom: screenBottom,
+                    chromeTop: screenBottom - reach,
+                    drawerTop: agentDrawerEdge?.top
+                )
+                TerminalEdgeFade(edge: .bottom, height: fade.height, fadeLength: fade.fadeLength,
                                  tint: presentation.terminalTheme.terminalSurfaceBackground)
-                    .offset(y: reach)
+#if DEBUG
+                    .overlay(alignment: .top) {
+                        if GhosttySurfaceScreenPerfProbe.isEnabled {
+                            // For UI tests: the fade's top edge, a point tall.
+                            Color.clear
+                                .frame(height: 1)
+                                .accessibilityElement()
+                                .accessibilityLabel("Bottom fade")
+                                .accessibilityIdentifier("terminal.bottom-fade.top")
+                                .allowsHitTesting(false)
+                        }
+                    }
+#endif
+                    // Follows the compose bar as it grows and the drawer between its heights, rather than jumping.
+                    .offset(y: reach - fade.bottom)
+                    .animation(.easeOut(duration: 0.25), value: fade)
             }
             .overlay(alignment: .bottom) {
                 shortcutPaletteLayer()

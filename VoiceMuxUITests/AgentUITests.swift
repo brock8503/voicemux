@@ -321,6 +321,37 @@ final class AgentUITests: AgentUITestCase {
         }
     }
 
+    /// Rows fade out as they reach the surface at the bottom instead of running hard against it: the fade's top
+    /// edge sits about 20 points above the compose bar's top, then above the drawer's.
+    func testBottomFadeEndsAboveTheComposeBarAndTheDrawer() {
+        launchWithAgentScript("live-on-start")
+        startAgentDocked()
+        let fadeTop = app.descendants(matching: .any)["terminal.bottom-fade.top"].firstMatch
+        XCTAssertTrue(fadeTop.waitForExistence(timeout: 5))
+
+        app.buttons["terminal.composer.toggle"].tap()
+        let composer = app.descendants(matching: .any)["terminal.composer.bounds"].firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 3))
+        let aboveComposer = NSPredicate { _, _ in fadeTop.frame.minY <= composer.frame.minY - 15 }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: aboveComposer, object: nil)], timeout: 3),
+            .completed, "fade top \(fadeTop.frame.minY), compose bar top \(composer.frame.minY)"
+        )
+
+        app.buttons["agent.dock"].tap()
+        let drawer = app.descendants(matching: .any)["agent.drawer"].firstMatch
+        XCTAssertTrue(drawer.waitForExistence(timeout: 3))
+        // The drawer's content starts a little below the sheet's rounded edge, which the fade straddles.
+        let aboveDrawer = NSPredicate { _, _ in
+            let gap = drawer.frame.minY - fadeTop.frame.minY
+            return gap >= 25 && gap <= 55
+        }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: aboveDrawer, object: nil)], timeout: 3),
+            .completed, "fade top \(fadeTop.frame.minY), drawer top \(drawer.frame.minY)"
+        )
+    }
+
     func testComposerDraftSurvivesDocking() {
         launchWithAgentScript("live-on-start")
         openAgentDrawer()
