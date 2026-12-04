@@ -559,7 +559,8 @@ struct TmuxConnectionDraft: Equatable, Sendable {
     let serverID: SavedServer.ID
     var displayName: String = ""
     var host: String = ""
-    var port: String = "22"
+    /// Empty until the user types one; the field shows 22 as its placeholder, and empty means 22.
+    var port: String = ""
     var username: String = ""
     var tmuxExecutablePath: String = ""
     var authenticationKind: SSHAuthenticationKind = .password
@@ -575,11 +576,21 @@ struct TmuxConnectionDraft: Equatable, Sendable {
         self.serverID = serverID
     }
 
+    static let defaultPort = 22
+
+    /// The port the draft connects on: 22 while the field is empty, nil when it isn't a port.
+    var resolvedPort: Int? {
+        let trimmed = port.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return Self.defaultPort }
+        guard let port = Int(trimmed), (1...65_535).contains(port) else { return nil }
+        return port
+    }
+
     init(server: SavedServer, workspace: SavedWorkspace) {
         self.init(serverID: server.id)
         self.displayName = server.displayName
         self.host = server.host
-        self.port = String(server.port)
+        self.port = server.port == Self.defaultPort ? "" : String(server.port)
         self.username = server.username
         self.tmuxExecutablePath = server.tmuxExecutablePath ?? ""
         self.backend = workspace.backend
@@ -625,7 +636,7 @@ struct TmuxConnectionDraft: Equatable, Sendable {
         }
         let path = draftPath.trimmingCharacters(in: .whitespacesAndNewlines)
         return host.trimmingCharacters(in: .whitespacesAndNewlines) == server.host
-            && Int(port) == server.port
+            && resolvedPort == server.port
             && username.trimmingCharacters(in: .whitespacesAndNewlines) == server.username
             && (path.isEmpty ? nil : path) == server.executablePath(for: backend)
     }
@@ -827,7 +838,7 @@ enum TmuxConnectionDraftValidator {
             validation.host = "IP or hostname is required."
         }
 
-        guard let port = Int(draft.port), (1...65_535).contains(port) else {
+        guard let port = draft.resolvedPort else {
             validation.port = "Port must be between 1 and 65535."
             return .invalid(validation)
         }

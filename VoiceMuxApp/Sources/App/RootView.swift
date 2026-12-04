@@ -4496,7 +4496,7 @@ private struct ConnectionServerSummaryRow: View {
                     .font(VoiceMuxFont.headline)
                     .lineLimit(1)
 
-                Text("\(draft.username)@\(draft.host)\(draft.port == "22" ? "" : ":\(draft.port)")")
+                Text("\(draft.username)@\(draft.host)\(draft.resolvedPort.map { $0 == TmuxConnectionDraft.defaultPort ? "" : ":\($0)" } ?? ":\(draft.port)")")
                     .font(VoiceMuxFont.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

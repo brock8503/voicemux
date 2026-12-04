@@ -1012,7 +1012,7 @@ final class VoiceMuxRootModel: ObservableObject {
         guard !host.isEmpty else {
             throw SSHPublicKeyInstallDraftError.invalidHost
         }
-        guard let port = Int(draft.port), (1...65_535).contains(port) else {
+        guard let port = draft.resolvedPort else {
             throw SSHPublicKeyInstallDraftError.invalidPort
         }
         let username = draft.username.trimmingCharacters(in: .whitespacesAndNewlines)

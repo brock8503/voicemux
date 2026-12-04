@@ -95,6 +95,39 @@ final class TmuxConnectionDraftValidatorTests: XCTestCase {
         XCTAssertEqual(draft.serverID, server.id)
     }
 
+    /// A new server's Port field starts empty, showing 22 as its placeholder, and empty saves as 22.
+    func testAnEmptyPortIs22() {
+        XCTAssertEqual(TmuxConnectionDraft().port, "")
+        var draft = TmuxConnectionDraft()
+        draft.displayName = "Example Server"
+        draft.host = "server.example.com"
+        draft.username = "demo"
+        draft.password = "demo-password"
+        draft.sessionName = "base"
+        XCTAssertEqual(draft.resolvedPort, 22)
+
+        guard case .valid(let submission) = TmuxConnectionDraftValidator.validate(
+            draft, existingServerID: nil, existingWorkspaceID: nil
+        ) else {
+            return XCTFail("an empty port didn't validate")
+        }
+        XCTAssertEqual(submission.server.port, 22)
+
+        draft.port = " 2222 "
+        XCTAssertEqual(draft.resolvedPort, 2222)
+        draft.port = "ssh"
+        XCTAssertNil(draft.resolvedPort)
+    }
+
+    /// Editing a server on 22 leaves the field to its placeholder; another port is shown as typed.
+    func testEditingAServerShowsOnlyAPortOtherThan22() {
+        let workspace = SavedWorkspace(serverID: UUID(), backend: .tmux, sessionName: "main")
+        let usual = SavedServer(displayName: "A", host: "a.test", username: "u", identityID: UUID())
+        XCTAssertEqual(TmuxConnectionDraft(server: usual, workspace: workspace).port, "")
+        let other = SavedServer(displayName: "B", host: "b.test", port: 2222, username: "u", identityID: UUID())
+        XCTAssertEqual(TmuxConnectionDraft(server: other, workspace: workspace).port, "2222")
+    }
+
     func testValidDraftProducesServerDraftWorkspaceAndPassword() {
         var draft = TmuxConnectionDraft()
         draft.displayName = "Example Server"
