@@ -2174,7 +2174,7 @@ private struct LibraryEmptyState: View {
 
     var body: some View {
         VoiceMuxUnavailableView(
-            title: "No servers",
+            title: "No Servers",
             systemImage: "server.rack",
             description: "Add a server to start a session."
         ) {
