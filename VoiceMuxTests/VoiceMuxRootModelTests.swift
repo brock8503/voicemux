@@ -4361,7 +4361,10 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let toolbarEntry = try XCTUnwrap(harness.model.activeTerminalScreenEntries.first)
         XCTAssertEqual(toolbarRefreshedSession.instanceID, originalSession.instanceID)
         XCTAssertEqual(toolbarEntry.runtimeAttemptKey, originalKey)
-        XCTAssertEqual(toolbarEntry.presentation.toolbarKeys, toolbarUpdated.toolbarKeys)
+        XCTAssertEqual(
+            toolbarEntry.presentation.toolbarItems.map(\.action),
+            toolbarUpdated.toolbarKeys.values.map { .key($0) }
+        )
         XCTAssertTrue(originalModel === harness.model.terminalRuntime(for: toolbarRefreshedSession).tmuxModel)
         XCTAssertEqual(factory.createdKeys, [originalKey])
         let savedSettings = try await harness.settingsRepository.loadSettings()

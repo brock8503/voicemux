@@ -11,6 +11,78 @@ final class GhosttyPhoneChromeLayoutTests: XCTestCase {
         XCTAssertEqual(GhosttyKeyboardChromeSizing.keysPerPage(width: 20, keyWidth: 44, spacing: 2), 1)
     }
 
+    private func item(_ action: InputSurfaceItem.Action, label: String, origin: InputSurfaceItem.Origin = .tmux) -> InputSurfaceItem {
+        InputSurfaceItem(id: label, label: label, symbol: nil, origin: origin, action: action)
+    }
+
+    private func alias(_ label: String) -> InputSurfaceItem {
+        item(.alias(TmuxAlias(name: "a", label: label, symbol: nil, hint: nil, action: .send([.text("x")]), sourceText: "x")), label: label)
+    }
+
+    /// Seven points a character, as a monospaced 12 pt label is.
+    private let measure: (String) -> CGFloat = { CGFloat($0.count) * 7 }
+
+    func testBuiltInKeysKeepTheirFixedWidth() {
+        for key in TerminalToolbarKey.allCases {
+            let builtIn = item(.key(key), label: key.toolbarTitle, origin: .builtIn)
+            XCTAssertEqual(
+                GhosttyKeyboardChromeSizing.toolbarItemWidth(builtIn, keyWidth: 44, measure: { _ in 500 }), 44,
+                key.rawValue
+            )
+        }
+    }
+
+    func testTextLabelGrowsToFitUpToSixteenCharacters() {
+        let padding = GhosttyKeyboardChromeSizing.toolbarLabelPadding * 2
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.toolbarItemWidth(alias("hi"), keyWidth: 44, measure: measure), 44)
+        XCTAssertEqual(
+            GhosttyKeyboardChromeSizing.toolbarItemWidth(alias("compact"), keyWidth: 44, measure: measure),
+            7 * 7 + padding
+        )
+        XCTAssertEqual(
+            GhosttyKeyboardChromeSizing.toolbarItemWidth(alias("abcdefghijklmnop"), keyWidth: 44, measure: measure),
+            16 * 7 + padding
+        )
+        XCTAssertEqual(
+            GhosttyKeyboardChromeSizing.toolbarItemWidth(alias("a shortcut titled at length"), keyWidth: 44, measure: measure),
+            16 * 7 + padding,
+            "a longer label is cut at sixteen characters' width"
+        )
+        // A key tmux relabels is measured as text too.
+        let relabelled = item(.key(.escape), label: "escape key")
+        XCTAssertEqual(
+            GhosttyKeyboardChromeSizing.toolbarItemWidth(relabelled, keyWidth: 44, measure: measure), 10 * 7 + padding
+        )
+    }
+
+    /// With every item a key's width, the pages hold what `keysPerPage` says; a wide item takes more room.
+    func testToolbarPagesFillByItemWidth() {
+        let keys = Array(repeating: CGFloat(44), count: 12)
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.toolbarPages(itemWidths: keys, width: 274, spacing: 2).map(\.count), [6, 6])
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.toolbarPages(itemWidths: keys, width: 273, spacing: 2).map(\.count), [5, 5, 2])
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.toolbarPages(itemWidths: keys, width: 0, spacing: 2).map(\.count), [3, 3, 3, 3])
+        XCTAssertEqual(
+            GhosttyKeyboardChromeSizing.toolbarPages(itemWidths: [44, 128, 44, 44, 44], width: 274, spacing: 2),
+            [0..<4, 4..<5]
+        )
+        XCTAssertEqual(
+            GhosttyKeyboardChromeSizing.toolbarPages(itemWidths: [44, 300, 44], width: 274, spacing: 2),
+            [0..<1, 1..<2, 2..<3],
+            "an item wider than a page has one to itself"
+        )
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.toolbarPages(itemWidths: [], width: 274, spacing: 2), [])
+    }
+
+    /// A key draws its label, tmux's when tmux relabels it, and keeps its name for VoiceOver; an alias is its label.
+    func testToolbarItemTitlesAndAccessibilityLabels() {
+        let relabelled = item(.key(.escape), label: "⎋")
+        XCTAssertEqual(relabelled.label, "⎋")
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.toolbarItemAccessibilityLabel(relabelled), "Escape")
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.toolbarItemAccessibilityLabel(alias("hi")), "hi")
+        let builtIn = item(.key(.control), label: TerminalToolbarKey.control.toolbarTitle, origin: .builtIn)
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.toolbarItemAccessibilityLabel(builtIn), "Control")
+    }
+
     func testEveryToolbarKeyLabelFitsAToolbarKey() {
         let font = UIFont.systemFont(ofSize: GhosttyKeyboardChromeSizing.keyLabelFontSize, weight: .semibold)
         for key in TerminalToolbarKey.allCases {

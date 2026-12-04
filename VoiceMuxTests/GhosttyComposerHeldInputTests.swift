@@ -37,4 +37,16 @@ final class GhosttyComposerHeldInputTests: XCTestCase {
         XCTAssertFalse(composer.isHeldInput)
         XCTAssertFalse(composer.isPresented)
     }
+
+    /// An insert alias puts its text where the composer's caret is when it opens: after the draft.
+    func testInsertedTextFollowsTheDraftAndOpensTheComposer() {
+        let composer = GhosttyComposerModel()
+        composer.insert("git commit -m ")
+        XCTAssertEqual(composer.draft, "git commit -m ")
+        XCTAssertTrue(composer.isPresented)
+        XCTAssertFalse(composer.isHeldInput)
+
+        composer.insert("\"fix\"")
+        XCTAssertEqual(composer.draft, "git commit -m \"fix\"")
+    }
 }

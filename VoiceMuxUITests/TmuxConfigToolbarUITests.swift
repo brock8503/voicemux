@@ -1,0 +1,106 @@
+import XCTest
+
+/// The server's tmux options define the toolbar: its keys and aliases, labelled as tmux labels them, in place of
+/// the built-in keys. Tapping an alias sends its keys to the focused pane, or puts its text in the composer.
+final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
+    private func launchWithTmuxOptions(_ options: [String: String]) {
+        let data = try? JSONSerialization.data(withJSONObject: options, options: [.sortedKeys])
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = data.map { String(decoding: $0, as: UTF8.self) }
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_INPUT_PROBE"] = "1"
+        launchSeededSimulatorTerminal()
+    }
+
+    private func key(_ index: Int) -> XCUIElement {
+        app.buttons["terminal.toolbar-key.\(index)"]
+    }
+
+    /// What the simulated tmux server has been sent for its panes, control characters escaped (`\r`).
+    private var receivedInput: XCUIElement {
+        app.descendants(matching: .any)["simulated-tmux.received-input"].firstMatch
+    }
+
+    private func waitForReceivedInput(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(receivedInput.waitForExistence(timeout: 5), "no received-input probe", file: file, line: line)
+        let matches = expectation(for: NSPredicate(format: "value == %@", expected), evaluatedWith: receivedInput)
+        if XCTWaiter().wait(for: [matches], timeout: 5) != .completed {
+            XCTFail(
+                "tmux received \(String(describing: receivedInput.value)), not \(expected)",
+                file: file, line: line
+            )
+        }
+    }
+
+    private func saveScreenshot(named name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testTmuxToolbarReplacesDefaultKeys() {
+        launchWithTmuxOptions([
+            "@voicemux-toolbar-default": "esc=⎋ @c",
+            "@voicemux-alias-c": #"label=hi send="hi{Enter}""#,
+        ])
+
+        // The tmux list arrives with the session's first read of its options.
+        let hi = key(1)
+        XCTAssertTrue(hi.waitForExistence(timeout: 10))
+        let labelled = expectation(for: NSPredicate(format: "label == %@", "hi"), evaluatedWith: hi)
+        XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 10), .completed, "the toolbar has no hi alias")
+        XCTAssertTrue(
+            key(2).waitForNonExistence(timeout: 5),
+            "the toolbar shows only tmux's two items, not the built-in keys"
+        )
+        // The relabelled key is still Escape to VoiceOver; it draws tmux's label, ⎋.
+        XCTAssertEqual(key(0).label, "Escape")
+        saveScreenshot(named: "toolbar-from-tmux")
+
+        hi.tap()
+        waitForReceivedInput(#"hi\r"#)
+    }
+
+    func testTmuxInsertAliasOpensComposerWithItsText() {
+        launchWithTmuxOptions([
+            "@voicemux-toolbar-default": "@note",
+            "@voicemux-alias-note": #"label=note insert="git commit -m ""#,
+        ])
+
+        let note = key(0)
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        let labelled = expectation(for: NSPredicate(format: "label == %@", "note"), evaluatedWith: note)
+        XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 10), .completed, "the toolbar has no note alias")
+
+        note.tap()
+        let field = app.textViews["terminal.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the composer didn't open")
+        XCTAssertEqual(field.value as? String, "git commit -m ")
+    }
+
+    /// With no tmux config the toolbar is the built-in one, as before: Control, Escape and Tab first, by their
+    /// names, Control still arming.
+    func testNoTmuxConfigKeepsTheBuiltInToolbar() {
+        launchWithTmuxOptions([:])
+        XCTAssertEqual((0..<3).map { key($0).label }, ["Control", "Escape", "Tab"])
+        key(0).tap()
+        XCTAssertEqual(key(0).value as? String, "Armed")
+        key(0).tap()
+        XCTAssertNotEqual(key(0).value as? String, "Armed")
+    }
+
+    /// A key tmux lists twice arms as one: both copies show armed, and either turns it off.
+    func testRepeatedModifierArmsBothCopies() {
+        launchWithTmuxOptions(["@voicemux-toolbar-default": "ctrl esc ctrl=^"])
+        let second = key(2)
+        XCTAssertTrue(second.waitForExistence(timeout: 10))
+        let labelled = expectation(for: NSPredicate(format: "label == %@", "Control"), evaluatedWith: second)
+        XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 10), .completed)
+
+        key(0).tap()
+        XCTAssertEqual(key(0).value as? String, "Armed")
+        XCTAssertEqual(second.value as? String, "Armed")
+        second.tap()
+        XCTAssertNotEqual(key(0).value as? String, "Armed")
+        XCTAssertNotEqual(second.value as? String, "Armed")
+    }
+}

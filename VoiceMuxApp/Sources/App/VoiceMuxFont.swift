@@ -29,6 +29,11 @@ enum VoiceMuxFont {
         Font.custom(faceName(for: weight), fixedSize: size)
     }
 
+    /// The UIKit font `fixed` draws with, to measure text it draws.
+    static func uiFixed(_ size: CGFloat, weight: Font.Weight = .regular) -> UIFont {
+        UIFont(name: faceName(for: weight), size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+    }
+
     /// UIKit font for a text style, scaled to the given traits' content size category
     /// (the current one when `traits` is nil).
     static func uiFont(

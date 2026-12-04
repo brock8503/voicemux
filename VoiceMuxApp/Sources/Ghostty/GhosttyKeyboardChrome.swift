@@ -44,6 +44,55 @@ enum GhosttyKeyboardChromeSizing {
         return max(1, Int(((width + spacing) / (keyWidth + spacing)).rounded(.down)))
     }
 
+    /// Pages of items of the given widths, in order: each holds as many as fit `width` with `spacing` between
+    /// them, and an item wider than a page has one to itself. Before the width is measured, three to a page.
+    /// With every item a key's width this is `keysPerPage` to a page.
+    static func toolbarPages(itemWidths: [CGFloat], width: CGFloat, spacing: CGFloat) -> [Range<Int>] {
+        guard width > 0 else {
+            return stride(from: 0, to: itemWidths.count, by: 3).map { $0..<min($0 + 3, itemWidths.count) }
+        }
+        var pages: [Range<Int>] = []
+        var start = 0
+        var used: CGFloat = 0
+        for (index, itemWidth) in itemWidths.enumerated() {
+            let needed = index == start ? itemWidth : used + spacing + itemWidth
+            if index > start, needed > width {
+                pages.append(start..<index)
+                start = index
+                used = itemWidth
+            } else {
+                used = needed
+            }
+        }
+        if start < itemWidths.count { pages.append(start..<itemWidths.count) }
+        return pages
+    }
+
+    /// The most characters of a text label a toolbar item grows to show; a longer one is cut short.
+    static let toolbarLabelMaxCharacters = 16
+    /// Room either side of a text label wider than a key.
+    static let toolbarLabelPadding: CGFloat = 8
+
+    /// A key keeps its fixed width under its own glyph or title, so the built-in toolbar looks as it always has.
+    /// A text label (an alias, a shortcut, a key tmux relabels) is at least a key wide and grows to fit, up to
+    /// `toolbarLabelMaxCharacters` characters. `measure` is the label font's width of a string.
+    static func toolbarItemWidth(
+        _ item: InputSurfaceItem,
+        keyWidth: CGFloat,
+        measure: (String) -> CGFloat
+    ) -> CGFloat {
+        if case .key(let key) = item.action, item.label == key.toolbarTitle { return keyWidth }
+        let widest = measure(String(repeating: "0", count: toolbarLabelMaxCharacters))
+        let labelWidth = min(measure(item.label), widest)
+        return max(keyWidth, ceil(labelWidth) + toolbarLabelPadding * 2)
+    }
+
+    /// What VoiceOver calls an item: a key by its name, whatever tmux labels it, anything else by its label.
+    static func toolbarItemAccessibilityLabel(_ item: InputSurfaceItem) -> String {
+        if case .key(let key) = item.action { return key.settingsTitle }
+        return item.label
+    }
+
     /// Toolbar key labels, sized so every label fits a compact key without shrinking.
     static let keyLabelFontSize: CGFloat = 12
     /// The disc behind an armed or pressed key, smaller than the key at either width: it stays clear of the page
@@ -180,7 +229,8 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     let isInteractionLocked: Bool
     let isCompact: Bool
     let armedModifiers: ShortcutModifiers
-    let toolbarKeys: TerminalToolbarKeys
+    /// The toolbar's keys, aliases and shortcuts, in order.
+    let toolbarItems: [InputSurfaceItem]
     /// The key page on show; the key group swipes between pages when there is more than one.
     @Binding var toolbarKeyPage: Int
     /// Whether the terminal is in front: Home only fades a terminal out, so the toolbar stays in place behind it.
@@ -203,9 +253,10 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     let onShowSessions: () -> Void
     let onOpenComposer: () -> Void
     let onToggleKeyboard: () -> Void
-    let onToggleModifier: (ShortcutModifiers) -> Void
     let onShowShortcuts: () -> Void
-    let sendKey: (GhosttySurfaceKeyEvent) -> Bool
+    /// Runs a tapped item: arms a modifier key, sends any other key or an alias, inserts an insert alias's text
+    /// in the composer, or runs a shortcut.
+    let onRunItem: (InputSurfaceItem) -> Bool
     let composerContent: () -> ComposerContent
     var allowsTerminalKeys = true
 
@@ -349,13 +400,19 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         keyAreaWidth = width
     }
 
-    /// The settings' keys in their order, regrouped into as many fixed-width keys as the group's width holds.
+    /// The toolbar's items in their order, regrouped into as many as the group's width holds: keys at their fixed
+    /// width, text labels as wide as they need.
     private var displayedKeyPages: [DisplayedKeyPage] {
-        let keys = toolbarKeys.values
-        let perPage = GhosttyKeyboardChromeSizing.keysPerPage(width: keyAreaWidth, keyWidth: toolbarKeyWidth, spacing: keySpacing)
-        return stride(from: 0, to: keys.count, by: perPage).map { start in
-            DisplayedKeyPage(start: start, values: Array(keys[start..<min(start + perPage, keys.count)]))
+        let keyWidth = toolbarKeyWidth
+        let font = VoiceMuxFont.uiFixed(GhosttyKeyboardChromeSizing.keyLabelFontSize, weight: .semibold)
+        let measure: (String) -> CGFloat = { ($0 as NSString).size(withAttributes: [.font: font]).width }
+        let widths = toolbarItems.map {
+            GhosttyKeyboardChromeSizing.toolbarItemWidth($0, keyWidth: keyWidth, measure: measure)
         }
+        return GhosttyKeyboardChromeSizing.toolbarPages(itemWidths: widths, width: keyAreaWidth, spacing: keySpacing)
+            .map { range in
+                DisplayedKeyPage(start: range.lowerBound, values: Array(zip(toolbarItems[range], widths[range])))
+            }
     }
 
     private var toolbarKeyWidth: CGFloat {
@@ -367,25 +424,33 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     }
 
     private func shownPageHoldsArmedKey(_ pages: [DisplayedKeyPage]) -> Bool {
-        pages[shownPageIndex(pages)].values.contains { key in key.modifier.map(armedModifiers.contains) ?? false }
+        pages[shownPageIndex(pages)].values.contains { isArmed($0.item) }
+    }
+
+    /// A modifier key is armed while its modifier is: a key tmux lists twice shows armed in both places.
+    private func isArmed(_ item: InputSurfaceItem) -> Bool {
+        guard case .key(let key) = item.action else { return false }
+        return key.modifier.map(armedModifiers.contains) ?? false
     }
 
     /// One page's keys. The first key of every page opens Shortcuts when held, so that stays one place
     /// whichever page is on show.
     private func keyPage(_ page: DisplayedKeyPage) -> some View {
         HStack(spacing: keySpacing) {
-            ForEach(Array(page.values.enumerated()), id: \.offset) { slot, key in
-                let isArmed = key.modifier.map(armedModifiers.contains) ?? false
+            ForEach(Array(page.values.enumerated()), id: \.offset) { slot, entry in
+                let item = entry.item
+                let isArmed = isArmed(item)
                 accessoryKey(
-                    title: key.toolbarTitle,
-                    accessibilityLabel: key.settingsTitle,
-                    accessibilityHint: toolbarKeyAccessibilityHint(key),
+                    title: item.label,
+                    accessibilityLabel: GhosttyKeyboardChromeSizing.toolbarItemAccessibilityLabel(item),
+                    accessibilityHint: toolbarItemAccessibilityHint(item),
                     accessibilityIdentifier: "terminal.toolbar-key.\(page.start + slot)",
                     accessibilityValue: isArmed ? "Armed" : nil,
+                    width: entry.width,
                     isArmed: isArmed,
                     onLongPress: slot == 0 ? onShowShortcuts : nil
                 ) {
-                    activateToolbarKey(key)
+                    onRunItem(item)
                 }
             }
         }
@@ -507,6 +572,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         accessibilityHint: String? = nil,
         accessibilityIdentifier: String,
         accessibilityValue: String? = nil,
+        width: CGFloat,
         isArmed: Bool = false,
         onLongPress: (() -> Void)? = nil,
         action: @escaping () -> Bool
@@ -518,7 +584,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             accessibilityIdentifier: accessibilityIdentifier,
             accessibilityValue: accessibilityValue,
             fontSize: GhosttyKeyboardChromeSizing.keyLabelFontSize,
-            width: toolbarKeyWidth,
+            width: width,
             height: GhosttyKeyboardChromeSizing.dockButtonHeight,
             isArmed: isArmed,
             isEnabled: areTerminalKeysUsable,
@@ -527,21 +593,22 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         )
     }
 
-    private func activateToolbarKey(_ key: TerminalToolbarKey) -> Bool {
-        if let modifier = key.modifier {
-            onToggleModifier(modifier)
-            return true
+    private func toolbarItemAccessibilityHint(_ item: InputSurfaceItem) -> String {
+        switch item.action {
+        case .key(let key):
+            if key.modifier != nil {
+                return "Arms \(key.settingsTitle) for the next terminal input."
+            }
+            return "Sends \(key.settingsTitle) to the terminal."
+        case .alias(let alias):
+            if let hint = alias.hint { return hint }
+            switch alias.action {
+            case .send: return "Sends \(item.label) to the terminal."
+            case .insert: return "Puts \(item.label) in the composer."
+            }
+        case .shortcut(let shortcut):
+            return shortcut.hint ?? "Runs the shortcut \(item.label)."
         }
-
-        guard let shortcutKey = key.shortcutKey else { return false }
-        return sendKey(.init(keyCode: shortcutKey.ghosttyKeyCode, mods: key.shortcutModifiers.ghosttyModifiers))
-    }
-
-    private func toolbarKeyAccessibilityHint(_ key: TerminalToolbarKey) -> String {
-        if key.modifier != nil {
-            return "Arms \(key.settingsTitle) for the next terminal input."
-        }
-        return "Sends \(key.settingsTitle) to the terminal."
     }
 
     private var dockButtonWidth: CGFloat {
@@ -929,10 +996,10 @@ extension View {
     }
 }
 
-/// One page of the toolbar's keys as shown; `start` numbers its keys across pages.
+/// One page of the toolbar's items as shown, each with its width; `start` numbers its items across pages.
 private struct DisplayedKeyPage {
     let start: Int
-    let values: [TerminalToolbarKey]
+    let values: [(item: InputSurfaceItem, width: CGFloat)]
 }
 
 private extension View {

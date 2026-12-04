@@ -156,9 +156,10 @@ struct GhosttyTerminalInputController: Equatable {
         modifierState.clear()
     }
 
-    /// A modifier whose key left the toolbar can't be seen or turned off any more, so it is dropped.
-    mutating func reconcileToolbarKeys(_ toolbarKeys: TerminalToolbarKeys) {
-        modifierState.clear(modifierState.armed.subtracting(toolbarKeys.modifiers))
+    /// A modifier whose key left the toolbar can't be seen or turned off any more, so it is dropped. `modifiers`
+    /// are those some key on the toolbar arms.
+    mutating func reconcileToolbarModifiers(_ modifiers: ShortcutModifiers) {
+        modifierState.clear(modifierState.armed.subtracting(modifiers))
     }
 
     /// `holdsTmuxPrefix` is the session's `holdsTmuxPrefixKey`. An armed modifier applies to the

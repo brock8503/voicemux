@@ -326,4 +326,18 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertTrue(revision.contains("\n1\n%end"), revision)
         XCTAssertEqual(tmux.answer(TmuxConfigMonitor.revisionCommand).components(separatedBy: "\n")[1], "1")
     }
+
+    /// The bytes a `send-keys -H` carries for a pane, which the received-input probe shows; other commands carry
+    /// none.
+    func testSendKeysHexIsTheInputAPaneReceives() {
+        XCTAssertEqual(SimulatedTmuxServer.sentInput(in: "send-keys -H -t %0 68 69"), Data("hi".utf8))
+        XCTAssertEqual(SimulatedTmuxServer.sentInput(in: "send-keys -H -t %3 0d"), Data([0x0D]))
+        XCTAssertNil(SimulatedTmuxServer.sentInput(in: "select-pane -t %0"))
+        XCTAssertNil(SimulatedTmuxServer.sentInput(in: "send-keys -t %1 'make test' Enter"))
+    }
+
+    func testReceivedInputEscapesControlCharacters() {
+        XCTAssertEqual(SimulatedTmuxInputProbe.describe(Data("hi\r".utf8)), #"hi\r"#)
+        XCTAssertEqual(SimulatedTmuxInputProbe.describe(Data([0x1B, 0x61, 0x0A, 0x01])), #"\ea\n\x01"#)
+    }
 }

@@ -676,8 +676,8 @@ final class GhosttyTerminalInputCoordinatorTests: XCTestCase {
         var controller = GhosttyTerminalInputController()
         controller.toggleModifier(.control)
 
-        controller.reconcileToolbarKeys(
-            TerminalToolbarKeys(first: .escape, second: .tab, third: .arrowUp)
+        controller.reconcileToolbarModifiers(
+            TerminalToolbarKeys(first: .escape, second: .tab, third: .arrowUp).modifiers
         )
 
         XCTAssertFalse(controller.isControlArmed)
@@ -688,8 +688,8 @@ final class GhosttyTerminalInputCoordinatorTests: XCTestCase {
         var controller = GhosttyTerminalInputController()
         controller.toggleModifier(.control)
 
-        controller.reconcileToolbarKeys(
-            TerminalToolbarKeys(first: .escape, second: .control, third: .tab)
+        controller.reconcileToolbarModifiers(
+            TerminalToolbarKeys(first: .escape, second: .control, third: .tab).modifiers
         )
 
         XCTAssertTrue(controller.isControlArmed)
@@ -700,14 +700,14 @@ final class GhosttyTerminalInputCoordinatorTests: XCTestCase {
         controller.toggleModifier(.control)
         controller.toggleModifier(.option)
 
-        controller.reconcileToolbarKeys(
-            TerminalToolbarKeys(first: .control, second: .escape, third: .tab)
+        controller.reconcileToolbarModifiers(
+            TerminalToolbarKeys(first: .control, second: .escape, third: .tab).modifiers
         )
         XCTAssertEqual(controller.armedModifiers, .control)
 
         controller.toggleModifier(.shift)
-        controller.reconcileToolbarKeys(
-            TerminalToolbarKeys(first: .control, second: .shift, third: .tab)
+        controller.reconcileToolbarModifiers(
+            TerminalToolbarKeys(first: .control, second: .shift, third: .tab).modifiers
         )
         XCTAssertEqual(controller.armedModifiers, [.control, .shift])
     }

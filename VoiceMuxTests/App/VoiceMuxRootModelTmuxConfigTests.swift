@@ -301,6 +301,56 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         }
     }
 
+    /// Each session's toolbar is its own server's: tmux's list where the server defines one, this device's
+    /// keys where it doesn't. The screen is handed the server's config with its ID, for the palette.
+    func testToolbarItemsFollowEachSessionsServer() async throws {
+        let fixture = try await makeFixture()
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        await fixture.model.connect(to: fixture.workspaceB.id)
+        try fixture.receive(
+            ["@voicemux-toolbar-default": "esc=⎋ @c", "@voicemux-alias-c": #"label=hi send="hi{Enter}""#],
+            on: fixture.workspaceA
+        )
+
+        let entries = fixture.model.activeTerminalScreenEntries
+        let a = try XCTUnwrap(entries.first { $0.id == fixture.workspaceA.id }).presentation
+        let b = try XCTUnwrap(entries.first { $0.id == fixture.workspaceB.id }).presentation
+        XCTAssertEqual(a.toolbarItems.map(\.label), ["⎋", "hi"])
+        XCTAssertEqual(a.toolbarItems.map(\.origin), [.tmux, .tmux])
+        XCTAssertEqual(a.tmuxConfig?.serverID, fixture.serverA.id)
+        XCTAssertEqual(a.tmuxConfig?.config.aliases["c"]?.label, "hi")
+        XCTAssertEqual(b.toolbarItems.map(\.action), TerminalToolbarKeys.default.values.map { .key($0) })
+        XCTAssertEqual(b.toolbarItems.map(\.origin), Array(repeating: .device, count: TerminalToolbarKeys.default.count))
+        XCTAssertNil(b.tmuxConfig)
+    }
+
+    /// This device's shortcut additions follow tmux's list, and the toolbar follows a new read of the options.
+    func testToolbarItemsAppendDeviceShortcutsAndFollowANewRead() async throws {
+        let shortcut = Shortcut(
+            collection: ShortcutCollectionID(rawValue: "mine"), title: "Review", sequence: .text("/review", submit: true),
+            sortIndex: 0
+        )
+        var device = TerminalSettings.default
+        device.toolbarAdditions = ["*": [.shortcut(shortcut.id)]]
+        let fixture = try await makeFixture(settings: device)
+        fixture.model.setDeviceShortcuts([shortcut])
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        try fixture.receive(["@voicemux-toolbar-default": "esc"], on: fixture.workspaceA)
+
+        func items() throws -> [InputSurfaceItem] {
+            try XCTUnwrap(fixture.model.activeTerminalScreenEntries.first { $0.id == fixture.workspaceA.id })
+                .presentation.toolbarItems
+        }
+        XCTAssertEqual(try items().map(\.label), ["esc", "Review"])
+        XCTAssertEqual(try items().map(\.origin), [.tmux, .device])
+
+        try fixture.receive(["@voicemux-toolbar-default": "tab esc"], on: fixture.workspaceA)
+        XCTAssertEqual(try items().map(\.label), ["tab", "esc", "Review"])
+
+        fixture.model.setDeviceShortcuts([])
+        XCTAssertEqual(try items().map(\.label), ["tab", "esc"], "a shortcut that's gone leaves the toolbar")
+    }
+
     func testProblemsIncludeParseAndResolverProblems() async throws {
         let fixture = try await makeFixture()
         await fixture.model.connect(to: fixture.workspaceA.id)

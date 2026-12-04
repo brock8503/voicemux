@@ -12,10 +12,19 @@ struct GhosttySurfaceScreenPresentation: Equatable {
     let sessionName: String
     let serverName: String
     let terminalTheme: TerminalTheme
-    let toolbarKeys: TerminalToolbarKeys
+    /// The toolbar's keys, aliases and shortcuts, resolved for the session's server.
+    let toolbarItems: [InputSurfaceItem]
+    /// The session's server's tmux config, nil when it has none; for the shortcut palette's tmux collections.
+    let tmuxConfig: TmuxSessionConfig?
     let loadingTitle: String
     /// The session's state as the root sees it, which says whether it is reconnecting.
     var runtimeState: TerminalRuntimeState = .connecting
+}
+
+/// The `@voicemux-*` config of the server a session is on, with that server's ID.
+struct TmuxSessionConfig: Equatable {
+    let serverID: UUID
+    let config: TmuxVoiceMuxConfig
 }
 
 struct GhosttyAttachmentInputOwnerProjection: Equatable {
@@ -750,8 +759,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     )
                 }
             }
-            .onChange(of: presentation.toolbarKeys) { _, toolbarKeys in
-                terminalInputController.reconcileToolbarKeys(toolbarKeys)
+            .onChange(of: presentation.toolbarItems) { _, items in
+                terminalInputController.reconcileToolbarModifiers(Self.modifiers(armedBy: items))
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) {
                 guard shouldHandleTerminalKeyboardNotification else { return }
@@ -1147,7 +1156,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             isInteractionLocked: composer.isSubmitting,
             isCompact: isCompact,
             armedModifiers: terminalInputController.armedModifiers,
-            toolbarKeys: presentation.toolbarKeys,
+            toolbarItems: presentation.toolbarItems,
             toolbarKeyPage: $toolbarKeyPage,
             isOnScreen: isSelected && !isTerminalCovered,
             topLevelNoun: model.topLevelNoun,
@@ -1163,9 +1172,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             onShowSessions: { openNavigationMenu(from: .session) },
             onOpenComposer: openComposer,
             onToggleKeyboard: toggleKeyboardChrome,
-            onToggleModifier: toggleModifier,
             onShowShortcuts: showShortcutPalette,
-            sendKey: performToolbarKey,
+            onRunItem: runInputSurfaceItem,
             composerContent: { selectedComposerBar() }
         )
     }
@@ -2074,6 +2082,79 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     private func showShortcutPalette() {
         terminalInputController.clearModifiers()
         withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) { isShortcutPalettePresented = true }
+    }
+
+    /// The modifiers some key among `items` arms.
+    private static func modifiers(armedBy items: [InputSurfaceItem]) -> ShortcutModifiers {
+        items.reduce(into: []) { modifiers, item in
+            if case .key(let key) = item.action, let modifier = key.modifier { modifiers.formUnion(modifier) }
+        }
+    }
+
+    /// Runs a toolbar, composer-row or palette item. Every caller that runs an `InputSurfaceItem` goes through
+    /// here, the toolbar's taps among them; the shortcut palette's tmux collections should too, rather than
+    /// running aliases themselves.
+    /// - A key arms its modifier (Control, Shift, Alt), or goes to the terminal as a toolbar key does, settling
+    ///   the keyboard's draft first.
+    /// - An alias runs as `runAlias` does.
+    /// - A shortcut runs as the palette's do.
+    /// Returns whether it ran or started; an alias or a shortcut sends after this returns.
+    @discardableResult
+    func runInputSurfaceItem(_ item: InputSurfaceItem) -> Bool {
+        switch item.action {
+        case .key(let key):
+            return activateToolbarKey(key)
+        case .alias(let alias):
+            return runAlias(alias)
+        case .shortcut(let shortcut):
+            executeShortcut(shortcut)
+            return true
+        }
+    }
+
+    /// Runs one of the session's server's tmux aliases. A `send` alias goes to this session's focused pane as
+    /// its steps say, through `ShortcutExecutor.execute(steps:)`, which refuses an alias with a step that can't
+    /// be sent before sending any; the armed modifiers don't apply to it, and are let go. An `insert` alias puts
+    /// its text in the composer's draft and opens the composer, sending nothing.
+    @discardableResult
+    func runAlias(_ alias: TmuxAlias) -> Bool {
+        switch alias.action {
+        case .send(let steps):
+            // The alias follows what was typed, so a draft is finished once before it.
+            guard keyboardResponderHandoff.resolveTerminalComposition(
+                for: .finish(preservingModifiers: false)
+            ) != .refused else { return false }
+            terminalInputController.clearModifiers()
+            Task { @MainActor in
+                let executor = ShortcutExecutor(
+                    sendText: { sendTerminalText($0, appliesModifiers: false) },
+                    sendKey: { sendTerminalKeyEvent($0, appliesModifiers: false) }
+                )
+                if await executor.execute(steps: steps) {
+                    isShortcutPalettePresented = false
+                }
+            }
+            return true
+        case .insert(let text):
+            guard !composer.isSubmitting else { return false }
+            withAnimation(GhosttyKeyboardChromeAnimation.composerTransition) {
+                composer.insert(text)
+            }
+            isShortcutPalettePresented = false
+            return true
+        }
+    }
+
+    /// A modifier key arms or lets go of its modifier; any other key goes to the terminal.
+    private func activateToolbarKey(_ key: TerminalToolbarKey) -> Bool {
+        if let modifier = key.modifier {
+            toggleModifier(modifier)
+            return true
+        }
+        guard let shortcutKey = key.shortcutKey else { return false }
+        return performToolbarKey(
+            GhosttySurfaceKeyEvent(keyCode: shortcutKey.ghosttyKeyCode, mods: key.shortcutModifiers.ghosttyModifiers)
+        )
     }
 
     private func executeShortcut(_ shortcut: Shortcut) {

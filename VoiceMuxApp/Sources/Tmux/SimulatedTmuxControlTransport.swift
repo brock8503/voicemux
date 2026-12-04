@@ -242,6 +242,10 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
                 continuation.finish()
                 return
             }
+            for command in line.components(separatedBy: " ; ") {
+                guard let input = SimulatedTmuxServer.sentInput(in: command) else { continue }
+                Task { @MainActor in SimulatedTmuxInputProbe.shared.append(input) }
+            }
             let resizes = server.resizes
             let answer = server.answer(String(line))
             continuation.yield(Data(answer.utf8))
@@ -667,6 +671,30 @@ struct SimulatedTmuxServer: Sendable {
     }
 
     // MARK: Parsing
+
+    /// The bytes `send-keys -H -t %<pane> <hex>...` sends a pane, as the client sends its input; nil for any
+    /// other command.
+    static func sentInput(in command: String) -> Data? {
+        let words = command.split(separator: " ").map(String.init)
+        guard words.first == "send-keys", words.contains("-H") else { return nil }
+        var bytes = Data()
+        var index = 1
+        while index < words.count {
+            let word = words[index]
+            if word == "-t" {
+                index += 2
+                continue
+            }
+            if word.hasPrefix("-") {
+                index += 1
+                continue
+            }
+            guard word.count == 2, let byte = UInt8(word, radix: 16) else { return nil }
+            bytes.append(byte)
+            index += 1
+        }
+        return bytes
+    }
 
     /// The id after `-t` when it has `prefix`: `-t @2` is window 2, `-t %4` pane 4.
     private func target(_ words: [String], _ prefix: Character) -> UInt64? {

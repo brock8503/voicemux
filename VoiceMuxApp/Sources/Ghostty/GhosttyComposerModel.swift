@@ -206,6 +206,14 @@ final class GhosttyComposerModel: ObservableObject {
         open()
     }
 
+    /// Puts `text` in the draft where the caret is when the composer opens, after what is already written (the
+    /// field puts its caret at the end of a draft changed from outside), and opens the composer. Nothing is sent.
+    func insert(_ text: String) {
+        guard !text.isEmpty else { return }
+        draft += text
+        open()
+    }
+
     /// Set while the agent's voice conversation has the microphone, so dictation never opens a second one.
     @Published var isDictationBlocked = false
 

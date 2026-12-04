@@ -200,6 +200,8 @@ struct ActiveTerminalScreenEntry: Identifiable {
 
     init(
         session: ActiveTerminalSession,
+        toolbarItems: [InputSurfaceItem],
+        tmuxConfig: TmuxSessionConfig?,
         runtime: TerminalRuntime,
         reconnectCarryover: GhosttyReconnectCarryover,
         attachmentTransferServiceFactory: @escaping @Sendable () -> any GhosttyAttachmentTransferService,
@@ -213,7 +215,8 @@ struct ActiveTerminalScreenEntry: Identifiable {
             sessionName: session.target.workspace.sessionName,
             serverName: session.target.server.displayName,
             terminalTheme: session.target.terminalSettings.theme,
-            toolbarKeys: session.target.terminalSettings.toolbarKeys,
+            toolbarItems: toolbarItems,
+            tmuxConfig: tmuxConfig,
             loadingTitle: TerminalRuntimeStatusPresentation.projection(
                 for: session.runtimeState
             ).loadingTitle ?? TerminalRuntimeStatusPresentation.defaultLoadingTitle,
@@ -601,6 +604,9 @@ final class VoiceMuxRootModel: ObservableObject {
     @Published private(set) var tmuxConfigs: [UUID: TmuxVoiceMuxConfig] = [:] {
         didSet { followOnScreenTerminalSettings() }
     }
+    /// This device's shortcuts, which the toolbar's device additions name; `setDeviceShortcuts` follows the
+    /// shortcut store.
+    @Published private(set) var deviceShortcuts: [Shortcut] = []
     /// The tmux config cache's writes, run one after another so a delete never lands before an earlier save.
     private var tmuxConfigCacheWrites: Task<Void, Never>?
     @Published private(set) var activeSessions: [ActiveTerminalSession] = [] {
@@ -711,12 +717,33 @@ final class VoiceMuxRootModel: ObservableObject {
         currentSetupID
     }
 
+    /// Follows the shortcut store, whose shortcuts the toolbar's device additions name.
+    func setDeviceShortcuts(_ shortcuts: [Shortcut]) {
+        guard deviceShortcuts != shortcuts else { return }
+        deviceShortcuts = shortcuts
+    }
+
+    /// The toolbar of a session on `serverID`: the server's tmux list, else this device's keys, then this
+    /// device's additions. No pane app profile yet, so the server's `default` list.
+    func toolbarItems(serverID: UUID) -> [InputSurfaceItem] {
+        InputSurfaceResolver.items(
+            kind: .toolbar,
+            profile: nil,
+            config: tmuxConfigs[serverID],
+            settings: effectiveTerminalSettings(serverID: serverID),
+            shortcuts: deviceShortcuts
+        )
+    }
+
     var activeTerminalScreenEntries: [ActiveTerminalScreenEntry] {
         activeSessions.map { session in
             let runtime = terminalRuntime(for: session)
             let serverTarget = runtime.target
+            let serverID = session.target.server.id
             return ActiveTerminalScreenEntry(
                 session: session,
+                toolbarItems: toolbarItems(serverID: serverID),
+                tmuxConfig: tmuxConfigs[serverID].map { TmuxSessionConfig(serverID: serverID, config: $0) },
                 runtime: runtime,
                 reconnectCarryover: reconnectCarryover(for: session.id),
                 attachmentTransferServiceFactory: { [dependencies, serverTarget] in

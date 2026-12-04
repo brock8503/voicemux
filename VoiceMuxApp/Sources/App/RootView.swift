@@ -1,3 +1,4 @@
+import Combine
 import SafariServices
 import SwiftUI
 import UIKit
@@ -66,6 +67,8 @@ private struct VoiceMuxRootContentView: View {
                 FailureView(message: message)
             }
         }
+        // The toolbar's device additions name shortcuts, so the model follows the store's.
+        .onReceive(shortcutStore.$snapshot.map(\.shortcuts).removeDuplicates()) { model.setDeviceShortcuts($0) }
         .task {
             for await event in tailscaleSSHCheckEvents {
                 handleTailscaleSSHCheckEvent(event)
@@ -80,6 +83,11 @@ private struct VoiceMuxRootContentView: View {
         .overlay(alignment: .topLeading) {
             if AgentDebugProbeModel.isActive {
                 AgentDebugProbeView()
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if SimulatedTmuxInputProbe.isActive {
+                SimulatedTmuxInputProbeView()
             }
         }
 #endif
