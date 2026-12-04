@@ -507,7 +507,7 @@ import GhosttyKit
     }
 
     /// A device shortcut by title, else an alias of the server the pane is on (the session on screen's), by
-    /// name, then by label. Either runs as a tap on it does.
+    /// name, then by label. Either runs as tapping it does.
     func runShortcut(named name: String, pane: String?) async throws {
         let shortcuts = try await loadShortcuts().filter { !$0.isHidden }
         let shown = try requireTerminal()
@@ -525,8 +525,10 @@ import GhosttyKit
         }
         if let alias, case .insert = alias.action {
             // Putting text in the composer's draft, as a tap on the alias does, isn't wired up for the agent yet.
+            // Typing the text into the pane would skip the edit the alias exists for, so the user taps it.
             throw AgentControlError.failed(
-                "\(alias.name) puts text in the composer, which the agent can't do yet. Use type_text instead."
+                "\(alias.name) puts text in the composer for the user to edit before sending, which the agent "
+                    + "can't do. Ask the user to tap it instead of typing the text into the pane."
             )
         }
         let executor: ShortcutExecutor

@@ -925,7 +925,7 @@ final class VoiceMuxAppControlTests: XCTestCase {
             XCTFail("ran an insert alias")
         } catch {
             XCTAssertEqual(error as? AgentControlError, .failed(
-                "ultra puts text in the composer, which the agent can't do yet. Use type_text instead."
+                "ultra puts text in the composer for the user to edit before sending, which the agent can't do. Ask the user to tap it instead of typing the text into the pane."
             ))
         }
     }
