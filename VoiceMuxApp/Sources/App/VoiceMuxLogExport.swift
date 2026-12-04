@@ -10,7 +10,9 @@ import UIKit
 enum VoiceMuxLogExport {
     struct Export {
         let url: URL
-        /// The text's first line and whether it holds a launch line, for UI tests.
+        /// The text's first line and whether it holds a launch line, for UI tests; with
+        /// `VOICEMUX_UI_TESTING_LOG_MARKERS` (strings a UI test typed, one per line), how many the ring or the
+        /// text holds.
         let summary: String
     }
 
@@ -33,8 +35,12 @@ enum VoiceMuxLogExport {
             systemLogFallback: ring.isEmpty ? systemLogLines() : [],
             reconnectLog: VoiceMuxReconnectLog.shared.formatted()
         )
-        let summary = (text.split(separator: "\n").first.map(String.init) ?? "")
+        var summary = (text.split(separator: "\n").first.map(String.init) ?? "")
             + (text.contains(" info app launch ") ? "; launch" : "; no launch")
+        if let markers = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TESTING_LOG_MARKERS"] {
+            let found = markers.split(separator: "\n").filter { ring.contains($0) || text.contains($0) }
+            summary += "; \(found.count) markers"
+        }
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("VoiceMux-logs-\(stamp(date))", isDirectory: true)
         try? FileManager.default.removeItem(at: folder)
