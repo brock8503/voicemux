@@ -795,8 +795,10 @@ private struct VoiceMuxWorkspaceShell: View {
                 ActiveTerminalSessionView(
                     entry: entry,
                     isSelected: isSelected,
-                    isAppSheetPresented: (isSessionSwitcherPresented || model.connectionSetup != nil)
-                        && isSelected,
+                    // Settings counts too: under it, the composer must not take the keyboard back when another
+                    // sheet (the share sheet) takes first responder.
+                    isAppSheetPresented: (isSessionSwitcherPresented || model.connectionSetup != nil
+                        || isTerminalSettingsPresented) && isSelected,
                     composer: composer,
                     shortcutStore: shortcutStore,
                     onReconnect: {
@@ -2714,13 +2716,6 @@ private struct TerminalSettingsView: View {
                 )
                     .font(VoiceMuxFont.footnote)
             }
-            .sheet(item: $exportedLogs) { logs in
-                VoiceMuxShareSheet(url: logs.url)
-                    .ignoresSafeArea()
-            }
-            .alert("Couldn't export the logs", isPresented: $logExportFailed) {
-                Button("OK", role: .cancel) {}
-            }
             .libraryHomeListRowSurface()
 
             Section(voiceMuxHeader: "About") {
@@ -2735,6 +2730,14 @@ private struct TerminalSettingsView: View {
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("settings.form")
+        // On the form, not a row: content inside a list can be torn down, and its sheet with it.
+        .sheet(item: $exportedLogs) { logs in
+            VoiceMuxShareSheet(url: logs.url)
+                .ignoresSafeArea()
+        }
+        .alert("Couldn't export the logs", isPresented: $logExportFailed) {
+            Button("OK", role: .cancel) {}
+        }
         .onAppear {
             settings = sourceSettings
             PresentationLog.screen("settings")

@@ -103,6 +103,48 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
 
     /// The Servers level has Settings at its top left, where the other levels have back, and a + as its last row
     /// that adds a server.
+    /// Export Logs from Settings over a terminal whose composer holds a draft: the share sheet stays up, over Settings,
+    /// long enough to save or AirDrop the file, and the composer doesn't take the keyboard back meanwhile.
+    func testExportLogsFromSettingsOverTheTerminalKeepsTheShareSheetUp() {
+        launchSeededSimulatorTerminal()
+        let composerToggle = app.buttons["terminal.composer.toggle"]
+        XCTAssertTrue(composerToggle.waitForExistence(timeout: 5))
+        composerToggle.tap()
+        let field = app.textViews["terminal.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        field.typeText("a draft")
+
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
+        app.buttons["terminal.navigation"].tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        let back = app.buttons["terminal.navigation.back"]
+        while back.waitForExistence(timeout: 1) { back.tap() }
+        app.buttons["terminal.navigation.settings"].tap()
+        let theme = app.descendants(matching: .any)["settings.theme"].firstMatch
+        XCTAssertTrue(theme.waitForExistence(timeout: 5), "Settings didn't open")
+
+        let export = app.buttons["settings.export-logs"]
+        for _ in 0..<10 where !export.isHittable {
+            settingsForm.swipeUp()
+        }
+        XCTAssertTrue(export.isHittable, "Export Logs isn't on screen")
+        export.tap()
+
+        let shareSheet = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == 'ActivityListView' OR identifier == 'UIActivityContentView'")
+        ).firstMatch
+        XCTAssertTrue(shareSheet.waitForExistence(timeout: 8), "no share sheet")
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        attach(app.screenshot(), name: "export-logs-after-3s")
+        XCTAssertTrue(shareSheet.exists, "the share sheet went away")
+        XCTAssertTrue(export.exists, "Settings went away under the share sheet")
+        XCTAssertFalse(
+            (field.value(forKey: "hasKeyboardFocus") as? Bool) ?? false,
+            "the composer took the keyboard back while a sheet was up"
+        )
+    }
+
     func testTheServersLevelOpensSettingsAndAddsAServer() {
         launchSeededSimulatorTerminal()
         let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
