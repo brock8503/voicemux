@@ -141,6 +141,12 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python3 scripts/test_sync_agent_tools.py
 
+      - name: Test log summary tool
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 tools/voicemux-log-summary/test_voicemux_log_summary.py
+
       - name: Test agent coverage gate
         shell: bash
         run: scripts/test_agent_coverage.sh

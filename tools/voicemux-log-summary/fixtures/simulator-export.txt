@@ -1,0 +1,818 @@
+VoiceMux logs
+App: 0.1.0 (18)
+GhosttyKit: 1.3.2-dev release-fast
+System: iOS 26.3.1
+Device: iPhone18,3-simulator
+Locale: en_US
+Exported: 2026-12-04T14:02:13.572Z
+
+== Open sessions ==
+None
+
+== Log ==
+2026-12-04T12:21:28.685Z info app launch version=0.1.0 build=18 ghosttykit="1.3.2-dev release-fast" system="iOS 26.3.1" device=iPhone18,3-simulator locale=en_US free_disk_mb=304751
+2026-12-04T12:21:28.720Z info app conditions thermal=nominal low_power=false footprint_mb=16
+2026-12-04T12:21:31.745Z info app lifecycle.phase phase=active sessions=0 footprint_mb=61
+2026-12-04T12:21:31.759Z info ui screen.shown screen=home
+2026-12-04T12:21:32.814Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:21:36.345Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:21:37.264Z info ui screen.shown screen=terminal
+2026-12-04T12:21:37.408Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:21:37.412Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:21:37.415Z info tmux state state=syncing from=attaching
+2026-12-04T12:21:37.425Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:21:37.425Z info tmux state state=ready
+2026-12-04T12:21:37.431Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:21:37.579Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:21:37.584Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:21:43.758Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:21:43.798Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:21:49.556Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:21:49.593Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:21:52.224Z info agent launch mode=text carries_on=false
+2026-12-04T12:21:52.243Z info agent phase phase=connecting mode=none conversation=1
+2026-12-04T12:21:52.706Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:21:52.925Z info agent phase phase=live mode=text conversation=1
+2026-12-04T12:21:53.886Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:22:04.708Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:22:05.101Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:22:09.996Z info ui screen.shown screen=home
+2026-12-04T12:22:09.997Z info ui screen.shown screen=home
+2026-12-04T12:22:24.209Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:22:24.435Z info ui screen.shown screen=terminal
+2026-12-04T12:22:24.561Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:22:24.563Z info tmux state state=syncing from=attaching
+2026-12-04T12:22:24.576Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:22:24.577Z info tmux state state=ready
+2026-12-04T12:22:24.579Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:22:24.741Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:22:24.745Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:22:30.372Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:22:30.408Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:22:36.039Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:22:36.071Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:22:38.909Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:22:41.105Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:22:49.367Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:22:49.806Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:22:54.609Z info ui screen.shown screen=home
+2026-12-04T12:22:54.610Z info ui screen.shown screen=home
+2026-12-04T12:23:08.557Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:23:08.699Z info ui screen.shown screen=terminal
+2026-12-04T12:23:08.793Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:23:08.794Z info tmux state state=syncing from=attaching
+2026-12-04T12:23:08.795Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:23:08.796Z info tmux state state=ready
+2026-12-04T12:23:08.798Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:23:08.950Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:23:08.954Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:23:14.555Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:23:14.590Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:23:20.038Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:23:20.065Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:23:22.718Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:23:24.717Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:23:32.285Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:23:32.602Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:23:37.517Z info ui screen.shown screen=home
+2026-12-04T12:23:37.519Z info ui screen.shown screen=home
+2026-12-04T12:23:50.889Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:23:51.022Z info ui screen.shown screen=terminal
+2026-12-04T12:23:51.108Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:23:51.109Z info tmux state state=syncing from=attaching
+2026-12-04T12:23:51.110Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:23:51.111Z info tmux state state=ready
+2026-12-04T12:23:51.112Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:23:51.263Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:23:51.267Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:23:56.821Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:23:56.849Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:24:02.421Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:24:02.449Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:24:05.198Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:24:07.204Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:24:14.829Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:24:15.140Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:24:19.923Z info ui screen.shown screen=home
+2026-12-04T12:24:19.924Z info ui screen.shown screen=home
+2026-12-04T12:24:33.222Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:24:33.360Z info ui screen.shown screen=terminal
+2026-12-04T12:24:33.453Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:24:33.454Z info tmux state state=syncing from=attaching
+2026-12-04T12:24:33.455Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:24:33.455Z info tmux state state=ready
+2026-12-04T12:24:33.457Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:24:33.607Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:24:33.611Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:24:39.105Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:24:39.133Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:24:44.671Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:24:44.704Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:24:47.394Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:24:49.384Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:24:56.827Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:24:57.225Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:25:02.050Z info ui screen.shown screen=home
+2026-12-04T12:25:02.051Z info ui screen.shown screen=home
+2026-12-04T12:25:15.556Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:25:15.698Z info ui screen.shown screen=terminal
+2026-12-04T12:25:15.787Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:25:15.787Z info tmux state state=syncing from=attaching
+2026-12-04T12:25:15.789Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:25:15.789Z info tmux state state=ready
+2026-12-04T12:25:15.791Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:25:15.935Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:25:15.938Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:25:21.488Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:25:21.515Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:25:27.121Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:25:27.150Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:25:29.942Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:25:31.999Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:25:39.709Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:25:40.003Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:25:44.789Z info ui screen.shown screen=home
+2026-12-04T12:25:44.790Z info ui screen.shown screen=home
+2026-12-04T12:25:58.122Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:25:58.273Z info ui screen.shown screen=terminal
+2026-12-04T12:25:58.381Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:25:58.382Z info tmux state state=syncing from=attaching
+2026-12-04T12:25:58.383Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:25:58.384Z info tmux state state=ready
+2026-12-04T12:25:58.386Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:25:58.552Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:25:58.556Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:26:04.204Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:26:04.236Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:26:09.872Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:26:09.908Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:26:12.607Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:26:14.712Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:26:22.592Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:26:22.910Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:26:27.748Z info ui screen.shown screen=home
+2026-12-04T12:26:27.749Z info ui screen.shown screen=home
+2026-12-04T12:26:41.505Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:26:41.644Z info ui screen.shown screen=terminal
+2026-12-04T12:26:41.740Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:26:41.741Z info tmux state state=syncing from=attaching
+2026-12-04T12:26:41.742Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:26:41.743Z info tmux state state=ready
+2026-12-04T12:26:41.744Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:26:41.927Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:26:41.932Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:26:47.555Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:26:47.589Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:26:53.171Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:26:53.206Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:26:55.954Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:26:58.051Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:27:05.443Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:27:05.722Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:27:10.629Z info ui screen.shown screen=home
+2026-12-04T12:27:10.630Z info ui screen.shown screen=home
+2026-12-04T12:27:24.372Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:27:24.523Z info ui screen.shown screen=terminal
+2026-12-04T12:27:24.612Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:27:24.613Z info tmux state state=syncing from=attaching
+2026-12-04T12:27:24.615Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:27:24.615Z info tmux state state=ready
+2026-12-04T12:27:24.617Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:27:24.755Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:27:24.759Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:27:30.187Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:27:30.215Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:27:35.804Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:27:35.834Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:27:38.587Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:27:40.698Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:27:49.070Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:27:49.385Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:27:54.226Z info ui screen.shown screen=home
+2026-12-04T12:27:54.227Z info ui screen.shown screen=home
+2026-12-04T12:28:07.921Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:28:08.058Z info ui screen.shown screen=terminal
+2026-12-04T12:28:08.148Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:28:08.149Z info tmux state state=syncing from=attaching
+2026-12-04T12:28:08.150Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:28:08.151Z info tmux state state=ready
+2026-12-04T12:28:08.152Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:28:08.291Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:28:08.295Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:28:13.837Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:28:13.866Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:28:19.520Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:28:19.551Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:28:22.312Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:28:24.420Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:28:32.254Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:28:32.682Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:28:37.568Z info ui screen.shown screen=home
+2026-12-04T12:28:37.569Z info ui screen.shown screen=home
+2026-12-04T12:50:56.325Z info app launch version=0.1.0 build=18 ghosttykit="1.3.2-dev release-fast" system="iOS 26.3.1" device=iPhone18,3-simulator locale=en_US free_disk_mb=304070
+2026-12-04T12:50:56.350Z info app conditions thermal=nominal low_power=false footprint_mb=15
+2026-12-04T12:50:58.935Z info app lifecycle.phase phase=active sessions=0 footprint_mb=62
+2026-12-04T12:50:58.944Z info ui screen.shown screen=home
+2026-12-04T12:50:59.878Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:51:03.670Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:51:04.542Z info ui screen.shown screen=terminal
+2026-12-04T12:51:04.667Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:51:04.671Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:51:04.675Z info tmux state state=syncing from=attaching
+2026-12-04T12:51:04.684Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:51:04.685Z info tmux state state=ready
+2026-12-04T12:51:04.690Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:51:04.868Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:51:04.873Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:51:10.563Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:51:10.595Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:51:16.146Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:51:16.176Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:51:18.796Z info agent launch mode=text carries_on=false
+2026-12-04T12:51:18.814Z info agent phase phase=connecting mode=none conversation=1
+2026-12-04T12:51:19.212Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:51:19.416Z info agent phase phase=live mode=text conversation=1
+2026-12-04T12:51:20.557Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:51:30.958Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:51:31.317Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:51:36.218Z info ui screen.shown screen=home
+2026-12-04T12:51:36.219Z info ui screen.shown screen=home
+2026-12-04T12:51:49.800Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:51:50.003Z info ui screen.shown screen=terminal
+2026-12-04T12:51:50.109Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:51:50.110Z info tmux state state=syncing from=attaching
+2026-12-04T12:51:50.119Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:51:50.120Z info tmux state state=ready
+2026-12-04T12:51:50.121Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:51:50.260Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:51:50.264Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:51:55.812Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:51:55.842Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:52:01.396Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:52:01.428Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:52:04.242Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:52:06.253Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:52:13.673Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:52:14.002Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:52:18.830Z info ui screen.shown screen=home
+2026-12-04T12:52:18.831Z info ui screen.shown screen=home
+2026-12-04T12:52:32.436Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:52:32.608Z info ui screen.shown screen=terminal
+2026-12-04T12:52:32.698Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:52:32.699Z info tmux state state=syncing from=attaching
+2026-12-04T12:52:32.701Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:52:32.701Z info tmux state state=ready
+2026-12-04T12:52:32.703Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:52:32.705Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:52:32.841Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:52:32.845Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:52:38.228Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:52:38.261Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:52:44.013Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:52:44.052Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:52:46.758Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:52:48.732Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:52:56.054Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:52:56.344Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:53:01.048Z info ui screen.shown screen=home
+2026-12-04T12:53:01.050Z info ui screen.shown screen=home
+2026-12-04T12:53:14.113Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:53:14.251Z info ui screen.shown screen=terminal
+2026-12-04T12:53:14.342Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:53:14.343Z info tmux state state=syncing from=attaching
+2026-12-04T12:53:14.344Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:53:14.345Z info tmux state state=ready
+2026-12-04T12:53:14.347Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:53:14.494Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:53:14.497Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:53:20.028Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:53:20.057Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:53:25.528Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:53:25.557Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:53:28.226Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:53:30.179Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:53:37.389Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:53:37.647Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:53:42.349Z info ui screen.shown screen=home
+2026-12-04T12:53:42.350Z info ui screen.shown screen=home
+2026-12-04T12:53:55.429Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:53:55.562Z info ui screen.shown screen=terminal
+2026-12-04T12:53:55.650Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:53:55.651Z info tmux state state=syncing from=attaching
+2026-12-04T12:53:55.652Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:53:55.653Z info tmux state state=ready
+2026-12-04T12:53:55.654Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:53:55.800Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:53:55.804Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:54:01.177Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:54:01.205Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:54:06.610Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:54:06.638Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:54:09.338Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:54:11.309Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:54:18.468Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:54:18.735Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:54:23.413Z info ui screen.shown screen=home
+2026-12-04T12:54:23.414Z info ui screen.shown screen=home
+2026-12-04T12:54:36.729Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:54:36.882Z info ui screen.shown screen=terminal
+2026-12-04T12:54:36.981Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:54:36.982Z info tmux state state=syncing from=attaching
+2026-12-04T12:54:36.984Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:54:36.984Z info tmux state state=ready
+2026-12-04T12:54:36.986Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:54:37.147Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:54:37.153Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:54:42.576Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:54:42.605Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:54:48.194Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:54:48.233Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:54:50.923Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:54:52.873Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:55:00.169Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:55:00.442Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:55:05.155Z info ui screen.shown screen=home
+2026-12-04T12:55:05.156Z info ui screen.shown screen=home
+2026-12-04T12:55:18.964Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:55:19.223Z info ui screen.shown screen=terminal
+2026-12-04T12:55:19.398Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:55:19.399Z info tmux state state=syncing from=attaching
+2026-12-04T12:55:19.402Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:55:19.402Z info tmux state state=ready
+2026-12-04T12:55:19.405Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:55:19.549Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:55:19.554Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:55:25.076Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:55:25.108Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:55:31.095Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:55:31.145Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:55:33.943Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:55:36.045Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:55:43.537Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:55:43.823Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:55:48.673Z info ui screen.shown screen=home
+2026-12-04T12:55:48.675Z info ui screen.shown screen=home
+2026-12-04T12:56:01.977Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:56:02.116Z info ui screen.shown screen=terminal
+2026-12-04T12:56:02.209Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:56:02.210Z info tmux state state=syncing from=attaching
+2026-12-04T12:56:02.211Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:56:02.212Z info tmux state state=ready
+2026-12-04T12:56:02.214Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:56:02.358Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:56:02.362Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:56:07.792Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:56:07.819Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:56:13.259Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:56:13.289Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:56:15.978Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:56:17.922Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:56:25.113Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:56:25.390Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:56:30.078Z info ui screen.shown screen=home
+2026-12-04T12:56:30.079Z info ui screen.shown screen=home
+2026-12-04T12:56:43.143Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:56:43.286Z info ui screen.shown screen=terminal
+2026-12-04T12:56:43.377Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:56:43.377Z info tmux state state=syncing from=attaching
+2026-12-04T12:56:43.379Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:56:43.379Z info tmux state state=ready
+2026-12-04T12:56:43.381Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:56:43.519Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:56:43.522Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:56:48.991Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:56:49.020Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:56:54.475Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:56:54.502Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:56:57.193Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:56:59.204Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:57:06.480Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:57:06.746Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:57:11.417Z info ui screen.shown screen=home
+2026-12-04T12:57:11.419Z info ui screen.shown screen=home
+2026-12-04T12:57:24.459Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T12:57:24.595Z info ui screen.shown screen=terminal
+2026-12-04T12:57:24.681Z info tmux state state=attaching from=detached(nil)
+2026-12-04T12:57:24.682Z info tmux state state=syncing from=attaching
+2026-12-04T12:57:24.683Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T12:57:24.684Z info tmux state state=ready
+2026-12-04T12:57:24.685Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T12:57:24.774Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:57:24.778Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T12:57:30.174Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T12:57:30.201Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:57:35.641Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T12:57:35.670Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T12:57:38.389Z info ui sheet.presented sheet=agent-drawer
+2026-12-04T12:57:40.391Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T12:57:47.641Z info ui sheet.dismissed sheet=agent-drawer
+2026-12-04T12:57:47.925Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T12:57:52.629Z info ui screen.shown screen=home
+2026-12-04T12:57:52.631Z info ui screen.shown screen=home
+2026-12-04T13:26:44.931Z info app launch version=0.1.0 build=18 ghosttykit="1.3.2-dev release-fast" system="iOS 26.3.1" device=iPhone18,3-simulator locale=en_US free_disk_mb=302943
+2026-12-04T13:26:44.958Z info app conditions thermal=nominal low_power=false footprint_mb=14
+2026-12-04T13:26:47.028Z info app lifecycle.phase phase=active sessions=0 footprint_mb=41
+2026-12-04T13:26:47.041Z info ui screen.shown screen=home
+2026-12-04T13:26:47.619Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T13:26:50.608Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T13:26:51.195Z info ui screen.shown screen=terminal
+2026-12-04T13:26:51.252Z info tmux state state=attaching from=detached(nil)
+2026-12-04T13:26:51.256Z info tmux state state=syncing from=attaching
+2026-12-04T13:26:51.268Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T13:26:51.268Z info tmux state state=ready
+2026-12-04T13:26:51.274Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T13:26:51.279Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:26:51.422Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:26:51.425Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:26:57.172Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T13:26:57.201Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:27:02.553Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T13:27:02.572Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:27:05.156Z info agent launch mode=text carries_on=false
+2026-12-04T13:27:05.182Z info agent phase phase=connecting mode=none conversation=1
+2026-12-04T13:27:05.538Z info ui sheet.presented sheet=agent-sheet
+2026-12-04T13:27:05.710Z info agent phase phase=live mode=text conversation=1
+2026-12-04T13:27:06.496Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T13:27:15.991Z info ui sheet.dismissed sheet=agent-sheet
+2026-12-04T13:27:16.206Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:27:20.920Z info ui screen.shown screen=home
+2026-12-04T13:27:20.921Z info ui screen.shown screen=home
+2026-12-04T13:27:33.739Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T13:27:33.823Z info ui screen.shown screen=terminal
+2026-12-04T13:27:33.865Z info tmux state state=attaching from=detached(nil)
+2026-12-04T13:27:33.866Z info tmux state state=syncing from=attaching
+2026-12-04T13:27:33.875Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T13:27:33.875Z info tmux state state=ready
+2026-12-04T13:27:33.876Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T13:27:33.879Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:27:33.981Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:27:33.983Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:27:39.303Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T13:27:39.321Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:27:44.587Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T13:27:44.607Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:27:47.229Z info ui sheet.presented sheet=agent-sheet
+2026-12-04T13:27:48.915Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T13:27:56.400Z info ui sheet.dismissed sheet=agent-sheet
+2026-12-04T13:27:56.552Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:28:01.262Z info ui screen.shown screen=home
+2026-12-04T13:28:01.263Z info ui screen.shown screen=home
+2026-12-04T13:28:13.856Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T13:28:13.921Z info ui screen.shown screen=terminal
+2026-12-04T13:28:13.970Z info tmux state state=attaching from=detached(nil)
+2026-12-04T13:28:13.971Z info tmux state state=syncing from=attaching
+2026-12-04T13:28:13.972Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T13:28:13.972Z info tmux state state=ready
+2026-12-04T13:28:13.973Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T13:28:13.991Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:28:14.113Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:28:14.116Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:28:19.402Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T13:28:19.421Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:28:24.719Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T13:28:24.737Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:28:27.395Z info ui sheet.presented sheet=agent-sheet
+2026-12-04T13:28:29.617Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T13:28:36.923Z info ui sheet.dismissed sheet=agent-sheet
+2026-12-04T13:28:37.101Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:28:41.717Z info ui screen.shown screen=home
+2026-12-04T13:28:41.717Z info ui screen.shown screen=home
+2026-12-04T13:28:54.053Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T13:28:54.098Z info ui screen.shown screen=terminal
+2026-12-04T13:28:54.127Z info tmux state state=attaching from=detached(nil)
+2026-12-04T13:28:54.128Z info tmux state state=syncing from=attaching
+2026-12-04T13:28:54.128Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T13:28:54.129Z info tmux state state=ready
+2026-12-04T13:28:54.130Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T13:28:54.146Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:28:54.264Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:28:54.267Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:28:59.436Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T13:28:59.454Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:29:04.736Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T13:29:04.756Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:29:07.374Z info ui sheet.presented sheet=agent-sheet
+2026-12-04T13:29:09.597Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T13:29:16.986Z info ui sheet.dismissed sheet=agent-sheet
+2026-12-04T13:29:17.191Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:29:21.781Z info ui screen.shown screen=home
+2026-12-04T13:29:21.782Z info ui screen.shown screen=home
+2026-12-04T13:29:33.886Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T13:29:33.925Z info ui screen.shown screen=terminal
+2026-12-04T13:29:33.950Z info tmux state state=attaching from=detached(nil)
+2026-12-04T13:29:33.950Z info tmux state state=syncing from=attaching
+2026-12-04T13:29:33.951Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T13:29:33.951Z info tmux state state=ready
+2026-12-04T13:29:33.952Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T13:29:33.966Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:29:34.054Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:29:34.056Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:29:39.269Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T13:29:39.286Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:29:44.552Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T13:29:44.571Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:29:47.105Z info ui sheet.presented sheet=agent-sheet
+2026-12-04T13:29:49.285Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T13:29:57.175Z info ui sheet.dismissed sheet=agent-sheet
+2026-12-04T13:29:57.356Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:30:02.086Z info ui screen.shown screen=home
+2026-12-04T13:30:02.087Z info ui screen.shown screen=home
+2026-12-04T13:30:14.370Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T13:30:14.529Z info ui screen.shown screen=terminal
+2026-12-04T13:30:14.569Z info tmux state state=attaching from=detached(nil)
+2026-12-04T13:30:14.569Z info tmux state state=syncing from=attaching
+2026-12-04T13:30:14.570Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T13:30:14.570Z info tmux state state=ready
+2026-12-04T13:30:14.571Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T13:30:14.597Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:30:14.691Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:30:14.695Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:30:20.019Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T13:30:20.041Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:30:25.319Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T13:30:25.338Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:30:27.886Z info ui sheet.presented sheet=agent-sheet
+2026-12-04T13:30:30.059Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T13:30:37.613Z info ui sheet.dismissed sheet=agent-sheet
+2026-12-04T13:30:37.817Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:30:42.461Z info ui screen.shown screen=home
+2026-12-04T13:30:42.461Z info ui screen.shown screen=home
+2026-12-04T13:30:54.703Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T13:30:54.746Z info ui screen.shown screen=terminal
+2026-12-04T13:30:54.773Z info tmux state state=attaching from=detached(nil)
+2026-12-04T13:30:54.774Z info tmux state state=syncing from=attaching
+2026-12-04T13:30:54.774Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T13:30:54.775Z info tmux state state=ready
+2026-12-04T13:30:54.776Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T13:30:54.790Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:30:54.880Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:30:54.882Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:31:00.201Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T13:31:00.219Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:31:05.568Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T13:31:05.588Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:31:08.154Z info ui sheet.presented sheet=agent-sheet
+2026-12-04T13:31:10.360Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T13:31:17.604Z info ui sheet.dismissed sheet=agent-sheet
+2026-12-04T13:31:17.832Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:31:22.535Z info ui screen.shown screen=home
+2026-12-04T13:31:22.536Z info ui screen.shown screen=home
+2026-12-04T13:31:34.802Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T13:31:34.843Z info ui screen.shown screen=terminal
+2026-12-04T13:31:34.869Z info tmux state state=attaching from=detached(nil)
+2026-12-04T13:31:34.869Z info tmux state state=syncing from=attaching
+2026-12-04T13:31:34.870Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T13:31:34.870Z info tmux state state=ready
+2026-12-04T13:31:34.871Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T13:31:34.886Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:31:34.972Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:31:34.974Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:31:40.185Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T13:31:40.203Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:31:45.485Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T13:31:45.502Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:31:48.089Z info ui sheet.presented sheet=agent-sheet
+2026-12-04T13:31:50.417Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T13:31:57.631Z info ui sheet.dismissed sheet=agent-sheet
+2026-12-04T13:31:57.845Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:32:02.451Z info ui screen.shown screen=home
+2026-12-04T13:32:02.452Z info ui screen.shown screen=home
+2026-12-04T13:32:14.852Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T13:32:14.896Z info ui screen.shown screen=terminal
+2026-12-04T13:32:14.924Z info tmux state state=attaching from=detached(nil)
+2026-12-04T13:32:14.925Z info tmux state state=syncing from=attaching
+2026-12-04T13:32:14.926Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T13:32:14.926Z info tmux state state=ready
+2026-12-04T13:32:14.927Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T13:32:14.943Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:32:15.000Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:32:15.002Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:32:20.251Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T13:32:20.267Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:32:25.568Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T13:32:25.587Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:32:28.206Z info ui sheet.presented sheet=agent-sheet
+2026-12-04T13:32:30.506Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T13:32:37.895Z info ui sheet.dismissed sheet=agent-sheet
+2026-12-04T13:32:38.041Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:32:42.751Z info ui screen.shown screen=home
+2026-12-04T13:32:42.752Z info ui screen.shown screen=home
+2026-12-04T13:32:54.868Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T13:32:54.907Z info ui screen.shown screen=terminal
+2026-12-04T13:32:54.933Z info tmux state state=attaching from=detached(nil)
+2026-12-04T13:32:54.934Z info tmux state state=syncing from=attaching
+2026-12-04T13:32:54.934Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T13:32:54.935Z info tmux state state=ready
+2026-12-04T13:32:54.935Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T13:32:54.949Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:32:55.002Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:32:55.003Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:33:00.402Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T13:33:00.424Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:33:05.701Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T13:33:05.718Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:33:08.267Z info ui sheet.presented sheet=agent-sheet
+2026-12-04T13:33:10.540Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T13:33:18.035Z info ui sheet.dismissed sheet=agent-sheet
+2026-12-04T13:33:18.181Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:33:22.835Z info ui screen.shown screen=home
+2026-12-04T13:33:22.836Z info ui screen.shown screen=home
+2026-12-04T13:35:11.300Z info app launch version=0.1.0 build=18 ghosttykit="1.3.2-dev release-fast" system="iOS 26.3.1" device=iPhone18,3-simulator locale=en_US free_disk_mb=302735
+2026-12-04T13:35:11.328Z info app conditions thermal=nominal low_power=false footprint_mb=14
+2026-12-04T13:35:13.176Z info app lifecycle.phase phase=active sessions=0 footprint_mb=42
+2026-12-04T13:35:13.185Z info ui screen.shown screen=home
+2026-12-04T13:35:13.689Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T13:35:16.688Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T13:35:17.291Z info ui screen.shown screen=terminal
+2026-12-04T13:35:17.322Z info tmux state state=attaching from=detached(nil)
+2026-12-04T13:35:17.326Z info tmux state state=syncing from=attaching
+2026-12-04T13:35:17.333Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T13:35:17.334Z info tmux state state=ready
+2026-12-04T13:35:17.338Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T13:35:17.365Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:35:17.504Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:35:17.508Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:35:23.185Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T13:35:23.212Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:35:28.534Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T13:35:28.552Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:35:31.081Z info agent launch mode=text carries_on=false
+2026-12-04T13:35:31.100Z info agent phase phase=connecting mode=none conversation=1
+2026-12-04T13:35:31.357Z info ui sheet.presented sheet=agent-sheet
+2026-12-04T13:35:31.477Z info agent phase phase=live mode=text conversation=1
+2026-12-04T13:35:32.351Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T13:35:41.830Z info ui sheet.dismissed sheet=agent-sheet
+2026-12-04T13:35:42.092Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:35:46.795Z info ui screen.shown screen=home
+2026-12-04T13:35:46.796Z info ui screen.shown screen=home
+2026-12-04T13:35:58.986Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T13:35:59.069Z info ui screen.shown screen=terminal
+2026-12-04T13:35:59.087Z info tmux state state=attaching from=detached(nil)
+2026-12-04T13:35:59.087Z info tmux state state=syncing from=attaching
+2026-12-04T13:35:59.095Z info tmux topology windows=1 panes=2 removed=0 revision=1 first=true
+2026-12-04T13:35:59.095Z info tmux state state=ready
+2026-12-04T13:35:59.096Z info tmux topology windows=1 panes=2 removed=0 revision=2 first=false
+2026-12-04T13:35:59.116Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:35:59.229Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:35:59.231Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T13:36:04.701Z info tmux topology windows=1 panes=2 removed=0 revision=3 first=false
+2026-12-04T13:36:04.726Z info terminal pane.switched from=0 to=1 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:36:10.033Z info tmux topology windows=1 panes=2 removed=0 revision=4 first=false
+2026-12-04T13:36:10.051Z info terminal pane.switched from=1 to=0 zoomed=false surface_cells=41x61 tmux_cells=41x44
+2026-12-04T13:36:12.809Z info ui sheet.presented sheet=agent-sheet
+2026-12-04T13:36:14.978Z info tmux clientSize.sent cols=50 rows=17
+2026-12-04T13:36:22.417Z info ui sheet.dismissed sheet=agent-sheet
+2026-12-04T13:36:22.582Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T13:36:27.303Z info ui screen.shown screen=home
+2026-12-04T13:36:27.304Z info ui screen.shown screen=home
+2026-12-04T14:01:16.250Z info app launch version=0.1.0 build=18 ghosttykit="1.3.2-dev release-fast" system="iOS 26.3.1" device=iPhone18,3-simulator locale=en_US free_disk_mb=302456
+2026-12-04T14:01:16.277Z info app conditions thermal=nominal low_power=false footprint_mb=15
+2026-12-04T14:01:18.469Z info app lifecycle.phase phase=active sessions=0 footprint_mb=42
+2026-12-04T14:01:18.482Z info ui screen.shown screen=home
+2026-12-04T14:01:19.019Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T14:01:21.958Z info ssh auth.resolved server="UI Test Server" user=tester method=password
+2026-12-04T14:01:22.499Z debug terminal diag responder.update enabled=false wasEnabled=false wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=false
+2026-12-04T14:01:22.519Z info ui screen.shown screen=terminal
+2026-12-04T14:01:22.521Z debug tmux viewport viewport.bottomChrome old=0.0 new=120.0 rendered=120.0 keyboardMode=hidden renderedMode=hidden softwareKeyboardVisible=false overlap=0.0
+2026-12-04T14:01:22.528Z debug terminal perf thread=main viewport.live size=402.0x726.0 previous=1.0x1.0 frozen=false holdReasons=none transitionActive=false transitionTarget=nil awaitingSystem=false
+2026-12-04T14:01:22.528Z debug terminal perf thread=main viewport.live applied size=402.0x726.0
+2026-12-04T14:01:22.547Z info tmux state state=attaching from=detached(nil)
+2026-12-04T14:01:22.550Z info tmux state state=syncing from=attaching
+2026-12-04T14:01:22.554Z debug terminal diag responder.update enabled=false wasEnabled=false wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=false
+2026-12-04T14:01:22.561Z debug terminal perf thread= tmuxFeed bytes=53 wait_ms=0.000 apply_ms=126352517.566 outbound_bytes=219 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:22.562Z debug terminal perf thread= tmuxFeed bytes=28 wait_ms=0.000 apply_ms=126352528.876 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:22.562Z debug terminal perf thread= tmuxFeed bytes=24 wait_ms=0.000 apply_ms=126352529.097 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:22.567Z info tmux topology windows=1 panes=1 removed=0 revision=1 first=true
+2026-12-04T14:01:22.568Z info tmux state state=ready
+2026-12-04T14:01:22.571Z debug terminal perf thread= tmuxFeed bytes=85 wait_ms=0.000 apply_ms=126352537.577 outbound_bytes=756 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:22.571Z debug terminal perf thread= tmuxFeed bytes=30 wait_ms=0.000 apply_ms=126352538.149 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:22.572Z info tmux topology windows=1 panes=1 removed=0 revision=2 first=false
+2026-12-04T14:01:22.574Z debug terminal perf thread= tmuxFeed bytes=211 wait_ms=0.000 apply_ms=126352541.341 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:22.578Z debug terminal perf thread=main viewport.live size=402.0x590.3 previous=402.0x726.0 frozen=false holdReasons=none transitionActive=false transitionTarget=nil awaitingSystem=false
+2026-12-04T14:01:22.579Z debug terminal perf thread=main viewport.live applied size=402.0x590.3
+2026-12-04T14:01:22.583Z info tmux clientSize.sent cols=50 rows=33
+2026-12-04T14:01:22.584Z debug terminal perf thread= tmuxFeed bytes=256 wait_ms=0.000 apply_ms=126352550.568 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:22.584Z debug terminal perf thread= tmuxFeed bytes=26 wait_ms=0.000 apply_ms=126352550.882 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:22.587Z debug terminal diag responder.update enabled=false wasEnabled=false wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=false
+2026-12-04T14:01:22.609Z debug terminal diag responder.didMoveToWindow hasWindow=true enabled=false pending=false firstResponder=false token=[redacted]
+2026-12-04T14:01:22.689Z debug terminal diag responder.update enabled=false wasEnabled=false wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:22.707Z debug terminal perf thread= tmuxFeed bytes=34 wait_ms=0.000 apply_ms=126352673.510 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:22.714Z info terminal pane.resized pane=0 surface_cells=83x61 surface_px=1992x3233 tmux_cells=83x44 overscan_rows=17 mismatch=false
+2026-12-04T14:01:22.743Z debug terminal diag scroll.update attach old=nil new=CA3A8757 bounds=0.0x0.0@0.0,0.0 surface={surface=CA3A8757 handle=0x0000000180008000 visible=true focused=true view=664.0x1077.7@0.0,0.0 bounds=664.0x1077.7@0.0,0.0 size=83x61 cells 1992x3233px cell=24x53 scroll=total:44 offset:0 len:44 route:viewport}
+2026-12-04T14:01:22.748Z debug terminal diag responder.update enabled=false wasEnabled=false wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:22.829Z debug terminal perf thread= tmuxFeed bytes=31 wait_ms=0.000 apply_ms=126352795.959 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:22.830Z debug terminal diag terminalPane.firstFrame pane=0 attached=true size=1992x3233
+2026-12-04T14:01:22.834Z debug terminal perf thread= tmuxFeed bytes=34 wait_ms=0.000 apply_ms=126352801.003 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:22.847Z debug terminal diag responder.update enabled=true wasEnabled=false wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:22.847Z debug terminal diag responder.inputSurface nil -> CA3A8757
+2026-12-04T14:01:22.865Z debug terminal diag responder.composition action=cancel outcome=noDraft
+2026-12-04T14:01:24.637Z debug terminal perf thread= tmuxFeed bytes=46905 wait_ms=0.000 apply_ms=126354604.215 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:29.282Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:38.612Z warning ssh transport.closed reason=transportClosed state=ready
+2026-12-04T14:01:38.620Z info tmux state state=detached(Optional(VoiceMux.TmuxSessionController.DetachReason.transportClosed)) from=ready
+2026-12-04T14:01:38.660Z debug terminal diag responder.update enabled=true wasEnabled=false wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=false
+2026-12-04T14:01:38.671Z debug terminal diag scroll.update attach old=nil new=CA3A8757 bounds=0.0x0.0@0.0,0.0 surface={surface=CA3A8757 handle=0x0000000180008000 visible=true focused=true view=664.0x1077.7@0.0,14348.7 bounds=664.0x1077.7@0.0,0.0 size=83x61 cells 1992x3233px cell=24x53 scroll=total:885 offset:812 len:44 route:viewport}
+2026-12-04T14:01:38.693Z debug terminal diag scroll.update attach old=CA3A8757 new=CA3A8757 bounds=664.0x1077.7@0.0,0.0 surface={surface=CA3A8757 handle=0x0000000180008000 visible=true focused=true view=664.0x1077.7@0.0,14348.7 bounds=664.0x1077.7@0.0,0.0 size=83x61 cells 1992x3233px cell=24x53 scroll=total:885 offset:812 len:44 route:viewport}
+2026-12-04T14:01:38.694Z debug terminal diag responder.update enabled=false wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:38.694Z debug terminal diag responder.inputSurface CA3A8757 -> nil
+2026-12-04T14:01:38.694Z debug terminal diag responder.composition action=cancel outcome=noDraft
+2026-12-04T14:01:38.708Z debug tmux viewport viewport.bottomChrome old=0.0 new=120.0 rendered=120.0 keyboardMode=hidden renderedMode=hidden softwareKeyboardVisible=false overlap=0.0
+2026-12-04T14:01:38.708Z debug terminal perf thread=main viewport.live size=402.0x726.0 previous=1.0x1.0 frozen=false holdReasons=none transitionActive=false transitionTarget=nil awaitingSystem=false
+2026-12-04T14:01:38.708Z debug terminal perf thread=main viewport.live applied size=402.0x726.0
+2026-12-04T14:01:38.711Z info terminal pane.resized pane=0 surface_cells=83x57 surface_px=1992x3021 tmux_cells=83x44 overscan_rows=13 mismatch=false
+2026-12-04T14:01:38.712Z info terminal pane.resized pane=0 surface_cells=83x53 surface_px=1992x2809 tmux_cells=83x44 overscan_rows=9 mismatch=false
+2026-12-04T14:01:38.722Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=false
+2026-12-04T14:01:38.726Z debug terminal diag scroll.update attach old=CA3A8757 new=CA3A8757 bounds=0.0x0.0@0.0,0.0 surface={surface=CA3A8757 handle=0x0000000180008000 visible=true focused=true view=664.0x936.3@0.0,14348.7 bounds=664.0x936.3@0.0,0.0 size=83x53 cells 1992x2809px cell=24x53 scroll=total:885 offset:812 len:44 route:viewport}
+2026-12-04T14:01:38.732Z debug terminal diag responder.composition action=cancel outcome=noDraft
+2026-12-04T14:01:38.733Z debug terminal perf thread=main viewport.live size=402.0x590.3 previous=402.0x726.0 frozen=false holdReasons=none transitionActive=false transitionTarget=nil awaitingSystem=false
+2026-12-04T14:01:38.733Z debug terminal perf thread=main viewport.live applied size=402.0x590.3
+2026-12-04T14:01:38.736Z info terminal pane.resized pane=0 surface_cells=83x57 surface_px=1992x3021 tmux_cells=83x44 overscan_rows=13 mismatch=false
+2026-12-04T14:01:38.737Z info terminal pane.resized pane=0 surface_cells=83x61 surface_px=1992x3233 tmux_cells=83x44 overscan_rows=17 mismatch=false
+2026-12-04T14:01:38.742Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=false
+2026-12-04T14:01:38.746Z debug terminal diag scroll.update attach old=CA3A8757 new=CA3A8757 bounds=0.0x0.0@0.0,0.0 surface={surface=CA3A8757 handle=0x0000000180008000 visible=true focused=true view=664.0x1077.7@0.0,14348.7 bounds=664.0x1077.7@0.0,0.0 size=83x61 cells 1992x3233px cell=24x53 scroll=total:885 offset:812 len:44 route:viewport}
+2026-12-04T14:01:38.759Z debug terminal diag responder.didMoveToWindow hasWindow=true enabled=true pending=false firstResponder=false token=[redacted]
+2026-12-04T14:01:38.767Z debug terminal diag responder.didMoveToWindow hasWindow=false enabled=false pending=false firstResponder=false token=[redacted]
+2026-12-04T14:01:41.803Z info tmux state state=attaching from=detached(nil)
+2026-12-04T14:01:41.804Z info tmux state state=syncing from=attaching
+2026-12-04T14:01:41.804Z debug terminal perf thread= tmuxFeed bytes=53 wait_ms=0.000 apply_ms=126371770.894 outbound_bytes=219 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:41.804Z debug terminal perf thread= tmuxFeed bytes=28 wait_ms=0.000 apply_ms=126371771.259 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:41.805Z debug terminal perf thread= tmuxFeed bytes=24 wait_ms=0.000 apply_ms=126371771.563 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:41.805Z info tmux topology windows=1 panes=1 removed=0 revision=1 first=true
+2026-12-04T14:01:41.805Z info tmux state state=ready
+2026-12-04T14:01:41.806Z debug terminal perf thread= tmuxFeed bytes=85 wait_ms=0.000 apply_ms=126371772.779 outbound_bytes=756 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:41.806Z debug terminal perf thread= tmuxFeed bytes=30 wait_ms=0.000 apply_ms=126371773.146 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:41.809Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:41.827Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:41.876Z info tmux topology windows=1 panes=1 removed=0 revision=2 first=false
+2026-12-04T14:01:41.877Z debug terminal perf thread= tmuxFeed bytes=33160 wait_ms=0.000 apply_ms=126371844.272 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:41.878Z debug terminal perf thread= tmuxFeed bytes=34 wait_ms=0.000 apply_ms=126371844.588 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:41.885Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:41.910Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:41.922Z info terminal pane.resized pane=0 surface_cells=83x61 surface_px=1992x3233 tmux_cells=83x44 overscan_rows=17 mismatch=false
+2026-12-04T14:01:41.923Z debug terminal perf thread= tmuxFeed bytes=34 wait_ms=0.000 apply_ms=126371889.847 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:41.931Z debug terminal diag scroll.update attach old=nil new=165E893E bounds=0.0x0.0@0.0,0.0 surface={surface=165E893E handle=0x0000000180180000 visible=true focused=true view=664.0x1077.7@0.0,0.0 bounds=664.0x1077.7@0.0,0.0 size=83x61 cells 1992x3233px cell=24x53 scroll=total:888 offset:844 len:44 route:viewport}
+2026-12-04T14:01:41.933Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:41.952Z debug terminal diag terminalPane.firstFrame pane=0 attached=true size=1992x3233
+2026-12-04T14:01:41.961Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:41.961Z debug terminal diag responder.inputSurface nil -> 165E893E
+2026-12-04T14:01:41.961Z debug terminal diag responder.composition action=cancel outcome=noDraft
+2026-12-04T14:01:41.970Z info reconnect anchor.carried panes=1 scrolled=1
+2026-12-04T14:01:41.976Z info reconnect anchor.restored rows_above_bottom=29 findable=true found=true distance=-3 history_rows=844
+2026-12-04T14:01:41.985Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:41.998Z debug terminal perf thread= tmuxFeed bytes=26 wait_ms=0.000 apply_ms=126371965.168 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:42.011Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:47.088Z info ui composer.opened
+2026-12-04T14:01:47.198Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:47.208Z debug tmux viewport viewport.bottomChrome old=120.0 new=184.0 rendered=184.0 keyboardMode=hidden renderedMode=hidden softwareKeyboardVisible=false overlap=0.0
+2026-12-04T14:01:47.221Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:47.229Z debug terminal perf thread=main viewport.live size=402.0x526.3 previous=402.0x590.3 frozen=false holdReasons=none transitionActive=false transitionTarget=nil awaitingSystem=false
+2026-12-04T14:01:47.229Z debug terminal perf thread=main viewport.live applied size=402.0x526.3
+2026-12-04T14:01:47.230Z info tmux clientSize.sent cols=50 rows=29
+2026-12-04T14:01:47.230Z info terminal pane.resized pane=0 surface_cells=83x64 surface_px=1992x3392 tmux_cells=83x44 overscan_rows=20 mismatch=false
+2026-12-04T14:01:47.244Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:47.273Z debug terminal perf thread= tmuxFeed bytes=264 wait_ms=0.000 apply_ms=126377240.230 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:49.508Z info dictation start.requested id=1
+2026-12-04T14:01:49.516Z info dictation phase phase=starting id=1 elapsed_ms=8.366
+2026-12-04T14:01:49.516Z debug terminal perf thread=main composer.dictation.startup event=ui.tap id=1 elapsed_ms=0.000
+2026-12-04T14:01:49.516Z debug terminal perf thread=main composer.dictation.startup event=authorization.resolved id=1 result=authorized elapsed_ms=9.069
+2026-12-04T14:01:49.539Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:49.699Z info dictation phase phase=recording id=1 elapsed_ms=191.254
+2026-12-04T14:01:52.519Z debug terminal composer.burst passes=1 max_ms=190.302 mean_ms=190.302 reason=idle
+2026-12-04T14:01:52.970Z debug terminal perf thread=main composer.dictation.stopTapped
+2026-12-04T14:01:52.971Z info dictation phase phase=transcribing id=1 elapsed_ms=3463.762
+2026-12-04T14:01:52.972Z debug terminal perf thread=main composer.dictation.finishRequested id=1
+2026-12-04T14:01:52.985Z info dictation phase phase=idle id=2
+2026-12-04T14:01:53.007Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:53.017Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:53.156Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:55.372Z debug terminal perf thread= tmuxFeed bytes=44 wait_ms=0.000 apply_ms=126385338.673 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:55.440Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:01:55.482Z debug terminal perf thread= tmuxFeed bytes=34 wait_ms=0.000 apply_ms=126385448.952 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:57.624Z debug terminal perf thread= tmuxFeed bytes=44 wait_ms=0.000 apply_ms=126387591.471 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:57.625Z debug terminal perf thread= tmuxFeed bytes=34 wait_ms=0.000 apply_ms=126387591.764 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:59.625Z debug terminal perf thread= tmuxFeed bytes=44 wait_ms=0.000 apply_ms=126389591.799 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:01:59.625Z debug terminal perf thread= tmuxFeed bytes=34 wait_ms=0.000 apply_ms=126389592.135 outbound_bytes=0 result=ghostty_tmux_result_e(rawValue: 0)
+2026-12-04T14:02:01.101Z debug terminal diag responder.update enabled=true wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:02:01.108Z debug terminal perf thread=main viewport.freeze begin reason=coveredPresentation effective=402.0x526.3 live=402.0x526.3 holdReasons=coveredPresentation
+2026-12-04T14:02:01.109Z info ui sheet.presented sheet=terminal-settings
+2026-12-04T14:02:01.117Z debug terminal diag responder.update enabled=false wasEnabled=true wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+2026-12-04T14:02:01.117Z debug terminal diag responder.inputSurface 165E893E -> nil
+2026-12-04T14:02:01.117Z debug terminal diag responder.composition action=cancel outcome=noDraft
+2026-12-04T14:02:01.338Z info ui screen.shown screen=settings
+2026-12-04T14:02:01.837Z debug terminal diag responder.update enabled=false wasEnabled=false wantsFirstResponder=false previousWantsFirstResponder=false token=[redacted] previousToken=[redacted] firstResponder=false hasWindow=true
+
+== Reconnects ==
+VoiceMux reconnect log (13 events)
+2026-12-04T14:01:16.278Z launch
+2026-12-04T14:01:18.466Z phase phase=active
+2026-12-04T14:01:22.010Z runtimeState session=93FA215B source=runtime state=disconnected_unknown outcome=missing_session frame=none
+2026-12-04T14:01:22.531Z runtimeState session=93FA215B source=runtime state=connecting outcome=applied frame=none
+2026-12-04T14:01:22.834Z runtimeState session=93FA215B source=readiness state=connected outcome=applied frame=none
+2026-12-04T14:01:38.621Z runtimeState session=93FA215B source=runtime state=disconnected_transport_io outcome=reconnect_started_transport_loss frame=none
+2026-12-04T14:01:38.621Z reconnect.begin session=93FA215B source=transport_loss
+2026-12-04T14:01:38.629Z lastScreen session=93FA215B source=transport_loss state=disconnected_transport_io decision=freeze kept=live
+2026-12-04T14:01:38.632Z runtimeState session=93FA215B source=runtime state=disconnected_unknown outcome=stale frame=kept
+2026-12-04T14:01:38.632Z runtimeState session=93FA215B source=runtime state=connecting outcome=stale frame=kept
+2026-12-04T14:01:41.967Z screenDrawn session=93FA215B
+2026-12-04T14:01:41.976Z thaw session=93FA215B reason=screen_drawn
+2026-12-04T14:01:41.998Z runtimeState session=93FA215B source=readiness state=connected outcome=applied frame=none

@@ -1,0 +1,42 @@
+VoiceMux logs
+App: 1.4 (485966)
+GhosttyKit: 1.3.2-dev release-fast
+System: iOS 26.3
+Device: iPhone18,3
+Locale: en_US
+Exported: 2026-12-04T16:20:00.000Z
+
+== Open sessions ==
+Build Host (me@build.local): main, connected
+
+== Log ==
+2026-12-04T16:00:00.000Z info app launch version=1.4 build=485966 ghosttykit="1.3.2-dev release-fast" system="iOS 26.3" device=iPhone18,3 locale=en_US free_disk_mb=51200
+2026-12-04T16:00:05.000Z info terminal redraw.settled pane=0 cause=resize ended=quiet duration_ms=40 outputs=3
+2026-12-04T16:00:06.000Z info terminal redraw.settled pane=0 cause=resize ended=quiet duration_ms=60 outputs=4
+2026-12-04T16:00:07.000Z info terminal redraw.settled pane=1 cause=resize ended=cap duration_ms=500 outputs=31
+2026-12-04T16:00:08.000Z info terminal redraw.settled pane=1 cause=pane_switch ended=input duration_ms=120 outputs=2
+2026-12-04T16:00:09.000Z info terminal redraw.settled pane=0 cause=pane_switch ended=quiet duration_ms=80 outputs=1
+2026-12-04T16:00:10.000Z info terminal pane.resized pane=0 surface_cells=41x61 surface_px=984x3233 tmux_cells=41x44 overscan_rows=17 mismatch=false
+2026-12-04T16:00:11.000Z info terminal pane.resized pane=1 surface_cells=41x61 surface_px=984x3233 tmux_cells=40x44 overscan_rows=17 mismatch=true
+2026-12-04T16:01:00.000Z info dictation start.requested id=7
+2026-12-04T16:01:00.010Z info dictation phase phase=starting id=7 elapsed_ms=10.000
+2026-12-04T16:01:00.200Z info dictation capture.step step=audioSession.activated elapsed_ms=180.000 input=MicrophoneBuiltIn other_audio=false
+2026-12-04T16:01:08.010Z error dictation capture.startFailed step=engine.start elapsed_ms=8000.000 error_domain=com.apple.coreaudio.avfaudio error_code=561017449 error_type=NSError error_description="The operation couldn’t be completed." underlying1_domain=NSOSStatusErrorDomain underlying1_code=-50 underlying1_type=NSError underlying1_description="Error -50."
+2026-12-04T16:01:08.020Z error dictation start.timedOut id=7 limit_s=8
+2026-12-04T16:01:08.030Z warning dictation failed id=7 phase=starting error_domain=VoiceMux.GhosttyComposerDictationError error_code=3 error_type=GhosttyComposerDictationError error_description="Couldn't start dictation."
+2026-12-04T16:02:00.000Z info dictation start.requested id=8
+2026-12-04T16:02:00.050Z info dictation start.step backend=analyzer step=audio.firstBuffer id=8 elapsed_ms=420.500
+2026-12-04T16:02:00.060Z info dictation phase phase=recording id=8 elapsed_ms=430.000
+2026-12-04T16:05:00.000Z warning ssh transport.closed reason=keepaliveTimeout state=ready
+2026-12-04T16:05:01.000Z info reconnect anchor.carried panes=2 scrolled=2
+2026-12-04T16:05:02.000Z info reconnect anchor.restored rows_above_bottom=300 findable=true found=false distance=0 history_rows=2000
+2026-12-04T16:05:02.100Z info reconnect anchor.skipped reason=not_viewport
+2026-12-04T16:06:00.000Z warning ssh transport.closed reason=transportClosed state=ready
+2026-12-04T16:06:30.000Z warning ssh library.prewarmFailed server="Build Host" error_domain=NIOCore.IOError error_code=61 error_type=IOError error_description="Connection refused"
+2026-12-04T16:07:30.000Z warning ssh library.prewarmFailed server="Build Host" error_domain=NIOCore.IOError error_code=61 error_type=IOError error_description="Connection refused"
+2026-12-04T16:08:00.000Z info ssh auth.resolved server="Build \"Lab\" = 2" user=me method=key
+
+== Reconnects ==
+VoiceMux reconnect log (2 events)
+2026-12-04T16:05:00.010Z reconnect.begin session=1A2B3C4D source=keepalive_timeout
+2026-12-04T16:06:00.010Z reconnect.begin session=1A2B3C4D source=transport_loss
