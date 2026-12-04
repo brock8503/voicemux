@@ -18,6 +18,34 @@ struct TmuxConfigScalars: Equatable, Codable, Sendable {
     var starterShortcuts: Bool?
 }
 
+/// A named action from `@voicemux-alias-<name>`: what it shows and what it does.
+struct TmuxAlias: Equatable, Codable, Sendable {
+    let name: String
+    let label: String
+    let symbol: String?
+    let hint: String?
+    let action: TmuxAliasAction
+    /// The `send=` or `insert=` text as written, tokens and all.
+    let sourceText: String
+}
+
+enum TmuxAliasAction: Equatable, Codable, Sendable {
+    /// Sent to the focused pane.
+    case send([AliasStep])
+    /// Put in the composer's draft.
+    case insert(String)
+}
+
+/// One item of a toolbar or composer list: a built-in key or an `@name` reference, either one relabelled.
+enum TmuxListItem: Equatable, Codable, Sendable {
+    case key(TerminalToolbarKey, label: String?)
+    case reference(String, label: String?)
+}
+
+enum TmuxInputSurfaceKind: Sendable {
+    case toolbar, composer
+}
+
 /// What a server's `@voicemux-*` tmux options ask for, with the problems found
 /// while reading them. The rules follow the tmux plugin's `lib/check.awk` and
 /// both run `tests/vectors.json`.
@@ -26,11 +54,36 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
     var scalars: TmuxConfigScalars
     var appFormat: String?
     var problems: [TmuxConfigProblem]
+    /// The valid aliases, by name.
+    var aliases: [String: TmuxAlias] = [:]
+    /// Each toolbar and composer list, by profile name. A profile whose value was refused is an empty list:
+    /// it is still defined, so the device's own list doesn't come back.
+    var toolbars: [String: [TmuxListItem]] = [:]
+    var composers: [String: [TmuxListItem]] = [:]
 
     static let supportedSchema = 1
     static let empty = TmuxVoiceMuxConfig(schema: nil, scalars: TmuxConfigScalars(), appFormat: nil, problems: [])
 
     static let maxValueBytes = 4096
+    static let maxLabelCharacters = 16
+    static let maxHintCharacters = 64
+    static let maxListItems = 40
+
+    /// The words a list uses for the toolbar's keys.
+    static let builtInKeyNames: [String: TerminalToolbarKey] = [
+        "ctrl": .control, "shift": .shift, "alt": .alt, "esc": .escape, "tab": .tab, "shift-tab": .shiftTab,
+        "enter": .enter, "bs": .backspace, "del": .delete, "up": .arrowUp, "down": .arrowDown,
+        "left": .arrowLeft, "right": .arrowRight, "home": .home, "end": .end, "pgup": .pageUp, "pgdn": .pageDown,
+    ]
+
+    /// Whether the server sets any `@voicemux-toolbar-*` (or `-composer-*`) option, which replaces the
+    /// device's own list for every profile.
+    func definesAny(_ kind: TmuxInputSurfaceKind) -> Bool {
+        switch kind {
+        case .toolbar: !toolbars.isEmpty
+        case .composer: !composers.isEmpty
+        }
+    }
     static let maxFontCharacters = 64
     static let fontSizeRange: ClosedRange<Int> = 5...24
 
@@ -45,10 +98,45 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
         "@voicemux-zoom-owner", "@voicemux-zoom-choice", "@voicemux-rev",
     ]
     private static let reservedPrefix = "@voicemux-state-"
-    /// Families a later task parses. They are accepted without a problem until then.
-    private static let familyPrefixes = [
-        "@voicemux-alias-", "@voicemux-menu-", "@voicemux-toolbar-", "@voicemux-composer-", "@voicemux-collection-",
-    ]
+    /// Option families: one option per `<name>`, `<profile>` or `<id>`, which must be a valid name, and at most
+    /// `limit` of them, the rest by name past it refused. Menus and collections are a later task; until then they
+    /// are accepted without a problem, but a menu still counts as defined for references.
+    private enum Family: CaseIterable {
+        case alias, menu, toolbar, composer, collection
+
+        var prefix: String {
+            switch self {
+            case .alias: "@voicemux-alias-"
+            case .menu: "@voicemux-menu-"
+            case .toolbar: "@voicemux-toolbar-"
+            case .composer: "@voicemux-composer-"
+            case .collection: "@voicemux-collection-"
+            }
+        }
+
+        var limit: Int? {
+            switch self {
+            case .alias: 200
+            case .menu, .toolbar, .composer: 32
+            case .collection: nil
+            }
+        }
+
+        var isParsed: Bool { self != .menu && self != .collection }
+
+        static func of(_ name: String) -> (Family, String)? {
+            for family in allCases where name.hasPrefix(family.prefix) {
+                return (family, String(name.dropFirst(family.prefix.count)))
+            }
+            return nil
+        }
+    }
+
+    private enum Membership {
+        case badName, excess, member
+    }
+
+    private static let aliasFields: Set<String> = ["label", "symbol", "hint", "send", "insert"]
 
     private typealias Handler = @Sendable (String, inout TmuxVoiceMuxConfig) throws(Rejection) -> Void
 
@@ -120,19 +208,81 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
     /// dropped and reported; the rest still apply.
     static func parse(_ options: [String: String]) -> TmuxVoiceMuxConfig {
         var config = TmuxVoiceMuxConfig.empty
-        for name in options.keys.sorted() {
-            guard name.hasPrefix("@voicemux-"), !reservedNames.contains(name), !name.hasPrefix(reservedPrefix),
-                  let value = options[name] else { continue }
-            if name == "@voicemux-schema" {
-                readSchema(value, into: &config)
+        // The schema decides how records treat unknown keys, so it comes first.
+        if let schema = options["@voicemux-schema"] { readSchema(schema, into: &config) }
+        let names = options.keys.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }.filter {
+            $0.hasPrefix("@voicemux-") && !reservedNames.contains($0) && !$0.hasPrefix(reservedPrefix)
+        }
+
+        // Family members count in name order, as tmux sorts them, so the ones past a limit are the last.
+        var membership: [String: Membership] = [:]
+        var counts: [Family: Int] = [:]
+        var definedReferences: Set<String> = []
+        for name in names {
+            guard let (family, suffix) = Family.of(name) else { continue }
+            guard TmuxConfigGrammar.isValidName(suffix) else {
+                membership[name] = .badName
+                continue
+            }
+            counts[family, default: 0] += 1
+            if let limit = family.limit, counts[family, default: 0] > limit {
+                membership[name] = .excess
+                continue
+            }
+            membership[name] = .member
+            if family == .alias || family == .menu { definedReferences.insert(suffix) }
+        }
+
+        // Aliases before the lists that refer to them.
+        let ordered = names.filter { Family.of($0)?.0 == .alias } + names.filter { Family.of($0)?.0 != .alias }
+        for name in ordered {
+            guard let value = options[name], name != "@voicemux-schema" else { continue }
+            if let (family, suffix) = Family.of(name) {
+                guard family.isParsed else { continue }
+                switch membership[name] {
+                case .badName:
+                    config.problems.append(TmuxConfigProblem(
+                        option: name,
+                        code: .badGrammar,
+                        message: "\"\(suffix)\" after \(family.prefix) must be lowercase letters, digits, - and _, up to 32."
+                    ))
+                    continue
+                case .excess:
+                    config.problems.append(TmuxConfigProblem(
+                        option: name,
+                        code: .tooMany,
+                        message: "More than \(family.limit ?? 0) \(family.prefix)* options; this one is ignored."
+                    ))
+                    continue
+                case .member, nil:
+                    break
+                }
+                let tooLong = value.utf8.count > maxValueBytes
+                if tooLong {
+                    config.problems.append(
+                        TmuxConfigProblem(option: name, code: .tooLong, message: "The value is over \(maxValueBytes) bytes.")
+                    )
+                }
+                switch family {
+                case .alias:
+                    if !tooLong { config.readAlias(name: suffix, option: name, value: value) }
+                case .toolbar:
+                    config.toolbars[suffix] = tooLong ? [] : config.readList(
+                        option: name, value: value, defined: definedReferences
+                    )
+                case .composer:
+                    config.composers[suffix] = tooLong ? [] : config.readList(
+                        option: name, value: value, defined: definedReferences
+                    )
+                case .menu, .collection:
+                    break
+                }
                 continue
             }
             guard let handler = handlers[name] else {
-                if !familyPrefixes.contains(where: name.hasPrefix) {
-                    config.problems.append(
-                        TmuxConfigProblem(option: name, code: .unknownOption, message: "Not a VoiceMux option.")
-                    )
-                }
+                config.problems.append(
+                    TmuxConfigProblem(option: name, code: .unknownOption, message: "Not a VoiceMux option.")
+                )
                 continue
             }
             if value.utf8.count > maxValueBytes {
@@ -150,6 +300,167 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
         return config
     }
 
+    // MARK: Aliases and lists
+
+    /// An alias with any problem is dropped; every problem it has is reported.
+    private mutating func readAlias(name: String, option: String, value: String) {
+        func problem(_ code: TmuxConfigProblemCode, _ message: String) {
+            problems.append(TmuxConfigProblem(option: option, code: code, message: message))
+        }
+        let record: [String: String]
+        do {
+            record = try Self.record(value, fields: Self.aliasFields, ignoresUnknownFields: isNewerSchema)
+        } catch {
+            problem(.badGrammar, error.message)
+            return
+        }
+        let before = problems.count
+        let label = record["label"] ?? ""
+        if label.isEmpty {
+            problem(.missingField, "label= is required.")
+        } else if let message = Self.labelProblem(label, what: "label", max: Self.maxLabelCharacters) {
+            problem(message.code, message.text)
+        }
+        let actions = ["send", "insert"].filter { record[$0] != nil }
+        if actions.count != 1 { problem(.missingField, "Needs exactly one of send= or insert=.") }
+        if let hint = record["hint"], let message = Self.labelProblem(hint, what: "hint", max: Self.maxHintCharacters) {
+            problem(message.code, message.text)
+        }
+        var action: TmuxAliasAction?
+        if let send = record["send"] {
+            do {
+                action = .send(try TmuxKeyTokens.parse(send))
+            } catch {
+                problem(.badGrammar, "send=: \(error.message)")
+            }
+        }
+        if let insert = record["insert"] {
+            do {
+                action = .insert(try TmuxKeyTokens.insertText(insert))
+            } catch {
+                problem(.badGrammar, "insert=: \(error.message)")
+            }
+        }
+        guard problems.count == before, let action else { return }
+        let symbol = record["symbol"].flatMap { $0.isEmpty ? nil : $0 }
+        aliases[name] = TmuxAlias(
+            name: name,
+            label: label,
+            symbol: symbol,
+            hint: record["hint"],
+            action: action,
+            sourceText: record["send"] ?? record["insert"] ?? ""
+        )
+    }
+
+    /// The items of a toolbar or composer list. An item with a problem is reported and left out, and so is a
+    /// reference to an alias that is defined but refused, or to a menu, which this version doesn't show yet.
+    private mutating func readList(option: String, value: String, defined: Set<String>) -> [TmuxListItem] {
+        func problem(_ code: TmuxConfigProblemCode, _ message: String) {
+            problems.append(TmuxConfigProblem(option: option, code: code, message: message))
+        }
+        var words: [String]
+        do {
+            words = try TmuxConfigGrammar.words(value)
+        } catch {
+            problem(.badGrammar, "Unterminated double quote.")
+            return []
+        }
+        if words.count > Self.maxListItems {
+            problem(.tooMany, "\(words.count) items; a list holds up to \(Self.maxListItems).")
+            words = Array(words.prefix(Self.maxListItems))
+        }
+        var items: [TmuxListItem] = []
+        for word in words {
+            let base: String
+            var label: String?
+            var usable = true
+            if let eq = word.firstIndex(of: "=") {
+                base = String(word[..<eq])
+                let text = String(word[word.index(after: eq)...])
+                if text.isEmpty {
+                    problem(.missingField, "\"\(word)\" has an empty label.")
+                    usable = false
+                } else if let message = Self.labelProblem(text, what: "label", max: Self.maxLabelCharacters) {
+                    problem(message.code, message.text)
+                    usable = false
+                }
+                label = text
+            } else {
+                base = word
+            }
+            if let key = Self.builtInKeyNames[base] {
+                if usable { items.append(.key(key, label: label)) }
+                continue
+            }
+            guard base.hasPrefix("@") else {
+                problem(.invalidEnum, "\"\(base)\" is not a key (\(Self.builtInKeyNames.keys.sorted().joined(separator: " "))) or @name.")
+                continue
+            }
+            let reference = String(base.dropFirst())
+            guard TmuxConfigGrammar.isValidName(reference) else {
+                problem(.badGrammar, "\"\(base)\" is not @name.")
+                continue
+            }
+            guard defined.contains(reference) else {
+                problem(.unknownReference, "@\(reference) is not defined as an alias or a menu.")
+                continue
+            }
+            if usable, aliases[reference] != nil { items.append(.reference(reference, label: label)) }
+        }
+        return items
+    }
+
+    private struct LabelProblem {
+        let code: TmuxConfigProblemCode
+        let text: String
+    }
+
+    /// A label or hint may not hold a control character (U+0001 to U+001F, U+007F), and its length counts
+    /// characters as they are seen.
+    private static func labelProblem(_ text: String, what: String, max: Int) -> LabelProblem? {
+        if text.unicodeScalars.contains(where: { (0x01...0x1F).contains($0.value) || $0.value == 0x7F }) {
+            return LabelProblem(code: .badGrammar, text: "The \(what) has a control character.")
+        }
+        if text.count > max {
+            return LabelProblem(code: .tooLong, text: "The \(what) \"\(text)\" is over \(max) characters.")
+        }
+        return nil
+    }
+
+    private struct RecordError: Error {
+        let message: String
+    }
+
+    /// A record of `fields`. An unknown key is an error, unless a newer schema may have added it; a word
+    /// without `=`, an empty key and a repeated key always are.
+    private static func record(
+        _ value: String,
+        fields: Set<String>,
+        ignoresUnknownFields: Bool
+    ) throws(RecordError) -> [String: String] {
+        let words: [String]
+        do {
+            words = try TmuxConfigGrammar.words(value)
+        } catch {
+            throw RecordError(message: "Unterminated double quote.")
+        }
+        var record: [String: String] = [:]
+        for word in words {
+            guard let eq = word.firstIndex(of: "="), eq != word.startIndex else {
+                throw RecordError(message: "\"\(word)\" is not key=value.")
+            }
+            let key = String(word[..<eq])
+            guard fields.contains(key) else {
+                if ignoresUnknownFields { continue }
+                throw RecordError(message: "Unknown field \"\(key)\"; expected one of: \(fields.sorted().joined(separator: " ")).")
+            }
+            if record[key] != nil { throw RecordError(message: "The field \"\(key)\" is given twice.") }
+            record[key] = String(word[word.index(after: eq)...])
+        }
+        return record
+    }
+
     /// All digits is a schema number; anything else is ignored.
     private static func readSchema(_ value: String, into config: inout TmuxVoiceMuxConfig) {
         guard !value.isEmpty, value.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }) else { return }
@@ -163,6 +474,16 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
                     message: "Config format \(value) is newer than this app understands (\(supportedSchema)). Update the app."
                 )
             )
+        }
+    }
+}
+
+private extension TmuxKeyTokenError {
+    var message: String {
+        switch self {
+        case .unknownToken("}"): "\"}\" without an opening \"{\"; write }} for a literal brace."
+        case .unknownToken(let token): "Unknown key {\(token)}."
+        case .unterminated: "\"{\" without a closing \"}\"; write {{ for a literal brace."
         }
     }
 }

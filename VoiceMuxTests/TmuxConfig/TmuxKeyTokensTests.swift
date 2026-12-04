@@ -74,6 +74,14 @@ final class TmuxKeyTokensTests: XCTestCase {
         }
     }
 
+    func testInsertTextKeepsLineBreaksAndBracesAndSkipsOtherKeys() throws {
+        XCTAssertEqual(try TmuxKeyTokens.insertText("ultrathink "), "ultrathink ")
+        XCTAssertEqual(try TmuxKeyTokens.insertText("a{Enter}b{{c}}{Tab}{C-c}{M-x}{Space}d"), "a\nb{c}d")
+        XCTAssertThrowsError(try TmuxKeyTokens.insertText("{Nope}")) {
+            XCTAssertEqual($0 as? TmuxKeyTokenError, .unknownToken("Nope"))
+        }
+    }
+
     func testStepsRoundTripThroughCodable() throws {
         let steps: [AliasStep] = [.text("a"), .key(.tab, .shift), .control("c")]
         let data = try JSONEncoder().encode(steps)

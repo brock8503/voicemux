@@ -43,14 +43,45 @@ enum TmuxKeyTokens {
     static func parse(_ s: String) throws(TmuxKeyTokenError) -> [AliasStep] {
         var steps: [AliasStep] = []
         var text = ""
-        func append(_ step: AliasStep) {
-            if case .text(let more) = step {
+        for piece in try pieces(s) {
+            switch piece {
+            case .literal(let more), .token(_, .text(let more)):
                 text += more
-                return
+            case .token(_, let step):
+                if !text.isEmpty { steps.append(.text(text)) }
+                text = ""
+                steps.append(step)
             }
-            if !text.isEmpty { steps.append(.text(text)) }
+        }
+        if !text.isEmpty { steps.append(.text(text)) }
+        return steps
+    }
+
+    /// The text an `insert=` puts in the draft: the same tokens are valid, but only `{Enter}` (a line break)
+    /// and the literal braces become text. Any other key token is skipped.
+    static func insertText(_ s: String) throws(TmuxKeyTokenError) -> String {
+        var text = ""
+        for piece in try pieces(s) {
+            switch piece {
+            case .literal(let more): text += more
+            case .token("Enter", _): text += "\n"
+            case .token: break
+            }
+        }
+        return text
+    }
+
+    private enum Piece {
+        case literal(String)
+        case token(String, AliasStep)
+    }
+
+    private static func pieces(_ s: String) throws(TmuxKeyTokenError) -> [Piece] {
+        var pieces: [Piece] = []
+        var text = ""
+        func flush() {
+            if !text.isEmpty { pieces.append(.literal(text)) }
             text = ""
-            steps.append(step)
         }
 
         var index = s.startIndex
@@ -68,15 +99,17 @@ enum TmuxKeyTokens {
                     continue
                 }
                 guard let close = s[next...].firstIndex(of: "}") else { throw .unterminated }
-                append(try step(for: String(s[next..<close])))
+                let token = String(s[next..<close])
+                flush()
+                pieces.append(.token(token, try step(for: token)))
                 index = s.index(after: close)
             } else {
                 text.append(character)
                 index = next
             }
         }
-        if !text.isEmpty { steps.append(.text(text)) }
-        return steps
+        flush()
+        return pieces
     }
 
     private static func step(for token: String) throws(TmuxKeyTokenError) -> AliasStep {

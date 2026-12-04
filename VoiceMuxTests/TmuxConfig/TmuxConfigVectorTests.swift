@@ -9,6 +9,7 @@ final class TmuxConfigVectorTests: XCTestCase {
         "@voicemux-predict-typing", "@voicemux-zoom-multipane",
         "@voicemux-haptics-bells", "@voicemux-haptics-keys", "@voicemux-starter-shortcuts",
         "@voicemux-app-format", "@voicemux-schema",
+        "@voicemux-alias-", "@voicemux-toolbar-", "@voicemux-composer-",
     ]
 
     private struct Vectors: Decodable {
