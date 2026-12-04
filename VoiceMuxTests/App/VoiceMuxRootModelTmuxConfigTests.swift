@@ -324,6 +324,71 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         XCTAssertNil(b.tmuxConfig)
     }
 
+    /// The toolbar follows the app in the focused pane: `claude` gets the `claude` profile, a shell the `default`
+    /// one, and moving focus (or a pane's app changing) redraws it.
+    func testFocusedPaneProfileSelectsToolbar() async throws {
+        let fixture = try await makeFixture()
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        try fixture.receive(
+            ["@voicemux-toolbar-default": "esc", "@voicemux-toolbar-claude": "tab"],
+            on: fixture.workspaceA
+        )
+        let screen = try fixture.screenModel(fixture.workspaceA)
+        var apps = "%0\t\tClaude\tone\n%1\t\tzsh\ttwo\n"
+        screen.terminalScreenAdapter.paneTitlesQuery = { _ in apps }
+        let session = try XCTUnwrap(screen.session)
+
+        func focus(_ pane: UInt64) {
+            func info(_ id: UInt64) -> TmuxSessionController.PaneInfo {
+                TmuxSessionController.PaneInfo(
+                    id: TmuxPaneID(rawValue: id), windowID: 0, x: 0, y: 0, width: 10, height: 10,
+                    currentCommand: "", currentPath: "", phase: .hydrating
+                )
+            }
+            session.handleTopology(TmuxSessionController.TopologySnapshot(
+                sessionName: "alpha",
+                windows: [TmuxSessionController.WindowInfo(
+                    id: 0, name: "w", active: true, zoomed: false, width: 10, height: 10,
+                    activePaneID: TmuxPaneID(rawValue: pane)
+                )],
+                panes: [info(0), info(1)],
+                activeWindowID: 0
+            ))
+        }
+        func labels() throws -> [String] {
+            try XCTUnwrap(fixture.model.activeTerminalScreenEntries.first { $0.id == fixture.workspaceA.id })
+                .presentation.toolbarItems.map(\.label)
+        }
+        func waitForLabels(_ expected: [String]) async throws -> Bool {
+            let deadline = Date().addingTimeInterval(2)
+            while (try? labels()) != expected, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            return (try? labels()) == expected
+        }
+
+        focus(0)
+        let claude = try await waitForLabels(["tab"])
+        XCTAssertTrue(claude, "labels are \((try? labels()) ?? [])")
+        focus(1)
+        let shell = try await waitForLabels(["esc"])
+        XCTAssertTrue(shell, "labels are \((try? labels()) ?? [])")
+        // The pane's app changes with no focus change.
+        apps = "%0\t\tzsh\tone\n%1\t\tclaude\ttwo\n"
+        screen.terminalScreenAdapter.refreshPaneTitles()
+        let changed = try await waitForLabels(["tab"])
+        XCTAssertTrue(changed, "labels are \((try? labels()) ?? [])")
+    }
+
+    /// The server's `@voicemux-app-format` reaches the session's pane query.
+    func testAppFormatReachesTheSessionsPaneQuery() async throws {
+        let fixture = try await makeFixture()
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        let screen = try fixture.screenModel(fixture.workspaceA)
+        try fixture.receive(["@voicemux-app-format": "#{@pane_app}"], on: fixture.workspaceA)
+        XCTAssertEqual(screen.terminalScreenAdapter.appFormat, "#{@pane_app}")
+        try fixture.receive([:], on: fixture.workspaceA)
+        XCTAssertNil(screen.terminalScreenAdapter.appFormat)
+    }
+
     /// This device's shortcut additions follow tmux's list, and the toolbar follows a new read of the options.
     func testToolbarItemsAppendDeviceShortcutsAndFollowANewRead() async throws {
         let shortcut = Shortcut(

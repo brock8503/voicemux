@@ -52,6 +52,10 @@ final class TmuxScreenModel: ObservableObject {
     /// Reads this server's `@voicemux-*` options while the session is attached.
     private var configMonitor: TmuxConfigMonitor?
     private var appLifecyclePhase: GhosttyAppLifecyclePhase = .active
+    /// Called when the focused pane's app changes, by a focus move or the pane's own command, so the toolbar redraws.
+    var onFocusedPaneAppChange: (@MainActor () -> Void)?
+    private var focusedAppObservation: AnyCancellable?
+    private var lastFocusedPaneApp: String?
     /// Receives the `@voicemux-*` options each time the monitor reads them.
     var onTmuxOptions: (@MainActor ([String: String]) -> Void)?
     /// Whether the session has moved past its initial `.detached(nil)`; until then it has not been connected.
@@ -137,6 +141,13 @@ final class TmuxScreenModel: ObservableObject {
         if let size = initialClientSize {
             initialViewport = TmuxControlViewport(clientSize: size)
         }
+
+        // Announced before it lands, so the value is read on the next turn.
+        focusedAppObservation = terminalScreenAdapter.$paneApps
+            .combineLatest(session.$topology)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.announceFocusedPaneAppIfChanged() }
+        terminalScreenAdapter.setPaneAppPolling(true)
 
         stateObservation = session.$state
             .removeDuplicates()
@@ -276,8 +287,12 @@ final class TmuxScreenModel: ObservableObject {
         session?.setAppActive(phase == .active)
         appLifecyclePhase = phase
         switch phase {
-        case .active: configMonitor?.appDidBecomeActive()
-        case .background: configMonitor?.appDidEnterBackground()
+        case .active:
+            configMonitor?.appDidBecomeActive()
+            terminalScreenAdapter.setPaneAppPolling(true)
+        case .background:
+            configMonitor?.appDidEnterBackground()
+            terminalScreenAdapter.setPaneAppPolling(false)
         case .inactive: break
         }
 
@@ -460,6 +475,29 @@ final class TmuxScreenModel: ObservableObject {
             return
         }
         report(currentRuntimeState(for: state, connecting: false))
+    }
+
+    /// The app in the pane that has focus in the shown window (lowercased, as tmux reports it), nil until known.
+    var focusedPaneApp: String? {
+        guard let topology = session?.topology,
+              let windowID = topology.activeWindowID,
+              let paneID = topology.windows.first(where: { $0.id == windowID })?.activePaneID
+        else { return nil }
+        return terminalScreenAdapter.paneApps[paneID]
+    }
+
+    private func announceFocusedPaneAppIfChanged() {
+        let app = focusedPaneApp
+        guard app != lastFocusedPaneApp else { return }
+        lastFocusedPaneApp = app
+        onFocusedPaneAppChange?()
+    }
+
+    /// Asks the panes' apps in the server's `@voicemux-app-format`, or their foreground command without one.
+    func applyPaneAppFormat(_ format: String?) {
+        guard terminalScreenAdapter.appFormat != format else { return }
+        terminalScreenAdapter.appFormat = format
+        terminalScreenAdapter.refreshPaneTitles()
     }
 
     /// Reads the server's `@voicemux-*` options again at once, as when its tmux config is switched back on.

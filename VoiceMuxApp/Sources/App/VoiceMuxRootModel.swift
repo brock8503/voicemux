@@ -155,6 +155,13 @@ enum TerminalRuntime {
         }
     }
 
+    /// Asks the session's panes their app in the server's `@voicemux-app-format`.
+    func applyPaneAppFormat(_ format: String?) {
+        switch self {
+        case .tmux(let model): model.applyPaneAppFormat(format)
+        }
+    }
+
     /// Whether the root shows this session; only a shown session draws. A tmux session stays attached
     /// either way, and its screen claims the viewport once selected.
     func setSelected(_ selected: Bool) {
@@ -724,15 +731,22 @@ final class VoiceMuxRootModel: ObservableObject {
     }
 
     /// The toolbar of a session on `serverID`: the server's tmux list, else this device's keys, then this
-    /// device's additions. No pane app profile yet, so the server's `default` list.
-    func toolbarItems(serverID: UUID) -> [InputSurfaceItem] {
+    /// device's additions, for the app in the session's focused pane (`profile`; the server's `default` list when
+    /// it names no profile).
+    func toolbarItems(serverID: UUID, profile: String? = nil) -> [InputSurfaceItem] {
         InputSurfaceResolver.items(
             kind: .toolbar,
-            profile: nil,
+            profile: profile,
             config: tmuxConfigs[serverID],
             settings: effectiveTerminalSettings(serverID: serverID),
             shortcuts: deviceShortcuts
         )
+    }
+
+    /// The app in the session's focused pane, which names its toolbar profile; nil until the pane's app is known.
+    func focusedProfile(for session: ActiveTerminalSession) -> String? {
+        guard case .tmux(let model)? = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] else { return nil }
+        return model.focusedPaneApp
     }
 
     var activeTerminalScreenEntries: [ActiveTerminalScreenEntry] {
@@ -742,7 +756,7 @@ final class VoiceMuxRootModel: ObservableObject {
             let serverID = session.target.server.id
             return ActiveTerminalScreenEntry(
                 session: session,
-                toolbarItems: toolbarItems(serverID: serverID),
+                toolbarItems: toolbarItems(serverID: serverID, profile: focusedProfile(for: session)),
                 tmuxConfig: tmuxConfigs[serverID].map { TmuxSessionConfig(serverID: serverID, config: $0) },
                 runtime: runtime,
                 reconnectCarryover: reconnectCarryover(for: session.id),
@@ -3019,6 +3033,9 @@ final class VoiceMuxRootModel: ObservableObject {
             screen.onTmuxOptions = { [weak self] options in
                 self?.receiveTmuxOptions(options, serverID: serverID)
             }
+            // The toolbar draws from the focused pane's app, so the screen redraws when it changes.
+            screen.onFocusedPaneAppChange = { [weak self] in self?.objectWillChange.send() }
+            screen.applyPaneAppFormat(tmuxConfigs[serverID]?.appFormat)
             runtime = .tmux(screen)
         }
         terminalRuntimes[key] = runtime
@@ -3093,6 +3110,9 @@ final class VoiceMuxRootModel: ObservableObject {
         guard tmuxConfigs[serverID] != config else { return }
         tmuxConfigs[serverID] = config
         applyTerminalSettingsToActiveSessions(onServer: serverID)
+        for session in activeSessions where session.target.server.id == serverID {
+            terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]?.applyPaneAppFormat(config?.appFormat)
+        }
     }
 
     @discardableResult

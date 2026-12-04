@@ -18,6 +18,15 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     @Published private(set) var paneTitles: [TmuxPaneID: String] = [:]
     /// Each agent pane's state (`#{@agent_active}`, set by `tmux-agent-status`), asked with the titles.
     @Published private(set) var paneAgentStates: [TmuxPaneID: TerminalPaneAgentState] = [:]
+    /// Each pane's app (`@voicemux-app-format`, else `#{pane_current_command}`), lowercased and trimmed; it picks
+    /// the pane's toolbar profile.
+    @Published private(set) var paneApps: [TmuxPaneID: String] = [:]
+    /// The server's `@voicemux-app-format`, set from its tmux config; the caller refreshes the titles after.
+    var appFormat: String?
+    /// How often each pane's app is asked again while polling, since a command changing inside a pane sends tmux
+    /// no notification the client sees.
+    var paneAppPollInterval: Duration = .seconds(3)
+    private var paneAppPollTask: Task<Void, Never>?
     /// Runs `paneTitlesCommand`; tests replace it, the app asks the session's controller.
     var paneTitlesQuery: (@MainActor (String) async throws -> String)?
     private var isRefreshingPaneTitles = false
@@ -112,6 +121,7 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     }
 
     func invalidate() {
+        setPaneAppPolling(false)
         subscriptions.removeAll()
         managedSurfacesByPaneID.removeAll()
         activeManagedSurface = nil
@@ -712,11 +722,19 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
             return
         }
         isRefreshingPaneTitles = true
+        let command = Self.paneTitlesCommand(appFormat: appFormat)
         Task { [weak self] in
-            let reply = try? await query(Self.paneTitlesCommand)
+            var reply: String?
+            do {
+                reply = try await query(command)
+            } catch {
+                Self.recordFailure("pane titles query", error)
+            }
             guard let self else { return }
             self.isRefreshingPaneTitles = false
             if let reply {
+                let apps = Self.parsePaneApps(reply)
+                if apps != self.paneApps { self.paneApps = apps }
                 let titles = Self.parsePaneTitles(reply)
                 if titles != self.paneTitles { self.paneTitles = titles }
                 let states = Self.parsePaneAgentStates(reply)
@@ -729,25 +747,65 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         }
     }
 
-    nonisolated static let paneTitlesCommand = "list-panes -s -F '#{pane_id}\t#{@agent_active}\t#{pane_title}'"
+    /// The one place a new failure in this adapter is reported, so the logging core replaces it with one line.
+    nonisolated static func recordFailure(_ what: String, _ error: any Error) {
+        _ = (what, error)
+    }
 
-    /// `%12<tab>agent state<tab>name` lines from `paneTitlesCommand`.
-    nonisolated private static func paneLines(_ reply: String) -> [(TmuxPaneID, Substring, Substring)] {
+    /// Asks each pane in the session for its id, agent state, app and title. The app is `appFormat`, else the
+    /// pane's foreground command; a format with a single quote can't be quoted into the command, so it is
+    /// ignored.
+    nonisolated static func paneTitlesCommand(appFormat: String?) -> String {
+        let app = appFormat.flatMap { $0.contains("'") ? nil : $0 } ?? "#{pane_current_command}"
+        return "list-panes -s -F '#{pane_id}\t#{@agent_active}\t\(app)\t#{pane_title}'"
+    }
+
+    nonisolated static let paneTitlesCommand = paneTitlesCommand(appFormat: nil)
+
+    /// Asks the panes' apps again every `paneAppPollInterval` while on, as the session is attached.
+    func setPaneAppPolling(_ on: Bool) {
+        paneAppPollTask?.cancel()
+        paneAppPollTask = nil
+        guard on else { return }
+        paneAppPollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let interval = self?.paneAppPollInterval else { return }
+                try? await Task.sleep(for: interval)
+                guard !Task.isCancelled, let self else { return }
+                // A session that isn't attached has nothing to answer; tests supply their own query.
+                if self.paneTitlesQuery != nil || self.session?.state == .ready { self.refreshPaneTitles() }
+            }
+        }
+    }
+
+    /// `%12<tab>agent state<tab>app<tab>name` lines from `paneTitlesCommand`; the name may hold tabs.
+    nonisolated private static func paneLines(_ reply: String) -> [(TmuxPaneID, Substring, Substring, Substring)] {
         reply.split(whereSeparator: \.isNewline).compactMap { line in
-            let parts = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
-            guard parts.count == 3, parts[0].hasPrefix("%"), let raw = UInt64(parts[0].dropFirst()) else { return nil }
-            return (TmuxPaneID(rawValue: raw), parts[1], parts[2])
+            let parts = line.split(separator: "\t", maxSplits: 3, omittingEmptySubsequences: false)
+            guard parts.count == 4, parts[0].hasPrefix("%"), let raw = UInt64(parts[0].dropFirst()) else { return nil }
+            return (TmuxPaneID(rawValue: raw), parts[1], parts[2], parts[3])
         }
     }
 
     nonisolated static func parsePaneTitles(_ reply: String) -> [TmuxPaneID: String] {
-        Dictionary(paneLines(reply).map { ($0.0, String($0.2)) }, uniquingKeysWith: { $1 })
+        Dictionary(paneLines(reply).map { ($0.0, String($0.3)) }, uniquingKeysWith: { $1 })
+    }
+
+    /// Panes whose app is not blank, lowercased and trimmed.
+    nonisolated static func parsePaneApps(_ reply: String) -> [TmuxPaneID: String] {
+        Dictionary(
+            paneLines(reply).compactMap { id, _, app, _ in
+                let value = app.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                return value.isEmpty ? nil : (id, value)
+            },
+            uniquingKeysWith: { $1 }
+        )
     }
 
     /// Panes whose agent state is set; a pane without an agent has none.
     nonisolated static func parsePaneAgentStates(_ reply: String) -> [TmuxPaneID: TerminalPaneAgentState] {
         Dictionary(
-            paneLines(reply).compactMap { id, state, _ in TerminalPaneAgentState(tmuxValue: state).map { (id, $0) } },
+            paneLines(reply).compactMap { id, state, _, _ in TerminalPaneAgentState(tmuxValue: state).map { (id, $0) } },
             uniquingKeysWith: { $1 }
         )
     }

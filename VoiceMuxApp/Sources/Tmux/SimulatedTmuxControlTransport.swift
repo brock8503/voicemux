@@ -441,7 +441,7 @@ struct SimulatedTmuxServer: Sendable {
             return ("", paneRecord(pane, in: window))
         case "list-panes" where command.contains("#{pane_title}"):
             // The navigation menu's titles query: each pane at a shell prompt, with no agent.
-            return ("", windows.flatMap(\.panes).map { "%\($0)\t\tzsh\n" }.joined())
+            return ("", windows.flatMap(\.panes).map { "%\($0)\t\tzsh\tzsh\n" }.joined())
         case "list-panes" where command.contains("-F '#{pane_id};#{pane_current_command};#{pane_current_path}'"):
             // GhosttyKit's metadata refresh for a window's panes: each at a shell prompt in the home folder.
             let shown = target(words, "@").map { id in windows.filter { $0.id == id } } ?? windows
