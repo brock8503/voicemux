@@ -215,6 +215,7 @@
 		660ADEDB400B7865EA7F36FE /* AgentActivityChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 572EAECAC49545C657BBCD82 /* AgentActivityChip.swift */; };
 		663AAC96FDB21761643122A6 /* TerminalSettingsRepositoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 076A1FF3A366F931FBBABE6C /* TerminalSettingsRepositoryTests.swift */; };
 		6652B32E1E9FEDCD6AC938DA /* TailscaleSSHCheckChallengeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EBF325B66091AA6828C5DE9 /* TailscaleSSHCheckChallengeTests.swift */; };
+		66D49C96E6828B49C6942BE3 /* HiddenWhile.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC9C5729CD0409613CA90F00 /* HiddenWhile.swift */; };
 		67AC06080A4783DAC03A9375 /* TerminalPreviewSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6797F01525EEAA30B33D5FC7 /* TerminalPreviewSession.swift */; };
 		67DD0EC3B1AD003C5941B4C3 /* VoiceMuxLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A9BEF6B79795B97076456A /* VoiceMuxLogTests.swift */; };
 		688728FE467060844D4B45BE /* GhosttyPaneResizeHandlesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 486FC1978A905C61531C1671 /* GhosttyPaneResizeHandlesTests.swift */; };
@@ -781,6 +782,7 @@
 		A89DC71EE14FD505BABDE356 /* VoiceMuxSmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxSmokeTests.swift; sourceTree = "<group>"; };
 		A8E7D4EA433055302CDA9FDA /* VoiceMuxToolCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxToolCatalog.swift; sourceTree = "<group>"; };
 		A9F2565040958264E43FCE30 /* AgentComposerKeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentComposerKeyTests.swift; sourceTree = "<group>"; };
+		AC9C5729CD0409613CA90F00 /* HiddenWhile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HiddenWhile.swift; sourceTree = "<group>"; };
 		ACC74E128D0C52D3814D8C5F /* TerminalThemePreviewRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalThemePreviewRendererTests.swift; sourceTree = "<group>"; };
 		ACC9F0EE86F0CD784641CD07 /* TrustedHostStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrustedHostStore.swift; sourceTree = "<group>"; };
 		ACFE5B63EA5BBE4D561210A1 /* TerminalPreviewFileLoaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalPreviewFileLoaderTests.swift; sourceTree = "<group>"; };
@@ -998,6 +1000,7 @@
 				3C998909AC85BC607B17058D /* ConnectionPresentation.swift */,
 				E20EA148F3483FE9BC7313FA /* DebugConnectionProfileSeeder.swift */,
 				60F9DDF51229851B30F5C5E4 /* Haptic.swift */,
+				AC9C5729CD0409613CA90F00 /* HiddenWhile.swift */,
 				DFD24FEF36D639E37DA4FE16 /* RootView.swift */,
 				04F2296A9AC95F9D3AED6B38 /* SessionBackendLogo.swift */,
 				D1B09B6ABA50643ECF05C8BA /* SessionSwitcherView.swift */,
@@ -1963,6 +1966,7 @@
 				211E59C4E3E8780BE52C7CA5 /* GhosttyTmuxPrefixInputBuffer.swift in Sources */,
 				3F6601FA7B6A2AAB286D1F0F /* GhosttyTopLevelSurface.swift in Sources */,
 				FEB2F36025795F8268D21711 /* Haptic.swift in Sources */,
+				66D49C96E6828B49C6942BE3 /* HiddenWhile.swift in Sources */,
 				4DAAAE018EB6369450E42E80 /* JSONFileStore.swift in Sources */,
 				50945F8ADE9F609CA0F99D10 /* JSONSchema.swift in Sources */,
 				2BEB978B14B8B677192584EF /* LiveAgentConfiguration.swift in Sources */,

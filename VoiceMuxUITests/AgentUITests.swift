@@ -302,6 +302,25 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(waitForKeyboardFocus(field, true), "a swipe up on the composer didn't bring up the keyboard")
     }
 
+    /// The drawer stands in for the bar and the terminal's bottom chrome while it is up, so VoiceOver reaches
+    /// neither behind it: one Voice button, one composer.
+    func testVoiceOverReachesNothingBehindTheDrawer() {
+        launchWithAgentScript("live-on-start")
+        openAgentDrawer()
+        XCTAssertTrue(app.textViews["agent.composer.field"].waitForExistence(timeout: 3))
+        for id in ["agent.dock", "agent.dock.voice", "terminal.toolbar-key.0", "terminal.composer.toggle", "terminal.keyboard"] {
+            XCTAssertTrue(
+                app.descendants(matching: .any)[id].firstMatch.waitForNonExistence(timeout: 2),
+                "\(id) is reachable behind the drawer"
+            )
+        }
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Voice'")).count, 1)
+        // The top chrome stays in view and in reach over the drawer.
+        for id in ["terminal.navigation.title.session", "terminal.navigation"] {
+            XCTAssertTrue(app.buttons[id].isHittable, "\(id) went with the drawer up")
+        }
+    }
+
     func testComposerDraftSurvivesDocking() {
         launchWithAgentScript("live-on-start")
         openAgentDrawer()
@@ -347,7 +366,16 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
         dock.tap()
         XCTAssertTrue(app.descendants(matching: .any)["agent.drawer"].firstMatch.waitForExistence(timeout: 3))
-        XCTAssertTrue(waitForKeyboardFocus(composeField, false), "the compose bar kept the keyboard under the drawer")
+        // The compose bar is hidden under the drawer, out of VoiceOver's reach, so the keyboard's owner says
+        // whether it let go.
+        XCTAssertTrue(composeField.waitForNonExistence(timeout: 3), "the compose bar is reachable under the drawer")
+        let continuity = app.otherElements["terminal.keyboard.continuity"]
+        let released = NSPredicate { _, _ in (continuity.value as? String)?.hasPrefix("owner=none;") == true }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: released, object: nil)], timeout: 3),
+            .completed,
+            "the compose bar kept the keyboard under the drawer: \(continuity.value ?? "")"
+        )
         XCTAssertTrue(waitForTerminalFirstResponder(false))
     }
 

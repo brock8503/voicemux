@@ -652,6 +652,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         .allowsHitTesting(!isBottomChromeCovered)
                         .accessibilityHidden(isBottomChromeCovered)
                         .animation(.easeOut(duration: 0.15), value: isBottomChromeCovered)
+                        // The agent's drawer is the one non-modal sheet, so VoiceOver could reach the toolbar
+                        // and the composer behind it otherwise. The other sheets are modal and keep it out.
+                        .modifier(HiddenWhile(isHidden: isAgentDrawerPresented))
                         .frame(maxWidth: .infinity, alignment: .bottom)
                         .background {
                             GeometryReader { chromeProxy in

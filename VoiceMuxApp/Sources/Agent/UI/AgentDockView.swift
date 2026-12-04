@@ -122,6 +122,8 @@ struct AgentDockView: View {
         .allowsHitTesting(Self.isVisible(presentation: session.presentation))
         .accessibilityHidden(!Self.isVisible(presentation: session.presentation))
         .animation(.easeOut(duration: 0.15), value: session.presentation)
+        // The drawer is a non-modal sheet, so VoiceOver could reach the bar behind it otherwise.
+        .modifier(HiddenWhile(isHidden: !Self.isVisible(presentation: session.presentation)))
     }
 
     private func idleToolbar(_ summary: AgentDockSummary) -> some View {
