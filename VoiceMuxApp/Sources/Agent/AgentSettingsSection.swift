@@ -39,6 +39,9 @@ struct AgentSettingsSection: View {
     @State private var hasLoaded = false
     @State private var saveError: String?
     @State private var didSave = false
+    @FocusState private var focusedField: Field?
+
+    private enum Field: Hashable { case agentID, tokenEndpoint, appSecret, hostServerName }
 
     private var endpoint: AgentEndpointInput { AgentEndpointInput(text: tokenEndpoint) }
 
@@ -47,16 +50,19 @@ struct AgentSettingsSection: View {
     var body: some View {
         if let actions {
             Section {
-                labeled("Agent ID") {
+                labeled("Agent ID", field: .agentID) {
                     TextField("Agent ID", text: edited($agentID))
+                        .focused($focusedField, equals: .agentID)
                         .font(VoiceMuxFont.body)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .accessibilityLabel("Agent ID")
                         .accessibilityIdentifier("agent.settings.agent-id")
                 }
 
-                labeled("Token Endpoint") {
+                labeled("Token Endpoint", field: .tokenEndpoint) {
                     TextField("https://", text: edited($tokenEndpoint))
+                        .focused($focusedField, equals: .tokenEndpoint)
                         .font(VoiceMuxFont.body)
                         .keyboardType(.URL)
                         .textContentType(.URL)
@@ -72,8 +78,9 @@ struct AgentSettingsSection: View {
                     }
                 }
 
-                labeled("App Secret") {
+                labeled("App Secret", field: .appSecret) {
                     SecureField(hasStoredSecret ? "Saved" : "Not set", text: edited($appSecret))
+                        .focused($focusedField, equals: .appSecret)
                         .font(VoiceMuxFont.body)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -81,8 +88,9 @@ struct AgentSettingsSection: View {
                         .accessibilityIdentifier("agent.settings.app-secret")
                 }
 
-                labeled("Host Server Name") {
+                labeled("Host Server Name", field: .hostServerName) {
                     TextField("mac-mini", text: edited($hostServerName))
+                        .focused($focusedField, equals: .hostServerName)
                         .font(VoiceMuxFont.body)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -157,7 +165,9 @@ struct AgentSettingsSection: View {
     }
 
     /// A field with its name above it, so the field keeps its meaning once filled in.
-    private func labeled(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+    /// A field under its caption. A tap anywhere in the row focuses the field, as in the server form, so the
+    /// target is the row and not the field's one line of text.
+    private func labeled(_ title: String, field: Field, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(VoiceMuxFont.font(.footnote))
@@ -165,6 +175,8 @@ struct AgentSettingsSection: View {
                 .accessibilityHidden(true)
             content()
         }
+        .contentShape(Rectangle())
+        .onTapGesture { focusedField = field }
     }
 
     /// A binding that also clears the "Saved" confirmation, since the field no longer matches what was saved.
