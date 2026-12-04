@@ -57,6 +57,15 @@ final class TmuxPaneAppMonitorTests: XCTestCase {
 
     private func settle() async { try? await Task.sleep(for: .milliseconds(30)) }
 
+    /// A format that can't go into the one-line, tab-separated pane query falls back to the default.
+    func testFormatFallsBackOnAQuoteOrAControlCharacter() {
+        XCTAssertEqual(TmuxPaneAppMonitor.format("#{@pane_app}"), "#{@pane_app}")
+        for unusable in ["#{@pane_app}'", "#{@pane_app}\n", "a\tb", "a\u{7F}"] {
+            XCTAssertEqual(TmuxPaneAppMonitor.format(unusable), TmuxPaneAppMonitor.defaultFormat, unusable.debugDescription)
+        }
+        XCTAssertEqual(TmuxPaneAppMonitor.format(nil), TmuxPaneAppMonitor.defaultFormat)
+    }
+
     func testSubscribesOnlyAfterAttachWithAProfile() async {
         let script = Script(), counter = Counter()
         let monitor = makeMonitor(script, ManualClock(), counter)

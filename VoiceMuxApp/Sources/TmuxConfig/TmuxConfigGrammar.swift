@@ -82,6 +82,12 @@ enum TmuxConfigGrammar {
     }
 
     /// `^[a-z0-9][a-z0-9_-]{0,31}$`
+    /// Whether `s` holds a control character, U+0001 to U+001F or U+007F, as the plugin's `has_control` reads
+    /// one.
+    static func hasControlCharacter(_ s: String) -> Bool {
+        s.unicodeScalars.contains { (0x01...0x1F).contains($0.value) || $0.value == 0x7F }
+    }
+
     static func isValidName(_ s: String) -> Bool {
         let bytes = Array(s.utf8)
         guard (1...32).contains(bytes.count) else { return false }

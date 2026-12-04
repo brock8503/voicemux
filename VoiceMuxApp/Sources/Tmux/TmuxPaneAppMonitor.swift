@@ -28,10 +28,13 @@ final class TmuxPaneAppMonitor {
     nonisolated static let unsubscribeCommand = "refresh-client -B '\(subscriptionName)'"
     nonisolated static let defaultFormat = "#{pane_current_command}"
 
-    /// The format as it goes into a single-quoted command: one with a single quote can't be quoted, so the
-    /// default takes its place.
+    /// The format as it goes into a single-quoted, one-line command whose reply splits fields at tabs: one with a
+    /// single quote or a control character can't go in, so the default takes its place.
     nonisolated static func format(_ appFormat: String?) -> String {
-        guard let appFormat, !appFormat.contains("'") else { return defaultFormat }
+        guard let appFormat,
+              !appFormat.contains("'"),
+              !appFormat.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F })
+        else { return defaultFormat }
         return appFormat
     }
 

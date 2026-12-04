@@ -249,6 +249,10 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
             if TmuxEscapeHatchPolicy.expandsFormatTwice(value) {
                 throw Rejection(code: .unsafeFormat, message: "The E: and T: modifiers are not allowed.")
             }
+            // The pane query is one line per pane with tabs between fields.
+            if TmuxConfigGrammar.hasControlCharacter(value) {
+                throw Rejection(code: .unsafeFormat, message: "The format has a control character.")
+            }
             config.appFormat = value
         },
     ]
@@ -604,7 +608,7 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
     /// A label or hint may not hold a control character (U+0001 to U+001F, U+007F), and its length counts
     /// characters as they are seen.
     private static func labelProblem(_ text: String, what: String, max: Int) -> LabelProblem? {
-        if text.unicodeScalars.contains(where: { (0x01...0x1F).contains($0.value) || $0.value == 0x7F }) {
+        if TmuxConfigGrammar.hasControlCharacter(text) {
             return LabelProblem(code: .badGrammar, text: "The \(what) has a control character.")
         }
         if text.count > max {
