@@ -372,7 +372,7 @@ final class TmuxScreenModel: ObservableObject {
     }
 
     /// Opens this terminal's panes where a kept terminal of the same session had them scrolled.
-    func restoreScrollPositions(_ positions: [AnyHashable: GhosttyKeptScrollPosition]) {
+    func restoreScrollPositions(_ positions: [AnyHashable: GhosttyKeptScrollAnchor]) {
         terminalScreenAdapter.restoreScrollPositions(positions.reduce(into: [:]) { result, entry in
             if let paneID = entry.key.base as? TmuxPaneID { result[paneID] = entry.value }
         })

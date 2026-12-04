@@ -275,6 +275,42 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         for fixture in [kept, fresh, short] { await fixture.session.shutdown() }
     }
 
+    /// Output the pane printed while the connection was down moves the new terminal's bottom, so the kept
+    /// position's rows above the bottom land that many lines too low. The new terminal finds the kept viewport's
+    /// top rows by their text and opens there instead; with nothing to find, the count stands.
+    func testAReconnectOpensAtTheSameLinesWhenThePanePrintedMeanwhile() async throws {
+        let kept = try await makeNativeFixture()
+        defer { kept.window.isHidden = true }
+        let fresh = try await makeNativeFixture()
+        defer { fresh.window.isHidden = true }
+        for fixture in [kept, fresh] { fixture.session.handleStateForTesting(.ready) }
+        try await fillScrollback(kept, lines: 200)
+        try await fillScrollback(fresh, lines: 225)
+        let keptSurface = try XCTUnwrap(kept.surface.renderer.managedSurface)
+        let freshSurface = try XCTUnwrap(fresh.surface.renderer.managedSurface)
+
+        keptSurface.scrollToPosition(row: keptSurface.scrollState.maxRow - 60, cellOffset: 0)
+        let anchor = keptSurface.keptScrollAnchor
+        XCTAssertEqual(anchor.position, .rowsAboveBottom(60, cellOffset: 0))
+        XCTAssertTrue(anchor.isFindable, "\(anchor.topRows)")
+        let keptRows = try XCTUnwrap(keptSurface.readViewportRowsForTesting())
+
+        freshSurface.restore(anchor)
+
+        XCTAssertEqual(
+            try XCTUnwrap(freshSurface.readViewportRowsForTesting()).prefix(GhosttyKeptScrollAnchor.rowCount),
+            keptRows.prefix(GhosttyKeptScrollAnchor.rowCount),
+            "the new terminal shows the lines the kept one showed"
+        )
+        XCTAssertEqual(freshSurface.scrollState.maxRow - freshSurface.scrollState.offset, 85, "25 lines printed meanwhile")
+
+        let lost = GhosttyKeptScrollAnchor(position: .rowsAboveBottom(60, cellOffset: 0), topRows: ["gone", "", "too"])
+        freshSurface.restore(lost)
+        XCTAssertEqual(freshSurface.scrollState.maxRow - freshSurface.scrollState.offset, 60, "unfound rows keep the count")
+
+        for fixture in [kept, fresh] { await fixture.session.shutdown() }
+    }
+
     /// tmux rehydrates a pane whose size its terminal couldn't follow, which erases the pane's history and
     /// replays it. A viewport the user had scrolled up stays the same rows above the bottom instead of
     /// landing at the top, as does the position a reconnect restored; a pane at the bottom stays there.

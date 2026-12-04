@@ -311,6 +311,71 @@ final class GhosttyManagedSurface {
         }
     }
 
+    /// Where this surface's viewport sits, with the text of its top rows, for a reconnect's new terminal.
+    var keptScrollAnchor: GhosttyKeptScrollAnchor {
+        let position = keptScrollPosition
+        guard case .rowsAboveBottom = position else { return .bottom }
+        let rows = controlSurface.readViewportRows().map { Array($0.prefix(GhosttyKeptScrollAnchor.rowCount)) } ?? []
+        return GhosttyKeptScrollAnchor(position: position, topRows: rows.map(Self.trimmingTrailingSpaces))
+    }
+
+    /// Moves the viewport to where `anchor`'s pane was: to the same rows above the bottom, then, when those
+    /// rows aren't the anchor's, to where its rows are found again, nearest that place. Output printed while the
+    /// connection was down moves the bottom, so the count alone would land too low. When the rows can't be found
+    /// (rewrapped by a width change, or out of the history), the count stands.
+    func restore(_ anchor: GhosttyKeptScrollAnchor) {
+        guard case .rowsAboveBottom(_, let cellOffset) = anchor.position else { return }
+        restore(anchor.position)
+        guard scrollRoute == .viewport, anchor.isFindable else { return }
+        let counted = scrollState.offset
+        if let found = findRows(anchor.topRows, near: counted), found != counted {
+            scrollToPosition(row: found, cellOffset: cellOffset)
+        }
+    }
+
+    /// The row the block `rows` starts on, the match nearest `expected`, looked for a screen at a time outward
+    /// from it. The surface is moved to look and put back; nil when the block isn't in the history.
+    private func findRows(_ rows: [String], near expected: UInt64) -> UInt64? {
+        let maxRow = scrollState.maxRow
+        let screen = scrollState.len
+        guard screen > UInt64(rows.count) else { return nil }
+        // Screens overlap by the block's height less one, so a block across a screen's edge is still whole in one.
+        let step = screen - UInt64(rows.count) + 1
+        var starts = Array(stride(from: UInt64(0), through: maxRow, by: Int(step)))
+        if starts.last != maxRow { starts.append(maxRow) }
+        func distance(_ row: UInt64) -> UInt64 { row > expected ? row - expected : expected - row }
+        starts.sort { distance($0) < distance($1) }
+        var best: UInt64?
+        defer { _ = controlSurface.scrollToPosition(row: expected, cellOffset: scrollState.cellOffset) }
+        for start in starts.prefix(Self.maxScreensSearched) {
+            if let best, distance(start) > distance(best) + screen { break }
+            _ = controlSurface.scrollToPosition(row: start, cellOffset: 0)
+            guard let shown = controlSurface.readViewportRows()?.map(Self.trimmingTrailingSpaces),
+                  shown.count >= rows.count
+            else { continue }
+            for index in 0...(shown.count - rows.count) where Array(shown[index..<(index + rows.count)]) == rows {
+                let row = start + UInt64(index)
+                if best.map({ distance(row) < distance($0) }) ?? true { best = row }
+            }
+        }
+        return best
+    }
+
+    #if DEBUG
+    func readViewportRowsForTesting() -> [String]? {
+        controlSurface.readViewportRows()?.map(Self.trimmingTrailingSpaces)
+    }
+    #endif
+
+    /// How far the search for a kept pane's rows goes, in screens: past it the pane opens at the counted place.
+    private static let maxScreensSearched = 200
+
+    private static func trimmingTrailingSpaces(_ row: String) -> String {
+        var row = Substring(row)
+        while row.last == " " { row = row.dropLast() }
+        return String(row)
+    }
+
     /// Returns a pane whose scrolling moves its own viewport to its newest row.
     func scrollViewportToBottom() {
         refreshInteractionState()

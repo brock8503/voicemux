@@ -3710,6 +3710,53 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attach(app.screenshot(), named: "after-tap")
     }
 
+    /// A pane scrolled up into its history opens at the same lines after the connection drops and comes back. The
+    /// simulated server's panes print their lines once; the reconnect reads them back as history, as tmux's
+    /// capture-pane does, so the same lines mean the same rows above the bottom and the same rows in all.
+    @MainActor
+    func testAReconnectKeepsTheLinesThePaneWasScrolledTo() throws {
+        try assertReconnectKeepsTheScrolledLines(printedWhileAway: 0)
+    }
+
+    /// Lines the pane printed while the connection was down sit below the ones the user was reading, so the
+    /// reconnected pane is that many rows further from its bottom, on the same lines.
+    @MainActor
+    func testAReconnectKeepsTheScrolledLinesWhenThePanePrintedMeanwhile() throws {
+        try assertReconnectKeepsTheScrolledLines(printedWhileAway: 25)
+    }
+
+    @MainActor
+    private func assertReconnectKeepsTheScrolledLines(printedWhileAway: Int) throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "600"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "16"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PRINT_DURING_DROP"] = "\(printedWhileAway)"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        let terminal = app.otherElements["terminal.screen"].firstMatch
+        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        RunLoop.current.run(until: Date().addingTimeInterval(4))
+
+        terminal.swipeDown(velocity: .slow)
+        let position = app.otherElements["terminal.scroll.position"].firstMatch
+        XCTAssertTrue(position.waitForExistence(timeout: 5))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let before = try XCTUnwrap(position.value as? String)
+        let parts = before.split(separator: "/").compactMap { Int($0) }
+        XCTAssertEqual(parts.count, 2, before)
+        XCTAssertGreaterThan(parts.first ?? 0, 0, "the swipe didn't scroll the pane up: \(before)")
+        attach(app.screenshot(), named: "before-\(before)")
+
+        let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
+        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        let after = position.value as? String
+        attach(app.screenshot(), named: "after-\(after ?? "?")")
+        let expected = "\((parts.first ?? 0) + printedWhileAway)/\((parts.last ?? 0) + printedWhileAway)"
+        XCTAssertEqual(after, expected, "the reconnected pane isn't at the lines it showed (before \(before))")
+    }
+
     /// A second finger's tap on the scroll to bottom button while the first is still dragging the pane takes it
     /// to the bottom, and the drag, which goes on after the tap, doesn't carry it back up.
     @MainActor

@@ -170,7 +170,7 @@ enum TerminalRuntime {
     }
 
     /// Opens the panes where the kept terminal of the reconnect this runtime replaces had them scrolled.
-    func restoreScrollPositions(_ positions: [AnyHashable: GhosttyKeptScrollPosition]) {
+    func restoreScrollPositions(_ positions: [AnyHashable: GhosttyKeptScrollAnchor]) {
         switch self {
         case .tmux(let model): model.restoreScrollPositions(positions)
         }

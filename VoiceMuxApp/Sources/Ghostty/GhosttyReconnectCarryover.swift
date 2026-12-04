@@ -10,13 +10,13 @@ final class GhosttyKeptTerminal {
     let viewport: GhosttyTerminalViewportPresentationProjection
     private var onRelease: (() -> Void)?
     private let onAppActiveChange: (Bool) -> Void
-    private let readScrollPositions: () -> [AnyHashable: GhosttyKeptScrollPosition]
+    private let readScrollPositions: () -> [AnyHashable: GhosttyKeptScrollAnchor]
 
     init(
         surfaceLookup: GhosttyManagedSurfaceLookup,
         viewport: GhosttyTerminalViewportPresentationProjection,
         onAppActiveChange: @escaping (Bool) -> Void = { _ in },
-        scrollPositions: @escaping () -> [AnyHashable: GhosttyKeptScrollPosition] = { [:] },
+        scrollPositions: @escaping () -> [AnyHashable: GhosttyKeptScrollAnchor] = { [:] },
         onRelease: @escaping () -> Void
     ) {
         self.surfaceLookup = surfaceLookup
@@ -37,7 +37,7 @@ final class GhosttyKeptTerminal {
 
     /// Where the user has scrolled each pane now, by the pane's id in its server, so the new terminal can open
     /// at the same place. Empty once released.
-    func scrollPositions() -> [AnyHashable: GhosttyKeptScrollPosition] {
+    func scrollPositions() -> [AnyHashable: GhosttyKeptScrollAnchor] {
         isReleased ? [:] : readScrollPositions()
     }
 
@@ -62,6 +62,25 @@ enum GhosttyKeptScrollPosition: Equatable {
         } else {
             self = .rowsAboveBottom(maxRow - state.offset, cellOffset: state.cellOffset)
         }
+    }
+}
+
+/// Where a kept pane was scrolled, with the text of the rows at the top of its viewport. Output the pane printed
+/// while the connection was down moves its bottom, so the new terminal finds those rows by their text rather
+/// than by their distance from the bottom, when it can.
+struct GhosttyKeptScrollAnchor: Equatable {
+    let position: GhosttyKeptScrollPosition
+    /// The viewport's first rows, top first, trailing spaces trimmed; empty when they couldn't be read.
+    let topRows: [String]
+
+    static let bottom = GhosttyKeptScrollAnchor(position: .bottom, topRows: [])
+
+    /// How many of the viewport's top rows the anchor carries.
+    static let rowCount = 3
+
+    /// Rows that can be found again: at least one of them holds text, since blank rows are everywhere.
+    var isFindable: Bool {
+        topRows.count == Self.rowCount && topRows.contains { !$0.isEmpty }
     }
 }
 

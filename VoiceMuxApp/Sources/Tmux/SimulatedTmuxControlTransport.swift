@@ -23,14 +23,58 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     func start(initialViewport: TmuxControlViewport?) async throws {
         guard !started else { return }
         started = true
+        let connection = Self.history.connect()
+        // A reconnect finds the panes holding what they printed before, and reads it with capture-pane.
+        server.hasPrinted = connection.hasPrinted
+        if connection.number > 1 {
+            // A reconnect takes a moment, as over a network, and finds what the panes printed while it was away.
+            server.scrollbackLines += server.linesPrintedWhileAway
+            try? await Task.sleep(for: .seconds(3))
+        }
         continuation.yield(Data(server.greeting.utf8))
+        if connection.number == 1, let dropAfter = server.dropAfter {
+            Task {
+                try? await Task.sleep(for: dropAfter)
+                self.drop()
+            }
+        }
         // Output tmux would send once the panes are on screen; sent late, as a shell's would be, so the
-        // client has a terminal for each pane by then.
+        // client has a terminal for each pane by then. Only the first connection's panes print it.
         let output = server.scrollbackOutput
-        guard !output.isEmpty else { return }
+        guard !output.isEmpty, !connection.hasPrinted else { return }
         Task {
             try? await Task.sleep(for: .seconds(2))
             self.yield(output)
+            Self.history.markPrinted()
+        }
+    }
+
+    /// The connection goes, as a network drop does: the stream ends with an error and tmux keeps running.
+    private func drop() {
+        continuation.finish(throwing: SimulatedDrop())
+    }
+
+    private struct SimulatedDrop: LocalizedError {
+        var errorDescription: String? { "The simulated connection dropped." }
+    }
+
+    /// What the simulated tmux server has done across this process's connections to it.
+    private static let history = ConnectionHistory()
+
+    private final class ConnectionHistory: @unchecked Sendable {
+        private let lock = NSLock()
+        private var connections = 0
+        private var printed = false
+
+        func connect() -> (number: Int, hasPrinted: Bool) {
+            lock.withLock {
+                connections += 1
+                return (connections, printed)
+            }
+        }
+
+        func markPrinted() {
+            lock.withLock { printed = true }
         }
     }
 
@@ -44,7 +88,8 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
                 continuation.finish()
                 return
             }
-            continuation.yield(Data(server.answer(String(line)).utf8))
+            let answer = server.answer(String(line))
+            continuation.yield(Data(answer.utf8))
         }
     }
 
@@ -76,6 +121,13 @@ struct SimulatedTmuxServer: Sendable {
     var scrollbackLines = 0
     /// Whether the app zooms windows of several panes by default, as on a phone, instead of showing them whole.
     var zoomsMultipaneWindows = false
+    /// How long the first connection lasts before it drops, as a network drop does; nil keeps it.
+    var dropAfter: Duration?
+    /// Lines each pane prints while that connection is down, which a reconnect finds below the rest.
+    var linesPrintedWhileAway = 0
+    /// The panes printed their scrollback on an earlier connection, so it is their history now, which
+    /// capture-pane returns.
+    var hasPrinted = false
     /// The window on screen, by id.
     private(set) var activeWindow: UInt64
     private var activePanes: [UInt64: UInt64] = [:]
@@ -97,6 +149,8 @@ struct SimulatedTmuxServer: Sendable {
         self.init(windows: windows)
         scrollbackLines = environment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"].flatMap(Int.init) ?? 0
         zoomsMultipaneWindows = environment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] == "1"
+        dropAfter = environment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"].flatMap(Double.init).map { .seconds($0) }
+        linesPrintedWhileAway = environment["VOICEMUX_UI_TEST_TMUX_PRINT_DURING_DROP"].flatMap(Int.init) ?? 0
     }
 
     /// `%output` for `scrollbackLines` numbered lines in every pane, each naming its pane.
@@ -140,6 +194,8 @@ struct SimulatedTmuxServer: Sendable {
             // GhosttyKit's metadata refresh for a window's panes: each at a shell prompt in the home folder.
             let shown = target(words, "@").map { id in windows.filter { $0.id == id } } ?? windows
             return ("", shown.flatMap(\.panes).map { "%\($0);zsh;/home/demo\n" }.joined())
+        case "capture-pane" where hasPrinted && scrollbackLines > 0:
+            return ("", capture(words))
         case "list-panes":
             let shown = target(words, "@").map { id in windows.filter { $0.id == id } } ?? windows
             return ("", shown.flatMap { window in window.panes.map { paneRecord($0, in: window) } }.joined())
@@ -165,6 +221,26 @@ struct SimulatedTmuxServer: Sendable {
         default:
             return ("", "")
         }
+    }
+
+    /// A pane that printed `scrollbackLines` lines, each with CR LF, has the last 43 on screen above the empty
+    /// line the cursor waits on; the rest are its history. `-S -<n> -E -1` reads the last n history lines (`-S -`
+    /// all of them), `-a` the alternate screen's saved one (none), `-P` pending output (none), and a plain
+    /// capture the screen.
+    private func capture(_ words: [String]) -> String {
+        guard let pane = target(words, "%") else { return "" }
+        let screenRows = 44
+        let lines = (1...scrollbackLines).map { "pane \(pane) line \($0)" }
+        let onScreen = Array(lines.suffix(screenRows - 1)) + [""]
+        let history = Array(lines.dropLast(screenRows - 1))
+        if words.contains("-a") || words.contains("-P") { return "" }
+        guard words.contains("-E") else { return onScreen.map { $0 + "\n" }.joined() }
+        var shown = history
+        if let start = words.firstIndex(of: "-S"), start + 1 < words.count,
+           let limit = Int(words[start + 1].dropFirst()), words[start + 1] != "-" {
+            shown = Array(history.suffix(limit))
+        }
+        return shown.map { $0 + "\n" }.joined()
     }
 
     private mutating func newWindow(named name: String?) -> String {
@@ -262,7 +338,11 @@ struct SimulatedTmuxServer: Sendable {
     private func paneRecord(_ pane: UInt64, in window: Window) -> String {
         let fills = window.panes.count == 1 || (isZoomed(window) && activePane(of: window) == pane)
         let width = fills ? 83 : 41
-        return "%\(pane);\(width);44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;0;0;43;8,16;zsh;/home/demo\n"
+        // After printing its scrollback, the cursor waits on the bottom row and the rest is history.
+        let printed = hasPrinted && scrollbackLines > 0
+        let cursorY = printed ? 43 : 0
+        let history = printed ? max(scrollbackLines - 43, 0) : 0
+        return "%\(pane);\(width);44;0;\(cursorY);1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;\(history);0;43;8,16;zsh;/home/demo\n"
     }
 
     /// tmux's layout string for `window`: its one pane, or its first two side by side.

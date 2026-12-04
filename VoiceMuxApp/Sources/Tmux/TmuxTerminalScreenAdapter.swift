@@ -467,13 +467,13 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
     }
 
     /// Where each pane on screen is scrolled, for a reconnect's new terminal to open at the same place.
-    func scrollPositionsByPane() -> [TmuxPaneID: GhosttyKeptScrollPosition] {
-        managedSurfacesByPaneID.mapValues(\.keptScrollPosition)
+    func scrollPositionsByPane() -> [TmuxPaneID: GhosttyKeptScrollAnchor] {
+        managedSurfacesByPaneID.mapValues(\.keptScrollAnchor)
     }
 
     /// Opens each pane at the position the previous terminal of the same pane had; panes it had no position
     /// for stay at the bottom.
-    func restoreScrollPositions(_ positions: [TmuxPaneID: GhosttyKeptScrollPosition]) {
+    func restoreScrollPositions(_ positions: [TmuxPaneID: GhosttyKeptScrollAnchor]) {
         for (paneID, position) in positions {
             managedSurfacesByPaneID[paneID]?.restore(position)
         }

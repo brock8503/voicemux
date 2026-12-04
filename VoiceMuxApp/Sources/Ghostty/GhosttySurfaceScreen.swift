@@ -397,6 +397,18 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         )
                         .frame(width: 1, height: 1, alignment: .topLeading)
                         .allowsHitTesting(false)
+#if DEBUG
+                        if GhosttySurfaceScreenPerfProbe.isEnabled {
+                            // For UI tests: where the focused pane is scrolled, "rows above the bottom/rows".
+                            Color.clear
+                                .accessibilityElement()
+                                .accessibilityLabel("Terminal scroll position")
+                                .accessibilityValue(scrollToBottomTracker.positionDescription)
+                                .accessibilityIdentifier("terminal.scroll.position")
+                                .frame(width: 1, height: 1, alignment: .topLeading)
+                                .allowsHitTesting(false)
+                        }
+#endif
 
 #if DEBUG
                         if GhosttySurfaceScreenPerfProbe.isEnabled {
