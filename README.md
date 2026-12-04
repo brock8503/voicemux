@@ -54,6 +54,7 @@ Talk to VoiceMux like a teammate who can see your screen. It reads panes, opens 
 - **Composer**: Write a longer prompt before you send it, or dictate it. Dictation runs on your iPhone.
 - **Attachments**: Attach photos or files to a message. VoiceMux uploads them to your server and adds their paths, and you can mark up images first.
 - **Previews**: Long-press a file path to open it, whether it's code, an image, a PDF or an HTML page. A localhost address opens the dev server on that machine.
+- **tmux config**: Set the theme, font, toolbar, composer buttons and shortcuts for a server from its tmux.conf with `@voicemux-*` options. The tmux-voicemux plugin is optional; it checks your options and reloads them on the phone when they change.
 - **Shortcuts**: Hold the first toolbar key to run a saved command. Sets for the shell, Claude Code and Codex are included, and you can add your own.
 - **Sign-in**: Use a password, a private key, a Secure Enclave key that never leaves your iPhone, or Tailscale SSH. Passwords and keys stay in the iOS Keychain.
 
