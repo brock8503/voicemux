@@ -288,9 +288,11 @@ private struct AgentOutlineView: View {
         }
         .opacity(opacity)
         .overlay(alignment: .topTrailing) {
+            // Read here, on the main actor: the alignment closures may run off it.
+            let above = chipSitsAbove
             chip
-                .alignmentGuide(.top) { chipSitsAbove ? $0[.bottom] + 2 : $0[.top] - 3 }
-                .alignmentGuide(.trailing) { $0[.trailing] + (chipSitsAbove ? 0 : 3) }
+                .alignmentGuide(.top) { above ? $0[.bottom] + 2 : $0[.top] - 3 }
+                .alignmentGuide(.trailing) { $0[.trailing] + (above ? 0 : 3) }
         }
         .frame(width: max(size.width, 0), height: max(size.height, 0))
         .scaleEffect(scale)
