@@ -4,13 +4,18 @@ import Foundation
 /// them current: it polls the plugin's `@voicemux-rev` option and reads the options again only when that
 /// revision changes. Polling runs only while the app is active.
 ///
-/// Polling is one replaceable source of "the options may have changed". `readNow` is the single read path,
-/// and `startPolling` and `stopPolling` are the only places the timer task lives, so another source (a tmux
-/// subscription) can call `readNow` and switch polling off without touching the rest.
+/// On tmux 3.2 and later the revision is pushed instead: after its first read the monitor subscribes to
+/// `@voicemux-rev` (`refresh-client -B`), and once tmux takes that, polling stops and each change it reports
+/// reads the options again. tmux 3.1 refuses the subscription, and polling stays. The subscription belongs to
+/// this client, so each start (a new attach) subscribes again and polls until it succeeds. The first read
+/// comes after the attach, so the subscription is sent once the client takes commands, when tmux's first
+/// report of the value can't be dropped.
 @MainActor
 final class TmuxConfigMonitor {
     nonisolated static let readCommand = "show-options -g"
     nonisolated static let revisionCommand = "display-message -p '#{@voicemux-rev}'"
+    nonisolated static let subscriptionName = "voicemux-rev"
+    nonisolated static let subscribeCommand = "refresh-client -B '\(subscriptionName)::#{@voicemux-rev}'"
 
     var onOptions: (@MainActor ([String: String]) -> Void)?
 
@@ -30,6 +35,13 @@ final class TmuxConfigMonitor {
     /// Bumped whenever reads must be dropped (stop, background, a newer forced read), so a read that was in
     /// flight then reports nothing.
     private var generation = 0
+    /// tmux took the subscription, so changes are pushed and the timer stays off.
+    private var isSubscribed = false
+    /// tmux refused it (3.1), so this attach keeps polling.
+    private var subscriptionRefused = false
+    /// A read is running; a change reported meanwhile asks for one more after it instead of a second at once.
+    private var readsInFlight = 0
+    private var rereadRequested = false
 
     init(
         run: @escaping @MainActor (String) async throws -> String,
@@ -52,7 +64,24 @@ final class TmuxConfigMonitor {
         guard !isRunning else { return }
         isRunning = true
         lastRevision = nil
+        isSubscribed = false
+        subscriptionRefused = false
         readAtOnceThenPollIfActive()
+    }
+
+    /// A subscription's new value. A new `@voicemux-rev` reads the options again; a change reported while a
+    /// read runs makes one read after it.
+    func subscriptionChanged(name: String, value: String) {
+        guard isRunning, name == Self.subscriptionName else { return }
+        if let lastRevision, readsInFlight == 0, value == lastRevision { return }
+        if readsInFlight > 0 {
+            rereadRequested = true
+            return
+        }
+        let token = generation
+        forcedReadTask = Task { [weak self] in
+            await self?.readNow(token: token, force: true)
+        }
     }
 
     func stop() {
@@ -89,13 +118,30 @@ final class TmuxConfigMonitor {
         let token = generation
         forcedReadTask = Task { [weak self] in
             await self?.readNow(token: token, force: true)
+            await self?.subscribeIfNeeded(token: token)
         }
-        if isActive { startPollTimer(token: token) }
+        if isActive, !isSubscribed { startPollTimer(token: token) }
+    }
+
+    /// Asks tmux to push the revision. Taken, polling stops; refused, it carries on.
+    private func subscribeIfNeeded(token: Int) async {
+        guard token == generation, isRunning, !isSubscribed, !subscriptionRefused else { return }
+        do {
+            _ = try await run(Self.subscribeCommand)
+        } catch {
+            guard token == generation else { return }
+            subscriptionRefused = true
+            return
+        }
+        guard token == generation, isRunning else { return }
+        isSubscribed = true
+        stopPollTimer()
     }
 
     /// Drops every read in flight and cancels the forced one, without touching the timer.
     private func invalidateReads() {
         generation += 1
+        rereadRequested = false
         forcedReadTask?.cancel()
         forcedReadTask = nil
     }
@@ -121,6 +167,16 @@ final class TmuxConfigMonitor {
     /// is set. A failed revision fetch skips a poll's read, and a failed read reports nothing; both leave
     /// the last revision alone, so the next poll tries again.
     private func readNow(token: Int, force: Bool) async {
+        readsInFlight += 1
+        defer {
+            readsInFlight -= 1
+            if rereadRequested, token == generation, isRunning {
+                rereadRequested = false
+                forcedReadTask = Task { [weak self] in
+                    await self?.readNow(token: token, force: true)
+                }
+            }
+        }
         let revision = (try? await run(Self.revisionCommand))?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard token == generation else { return }
         if !force {

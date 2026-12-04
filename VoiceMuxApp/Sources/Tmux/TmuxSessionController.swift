@@ -214,6 +214,8 @@ final class TmuxSessionController: @unchecked Sendable {
         var onActivePaneChanged: @Sendable (TmuxPaneID) -> Void = { _ in }
         var onPaneSurfaceFailed: @Sendable (TmuxPaneID, TerminalSurfaceHandle?) -> Void = { _, _ in }
         var onRequestFailed: @Sendable (Request) -> Void = { _ in }
+        /// A format this client subscribed to with `refresh-client -B` has a new value: its name and value.
+        var onSubscriptionChanged: @Sendable (String, String) -> Void = { _, _ in }
     }
 
     /// Pointer values cross actor boundaries only as opaque native identities.
@@ -632,6 +634,13 @@ final class TmuxSessionController: @unchecked Sendable {
                 "requested_rows": truncation.requested_rows, "kept_rows": truncation.kept_rows,
                 "bytes": truncation.dropped_bytes,
             ])
+
+        case GHOSTTY_TMUX_ACTION_SUBSCRIPTION_CHANGED:
+            // The bytes are borrowed for this callback only.
+            let change = action.value.subscription_change
+            let name = decodeTmuxString(change.name)
+            let value = decodeTmuxString(change.value)
+            DispatchQueue.main.async { self.callbacks.onSubscriptionChanged(name, value) }
 
         default:
             // A GhosttyKit newer than this app reports something it doesn't know yet. The session goes on, so

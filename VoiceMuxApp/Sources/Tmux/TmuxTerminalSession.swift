@@ -16,6 +16,8 @@ final class TmuxTerminalSession: ObservableObject {
 
     private let app: ghostty_app_t
     private(set) var controller: TmuxSessionController!
+    /// A tmux subscription's new value, by name: the config monitor's push in place of its poll.
+    var onSubscriptionChanged: ((String, String) -> Void)?
     private let link: TmuxSessionLink
     private let baseSurfaceConfig: () -> ghostty_terminal_surface_config_s
     private let paneViewTheme: () -> TerminalTheme
@@ -128,6 +130,9 @@ final class TmuxTerminalSession: ObservableObject {
             },
             onRequestFailed: { request in
                 MainActor.assumeIsolated { relay.target?.handleRequestFailed(request) }
+            },
+            onSubscriptionChanged: { name, value in
+                MainActor.assumeIsolated { relay.target?.onSubscriptionChanged?(name, value) }
             }
         ), zoomOwner: zoomOwner, kittyImageSource: kittyImageSource)
         self.controller = controller

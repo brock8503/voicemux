@@ -165,6 +165,17 @@ attach (session ready)
 -> that server's sessions (SessionTarget.terminalSettings and the runtime)
 ```
 
+How it learns `@voicemux-rev` changed: after its first read the monitor sends
+`refresh-client -B 'voicemux-rev::#{@voicemux-rev}'`. On tmux 3.2 and later,
+tmux then pushes `%subscription-changed` with each new revision (the Ghostty
+fork reports it as `GHOSTTY_TMUX_ACTION_SUBSCRIPTION_CHANGED`, which
+TmuxSessionController passes on), the monitor reads again, and it doesn't poll.
+tmux 3.1 refuses the subscription, and the monitor polls the revision every
+15 s while the app is active. The subscription is the client's, so every attach
+subscribes again and polls until it succeeds. It is sent after the first read,
+once the client takes commands: tmux reports the value once when it subscribes,
+and the client drops notifications while it is still attaching.
+
 Precedence, per setting: this device's override, else the server's tmux
 value, else the built-in default. `terminalSettings` on the root model is the
 device layer; `overriddenKeys` lists the settings the device pins. An edit made

@@ -11,6 +11,12 @@ final class TmuxConfigMonitorTests: XCTestCase {
         var revisions: [String]
         var failReads = 0
         var failRevisions = 0
+        /// Takes `refresh-client -B` as tmux 3.2 does; by default it refuses it, as tmux 3.1 does.
+        var acceptsSubscription = false
+        /// Holds each options read until `releaseReads`.
+        var holdsReads = false
+        private var heldReads: [CheckedContinuation<Void, Never>] = []
+        private(set) var subscribeCalls = 0
         private(set) var revisionCalls = 0
         private(set) var readCalls = 0
         private(set) var options: [[String: String]] = []
@@ -21,6 +27,15 @@ final class TmuxConfigMonitorTests: XCTestCase {
 
         func record(_ value: [String: String]) { options.append(value) }
 
+        var heldReadCount: Int { heldReads.count }
+
+        func releaseReads() {
+            holdsReads = false
+            let held = heldReads
+            heldReads = []
+            held.forEach { $0.resume() }
+        }
+
         func run(_ command: String) async throws -> String {
             if command == TmuxConfigMonitor.revisionCommand {
                 revisionCalls += 1
@@ -28,8 +43,14 @@ final class TmuxConfigMonitorTests: XCTestCase {
                 let index = min(revisionCalls - 1, revisions.count - 1)
                 return revisions[index] + "\n"
             }
+            if command == TmuxConfigMonitor.subscribeCommand {
+                subscribeCalls += 1
+                if !acceptsSubscription { throw Failure() }
+                return ""
+            }
             XCTAssertEqual(command, TmuxConfigMonitor.readCommand)
             readCalls += 1
+            if holdsReads { await withCheckedContinuation { heldReads.append($0) } }
             if failReads > 0 { failReads -= 1; throw Failure() }
             return "@voicemux-font-size \(readCalls)\n"
         }
@@ -238,5 +259,98 @@ final class TmuxConfigMonitorTests: XCTestCase {
         clock.advance(by: interval * 3)
         await Task.yield()
         XCTAssertEqual(script.revisionCalls, 1)
+    }
+
+    // MARK: Subscription
+
+    private func waitFor(_ condition: () -> Bool, _ message: String, file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<10_000 where !condition() { try? await Task.sleep(for: .milliseconds(1)) }
+        XCTAssertTrue(condition(), message, file: file, line: line)
+    }
+
+    func testSubscriptionSuccessStopsPolling() async {
+        let script = Script(revisions: ["a", "b"])
+        script.acceptsSubscription = true
+        let clock = ManualClock()
+        let monitor = makeMonitor(script, clock: clock)
+        monitor.start()
+        await waitForOptions(script, 1)
+        await waitFor({ script.subscribeCalls == 1 }, "the monitor never subscribed")
+        await waitForNoTimer(clock)
+        clock.advance(by: interval * 3)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(script.options.count, 1, "a subscribed monitor doesn't poll")
+        monitor.stop()
+    }
+
+    func testSubscriptionErrorKeepsPolling() async {
+        let script = Script(revisions: ["a", "b"])
+        let clock = ManualClock()
+        let monitor = makeMonitor(script, clock: clock)
+        monitor.start()
+        await waitForOptions(script, 1)
+        await waitFor({ script.subscribeCalls == 1 }, "the monitor never tried to subscribe")
+        await tick(clock)
+        await waitForOptions(script, 2)
+        XCTAssertEqual(script.subscribeCalls, 1, "a refused subscription isn't asked again on every poll")
+        monitor.stop()
+    }
+
+    func testNotificationRereads() async {
+        let script = Script(revisions: ["a"])
+        script.acceptsSubscription = true
+        let monitor = makeMonitor(script, clock: ManualClock())
+        monitor.start()
+        await waitForOptions(script, 1)
+        await waitFor({ script.subscribeCalls == 1 }, "the monitor never subscribed")
+
+        monitor.subscriptionChanged(name: "voicemux-rev", value: "a")
+        monitor.subscriptionChanged(name: "something-else", value: "z")
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(script.options.count, 1, "an unchanged revision or another subscription reads nothing")
+
+        script.revisions = ["b"]
+        monitor.subscriptionChanged(name: "voicemux-rev", value: "b")
+        await waitForOptions(script, 2)
+        monitor.stop()
+    }
+
+    func testNotificationDuringReadCoalesces() async {
+        let script = Script(revisions: ["a"])
+        script.acceptsSubscription = true
+        script.holdsReads = true
+        let monitor = makeMonitor(script, clock: ManualClock())
+        monitor.start()
+        await waitFor({ script.heldReadCount == 1 }, "the first read never started")
+
+        monitor.subscriptionChanged(name: "voicemux-rev", value: "b")
+        monitor.subscriptionChanged(name: "voicemux-rev", value: "c")
+        script.releaseReads()
+
+        await waitForOptions(script, 2)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(script.options.count, 2, "changes during a read make exactly one more read")
+        XCTAssertEqual(script.readCalls, 2)
+        monitor.stop()
+    }
+
+    func testResubscribesAfterRestart() async {
+        let script = Script(revisions: ["a"])
+        script.acceptsSubscription = true
+        let clock = ManualClock()
+        let monitor = makeMonitor(script, clock: clock)
+        monitor.start()
+        await waitFor({ script.subscribeCalls == 1 }, "the monitor never subscribed")
+        monitor.stop()
+
+        monitor.start()
+        await waitForOptions(script, 2)
+        await waitFor({ script.subscribeCalls == 2 }, "a new attach didn't subscribe again")
+        await waitForNoTimer(clock)
+        monitor.stop()
+    }
+
+    func testSubscribeCommandNamesTheRevision() {
+        XCTAssertEqual(TmuxConfigMonitor.subscribeCommand, "refresh-client -B 'voicemux-rev::#{@voicemux-rev}'")
     }
 }

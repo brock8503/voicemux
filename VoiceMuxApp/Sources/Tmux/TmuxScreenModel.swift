@@ -471,12 +471,16 @@ final class TmuxScreenModel: ObservableObject {
         guard configMonitor == nil, !stopped, let controller = session?.controller else { return }
         let monitor = TmuxConfigMonitor(run: { try await controller.run($0) })
         monitor.onOptions = { [weak self] options in self?.onTmuxOptions?(options) }
+        session?.onSubscriptionChanged = { [weak monitor] name, value in
+            monitor?.subscriptionChanged(name: name, value: value)
+        }
         configMonitor = monitor
         if appLifecyclePhase == .background { monitor.appDidEnterBackground() }
         monitor.start()
     }
 
     private func stopConfigMonitor() {
+        session?.onSubscriptionChanged = nil
         configMonitor?.stop()
         configMonitor = nil
     }
