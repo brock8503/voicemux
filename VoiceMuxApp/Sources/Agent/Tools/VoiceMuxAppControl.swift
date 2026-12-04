@@ -377,7 +377,14 @@ import GhosttyKit
             }
             if submit {
                 guard await adapter.sendKeyEventAwaitingCommandCompletion(Self.enterPress, to: surfaceID) else {
-                    throw AgentControlError.failed("tmux didn't take Enter.")
+                    guard !text.isEmpty else { throw AgentControlError.failed("tmux didn't take Enter.") }
+                    // The text is at the prompt, which tmux keeps through a reconnect: typed again, it would
+                    // be there twice.
+                    let paneID = try pane.map { try resolveTmuxPane($0, tmux) } ?? focusedTmuxPane(tmux)
+                    throw AgentControlError.failed(
+                        "Typed the text into \(Self.paneID(paneID)), but tmux didn't take Enter, so it waits at the "
+                            + "prompt unsent. Send Enter with send_keys rather than typing it again."
+                    )
                 }
                 adapter.sendKeyEvent(Self.enterRelease, to: surfaceID)
             }

@@ -552,6 +552,28 @@ final class VoiceMuxAppControlTests: XCTestCase {
         XCTAssertLessThan(paste, enter, "\(sent)")
     }
 
+    /// The text went in but Enter didn't, as when the connection drops between them: the text is at the prompt,
+    /// which tmux keeps, so the agent is told to send Enter rather than type it all again.
+    func testTypeTextWhoseEnterFailsSaysTheTextIsAlreadyTyped() async throws {
+        let transport = ScriptedTmuxServerTransport { line in
+            line == "send-keys -H -t %0 0d" ? .error("not connected") : Self.reply(line)
+        }
+        let (fixture, control) = try await makeControl(transport: transport)
+        try await control.openSession(server: "Build Host", session: "main")
+        let window = try await showPane(of: fixture.model)
+        defer { window.isHidden = true }
+
+        do {
+            try await control.typeText("yes", submit: true, pane: "%0")
+            XCTFail("expected typing to fail")
+        } catch {
+            XCTAssertEqual(error as? AgentControlError, .failed(
+                "Typed the text into %0, but tmux didn't take Enter, so it waits at the prompt unsent. "
+                    + "Send Enter with send_keys rather than typing it again."
+            ))
+        }
+    }
+
     // MARK: Typing with the terminal off screen
 
     func testTypingStillWorksWhileTheVoiceScreenCoversTheTerminal() async throws {
