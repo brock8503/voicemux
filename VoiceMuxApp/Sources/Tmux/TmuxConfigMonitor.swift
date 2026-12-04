@@ -17,6 +17,7 @@ final class TmuxConfigMonitor {
     nonisolated static let revisionCommand = "display-message -p '#{@voicemux-rev}'"
     nonisolated static let subscriptionName = "voicemux-rev"
     nonisolated static let subscribeCommand = "refresh-client -B '\(subscriptionName)::#{@voicemux-rev}'"
+    nonisolated static let unsubscribeCommand = "refresh-client -B '\(subscriptionName)'"
 
     var onOptions: (@MainActor ([String: String]) -> Void)?
 
@@ -112,6 +113,25 @@ final class TmuxConfigMonitor {
         isRunning = false
         invalidateReads()
         stopPollTimer()
+    }
+
+    /// Stops for good while the attach goes on, as when the server's tmux config is switched off: the
+    /// subscription tmux took is dropped too, so the server reports no more changes to this client.
+    func turnOff() {
+        let wasSubscribed = isSubscribed
+        stop()
+        isSubscribed = false
+        guard wasSubscribed else { return }
+        let run = run
+        let logger = logger
+        Task {
+            do {
+                _ = try await run(Self.unsubscribeCommand)
+                logger.log(.info, .tmux, "tmuxConfig.unsubscribed", [:])
+            } catch {
+                logger.log(.warning, .tmux, "tmuxConfig.unsubscribeFailed", [:], error: error)
+            }
+        }
     }
 
     func appDidBecomeActive() {

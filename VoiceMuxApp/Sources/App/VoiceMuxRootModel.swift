@@ -148,10 +148,11 @@ enum TerminalRuntime {
         }
     }
 
-    /// Reads the server's `@voicemux-*` options again at once, if the session is attached.
-    func readTmuxConfigAgain() {
+    /// Follows the server's tmux config switch: off, its `@voicemux-*` options are neither read nor watched; on,
+    /// they are read at once if the session is attached.
+    func setUsesTmuxConfig(_ isOn: Bool) {
         switch self {
-        case .tmux(let model): model.readTmuxConfigAgain()
+        case .tmux(let model): model.setUsesTmuxConfig(isOn)
         }
     }
 
@@ -951,7 +952,7 @@ final class VoiceMuxRootModel: ObservableObject {
         let previous = library
         library = snapshot
         forgetTmuxConfigsNoLongerUsed()
-        readTmuxConfigsSwitchedBackOn(since: previous)
+        applyTmuxConfigSwitches(since: previous)
     }
 
     func beginNewServer() {
@@ -3064,6 +3065,7 @@ final class VoiceMuxRootModel: ObservableObject {
             // The toolbar draws from the focused pane's app, so the screen redraws when it changes.
             screen.onFocusedPaneAppChange = { [weak self] in self?.objectWillChange.send() }
             screen.applyPaneAppConfig(tmuxConfigs[serverID])
+            screen.setUsesTmuxConfig((library.server(id: serverID) ?? session.target.server).usesTmuxConfig)
             runtime = .tmux(screen)
         }
         terminalRuntimes[key] = runtime
@@ -3147,14 +3149,14 @@ final class VoiceMuxRootModel: ObservableObject {
         }
     }
 
-    /// A server whose tmux config is switched back on reads it at once in its open sessions. Their monitors
-    /// would otherwise wait for the server's revision to change, as the options they read while it was off
-    /// were dropped.
-    private func readTmuxConfigsSwitchedBackOn(since previous: ConnectionLibrarySnapshot) {
-        for server in library.servers where server.usesTmuxConfig {
-            guard previous.server(id: server.id)?.usesTmuxConfig == false else { continue }
+    /// A server whose tmux config is switched off stops reading and watching it in its open sessions; one
+    /// switched back on reads it at once.
+    private func applyTmuxConfigSwitches(since previous: ConnectionLibrarySnapshot) {
+        for server in library.servers {
+            guard let before = previous.server(id: server.id), before.usesTmuxConfig != server.usesTmuxConfig
+            else { continue }
             for session in activeSessions where session.target.server.id == server.id {
-                terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]?.readTmuxConfigAgain()
+                terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]?.setUsesTmuxConfig(server.usesTmuxConfig)
             }
         }
     }

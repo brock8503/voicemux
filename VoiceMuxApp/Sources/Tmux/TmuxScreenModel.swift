@@ -59,6 +59,8 @@ final class TmuxScreenModel: ObservableObject {
     var onFocusedPaneAppChange: (@MainActor () -> Void)?
     private var focusedAppObservation: AnyCancellable?
     private var lastFocusedPaneApp: String?
+    /// The server's "Use this server's tmux config" switch; off, the config monitor doesn't run.
+    private var usesTmuxConfig = true
     /// Whether the server's tmux config keeps a list for an app other than `default`.
     private var configUsesPaneProfiles = false
     /// Receives the `@voicemux-*` options each time the monitor reads them.
@@ -534,13 +536,21 @@ final class TmuxScreenModel: ObservableObject {
         paneAppMonitor.wantsApps = configUsesPaneProfiles || currentTerminalSettings.addsForPaneProfiles
     }
 
-    /// Reads the server's `@voicemux-*` options again at once, as when its tmux config is switched back on.
-    func readTmuxConfigAgain() {
-        configMonitor?.readAgain()
+    /// Follows the server's "Use this server's tmux config" switch. Off, the server's options are neither
+    /// read nor watched; on again, they are read at once.
+    func setUsesTmuxConfig(_ isOn: Bool) {
+        guard usesTmuxConfig != isOn else { return }
+        usesTmuxConfig = isOn
+        if isOn {
+            if case .ready = session?.state { startConfigMonitor() }
+        } else {
+            configMonitor?.turnOff()
+            configMonitor = nil
+        }
     }
 
     private func startConfigMonitor() {
-        guard configMonitor == nil, !stopped, let controller = session?.controller else { return }
+        guard configMonitor == nil, usesTmuxConfig, !stopped, let controller = session?.controller else { return }
         let monitor = TmuxConfigMonitor(run: { try await controller.run($0) })
         monitor.onOptions = { [weak self] options in self?.onTmuxOptions?(options) }
         configMonitor = monitor

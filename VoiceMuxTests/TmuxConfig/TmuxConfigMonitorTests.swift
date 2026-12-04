@@ -19,6 +19,7 @@ final class TmuxConfigMonitorTests: XCTestCase {
         var holdsReads = false
         private var heldReads: [CheckedContinuation<Void, Never>] = []
         private(set) var subscribeCalls = 0
+        private(set) var unsubscribeCalls = 0
         private(set) var revisionCalls = 0
         private(set) var readCalls = 0
         private(set) var options: [[String: String]] = []
@@ -44,6 +45,10 @@ final class TmuxConfigMonitorTests: XCTestCase {
                 if failRevisions > 0 { failRevisions -= 1; throw Failure() }
                 let index = min(revisionCalls - 1, revisions.count - 1)
                 return revisions[index] + "\n"
+            }
+            if command == TmuxConfigMonitor.unsubscribeCommand {
+                unsubscribeCalls += 1
+                return ""
             }
             if command == TmuxConfigMonitor.subscribeCommand {
                 subscribeCalls += 1
@@ -368,6 +373,44 @@ final class TmuxConfigMonitorTests: XCTestCase {
         await waitFor({ script.subscribeCalls == 2 }, "a new attach didn't subscribe again")
         await waitForNoTimer(clock)
         monitor.stop()
+    }
+
+    /// Turned off, as when the server's tmux config is switched off, the monitor drops its subscription and
+    /// reads nothing more.
+    func testTurnOffUnsubscribesAndStopsReading() async {
+        let script = Script(revisions: ["a", "b"])
+        script.acceptsSubscription = true
+        let clock = ManualClock()
+        let monitor = makeMonitor(script, clock: clock)
+        monitor.start()
+        await waitFor({ script.subscribeCalls == 1 }, "the monitor never subscribed")
+        await waitForOptions(script, 1)
+
+        monitor.turnOff()
+        await waitFor({ script.unsubscribeCalls == 1 }, "the monitor didn't unsubscribe")
+        monitor.subscriptionChanged(name: TmuxConfigMonitor.subscriptionName, value: "b")
+        await waitForNoTimer(clock)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(script.readCalls, 1, "a monitor turned off read again")
+    }
+
+    /// A monitor that never subscribed (tmux 3.1) has nothing to drop: it just stops polling.
+    func testTurnOffWithoutASubscriptionSendsNothing() async {
+        let script = Script(revisions: ["a"])
+        let clock = ManualClock()
+        let monitor = makeMonitor(script, clock: clock)
+        monitor.start()
+        await waitForOptions(script, 1)
+        await waitForTimer(clock)
+
+        monitor.turnOff()
+        await waitForNoTimer(clock)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(script.unsubscribeCalls, 0)
+    }
+
+    func testUnsubscribeCommandNamesTheSubscription() {
+        XCTAssertEqual(TmuxConfigMonitor.unsubscribeCommand, "refresh-client -B 'voicemux-rev'")
     }
 
     // MARK: Logging

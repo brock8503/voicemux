@@ -42,7 +42,8 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         usesTmuxConfigA: Bool = true,
         cache: InMemoryTmuxConfigCacheStore = InMemoryTmuxConfigCacheStore(),
         cachedA: [String: String]? = nil,
-        log: TestLogSink = TestLogSink()
+        log: TestLogSink = TestLogSink(),
+        transport: ScriptedTmuxServerTransport? = nil
     ) async throws -> Fixture {
         let identityA = SSHIdentity(name: "Alpha", authenticationKind: .password)
         let identityB = SSHIdentity(name: "Bravo", authenticationKind: .password)
@@ -71,6 +72,9 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
             identities: [identityA, identityB],
             settings: settings,
             tmuxConfigCache: cache,
+            transportFactory: transport.map { transport in
+                { @Sendable _, _, _ -> any TmuxControlTransport in transport }
+            },
             terminalScreenModelFactory: models.factory,
             logger: log.logger
         )
@@ -269,6 +273,56 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         XCTAssertEqual(fixture.session(fixture.workspaceB)?.target.terminalSettings.theme, .voicemuxLight)
         let cached = try await cachedEntry(fixture.serverA, in: fixture.cache) { $0 == nil }
         XCTAssertNil(cached)
+    }
+
+    /// Off means the server's config is never read: an opted-out server's session neither reads its options
+    /// nor subscribes to their revision, and switching it on reads them at once.
+    func testOptedOutServerIsNeitherReadNorWatched() async throws {
+        let transport = ScriptedTmuxServerTransport(sessionName: "alpha")
+        let fixture = try await makeFixture(usesTmuxConfigA: false, transport: transport)
+        func lines(_ prefix: String) async -> Int {
+            await transport.lines.filter { $0.hasPrefix(prefix) }.count
+        }
+        func waitFor(_ prefix: String, count: Int) async -> Bool {
+            let deadline = Date().addingTimeInterval(5)
+            while await lines(prefix) < count, Date() < deadline { try? await Task.sleep(for: .milliseconds(10)) }
+            return await lines(prefix) >= count
+        }
+        let read = TmuxConfigMonitor.readCommand
+        let subscribe = TmuxConfigMonitor.subscribeCommand
+        let unsubscribe = TmuxConfigMonitor.unsubscribeCommand
+
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        let attached = await waitFor("list-panes -s -F", count: 1)
+        let sent = await transport.lines
+        XCTAssertTrue(attached, "the session never attached: \(sent)")
+        try await Task.sleep(for: .milliseconds(300))
+        let readWhileOff = await lines(read)
+        let subscribedWhileOff = await lines(subscribe)
+        XCTAssertEqual(readWhileOff, 0, "an opted-out server's options were read")
+        XCTAssertEqual(subscribedWhileOff, 0, "an opted-out server's revision was watched")
+
+        var server = fixture.serverA
+        server.usesTmuxConfig = true
+        try await fixture.harness.profileRepository.saveServer(server)
+        await fixture.model.showLibrary()
+        let readOnce = await waitFor(read, count: 1)
+        XCTAssertTrue(readOnce, "switching the config on didn't read it")
+        let subscribed = await waitFor(subscribe, count: 1)
+        XCTAssertTrue(subscribed, "switching the config on didn't watch it")
+
+        server.usesTmuxConfig = false
+        try await fixture.harness.profileRepository.saveServer(server)
+        await fixture.model.showLibrary()
+        let unsubscribed = await waitFor(unsubscribe, count: 1)
+        XCTAssertTrue(unsubscribed, "switching the config off didn't drop the subscription")
+        let reads = await lines(read)
+        try fixture.screenModel(fixture.workspaceA).session.map {
+            try XCTUnwrap($0.onSubscriptionChanged)(TmuxConfigMonitor.subscriptionName, "changed")
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        let readsAfter = await lines(read)
+        XCTAssertEqual(readsAfter, reads, "a server switched off was read again")
     }
 
     func testDeviceOnlySettingsUnaffected() async throws {
