@@ -62,7 +62,11 @@ struct GhosttyScrollToBottomButtonView: View {
                 Button(action: action) {
                     Image(systemName: "arrow.down.circle.fill")
                         .font(.system(size: 30))
-                        .foregroundStyle(.tertiary)
+                        // A solid disc in the secondary color with the arrow cut in the background's, so it reads
+                        // over busy text and blank space alike, in a light theme or a dark one.
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(Color(uiColor: .systemBackground), Color.secondary.opacity(0.85))
+                        .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
