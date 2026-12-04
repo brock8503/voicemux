@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import VoiceMux
 
@@ -23,13 +24,13 @@ import XCTest
         let session = await expandedSession()
         let docking = AgentDrawerDocking()
         docking.session = session
-        docking.drawerAppeared()
+        docking.sheetAppeared()
         var presented = 0
         docking.presentAfterDocking { presented += 1 }
         XCTAssertEqual(session.presentation, .docked)
         XCTAssertEqual(presented, 0, "presented while the drawer's sheet was still up")
 
-        docking.drawerDismissed()
+        docking.sheetDismissed()
         let didPresent = await agentWaitUntil { presented == 1 }
         XCTAssertTrue(didPresent)
         XCTAssertEqual(session.presentation, .docked, "the drawer came back")
@@ -41,7 +42,7 @@ import XCTest
         let session = await expandedSession()
         let docking = AgentDrawerDocking()
         docking.session = session
-        docking.drawerAppeared()
+        docking.sheetAppeared()
         var presented = 0
         docking.presentAfterDocking { presented += 1 }
         try? await Task.sleep(for: docking.dismissalTimeout + .milliseconds(200))
@@ -67,16 +68,16 @@ import XCTest
         let session = await expandedSession()
         let docking = AgentDrawerDocking(dismissalTimeout: .milliseconds(2000))
         docking.session = session
-        docking.drawerAppeared()
+        docking.sheetAppeared()
         var presented: [String] = []
         docking.presentAfterDocking { presented.append("A") }
         try? await Task.sleep(for: .milliseconds(1000))
-        docking.drawerDismissed()
+        docking.sheetDismissed()
         let ranA = await agentWaitUntil { presented == ["A"] }
         XCTAssertTrue(ranA)
 
         session.presentation = .expanded
-        docking.drawerAppeared()
+        docking.sheetAppeared()
         docking.presentAfterDocking { presented.append("B") }
         // Past where A's timeout would have gone off, well short of B's own.
         try? await Task.sleep(for: .milliseconds(1500))
@@ -90,13 +91,13 @@ import XCTest
         let session = await expandedSession()
         let docking = AgentDrawerDocking(dismissalTimeout: .milliseconds(300))
         docking.session = session
-        docking.drawerAppeared()
+        docking.sheetAppeared()
         var presented: [String] = []
         docking.presentAfterDocking { presented.append("A") }
         docking.presentAfterDocking { presented.append("B") }
         let ran = await agentWaitUntil { presented == ["A", "B"] }
         XCTAssertTrue(ran, "presented: \(presented)")
-        docking.drawerDismissed()
+        docking.sheetDismissed()
         try? await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(presented, ["A", "B"])
     }
@@ -135,7 +136,7 @@ import XCTest
         let session = await expandedSession()
         let docking = AgentDrawerDocking()
         docking.session = session
-        docking.drawerAppeared()
+        docking.sheetAppeared()
         let holds = AgentDrawerHeldPresentations<Held>(docking: docking)
 
         holds.hold(.alert)
@@ -143,7 +144,7 @@ import XCTest
         XCTAssertFalse(holds.isClear(.alert))
         XCTAssertTrue(holds.isHeld(.alert))
 
-        docking.drawerDismissed()
+        docking.sheetDismissed()
         let released = await agentWaitUntil { holds.isClear(.alert) }
         XCTAssertTrue(released)
         XCTAssertFalse(holds.isHeld(.alert))
@@ -153,7 +154,7 @@ import XCTest
         let session = await expandedSession()
         let docking = AgentDrawerDocking(dismissalTimeout: .milliseconds(100))
         docking.session = session
-        docking.drawerAppeared()
+        docking.sheetAppeared()
         let holds = AgentDrawerHeldPresentations<Held>(docking: docking)
 
         holds.hold(.alert)
@@ -161,7 +162,7 @@ import XCTest
         XCTAssertTrue(timedOut, "the hold outlived the timeout")
         XCTAssertFalse(holds.isClear(.alert), "presented while the drawer's sheet is still up")
 
-        docking.drawerDismissed()
+        docking.sheetDismissed()
         XCTAssertTrue(holds.isClear(.alert))
     }
 
@@ -184,7 +185,7 @@ import XCTest
         let docking = AgentDrawerDocking()
         docking.session = session
         let holds = AgentDrawerHeldPresentations<Held>(docking: docking)
-        docking.drawerAppeared()
+        docking.sheetAppeared()
 
         holds.hold(.alert)
         XCTAssertTrue(holds.isHeld(.alert))
@@ -194,7 +195,7 @@ import XCTest
         let session = await expandedSession()
         let docking = AgentDrawerDocking(dismissalTimeout: .seconds(5))
         docking.session = session
-        docking.drawerAppeared()
+        docking.sheetAppeared()
         let holds = AgentDrawerHeldPresentations<Held>(docking: docking)
 
         holds.hold(.alert)
@@ -203,7 +204,7 @@ import XCTest
         XCTAssertFalse(holds.isHeld(.alert))
         XCTAssertTrue(holds.isHeld(.other))
 
-        docking.drawerDismissed()
+        docking.sheetDismissed()
         let released = await agentWaitUntil { holds.isClear(.other) }
         XCTAssertTrue(released)
         XCTAssertTrue(holds.isClear(.alert))
@@ -213,7 +214,7 @@ import XCTest
         let session = await expandedSession()
         let docking = AgentDrawerDocking(dismissalTimeout: .seconds(5))
         docking.session = session
-        docking.drawerAppeared()
+        docking.sheetAppeared()
         let holds = AgentDrawerHeldPresentations<Held>(docking: docking)
 
         holds.hold(.alert)
@@ -229,21 +230,21 @@ import XCTest
         return session
     }
 
-    /// A presentation of the terminal's or the shell's can't come up over the voice screen's cover either: the
-    /// voice screen goes back to the dock first.
+    /// A presentation of the terminal's or the shell's can't come up over the sheet at the voice screen's
+    /// height either: the agent goes back to the dock first.
     func testDocksTheVoiceScreenThenPresentsAfterItHasGone() async {
         let session = await voiceSession()
         let docking = AgentDrawerDocking()
         docking.session = session
         docking.isVoiceAvailable = true
-        docking.voiceAppeared()
+        docking.sheetAppeared()
         var presented = 0
 
         docking.presentAfterDocking { presented += 1 }
 
         XCTAssertEqual(session.presentation, .docked)
         XCTAssertEqual(presented, 0, "presented while the voice screen was still up")
-        docking.voiceDismissed()
+        docking.sheetDismissed()
         let didPresent = await agentWaitUntil { presented == 1 }
         XCTAssertTrue(didPresent)
     }
@@ -262,7 +263,7 @@ import XCTest
         let session = await voiceSession()
         let docking = AgentDrawerDocking()
         docking.session = session
-        docking.voiceAppeared()
+        docking.sheetAppeared()
 
         // The terminal taking the keyboard docks the drawer; it must not end voice mode.
         docking.dock()
@@ -275,14 +276,62 @@ import XCTest
         let docking = AgentDrawerDocking()
         docking.session = session
         docking.isVoiceAvailable = true
-        docking.voiceAppeared()
+        docking.sheetAppeared()
         let holds = AgentDrawerHeldPresentations<String>(docking: docking)
 
         holds.hold("alert")
         XCTAssertFalse(holds.isClear("alert"))
 
-        docking.voiceDismissed()
+        docking.sheetDismissed()
         let cleared = await agentWaitUntil { holds.isClear("alert") }
         XCTAssertTrue(cleared)
+    }
+
+    /// The drawer and the voice screen are one sheet: it covers the terminal at either height, and only its
+    /// dismissal uncovers it.
+    func testTheSheetCoversTheTerminalAtEitherHeight() async {
+        let session = await expandedSession()
+        let docking = AgentDrawerDocking()
+        docking.session = session
+        var covered: [Bool] = []
+        let observation = docking.isCoveringTerminal.sink { covered.append($0) }
+        defer { observation.cancel() }
+
+        docking.sheetAppeared()
+        session.presentation = .voice
+        session.presentation = .expanded
+        XCTAssertEqual(covered, [false, true])
+
+        docking.sheetDismissed()
+        XCTAssertEqual(covered, [false, true, false])
+    }
+
+    /// Voice is the drawer's own sheet at full height, so starting it from the drawer changes the height instead
+    /// of docking the agent and waiting for the sheet to go.
+    func testStartingVoiceFromTheDrawerDoesNotDock() async {
+        let (session, _) = makeSession(script: .liveOnStart)
+        await session.launch(mode: .text, presentation: .expanded)
+        let log = AgentAudioCoordinatorTests.CallLog()
+        let audio = AgentAudioCoordinator(
+            session: session,
+            dictation: AgentAudioCoordinatorTests.FakeDictation(log: log),
+            permission: AgentAudioCoordinatorTests.FakePermission(granted: true, log: log),
+            notificationCenter: NotificationCenter(),
+            activateAudioSession: {},
+            sleep: { _ in }
+        )
+        let docking = AgentDrawerDocking()
+        docking.session = session
+        docking.isAvailable = true
+        docking.sheetAppeared()
+        var presentations: [AgentPresentation] = []
+        let observation = session.$presentation.sink { presentations.append($0) }
+        defer { observation.cancel() }
+
+        AgentStartVoiceAction(audio: audio, docking: docking)()
+
+        let inVoice = await agentWaitUntil { session.presentation == .voice }
+        XCTAssertTrue(inVoice)
+        XCTAssertFalse(presentations.contains(.docked), "the drawer docked on the way to voice")
     }
 }

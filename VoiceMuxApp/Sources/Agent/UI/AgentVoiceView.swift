@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// Hands-free voice mode: a large orb that follows the audio, what the agent is doing, its latest line, what it
-/// heard, and a ticker of its last tool calls, with mute, end and switch-to-keyboard controls. Presented as a
-/// full-screen cover while the agent's presentation is `.voice`; it covers the terminal, so the ticker is where
+/// heard, and a ticker of its last tool calls, with mute, end and switch-to-keyboard controls. The agent's sheet
+/// shows it at full height while the agent's presentation is `.voice` (`AgentSheetPresenter`); it covers the
+/// terminal, so the ticker is where
 /// the user sees what the agent does, and where: each chip names its tool and target, and the orb pulses once
 /// as each call begins. A call that needs approval shows "!" there and runs only once its card in the drawer
 /// is tapped.
@@ -377,49 +378,8 @@ struct AgentVoiceTerminal {
     }
 }
 
-// MARK: - Presenting it
-
-/// Presents `AgentVoiceView` as a full-screen cover while the agent's presentation is `.voice`. The cover waits
-/// for the drawer's sheet to go, so voice mode started from the drawer never races the two; closing it any
-/// way returns the agent to the dock or the drawer.
-struct AgentVoicePresenter: ViewModifier {
-    @ObservedObject var session: AgentSession
-    let audio: AgentAudioCoordinator
-    let context: AgentContextSnapshot
-    let theme: TerminalTheme
-    /// False while the voice screen can't be shown (another sheet of the shell's is up).
-    let isAvailable: Bool
-    @ObservedObject var docking: AgentDrawerDocking
-    let approvals: AgentApprovalCoordinator?
-    let terminal: AgentVoiceTerminal
-    let activity: AgentActivityTracker
-
-    func body(content: Content) -> some View {
-        content
-            .fullScreenCover(isPresented: isPresented, onDismiss: docking.voiceDismissed) {
-                AgentVoiceScreen(
-                    session: session, audio: audio, context: context, approvals: approvals, terminal: terminal,
-                    activity: activity
-                )
-                    .voicemuxAppTheme(theme)
-                    // The terminal gives up its keyboard once this is on screen (`isCoveringTerminal`).
-                    .onAppear(perform: docking.voiceAppeared)
-            }
-            .onChange(of: isAvailable, initial: true) { _, available in docking.isVoiceAvailable = available }
-    }
-
-    private var isPresented: Binding<Bool> {
-        Binding(
-            get: { isAvailable && session.presentation == .voice && !docking.isDrawerPresented },
-            set: { presented in
-                if !presented, session.presentation == .voice { session.presentation = .docked }
-            }
-        )
-    }
-}
-
 /// The voice screen with the approval queue it follows, when there is one.
-private struct AgentVoiceScreen: View {
+struct AgentVoiceScreen: View {
     let session: AgentSession
     let audio: AgentAudioCoordinator
     let context: AgentContextSnapshot
@@ -455,9 +415,10 @@ private struct AgentVoiceApprovalsHost: View {
     }
 }
 
-/// Starts voice mode from wherever the UI offers it (the launch button, the dock's mic, the drawer): the drawer
-/// docks first when it is up, then `AgentAudioCoordinator.startVoice()` takes over. Every way into voice goes
-/// through here.
+/// Starts voice mode from wherever the UI offers it (the launch button, the dock's mic, the drawer), then
+/// `AgentAudioCoordinator.startVoice()` takes over. Every way into voice goes through here. From the agent's own
+/// sheet, voice is the same sheet at full height, so it starts at once; anywhere else, with another
+/// presentation waiting, the agent docks first.
 struct AgentStartVoiceAction {
     let audio: AgentAudioCoordinator
     let docking: AgentDrawerDocking?
@@ -466,7 +427,7 @@ struct AgentStartVoiceAction {
         let start: () -> Void = { [audio] in
             Task { @MainActor in await audio.startVoice() }
         }
-        if let docking {
+        if let docking, !docking.isSheetPresented || docking.queuedCount > 0 {
             docking.presentAfterDocking(start)
         } else {
             start()
@@ -497,31 +458,10 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Presents the voice screen over this view while `session` is in voice mode, and offers starting it to
-    /// the views inside (`agentStartVoice`).
-    func agentVoiceMode(
-        session: AgentSession,
-        audio: AgentAudioCoordinator,
-        context: AgentContextSnapshot,
-        theme: TerminalTheme,
-        isAvailable: Bool,
-        docking: AgentDrawerDocking,
-        approvals: AgentApprovalCoordinator?,
-        terminal: AgentVoiceTerminal,
-        activity: AgentActivityTracker
-    ) -> some View {
-        modifier(AgentVoicePresenter(
-            session: session,
-            audio: audio,
-            context: context,
-            theme: theme,
-            isAvailable: isAvailable,
-            docking: docking,
-            approvals: approvals,
-            terminal: terminal,
-            activity: activity
-        ))
-        .environment(\.agentStartVoice, AgentStartVoiceAction(audio: audio, docking: docking))
-        .environment(\.agentAudio, audio)
+    /// Offers starting voice mode, and the microphone's coordinator, to the views inside (`agentStartVoice`,
+    /// `agentAudio`). The agent's sheet shows the voice screen (`agentSheet`).
+    func agentVoiceMode(audio: AgentAudioCoordinator, docking: AgentDrawerDocking) -> some View {
+        environment(\.agentStartVoice, AgentStartVoiceAction(audio: audio, docking: docking))
+            .environment(\.agentAudio, audio)
     }
 }

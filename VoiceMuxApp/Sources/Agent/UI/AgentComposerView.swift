@@ -111,6 +111,8 @@ struct AgentComposerView: View {
             activationToken &+= 1
         }
         .onDisappear { composer.stopDictationImmediately() }
+        // The agent's sheet keeps the drawer's height while this has the keyboard.
+        .preference(key: AgentComposerFocusKey.self, value: isFocused && isEnabled)
     }
 
     private func send() {

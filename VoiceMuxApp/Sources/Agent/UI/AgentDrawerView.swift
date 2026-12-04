@@ -206,69 +206,153 @@ enum AgentDrawerAnnouncements {
     var top: CGFloat?
 }
 
-/// Presents `AgentDrawerView` while the agent is expanded. Pulling the sheet down returns the agent to the dock.
-/// The sheet waits for the voice screen's cover to go, so the keyboard button there never races the two.
-struct AgentDrawerPresenter: ViewModifier {
+/// What the agent's sheet shows at full height: the voice screen, and what it follows.
+struct AgentSheetVoice {
+    let audio: AgentAudioCoordinator
+    let context: AgentContextSnapshot
+    let approvals: AgentApprovalCoordinator?
+    let terminal: AgentVoiceTerminal
+    let activity: AgentActivityTracker
+}
+
+/// The agent's one sheet, with two heights: `AgentDrawerView` at `.medium` while the agent is expanded, and the
+/// voice screen at `.large` while it is in voice. The height and `session.presentation` follow each other
+/// through `AgentSheetDetents`: swiping voice down shows the drawer with the conversation still in voice,
+/// dragging the drawer up starts voice as its orb does, and swiping the drawer down docks the agent. Where only
+/// voice can show, the sheet has only its height, and swiping it down docks the agent.
+struct AgentSheetPresenter: ViewModifier {
     @ObservedObject var session: AgentSession
     let theme: TerminalTheme
-    /// False while the drawer can't be shown (no terminal in front, or another sheet up).
-    let isAvailable: Bool
+    /// False while the drawer can't be shown (no terminal or Home in front, or another sheet up).
+    let isDrawerAvailable: Bool
+    /// False while the voice screen can't be shown (another sheet of the shell's is up).
+    let isVoiceAvailable: Bool
     @ObservedObject var docking: AgentDrawerDocking
+    let voice: AgentSheetVoice
     let approvalCard: (AgentToolRecord) -> AnyView?
 
     @State private var edge = AgentDrawerEdge()
     @State private var detent: PresentationDetent = .medium
+    /// Which of the two the sheet shows; kept while it goes, so the voice screen doesn't turn into the drawer
+    /// as it slides away.
+    @State private var shown: AgentPresentation = .expanded
+    /// Whether the drawer's composer has the keyboard, which pins the sheet at the drawer's height.
+    @State private var isComposerFocused = false
+    /// A drag up is starting voice; another drag meanwhile starts nothing more.
+    @State private var isStartingVoice = false
 
     func body(content: Content) -> some View {
         content.sheet(
             isPresented: isPresented,
-            onDismiss: { edge.top = nil; detent = .medium; docking.drawerDismissed() }
+            onDismiss: { edge.top = nil; isComposerFocused = false; docking.sheetDismissed() }
         ) {
-            AgentDrawerView(session: session, approvalCard: approvalCard)
+            sheetContent
                 .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { edge.top = $0 }
                 .onDisappear { edge.top = nil }
+                .onPreferenceChange(AgentComposerFocusKey.self) { isComposerFocused = $0 }
                 .voicemuxAppTheme(theme)
-                .presentationDetents([.medium, .large], selection: $detent)
-                .onChange(of: detent) { _, detent in
-                    VoiceMuxLog.info(.ui, "drawer.detent", ["detent": detent == .large ? "large" : "medium"])
-                }
+                .presentationDetents(detents, selection: $detent)
+                .onChange(of: detent) { _, detent in reach(detent) }
+                .onChange(of: isComposerFocused) { followPresentation() }
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .presentationDragIndicator(.visible)
-                // The terminal's own sheets' background: Liquid Glass on iOS 26, a material before it.
+                // The terminal's own sheets' background: Liquid Glass on iOS 26, a material before it. The voice
+                // screen draws its own over it.
                 .voicemuxSheetPresentationBackground()
                 .ghosttyTerminalChromePresentation(theme)
-                .onAppear(perform: docking.drawerAppeared)
+                .onAppear(perform: docking.sheetAppeared)
         }
         .environment(edge)
+        // Out here, so the sheet comes up at the height of what it shows.
+        .onChange(of: session.presentation, initial: true) { followPresentation() }
         .onAppear { docking.session = session }
-        .onChange(of: isAvailable, initial: true) { _, available in docking.isAvailable = available }
+        .onChange(of: isDrawerAvailable, initial: true) { _, available in docking.isAvailable = available }
+        .onChange(of: isVoiceAvailable, initial: true) { _, available in docking.isVoiceAvailable = available }
+    }
+
+    @ViewBuilder private var sheetContent: some View {
+        if shown == .voice {
+            AgentVoiceScreen(
+                session: session, audio: voice.audio, context: voice.context, approvals: voice.approvals,
+                terminal: voice.terminal, activity: voice.activity
+            )
+        } else {
+            AgentDrawerView(session: session, approvalCard: approvalCard)
+        }
+    }
+
+    private var detents: Set<PresentationDetent> {
+        AgentSheetDetents.detents(isDrawerAvailable: isDrawerAvailable, isComposerFocused: isComposerFocused)
     }
 
     private var isPresented: Binding<Bool> {
         Binding(
-            get: { isAvailable && session.presentation == .expanded && !docking.isVoicePresented },
+            get: {
+                (isDrawerAvailable && session.presentation == .expanded)
+                    || (isVoiceAvailable && session.presentation == .voice)
+            },
             set: { presented in
-                if !presented, session.presentation == .expanded { session.presentation = .docked }
+                guard !presented, session.presentation == .expanded || session.presentation == .voice else { return }
+                session.presentation = .docked
             }
         )
     }
+
+    /// Moves the sheet to the height of the presentation, and shows what goes there. A height that already
+    /// matches changes nothing, so this and `reach` settle in one pass.
+    private func followPresentation() {
+        let presentation = session.presentation
+        guard let target = AgentSheetDetents.detent(for: presentation) else { return }
+        shown = presentation
+        if target != detent, detents.contains(target) { detent = target }
+    }
+
+    /// The sheet reached `detent`, by a drag or by `followPresentation`.
+    private func reach(_ detent: PresentationDetent) {
+        VoiceMuxLog.info(.ui, "sheet.detent", ["detent": detent == .large ? "large" : "medium"])
+        let isLive = session.phase == .connecting || session.phase == .live
+        switch AgentSheetDetents.change(
+            to: detent, presentation: session.presentation, mode: session.mode ?? .text, isLive: isLive,
+            isComposerFocused: isComposerFocused
+        ) {
+        case .none:
+            break
+        case .present(let presentation):
+            session.presentation = presentation
+        case .startVoice:
+            guard !isStartingVoice else { return }
+            isStartingVoice = true
+            Task { @MainActor in
+                await voice.audio.startVoice()
+                isStartingVoice = false
+                // Without the microphone the agent stays in the drawer, so the sheet goes back to its height.
+                followPresentation()
+            }
+        }
+    }
 }
 
-/// Keeps the drawer, and the voice screen, out of the way of other presentations and of the terminal's keyboard.
+/// Whether the agent drawer's composer has the keyboard, for the sheet to keep the drawer's height.
+struct AgentComposerFocusKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// Keeps the agent's sheet (the drawer, or the voice screen at full height) out of the way of other
+/// presentations and of the terminal's keyboard.
 ///
-/// SwiftUI can't present a second sheet while the drawer's is up or still going, so whatever the terminal
-/// presents goes through `presentAfterDocking`: the drawer docks first, and the presentation follows once the
-/// drawer's sheet has gone. The agent stays docked afterwards, so the drawer doesn't come back when that
-/// presentation closes. The voice screen's full-screen cover is treated the same way.
+/// SwiftUI can't present a second sheet while the agent's is up or still going, so whatever the terminal
+/// presents goes through `presentAfterDocking`: the agent docks first, and the presentation follows once its
+/// sheet has gone. The agent stays docked afterwards, so the sheet doesn't come back when that presentation
+/// closes.
 ///
-/// The terminal follows `isCoveringTerminal` to give up its keyboard while the drawer or the voice screen is
-/// up; the keyboard would otherwise lift the drawer over the terminal, or stay over the voice screen.
+/// The terminal follows `isCoveringTerminal` to give up its keyboard while the sheet is up at either height;
+/// the keyboard would otherwise lift the drawer over the terminal, or stay over the voice screen.
 @MainActor final class AgentDrawerDocking: ObservableObject {
     weak var session: AgentSession?
-    /// Whether the drawer's sheet is on screen, from its appearance until its dismissal completes.
-    @Published private(set) var isDrawerPresented = false
-    /// Whether the voice screen's cover is on screen, from its appearance until its dismissal completes.
-    @Published private(set) var isVoicePresented = false
+    /// Whether the agent's sheet is on screen, at either height, from its appearance until its dismissal
+    /// completes.
+    @Published private(set) var isSheetPresented = false
     /// Whether the drawer can be shown at all, as its presenter last said.
     var isAvailable = false
     /// Whether the voice screen can be shown at all, as its presenter last said.
@@ -285,20 +369,17 @@ struct AgentDrawerPresenter: ViewModifier {
         self.dismissalTimeout = dismissalTimeout
     }
 
-    /// Whether the drawer or the voice screen is up or coming up: on screen, or presented and available with
-    /// its sheet or cover still on the way, which a presentation must wait out as well.
+    /// Whether the agent's sheet is up or coming up: on screen, or presented and available with the sheet still
+    /// on the way, which a presentation must wait out as well.
     var isDrawerUp: Bool {
-        isDrawerPresented || isVoicePresented
+        isSheetPresented
             || (isAvailable && session?.presentation == .expanded)
             || (isVoiceAvailable && session?.presentation == .voice)
     }
 
-    /// Whether the drawer or the voice screen is on screen over the terminal.
+    /// Whether the agent's sheet is on screen over the terminal, at either height.
     var isCoveringTerminal: AnyPublisher<Bool, Never> {
-        $isDrawerPresented.combineLatest($isVoicePresented)
-            .map { $0 || $1 }
-            .removeDuplicates()
-            .eraseToAnyPublisher()
+        $isSheetPresented.removeDuplicates().eraseToAnyPublisher()
     }
 
     /// Docks the drawer when it is up. The voice screen stays: the terminal taking the keyboard docks the
@@ -308,8 +389,8 @@ struct AgentDrawerPresenter: ViewModifier {
         session.presentation = .docked
     }
 
-    /// Runs `present` now when neither the drawer nor the voice screen is up; otherwise docks the agent and
-    /// runs `present` once its sheet or cover has gone.
+    /// Runs `present` now when the agent's sheet isn't up; otherwise docks the agent and runs `present` once its
+    /// sheet has gone.
     func presentAfterDocking(_ present: @escaping () -> Void) {
         guard isDrawerUp else {
             present()
@@ -329,27 +410,15 @@ struct AgentDrawerPresenter: ViewModifier {
     /// How many presentations wait for the drawer to go.
     var queuedCount: Int { pending.count }
 
-    func drawerAppeared() {
-        isDrawerPresented = true
-        PresentationLog.presentation("agent-drawer", isPresented: true)
+    func sheetAppeared() {
+        isSheetPresented = true
+        PresentationLog.presentation("agent-sheet", isPresented: true)
     }
 
-    func drawerDismissed() {
-        isDrawerPresented = false
-        PresentationLog.presentation("agent-drawer", isPresented: false)
+    func sheetDismissed() {
+        isSheetPresented = false
+        PresentationLog.presentation("agent-sheet", isPresented: false)
         // On the next turn, once UIKit has finished taking the sheet down.
-        Task { @MainActor [weak self] in self?.runPending() }
-    }
-
-    func voiceAppeared() {
-        isVoicePresented = true
-        PresentationLog.presentation("agent-voice", isPresented: true)
-    }
-
-    func voiceDismissed() {
-        isVoicePresented = false
-        PresentationLog.presentation("agent-voice", isPresented: false)
-        // On the next turn, once UIKit has finished taking the cover down.
         Task { @MainActor [weak self] in self?.runPending() }
     }
 
@@ -396,10 +465,9 @@ struct AgentDrawerPresenter: ViewModifier {
         held.remove(presentation)
     }
 
-    /// Whether `presentation` may show: not held, and neither the drawer's sheet nor the voice screen's cover
-    /// on screen.
+    /// Whether `presentation` may show: not held, and the agent's sheet not on screen.
     func isClear(_ presentation: Presentation) -> Bool {
-        !held.contains(presentation) && !docking.isDrawerPresented && !docking.isVoicePresented
+        !held.contains(presentation) && !docking.isSheetPresented
     }
 }
 
@@ -416,18 +484,24 @@ extension EnvironmentValues {
 }
 
 extension View {
-    func agentDrawer(
+    /// Presents the agent's sheet over this view: the drawer while the agent is expanded, the voice screen while
+    /// it is in voice (`AgentSheetPresenter`).
+    func agentSheet(
         session: AgentSession,
         theme: TerminalTheme,
-        isAvailable: Bool,
+        isDrawerAvailable: Bool,
+        isVoiceAvailable: Bool,
         docking: AgentDrawerDocking,
+        voice: AgentSheetVoice,
         approvalCard: @escaping (AgentToolRecord) -> AnyView? = { _ in nil }
     ) -> some View {
-        modifier(AgentDrawerPresenter(
+        modifier(AgentSheetPresenter(
             session: session,
             theme: theme,
-            isAvailable: isAvailable,
+            isDrawerAvailable: isDrawerAvailable,
+            isVoiceAvailable: isVoiceAvailable,
             docking: docking,
+            voice: voice,
             approvalCard: approvalCard
         ))
         .environment(\.agentDrawerDocking, docking)

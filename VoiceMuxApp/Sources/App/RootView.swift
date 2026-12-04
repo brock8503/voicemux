@@ -890,14 +890,23 @@ private struct VoiceMuxWorkspaceShell: View {
         // The terminal screen shows the agent's dock above its toolbar keys; the SDK widget replaces it.
         .environment(\.agentDockSession, usesSDKWidget ? nil : model.agent)
         .environment(\.agentDockApprovals, usesSDKWidget ? nil : model.approvalCoordinator)
-        // Expanding the dock opens the drawer over the terminal, which stays usable above its medium detent.
-        .agentDrawer(
+        // Expanding the dock opens the drawer over the terminal, which stays usable above its medium detent; voice
+        // is the same sheet at full height, and can show anywhere, Home included.
+        .agentSheet(
             session: model.agent,
             theme: shownTerminalTheme,
             // Over a terminal, or on Home, where it collapses to the Ask bar.
-            isAvailable: (selectedTerminalID != nil || isHomeShown) && !usesSDKWidget
+            isDrawerAvailable: (selectedTerminalID != nil || isHomeShown) && !usesSDKWidget
                 && !isSessionSwitcherPresented && model.connectionSetup == nil,
+            isVoiceAvailable: !usesSDKWidget && !isSessionSwitcherPresented && model.connectionSetup == nil,
             docking: agentDrawerDocking,
+            voice: AgentSheetVoice(
+                audio: model.agentAudio,
+                context: model.agentContext,
+                approvals: model.approvalCoordinator,
+                terminal: agentVoiceTerminal,
+                activity: model.router.activity
+            ),
             approvalCard: { [cards = model.approvalCards] record in
                 AnyView(AgentApprovalCardSlot(record: record, store: cards))
             }
@@ -909,19 +918,9 @@ private struct VoiceMuxWorkspaceShell: View {
             Task { await model.showAgentActivity(activity) }
         })
         .environment(\.logExportSessions, { [model] in model.logExportSessionLines() })
-        // Voice mode covers the whole screen, Home included; it waits for the drawer's sheet to go.
-        .agentVoiceMode(
-            session: model.agent,
-            audio: model.agentAudio,
-            context: model.agentContext,
-            theme: shownTerminalTheme,
-            isAvailable: !usesSDKWidget && !isSessionSwitcherPresented && model.connectionSetup == nil,
-            docking: agentDrawerDocking,
-            approvals: model.approvalCoordinator,
-            terminal: agentVoiceTerminal,
-            activity: model.router.activity
-        )
-        // Outside the drawer and the voice screen, so their sheets see the calls too.
+        // Offers starting voice to the dock, the drawer and the Ask bar.
+        .agentVoiceMode(audio: model.agentAudio, docking: agentDrawerDocking)
+        // Outside the agent's sheet, so the drawer and the voice screen see the calls too.
         .modifier(AgentActionsSource(tracker: model.router.activity))
     }
 

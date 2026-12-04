@@ -143,8 +143,8 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     /// passed). Without the microphone, a text conversation starts instead, in the drawer, and `banner` says
     /// how to allow it.
     ///
-    /// The caller docks the drawer first when it is up (`AgentDrawerDocking.presentAfterDocking`): the voice
-    /// screen can't come up over the drawer's sheet.
+    /// The voice screen is the agent's sheet at full height, so from the drawer this only changes its height
+    /// (`AgentStartVoiceAction`).
     func startVoice() async {
         // Blocked from here, so dictation can't take the microphone back while it is handed over.
         dictation.isDictationBlocked = true

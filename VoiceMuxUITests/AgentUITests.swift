@@ -85,8 +85,11 @@ final class AgentUITests: AgentUITestCase {
         launchWithAgentScript("live-on-start")
         startAgentDocked()
         startVoiceFromDock()
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 3))
+        let voice = app.otherElements["agent.voice"]
+        XCTAssertTrue(voice.waitForExistence(timeout: 3))
         XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 3), "transport log: \(transportLog())")
+        // A large sheet, stopping under the status bar with the terminal's edge showing above it, not a cover.
+        XCTAssertGreaterThan(voice.frame.minY, 40, "the voice screen covers the whole screen: \(voice.frame)")
 
         app.buttons["agent.voice.minimize"].tap()
         XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
@@ -705,6 +708,82 @@ final class AgentUITests: AgentUITestCase {
 
     /// The bar's orb starts voice mode: the full-screen orb, what the agent said, what it heard and its last
     /// tools.
+    // MARK: One sheet, two heights
+
+    /// Drags the agent's sheet by its top edge to `y`, a fraction of the screen's height.
+    private func dragSheet(_ sheet: XCUIElement, toY y: CGFloat) {
+        let top = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 6))
+        top.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)))
+    }
+
+    /// Dragging the text drawer to full height starts voice, as its orb does.
+    func testDraggingTheDrawerUpStartsVoice() {
+        launchWithAgentScript("live-on-start")
+        openAgentDrawer()
+
+        dragSheet(element("agent.drawer"), toY: 0.05)
+
+        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["agent.voice.activity"].exists)
+        XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 3), "transport log: \(transportLog())")
+    }
+
+    /// Swiping voice down lands on the drawer with the conversation still in voice; swiping again docks it.
+    func testSwipingVoiceDownShowsTheDrawerAndKeepsTalking() {
+        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
+        startVoiceMode()
+
+        dragSheet(app.otherElements["agent.voice"], toY: 0.6)
+
+        let drawer = element("agent.drawer")
+        XCTAssertTrue(drawer.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["agent.drawer.voice"].waitForValue("connected", timeout: 3))
+
+        dragSheet(drawer, toY: 0.98)
+
+        XCTAssertTrue(drawer.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["agent.dock"].waitForExistence(timeout: 3))
+        XCTAssertFalse(transportLog().contains("end"), "swiping down ended the conversation")
+    }
+
+    /// While the drawer's composer has the keyboard, the sheet stays at the drawer's height and never starts voice.
+    func testTheKeyboardKeepsTheDrawerAtMedium() {
+        launchWithAgentScript("live-on-start")
+        openAgentDrawer()
+        let field = app.textViews["agent.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        let focused = NSPredicate { _, _ in (field.value(forKey: "hasKeyboardFocus") as? Bool) == true }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: nil)], timeout: 3), .completed,
+            "the composer didn't take the keyboard"
+        )
+
+        dragSheet(element("agent.drawer"), toY: 0.05)
+
+        XCTAssertFalse(app.otherElements["agent.voice"].waitForExistence(timeout: 2), "a drag reached voice")
+        XCTAssertTrue(element("agent.drawer").exists)
+        XCTAssertFalse(transportLog().contains("start(voice)"), "transport log: \(transportLog())")
+    }
+
+    /// Without the microphone, dragging up falls back to the drawer with the banner, as the orb does.
+    func testDraggingUpWithoutTheMicrophoneStaysInTheDrawer() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_MIC_PERMISSION"] = "denied"
+        launchWithAgentScript("live-on-start")
+        openAgentDrawer()
+
+        dragSheet(element("agent.drawer"), toY: 0.05)
+
+        XCTAssertTrue(
+            app.staticTexts["agent.audio.banner"].waitForLabel(containing: "VoiceMux can't use the microphone", timeout: 4)
+        )
+        XCTAssertTrue(element("agent.drawer").exists)
+        XCTAssertFalse(app.otherElements["agent.voice"].exists)
+        let drawer = element("agent.drawer")
+        XCTAssertGreaterThan(drawer.frame.minY, app.frame.height / 3, "the drawer stayed at full height: \(drawer.frame)")
+    }
+
     private func startVoiceMode() {
         startVoiceFromDock()
         XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 3))
