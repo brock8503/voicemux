@@ -31,6 +31,9 @@ struct VoiceMuxMenuPicker<Selection: Hashable, Options: View>: View {
         } label: {
             HStack(spacing: 4) {
                 Text(valueTitle)
+                    // When a long value ("JetBrains Mono (default)") wraps at accessibility sizes, its lines
+                    // line up on the left like every other row's, not centered under each other.
+                    .multilineTextAlignment(.leading)
                     .accessibilityHidden(true)
                 Image(systemName: "chevron.up.chevron.down")
                     .imageScale(.small)
