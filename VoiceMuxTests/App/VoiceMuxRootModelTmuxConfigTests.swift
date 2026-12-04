@@ -378,6 +378,28 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         XCTAssertTrue(changed, "labels are \((try? labels()) ?? [])")
     }
 
+    /// The session's notifications are routed by name: the pane apps' subscription reaches the pane app monitor
+    /// through the model, and a profile in the config is what turns the monitor on.
+    func testSessionNotificationsReachThePaneAppMonitor() async throws {
+        let fixture = try await makeFixture()
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        let screen = try fixture.screenModel(fixture.workspaceA)
+        try fixture.receive(["@voicemux-toolbar-default": "esc"], on: fixture.workspaceA)
+        XCTAssertFalse(screen.paneAppMonitor.wantsApps, "default alone needs no pane apps")
+        try fixture.receive(["@voicemux-toolbar-default": "esc", "@voicemux-toolbar-claude": "tab"], on: fixture.workspaceA)
+        XCTAssertTrue(screen.paneAppMonitor.wantsApps)
+
+        var queries = 0
+        screen.terminalScreenAdapter.paneTitlesQuery = { _ in queries += 1; return "" }
+        screen.paneAppMonitor.run = { _ in "" }
+        // The session's own state changes could detach the monitor, so the notification follows at once.
+        screen.paneAppMonitor.isAttached = true
+        try XCTUnwrap(screen.session?.onSubscriptionChanged)("voicemux-app", "claude")
+        let deadline = Date().addingTimeInterval(2)
+        while queries == 0, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertGreaterThan(queries, 0)
+    }
+
     /// The server's `@voicemux-app-format` reaches the session's pane query.
     func testAppFormatReachesTheSessionsPaneQuery() async throws {
         let fixture = try await makeFixture()

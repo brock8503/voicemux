@@ -155,10 +155,10 @@ enum TerminalRuntime {
         }
     }
 
-    /// Asks the session's panes their app in the server's `@voicemux-app-format`.
-    func applyPaneAppFormat(_ format: String?) {
+    /// Follows the server's config for the session's panes' apps (`@voicemux-app-format` and its profiles).
+    func applyPaneAppConfig(_ config: TmuxVoiceMuxConfig?) {
         switch self {
-        case .tmux(let model): model.applyPaneAppFormat(format)
+        case .tmux(let model): model.applyPaneAppConfig(config)
         }
     }
 
@@ -3035,7 +3035,7 @@ final class VoiceMuxRootModel: ObservableObject {
             }
             // The toolbar draws from the focused pane's app, so the screen redraws when it changes.
             screen.onFocusedPaneAppChange = { [weak self] in self?.objectWillChange.send() }
-            screen.applyPaneAppFormat(tmuxConfigs[serverID]?.appFormat)
+            screen.applyPaneAppConfig(tmuxConfigs[serverID])
             runtime = .tmux(screen)
         }
         terminalRuntimes[key] = runtime
@@ -3111,7 +3111,7 @@ final class VoiceMuxRootModel: ObservableObject {
         tmuxConfigs[serverID] = config
         applyTerminalSettingsToActiveSessions(onServer: serverID)
         for session in activeSessions where session.target.server.id == serverID {
-            terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]?.applyPaneAppFormat(config?.appFormat)
+            terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]?.applyPaneAppConfig(config)
         }
     }
 

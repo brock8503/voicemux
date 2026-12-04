@@ -72,6 +72,12 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
     /// The server's palette collections, in option-name order.
     var collections: [TmuxCollection] = []
 
+    /// Whether a toolbar or composer list is kept for an app other than `default`, so the app in the focused pane
+    /// matters.
+    var usesPaneProfiles: Bool {
+        (Array(toolbars.keys) + Array(composers.keys)).contains { $0 != InputSurfaceResolver.defaultProfile }
+    }
+
     static let supportedSchema = 1
     static let empty = TmuxVoiceMuxConfig(schema: nil, scalars: TmuxConfigScalars(), appFormat: nil, problems: [])
 

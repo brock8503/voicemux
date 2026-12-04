@@ -51,6 +51,9 @@ final class TmuxScreenModel: ObservableObject {
     private var stopped = false
     /// Reads this server's `@voicemux-*` options while the session is attached.
     private var configMonitor: TmuxConfigMonitor?
+    /// Follows each pane's app by subscription, for the toolbar's profile.
+    let paneAppMonitor = TmuxPaneAppMonitor(run: { _ in "" })
+    private let subscriptionRouter = TmuxSubscriptionRouter()
     private var appLifecyclePhase: GhosttyAppLifecyclePhase = .active
     /// Called when the focused pane's app changes, by a focus move or the pane's own command, so the toolbar redraws.
     var onFocusedPaneAppChange: (@MainActor () -> Void)?
@@ -147,7 +150,24 @@ final class TmuxScreenModel: ObservableObject {
             .combineLatest(session.$topology)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.announceFocusedPaneAppIfChanged() }
-        terminalScreenAdapter.setPaneAppPolling(true)
+        paneAppMonitor.run = { [weak session] command in
+            guard let controller = session?.controller else { throw CancellationError() }
+            return try await controller.run(command)
+        }
+        paneAppMonitor.onChange = { [weak self] in self?.terminalScreenAdapter.refreshPaneTitles() }
+        paneAppMonitor.onFocusedApp = { [weak self] paneID, app in
+            self?.terminalScreenAdapter.applyPolledApp(app, to: paneID)
+        }
+        paneAppMonitor.focusedPaneID = { [weak self] in self?.focusedPaneID }
+        subscriptionRouter.register(TmuxConfigMonitor.subscriptionName) { [weak self] value in
+            self?.configMonitor?.subscriptionChanged(name: TmuxConfigMonitor.subscriptionName, value: value)
+        }
+        subscriptionRouter.register(TmuxPaneAppMonitor.subscriptionName) { [weak self] value in
+            self?.paneAppMonitor.subscriptionChanged(name: TmuxPaneAppMonitor.subscriptionName, value: value)
+        }
+        session.onSubscriptionChanged = { [weak self] name, value in
+            self?.subscriptionRouter.route(name: name, value: value)
+        }
 
         stateObservation = session.$state
             .removeDuplicates()
@@ -278,6 +298,7 @@ final class TmuxScreenModel: ObservableObject {
     }
 
     func setSelected(_ selected: Bool) {
+        paneAppMonitor.isSelected = selected
         session?.setSelected(selected)
     }
 
@@ -286,13 +307,10 @@ final class TmuxScreenModel: ObservableObject {
         // (visibility-resume full damage); here we gate drawing.
         session?.setAppActive(phase == .active)
         appLifecyclePhase = phase
+        paneAppMonitor.isAppActive = phase == .active
         switch phase {
-        case .active:
-            configMonitor?.appDidBecomeActive()
-            terminalScreenAdapter.setPaneAppPolling(true)
-        case .background:
-            configMonitor?.appDidEnterBackground()
-            terminalScreenAdapter.setPaneAppPolling(false)
+        case .active: configMonitor?.appDidBecomeActive()
+        case .background: configMonitor?.appDidEnterBackground()
         case .inactive: break
         }
 
@@ -468,6 +486,7 @@ final class TmuxScreenModel: ObservableObject {
         } else {
             stopConfigMonitor()
         }
+        paneAppMonitor.isAttached = state == .ready
         if case .detached = state,
            let reason = pendingForegroundInactiveReason {
             pendingForegroundInactiveReason = nil
@@ -479,11 +498,14 @@ final class TmuxScreenModel: ObservableObject {
 
     /// The app in the pane that has focus in the shown window (lowercased, as tmux reports it), nil until known.
     var focusedPaneApp: String? {
+        focusedPaneID.flatMap { terminalScreenAdapter.paneApps[$0] }
+    }
+
+    private var focusedPaneID: TmuxPaneID? {
         guard let topology = session?.topology,
-              let windowID = topology.activeWindowID,
-              let paneID = topology.windows.first(where: { $0.id == windowID })?.activePaneID
+              let windowID = topology.activeWindowID
         else { return nil }
-        return terminalScreenAdapter.paneApps[paneID]
+        return topology.windows.first(where: { $0.id == windowID })?.activePaneID
     }
 
     private func announceFocusedPaneAppIfChanged() {
@@ -493,10 +515,13 @@ final class TmuxScreenModel: ObservableObject {
         onFocusedPaneAppChange?()
     }
 
-    /// Asks the panes' apps in the server's `@voicemux-app-format`, or their foreground command without one.
-    func applyPaneAppFormat(_ format: String?) {
-        guard terminalScreenAdapter.appFormat != format else { return }
-        terminalScreenAdapter.appFormat = format
+    /// Follows the server's config for the panes' apps: the format they are asked in, and whether any profile
+    /// makes them matter. Without one nothing subscribes or polls.
+    func applyPaneAppConfig(_ config: TmuxVoiceMuxConfig?) {
+        paneAppMonitor.appFormat = config?.appFormat
+        paneAppMonitor.wantsApps = config?.usesPaneProfiles ?? false
+        guard terminalScreenAdapter.appFormat != config?.appFormat else { return }
+        terminalScreenAdapter.appFormat = config?.appFormat
         terminalScreenAdapter.refreshPaneTitles()
     }
 
@@ -509,16 +534,13 @@ final class TmuxScreenModel: ObservableObject {
         guard configMonitor == nil, !stopped, let controller = session?.controller else { return }
         let monitor = TmuxConfigMonitor(run: { try await controller.run($0) })
         monitor.onOptions = { [weak self] options in self?.onTmuxOptions?(options) }
-        session?.onSubscriptionChanged = { [weak monitor] name, value in
-            monitor?.subscriptionChanged(name: name, value: value)
-        }
         configMonitor = monitor
         if appLifecyclePhase == .background { monitor.appDidEnterBackground() }
         monitor.start()
     }
 
     private func stopConfigMonitor() {
-        session?.onSubscriptionChanged = nil
+        paneAppMonitor.isAttached = false
         configMonitor?.stop()
         configMonitor = nil
     }

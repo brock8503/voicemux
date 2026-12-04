@@ -73,24 +73,6 @@ final class TmuxPaneAppRefreshTests: XCTestCase {
         XCTAssertTrue(refreshed)
         XCTAssertEqual(commands.first, TmuxTerminalScreenAdapter.paneTitlesCommand(appFormat: "#{@pane_app}"))
     }
-
-    func testPollingPicksUpACommandChangeInAPane() async throws {
-        let adapter = TmuxTerminalScreenAdapter()
-        var replies = ["%0\t\tzsh\tt\n"]
-        var latest = "%0\t\tzsh\tt\n"
-        adapter.paneTitlesQuery = { _ in
-            if !replies.isEmpty { latest = replies.removeFirst() }
-            return latest
-        }
-        adapter.paneAppPollInterval = .milliseconds(20)
-        adapter.setPaneAppPolling(true)
-        let first = await waitUntil(timeout: 2) { adapter.paneApps[TmuxPaneID(rawValue: 0)] == "zsh" }
-        XCTAssertTrue(first)
-        latest = "%0\t\tclaude\tt\n"
-        let changed = await waitUntil(timeout: 2) { adapter.paneApps[TmuxPaneID(rawValue: 0)] == "claude" }
-        XCTAssertTrue(changed, "a command change inside a pane is picked up without a topology change")
-        adapter.setPaneAppPolling(false)
-    }
 }
 
 @MainActor

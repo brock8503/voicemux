@@ -23,10 +23,10 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     @Published private(set) var paneApps: [TmuxPaneID: String] = [:]
     /// The server's `@voicemux-app-format`, set from its tmux config; the caller refreshes the titles after.
     var appFormat: String?
-    /// How often each pane's app is asked again while polling, since a command changing inside a pane sends tmux
-    /// no notification the client sees.
-    var paneAppPollInterval: Duration = .seconds(3)
-    private var paneAppPollTask: Task<Void, Never>?
+    /// Logs the titles query failing once until it succeeds again.
+    var queryFailures = RepeatedFailureFilter { error in
+        VoiceMuxLog.error(.tmux, "paneApps.queryFailed", ["command": "list-panes"], error: error)
+    }
     /// Runs `paneTitlesCommand`; tests replace it, the app asks the session's controller.
     var paneTitlesQuery: (@MainActor (String) async throws -> String)?
     private var isRefreshingPaneTitles = false
@@ -121,7 +121,6 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     }
 
     func invalidate() {
-        setPaneAppPolling(false)
         subscriptions.removeAll()
         managedSurfacesByPaneID.removeAll()
         activeManagedSurface = nil
@@ -728,9 +727,10 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
             do {
                 reply = try await query(command)
             } catch {
-                Self.recordFailure("pane titles query", error)
+                if let self { self.queryFailures.failed(error) }
             }
             guard let self else { return }
+            if reply != nil { self.queryFailures.recovered() }
             self.isRefreshingPaneTitles = false
             if let reply {
                 let apps = Self.parsePaneApps(reply)
@@ -747,35 +747,20 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         }
     }
 
-    /// The one place a new failure in this adapter is reported, so the logging core replaces it with one line.
-    nonisolated static func recordFailure(_ what: String, _ error: any Error) {
-        _ = (what, error)
-    }
-
     /// Asks each pane in the session for its id, agent state, app and title. The app is `appFormat`, else the
     /// pane's foreground command; a format with a single quote can't be quoted into the command, so it is
     /// ignored.
     nonisolated static func paneTitlesCommand(appFormat: String?) -> String {
-        let app = appFormat.flatMap { $0.contains("'") ? nil : $0 } ?? "#{pane_current_command}"
+        let app = TmuxPaneAppMonitor.format(appFormat)
         return "list-panes -s -F '#{pane_id}\t#{@agent_active}\t\(app)\t#{pane_title}'"
     }
 
     nonisolated static let paneTitlesCommand = paneTitlesCommand(appFormat: nil)
 
-    /// Asks the panes' apps again every `paneAppPollInterval` while on, as the session is attached.
-    func setPaneAppPolling(_ on: Bool) {
-        paneAppPollTask?.cancel()
-        paneAppPollTask = nil
-        guard on else { return }
-        paneAppPollTask = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let interval = self?.paneAppPollInterval else { return }
-                try? await Task.sleep(for: interval)
-                guard !Task.isCancelled, let self else { return }
-                // A session that isn't attached has nothing to answer; tests supply their own query.
-                if self.paneTitlesQuery != nil || self.session?.state == .ready { self.refreshPaneTitles() }
-            }
-        }
+    /// A pane's app read on its own, as the fallback poll does for the focused pane.
+    func applyPolledApp(_ app: String, to paneID: TmuxPaneID) {
+        guard paneApps[paneID] != app else { return }
+        paneApps[paneID] = app
     }
 
     /// `%12<tab>agent state<tab>app<tab>name` lines from `paneTitlesCommand`; the name may hold tabs.
