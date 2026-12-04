@@ -1829,7 +1829,7 @@ private struct ServerDetailView: View {
                 Section {
                     hostKeyRow(challenge)
                 }
-                .libraryHomeListRowSurface()
+                .homeListRowSurface()
             }
 
             Section(voiceMuxHeader: "Sessions") {
@@ -1871,15 +1871,13 @@ private struct ServerDetailView: View {
                     }
                     .buttonStyle(.plain)
                     .swipeActions(edge: .trailing) {
-                        Button("Edit") {
+                        HomeSwipeButton("Edit", systemImage: "pencil") {
                             onEditWorkspace(server.id, workspace.id)
                         }
-                        .tint(VoiceMuxAccent.fill)
 
-                        Button("Delete", role: .destructive) {
+                        HomeSwipeButton("Delete", systemImage: "trash", role: .destructive) {
                             onDeleteWorkspace(workspace.id)
                         }
-                        .tint(.red)
                     }
                 }
 
@@ -1935,7 +1933,7 @@ private struct ServerDetailView: View {
                     .accessibilityIdentifier("library.server.available.view-all")
                 }
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
         }
         .listStyle(.insetGrouped)
         .libraryHomeGroupedScrollBackground()
@@ -2113,7 +2111,7 @@ private struct ServerAvailableSessionsView: View {
                         .listRowSeparator(.hidden)
                 }
             }
-            .libraryHomeListRowSurface()
+            .homeListRowSurface()
         }
         .listStyle(.insetGrouped)
         .libraryHomeGroupedScrollBackground()
