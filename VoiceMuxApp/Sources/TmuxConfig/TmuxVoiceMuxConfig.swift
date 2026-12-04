@@ -66,10 +66,31 @@ enum TmuxListItem: Equatable, Codable, Sendable {
 
 /// A palette collection from `@voicemux-collection-<id>`: a tab of the server's aliases.
 struct TmuxCollection: Equatable, Codable, Sendable {
+    static let maxTitleCharacters = 32
+
     let id: String
+    /// Plain text to show wherever the collection appears: see `shownTitle(_:id:)`.
     let title: String
     let label: String?
     let items: [TmuxListItem]
+}
+
+extension TmuxCollection {
+    /// A `title=` as shown: a line break or tab reads as a space, other control characters (U+0000 to U+001F,
+    /// U+007F) are dropped, and it is capped at `maxTitleCharacters` characters as they are seen. A title
+    /// with nothing left shows the collection's id.
+    static func shownTitle(_ title: String, id: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        for scalar in title.unicodeScalars {
+            switch scalar.value {
+            case 0x09, 0x0A, 0x0D: scalars.append(" ")
+            case 0x00...0x1F, 0x7F: continue
+            default: scalars.append(scalar)
+            }
+        }
+        let shown = String(String(scalars).trimmingCharacters(in: .whitespaces).prefix(maxTitleCharacters))
+        return shown.isEmpty ? id : shown
+    }
 }
 
 enum TmuxInputSurfaceKind: Sendable {
@@ -597,7 +618,7 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
             if aliases[reference] != nil || menus[reference] != nil { items.append(.reference(reference, label: nil)) }
         }
         guard isValid else { return }
-        collections.append(TmuxCollection(id: id, title: title, label: label, items: items))
+        collections.append(TmuxCollection(id: id, title: TmuxCollection.shownTitle(title, id: id), label: label, items: items))
     }
 
     private struct LabelProblem {

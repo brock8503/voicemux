@@ -54,4 +54,20 @@ final class TmuxVoiceMuxConfigCollectionTests: XCTestCase {
         XCTAssertEqual(config.problems, [])
         XCTAssertEqual(config.collections.first?.items, [.reference("git", label: nil), .reference("a", label: nil)])
     }
+
+    /// A title is shown as plain text wherever it appears (palette tabs, Settings, a Duplicate copy): control
+    /// characters go, a line break or tab reads as a space, and it is capped. It is still a valid collection.
+    func testTitleIsShownWithoutControlCharactersAndCapped() {
+        let config = parse([
+            "@voicemux-collection-c": "title=\"Git\ttools\u{1B}[31m\nnow\" items=@a",
+            "@voicemux-collection-d": "title=\"\(String(repeating: "x", count: 100))\" items=@a",
+            "@voicemux-collection-e": "title=\"\u{07}\" items=@b",
+        ])
+        XCTAssertEqual(config.problems, [])
+        XCTAssertEqual(config.collections.map(\.title), [
+            "Git tools[31m now",
+            String(repeating: "x", count: TmuxCollection.maxTitleCharacters),
+            "e",
+        ])
+    }
 }
