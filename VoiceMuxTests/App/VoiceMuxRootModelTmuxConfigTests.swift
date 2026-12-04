@@ -420,6 +420,24 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         XCTAssertGreaterThan(queries, 0)
     }
 
+    /// This device's additions for an app apply on any server, so they turn the pane app monitor on too, with
+    /// no per-app list in the server's tmux config.
+    func testDeviceAdditionsForAnAppTurnThePaneAppMonitorOn() async throws {
+        var settings = TerminalSettings.default
+        settings.toolbarAdditions = ["default": [.key(.tab)], "*": [.key(.escape)]]
+        let fixture = try await makeFixture(settings: settings)
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        let screen = try fixture.screenModel(fixture.workspaceA)
+        try fixture.receive([:], on: fixture.workspaceA)
+        XCTAssertFalse(screen.paneAppMonitor.wantsApps, "default and every-app additions need no pane apps")
+
+        await fixture.model.updateTerminalSettings { $0.composerAdditions = ["claude": [.key(.enter)]] }
+        XCTAssertTrue(screen.paneAppMonitor.wantsApps, "an addition for claude needs the panes' apps")
+
+        await fixture.model.updateTerminalSettings { $0.composerAdditions = ["claude": []] }
+        XCTAssertFalse(screen.paneAppMonitor.wantsApps, "an empty list adds nothing")
+    }
+
     /// The server's `@voicemux-app-format` reaches the session's pane query.
     func testAppFormatReachesTheSessionsPaneQuery() async throws {
         let fixture = try await makeFixture()

@@ -59,6 +59,8 @@ final class TmuxScreenModel: ObservableObject {
     var onFocusedPaneAppChange: (@MainActor () -> Void)?
     private var focusedAppObservation: AnyCancellable?
     private var lastFocusedPaneApp: String?
+    /// Whether the server's tmux config keeps a list for an app other than `default`.
+    private var configUsesPaneProfiles = false
     /// Receives the `@voicemux-*` options each time the monitor reads them.
     var onTmuxOptions: (@MainActor ([String: String]) -> Void)?
     /// Whether the session has moved past its initial `.detached(nil)`; until then it has not been connected.
@@ -375,6 +377,7 @@ final class TmuxScreenModel: ObservableObject {
     /// before each retained pane surface re-snapshots it in place.
     func applyTerminalSettings(_ settings: TerminalSettings) throws {
         guard settings != currentTerminalSettings else { return }
+        defer { updateWantsApps() }
         terminalScreenAdapter.setZoomMultipaneWindowsByDefault(
             settings.zoomMultipaneWindowsByDefault
         )
@@ -516,13 +519,19 @@ final class TmuxScreenModel: ObservableObject {
     }
 
     /// Follows the server's config for the panes' apps: the format they are asked in, and whether any profile
-    /// makes them matter. Without one nothing subscribes or polls.
+    /// makes them matter. Without one, here or in this device's additions, nothing subscribes or polls.
     func applyPaneAppConfig(_ config: TmuxVoiceMuxConfig?) {
         paneAppMonitor.appFormat = config?.appFormat
-        paneAppMonitor.wantsApps = config?.usesPaneProfiles ?? false
+        configUsesPaneProfiles = config?.usesPaneProfiles ?? false
+        updateWantsApps()
         guard terminalScreenAdapter.appFormat != config?.appFormat else { return }
         terminalScreenAdapter.appFormat = config?.appFormat
         terminalScreenAdapter.refreshPaneTitles()
+    }
+
+    /// The panes' apps matter when the server's config or this device's additions name an app.
+    private func updateWantsApps() {
+        paneAppMonitor.wantsApps = configUsesPaneProfiles || currentTerminalSettings.addsForPaneProfiles
     }
 
     /// Reads the server's `@voicemux-*` options again at once, as when its tmux config is switched back on.

@@ -515,6 +515,15 @@ struct TerminalSettings: Equatable, Codable, Sendable {
     var toolbarAdditions: [String: [DeviceInputItem]]
     var composerAdditions: [String: [DeviceInputItem]]
 
+    /// Whether this device adds items for an app, not only for `default` or every app, so the app in the focused
+    /// pane matters on any server.
+    var addsForPaneProfiles: Bool {
+        (Array(toolbarAdditions) + Array(composerAdditions)).contains { profile, items in
+            profile != InputSurfaceResolver.defaultProfile && profile != InputSurfaceResolver.everyProfile
+                && !items.isEmpty
+        }
+    }
+
     /// The composer row's own list when the server defines none, as `toolbarKeys` is the toolbar's. Starts empty.
     var composerBase: [DeviceInputItem]
 
