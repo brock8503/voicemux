@@ -24,32 +24,37 @@ struct AgentVoiceView: View {
     @Environment(\.agentDrawerDocking) private var docking
 
     static let orbDiameter: CGFloat = 150
+    /// A landscape phone is short: the orb and the gaps shrink so the top row and the controls stay on screen.
+    static let compactOrbDiameter: CGFloat = 72
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    private var isShort: Bool { verticalSizeClass == .compact }
 
     var body: some View {
         let captions = AgentCaptions.make(session.transcript, actions: activity.actions)
         VStack(spacing: 0) {
             topBar
             banner
-            Spacer(minLength: 16)
+            Spacer(minLength: isShort ? 4 : 16)
             AgentMeteredOrb(
-                meter: session.meter, activity: session.activity, diameter: Self.orbDiameter,
+                meter: session.meter, activity: session.activity,
+                diameter: isShort ? Self.compactOrbDiameter : Self.orbDiameter,
                 pulseKey: AgentOrb.pulseKey(activity.actions)
             )
-                .padding(.bottom, 30)
+                .padding(.bottom, isShort ? 10 : 30)
             Text(Self.activityLabel(phase: session.phase, activity: session.activity, isMicMuted: session.isMicMuted))
                 .font(VoiceMuxFont.font(.caption, weight: .semibold))
                 .tracking(2.5)
                 .foregroundStyle(AgentAccent.fill)
                 .accessibilityIdentifier("agent.voice.activity")
-                .padding(.bottom, 16)
+                .padding(.bottom, isShort ? 6 : 16)
             captionLines(captions)
-            Spacer(minLength: 16)
+            Spacer(minLength: isShort ? 4 : 16)
             ticker(captions.ticker)
-                .padding(.bottom, 24)
+                .padding(.bottom, isShort ? 8 : 24)
             controls
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.vertical, isShort ? 4 : 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             // A soft glow of the accent behind the orb.
