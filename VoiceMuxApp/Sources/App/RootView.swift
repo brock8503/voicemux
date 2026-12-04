@@ -176,13 +176,7 @@ private struct VoiceMuxWorkspaceShell: View {
             activeTerminalLayer
             routeLayer
         }
-        .environment(\.agentSettingsActions, agentSettingsActions)
-        #if DEBUG
-        .environment(\.agentDeveloperActions, AgentDeveloperActions(
-            isEnabled: { model.usesSDKWidget },
-            setEnabled: { await model.setUsesSDKWidget($0) }
-        ))
-        #endif
+        .agentSettingsEnvironment(agentSettingsActions, developer: agentDeveloperActions)
         .voicemuxAppTheme(shownTerminalTheme)
         .onChange(of: shownTerminalTheme, initial: true) { _, theme in
             VoiceMuxAccent.theme = theme
@@ -306,6 +300,9 @@ private struct VoiceMuxWorkspaceShell: View {
                         }
                     }
             }
+            // A sheet doesn't see the environment set inside the view it is attached to, so without this the
+            // agent's section was missing from Settings opened from a terminal.
+            .agentSettingsEnvironment(agentSettingsActions, developer: agentDeveloperActions)
             .voicemuxSheetPresentationBackground()
             .ghosttyTerminalChromePresentation(model.terminalSettings.theme)
         }
@@ -714,6 +711,17 @@ private struct VoiceMuxWorkspaceShell: View {
         guard let selectedTerminalID else { return nil }
         return model.activeSessions.first { $0.id == selectedTerminalID }
     }
+
+    #if DEBUG
+    private var agentDeveloperActions: AgentDeveloperActions {
+        AgentDeveloperActions(
+            isEnabled: { model.usesSDKWidget },
+            setEnabled: { await model.setUsesSDKWidget($0) }
+        )
+    }
+    #else
+    private var agentDeveloperActions: Void { () }
+    #endif
 
     private var agentSettingsActions: AgentSettingsActions {
         AgentSettingsActions(

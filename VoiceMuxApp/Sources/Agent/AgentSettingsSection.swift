@@ -282,3 +282,17 @@ struct AgentDeveloperSection: View {
     }
 }
 #endif
+
+extension View {
+    /// What the agent's settings sections act through: Settings shows the Agent section only with these.
+    #if DEBUG
+    func agentSettingsEnvironment(_ actions: AgentSettingsActions, developer: AgentDeveloperActions) -> some View {
+        environment(\.agentSettingsActions, actions)
+            .environment(\.agentDeveloperActions, developer)
+    }
+    #else
+    func agentSettingsEnvironment(_ actions: AgentSettingsActions, developer: Void) -> some View {
+        environment(\.agentSettingsActions, actions)
+    }
+    #endif
+}
