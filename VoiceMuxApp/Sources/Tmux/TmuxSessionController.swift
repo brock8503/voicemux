@@ -578,6 +578,16 @@ final class TmuxSessionController: @unchecked Sendable {
             _ = decodeTmuxString(action.value.input_failure)
             DispatchQueue.main.async { self.callbacks.onRequestFailed(.sendInput) }
 
+        case GHOSTTY_TMUX_ACTION_HISTORY_TRUNCATED:
+            // The pane's history capture was too large to keep; it's captured again with fewer rows, and the
+            // rows above them are lost, so a reconnect's anchor up there can't be found.
+            let truncation = action.value.history_truncation
+            VoiceMuxLog.warning(.terminal, "history.dropped", [
+                "reason": "reply_too_large", "pane": truncation.pane_id,
+                "requested_rows": truncation.requested_rows, "kept_rows": truncation.kept_rows,
+                "bytes": truncation.dropped_bytes,
+            ])
+
         default:
             // A GhosttyKit newer than this app reports something it doesn't know yet. The session goes on, so
             // the app and the framework needn't move in lockstep.
