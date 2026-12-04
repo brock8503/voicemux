@@ -312,6 +312,28 @@ import XCTest
         XCTAssertTrue(unblocked)
     }
 
+    /// With no agent set up, voice says so without asking for the microphone, and leaves dictation alone.
+    func testVoiceWithNoAgentSaysSoBeforeAskingForTheMicrophone() async {
+        let log = CallLog()
+        let session = AgentSession(
+            transportFactory: { throw AgentConfigurationError.missingAgent },
+            contextProvider: { [:] }
+        )
+        let dictation = FakeDictation(log: log)
+        let coordinator = AgentAudioCoordinator(
+            session: session, dictation: dictation,
+            permission: FakePermission(granted: true, log: log), notificationCenter: NotificationCenter()
+        )
+        coordinator.isAgentSetUp = { false }
+
+        await coordinator.startVoice()
+
+        XCTAssertEqual(session.phase, .failed(message: "Set up the agent in Settings first."))
+        XCTAssertFalse(log.entries.contains("permission"), "asked for the microphone with no agent set up")
+        XCTAssertFalse(dictation.isDictationBlocked)
+        XCTAssertNil(coordinator.banner)
+    }
+
     func testTextConversationDoesNotBlockDictation() async {
         let harness = makeHarness()
 

@@ -753,6 +753,9 @@ final class VoiceMuxRootModel: ObservableObject {
             permission: dependencies.agentMicrophonePermission
         )
         agentSource.model = self
+        agentAudio.isAgentSetUp = { [weak self] in
+            !(self?.agentConfiguration?.agentID.isEmpty ?? true)
+        }
         // What changed while the conversation was connecting is told once it is live. The publisher
         // announces the phase before it lands, so the update is sent without checking it again.
         agentPhaseObservation = agent.$phase

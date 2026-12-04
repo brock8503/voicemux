@@ -1338,6 +1338,24 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertLessThan(row.frame.maxY, drawer.frame.minY, "row \(row.frame) drawer \(drawer.frame)")
     }
 
+    /// With no agent set up, the orb says so, and iOS never asks for the microphone for a conversation that
+    /// can't start.
+    func testOrbWithNoAgentSaysSetUpWithoutAskingForTheMicrophone() {
+        app.resetAuthorizationStatus(for: .microphone)
+        app.launchEnvironment.merge(Self.seededServerEnvironment, uniquingKeysWith: { _, new in new })
+        app.launch()
+        let voice = app.buttons["agent.ask-bar.voice"]
+        XCTAssertTrue(voice.waitForExistence(timeout: 5))
+        voice.tap()
+
+        XCTAssertTrue(
+            app.staticTexts["Set up the agent in Settings first."].waitForExistence(timeout: 3),
+            "the orb didn't say the agent isn't set up"
+        )
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertFalse(springboard.alerts.firstMatch.waitForExistence(timeout: 2), "iOS asked for the microphone")
+    }
+
     /// The orb on the Ask bar starts voice mode.
     func testAskBarOrbStartsVoiceMode() {
         launchWithAgentScript("voice-captions", opensTerminal: false, recordControl: true, controlReplies: Self.readPaneReply)

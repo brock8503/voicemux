@@ -61,6 +61,9 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     private let session: AgentSession
     private let dictation: any AgentDictationControlling
     private let permission: any AgentMicrophonePermission
+    /// Whether an agent is set up. Without one, voice says so before iOS asks for the microphone, which it
+    /// would otherwise ask for a conversation that can't start.
+    var isAgentSetUp: @MainActor () -> Bool = { true }
     private let activateAudioSession: @MainActor () -> Void
     /// Waits out `dictationFinishLimit`. Tests inject their own clock.
     private let sleep: @MainActor (Duration) async -> Void
@@ -141,11 +144,17 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     /// mode comes here. Dictation that is running is finished first, its words kept in the draft, and the
     /// conversation starts only once dictation has let go of the microphone (or `dictationFinishLimit` has
     /// passed). Without the microphone, a text conversation starts instead, in the drawer, and `banner` says
-    /// how to allow it.
+    /// how to allow it. With no agent set up, it says so without asking for the microphone (`isAgentSetUp`).
     ///
     /// The voice screen is the agent's sheet at full height, so from the drawer this only changes its height
     /// (`AgentStartVoiceAction`).
     func startVoice() async {
+        guard isAgentSetUp() else {
+            // The launch fails at once with "Set up the agent in Settings first."
+            VoiceMuxLog.info(.agent, "voice.needsSetup")
+            await session.launch(mode: .voice, presentation: .voice)
+            return
+        }
         // Blocked from here, so dictation can't take the microphone back while it is handed over.
         dictation.isDictationBlocked = true
         if dictation.isDictating { await finishDictationWithinLimit() }
