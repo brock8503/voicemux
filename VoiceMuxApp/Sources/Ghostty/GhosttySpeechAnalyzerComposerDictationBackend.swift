@@ -190,6 +190,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                         + "elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt))"
                 )
             } catch {
+                VoiceMuxLog.warning(.dictation, "prepare.failed", ["backend": "analyzer", "locale": locale.identifier], error: error)
                 GhosttyRuntimeTrace.perf(
                     "composer.dictation.analyzer.prepareFailed locale=\(locale.identifier) "
                         + "error=\(String(describing: error))"
@@ -211,6 +212,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                 try await GhosttySpeechAnalyzerStartSequence.run(
                     report: handler,
                     prepare: { () async throws -> PreparedSession? in
+                        traceStartup("prepare.begin", id: id, requestedAt: requestedAt)
                         let prepared = try await takePreparedSession(for: locale)
                         traceStartup("analyzer.prepared", id: id, requestedAt: requestedAt)
                         guard isDesired() else {
@@ -234,6 +236,8 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                         activeRun = run
 
                         run.resultsTask = makeResultsTask(for: run)
+                        // Loads the speech model: on a cold launch, the slow step.
+                        traceStartup("analyzer.start.begin", id: id, requestedAt: requestedAt)
                         try await prepared.analyzer.start(inputSequence: inputSequence)
                         traceStartup("analyzer.analysisStarted", id: id, requestedAt: requestedAt)
                         guard activeRun === run, isDesired() else {
@@ -244,6 +248,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                     },
                     startCapture: { prepared in
                         guard let run = activeRun, let inputContinuation = run.inputContinuation else { return }
+                        traceStartup("capture.begin", id: id, requestedAt: requestedAt)
                         let captureSession = GhosttyComposerAudioCaptureSession()
                         run.captureSession = captureSession
                         let audioLevelHandler: @Sendable (CGFloat) -> Void = { [weak self] level in
@@ -279,6 +284,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                             inputContinuation.finish()
                             throw error
                         }
+                        traceStartup("capture.started", id: id, requestedAt: requestedAt)
                         guard activeRun === run, isDesired() else {
                             await cancelActiveRun()
                             return
@@ -286,6 +292,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                     }
                 )
             } catch {
+                VoiceMuxLog.error(.dictation, "start.failed", ["backend": "analyzer", "id": id], error: error)
                 await cancelActiveRun()
                 handler(.failed(userMessage(for: error)))
             }
@@ -339,6 +346,10 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                 return
             }
             run.phase = .recording
+            VoiceMuxLog.info(.dictation, "start.step", [
+                "backend": "analyzer", "step": "audio.firstBuffer", "id": runID,
+                "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: requestedAt),
+            ])
             GhosttyRuntimeTrace.perf(
                 "composer.dictation.startup event=analyzer.firstForwardedAudioBuffer id=\(runID) "
                     + "elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: requestedAt))"
@@ -414,6 +425,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                   run.phase == .recording else {
                 return
             }
+            VoiceMuxLog.error(.dictation, "capture.failed", ["backend": "analyzer", "id": runID])
             run.handler(.recognitionFailed)
             await cancelActiveRun()
         }
@@ -551,6 +563,10 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
             id: UInt64,
             requestedAt: UInt64
         ) {
+            VoiceMuxLog.info(.dictation, "start.step", [
+                "backend": "analyzer", "step": event, "id": id,
+                "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: requestedAt),
+            ])
             guard GhosttyRuntimeTrace.perfEnabled else { return }
             GhosttyRuntimeTrace.perf(
                 "composer.dictation.startup event=\(event) id=\(id) "

@@ -246,6 +246,7 @@ final class GhosttyLegacyComposerDictationBackend: GhosttyComposerDictationBacke
                         + "elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt))"
                 )
             } catch {
+                VoiceMuxLog.warning(.dictation, "prepare.failed", ["backend": "speech", "locale": locale.identifier], error: error)
                 GhosttyRuntimeTrace.perf(
                     "composer.dictation.prepare result=unavailable locale=\(locale.identifier) "
                         + "elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt)) "
@@ -375,6 +376,7 @@ final class GhosttyLegacyComposerDictationBackend: GhosttyComposerDictationBacke
             traceStartup("backend.captureStart.end", run: run)
         } catch {
             let message = userMessage(for: error)
+            VoiceMuxLog.error(.dictation, "start.failed", ["backend": "speech", "id": run.id], error: error)
             GhosttyRuntimeTrace.perf(
                 "composer.dictation.backend.startFailed id=\(run.id) "
                     + "error=\(String(describing: error))"
@@ -524,8 +526,12 @@ final class GhosttyLegacyComposerDictationBackend: GhosttyComposerDictationBacke
         requestedAt: UInt64,
         at timestamp: UInt64? = nil
     ) {
-        guard GhosttyRuntimeTrace.perfEnabled else { return }
         let resolvedTimestamp = timestamp ?? GhosttyRuntimeTrace.nowNanos()
+        VoiceMuxLog.info(.dictation, "start.step", [
+            "backend": "speech", "step": event, "id": id,
+            "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: requestedAt, to: resolvedTimestamp),
+        ])
+        guard GhosttyRuntimeTrace.perfEnabled else { return }
         GhosttyRuntimeTrace.perf(
             "composer.dictation.startup event=\(event) id=\(id) "
                 + "elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: requestedAt, to: resolvedTimestamp))"
@@ -622,7 +628,19 @@ private final class GhosttyComposerAudioTapProcessor:
 
 @MainActor
 final class GhosttyComposerDictationController: ObservableObject {
-    @Published private(set) var phase = GhosttyComposerDictationPhase.idle
+    @Published private(set) var phase = GhosttyComposerDictationPhase.idle {
+        didSet {
+            guard phase != oldValue else { return }
+            if let startRequestedAt, phase != .idle {
+                VoiceMuxLog.info(.dictation, "phase", [
+                    "phase": "\(phase)", "id": sessionID,
+                    "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startRequestedAt),
+                ])
+            } else {
+                VoiceMuxLog.info(.dictation, "phase", ["phase": "\(phase)", "id": sessionID])
+            }
+        }
+    }
     /// Whether a `finish` has asked for something to run once the final transcript is in, as Send does.
     @Published private(set) var hasQueuedCompletion = false
     let audioLevelModel: GhosttyComposerAudioLevelModel
@@ -695,9 +713,10 @@ final class GhosttyComposerDictationController: ObservableObject {
         audioLevelModel.reset()
         self.onTranscript = onTranscript
         self.onFailure = onFailure
-        phase = .starting
         let requestedAt = GhosttyRuntimeTrace.nowNanos()
         startRequestedAt = requestedAt
+        VoiceMuxLog.info(.dictation, "start.requested", ["id": requestedSessionID])
+        phase = .starting
         GhosttyRuntimeTrace.perf(
             "composer.dictation.startup event=ui.tap id=\(requestedSessionID) elapsed_ms=0.000"
         )
@@ -925,6 +944,9 @@ final class GhosttyComposerDictationController: ObservableObject {
                 return
             }
 
+            VoiceMuxLog.error(.dictation, "start.timedOut", [
+                "id": requestedSessionID, "limit_s": startDeadline.components.seconds,
+            ])
             GhosttyRuntimeTrace.perf(
                 "composer.dictation.startTimedOut id=\(requestedSessionID)"
             )
@@ -944,6 +966,8 @@ final class GhosttyComposerDictationController: ObservableObject {
 
     private func fail(sessionID requestedSessionID: UInt64, message: String) {
         guard requestedSessionID == sessionID else { return }
+        // The message is the app's own text; the cause, if any, was logged where it happened.
+        VoiceMuxLog.warning(.dictation, "failed", ["id": sessionID, "phase": "\(phase)", "message": message])
         let failure = onFailure
         invalidateSession()
         failure?(message)

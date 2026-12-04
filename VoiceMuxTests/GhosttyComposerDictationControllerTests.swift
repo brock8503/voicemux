@@ -255,6 +255,32 @@ final class GhosttyComposerDictationControllerTests: XCTestCase {
         controller.stopImmediately()
     }
 
+    /// A start that never gets going is in the log, request, phases and the deadline, so an exported log shows
+    /// where it stopped.
+    func testAStartThatTimesOutIsLogged() async {
+        let backend = DictationBackendSpy()
+        let controller = GhosttyComposerDictationController(
+            backend: backend,
+            authorizationClient: .authorizedForTests,
+            startDeadline: .milliseconds(20)
+        )
+        controller.start(draft: "", onTranscript: { _ in }, onFailure: { _ in })
+        backend.emit(.starting, for: 1)
+        await waitUntil { controller.phase == .idle }
+
+        VoiceMuxLog.flush()
+        let lines = VoiceMuxLogger.shared.store.files()
+            .compactMap { try? String(contentsOf: $0, encoding: .utf8) }
+            .joined()
+            .split(separator: "\n")
+            .suffix(50)
+            .joined(separator: "\n")
+        XCTAssertTrue(lines.contains("info dictation start.requested id=1"), lines)
+        XCTAssertTrue(lines.contains("info dictation phase phase=starting id=1 elapsed_ms="), lines)
+        XCTAssertTrue(lines.contains("error dictation start.timedOut id=1 limit_s=0"), lines)
+        XCTAssertTrue(lines.contains("warning dictation failed id=1 phase=starting"), lines)
+    }
+
     func testModernBackendAuthorizationOnlyRequestsMicrophoneAccess() async {
         let client = GhosttyComposerDictationAuthorizationClient(
             knownResult: { _ in nil },

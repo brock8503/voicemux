@@ -170,10 +170,21 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
             self.onFailure = onFailure
             lock.unlock()
 
+            let startedAt = GhosttyRuntimeTrace.nowNanos()
+            var step = "audioSession.configure"
             do {
                 try configureAudioSession()
+                step = "audioSession.activate"
                 try AVAudioSession.sharedInstance().setActive(true)
                 isAudioSessionActive = true
+                let session = AVAudioSession.sharedInstance()
+                VoiceMuxLog.info(.dictation, "capture.step", [
+                    "step": "audioSession.activated",
+                    "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt),
+                    "input": session.currentRoute.inputs.first?.portType.rawValue ?? "none",
+                    "other_audio": session.isOtherAudioPlaying,
+                ])
+                step = "engine.input"
 
                 let engine = AVAudioEngine()
                 let inputNode = engine.inputNode
@@ -197,9 +208,18 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
                     self?.accept(buffer, at: time)
                 }
                 engine.prepare()
+                step = "engine.start"
                 try engine.start()
+                VoiceMuxLog.info(.dictation, "capture.step", [
+                    "step": "engine.started",
+                    "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt),
+                    "sample_rate": format.sampleRate, "channels": format.channelCount,
+                ])
                 return consumer
             } catch {
+                VoiceMuxLog.error(.dictation, "capture.startFailed", [
+                    "step": step, "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt),
+                ], error: error)
                 cancelOnQueue()
                 throw error
             }
