@@ -65,6 +65,17 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.switches["settings.use-default-font"].isHittable)
     }
 
+    /// The typeface menu reads as the picker it replaced: its title, then the face in use.
+    func testTypefaceMenuNamesTheFaceInUse() {
+        launchSimulatorApp()
+        app.buttons["library.settings"].firstMatch.tap()
+        let typeface = app.buttons["settings.typeface"]
+        XCTAssertTrue(typeface.waitForExistence(timeout: 3))
+        XCTAssertEqual(typeface.label, "Typeface, JetBrains Mono (default)")
+        typeface.tap()
+        XCTAssertTrue(app.buttons["JetBrains Mono (default)"].waitForExistence(timeout: 2), "the menu didn't open")
+    }
+
     /// At the largest text size the terminal's location title still fits the capsule it's drawn in, which
     /// keeps the navigation button's height.
     func testTerminalTitleStaysInItsCapsuleAtTheLargestTextSize() {

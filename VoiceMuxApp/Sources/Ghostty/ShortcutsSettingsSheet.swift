@@ -822,13 +822,16 @@ struct ShortcutEditorSheet: View {
 
     private var collectionRow: some View {
         ShortcutEditorValueRow(title: "Collection") {
-            Picker("Collection", selection: $collection) {
+            VoiceMuxMenuPicker(
+                title: "Collection",
+                selection: $collection,
+                valueTitle: request.collections.first { $0.id == collection }?.title ?? "",
+                showsTitle: false
+            ) {
                 ForEach(request.collections) { collection in
                     Text(collection.title).tag(collection.id)
                 }
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
             .tint(GhosttySheetPalette.secondary)
         }
     }
@@ -855,13 +858,13 @@ struct ShortcutEditorSheet: View {
 
         case .key:
             ShortcutEditorValueRow(title: "Key") {
-                Picker("Key", selection: $keyValue) {
+                VoiceMuxMenuPicker(
+                    title: "Key", selection: $keyValue, valueTitle: keyValue.displayTitle, showsTitle: false
+                ) {
                     ForEach(ShortcutKey.allCases) { key in
                         Text(key.displayTitle).tag(key)
                     }
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
                 .tint(GhosttySheetPalette.secondary)
             }
             ShortcutEditorDivider()

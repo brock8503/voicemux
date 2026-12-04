@@ -2463,12 +2463,17 @@ private struct TerminalSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Typeface", selection: typefaceBinding) {
-                    Text("JetBrains Mono (default)").tag(TerminalFontChoice?.none)
+                VoiceMuxMenuPicker(
+                    title: "Typeface",
+                    selection: typefaceBinding,
+                    valueTitle: typefaceBinding.wrappedValue?.familyName ?? Self.defaultTypefaceTitle
+                ) {
+                    Text(Self.defaultTypefaceTitle).tag(TerminalFontChoice?.none)
                     ForEach(settings.importedFonts, id: \.self) { font in
                         Text(font.familyName).tag(Optional(font))
                     }
                 }
+                .tint(.secondary)
                 .accessibilityIdentifier("settings.typeface")
 
                 if let font = settings.font, settings.importedFonts.contains(font) {
@@ -2675,6 +2680,8 @@ private struct TerminalSettingsView: View {
             settings = updatedSettings
         }
     }
+
+    private static let defaultTypefaceTitle = "JetBrains Mono (default)"
 
     private var typefaceBinding: Binding<TerminalFontChoice?> {
         Binding(
