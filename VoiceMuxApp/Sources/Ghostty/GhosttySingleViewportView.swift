@@ -58,9 +58,9 @@ struct GhosttyCompositeViewportView: View {
     }
 }
 
-/// The previous terminal kept across a reconnect, dimmed under the reconnecting status. It scrolls through its
-/// history like the live terminal, and a tap brings up the keyboard for the held input; nothing in it reaches a
-/// session: keys, mouse reports and pane selection all go nowhere.
+/// The previous terminal kept across a reconnect, at full strength under the reconnecting status. It scrolls
+/// through its history like the live terminal, and a tap brings up the keyboard for the held input; nothing in it
+/// reaches a session: keys, mouse reports and pane selection all go nowhere.
 struct GhosttyKeptTerminalView: View {
     let terminal: GhosttyKeptTerminal
     let terminalTheme: TerminalTheme
@@ -83,7 +83,6 @@ struct GhosttyKeptTerminalView: View {
             selectionSource: nil,
             reclaimsSurfaces: true
         )
-        .opacity(0.55)
         .accessibilityIdentifier("terminal.keptTerminal")
     }
 }

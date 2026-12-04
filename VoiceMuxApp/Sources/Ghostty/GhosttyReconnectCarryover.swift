@@ -72,13 +72,13 @@ enum GhosttyKeptScrollPosition: Equatable {
 final class GhosttyReconnectCarryover: ObservableObject {
     /// The terminal area's placeholder in the window, which the last screen is taken from.
     fileprivate weak var anchor: UIView?
-    /// The last screen, shown dimmed under the reconnecting status until the new runtime draws.
+    /// The last screen, shown under the reconnecting status until the new runtime draws.
     @Published private(set) var frozenFrame: UIView?
 
     /// What was typed into the terminal while it reconnected, offered in the composer once it is back.
     @Published private(set) var heldInput = GhosttyHeldInputBuffer()
 
-    /// The previous terminal, live and scrollable, shown dimmed in place of `frozenFrame` until the new runtime
+    /// The previous terminal, live and scrollable, shown in place of `frozenFrame` until the new runtime
     /// draws.
     @Published private(set) var liveTerminal: GhosttyKeptTerminal?
 
@@ -180,7 +180,7 @@ struct GhosttyReconnectFrameAnchor: UIViewRepresentable {
     }
 }
 
-/// The last screen, dimmed, under the reconnecting status.
+/// The last screen, at full strength under the reconnecting status, which says it isn't live.
 struct GhosttyFrozenFrameView: UIViewRepresentable {
     let frame: UIView
 
@@ -188,7 +188,6 @@ struct GhosttyFrozenFrameView: UIViewRepresentable {
         let container = UIView()
         container.isUserInteractionEnabled = false
         container.clipsToBounds = true
-        container.alpha = 0.55
         install(frame, in: container)
         return container
     }
