@@ -588,7 +588,19 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     }
 
     /// For UI tests: a point at the bottom of the lowest pane's surface, so a test can see where the terminal
-    /// ends against the screen's bottom edge.
+    /// ends against the screen's bottom edge. Its value is the row height, so a test can tell where the row
+    /// boundaries fall. Debug builds only, as the screen's other probes.
+    private func placeSurfaceBottomProbe(cellHeight: CGFloat) {
+#if DEBUG
+        guard GhosttySurfaceScreenPerfProbe.isEnabled else { return }
+        guard let bottom = containersBySurfaceID.values.map(\.frame.maxY).max() else { return }
+        surfaceBottomProbe.frame = CGRect(x: 0, y: bottom - 1, width: 1, height: 1)
+        surfaceBottomProbe.accessibilityValue = "\(cellHeight)"
+        if surfaceBottomProbe.superview !== self { addSubview(surfaceBottomProbe) }
+#endif
+    }
+
+#if DEBUG
     private lazy var surfaceBottomProbe: UIView = {
         let probe = UIView()
         probe.isUserInteractionEnabled = false
@@ -597,15 +609,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         probe.accessibilityIdentifier = "terminal.surface.bottom"
         return probe
     }()
-
-    /// Its value is the row height, so a test can tell where the row boundaries fall.
-    private func placeSurfaceBottomProbe(cellHeight: CGFloat) {
-        guard GhosttySurfaceScreenPerfProbe.isEnabled else { return }
-        guard let bottom = containersBySurfaceID.values.map(\.frame.maxY).max() else { return }
-        surfaceBottomProbe.frame = CGRect(x: 0, y: bottom - 1, width: 1, height: 1)
-        surfaceBottomProbe.accessibilityValue = "\(cellHeight)"
-        if surfaceBottomProbe.superview !== self { addSubview(surfaceBottomProbe) }
-    }
+#endif
 
     /// Above the panes.
     private func placeResizeHandles(layout: GhosttyCompositeViewportLayout) {
