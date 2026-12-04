@@ -109,6 +109,20 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
                 MainActor.assumeIsolated { self?.handle(interruption) }
             }
             .store(in: &observations)
+        // Every route change is logged, whatever its reason, with the ports before and after.
+        notificationCenter.publisher(for: AVAudioSession.routeChangeNotification)
+            .sink { notification in
+                let info = notification.userInfo
+                let reason = (info?[AVAudioSessionRouteChangeReasonKey] as? UInt) ?? 0
+                let previous = info?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
+                let current = AVAudioSession.sharedInstance().currentRoute
+                VoiceMuxLog.info(.audio, "route.changed", [
+                    "reason": reason,
+                    "old_out": Self.ports(previous?.outputs), "new_out": Self.ports(current.outputs),
+                    "old_in": Self.ports(previous?.inputs), "new_in": Self.ports(current.inputs),
+                ])
+            }
+            .store(in: &observations)
         notificationCenter.publisher(for: AVAudioSession.routeChangeNotification)
             .compactMap { notification -> AVAudioSession.RouteChangeReason? in
                 (notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt)
@@ -137,6 +151,7 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
         if dictation.isDictating { await finishDictationWithinLimit() }
         if banner == Self.microphoneDeniedBanner { banner = nil }
         guard await permission.request() else {
+            VoiceMuxLog.warning(.audio, "microphone.denied")
             dictation.isDictationBlocked = false
             banner = Self.microphoneDeniedBanner
             await session.launch(mode: .text, presentation: .expanded)
@@ -191,6 +206,7 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     }
 
     private func resume(unmute: Bool) async {
+        VoiceMuxLog.info(.audio, "resumed", ["unmute": unmute, "speech": pausedSpeechForOutput])
         if banner == Self.interruptedBanner || banner == Self.outputLostBanner { banner = nil }
         mutedByInterruption = false
         let resumesSpeech = pausedSpeechForOutput
@@ -208,6 +224,7 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     /// agent's speech pause until the user resumes, as a media app pauses rather than going on out of the speaker.
     private func outputDeviceWentAway() {
         guard isVoiceConversation else { return }
+        VoiceMuxLog.info(.audio, "outputLost.paused", ["mic_muted": session.isMicMuted])
         banner = Self.outputLostBanner
         let mutes = !session.isMicMuted && !mutedByInterruption
         if mutes { mutedByInterruption = true }
@@ -250,7 +267,16 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
         }
     }
 
+    /// Port types only (`BluetoothA2DPOutput`, `Speaker`), never device names.
+    private nonisolated static func ports(_ ports: [AVAudioSessionPortDescription]?) -> String {
+        guard let ports, !ports.isEmpty else { return "none" }
+        return ports.map(\.portType.rawValue).joined(separator: ",")
+    }
+
     private func handle(_ interruption: Interruption) {
+        VoiceMuxLog.info(.audio, "interruption", [
+            "type": interruption.type == .began ? "began" : "ended", "voice": isVoiceConversation,
+        ])
         switch interruption.type {
         case .began:
             guard isVoiceConversation else { return }
