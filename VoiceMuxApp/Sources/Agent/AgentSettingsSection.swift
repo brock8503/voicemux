@@ -55,14 +55,14 @@ struct AgentSettingsSection: View {
                         .accessibilityIdentifier("agent.settings.agent-id")
                 }
 
-                labeled("Token endpoint") {
+                labeled("Token Endpoint") {
                     TextField("https://", text: edited($tokenEndpoint))
                         .font(VoiceMuxFont.body)
                         .keyboardType(.URL)
                         .textContentType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .accessibilityLabel("Token endpoint")
+                        .accessibilityLabel("Token Endpoint")
                         .accessibilityIdentifier("agent.settings.token-endpoint")
                     if endpointIsInvalid {
                         Text("Use an https:// address.")
@@ -72,21 +72,21 @@ struct AgentSettingsSection: View {
                     }
                 }
 
-                labeled("App secret") {
+                labeled("App Secret") {
                     SecureField(hasStoredSecret ? "Saved" : "Not set", text: edited($appSecret))
                         .font(VoiceMuxFont.body)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .accessibilityLabel("App secret")
+                        .accessibilityLabel("App Secret")
                         .accessibilityIdentifier("agent.settings.app-secret")
                 }
 
-                labeled("Host server name") {
+                labeled("Host Server Name") {
                     TextField("mac-mini", text: edited($hostServerName))
                         .font(VoiceMuxFont.body)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .accessibilityLabel("Host server name")
+                        .accessibilityLabel("Host Server Name")
                         .accessibilityIdentifier("agent.settings.host-server-name")
                 }
 
