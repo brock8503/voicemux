@@ -52,6 +52,24 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await session.shutdown()
     }
 
+    /// NotificationCenter holds a block observer until it is removed: a closed session must remove its overscan
+    /// observers, or each one leaves them, and what they hold, for as long as the app runs.
+    func testShutdownRemovesTheOverscanObservers() async throws {
+        let runtime = try GhosttyKitRuntime()
+        var session: TmuxTerminalSession? = makeSession(runtime: runtime)
+        weak var bottom = session?.bottomOverscanObserver as AnyObject?
+        weak var top = session?.topOverscanObserver as AnyObject?
+        XCTAssertNotNil(bottom)
+        XCTAssertNotNil(top)
+
+        await session?.shutdown()
+        session = nil
+
+        XCTAssertNil(bottom, "NotificationCenter still holds the bottom overscan observer")
+        XCTAssertNil(top, "NotificationCenter still holds the top overscan observer")
+        withExtendedLifetime(runtime) {}
+    }
+
     func testShutdownCompletesWithoutNativePaneHandoff() async throws {
         let runtime = try GhosttyKitRuntime()
         let session = makeSession(runtime: runtime)

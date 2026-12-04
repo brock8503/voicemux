@@ -80,8 +80,8 @@ final class TmuxTerminalSession: ObservableObject {
     private var loggedPaneSizes: [TmuxPaneID: PaneSizeLog] = [:]
     /// The pane focused when the last switch was logged.
     private var loggedFocusedPaneID: TmuxPaneID?
-    private var bottomOverscanObserver: NSObjectProtocol?
-    private var topOverscanObserver: NSObjectProtocol?
+    private(set) var bottomOverscanObserver: NSObjectProtocol?
+    private(set) var topOverscanObserver: NSObjectProtocol?
     private var closesDrainedContinuation: CheckedContinuation<Void, Never>?
 
     private final class Relay: @unchecked Sendable {
@@ -191,6 +191,11 @@ final class TmuxTerminalSession: ObservableObject {
     func shutdown() async {
         guard !isShutDown else { return }
         isShutDown = true
+        for observer in [bottomOverscanObserver, topOverscanObserver].compactMap({ $0 }) {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        bottomOverscanObserver = nil
+        topOverscanObserver = nil
         livePaneIDs.removeAll()
         pendingTerminalsByPaneID.removeAll()
 
