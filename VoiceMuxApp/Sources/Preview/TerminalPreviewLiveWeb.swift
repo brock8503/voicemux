@@ -115,7 +115,7 @@ final class TerminalPreviewLiveWebResource: @unchecked Sendable, Equatable {
             do {
                 try await closeForward()
             } catch {
-                VoiceMuxLog.warning(.ssh, "preview.liveWebForwardCloseFailed", error: error)
+                VoiceMuxLog.closeFailed(.ssh, "preview.liveWebForwardCloseFailed", error: error)
             }
         }
     }
@@ -156,7 +156,7 @@ struct TerminalPreviewLiveWebClient: Sendable {
                 do {
                     try await handle.close()
                 } catch {
-                    VoiceMuxLog.warning(.ssh, "preview.liveWebFailedOpenCloseFailed", error: error)
+                    VoiceMuxLog.closeFailed(.ssh, "preview.liveWebFailedOpenCloseFailed", error: error)
                 }
                 throw error
             }

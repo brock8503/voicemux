@@ -218,7 +218,7 @@ actor VoiceMuxSFTPLeaseTeardown {
 
         Task {
             if case .failure(let error) = await task.value {
-                VoiceMuxLog.warning(.ssh, "sftp.childCloseFailed", error: error)
+                VoiceMuxLog.closeFailed(.ssh, "sftp.childCloseFailed", error: error)
             }
         }
     }
@@ -246,7 +246,7 @@ struct VoiceMuxShortLivedSFTPClientProvider<Client: Sendable>: VoiceMuxSFTPClien
     init(
         openLease: @escaping @Sendable () async throws -> VoiceMuxSFTPClientLease<Client>,
         closeFailureHandler: @escaping @Sendable (Error) -> Void = { error in
-            VoiceMuxLog.warning(.ssh, "sftp.closeFailed", error: error)
+            VoiceMuxLog.closeFailed(.ssh, "sftp.closeFailed", error: error)
         }
     ) {
         self.openLease = openLease

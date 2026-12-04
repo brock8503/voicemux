@@ -185,7 +185,7 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
         do {
             try await rootChannel.close()
         } catch {
-            VoiceMuxLog.warning(.ssh, "root.closeFailed", error: error)
+            VoiceMuxLog.closeFailed(.ssh, "root.closeFailed", error: error)
         }
     }
 
@@ -1351,7 +1351,7 @@ actor VoiceMuxSSHRootService {
             } catch is CancellationError {
                 return
             } catch {
-                VoiceMuxLog.warning(.ssh, "root.idleCloseFailed", error: error)
+                VoiceMuxLog.closeFailed(.ssh, "root.idleCloseFailed", error: error)
             }
         }
         entries[generation] = entry
@@ -1547,7 +1547,7 @@ actor VoiceMuxSSHRootService {
             } catch is CancellationError {
                 GhosttyRuntimeTrace.latency("sshRoot.pool.close cancelled reason=\(reason)")
             } catch {
-                VoiceMuxLog.warning(.ssh, "root.poolCloseFailed", ["reason": reason], error: error)
+                VoiceMuxLog.closeFailed(.ssh, "root.poolCloseFailed", ["reason": reason], error: error)
             }
         }
     }

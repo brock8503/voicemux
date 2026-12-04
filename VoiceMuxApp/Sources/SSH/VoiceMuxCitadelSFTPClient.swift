@@ -71,7 +71,7 @@ struct VoiceMuxCitadelSFTPClient: VoiceMuxSFTPUploadClient, VoiceMuxSFTPReadOnly
             do {
                 try await closeRemoteFile(remoteFile)
             } catch {
-                VoiceMuxLog.warning(.ssh, "sftp.readOnlyCloseFailed", ["path": path], error: error)
+                VoiceMuxLog.closeFailed(.ssh, "sftp.readOnlyCloseFailed", ["path": path], error: error)
             }
             throw operationError
         }
@@ -175,7 +175,7 @@ struct VoiceMuxCitadelSFTPClient: VoiceMuxSFTPUploadClient, VoiceMuxSFTPReadOnly
                 do {
                     try await fileBox.file.close()
                 } catch {
-                    VoiceMuxLog.warning(.ssh, "sftp.lateOpenCloseFailed", ["path": remotePath], error: error)
+                    VoiceMuxLog.closeFailed(.ssh, "sftp.lateOpenCloseFailed", ["path": remotePath], error: error)
                 }
             }
         )
@@ -329,7 +329,7 @@ struct VoiceMuxCitadelSFTPClientProvider: VoiceMuxSFTPUploadClientProvider {
                         do {
                             try await sftp.close()
                         } catch {
-                            VoiceMuxLog.warning(.ssh, "sftp.lateOpenSessionCloseFailed", error: error)
+                            VoiceMuxLog.closeFailed(.ssh, "sftp.lateOpenSessionCloseFailed", error: error)
                         }
                     }
                 )
@@ -367,7 +367,7 @@ struct VoiceMuxCitadelSFTPClientProvider: VoiceMuxSFTPUploadClientProvider {
                     do {
                         try await leaseState.close()
                     } catch {
-                        VoiceMuxLog.warning(.ssh, "sftp.sessionCloseFailed", error: error)
+                        VoiceMuxLog.closeFailed(.ssh, "sftp.sessionCloseFailed", error: error)
                     }
                 }
             )

@@ -248,7 +248,7 @@ actor VoiceMuxLiveForwardListener {
             try await serverChannel.close()
         } catch ChannelError.alreadyClosed {
         } catch {
-            VoiceMuxLog.warning(.ssh, "forward.listenerCloseFailed", error: error)
+            VoiceMuxLog.closeFailed(.ssh, "forward.listenerCloseFailed", error: error)
         }
         let active = pairs.values
         pairs.removeAll()

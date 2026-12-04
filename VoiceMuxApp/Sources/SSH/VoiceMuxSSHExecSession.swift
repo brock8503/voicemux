@@ -121,7 +121,7 @@ final class VoiceMuxSSHExecConnection: @unchecked Sendable {
                     } catch ChannelError.alreadyClosed {
                         rootDisposition = .reusable
                     } catch {
-                        VoiceMuxLog.warning(.ssh, "exec.closeFailed", error: error)
+                        VoiceMuxLog.closeFailed(.ssh, "exec.closeFailed", error: error)
                         rootDisposition = .invalidated
                     }
                     await releaseRoot(rootDisposition)

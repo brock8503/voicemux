@@ -260,7 +260,7 @@ where Provider: VoiceMuxSFTPClientProvider,
                     do {
                         try handle.close()
                     } catch {
-                        VoiceMuxLog.warning(.terminal, "preview.partialCloseFailed", error: error)
+                        VoiceMuxLog.closeFailed(.terminal, "preview.partialCloseFailed", error: error)
                     }
                     throw error
                 }
