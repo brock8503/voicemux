@@ -68,6 +68,8 @@ enum GhosttyComposerDictationBackendEvent: Sendable {
     case hypothesis(String)
     case completed
     case recognitionFailed
+    /// The microphone was taken away mid-run: a call, the input disconnected, an audio reset.
+    case captureLost(GhosttyComposerCaptureLoss)
     case failed(String)
 }
 
@@ -363,9 +365,9 @@ final class GhosttyLegacyComposerDictationBackend: GhosttyComposerDictationBacke
                         self?.captureStarted(runID: runID)
                     }
                 },
-                onFailure: { [weak self] in
+                onFailure: { [weak self] loss in
                     self?.queue.async { [weak self] in
-                        self?.captureFailed(runID: runID)
+                        self?.captureFailed(runID: runID, loss: loss)
                     }
                 }
             )
@@ -415,13 +417,13 @@ final class GhosttyLegacyComposerDictationBackend: GhosttyComposerDictationBacke
         run.recognitionTask?.finish()
     }
 
-    private func captureFailed(runID: UInt64) {
+    private func captureFailed(runID: UInt64, loss: GhosttyComposerCaptureLoss?) {
         guard let run = activeRun,
               run.id == runID,
               run.phase == .starting || run.phase == .recording else {
             return
         }
-        run.handler(.recognitionFailed)
+        run.handler(loss.map { .captureLost($0) } ?? .recognitionFailed)
         clearDesiredRunID(ifMatching: run.id)
         cancelActiveRun()
     }
@@ -924,6 +926,9 @@ final class GhosttyComposerDictationController: ObservableObject {
                 message: "Dictation stopped unexpectedly. Try again."
             )
 
+        case .captureLost(let loss):
+            fail(sessionID: requestedSessionID, message: loss.userMessage, reason: loss.rawValue)
+
         case .failed(let message):
             fail(sessionID: requestedSessionID, message: message)
         }
@@ -964,10 +969,16 @@ final class GhosttyComposerDictationController: ObservableObject {
         completion?()
     }
 
-    private func fail(sessionID requestedSessionID: UInt64, message: String) {
+    private func fail(sessionID requestedSessionID: UInt64, message: String, reason: String? = nil) {
         guard requestedSessionID == sessionID else { return }
         // The message is the app's own text; the cause, if any, was logged where it happened.
-        VoiceMuxLog.warning(.dictation, "failed", ["id": sessionID, "phase": "\(phase)", "message": message])
+        if let reason {
+            VoiceMuxLog.warning(.dictation, "failed", [
+                "id": sessionID, "phase": "\(phase)", "reason": reason, "message": message,
+            ])
+        } else {
+            VoiceMuxLog.warning(.dictation, "failed", ["id": sessionID, "phase": "\(phase)", "message": message])
+        }
         let failure = onFailure
         invalidateSession()
         failure?(message)

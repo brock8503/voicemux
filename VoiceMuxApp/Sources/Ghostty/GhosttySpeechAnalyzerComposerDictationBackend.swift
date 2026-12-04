@@ -274,9 +274,9 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                                         )
                                     }
                                 },
-                                onFailure: { [weak self] in
+                                onFailure: { [weak self] loss in
                                     Task {
-                                        await self?.audioProcessingFailed(runID: id)
+                                        await self?.audioProcessingFailed(runID: id, loss: loss)
                                     }
                                 }
                             )
@@ -419,14 +419,18 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
             run.handler(.audioLevel(level))
         }
 
-        private func audioProcessingFailed(runID: UInt64) async {
+        private func audioProcessingFailed(runID: UInt64, loss: GhosttyComposerCaptureLoss?) async {
             guard let run = activeRun,
                   run.id == runID,
                   run.phase == .recording else {
                 return
             }
-            VoiceMuxLog.error(.dictation, "capture.failed", ["backend": "analyzer", "id": runID])
-            run.handler(.recognitionFailed)
+            if let loss {
+                run.handler(.captureLost(loss))
+            } else {
+                VoiceMuxLog.error(.dictation, "capture.failed", ["backend": "analyzer", "id": runID])
+                run.handler(.recognitionFailed)
+            }
             await cancelActiveRun()
         }
 

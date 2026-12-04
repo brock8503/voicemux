@@ -1,6 +1,49 @@
 @preconcurrency import AVFoundation
 import Darwin
 
+/// What took the microphone away in the middle of a dictation, so it stops saying why.
+enum GhosttyComposerCaptureLoss: String, Sendable, Equatable {
+    /// A call, Siri or another app's audio began.
+    case interruption
+    /// The input went away: AirPods out of the ear or disconnected, a headset unplugged.
+    case inputRouteUnavailable = "input_route_unavailable"
+    /// The engine's input or output changed under it and it stopped.
+    case engineConfigurationChange = "engine_configuration_change"
+    /// The system's audio services restarted.
+    case mediaServicesReset = "media_services_reset"
+
+    /// The loss `notification` reports, if it reports one: an interruption that begins, an input that goes away,
+    /// an engine that stopped for a configuration change, or an audio services reset.
+    init?(_ notification: Notification) {
+        switch notification.name {
+        case AVAudioSession.interruptionNotification:
+            guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: raw) == .began else { return nil }
+            self = .interruption
+        case AVAudioSession.routeChangeNotification:
+            guard let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable else { return nil }
+            self = .inputRouteUnavailable
+        case .AVAudioEngineConfigurationChange:
+            self = .engineConfigurationChange
+        case AVAudioSession.mediaServicesWereResetNotification:
+            self = .mediaServicesReset
+        default:
+            return nil
+        }
+    }
+
+    /// The composer's words for it.
+    var userMessage: String {
+        switch self {
+        case .interruption: "Dictation stopped for a call or another app’s audio. Tap the mic to try again."
+        case .inputRouteUnavailable: "Dictation stopped: the microphone was disconnected. Tap the mic to try again."
+        case .engineConfigurationChange: "Dictation stopped when the audio device changed. Tap the mic to try again."
+        case .mediaServicesReset: "Dictation stopped while audio restarted. Tap the mic to try again."
+        }
+    }
+}
+
 protocol GhosttyComposerAudioCaptureConsumer: AnyObject, Sendable {
     /// Returns only after this buffer has been forwarded to the recognizer.
     func accept(_ buffer: AVAudioPCMBuffer, at time: AVAudioTime) -> Bool
@@ -132,6 +175,8 @@ struct GhosttyComposerAudioCaptureBoundary {
 /// buffers and finalize their own framework after this owner reports drained.
 final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
     typealias VoidHandler = @Sendable () -> Void
+    /// Called with what took the microphone away, or nil when the recognizer stopped taking audio.
+    typealias FailureHandler = @Sendable (GhosttyComposerCaptureLoss?) -> Void
 
     private enum State {
         case idle
@@ -152,7 +197,7 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
     private var engine: AVAudioEngine?
     private var notificationTokens: [NSObjectProtocol] = []
     private var onStarted: VoidHandler?
-    private var onFailure: VoidHandler?
+    private var onFailure: FailureHandler?
     private var drainCompletion: (@Sendable (Bool) -> Void)?
     private var drainGeneration: UInt64 = 0
     private var isAudioSessionActive = false
@@ -161,7 +206,7 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
     func start<Consumer: GhosttyComposerAudioCaptureConsumer>(
         makeConsumer: @escaping @Sendable (AVAudioFormat) throws -> Consumer,
         onStarted: @escaping VoidHandler,
-        onFailure: @escaping VoidHandler
+        onFailure: @escaping FailureHandler
     ) throws -> Consumer {
         try queue.sync {
             lock.lock()
@@ -273,7 +318,7 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
         lock.unlock()
 
         guard consumer.accept(buffer, at: time) else {
-            failCapture()
+            failCapture(nil)
             return
         }
 
@@ -341,7 +386,7 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
         handler?()
     }
 
-    private func failCapture() {
+    private func failCapture(_ loss: GhosttyComposerCaptureLoss?) {
         queue.async { [weak self] in
             guard let self else { return }
             lock.lock()
@@ -356,7 +401,7 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
 
             consumer?.cancel()
             teardownOnQueue()
-            handler?()
+            handler?(loss)
         }
     }
 
@@ -400,7 +445,7 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
         completion?(inputFinished)
     }
 
-    private func handleCaptureLoss(reason: String) {
+    private func handleCaptureLoss(_ loss: GhosttyComposerCaptureLoss) {
         lock.lock()
         let currentState = state
         let generation = drainGeneration
@@ -408,12 +453,14 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
 
         switch currentState {
         case .capturing:
+            VoiceMuxLog.warning(.dictation, "capture.lost", ["reason": loss.rawValue, "state": "capturing"])
             GhosttyRuntimeTrace.perf(
-                "composer.dictation.capture failure=\(reason)"
+                "composer.dictation.capture failure=\(loss.rawValue)"
             )
-            failCapture()
+            failCapture(loss)
         case .draining:
-            completeDrainIfNeeded(generation: generation, reason: reason)
+            VoiceMuxLog.info(.dictation, "capture.lost", ["reason": loss.rawValue, "state": "draining"])
+            completeDrainIfNeeded(generation: generation, reason: loss.rawValue)
         case .idle, .stopped:
             break
         }
@@ -421,52 +468,24 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
 
     private func installNotifications(for engine: AVAudioEngine) {
         let center = NotificationCenter.default
-        notificationTokens = [
-            center.addObserver(
-                forName: AVAudioSession.interruptionNotification,
-                object: AVAudioSession.sharedInstance(),
-                queue: nil
-            ) { [weak self] notification in
-                guard let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey]
-                        as? UInt,
-                      AVAudioSession.InterruptionType(rawValue: rawType) == .began else {
-                    return
-                }
-                self?.enqueueCaptureLoss(reason: "interruption")
-            },
-            center.addObserver(
-                forName: .AVAudioEngineConfigurationChange,
-                object: engine,
-                queue: nil
-            ) { [weak self] _ in
-                self?.enqueueCaptureLoss(reason: "engine_configuration_change")
-            },
-            center.addObserver(
-                forName: AVAudioSession.routeChangeNotification,
-                object: AVAudioSession.sharedInstance(),
-                queue: nil
-            ) { [weak self] notification in
-                guard let rawReason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey]
-                        as? UInt,
-                      AVAudioSession.RouteChangeReason(rawValue: rawReason)
-                        == .oldDeviceUnavailable else {
-                    return
-                }
-                self?.enqueueCaptureLoss(reason: "input_route_unavailable")
-            },
-            center.addObserver(
-                forName: AVAudioSession.mediaServicesWereResetNotification,
-                object: AVAudioSession.sharedInstance(),
-                queue: nil
-            ) { [weak self] _ in
-                self?.enqueueCaptureLoss(reason: "media_services_reset")
-            },
+        let session = AVAudioSession.sharedInstance()
+        let observed: [(Notification.Name, AnyObject)] = [
+            (AVAudioSession.interruptionNotification, session),
+            (.AVAudioEngineConfigurationChange, engine),
+            (AVAudioSession.routeChangeNotification, session),
+            (AVAudioSession.mediaServicesWereResetNotification, session),
         ]
+        notificationTokens = observed.map { name, object in
+            center.addObserver(forName: name, object: object, queue: nil) { [weak self] notification in
+                guard let loss = GhosttyComposerCaptureLoss(notification) else { return }
+                self?.enqueueCaptureLoss(loss)
+            }
+        }
     }
 
-    private func enqueueCaptureLoss(reason: String) {
+    private func enqueueCaptureLoss(_ loss: GhosttyComposerCaptureLoss) {
         queue.async { [weak self] in
-            self?.handleCaptureLoss(reason: reason)
+            self?.handleCaptureLoss(loss)
         }
     }
 

@@ -678,6 +678,39 @@ final class GhosttyComposerDictationControllerTests: XCTestCase {
         XCTAssertEqual(backend.actions, [.start(1), .finish(1), .cancel(1)])
     }
 
+    /// A call, the microphone going away or an audio reset stops dictation saying why, logs it, and the next tap
+    /// starts a fresh run.
+    func testALostMicrophoneStopsDictationWithItsReasonAndTheNextTapStartsAgain() async {
+        let backend = DictationBackendSpy()
+        let controller = GhosttyComposerDictationController(
+            backend: backend,
+            authorizationClient: .authorizedForTests
+        )
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+        var failures: [String] = []
+
+        controller.start(draft: "", onTranscript: { _ in }, onFailure: { failures.append($0) })
+        backend.emit(.started, for: 1)
+        await waitUntil { controller.phase == .recording }
+        backend.emit(.captureLost(.interruption), for: 1)
+        await waitUntil { controller.phase == .idle }
+        XCTAssertEqual(failures, [GhosttyComposerCaptureLoss.interruption.userMessage])
+
+        controller.start(draft: "", onTranscript: { _ in }, onFailure: { failures.append($0) })
+        await waitUntil { backend.actions.count >= 3 }
+        XCTAssertEqual(backend.actions.prefix(2), [.start(1), .cancel(1)])
+        guard case .start(let secondRun)? = backend.actions.last else {
+            return XCTFail("no second start: \(backend.actions)")
+        }
+        backend.emit(.started, for: secondRun)
+        await waitUntil { controller.phase == .recording }
+
+        store.flush()
+        let text = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+        XCTAssertTrue(text.contains(" warning dictation failed id=1 phase=recording reason=interruption "), text)
+    }
+
     func testCancelDuringAuthorizationNeverStartsBackend() async {
         let backend = DictationBackendSpy()
         let controller = GhosttyComposerDictationController(
