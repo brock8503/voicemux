@@ -541,7 +541,8 @@ final class TmuxSessionController: @unchecked Sendable {
 
     // MARK: Native actions
 
-    private func handleAction(_ action: ghostty_tmux_action_s) {
+    /// Handles one action from GhosttyKit's tmux client; internal for tests.
+    func handleAction(_ action: ghostty_tmux_action_s) {
         preconditionOnWriterQueue()
         switch action.tag {
         case GHOSTTY_TMUX_ACTION_EXIT:
@@ -578,7 +579,9 @@ final class TmuxSessionController: @unchecked Sendable {
             DispatchQueue.main.async { self.callbacks.onRequestFailed(.sendInput) }
 
         default:
-            handleClientFailure(GHOSTTY_TMUX_RESULT_CLIENT_FAILED)
+            // A GhosttyKit newer than this app reports something it doesn't know yet. The session goes on, so
+            // the app and the framework needn't move in lockstep.
+            VoiceMuxLog.warning(.tmux, "action.unknown", ["tag": action.tag.rawValue])
         }
     }
 
