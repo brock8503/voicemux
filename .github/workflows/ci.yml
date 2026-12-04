@@ -198,15 +198,6 @@ jobs:
         shell: bash
         run: scripts/agent_coverage.sh "${RUNNER_TEMP}/VoiceMuxUnitTests.xcresult" 85
 
-      # Release compiles out the DEBUG-only test and probe hooks: it must build without them, and none of
-      # them may be left in what it built.
-      - name: Build Release
-        shell: bash
-        run: |
-          set -euo pipefail
-          xcodebuild build -project VoiceMux.xcodeproj -scheme VoiceMux -configuration Release -destination "platform=iOS Simulator,id=${{ steps.setup.outputs.simulator-udid }}" -derivedDataPath "${RUNNER_TEMP}/ReleaseDerivedData" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" CODE_SIGNING_ALLOWED=NO
-          scripts/check_release_has_no_debug_hooks.sh "${RUNNER_TEMP}/ReleaseDerivedData/Build/Products/Release-iphonesimulator/VoiceMux.app"
-
       - name: Delete simulator
         if: always() && steps.setup.outputs.simulator-udid != ''
         shell: bash
@@ -220,6 +211,32 @@ jobs:
           path: ${{ runner.temp }}/*.xcresult
           if-no-files-found: ignore
           retention-days: 7
+
+  # Release compiles out the DEBUG-only test and probe hooks: it must build without them, and none of them may be
+  # left in what it built. Its own job, with no simulator or tests, so a hook used outside `#if DEBUG` fails here
+  # in minutes rather than at TestFlight's archive. tools/check-release-build does the same locally.
+  release-build:
+    name: Release build
+    needs: changes
+    if: needs.changes.outputs.app == 'true' && !github.event.pull_request.draft
+    runs-on: macos-26
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out VoiceMux
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+
+      - name: Set up VoiceMux
+        uses: ./.github/actions/voicemux-setup
+        with:
+          verify-release-mode: ${{ needs.changes.outputs.ghosttykit }}
+
+      - name: Build Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild build -project VoiceMux.xcodeproj -scheme VoiceMux -configuration Release -destination "generic/platform=iOS Simulator" -derivedDataPath "${RUNNER_TEMP}/ReleaseDerivedData" -clonedSourcePackagesDirPath "${RUNNER_TEMP}/SourcePackages" CODE_SIGNING_ALLOWED=NO
+          scripts/check_release_has_no_debug_hooks.sh "${RUNNER_TEMP}/ReleaseDerivedData/Build/Products/Release-iphonesimulator/VoiceMux.app"
 
   agent-ui:
     name: Agent UI
