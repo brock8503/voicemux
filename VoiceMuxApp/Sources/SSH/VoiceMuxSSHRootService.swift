@@ -316,10 +316,11 @@ private final class VoiceMuxSSHInboundActivityHandler: ChannelInboundHandler, @u
     }
 }
 
-private final class VoiceMuxSSHChildChannelOpener: @unchecked Sendable {
-    private let sshHandler: NIOSSHHandler
+private final class VoiceMuxSSHChildChannelOpener: Sendable {
+    /// Used only on the root channel's event loop, which `NIOLoopBound` checks.
+    private let sshHandler: NIOLoopBound<NIOSSHHandler>
 
-    init(sshHandler: NIOSSHHandler) {
+    init(sshHandler: NIOLoopBound<NIOSSHHandler>) {
         self.sshHandler = sshHandler
     }
 
@@ -367,7 +368,7 @@ private final class VoiceMuxSSHChildChannelOpener: @unchecked Sendable {
         try await trace.stage(traceStage) {
             try await rootChannel.eventLoop.flatSubmit { [self, eventLoop = rootChannel.eventLoop] in
                 let promise = eventLoop.makePromise(of: Channel.self)
-                sshHandler.createChannel(
+                sshHandler.value.createChannel(
                     promise,
                     channelType: requestedType
                 ) { channel, openedType in
@@ -1655,8 +1656,14 @@ enum VoiceMuxSSHRootBootstrap {
                 try await connection.authenticated.get()
             }
 
+            // Bound to the channel's event loop, where the handler lives, so it never leaves it.
             let sshHandler = try await trace.stage("sshHandler.lookup") {
-                try await channel.pipeline.handler(type: NIOSSHHandler.self).get()
+                try await channel.eventLoop.submit {
+                    NIOLoopBound(
+                        try channel.pipeline.syncOperations.handler(type: NIOSSHHandler.self),
+                        eventLoop: channel.eventLoop
+                    )
+                }.get()
             }
 
             let root = VoiceMuxSSHRoot(
@@ -1708,11 +1715,14 @@ enum VoiceMuxSSHRootBootstrap {
         )
 
         let authenticated = handshake.authenticated
-        return channel.pipeline.addHandler(sshHandler).flatMap {
-            channel.pipeline.addHandler(handshake)
-        }.map {
-            (channel: channel, authenticated: authenticated)
+        // On the channel's event loop, as its initializer runs, so the handlers are added in place.
+        do {
+            try channel.pipeline.syncOperations.addHandler(sshHandler)
+            try channel.pipeline.syncOperations.addHandler(handshake)
+        } catch {
+            return channel.eventLoop.makeFailedFuture(error)
         }
+        return channel.eventLoop.makeSucceededFuture((channel: channel, authenticated: authenticated))
     }
 }
 
