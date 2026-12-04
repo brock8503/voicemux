@@ -33,8 +33,11 @@ struct AgentContextSnapshot: Equatable, Sendable {
 }
 
 /// Turns an `AgentContextSnapshot` into the conversation's dynamic variables at start and into a
-/// one-sentence contextual update when it changes during a conversation.
+/// one-sentence contextual update when it changes during a conversation. Both are scrubbed, as the tools'
+/// results are: window names, paths and commands can hold secrets.
 enum AgentContextBuilder {
+    private static let redactor = AgentSecretRedactor()
+
     static func dynamicVariables(from snapshot: AgentContextSnapshot) -> [String: String] {
         let fields: [(String, String?)] = [
             ("remux_screen", snapshot.screen),
@@ -47,13 +50,17 @@ enum AgentContextBuilder {
         ]
         var variables: [String: String] = [:]
         for (key, value) in fields {
-            if let value { variables[key] = value }
+            if let value { variables[key] = redactor.scrub(value) }
         }
         return variables
     }
 
     /// A sentence for the agent describing the move from `old` to `new`, or nil when nothing changed.
     static func contextUpdate(from old: AgentContextSnapshot?, to new: AgentContextSnapshot) -> String? {
+        unscrubbedUpdate(from: old, to: new).map(redactor.scrub)
+    }
+
+    private static func unscrubbedUpdate(from old: AgentContextSnapshot?, to new: AgentContextSnapshot) -> String? {
         guard old != new else { return nil }
         guard new.screen == "terminal" else {
             if old == nil { return "User is on the \(new.screen) screen." }

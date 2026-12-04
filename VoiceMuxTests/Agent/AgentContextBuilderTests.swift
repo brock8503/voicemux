@@ -34,6 +34,22 @@ final class AgentContextBuilderTests: XCTestCase {
         ])
     }
 
+    /// The agent is told window names, paths and commands as it is by its tools, which scrub them: a secret in
+    /// one never reaches it this way either.
+    func testSecretsInTheScreenAreScrubbedBeforeTheAgentIsTold() {
+        let token = "ghp_" + String(repeating: "a", count: 36)
+        let secret = AgentContextSnapshot(
+            screen: "terminal", server: "mac-mini", session: "deploy",
+            window: "deploy GITHUB_TOKEN=\(token)", pane: "%1", paneCommand: "node", panePath: "~/keys/\(token)"
+        )
+
+        let variables = AgentContextBuilder.dynamicVariables(from: secret)
+        XCTAssertFalse(variables.values.contains { $0.contains(token) }, "\(variables)")
+        XCTAssertEqual(variables["remux_window"], "deploy GITHUB_TOKEN=[redacted]")
+        let update = try? XCTUnwrap(AgentContextBuilder.contextUpdate(from: logs, to: secret))
+        XCTAssertFalse(update?.contains(token) ?? true, update ?? "no update")
+    }
+
     func testContextUpdateNilWhenUnchanged() {
         XCTAssertNil(AgentContextBuilder.contextUpdate(from: logs, to: logs))
     }
