@@ -34,6 +34,8 @@ import Foundation
     func renameWindow(_ window: String, to name: String) throws
     func runShortcut(named: String, pane: String?) async throws
     func settings() -> TerminalSettings
+    /// Where each setting on screen comes from.
+    func settingSources() -> [TerminalSettingKey: TerminalSettingSource]
     func updateSettings(theme: TerminalTheme?, fontSize: Float32?) async
     func closePane(_ pane: String) throws
     func closeWindow(_ window: String) throws

@@ -55,8 +55,8 @@ enum VoiceMuxToolCatalog {
             return try object(await control.readPane(pane, lines: lines))
         },
         tool("get_settings",
-             "Returns the current terminal settings: theme, font size and the available theme names. Use before update_settings.",
-             .read) { _, control in settingsOutput(control.settings()) },
+             "Returns the current terminal settings: theme, font size, the available theme names, and where each setting comes from (sources: tmux for the server's tmux options, device for a choice made on this iPhone, default). Use before update_settings.",
+             .read) { _, control in settingsOutput(control) },
         tool("open_session",
              "Connects to a server and opens a session in the terminal; returns ok and the resulting screen state. If the session isn't on screen in time, returns ok false and a message: call get_screen_state before trying again. Use when the user wants to go to a specific session.",
              .navigate,
@@ -178,7 +178,7 @@ enum VoiceMuxToolCatalog {
             return ok
         },
         tool("run_shortcut",
-             "Runs a saved shortcut by name (a stored key sequence or command); returns ok. Use when the user names one of their shortcuts.",
+             "Runs a saved shortcut by name (a stored key sequence or command), or an alias from the pane's server's tmux config by name or label; returns ok. Use when the user names one of their shortcuts.",
              .act,
              needsTerminal: true,
              ["name": .string(description: "Shortcut name as saved in VoiceMux."),
@@ -194,7 +194,7 @@ enum VoiceMuxToolCatalog {
               "font_size": .integer(description: "Font size in points.", minimum: 5, maximum: 24)]) { args, control in
             let change = try settingsChange(args)
             await control.updateSettings(theme: change.theme, fontSize: change.fontSize)
-            var output = settingsOutput(control.settings()).object
+            var output = settingsOutput(control).object
             output["ok"] = .bool(true)
             return AgentToolOutput(output)
         },
@@ -262,11 +262,21 @@ enum VoiceMuxToolCatalog {
         try object(control.screen, adding: ["ok": .bool(true)])
     }
 
-    private static func settingsOutput(_ settings: TerminalSettings) -> AgentToolOutput {
-        AgentToolOutput([
+    @MainActor private static func settingsOutput(_ control: any VoiceMuxAppControlling) -> AgentToolOutput {
+        let settings = control.settings()
+        let sources = control.settingSources()
+        func source(_ key: TerminalSettingKey) -> JSONValue {
+            switch sources[key] ?? .builtIn {
+            case .tmux: .string("tmux")
+            case .thisDevice: .string("device")
+            case .builtIn: .string("default")
+            }
+        }
+        return AgentToolOutput([
             "theme": .string(settings.theme.rawValue),
             "font_size": settings.fontSize.map { .number(Double($0)) } ?? .null,
             "themes": .array(TerminalTheme.allCases.map { .string($0.rawValue) }),
+            "sources": .object(["theme": source(.theme), "fontSize": source(.fontSize)]),
         ])
     }
 

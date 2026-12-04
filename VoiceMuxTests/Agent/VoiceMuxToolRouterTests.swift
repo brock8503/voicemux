@@ -361,12 +361,48 @@ final class VoiceMuxToolRouterTests: XCTestCase {
         XCTAssertTrue(json.contains(#""ok":true"#), json)
     }
 
+    func testGetSettingsReportsSources() async {
+        let (router, control, _) = makeRouter()
+        control.settingSourcesValue = [.theme: .tmux, .fontSize: .thisDevice]
+        let reply = await router.handle(call("get_settings"))
+        guard case .result(let json) = reply else { return XCTFail("\(reply)") }
+        XCTAssertTrue(json.contains(#""sources":{"fontSize":"device","theme":"tmux"}"#), json)
+
+        control.settingSourcesValue = [:]
+        let defaults = await router.handle(call("get_settings"))
+        guard case .result(let json) = defaults else { return XCTFail("\(defaults)") }
+        XCTAssertTrue(json.contains(#""sources":{"fontSize":"default","theme":"default"}"#), json)
+    }
+
+    func testAgentAliasNeedsApprovalLikeShortcut() async {
+        let (router, control, approvals) = makeRouter()
+        let reply = await router.handle(call("run_shortcut", #"{"name":"build"}"#, id: "a1"))
+        XCTAssertEqual(reply, .pending)
+        XCTAssertEqual(approvals.pending.first?.title, "Run shortcut")
+        XCTAssertEqual(approvals.pending.first?.detail, "build")
+        XCTAssertTrue(control.calls.isEmpty)
+        let approved = await router.resolveApproval(id: "a1", approved: true)
+        XCTAssertEqual(approved, .result(#"{"ok":true}"#))
+        XCTAssertEqual(control.calls, ["runShortcut(build, pane: %3)"])
+    }
+
+    /// The agent can't write a server's VoiceMux config through the escape hatch.
+    func testTmuxToolRefusesSettingVoiceMuxOptions() {
+        for command in ["set -g @voicemux-alias-x 'label=x send=y'", "set-option -g @voicemux-theme latte"] {
+            guard case .denied = TmuxEscapeHatchPolicy.check(command) else {
+                return XCTFail("\(command) is allowed")
+            }
+        }
+    }
+
     func testGetSettingsListsThemes() async {
         let (router, control, _) = makeRouter()
         control.settingsValue = TerminalSettings(fontSize: 12, theme: .dracula)
         let reply = await router.handle(call("get_settings"))
         let themes = TerminalTheme.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ",")
-        XCTAssertEqual(reply, .result(#"{"font_size":12,"theme":"dracula","themes":[\#(themes)]}"#))
+        XCTAssertEqual(reply, .result(
+            #"{"font_size":12,"sources":{"fontSize":"default","theme":"default"},"theme":"dracula","themes":[\#(themes)]}"#
+        ))
     }
 
     func testSendKeysParsesNames() async {

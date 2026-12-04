@@ -845,6 +845,116 @@ final class VoiceMuxAppControlTests: XCTestCase {
         return await condition()
     }
 
+    // MARK: tmux aliases and settings
+
+    /// The scripted server, with `options` as its `show-options -g` reply.
+    private static func server(options: String) -> ScriptedTmuxServerTransport {
+        ScriptedTmuxServerTransport { line in
+            if line == TmuxConfigMonitor.readCommand { return .body(options) }
+            return reply(line)
+        }
+    }
+
+    private static let buildAlias = #"@voicemux-alias-build "label=Make send=\"make{Enter}\"""#
+
+    func testAgentRunsCurrentServerAliasByName() async throws {
+        let transport = Self.server(options: Self.buildAlias)
+        let (fixture, control) = try await makeControl(transport: transport)
+        try await control.openSession(server: "Build Host", session: "main")
+        let window = try await showPane(of: fixture.model)
+        defer { window.isHidden = true }
+        let loaded = await eventually { fixture.model.tmuxConfigs[self.server.id]?.aliases["build"] != nil }
+        XCTAssertTrue(loaded, "the server's aliases were never read")
+
+        for name in ["build", "Make"] {
+            let sentBefore = await transport.lines.count
+            try await control.runShortcut(named: name, pane: "%0")
+            // The key goes to tmux through the pane's terminal, a moment after the text.
+            _ = await eventually { await transport.lines.dropFirst(sentBefore).contains("send-keys -H -t %0 0d") }
+            let sent = await Array(transport.lines.dropFirst(sentBefore))
+            let text = try XCTUnwrap(sent.firstIndex { $0.contains("make") || $0.contains("6d 61 6b 65") }, "\(sent)")
+            let enter = try XCTUnwrap(sent.firstIndex { $0 == "send-keys -H -t %0 0d" }, "\(sent)")
+            XCTAssertLessThan(text, enter, "\(name): \(sent)")
+        }
+    }
+
+    func testAgentCannotRunOtherServersAlias() async throws {
+        let (fixture, control) = try await makeControl(
+            servers: [server, other],
+            transports: ["logs": Self.server(options: #"@voicemux-alias-deploy "label=Ship send=deploy""#)]
+        )
+        try await control.openSession(server: "Mac Mini", session: "logs")
+        let loaded = await eventually { fixture.model.tmuxConfigs[self.other.id]?.aliases["deploy"] != nil }
+        XCTAssertTrue(loaded, "the other server's aliases were never read")
+        try await control.openSession(server: "Build Host", session: "main")
+
+        do {
+            try await control.runShortcut(named: "deploy", pane: nil)
+            XCTFail("ran another server's alias")
+        } catch let error as AgentControlError {
+            guard case .notFound(kind: "shortcut", name: "deploy", _) = error else { return XCTFail("\(error)") }
+        }
+    }
+
+    func testAgentListsTheServersAliasesWhenNoShortcutMatches() async throws {
+        let (fixture, control) = try await makeControl(transport: Self.server(options: Self.buildAlias))
+        try await control.openSession(server: "Build Host", session: "main")
+        let loaded = await eventually { fixture.model.tmuxConfigs[self.server.id]?.aliases["build"] != nil }
+        XCTAssertTrue(loaded)
+
+        do {
+            try await control.runShortcut(named: "nope", pane: nil)
+            XCTFail("ran an unknown shortcut")
+        } catch {
+            XCTAssertEqual(error as? AgentControlError, .notFound(
+                kind: "shortcut", name: "nope", hint: "Shortcuts: build (tmux): Make."
+            ))
+        }
+    }
+
+    func testAgentRefusesAnInsertAliasForNow() async throws {
+        let (fixture, control) = try await makeControl(
+            transport: Self.server(options: #"@voicemux-alias-ultra "label=think insert=ultrathink""#)
+        )
+        try await control.openSession(server: "Build Host", session: "main")
+        let loaded = await eventually { fixture.model.tmuxConfigs[self.server.id]?.aliases["ultra"] != nil }
+        XCTAssertTrue(loaded)
+
+        do {
+            try await control.runShortcut(named: "ultra", pane: nil)
+            XCTFail("ran an insert alias")
+        } catch {
+            XCTAssertEqual(error as? AgentControlError, .failed(
+                "ultra puts text in the composer, which the agent can't do yet. Use type_text instead."
+            ))
+        }
+    }
+
+    func testGetSettingsReportsSources() async throws {
+        let (fixture, control) = try await makeControl(transport: Self.server(options: "@voicemux-theme latte"))
+        XCTAssertEqual(control.settingSources()[.theme], .builtIn, "nothing on screen has no tmux layer")
+        try await control.openSession(server: "Build Host", session: "main")
+        let loaded = await eventually { fixture.model.tmuxConfigs[self.server.id]?.scalars.theme != nil }
+        XCTAssertTrue(loaded)
+
+        XCTAssertEqual(control.settings().theme, .voicemuxLight)
+        XCTAssertEqual(control.settingSources()[.theme], .tmux)
+        XCTAssertEqual(control.settingSources()[.fontSize], .builtIn)
+    }
+
+    func testAgentSettingChangeIsDeviceOverride() async throws {
+        let (fixture, control) = try await makeControl(transport: Self.server(options: "@voicemux-theme latte"))
+        try await control.openSession(server: "Build Host", session: "main")
+        let loaded = await eventually { fixture.model.tmuxConfigs[self.server.id]?.scalars.theme != nil }
+        XCTAssertTrue(loaded)
+
+        await control.updateSettings(theme: .dracula, fontSize: nil)
+
+        XCTAssertEqual(control.settings().theme, .dracula)
+        XCTAssertEqual(control.settingSources()[.theme], .thisDevice)
+        XCTAssertEqual(fixture.model.terminalSettings.overriddenKeys, [.theme], "only what the agent changed is pinned")
+    }
+
     /// Sizes the shown tmux session and puts its pane's renderer in a window, so the pane takes input.
     private func showPane(of model: VoiceMuxRootModel) async throws -> UIWindow {
         let session = try XCTUnwrap(model.activeSessions.first)

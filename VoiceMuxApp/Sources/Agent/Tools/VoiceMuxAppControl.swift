@@ -506,16 +506,31 @@ import GhosttyKit
         return nil
     }
 
+    /// A device shortcut by title, else an alias of the server the pane is on (the session on screen's), by
+    /// name, then by label. Either runs as a tap on it does.
     func runShortcut(named name: String, pane: String?) async throws {
         let shortcuts = try await loadShortcuts().filter { !$0.isHidden }
-        guard let shortcut = Self.match(name, in: shortcuts, name: \.title) else {
+        let shown = try requireTerminal()
+        let aliases = Self.aliases(of: model?.tmuxConfigs[shown.session.target.server.id])
+        let shortcut = Self.match(name, in: shortcuts, name: \.title)
+        let alias = shortcut == nil
+            ? Self.match(name, in: aliases, name: \.name) ?? Self.match(name, in: aliases, name: \.label)
+            : nil
+        guard shortcut != nil || alias != nil else {
+            let names = shortcuts.prefix(30).map(\.title) + aliases.prefix(30).map { "\($0.name) (tmux): \($0.label)" }
             throw AgentControlError.notFound(
                 kind: "shortcut", name: name,
-                hint: shortcuts.isEmpty ? "There are no saved shortcuts." : "Shortcuts: \(shortcuts.prefix(30).map(\.title).joined(separator: ", "))."
+                hint: names.isEmpty ? "There are no saved shortcuts." : "Shortcuts: \(names.joined(separator: ", "))."
+            )
+        }
+        if let alias, case .insert = alias.action {
+            // Putting text in the composer's draft, as a tap on the alias does, isn't wired up for the agent yet.
+            throw AgentControlError.failed(
+                "\(alias.name) puts text in the composer, which the agent can't do yet. Use type_text instead."
             )
         }
         let executor: ShortcutExecutor
-        switch try requireTerminal().backend {
+        switch shown.backend {
         case .tmux(let tmux):
             let surfaceID = try tmuxInputSurface(pane, tmux)
             let adapter = tmux.adapter
@@ -524,19 +539,40 @@ import GhosttyKit
                 sendKey: { adapter.sendKeyEvent($0, to: surfaceID).isAccepted }
             )
         }
-        guard await executor.execute(shortcut) else {
-            throw AgentControlError.failed("Couldn't run the shortcut \(shortcut.title).")
+        if let shortcut {
+            guard await executor.execute(shortcut) else {
+                throw AgentControlError.failed("Couldn't run the shortcut \(shortcut.title).")
+            }
+        } else if let alias, case .send(let steps) = alias.action {
+            guard await executor.execute(steps: steps) else {
+                throw AgentControlError.failed("Couldn't run the shortcut \(alias.name).")
+            }
         }
+    }
+
+    /// The server's aliases, by name.
+    private static func aliases(of config: TmuxVoiceMuxConfig?) -> [TmuxAlias] {
+        (config?.aliases.values).map { $0.sorted { $0.name < $1.name } } ?? []
     }
 
     // MARK: Settings
 
+    /// The settings on screen: this device's overrides, else the shown server's tmux options, else the defaults.
     func settings() -> TerminalSettings {
-        model?.terminalSettings ?? .default
+        model?.onScreenTerminalSettings ?? .default
     }
 
+    func settingSources() -> [TerminalSettingKey: TerminalSettingSource] {
+        guard let model else { return [:] }
+        let tmux = model.settingsServerID.flatMap { model.tmuxConfigs[$0] }?.scalars
+        return Dictionary(uniqueKeysWithValues: TerminalSettingKey.allCases.map {
+            ($0, TerminalSettingsResolver.source(of: $0, device: model.terminalSettings, tmux: tmux))
+        })
+    }
+
+    /// The agent's change is this device's own choice, so it wins over the server's tmux options.
     func updateSettings(theme: TerminalTheme?, fontSize: Float32?) async {
-        await model?.updateTerminalSettings { settings in
+        await model?.setTerminalSettingOverride { settings in
             if let theme { settings.theme = theme }
             if let fontSize { settings.fontSize = fontSize }
         }

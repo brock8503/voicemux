@@ -153,6 +153,10 @@ final class FakeVoiceMuxAppControl: VoiceMuxAppControlling {
 
     func runShortcut(named: String, pane: String?) async throws { try record("runShortcut(\(named), pane: \(pane ?? "nil"))") }
 
+    var settingSourcesValue: [TerminalSettingKey: TerminalSettingSource] = [:]
+
+    func settingSources() -> [TerminalSettingKey: TerminalSettingSource] { settingSourcesValue }
+
     func settings() -> TerminalSettings {
         log("settings()")
         return settingsValue

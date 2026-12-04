@@ -157,6 +157,11 @@ final class RecordingVoiceMuxAppControl: VoiceMuxAppControlling {
         return wrapped.settings()
     }
 
+    func settingSources() -> [TerminalSettingKey: TerminalSettingSource] {
+        record("settingSources()")
+        return wrapped.settingSources()
+    }
+
     func updateSettings(theme: TerminalTheme?, fontSize: Float32?) async {
         record("updateSettings(theme: \(theme?.rawValue ?? "nil"), fontSize: \(fontSize.map { "\($0)" } ?? "nil"))")
         await wrapped.updateSettings(theme: theme, fontSize: fontSize)

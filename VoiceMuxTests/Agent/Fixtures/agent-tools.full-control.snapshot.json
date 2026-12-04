@@ -67,7 +67,7 @@
     "type" : "client"
   },
   {
-    "description" : "Returns the current terminal settings: theme, font size and the available theme names. Use before update_settings.",
+    "description" : "Returns the current terminal settings: theme, font size, the available theme names, and where each setting comes from (sources: tmux for the server's tmux options, device for a choice made on this iPhone, default). Use before update_settings.",
     "expects_response" : true,
     "name" : "get_settings",
     "parameters" : {
@@ -337,7 +337,7 @@
     "type" : "client"
   },
   {
-    "description" : "Runs a saved shortcut by name (a stored key sequence or command); returns ok. Use when the user names one of their shortcuts.",
+    "description" : "Runs a saved shortcut by name (a stored key sequence or command), or an alias from the pane's server's tmux config by name or label; returns ok. Use when the user names one of their shortcuts.",
     "expects_response" : true,
     "name" : "run_shortcut",
     "parameters" : {
