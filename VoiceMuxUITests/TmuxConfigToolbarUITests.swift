@@ -150,6 +150,37 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         XCTAssertEqual(receivedInputValue, "", "showing the alias sent nothing")
     }
 
+    /// Duplicate to iPhone on a "From tmux" row in shortcut settings copies the collection and says so, without
+    /// opening the row's alias list; tapping the row itself opens it.
+    func testDuplicateToIPhoneCopiesWithoutOpeningTheAliasList() {
+        launchWithTmuxOptions([
+            "@voicemux-alias-x": #"label=hi send="hi{Enter}""#,
+            "@voicemux-collection-c": #"title="Tmux Picks" items=@x"#,
+        ])
+
+        let control = key(0)
+        XCTAssertTrue(control.waitForExistence(timeout: 10))
+        control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["terminal.shortcuts.tab.tmux.c"].waitForExistence(timeout: 10))
+        app.buttons["terminal.shortcuts.settings"].tap()
+
+        let duplicate = app.buttons["terminal.shortcuts.tmux.duplicate.c"]
+        XCTAssertTrue(duplicate.waitForExistence(timeout: 5), "no Duplicate to iPhone on the tmux row")
+        let titles = app.staticTexts.matching(identifier: "Tmux Picks")
+        let before = titles.count
+        duplicate.tap()
+
+        let note = app.staticTexts["Copied 1 alias to Tmux Picks."]
+        XCTAssertTrue(note.waitForExistence(timeout: 5), "no duplicate note")
+        XCTAssertEqual(titles.count, before + 1, "no device copy in Collections")
+        XCTAssertFalse(app.buttons["tmuxAliases.alias.x"].exists, "the alias list opened")
+        XCTAssertTrue(duplicate.isHittable, "shortcut settings stayed on screen")
+        saveScreenshot(named: "shortcut-settings-duplicated")
+
+        app.descendants(matching: .any)["terminal.shortcuts.tmux.collection.c"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["tmuxAliases.alias.x"].waitForExistence(timeout: 5), "the row didn't open its aliases")
+    }
+
     /// A key tmux lists twice arms as one: both copies show armed, and either turns it off.
     func testRepeatedModifierArmsBothCopies() {
         launchWithTmuxOptions(["@voicemux-toolbar-default": "ctrl esc ctrl=^"])
