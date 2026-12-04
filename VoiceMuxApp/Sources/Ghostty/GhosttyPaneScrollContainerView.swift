@@ -89,6 +89,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private let scrollView = UIScrollView()
     private let contentView = UIView()
     private let rendererRecoveryImageView = UIImageView()
+    /// The pane's last good frame, over its terminal while a full redraw settles. Drawn at its own size from the
+    /// top left, so a frame from before a resize keeps its glyphs' size.
+    private let redrawSettleImageView = UIImageView()
 
     /// The viewport borrows the one retained pane surface it currently shows.
     /// `TmuxTerminalSession` owns that surface independently of UIKit attachment.
@@ -175,6 +178,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             self.surface?.onScrollStateChange = nil
             self.surface?.onScrollToBottom = nil
             self.surface?.onRendererRecoveryChange = nil
+            self.surface?.onRedrawSettleChange = nil
             resetViewportScrollInteractionState()
             self.surface = surface
 
@@ -195,12 +199,17 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
                 guard let self, self.surface === surface else { return }
                 self.synchronizeRendererRecovery()
             }
+            surface.onRedrawSettleChange = { [weak self, weak surface] in
+                guard let self, self.surface === surface else { return }
+                self.synchronizeRedrawSettle()
+            }
             needsLayout = true
         }
         surface.view.isHidden = false
         surface.view.alpha = 1
         surface.view.layer.opacity = 1
         synchronizeRendererRecovery()
+        synchronizeRedrawSettle()
 
         needsLayout = synchronizeRoute() || needsLayout
         if needsLayout {
@@ -222,11 +231,15 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             }
             physicsScrollView.frame = bounds
             rendererRecoveryImageView.frame = bounds
+            redrawSettleImageView.frame = bounds
             physicsScrollView.synchronizeVirtualContent()
             recenterPhysicsScrollIfIdle()
             synchronizeFromSurface()
         }
     }
+
+    /// The surface the container shows, if any.
+    var attachedSurface: GhosttyManagedSurface? { surface }
 
     func detachSurfaceIfNeeded(_ surface: GhosttyManagedSurface) {
         guard self.surface === surface else { return }
@@ -234,7 +247,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         surface.onScrollStateChange = nil
         surface.onScrollToBottom = nil
         surface.onRendererRecoveryChange = nil
+        surface.onRedrawSettleChange = nil
         self.surface = nil
+        synchronizeRedrawSettle()
         submitRouteForwardedMouseScroll = nil
         submitRouteForwardedMousePosition = nil
         lastAppliedScrollRoute = nil
@@ -356,12 +371,44 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         // native deceleration.
         addGestureRecognizer(physicsScrollView.panGestureRecognizer)
 
+        redrawSettleImageView.contentMode = .topLeft
+        redrawSettleImageView.clipsToBounds = true
+        redrawSettleImageView.isUserInteractionEnabled = false
+        redrawSettleImageView.isHidden = true
+        redrawSettleImageView.accessibilityIdentifier = "terminal.redraw.settle"
+        addSubview(redrawSettleImageView)
+
         rendererRecoveryImageView.backgroundColor = .clear
         rendererRecoveryImageView.contentMode = .scaleToFill
         rendererRecoveryImageView.isUserInteractionEnabled = false
         rendererRecoveryImageView.isHidden = true
         addSubview(rendererRecoveryImageView)
     }
+
+    /// Shows the held frame at once, and crossfades it out to the live terminal when the redraw settles.
+    private func synchronizeRedrawSettle() {
+        guard let frame = surface?.redrawSettleFrame else {
+            guard !redrawSettleImageView.isHidden, redrawSettleImageView.alpha == 1 else { return }
+            UIView.animate(
+                withDuration: Self.redrawSettleCrossfade,
+                delay: 0,
+                options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]
+            ) {
+                self.redrawSettleImageView.alpha = 0
+            } completion: { _ in
+                guard self.redrawSettleImageView.alpha == 0 else { return }
+                self.redrawSettleImageView.isHidden = true
+                self.redrawSettleImageView.image = nil
+            }
+            return
+        }
+        redrawSettleImageView.layer.removeAllAnimations()
+        redrawSettleImageView.image = UIImage(cgImage: frame, scale: displayScale, orientation: .up)
+        redrawSettleImageView.alpha = 1
+        redrawSettleImageView.isHidden = false
+    }
+
+    static let redrawSettleCrossfade: TimeInterval = 0.12
 
     private func synchronizeRendererRecovery() {
         guard let surface else {

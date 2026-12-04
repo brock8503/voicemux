@@ -60,7 +60,11 @@ final class TerminalPaneRenderer {
 
     private var renderer: NativeRenderer?
     private(set) var managedSurface: GhosttyManagedSurface?
+    /// A held frame gave way to the live terminal after a redraw (`GhosttyRedrawSettle`), for the session's log.
+    var onRedrawSettled: ((GhosttyRedrawSettle.Summary) -> Void)?
     private var presented = false
+    /// tmux's size for the pane, in cells, as the session last gave it.
+    private var tmuxSize: (columns: UInt32, rows: UInt32)?
     private var focused = false
     private var sceneActive = true
     private var lifecycle = Lifecycle.active
@@ -411,6 +415,7 @@ final class TerminalPaneRenderer {
             interactionState: renderer.control.interactionState()
         )
         managedSurface = managed
+        managed.onRedrawSettled = { [weak self] in self?.onRedrawSettled?($0) }
         managed.finishRendererReplacement(isAvailable: rendererIsAvailable && hasPublishedFrame)
         applyPresentationActivity()
         return managed
@@ -730,6 +735,21 @@ final class TerminalPaneRenderer {
         // replacement may already have published pixels that are not usable.
         let snapshot = managedSurface.rendererRecoverySnapshot == nil ? currentRendererSnapshot() : nil
         managedSurface.beginRendererRecovery(snapshot: snapshot)
+    }
+
+    /// tmux's size for the pane, given before the surface takes it. A change makes full-screen programs
+    /// (Claude Code, say) clear and reprint, so a pane on screen holds the frame it shows over that redraw,
+    /// and a hold already over it (from a pane switch) waits for that redraw too. On screen is the view's
+    /// window, not `presented`: a pane switched to shows before the session presents it. Overscan rows under
+    /// the bars are the app's alone and never start one.
+    func noteTmuxSize(columns: UInt32, rows: UInt32) {
+        let previous = tmuxSize
+        tmuxSize = (columns, rows)
+        guard let previous, previous != (columns, rows), let managedSurface else { return }
+        guard managedSurface.isHoldingRedraw
+            || (lifecycle == .active && view.window != nil && hasPublishedFrame && rendererIsAvailable)
+        else { return }
+        managedSurface.beginRedrawSettle(.resize) { managedSurface.currentFrame() }
     }
 
     private func currentRendererSnapshot() -> CGImage? {

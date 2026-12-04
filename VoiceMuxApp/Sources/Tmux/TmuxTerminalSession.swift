@@ -405,6 +405,15 @@ final class TmuxTerminalSession: ObservableObject {
                     return
                 }
                 surface.renderer.onPresentationChange = { [weak self] in self?.presentationDidChange() }
+                surface.renderer.onRedrawSettled = { summary in
+                    VoiceMuxLog.info(.terminal, "redraw.settled", [
+                        "pane": "\(paneID)",
+                        "cause": summary.cause.rawValue,
+                        "ended": summary.ending.rawValue,
+                        "duration_ms": Int(summary.duration / .milliseconds(1)),
+                        "outputs": summary.outputs,
+                    ])
+                }
                 surfacesByPaneID[paneID] = surface
                 // Registration crosses the writer queue. Geometry and settings
                 // may have changed while this renderer was being admitted.
@@ -421,12 +430,17 @@ final class TmuxTerminalSession: ObservableObject {
     }
 
     private func applyCurrentPresentationConfiguration(to surface: TmuxPaneSurface) {
+        let failure = "Terminal renderer could not apply its current configuration. Reconnect to try again."
         guard let topology,
               let geometry = presentationGeometry(for: surface.paneID, in: topology),
-              surface.renderer.applyTerminalConfiguration(theme: paneViewTheme()),
-              surface.renderer.updateDisplay(metrics: geometry.metrics)
+              surface.renderer.applyTerminalConfiguration(theme: paneViewTheme())
         else {
-            surface.renderer.failPresentation(message: "Terminal renderer could not apply its current configuration. Reconnect to try again.")
+            surface.renderer.failPresentation(message: failure)
+            return
+        }
+        surface.renderer.noteTmuxSize(columns: geometry.tmuxColumns, rows: geometry.tmuxRows)
+        guard surface.renderer.updateDisplay(metrics: geometry.metrics) else {
+            surface.renderer.failPresentation(message: failure)
             return
         }
         logSize(of: surface, geometry: geometry)
@@ -438,6 +452,7 @@ final class TmuxTerminalSession: ObservableObject {
             guard let geometry = presentationGeometry(for: paneID, in: topology) else {
                 continue
             }
+            surface.renderer.noteTmuxSize(columns: geometry.tmuxColumns, rows: geometry.tmuxRows)
             if surface.renderer.updateDisplay(metrics: geometry.metrics) {
                 logSize(of: surface, geometry: geometry)
             }

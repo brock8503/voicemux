@@ -88,6 +88,14 @@ final class GhosttyManagedSurface {
     var onScrollPositionChange: (() -> Void)?
     var onLocalSelectionGeometryChange: (() -> Void)?
     var onRendererRecoveryChange: (() -> Void)?
+    /// The pane's last good frame, held over its terminal while a full redraw settles (`GhosttyRedrawSettle`).
+    private(set) var redrawSettleFrame: CGImage?
+    /// The held frame was taken or let go.
+    var onRedrawSettleChange: (() -> Void)?
+    /// A hold ended, for its log.
+    var onRedrawSettled: ((GhosttyRedrawSettle.Summary) -> Void)?
+    private var redrawSettle = GhosttyRedrawSettle()
+    private var redrawSettleTimer: DispatchWorkItem?
 
     init(
         id: UUID,
@@ -113,14 +121,14 @@ final class GhosttyManagedSurface {
         guard !text.isEmpty else { return .empty }
         guard rendererIsAvailable else { return .surfaceRejected }
         guard controlSurface.sendInput(text) else { return .surfaceRejected }
-        sentInputSinceTerminalChange = true
+        noteSentInput()
         onLocalSelectionGeometryChange?()
         return .accepted
     }
 
     func sendPasteAwaitingCommandCompletion(_ text: String) async -> Bool {
         guard !text.isEmpty, rendererIsAvailable, let inputSink else { return false }
-        sentInputSinceTerminalChange = true
+        noteSentInput()
         return await inputSink.sendPasteAwaitingCommandCompletion(text)
     }
 
@@ -128,7 +136,7 @@ final class GhosttyManagedSurface {
     func sendKeyEvent(_ event: GhosttySurfaceKeyEvent) -> FocusedTerminalInputSubmissionResult {
         guard rendererIsAvailable else { return .surfaceRejected }
         guard controlSurface.sendKeyEvent(event) else { return .surfaceRejected }
-        sentInputSinceTerminalChange = true
+        noteSentInput()
         onLocalSelectionGeometryChange?()
         return .accepted
     }
@@ -137,7 +145,7 @@ final class GhosttyManagedSurface {
         _ event: GhosttySurfaceKeyEvent
     ) async -> Bool {
         guard rendererIsAvailable, let inputSink else { return false }
-        sentInputSinceTerminalChange = true
+        noteSentInput()
         let delivered = await inputSink.sendKeyEventAwaitingCommandCompletion(event)
         if delivered {
             onLocalSelectionGeometryChange?()
@@ -175,6 +183,12 @@ final class GhosttyManagedSurface {
         onLocalSelectionGeometryChange?()
         onLocalSelectionGeometryChange = nil
         onRendererRecoveryChange = nil
+        redrawSettleTimer?.cancel()
+        redrawSettleTimer = nil
+        redrawSettle = GhosttyRedrawSettle()
+        redrawSettleFrame = nil
+        onRedrawSettleChange = nil
+        onRedrawSettled = nil
     }
 
     func replaceControlSurface(_ replacement: GhosttyKitControlSurface) {
@@ -205,6 +219,10 @@ final class GhosttyManagedSurface {
     /// had scrolled up to the bottom; it opens again the same rows above the bottom. Input sent since the
     /// last change, or a scroll, which updates the state as it happens, leaves the new position alone.
     func terminalDidChange() {
+        if redrawSettle.isHolding {
+            redrawSettle.noteOutput(at: .now)
+            scheduleRedrawSettle()
+        }
         let before = scrollState
         let sentInput = sentInputSinceTerminalChange
         sentInputSinceTerminalChange = false
@@ -215,6 +233,81 @@ final class GhosttyManagedSurface {
               GhosttyKeptScrollPosition(scrollState) == .bottom
         else { return }
         restore(GhosttyKeptScrollPosition(before))
+    }
+
+    /// Input went to the pane: its next change follows what was typed, and a held frame gives way at once.
+    private func noteSentInput() {
+        sentInputSinceTerminalChange = true
+        guard redrawSettle.isHolding, let summary = redrawSettle.noteInput(at: .now) else { return }
+        finishRedrawSettle(summary)
+    }
+
+    // MARK: Redraw settle
+
+    /// Whether a held frame covers the terminal.
+    var isHoldingRedraw: Bool { redrawSettle.isHolding }
+
+    /// The frame the pane shows now; nil, logged, when it can't be read.
+    func currentFrame() -> CGImage? {
+        guard let layer = GhosttyIOSurfaceFrame.rendererLayer(in: view.layer) else {
+            VoiceMuxLog.warning(.terminal, "redraw.holdFailed", ["surface": ghosttyDiagnosticShortID(id), "reason": "no_renderer_layer"])
+            return nil
+        }
+        do {
+            return try GhosttyIOSurfaceFrame.read(from: layer).image()
+        } catch {
+            VoiceMuxLog.warning(
+                .terminal, "redraw.holdFailed",
+                ["surface": ghosttyDiagnosticShortID(id), "reason": "frame_unreadable"],
+                error: error
+            )
+            return nil
+        }
+    }
+
+    /// Holds `frame` over the terminal while the redraw a resize starts settles. A resize during a hold keeps
+    /// the frame held and waits for quiet again; `frame` is read only when a hold starts.
+    func beginRedrawSettle(_ cause: GhosttyRedrawSettle.Cause, frame: () -> CGImage?) {
+        if !redrawSettle.isHolding {
+            guard let frame = frame() else { return }
+            redrawSettleFrame = frame
+            onRedrawSettleChange?()
+        }
+        redrawSettle.begin(cause, at: .now)
+        scheduleRedrawSettle()
+    }
+
+    private func scheduleRedrawSettle() {
+        redrawSettleTimer?.cancel()
+        guard let deadline = redrawSettle.deadline else {
+            redrawSettleTimer = nil
+            return
+        }
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.expireRedrawSettle() }
+        }
+        redrawSettleTimer = item
+        let delay = ContinuousClock.now.duration(to: deadline)
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + .nanoseconds(Int(max(0, delay / .nanoseconds(1)))),
+            execute: item
+        )
+    }
+
+    private func expireRedrawSettle() {
+        guard let summary = redrawSettle.expire(at: .now) else {
+            scheduleRedrawSettle()
+            return
+        }
+        finishRedrawSettle(summary)
+    }
+
+    private func finishRedrawSettle(_ summary: GhosttyRedrawSettle.Summary) {
+        redrawSettleTimer?.cancel()
+        redrawSettleTimer = nil
+        redrawSettleFrame = nil
+        onRedrawSettleChange?()
+        onRedrawSettled?(summary)
     }
 
     func refreshInteractionState() {

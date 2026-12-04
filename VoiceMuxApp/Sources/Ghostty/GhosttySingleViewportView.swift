@@ -470,6 +470,14 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         let retiredSurfaceIDs = containersBySurfaceID.keys.filter {
             !desiredIDs.contains($0)
         }
+        // One pane taking another's place (a switch in a zoomed window) holds the old pane's frame over the new
+        // one until its output is quiet: tmux resizes it to the window right after, and it redraws for that.
+        let arrivingSurfaces = desiredIDs.filter { containersBySurfaceID[$0] == nil }
+            .compactMap { surfaceLookup.managedSurface(for: $0) }
+        if retiredSurfaceIDs.count == 1, arrivingSurfaces.count == 1, let arriving = arrivingSurfaces.first,
+           let leaving = containersBySurfaceID[retiredSurfaceIDs[0]]?.attachedSurface {
+            arriving.beginRedrawSettle(.paneSwitch) { leaving.currentFrame() }
+        }
         for surfaceID in retiredSurfaceIDs {
             guard let container = containersBySurfaceID.removeValue(forKey: surfaceID)
             else { continue }
