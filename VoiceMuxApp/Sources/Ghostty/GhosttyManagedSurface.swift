@@ -1007,7 +1007,19 @@ final class GhosttyManagedSurface {
             }
         case .regained(let clear):
             // After the change that regained the rows has been handled, as the user would see it.
-            DispatchQueue.main.async { [weak self] in self?.measureRedrawPosition(clear, regained: true) }
+            DispatchQueue.main.async { [weak self] in self?.measureRedrawPositionOnceShown(clear) }
+        }
+    }
+
+    /// Measures a clear whose history is back once no frame is held over the pane, so it measures what the user
+    /// sees, not the terminal under a held frame (a cleared place is put back only as its hold ends).
+    private func measureRedrawPositionOnceShown(_ clear: Int) {
+        guard redrawSettle.isHolding else {
+            measureRedrawPosition(clear, regained: true)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            self?.measureRedrawPositionOnceShown(clear)
         }
     }
 
