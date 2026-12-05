@@ -148,8 +148,10 @@ enum GhosttyPaneScrollGeometry {
     /// (`TerminalTopOverscan.gridShift`) a row boundary meets the screen's bottom edge and no row is cut there.
     /// Within half a row of the bottom it rests at the bottom, which needn't be a whole number of rows down.
     ///
-    /// `slide` is the room below the bottom that a slid pane scrolls through (`GhosttyPaneSlide`): there the rows
-    /// are counted up from the bottom, so what is left of the slide is whole rows too.
+    /// `slide` is the room below the bottom that a slid pane scrolls through (`GhosttyPaneSlide`). It is no place to
+    /// rest: a scroll that ends anywhere in it, or within half a row above it, rests with the whole slide, so a pane
+    /// on its bottom row always has its cursor above the cover. A pane left with part of the slide would show its
+    /// bottom row with the cursor under the composer and no scroll to bottom button to bring it back.
     static func restingContentOffsetY(
         target: CGFloat,
         cellHeight: CGFloat,
@@ -160,12 +162,7 @@ enum GhosttyPaneScrollGeometry {
         guard cellHeight.isFinite, cellHeight > 0, target.isFinite else { return target }
         let slideTop = maxOffset + (slide.isFinite ? max(slide, 0) : 0)
         let clamped = min(max(target, 0), slideTop)
-        if slideTop > maxOffset {
-            if slideTop - clamped < cellHeight / 2 { return slideTop }
-            if clamped > maxOffset {
-                return min(maxOffset + ((clamped - maxOffset) / cellHeight).rounded() * cellHeight, slideTop)
-            }
-        }
+        if slideTop > maxOffset, clamped >= maxOffset - cellHeight / 2 { return slideTop }
         if isAtBottom(contentOffsetY: clamped, cellHeight: cellHeight, maxContentOffsetY: maxOffset) {
             return maxOffset
         }
@@ -494,14 +491,10 @@ struct GhosttyPaneGridScroll: Equatable {
 ///   even when the cursor rises above the cover for that frame. A clear is told by where the cursor is rather than
 ///   by how long the slide has looked unneeded, since a pane that goes quiet after its erase publishes no frame to
 ///   end such a wait.
-/// - A slide the user scrolled partly back down stays as they left it until a new frame or a new cover.
 struct GhosttyPaneSlide: Equatable {
     /// Points the surface sits above its place, whole rows.
     private(set) var offset: CGFloat = 0
     private var lastCover: CGFloat = 0
-    private var lastRows: GhosttyFrameRows?
-    /// Set when the user rests the slide lower; growth waits for a new frame or a new cover.
-    private var isHeldByUser = false
 
     /// Rows of the pane's top a cursor in which means the pane cleared.
     static let clearedRows: CGFloat = 2
@@ -519,24 +512,12 @@ struct GhosttyPaneSlide: Equatable {
     ) -> Bool {
         let previous = offset
         let coverShrank = cover < lastCover
-        if isHeldByUser, cover != lastCover || (rows != nil && rows != lastRows) { isHeldByUser = false }
         offset = next(
             rows: rows, cover: cover, visibleHeight: visibleHeight, hiddenTop: hiddenTop, cellHeight: cellHeight,
             coverShrank: coverShrank
         )
         lastCover = cover
-        if let rows { lastRows = rows }
         return offset != previous
-    }
-
-    /// The user scrolled the slid rows partly back down and left them at `slide`: what they left stands, in whole
-    /// rows, until a new frame or a new cover.
-    mutating func rest(at slide: CGFloat, cellHeight: CGFloat) {
-        guard slide.isFinite, cellHeight.isFinite, cellHeight > 0 else { return }
-        let rested = min(offset, (max(slide, 0) / cellHeight).rounded() * cellHeight)
-        guard rested < offset else { return }
-        offset = rested
-        isHeldByUser = true
     }
 
     private func next(
@@ -564,7 +545,7 @@ struct GhosttyPaneSlide: Equatable {
         // The cursor's row stays at or below the pane's visible top.
         let cursorLimit = max(0, (cursorRow + tolerance).rounded(.down)) * cellHeight
         var slide = capped
-        if target > capped, !isHeldByUser,
+        if target > capped,
            cursorBottom + cellHeight - (visibleHeight - cover) > cellHeight * tolerance {
             slide = target
         } else if target < capped {
@@ -895,10 +876,6 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             slide: scrollView.contentInset.bottom
         )
         targetContentOffset.pointee.y = target
-        // Left resting part of the way down the slid rows: that much of the slide stands.
-        if target > maxOffset {
-            slide.rest(at: target - maxOffset, cellHeight: cellHeight)
-        }
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {

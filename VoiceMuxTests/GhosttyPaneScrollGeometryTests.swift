@@ -119,8 +119,9 @@ final class GhosttyPaneScrollGeometryTests: XCTestCase {
                     target: CGFloat(row) * pane.cellHeight + pane.cellHeight / 4, cellHeight: pane.cellHeight,
                     maxContentOffsetY: pane.maxContentOffsetY, slide: slideRows * pane.cellHeight
                 )
-                // Within half a row of the bottom a rest goes to the bottom, which needn't be a whole row down.
-                let expected = rest == pane.maxContentOffsetY ? maxRow : row
+                // Within half a row of the bottom a rest goes to the bottom, which needn't be a whole row down, and
+                // past it into all of the slide.
+                let expected = rest >= pane.maxContentOffsetY ? maxRow : row
                 if let back = pane.position(rest, history: history), back != .init(row: expected, cellOffset: 0) {
                     return "\(name): a rest on row \(row) at \(rest) shows \(back)"
                 }

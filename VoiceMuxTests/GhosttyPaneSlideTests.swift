@@ -177,38 +177,6 @@ final class GhosttyPaneSlideTests: XCTestCase {
         XCTAssertEqual(pane.offset, 100)
     }
 
-    /// The user dragging the slid rows down and leaving them there: the slide is what they left, in whole rows.
-    func testTheUserCanRestTheSlideLower() {
-        var pane = GhosttyPaneSlide()
-        pane.update(rows: rows(cursor: 600, content: 640), cover: 300, visibleHeight: height, cellHeight: cell)
-        pane.rest(at: 60, cellHeight: cell)
-        XCTAssertEqual(pane.offset, 60)
-        // Never more than it was.
-        pane.rest(at: 400, cellHeight: cell)
-        XCTAssertEqual(pane.offset, 60)
-        pane.rest(at: -20, cellHeight: cell)
-        XCTAssertEqual(pane.offset, 0)
-    }
-
-    /// The scroll's end syncs the pane with the frame on screen, which still has the cursor under the cover: what
-    /// the user left stands. A new frame, or a new cover, lets it grow again.
-    func testARestedSlideHoldsUntilANewFrameOrCover() {
-        var pane = GhosttyPaneSlide()
-        let shown = rows(cursor: 600, content: 640)
-        pane.update(rows: shown, cover: 300, visibleHeight: height, cellHeight: cell)
-        pane.rest(at: 60, cellHeight: cell)
-        XCTAssertFalse(pane.update(rows: shown, cover: 300, visibleHeight: height, cellHeight: cell))
-        XCTAssertEqual(pane.offset, 60)
-        XCTAssertTrue(pane.update(rows: rows(cursor: 620, content: 660), cover: 300, visibleHeight: height, cellHeight: cell))
-        XCTAssertEqual(pane.offset, 180)
-
-        pane.rest(at: 40, cellHeight: cell)
-        pane.update(rows: nil, cover: 300, visibleHeight: height, cellHeight: cell)
-        XCTAssertEqual(pane.offset, 40)
-        pane.update(rows: rows(cursor: 620, content: 660), cover: 320, visibleHeight: height, cellHeight: cell)
-        XCTAssertEqual(pane.offset, 200)
-    }
-
     // MARK: Each pane's cover
 
     /// The viewport's terminal ends at 700 (the toolbar row's top) and the keyboard covers 300 pt above it.
@@ -283,21 +251,25 @@ final class GhosttyPaneSlideTests: XCTestCase {
 
     // MARK: Resting with a slide
 
-    /// Below the bottom the slide leaves room to scroll; a scroll that rests there rests on a whole row up from the
-    /// bottom, so the slide stays whole rows and the grid's shift holds.
-    func testAScrollRestsOnAWholeRowOfTheSlide() {
+    /// Below the bottom the slide leaves room to scroll, but no place to rest: a scroll that ends in it, or within
+    /// half a row above it, rests with the whole slide, so the bottom row always has its cursor above the cover.
+    /// Further up it rests on a whole row of the history.
+    func testAScrollThatEndsInTheSlideRestsWithAllOfIt() {
         func rest(_ target: CGFloat) -> CGFloat {
             GhosttyPaneScrollGeometry.restingContentOffsetY(
                 target: target, cellHeight: 20, maxContentOffsetY: 1997, slide: 60
             )
         }
-        XCTAssertEqual(rest(2040), 2037)
-        XCTAssertEqual(rest(2030), 2037)
-        XCTAssertEqual(rest(2010), 2017)
-        XCTAssertEqual(rest(2050), 2057)
-        XCTAssertEqual(rest(3000), 2057)
-        XCTAssertEqual(rest(2000), 1997)
-        XCTAssertEqual(rest(1990), 1997)
+        for target: CGFloat in [3000, 2057, 2050, 2040, 2030, 2010, 2000, 1997, 1990, 1988] {
+            XCTAssertEqual(rest(target), 2057, "a rest at \(target)")
+        }
+        XCTAssertEqual(rest(1986), 1980)
+        XCTAssertEqual(rest(1503), 1500)
+        // A pane with no history: all of it is the bottom.
+        XCTAssertEqual(
+            GhosttyPaneScrollGeometry.restingContentOffsetY(target: 10, cellHeight: 20, maxContentOffsetY: 0, slide: 60),
+            60
+        )
         // Above the bottom, rows as without a slide.
         XCTAssertEqual(rest(103), 100)
     }

@@ -1355,8 +1355,7 @@ extension RedrawSmoothnessUITests {
         assertTodaysDocument(upDocument, atBottom: false, "scrolled up")
         XCTAssertTrue(element("terminal.scrollToBottom").waitForExistence(timeout: 3), "no ↓ button while scrolled up")
 
-        // Down the history to its end and past it with flings, so each comes to rest at the end of the slide's room
-        // (a drag let go part way down the slid rows leaves the slide there, by design), until one moves nothing.
+        // Down the history to its end and past it with flings, until one moves nothing.
         var last = (try readRows().offset, try readDocument()["offsetY"] ?? 0)
         for _ in 0..<10 {
             fling(from: 0.4, to: 0.1)
@@ -1416,6 +1415,57 @@ extension RedrawSmoothnessUITests {
         let lift: Double = (document["offsetY"] ?? 0) - (document["surfaceY"] ?? 0)
         XCTAssertEqual(lift, document["slide"] ?? -1, accuracy: 0.5,
                        "\(context): the surface isn't up by the slide alone: \(document)", file: file, line: line)
+    }
+
+    /// With the composer and the keyboard up and the pane slid above them, a slow drag let go part way down the slid
+    /// rows doesn't leave the pane on its bottom row with its cursor under the composer and no ↓ button: the slid
+    /// rows are no place to rest, so it goes back to all of the slide, or on up into the history with the ↓ button.
+    @MainActor
+    func testLettingGoPartWayDownTheSlidRowsKeepsTheCursorAboveTheComposer() throws {
+        launch(redraw: "reprint_on_resize", scrollback: 100)
+        let field = app.textViews["terminal.composer.field"]
+        let toggle = app.buttons["terminal.composer.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the composer didn't open")
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the composer took no keyboard")
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        let slid = try readDocument()
+        let slide = slid["slide"] ?? 0
+        let cell = slid["cellHeight"] ?? 0
+        XCTAssertGreaterThan(slide, cell, "the pane didn't slide by more than a row above the composer: \(slid)")
+
+        // Slowly, held at the end so nothing flings: the finger moves the rows down by `rows` rows.
+        func drag(rows: Double) {
+            let points = CGFloat(rows * cell)
+            let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.15))
+            let end = start.withOffset(CGVector(dx: 0, dy: points))
+            start.press(forDuration: 0.2, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.4)
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+        }
+        for (name, rows) in [("half_the_slide", (slide / cell / 2).rounded(.down)), ("a_row", 1.0), ("a_third", 0.35)] {
+            drag(rows: rows)
+            let after = try readRows()
+            let document = try readDocument()
+            attachScreenshot("let_go_\(name)")
+            let lift: Double = (document["offsetY"] ?? 0) - (document["surfaceY"] ?? 0)
+            if after.offset == after.maxRow {
+                XCTAssertEqual(lift, document["slide"] ?? -1, accuracy: 0.5,
+                               "\(name): on the bottom row with part of the slide: \(after) \(document)")
+                let cursorBottom: Double = (document["screenY"] ?? 0) - lift + (document["cursorBottom"] ?? 0)
+                XCTAssertLessThanOrEqual(cursorBottom, field.frame.minY + 0.5,
+                                         "\(name): the cursor is under the composer: \(document)")
+            } else {
+                XCTAssertTrue(element("terminal.scrollToBottom").waitForExistence(timeout: 3),
+                              "\(name): off the bottom row with no ↓ button: \(after)")
+            }
+            // Back to the bottom for the next one.
+            if element("terminal.scrollToBottom").exists {
+                element("terminal.scrollToBottom").tap()
+                RunLoop.current.run(until: Date().addingTimeInterval(1))
+            }
+        }
     }
 
     /// How many lines the pane prints before `testDraggingToTheEndWithTheComposerUpReachesTheSlidBottom`: on this
