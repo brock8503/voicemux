@@ -146,4 +146,43 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertNil(GhosttyRedrawPositionProbe.moved(from: top, to: ["line 1", "line 2"]))
         XCTAssertNil(GhosttyRedrawPositionProbe.moved(from: ["", ""], to: ["", ""]), "blank rows match nothing")
     }
+
+    /// A held place's search that didn't move the viewport lets its frame go at once, cut away.
+    func testAnAnchorSearchThatDidntMoveEndsAtOnce() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.anchorSearch, at: at(0))
+        XCTAssertEqual(settle.holdCause, .anchorSearch)
+        let summary = settle.placed(moved: false, at: at(2))
+        XCTAssertEqual(summary?.ending, .placed)
+        XCTAssertEqual(summary?.cause, .anchorSearch)
+        XCTAssertFalse(settle.isHolding)
+        XCTAssertNil(settle.holdCause)
+    }
+
+    /// A search that moved the viewport holds its frame until the new position has been drawn, whatever output
+    /// does meanwhile, then cuts it away.
+    func testAnAnchorSearchThatMovedEndsOnceTheNewPositionIsDrawn() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.anchorSearch, at: at(0))
+        XCTAssertNil(settle.placed(moved: true, at: at(5)))
+        settle.noteOutput(at: at(30))
+        XCTAssertEqual(settle.deadline, at(5) + GhosttyRedrawSettle.placeDelay)
+        XCTAssertNil(settle.expire(at: at(54)))
+        XCTAssertEqual(settle.expire(at: at(55))?.ending, .placed)
+    }
+
+    /// A search inside a hold a resize started leaves that hold to end as it would; input still ends either at once.
+    func testAnAnchorSearchLeavesAResizeHoldAlone() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0))
+        settle.begin(.anchorSearch, at: at(10))
+        XCTAssertEqual(settle.holdCause, .resize)
+        XCTAssertNil(settle.placed(moved: false, at: at(12)))
+        XCTAssertNil(settle.placed(moved: true, at: at(12)))
+        XCTAssertEqual(settle.expire(at: at(130))?.ending, .quiet)
+
+        settle.begin(.anchorSearch, at: at(200))
+        XCTAssertNil(settle.placed(moved: true, at: at(205)))
+        XCTAssertEqual(settle.noteInput(at: at(210))?.ending, .input)
+    }
 }

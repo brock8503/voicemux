@@ -7,9 +7,10 @@ import Foundation
 /// such a change can move the place's rows. A change that leaves them on screen needs nothing: looking for them
 /// moves the live viewport a screen at a time, and each look reaches the screen for a frame, which blends with
 /// the place into doubled text. So only a change that moved them, or dropped the viewport to the bottom, asks for
-/// a search. The hold ends after `quiet` without a move (counted from the last move, not the last change, so a
-/// spinner that never stops doesn't keep it), at `limit`, after `maxReapplies` moves, on input, or when the pane's
-/// scrolling stops moving its viewport. Time and the viewport's rows are passed in, so the owner searches and moves
+/// a search. Rows still awaited that turn up on screen settle the wait without one. The hold ends after `quiet`
+/// without activity (a move, a find, or the history changing length, as a recapture does; not every change, so a
+/// spinner redrawing in place doesn't keep it), at `limit`, after `maxReapplies` moves, on input, or when the
+/// pane's scrolling stops moving its viewport. Time and the viewport's rows are passed in, so the owner searches and moves
 /// the viewport, and tests drive it.
 struct GhosttyHeldAnchorPolicy {
     enum Release: String, Equatable {
@@ -24,6 +25,8 @@ struct GhosttyHeldAnchorPolicy {
         case keep
         /// The rows moved, or the viewport dropped to the bottom: look for them and put them back.
         case search
+        /// Rows still awaited are on screen already: the wait is settled, with nothing to move.
+        case found
         /// The hold is over.
         case release(Release)
     }
@@ -35,8 +38,11 @@ struct GhosttyHeldAnchorPolicy {
 
     let anchor: GhosttyKeptScrollAnchor
     let restoredAt: ContinuousClock.Instant
-    /// When a search last moved the viewport, or the restore; quiet counts from here.
-    private(set) var lastMove: ContinuousClock.Instant
+    /// When the hold last saw activity: the restore, a move, a find, or the history changing length. Quiet counts
+    /// from here.
+    private(set) var lastActivity: ContinuousClock.Instant
+    /// The history's length at the last change, so a recapture (which changes it) counts as activity.
+    private var total: UInt64
     /// Its rows haven't been found yet (the pane's history hasn't come back): quiet output doesn't end the hold
     /// then, only the limit, input or a scroll of the user's.
     private(set) var isAwaitingRows: Bool
@@ -44,28 +50,44 @@ struct GhosttyHeldAnchorPolicy {
     private(set) var reapplied = 0
     /// How many changes asked for a search, moved or not.
     private(set) var searches = 0
+    /// How many terminal changes the hold saw.
+    private(set) var changes = 0
 
-    init(anchor: GhosttyKeptScrollAnchor, isAwaitingRows: Bool, at now: ContinuousClock.Instant) {
+    /// `total` is the terminal's rows, history and screen, at the restore.
+    init(anchor: GhosttyKeptScrollAnchor, isAwaitingRows: Bool, total: UInt64, at now: ContinuousClock.Instant) {
         self.anchor = anchor
         restoredAt = now
-        lastMove = now
+        lastActivity = now
+        self.total = total
         self.isAwaitingRows = isAwaitingRows
     }
 
-    /// The pane's terminal changed. `viewportRows` is read only when the decision needs it: never for a release,
-    /// nor for rows too short to find.
+    /// The pane's terminal changed; `total` is its rows now, history and screen. `viewportRows` is read only when
+    /// the decision needs it: never for a release, nor for rows too short to find.
     mutating func terminalChanged(
         sentInput: Bool,
         isViewport: Bool,
         isAtBottom: Bool,
+        total: UInt64,
         at now: ContinuousClock.Instant,
         viewportRows: () -> [String]?
     ) -> Decision {
+        changes += 1
+        if total != self.total {
+            self.total = total
+            lastActivity = now
+        }
         if sentInput { return .release(.input) }
         if !isViewport { return .release(.notViewport) }
         if now >= restoredAt + Self.limit || reapplied >= Self.maxReapplies { return .release(.limit) }
-        if !isAwaitingRows, now - lastMove >= Self.quiet { return .release(.quiet) }
-        if !isAtBottom, !anchor.isFindable || Self.isShowing(anchor, in: viewportRows()) { return .keep }
+        if !isAwaitingRows, now - lastActivity >= Self.quiet { return .release(.quiet) }
+        if !isAtBottom, !anchor.isFindable { return .keep }
+        if !isAtBottom, Self.isShowing(anchor, in: viewportRows()) {
+            guard isAwaitingRows else { return .keep }
+            isAwaitingRows = false
+            lastActivity = now
+            return .found
+        }
         searches += 1
         return .search
     }
@@ -76,10 +98,11 @@ struct GhosttyHeldAnchorPolicy {
     mutating func searched(found: Bool, moved: Bool, at now: ContinuousClock.Instant) -> Bool {
         if moved {
             reapplied += 1
-            lastMove = now
+            lastActivity = now
         }
         guard found, isAwaitingRows else { return false }
         isAwaitingRows = false
+        lastActivity = now
         return true
     }
 

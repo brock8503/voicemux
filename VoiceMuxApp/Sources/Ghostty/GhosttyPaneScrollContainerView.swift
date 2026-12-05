@@ -439,9 +439,17 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         addSubview(rendererRecoveryImageView)
     }
 
-    /// Shows the held frame at once, and crossfades it out to the live terminal when the redraw settles.
+    /// Shows the held frame at once, and crossfades it out to the live terminal when the redraw settles; a frame a
+    /// held place's search placed is cut away instead, as a crossfade would show two scroll positions at once.
     private func synchronizeRedrawSettle() {
         guard let frame = surface?.redrawSettleFrame else {
+            if surface?.redrawSettleEndsWithCut == true {
+                redrawSettleImageView.layer.removeAllAnimations()
+                redrawSettleImageView.alpha = 0
+                redrawSettleImageView.isHidden = true
+                redrawSettleImageView.image = nil
+                return
+            }
             guard !redrawSettleImageView.isHidden, redrawSettleImageView.alpha == 1 else { return }
             UIView.animate(
                 withDuration: Self.redrawSettleCrossfade,

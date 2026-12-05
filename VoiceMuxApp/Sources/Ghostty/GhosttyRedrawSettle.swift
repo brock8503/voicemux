@@ -21,6 +21,9 @@ struct GhosttyRedrawSettle {
         case input
         /// The app left the foreground, where a suspended app couldn't run the cap.
         case inactive
+        /// A held place's search set its final position (`placed`): the frame is cut away, not crossfaded, since
+        /// a crossfade would show the two positions over each other.
+        case placed
     }
 
     struct Summary: Equatable {
@@ -35,6 +38,9 @@ struct GhosttyRedrawSettle {
 
     static let quietWindow: Duration = .milliseconds(120)
     static let cap: Duration = .milliseconds(500)
+    /// How long after a search's move the frame stays, so the renderer has drawn the final position under it: a
+    /// few frames at 60 Hz.
+    static let placeDelay: Duration = .milliseconds(50)
 
     private var start: ContinuousClock.Instant?
     private var cause: Cause = .resize
@@ -42,12 +48,19 @@ struct GhosttyRedrawSettle {
     private var lastActivity: ContinuousClock.Instant?
     private var outputs = 0
     private var firstOutput: Duration?
+    /// When a held place's search set its final position: the hold ends `placeDelay` after it, whatever output does.
+    private var placedAt: ContinuousClock.Instant?
 
     var isHolding: Bool { start != nil }
 
-    /// When the hold ends if nothing more happens: a quiet window after the last resize or output, or the cap.
+    /// What the current hold is for; nil when none is held.
+    var holdCause: Cause? { start == nil ? nil : cause }
+
+    /// When the hold ends if nothing more happens: `placeDelay` after a search's final position was set, or a quiet
+    /// window after the last resize or output, or the cap.
     var deadline: ContinuousClock.Instant? {
         guard let start, let lastActivity else { return nil }
+        if let placedAt { return min(placedAt + Self.placeDelay, start + Self.cap) }
         return min(lastActivity + Self.quietWindow, start + Self.cap)
     }
 
@@ -63,7 +76,18 @@ struct GhosttyRedrawSettle {
         self.cause = cause
         outputs = 0
         firstOutput = nil
+        placedAt = nil
         return true
+    }
+
+    /// A held place's search ended, on a hold it began (`anchorSearch`; any other hold goes on as it would). When it
+    /// moved the viewport the hold ends `placeDelay` from now, once the final position has been drawn under it;
+    /// when it didn't, the screen already shows the place, and the hold ends now. Either way the frame is cut away.
+    mutating func placed(moved: Bool, at now: ContinuousClock.Instant) -> Summary? {
+        guard start != nil, cause == .anchorSearch else { return nil }
+        guard moved else { return end(.placed, at: now) }
+        placedAt = now
+        return nil
     }
 
     /// The pane's terminal changed. Only a hold counts it; ordinary output never starts one.
@@ -87,6 +111,7 @@ struct GhosttyRedrawSettle {
     /// Ends the hold once its deadline has passed.
     mutating func expire(at now: ContinuousClock.Instant) -> Summary? {
         guard let start, let deadline, now >= deadline else { return nil }
+        if placedAt != nil { return end(.placed, at: now) }
         return end(now >= start + Self.cap ? .cap : .quiet, at: now)
     }
 
@@ -97,6 +122,7 @@ struct GhosttyRedrawSettle {
         )
         self.start = nil
         lastActivity = nil
+        placedAt = nil
         return summary
     }
 }

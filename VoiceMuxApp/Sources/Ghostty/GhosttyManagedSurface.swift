@@ -103,6 +103,9 @@ final class GhosttyManagedSurface {
     private(set) var redrawSettleFrame: CGImage?
     /// The held frame was taken or let go.
     var onRedrawSettleChange: (() -> Void)?
+    /// Whether the held frame last let go is cut away rather than crossfaded: a held place's search placed the
+    /// viewport, and a crossfade would show two positions over each other.
+    private(set) var redrawSettleEndsWithCut = false
     /// A hold ended, for its log.
     var onRedrawSettled: ((GhosttyRedrawSettle.Summary) -> Void)?
     private var redrawSettle = GhosttyRedrawSettle()
@@ -343,6 +346,7 @@ final class GhosttyManagedSurface {
     private func finishRedrawSettle(_ summary: GhosttyRedrawSettle.Summary) {
         redrawSettleTimer?.cancel()
         redrawSettleTimer = nil
+        redrawSettleEndsWithCut = summary.ending == .placed
         redrawSettleFrame = nil
         onRedrawSettleChange?()
         onRedrawSettled?(summary)
@@ -496,7 +500,9 @@ final class GhosttyManagedSurface {
             "history_rows": scrollState.maxRow,
         ])
         let isAwaitingRows = anchor.isFindable && moved == nil
-        heldAnchor = GhosttyHeldAnchorPolicy(anchor: anchor, isAwaitingRows: isAwaitingRows, at: .now)
+        heldAnchor = GhosttyHeldAnchorPolicy(
+            anchor: anchor, isAwaitingRows: isAwaitingRows, total: scrollState.total, at: .now
+        )
         return isAwaitingRows
     }
 
@@ -522,11 +528,15 @@ final class GhosttyManagedSurface {
             sentInput: sentInput,
             isViewport: scrollRoute == .viewport,
             isAtBottom: GhosttyKeptScrollPosition(scrollState) == .bottom,
+            total: scrollState.total,
             at: now
         ) { controlSurface.readViewportRows() }
         heldAnchor = held
         switch decision {
         case .keep:
+            return true
+        case .found:
+            settleAnchorFound(distance: 0, restoredAt: held.restoredAt, at: now)
             return true
         case .release(let reason):
             releaseHeldAnchor(reason: reason.rawValue)
@@ -543,27 +553,42 @@ final class GhosttyManagedSurface {
             moved = showAnchorRows(held.anchor)
         }
         let didMove = scrollState.offset != start
+        uncoverAnchorSearch(moved: didMove)
         let isFirstFind = heldAnchor?.searched(found: moved != nil, moved: didMove, at: now) ?? false
         if didMove {
             VoiceMuxLog.debug(.reconnect, "anchor.reapplied", [
                 "found": moved != nil, "distance": moved ?? 0, "dropped_to_bottom": droppedToBottom,
             ])
         }
-        if isFirstFind {
-            VoiceMuxLog.info(.reconnect, "anchor.found", [
-                "distance": moved ?? 0, "after_ms": Int((now - held.restoredAt) / .milliseconds(1)),
-            ])
-            onAnchorSettled?(.found)
-        }
+        if isFirstFind { settleAnchorFound(distance: moved ?? 0, restoredAt: held.restoredAt, at: now) }
         return true
     }
 
+    /// The rows a restored place waited for are on screen: the wait is over.
+    private func settleAnchorFound(distance: Int, restoredAt: ContinuousClock.Instant, at now: ContinuousClock.Instant) {
+        VoiceMuxLog.info(.reconnect, "anchor.found", [
+            "distance": distance, "after_ms": Int((now - restoredAt) / .milliseconds(1)),
+        ])
+        onAnchorSettled?(.found)
+    }
+
     /// Holds the frame the pane shows over its terminal while a held place's search moves the viewport to look,
-    /// so the looks stay behind it. It gives way as a redraw's hold does, crossfading once output is quiet or at
-    /// the cap, and at once on input.
+    /// so the looks stay behind it (`uncoverAnchorSearch` lets it go). Input lets it go at once.
     private func coverAnchorSearch() {
         guard view.window != nil else { return }
         beginRedrawSettle(.anchorSearch, isSceneActive: isVisible) { currentFrame() }
+    }
+
+    /// The search set the final position. A frame the search held is cut away, never crossfaded, which would show
+    /// two positions over each other: at once when the viewport didn't move, or once the renderer has drawn the
+    /// new position under it when it did. A hold a resize started goes on as it would.
+    private func uncoverAnchorSearch(moved: Bool) {
+        guard redrawSettle.isHolding else { return }
+        if let summary = redrawSettle.placed(moved: moved, at: .now) {
+            finishRedrawSettle(summary)
+        } else {
+            scheduleRedrawSettle()
+        }
     }
 
     /// The user took over the viewport (a scroll, the scroll to bottom button): a held place no longer applies.
@@ -576,6 +601,7 @@ final class GhosttyManagedSurface {
         heldAnchor = nil
         VoiceMuxLog.info(.reconnect, "anchor.released", [
             "reason": reason, "found": !held.isAwaitingRows, "reapplied": held.reapplied, "searches": held.searches,
+            "changes": held.changes,
         ])
         if held.isAwaitingRows { onAnchorSettled?(.released(reason)) }
     }

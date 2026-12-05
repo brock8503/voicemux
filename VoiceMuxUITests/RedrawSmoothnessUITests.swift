@@ -219,10 +219,18 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             ("viewport_sets_in_3s", moves),
             ("anchor_reapplied_total", released["reapplied"] ?? "none"),
             ("anchor_released_reason", released["reason"] ?? "none"),
+            ("anchor_changes", released["changes"] ?? "none"),
             ("anchor_reapplied_lines", events.count("anchor.reapplied")),
             ("redraw_settled", events.count("redraw.settled")),
         ] as Metrics))
+        // The same surface both times: its count only grows.
+        XCTAssertGreaterThanOrEqual(moves, 0, "the pane's surface changed between the reads (\(shown), \(later))")
+        XCTAssertEqual(later.maxRow, shown.maxRow, "the pane's history changed between the reads (\(shown), \(later))")
         XCTAssertLessThanOrEqual(moves, 3, "the viewport moved \(moves) times in the 3 s after the last screen went")
+        // The spinner ran through the hold: it saw a dozen or more terminal changes.
+        XCTAssertGreaterThanOrEqual(
+            Int(released["changes"] ?? "") ?? 0, 12, "the spinner didn't change the terminal: \(released.fields)"
+        )
         XCTAssertLessThanOrEqual(
             Int(released["reapplied"] ?? "") ?? .max, 3, "the held place was put back too often: \(released.fields)"
         )
