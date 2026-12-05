@@ -1924,10 +1924,14 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     /// of each gap to a neighbour and, at a group's ends, the group's padding: the touch areas meet with no dead
     /// strip, the ends reach 44 points, and the six default keys still fit the first page.
     func testToolbarTouchTargetsMeetWithNoDeadStripsAndTheDefaultsFitOnePage() {
+        // The history key shows once the pane has commands to list; without tmux options the simulated server
+        // leaves the pane's shell unasked.
+        app.launchEnvironment["VOICEMUX_UI_TEST_SHELL_HISTORY"] = "ls"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = "{}"
         launchSeededSimulatorTerminal()
         let keys = (0..<6).map { app.buttons["terminal.toolbar-key.\($0)"] }
-        XCTAssertTrue(keys[0].waitForExistence(timeout: 5))
-        XCTAssertEqual(keys.map { $0.label }, ["Control", "Escape", "Tab", "Shift-Tab", "Shift", "Alt"])
+        XCTAssertTrue(keys[5].waitForExistence(timeout: 5))
+        XCTAssertEqual(keys.map { $0.label }, ["Control", "Escape", "Alt", "Shift", "Tab", "Shell History"])
         XCTAssertFalse(app.buttons["terminal.toolbar-key.6"].exists, "a seventh default key")
         let screen = app.windows.firstMatch.frame
         // One page: the keys only page, in a scroll view, when they don't all fit.
