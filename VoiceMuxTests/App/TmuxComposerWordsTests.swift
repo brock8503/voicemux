@@ -21,7 +21,11 @@ final class TmuxComposerWordsTests: XCTestCase {
 
     func testTheVocabularyLearnsEachServersWordsAndForgetsAServer() {
         var learned: [String] = []
-        let vocabulary = ComposerVocabulary(learn: { learned.append($0) }, hasLearned: { _ in false })
+        var unlearned: [String] = []
+        let vocabulary = ComposerVocabulary(
+            learn: { learned.append($0) }, unlearn: { unlearned.append($0) }, hasLearned: { _ in false },
+            defaults: nil
+        )
         let provider = TmuxComposerWords(vocabulary: vocabulary)
         let serverA = UUID()
         let serverB = UUID()
@@ -33,6 +37,8 @@ final class TmuxComposerWordsTests: XCTestCase {
 
         provider.setConfig(nil, serverID: serverA)
         XCTAssertEqual(provider.composerWords, ["helmfile"])
+        XCTAssertTrue(Set(unlearned).isSuperset(of: ["argocd", "kustomize", "Kubeops"]), "server A's words stayed learned")
+        XCTAssertFalse(unlearned.contains("helmfile"))
         provider.setFileWords([], serverID: serverB)
         XCTAssertEqual(provider.composerWords, [])
     }

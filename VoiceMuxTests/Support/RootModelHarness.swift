@@ -62,7 +62,7 @@ extension XCTestCase {
         logger: VoiceMuxLogger = .shared,
         serverFileReader: VoiceMuxAppDependencies.ServerFileReader? = nil,
         // Not the shared one by default: a test's words would stay learned on the simulator.
-        composerVocabulary: ComposerVocabulary = ComposerVocabulary(learn: { _ in }, hasLearned: { _ in false })
+        composerVocabulary: ComposerVocabulary = ComposerVocabulary(learn: { _ in }, hasLearned: { _ in false }, defaults: nil)
     ) -> VoiceMuxRootModelHarness {
         let profileRepository = TestConnectionProfileRepository(
             servers: servers,

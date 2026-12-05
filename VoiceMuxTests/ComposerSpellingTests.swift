@@ -33,7 +33,7 @@ final class ComposerSpellingTests: XCTestCase {
     /// join the list.
     func testTheVocabularyTeachesEachWordOnceWithTheProvidersWords() {
         var learned: [String] = []
-        let vocabulary = ComposerVocabulary(learn: { learned.append($0) }, hasLearned: { $0 == "git" })
+        let vocabulary = ComposerVocabulary(learn: { learned.append($0) }, hasLearned: { $0 == "git" }, defaults: nil)
         vocabulary.refresh()
         XCTAssertTrue(learned.contains("grep"))
         XCTAssertFalse(learned.contains("git"), "taught a word the checker already had")
@@ -51,6 +51,55 @@ final class ComposerSpellingTests: XCTestCase {
         vocabulary.refresh()
         XCTAssertEqual(learned.last, "stagingdb")
         XCTAssertTrue(vocabulary.taughtWords.isSuperset(of: ShellWordList.words))
+    }
+
+    /// A provider word the vocabulary taught is unlearned when no provider supplies it any more, even in a
+    /// later run, while built-in words, words the checker knew already, and words not yet supplied in this run
+    /// stay.
+    func testWordsAProviderNoLongerSuppliesAreUnlearned() throws {
+        let suite = "ComposerSpellingTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var known: Set<String> = ["mywordz"]
+        var unlearned: [String] = []
+        func vocabulary() -> ComposerVocabulary {
+            ComposerVocabulary(
+                learn: { known.insert($0) }, unlearn: { known.remove($0); unlearned.append($0) },
+                hasLearned: { known.contains($0) }, defaults: defaults
+            )
+        }
+
+        let first = vocabulary()
+        let serverA = Provider(["argocd", "helmfile", "grep", "mywordz"])
+        let serverB = Provider(["helmfile"])
+        first.register(serverA)
+        first.register(serverB)
+        XCTAssertEqual(first.providerLearnedWords, ["argocd", "helmfile"])
+
+        // Server A goes: argocd is unlearned; helmfile stays (B still has it), as do grep and mywordz.
+        serverA.composerWords = []
+        first.refresh()
+        XCTAssertEqual(unlearned, ["argocd"])
+        XCTAssertFalse(known.contains("argocd"))
+        XCTAssertTrue(known.isSuperset(of: ["helmfile", "grep", "mywordz"]))
+
+        // A later run: before B has loaded its words nothing goes; once B opts out, helmfile does.
+        let second = vocabulary()
+        let laterB = Provider([])
+        second.register(laterB)
+        XCTAssertEqual(unlearned, ["argocd"])
+        laterB.composerWords = ["helmfile"]
+        second.refresh()
+        laterB.composerWords = []
+        second.refresh()
+        XCTAssertEqual(unlearned, ["argocd", "helmfile"])
+        XCTAssertEqual(second.providerLearnedWords, [])
+        XCTAssertTrue(known.isSuperset(of: ["grep", "mywordz"]))
+
+        // Supplied again, it is taught again.
+        laterB.composerWords = ["helmfile"]
+        second.refresh()
+        XCTAssertTrue(known.contains("helmfile"))
     }
 
     /// With the list taught, iOS's own checker, the one behind the red underline, passes shell words and still

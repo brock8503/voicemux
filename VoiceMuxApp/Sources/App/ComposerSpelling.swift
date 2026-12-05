@@ -110,20 +110,37 @@ struct ComposerMisspelling: Equatable {
 
 /// The words the spell checker learns: classic shell commands and flags, and whatever the providers add. Each
 /// word is taught once; the checker keeps it, so a word the user types isn't underlined.
+///
+/// The checker keeps learned words across launches, so a provider's word it taught is recorded (in `defaults`),
+/// and unlearned once no provider supplies it any more: a server deleted, or opted out of its words. Only a word
+/// supplied earlier in this run is unlearned, so a provider that hasn't loaded its words yet takes nothing away.
+/// Built-in words, and words the checker knew before a provider supplied them, are never unlearned.
 @MainActor final class ComposerVocabulary {
     static let shared = ComposerVocabulary()
+    static let providerLearnedWordsKey = "composer.spelling.providerLearnedWords"
 
     private var providers: [ObjectIdentifier: () -> [String]] = [:]
     private var taught: Set<String> = []
+    /// Provider words supplied at some point in this run.
+    private var supplied: Set<String> = []
+    /// Provider words this vocabulary taught the checker, in this run or an earlier one.
+    private var providerLearned: Set<String>
     private let learn: (String) -> Void
+    private let unlearn: (String) -> Void
     private let hasLearned: (String) -> Bool
+    private let defaults: UserDefaults?
 
     init(
         learn: @escaping (String) -> Void = { UITextChecker.learnWord($0) },
-        hasLearned: @escaping (String) -> Bool = { UITextChecker.hasLearnedWord($0) }
+        unlearn: @escaping (String) -> Void = { UITextChecker.unlearnWord($0) },
+        hasLearned: @escaping (String) -> Bool = { UITextChecker.hasLearnedWord($0) },
+        defaults: UserDefaults? = .standard
     ) {
         self.learn = learn
+        self.unlearn = unlearn
         self.hasLearned = hasLearned
+        self.defaults = defaults
+        providerLearned = Set(defaults?.stringArray(forKey: Self.providerLearnedWordsKey) ?? [])
     }
 
     /// Adds a provider's words now and each time `refresh()` runs. The provider is held weakly.
@@ -136,23 +153,41 @@ struct ComposerMisspelling: Equatable {
         providers[ObjectIdentifier(provider)] = nil
     }
 
-    /// Teaches the checker every word not taught yet: the built-in list, then the providers'.
+    /// Teaches the checker every word not taught yet, the built-in list then the providers', and unlearns the
+    /// provider words it taught that no provider supplies now.
     func refresh() {
-        let words = ShellWordList.words.union(providers.values.flatMap { $0() }.compactMap(ShellWordList.normalized))
+        let providerWords = Set(providers.values.flatMap { $0() }.compactMap(ShellWordList.normalized))
+            .subtracting(ShellWordList.words)
+        let dropped = supplied.subtracting(providerWords).intersection(providerLearned)
+        supplied.formUnion(providerWords)
+        var learnedFromProviders = providerLearned
+        for word in dropped {
+            unlearn(word)
+            learnedFromProviders.remove(word)
+            taught.remove(word)
+        }
         var added = 0
-        for word in words.subtracting(taught) {
+        for word in ShellWordList.words.union(providerWords).subtracting(taught) {
             taught.insert(word)
             guard !hasLearned(word) else { continue }
             learn(word)
+            if providerWords.contains(word) { learnedFromProviders.insert(word) }
             added += 1
         }
-        if added > 0 {
-            VoiceMuxLog.info(.app, "spelling.learned", ["count": added])
+        if learnedFromProviders != providerLearned {
+            providerLearned = learnedFromProviders
+            defaults?.set(providerLearned.sorted(), forKey: Self.providerLearnedWordsKey)
+        }
+        if added > 0 || !dropped.isEmpty {
+            VoiceMuxLog.info(.app, "spelling.learned", ["count": added, "unlearned": dropped.count])
         }
     }
 
     /// Every word taught so far, for the tests.
     var taughtWords: Set<String> { taught }
+
+    /// The provider words this vocabulary taught and will unlearn when they go, for the tests.
+    var providerLearnedWords: Set<String> { providerLearned }
 }
 
 /// Classic shell commands, tools and common flags, which the spell checker should never underline.

@@ -2,7 +2,7 @@ import Foundation
 
 /// The words each server's tmux config gives the composers' spell checker: `@voicemux-words`, the words file
 /// `@voicemux-words-file` names, and the names of its aliases and collections, which a user types or says. A
-/// server's words go when its config does; the checker keeps what it was taught, as with any learned word.
+/// server's words go when its config does, and the checker unlearns the ones no other server supplies.
 @MainActor final class TmuxComposerWords: ComposerWordListProvider {
     private struct ServerWords {
         var config: [String] = []
@@ -39,7 +39,8 @@ import Foundation
     }
 
     func forget(serverID: UUID) {
-        servers[serverID] = nil
+        guard servers.removeValue(forKey: serverID) != nil else { return }
+        vocabulary.refresh()
     }
 
     /// The option's words, and each alias's and collection's name and label, word by word. A name such as
