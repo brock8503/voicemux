@@ -28,6 +28,24 @@ final class GhosttyKitRuntimeTests: XCTestCase {
         _ = try GhosttyKitRuntime()
     }
 
+    /// The kit knows every setting the app always sets, the fork's `remux-links-at-rest` included: an older kit
+    /// reports an unknown key as a diagnostic.
+    func testTheKitAcceptsTheFixedSettings() throws {
+        _ = try GhosttyKitRuntime()
+        let config = try XCTUnwrap(ghostty_config_new())
+        defer { ghostty_config_free(config) }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("fixed-\(UUID().uuidString).conf")
+        try GhosttyKitRuntime.fixedConfigContents.write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        file.path.withCString { ghostty_config_load_file(config, $0) }
+        ghostty_config_finalize(config)
+        let messages = (0..<ghostty_config_diagnostics_count(config)).map {
+            String(cString: ghostty_config_get_diagnostic(config, $0).message)
+        }
+        XCTAssertEqual(messages, [])
+        XCTAssertTrue(GhosttyKitRuntime.fixedConfigContents.contains("remux-links-at-rest = true\n"))
+    }
+
     func testSurfaceViewDoesNotDefaultToDesktopSizedFrame() {
         let view = GhosttyKitSurfaceView(frame: .zero)
 

@@ -242,6 +242,16 @@ extension TerminalTheme {
 
 @MainActor
 final class GhosttyKitRuntime {
+    /// What every terminal sets whatever the user's settings: no padding, and the links a tap opens drawn in the
+    /// theme's link colour while nothing touches them (the fork's renderer finds them by the app's own rule).
+    nonisolated static let fixedConfigContents = """
+        window-padding-x = 0
+        window-padding-y = 0
+        window-padding-balance = false
+        remux-links-at-rest = true
+
+        """
+
     private static var initialized = false
     private static var terminalRendererWarmupKeys = Set<GhosttyTerminalRendererWarmupKey>()
 
@@ -503,9 +513,7 @@ private final class GhosttyKitRuntimeState {
         var contents = settings.ghosttyConfigContents(
             effectiveFontSize: effectiveFontSize
         ) ?? ""
-        contents += "window-padding-x = 0\n"
-        contents += "window-padding-y = 0\n"
-        contents += "window-padding-balance = false\n"
+        contents += GhosttyKitRuntime.fixedConfigContents
 
         let fileURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("voicemux-ghostty-\(UUID().uuidString).conf")
