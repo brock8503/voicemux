@@ -1969,7 +1969,9 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
 
         await harness.model.load()
-        let didInitialPrewarm = await waitUntil {
+        // The prewarms run on their own tasks: a full suite on a loaded Mac took over the default second to reach
+        // them, so these waits allow ten (they end as soon as the prewarm is seen).
+        let didInitialPrewarm = await waitUntil(timeout: 10) {
             prewarmer.targets.count == 1
                 && transportFactory.events.filter { event in
                     if case .prepared = event { return true }
@@ -1994,7 +1996,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
         await harness.model.showLibrary()
 
-        let didPrewarmInactiveServers = await waitUntil {
+        let didPrewarmInactiveServers = await waitUntil(timeout: 10) {
             prewarmer.targets.count == 1
                 && transportFactory.targets.map(\.server.id) == [secondServer.id]
         }
