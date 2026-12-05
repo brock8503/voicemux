@@ -152,6 +152,19 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         screenshot("shell-history-after-bump")
     }
 
+    /// A server that follows the client's size (`VOICEMUX_UI_TEST_TMUX_REDRAW`, the redraw tests' server) keeps the
+    /// session through the history's subscription and reads, and the menu lists the commands: its recapture asks
+    /// for the pane's command among its other fields, and must not get the history's answer.
+    func testTheMenuWorksOnAServerThatFollowsTheClientsSize() {
+        launch(environment: ["VOICEMUX_UI_TEST_TMUX_REDRAW": ""])
+        openMenuWithCommands()
+        XCTAssertEqual(entry(0).label, "git status --short")
+        dismissMenu()
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        XCTAssertFalse(app.staticTexts["Disconnected"].exists, "the session ended")
+        XCTAssertTrue(historyKey.exists)
+    }
+
     /// A pane without the hook ends its menu with "Set up instant history…", which shows the shell's one line
     /// and Copy.
     func testSetUpInstantHistoryShowsTheShellsLine() {

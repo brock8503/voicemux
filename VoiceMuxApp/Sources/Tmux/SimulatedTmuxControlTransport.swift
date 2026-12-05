@@ -561,8 +561,6 @@ struct SimulatedTmuxServer: Sendable {
             return ("", windows.map { "@\($0.id) \(isZoomed($0) ? 1 : 0) \n" }.joined())
         case "list-windows" where command.contains("#{window_index}"):
             return ("", windows.map { "@\($0.id) \($0.index)\n" }.joined())
-        case "display-message" where command.contains("-t %") && command.contains("#{pane_current_command}"):
-            return ("", target(words, "%").map { paneCommand(of: $0) + "\n" } ?? "")
         case "display-message" where command.contains("-t %") && command.contains("#{pane_width}"):
             // A recapture's state of the one pane, in list-panes' format, as tmux prints it. Without it the client
             // keeps the pane's old history under the recaptured one.
@@ -570,6 +568,10 @@ struct SimulatedTmuxServer: Sendable {
                   let window = windows.first(where: { $0.panes.contains(pane) })
             else { return ("", "") }
             return ("", paneRecord(pane, in: window))
+        case "display-message" where command.contains("-t %") && command.hasSuffix(" '#{pane_current_command}'"):
+            // The shell history's question, the format alone: a recapture's pane state names the command too, among
+            // its other fields, and is answered above.
+            return ("", target(words, "%").map { paneCommand(of: $0) + "\n" } ?? "")
         case "list-panes" where command.contains("#{pane_title}"):
             // The navigation menu's titles query: each pane at a shell prompt, or running its `paneCommands` program,
             // with its `paneAgentStates` state, if any.
@@ -775,7 +777,7 @@ struct SimulatedTmuxServer: Sendable {
         let printed = hasPrinted && scrollbackLines > 0
         let cursorY = printed || alternate ? rows - 1 : 0
         let history = printed ? max(windows.isEmpty ? 0 : printedRows(of: pane).count - (rows - 1), 0) : 0
-        return "%\(pane);\(width);\(rows);0;\(cursorY);1;;;;\(alternate ? 1 : 0);4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;\(history);0;\(rows - 1);8,16;zsh;/home/demo\n"
+        return "%\(pane);\(width);\(rows);0;\(cursorY);1;;;;\(alternate ? 1 : 0);4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;\(history);0;\(rows - 1);8,16;\(paneCommand(of: pane));/home/demo\n"
     }
 
     /// The widths of `count` panes side by side, less the column tmux draws between each two; the last takes

@@ -348,4 +348,18 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertEqual(SimulatedTmuxInputProbe.describe(Data("hi\r".utf8)), #"hi\r"#)
         XCTAssertEqual(SimulatedTmuxInputProbe.describe(Data([0x1B, 0x61, 0x0A, 0x01])), #"\ea\n\x01"#)
     }
+
+    /// A recapture's pane state names `#{pane_current_command}` among its fields; it gets the whole pane record, which
+    /// GhosttyKit's client needs or it ends the session, while the shell history's question gets the command alone.
+    @MainActor func testARecaptureGetsThePaneRecordAndTheHistoryQuestionTheCommand() {
+        var tmux = server()
+        tmux.paneCommands = [4: "vim"]
+        let recapture = tmux.answer(String(TmuxControllerTestCase.paneRecapture(0).dropLast()))
+        let state = recapture.split(separator: "\n")[1]
+        XCTAssertTrue(state.hasPrefix("%0;41;44;"), String(state))
+        XCTAssertTrue(state.hasSuffix(";zsh;/home/demo"), String(state))
+
+        XCTAssertTrue(tmux.answer("display-message -p -t %0 '#{pane_current_command}'").contains("\nzsh\n%end"))
+        XCTAssertTrue(tmux.answer("display-message -p -t %4 '#{pane_current_command}'").contains("\nvim\n"))
+    }
 }
