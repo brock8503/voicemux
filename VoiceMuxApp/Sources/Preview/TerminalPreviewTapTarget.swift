@@ -119,7 +119,7 @@ enum TerminalPreviewTapTarget {
 
     /// A row's cells, `columns` of them: a wide character's second cell is nil, and the row is padded with
     /// spaces.
-    private static func cells(of row: String, columns: Int) -> [Character?] {
+    static func cells(of row: String, columns: Int) -> [Character?] {
         var cells: [Character?] = []
         cells.reserveCapacity(columns)
         for character in row {
