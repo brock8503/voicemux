@@ -753,6 +753,20 @@ final class TerminalPaneRenderer {
         managedSurface.beginRedrawSettle(.resize, isSceneActive: sceneActive) { managedSurface.currentFrame() }
     }
 
+    /// The pane's output cleared its screen and history (`TmuxClearScanner`), as Ink does before it reprints,
+    /// and the chunk that does is still to be fed. A pane on screen, as `noteTmuxSize` has it, and at its bottom
+    /// holds the frame it shows over the reprint; a pane scrolled up is left to its held place, and a hold already
+    /// over the pane goes on as it was. True when this started a hold.
+    @discardableResult
+    func noteCleared() -> Bool {
+        guard let managedSurface, !managedSurface.isHoldingRedraw,
+              lifecycle == .active, view.window != nil, hasPublishedFrame, rendererIsAvailable,
+              GhosttyKeptScrollPosition(managedSurface.scrollState) == .bottom
+        else { return false }
+        managedSurface.beginRedrawSettle(.clear, isSceneActive: sceneActive) { managedSurface.currentFrame() }
+        return managedSurface.isHoldingRedraw
+    }
+
     private func currentRendererSnapshot() -> CGImage? {
         guard let layer = GhosttyIOSurfaceFrame.rendererLayer(in: view.layer),
               let frame = try? GhosttyIOSurfaceFrame.read(from: layer)

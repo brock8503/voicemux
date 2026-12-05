@@ -216,6 +216,8 @@ final class TmuxSessionController: @unchecked Sendable {
         var onTopology: @Sendable (TopologySnapshot) -> Void = { _ in }
         var onPaneRemoved: @Sendable (TmuxPaneID) -> Void = { _ in }
         var onPaneTerminal: @Sendable (RetainedPaneTerminal) -> Void = { _ in }
+        /// A pane's output cleared its screen and history (`TmuxClearScanner`), before that output is fed.
+        var onPaneCleared: @Sendable (TmuxPaneID) -> Void = { _ in }
         var onActivePaneChanged: @Sendable (TmuxPaneID) -> Void = { _ in }
         var onPaneSurfaceFailed: @Sendable (TmuxPaneID, TerminalSurfaceHandle?) -> Void = { _, _ in }
         var onRequestFailed: @Sendable (Request) -> Void = { _ in }
@@ -292,6 +294,8 @@ final class TmuxSessionController: @unchecked Sendable {
     private var surfacesByPaneID: [TmuxPaneID: TerminalSurfaceHandle] = [:]
     /// Each pane's broken passthroughs as last logged, so each new break logs once.
     private var loggedPassthroughBreaks: [TmuxPaneID: UInt32] = [:]
+    /// Finds the full clears in the bytes `pump` feeds, across its chunks.
+    private var clearScanner = TmuxClearScanner()
     private var requestsByToken: [UInt64: OutstandingRequest] = [:]
     private var deferredNavigationIntent: NavigationIntent?
     private var successfulMutationRequiredAfterRevision: UInt64?
@@ -544,6 +548,12 @@ final class TmuxSessionController: @unchecked Sendable {
         queue.async { [self, data] in
             guard let client, !shuttingDown else { return }
             let applyStart = GhosttyRuntimeTrace.perfStart()
+            // Main hears of a clear before the chunk is fed, so it takes the pane's frame before the renderer can
+            // draw the cleared screen.
+            let cleared = clearScanner.scan(data)
+            if !cleared.isEmpty {
+                DispatchQueue.main.async { for paneID in cleared { self.callbacks.onPaneCleared(paneID) } }
+            }
             let result = data.withUnsafeBytes { bytes in
                 ghostty_tmux_client_feed(
                     client,

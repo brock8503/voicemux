@@ -274,6 +274,9 @@ final class GhosttyManagedSurface {
     /// Whether a held frame covers the terminal.
     var isHoldingRedraw: Bool { redrawSettle.isHolding }
 
+    /// What the held frame is held for; nil when none is.
+    var redrawHoldCause: GhosttyRedrawSettle.Cause? { redrawSettle.holdCause }
+
     /// The frame the pane shows now; nil, logged, when it can't be read.
     func currentFrame() -> CGImage? {
         guard let layer = GhosttyIOSurfaceFrame.rendererLayer(in: view.layer) else {

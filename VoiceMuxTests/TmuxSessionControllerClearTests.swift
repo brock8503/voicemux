@@ -1,0 +1,54 @@
+import Foundation
+import XCTest
+
+@testable import VoiceMux
+
+/// A full clear in a pane's output reaches main as `onPaneCleared` for that pane, so the pane can hold its frame
+/// before the cleared screen is drawn.
+@MainActor
+final class TmuxSessionControllerClearTests: TmuxControllerTestCase {
+    func testAFullClearIsReportedOnceForItsPane() async throws {
+        let recorder = ClearRecorder()
+        let harness = try await readyController(
+            listWindowsBody: Self.threePaneZoomedWindow,
+            expectedPaneCount: 3,
+            callbacks: .init(onPaneCleared: { recorder.append($0) })
+        )
+
+        harness.controller.pump(Data((#"%output %0 hello\015\012"# + "\n").utf8))
+        await drain(harness.controller)
+        await mainTurn()
+        XCTAssertEqual(recorder.panes, [], "ordinary output is no clear")
+
+        harness.controller.pump(Data((#"%output %1 \033[2J\033[3J\033[H"# + "\n").utf8))
+        await drain(harness.controller)
+        await mainTurn()
+        XCTAssertEqual(recorder.panes, [1])
+
+        // The sequence split across two of the transport's chunks.
+        harness.controller.pump(Data(#"%output %2 \03"#.utf8))
+        harness.controller.pump(Data((#"3[3Jpane 2 line 1"# + "\n").utf8))
+        await drain(harness.controller)
+        await mainTurn()
+        XCTAssertEqual(recorder.panes, [1, 2])
+    }
+
+    private func mainTurn() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+    }
+}
+
+private final class ClearRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [TmuxPaneID] = []
+
+    func append(_ paneID: TmuxPaneID) {
+        lock.withLock { recorded.append(paneID) }
+    }
+
+    var panes: [TmuxPaneID] {
+        lock.withLock { recorded }
+    }
+}

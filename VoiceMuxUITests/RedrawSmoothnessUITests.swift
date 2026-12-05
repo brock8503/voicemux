@@ -61,6 +61,76 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         ] as Metrics))
     }
 
+    // MARK: Full clear
+
+    /// Ink's full clear (`ESC[3J`) at the bottom, and its reprint over 1.5 s: the pane holds the frame it showed
+    /// from the clear until the reprint is done, so no screen of the reprint shows.
+    ///
+    /// The held frame appearing within 100 ms of the clear can't be sampled through accessibility, which reads a
+    /// few times a second; the log says it instead: the clear started a hold (`pane.cleared held=true`), and that
+    /// `clear` hold ended with output (`quiet`, or `cap` here: after the reprint the busy pane streams a line every
+    /// 100 ms, under the quiet window, so the hold often runs to its cap). On screen, the top rows never go back (a
+    /// reprint's screens start at its first line), and once the frame goes they are the reprint's last screen, in
+    /// order. The probe reads the terminal's rows themselves, on main, and the sampling keeps main answering it: the
+    /// reprint goes on being fed meanwhile, and the hold starts once the query is answered, so the one sample just
+    /// before the first held one may show the reprint's first rows.
+    @MainActor
+    func testFullClearAtTheBottomShowsOnlyTheFinalScreen() throws {
+        // The clear comes 6 s after the attach, so the screen before it is sampled too: the launch alone can take
+        // longer than 2 s here.
+        launch(redraw: "clear_3j_after=6", scrollback: 600, settle: 0)
+        let shown = Date()
+        let samples = sampleScreens(for: 10)
+        let events = try readEvents()
+        let after = try readRows()
+        attachScreenshot("after-clear")
+
+        let cleared = events.last("pane.cleared")
+        let since = cleared?.number ?? .max
+        let firstHeld = samples.firstIndex(where: \.isHeld)
+        let visible = samples.indices.filter { !samples[$0].isHeld && $0 != (firstHeld ?? 0) - 1 }
+        let numbers = visible.compactMap { samples[$0].top.flatMap(Self.lineNumber) }
+        let backwards = zip(numbers, numbers.dropFirst()).filter { $0.1 < $0.0 }
+        let lastHeld = samples.lastIndex(where: \.isHeld)
+        let firstAfter = lastHeld.flatMap { held in samples[(held + 1)...].first { !$0.isHeld } }
+        let topBefore = samples.prefix(while: { !$0.isHeld }).compactMap { $0.top.flatMap(Self.lineNumber) }.max()
+        record("FullClearAtTheBottom", ([
+            ("cleared_held", cleared?["held"] ?? "?"),
+            ("top_before", topBefore ?? -1),
+            ("top_after_hold", firstAfter?.top ?? ""),
+            ("tops_backwards", backwards.count),
+            ("tops", samples.map { $0.isHeld ? "H" : $0.top.flatMap(Self.lineNumber).map(String.init) ?? "?" }
+                .joined(separator: ",")),
+            ("rows_after", after.rows.joined(separator: "|")),
+        ] as Metrics) + settledMetrics(events.filter { $0.number >= since })
+            + sampleMetrics(samples, from: shown))
+
+        let held = try XCTUnwrap(cleared?["held"], "the clear wasn't seen: \(events.map(\.name))")
+        XCTAssertEqual(held, "true", "the clear started no hold")
+        let settled = try XCTUnwrap(
+            events.first { $0.name == "redraw.settled" && $0.number > since },
+            "no hold settled after the clear: \(events.map(\.name))"
+        )
+        XCTAssertEqual(settled["cause"], "clear")
+        XCTAssertTrue(["quiet", "cap"].contains(settled["ended"]), "the clear's hold didn't end with output: \(settled.fields)")
+        XCTAssertLessThan(Int(settled["duration_ms"] ?? "") ?? .max, 3000, "the hold outlasted its cap: \(settled.fields)")
+        XCTAssertTrue(backwards.isEmpty, "the top row went back, a screen of the reprint showed: \(backwards)")
+        XCTAssertTrue(samples.contains(where: \.isHeld), "no held frame was sampled")
+        let afterTop = try XCTUnwrap(firstAfter?.top.flatMap(Self.lineNumber), "nothing sampled after the hold")
+        let before = try XCTUnwrap(topBefore, "nothing was sampled before the clear")
+        XCTAssertGreaterThanOrEqual(afterTop, before, "the screen after the hold isn't the reprint's last")
+        let afterNumbers = after.rows.compactMap(Self.lineNumber)
+        XCTAssertEqual(afterNumbers.count, after.rows.count, "rows that aren't the pane's lines: \(after.rows)")
+        XCTAssertEqual(afterNumbers, afterNumbers.first.map { Array($0..<$0 + afterNumbers.count) },
+                       "the top rows are out of order: \(after.rows)")
+    }
+
+    /// The number of the simulated pane's line `row` shows (`pane 0 line 12`); nil for any other row.
+    private static func lineNumber(_ row: String) -> Int? {
+        guard let range = row.range(of: #"line (\d+)"#, options: .regularExpression) else { return nil }
+        return Int(row[range].dropFirst("line ".count))
+    }
+
     /// The keyboard up and down and the composer open and closed: none of these should resize tmux's client.
     @MainActor
     func testBaselineKeyboardAndComposer() throws {

@@ -368,6 +368,50 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         for fixture in [kept, fresh] { await fixture.session.shutdown() }
     }
 
+    /// Ink clears its screen and history before it reprints. A full clear of the pane on screen, at its bottom,
+    /// holds the frame it showed over the reprint as a `clear` hold, logged as `pane.cleared`; ordinary output
+    /// holds nothing. A pane scrolled up starts none (that is the held place's job).
+    func testAFullClearAtTheBottomHoldsTheFrameOverTheReprint() async throws {
+        let settings = VoiceMuxLogSettings.shared
+        let wasDetailed = settings.isDetailed
+        settings.setDetailed(true)
+        defer { settings.setDetailed(wasDetailed) }
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 100)
+        let managed = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+
+        fixture.session.controller.pump(Data(#"%output %0 more output\015\012"#.utf8 + Data("\n".utf8)))
+        await drain(fixture.session.controller)
+        XCTAssertNil(managed.redrawHoldCause, "ordinary output held a frame")
+
+        fixture.session.controller.pump(Data(#"%output %0 \033[2J\033[3J\033[H"#.utf8 + Data("\n".utf8)))
+        await drain(fixture.session.controller)
+        XCTAssertEqual(managed.redrawHoldCause, .clear)
+        XCTAssertNotNil(managed.redrawSettleFrame, "the frame on screen is held")
+        try await waitUntil { !managed.isHoldingRedraw }
+
+        store.flush()
+        let lines = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+            .split(separator: "\n").map(String.init)
+        let cleared = lines.filter { $0.contains(" pane.cleared ") }
+        XCTAssertEqual(cleared.count, 1, "\(cleared)")
+        XCTAssertTrue(cleared.first?.contains("held=true") == true, "\(cleared)")
+        let settled = try XCTUnwrap(lines.first { $0.contains(" redraw.settled ") }, "\(lines)")
+        XCTAssertTrue(settled.contains("cause=clear"), settled)
+
+        try await fillScrollback(fixture, lines: 100)
+        managed.scrollToPosition(row: managed.scrollState.maxRow - 30, cellOffset: 0)
+        fixture.session.controller.pump(Data(#"%output %0 \033[3J"#.utf8 + Data("\n".utf8)))
+        await drain(fixture.session.controller)
+        XCTAssertNil(managed.redrawHoldCause, "a pane scrolled up held a frame")
+
+        await fixture.session.shutdown()
+    }
+
     /// A recapture replaces the pane's rows with tmux's: its history and its screen, no more. Rows from before it
     /// left behind would show twice, as a line repeated where the replayed history meets them.
     func testARecaptureLeavesTmuxsRowsAndNoMore() async throws {

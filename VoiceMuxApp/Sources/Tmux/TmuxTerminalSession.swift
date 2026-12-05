@@ -120,6 +120,9 @@ final class TmuxTerminalSession: ObservableObject {
             onPaneTerminal: { terminal in
                 MainActor.assumeIsolated { relay.target?.handlePaneTerminal(terminal) }
             },
+            onPaneCleared: { paneID in
+                MainActor.assumeIsolated { relay.target?.handlePaneCleared(paneID) }
+            },
             onActivePaneChanged: { paneID in
                 MainActor.assumeIsolated { relay.target?.handleActivePaneChanged(paneID) }
             },
@@ -302,6 +305,13 @@ final class TmuxTerminalSession: ObservableObject {
 
     private func markPaneLiveAfterTerminalHandoff(_ paneID: TmuxPaneID) {
         livePaneIDs.insert(paneID)
+    }
+
+    /// The pane's output cleared its screen and history, about to be reprinted: a pane on screen holds its frame.
+    private func handlePaneCleared(_ paneID: TmuxPaneID) {
+        guard !isShutDown, let surface = surfacesByPaneID[paneID] else { return }
+        let held = surface.renderer.noteCleared()
+        VoiceMuxLog.debug(.terminal, "pane.cleared", ["pane": "\(paneID)", "held": held])
     }
 
     private func handleActivePaneChanged(_ paneID: TmuxPaneID) {
