@@ -31,27 +31,6 @@ enum TerminalBottomOverscan {
     }
 }
 
-/// How far the keyboard and the composer cover the terminal above its bottom edge (the top of the agent's bar's
-/// place, or of the toolbar row where no bar can show): 0 with neither up. They cover the terminal rather than shrink it, so tmux's size never
-/// changes for them; the panes they cover slide their rows up instead, far enough to keep the cursor in view
-/// (`GhosttyPaneSlide`).
-@MainActor
-enum TerminalBottomCover {
-    static let didChange = Notification.Name("TerminalBottomCover.didChange")
-
-    static var points: CGFloat = 0 {
-        didSet {
-            guard points != oldValue else { return }
-            changedAt = CACurrentMediaTime()
-            NotificationCenter.default.post(name: didChange, object: nil)
-        }
-    }
-
-    /// When `points` last changed (`CACurrentMediaTime`), for the slide's log line: how long after the screen saw
-    /// the keyboard's end frame the pane slid.
-    private(set) static var changedAt: TimeInterval = 0
-}
-
 /// How far the status bar and the top bar cover the top of the terminal. The terminal's top edge sits just below
 /// them, so tmux's first row starts in view. Top panes draw that many extra rows above tmux's grid, under the bars:
 /// history while there is any above the screen, blank otherwise. tmux never sees these rows.

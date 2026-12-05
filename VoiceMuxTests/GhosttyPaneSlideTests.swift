@@ -263,6 +263,23 @@ final class GhosttyPaneSlideTests: XCTestCase {
         )
     }
 
+    /// The held redraw frame and the recovery picture stand in for the surface, so they rise with it.
+    func testThePicturesStandingInForTheSurfaceRiseWithIt() {
+        let size = CGSize(width: 400, height: 800)
+        XCTAssertEqual(
+            GhosttyPaneScrollGeometry.surfaceFrameInPane(viewportSize: size, lift: 60),
+            CGRect(x: 0, y: -60, width: 400, height: 800)
+        )
+        XCTAssertEqual(
+            GhosttyPaneScrollGeometry.surfaceFrameInPane(viewportSize: size, lift: 0),
+            CGRect(origin: .zero, size: size)
+        )
+        XCTAssertEqual(
+            GhosttyPaneScrollGeometry.surfaceFrameInPane(viewportSize: size, lift: .nan),
+            CGRect(origin: .zero, size: size)
+        )
+    }
+
     // MARK: Resting with a slide
 
     /// Below the bottom the slide leaves room to scroll; a scroll that rests there rests on a whole row up from the

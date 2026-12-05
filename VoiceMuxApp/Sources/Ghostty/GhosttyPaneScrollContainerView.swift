@@ -117,6 +117,11 @@ enum GhosttyPaneScrollGeometry {
         return min(max(contentOffsetY - max(maxContentOffsetY, 0), 0), max(slide, 0))
     }
 
+    /// Where the surface shows in its pane: the pane's visible size, raised by the slide's `lift`.
+    static func surfaceFrameInPane(viewportSize: CGSize, lift: CGFloat) -> CGRect {
+        CGRect(origin: CGPoint(x: 0, y: lift.isFinite ? -max(lift, 0) : 0), size: viewportSize)
+    }
+
     /// The cover in whole rows, rounded up.
     static func coverRows(_ cover: CGFloat, cellHeight: CGFloat) -> CGFloat {
         (cover / cellHeight - slideRowTolerance).rounded(.up)
@@ -291,6 +296,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private(set) var coverHeight: CGFloat = 0
     private var coverVisibleHeight: CGFloat = 0
     private var coverHiddenTop: CGFloat = 0
+    /// When the screen's cover last changed, for the slide's log line.
+    private var coverChangedAt: TimeInterval = 0
     /// How far the surface sits above its place to keep the cursor above the cover. At the bottom the scroll view
     /// rests that far past its content (a bottom inset of the same height), so scrolling up first brings the slid
     /// rows back down, and scrolled up into history the surface is where the user put it.
@@ -443,7 +450,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
     /// The viewport's cover over this pane (`GhosttyPaneScrollGeometry.paneCover`). A change slides the surface at
     /// once, in the same layout pass, from the rows of the frame already on screen.
-    func updateCover(height: CGFloat, visibleHeight: CGFloat, hiddenTop: CGFloat) {
+    func updateCover(height: CGFloat, visibleHeight: CGFloat, hiddenTop: CGFloat, changedAt: TimeInterval) {
+        coverChangedAt = changedAt
         guard height != coverHeight || visibleHeight != coverVisibleHeight || hiddenTop != coverHiddenTop
         else { return }
         coverHeight = height
@@ -789,6 +797,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             maxContentOffsetY: scrollView.contentSize.height - viewportSize.height,
             slide: slide.offset
         )
+        // The held redraw frame and the recovery picture stand in for the surface, so they sit where it does.
+        let shown = GhosttyPaneScrollGeometry.surfaceFrameInPane(viewportSize: viewportSize, lift: lift)
+        if redrawSettleImageView.frame != shown { redrawSettleImageView.frame = shown }
+        if rendererRecoveryImageView.frame != shown { rendererRecoveryImageView.frame = shown }
         let origin = CGPoint(x: scrollView.contentOffset.x, y: scrollView.contentOffset.y - lift)
         let frame = CGRect(origin: origin, size: viewportSize)
         guard surface.view.frame != frame else { return }
@@ -841,7 +853,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             "previous_rows": cellHeight > 0 ? Int((previous / cellHeight).rounded()) : 0,
             "cover": Int(coverHeight.rounded()),
             "cursor_bottom": rows?.cursorBottom.map { Int($0.rounded()) } ?? -1,
-            "since_cover_ms": Int(((CACurrentMediaTime() - TerminalBottomCover.changedAt) * 1000).rounded()),
+            "since_cover_ms": Int(((CACurrentMediaTime() - coverChangedAt) * 1000).rounded()),
+            "since_keyboard_ms": Int(((CACurrentMediaTime() - GhosttyKeyboardFrameTracker.shared.changedAt) * 1000).rounded()),
         ])
         return true
     }

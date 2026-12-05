@@ -42,6 +42,13 @@ struct GhosttyTerminalCoverModel: Equatable {
         toolbarChromeHeight + dockReservation + homeIndicatorHeight
     }
 
+    /// The cover a screen hands its panes: its own while it is in front, none behind. Every open session's screen
+    /// stays laid out; one behind the front one hears no keyboard, so what it last worked out can be stale, and it
+    /// works it out again (`GhosttyKeyboardFrameTracker`) when it comes to the front.
+    static func paneCover(_ coverHeight: CGFloat, isSelected: Bool) -> CGFloat {
+        isSelected ? coverHeight : 0
+    }
+
     /// How far the keyboard and the composer cover the terminal, up from its bottom edge: the keyboard (or the home
     /// indicator's inset while it is down) and the chrome riding on it, less what the terminal leaves below itself.
     /// 0 with only the toolbar and the agent's bar there.

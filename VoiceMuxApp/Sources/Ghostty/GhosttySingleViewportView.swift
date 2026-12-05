@@ -34,6 +34,9 @@ struct GhosttyCompositeViewportView: View {
     let submitMousePosition: ((UUID, CGPoint, GhosttySurfaceKeyEvent.Mods) -> GhosttyMouseInputSubmissionOutcome)?
     let submitMouseScroll: ((UUID, GhosttySurfaceMouseScrollEvent) -> GhosttyMouseInputSubmissionOutcome)?
     let selectionSource: GhosttyTerminalSelectionSource?
+    /// How far the keyboard and the composer cover this screen's terminal above its bottom edge, for the panes'
+    /// slide (`GhosttyTerminalCoverModel.paneCover`).
+    var coverHeight: CGFloat = 0
 
     var body: some View {
         GhosttyCompositeViewportRepresentable(
@@ -52,7 +55,8 @@ struct GhosttyCompositeViewportView: View {
             submitMouseButton: submitMouseButton,
             submitMousePosition: submitMousePosition,
             submitMouseScroll: submitMouseScroll,
-            selectionSource: selectionSource
+            selectionSource: selectionSource,
+            coverHeight: coverHeight
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -65,6 +69,8 @@ struct GhosttyKeptTerminalView: View {
     let terminal: GhosttyKeptTerminal
     let terminalTheme: TerminalTheme
     let onTap: (_ shouldShowKeyboard: Bool) -> Void
+    /// The screen's cover, as for its own viewport (`GhosttyCompositeViewportView.coverHeight`).
+    var coverHeight: CGFloat = 0
 
     var body: some View {
         GhosttyCompositeViewportRepresentable(
@@ -81,6 +87,7 @@ struct GhosttyKeptTerminalView: View {
             submitMousePosition: nil,
             submitMouseScroll: nil,
             selectionSource: nil,
+            coverHeight: coverHeight,
             reclaimsSurfaces: true
         )
         .accessibilityIdentifier("terminal.keptTerminal")
@@ -107,6 +114,7 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
     let submitMousePosition: ((UUID, CGPoint, GhosttySurfaceKeyEvent.Mods) -> GhosttyMouseInputSubmissionOutcome)?
     let submitMouseScroll: ((UUID, GhosttySurfaceMouseScrollEvent) -> GhosttyMouseInputSubmissionOutcome)?
     let selectionSource: GhosttyTerminalSelectionSource?
+    let coverHeight: CGFloat
     /// Takes back pane views another viewport removes while handing them over, as the kept terminal's panes
     /// leave the screen's own viewport in the same update that shows them here.
     var reclaimsSurfaces = false
@@ -141,6 +149,7 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
             submitMouseScroll: submitMouseScroll,
             selectionSource: selectionSource
         )
+        view.coverHeight = coverHeight
     }
 
     static func dismantleUIView(
@@ -159,6 +168,21 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     private var projection = GhosttyTerminalViewportPresentationProjection.empty
     /// See `GhosttyCompositeViewportRepresentable.reclaimsSurfaces`.
     var reclaimsSurfaces = false
+    /// This screen's cover over its terminal (`GhosttyCompositeViewportView.coverHeight`). The panes slide as soon
+    /// as it changes, in the same update as the screen takes the keyboard's end frame, rather than at the next
+    /// layout pass; their frames don't change with it.
+    var coverHeight: CGFloat = 0 {
+        didSet {
+            guard coverHeight != oldValue else { return }
+            coverChangedAt = CACurrentMediaTime()
+            UIView.performWithoutAnimation {
+                for container in containersBySurfaceID.values {
+                    updateCover(of: container, frame: container.frame)
+                }
+            }
+        }
+    }
+    private var coverChangedAt: TimeInterval = 0
     private var containersBySurfaceID: [UUID: GhosttyPaneScrollContainerView] = [:]
     /// The panes' lines in tmux's border cells, behind the panes.
     private let linesView = GhosttyPaneLinesUIView()
@@ -310,10 +334,6 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         NotificationCenter.default.addObserver(
             self, selector: #selector(bottomOverscanDidChange),
             name: TerminalTopOverscan.didChange, object: nil
-        )
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(bottomCoverDidChange),
-            name: TerminalBottomCover.didChange, object: nil
         )
         panRecognizer.delegate = self
         surfaceTapRecognizer.require(toFail: selectionLongPressRecognizer)
@@ -551,22 +571,15 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         setNeedsLayout()
     }
 
-    /// The panes slide as soon as the cover changes, in the same main-thread turn as the screen takes the keyboard's
-    /// end frame, rather than at the next layout pass. Their frames don't change with the cover.
-    @objc private func bottomCoverDidChange() {
-        UIView.performWithoutAnimation {
-            for container in containersBySurfaceID.values {
-                updateCover(of: container, frame: container.frame)
-            }
-        }
-    }
-
     /// Each pane slides by what covers its own rows; the container clips, so a slid pane hides only its own top rows.
     private func updateCover(of container: GhosttyPaneScrollContainerView, frame: CGRect) {
         let cover = GhosttyPaneScrollGeometry.paneCover(
-            paneFrame: frame, terminalTop: bounds.minY, terminalBottom: bounds.maxY, cover: TerminalBottomCover.points
+            paneFrame: frame, terminalTop: bounds.minY, terminalBottom: bounds.maxY, cover: coverHeight
         )
-        container.updateCover(height: cover.cover, visibleHeight: cover.visibleHeight, hiddenTop: cover.hiddenTop)
+        container.updateCover(
+            height: cover.cover, visibleHeight: cover.visibleHeight, hiddenTop: cover.hiddenTop,
+            changedAt: coverChangedAt
+        )
     }
 
     private func layoutVisibleSurfaces() {

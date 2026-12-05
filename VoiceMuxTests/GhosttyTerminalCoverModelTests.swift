@@ -36,6 +36,15 @@ final class GhosttyTerminalCoverModelTests: XCTestCase {
         XCTAssertEqual(GhosttyTerminalCoverModel.dockReservation(canShowDock: false), 0)
     }
 
+    /// Only the screen in front hands its cover to its panes. One behind it can't have heard the keyboard, so what it
+    /// last worked out may be stale; nor does its cover reach the front screen's panes, each screen's viewport taking
+    /// its own.
+    func testOnlyTheScreenInFrontSlidesItsPanes() {
+        XCTAssertEqual(GhosttyTerminalCoverModel.paneCover(302, isSelected: true), 302)
+        XCTAssertEqual(GhosttyTerminalCoverModel.paneCover(302, isSelected: false), 0)
+        XCTAssertEqual(GhosttyTerminalCoverModel.paneCover(0, isSelected: true), 0)
+    }
+
     func testWithNothingUpNothingCoversTheTerminal() {
         let toolbarOnly = model(chrome: portraitToolbar)
         XCTAssertEqual(toolbarOnly.terminalBottomInset, 88)

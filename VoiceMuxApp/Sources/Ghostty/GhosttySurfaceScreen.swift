@@ -282,6 +282,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             // From the terminal's bottom edge to the screen's: the agent's bar's place, the toolbar row and the home
             // indicator's inset, which no keyboard changes.
             let terminalBottomInset = terminalCover.terminalBottomInset
+            // What covers this screen's terminal, for its panes' slide: only while it is in front.
+            let paneCover = GhosttyTerminalCoverModel.paneCover(terminalCover.coverHeight, isSelected: isSelected)
             let screenProjection = model.terminalScreenPresentationProjection
             let readiness = screenProjection.readiness
             let interactionProjection = screenProjection.interaction
@@ -361,7 +363,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                                 completeLink: { surfaceID, point, selected in
                                     await model.completeLinkSelection(in: surfaceID, at: point, selected: selected)
                                 }
-                            )
+                            ),
+                            coverHeight: paneCover
                         )
                             .frame(
                                 width: terminalViewportSize.width,
@@ -490,7 +493,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             GhosttyKeptTerminalView(
                                 terminal: liveTerminal,
                                 terminalTheme: presentation.terminalTheme,
-                                onTap: handleKeptTerminalTap
+                                onTap: handleKeptTerminalTap,
+                                coverHeight: paneCover
                             )
                             .frame(
                                 width: terminalViewportSize.width,
@@ -631,10 +635,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 // sheet's keyboard included, pulls the keyboard back to the terminal.
                 .onChange(of: terminalBottomInset, initial: true) { _, inset in
                     TerminalBottomOverscan.points = inset
-                }
-                // What covers the terminal above the toolbar row, for the panes' slide.
-                .onChange(of: terminalCover.coverHeight, initial: true) { _, cover in
-                    TerminalBottomCover.points = cover
                 }
             }
             // Over the top of the bottom chrome, not the terminal's bottom edge, so the button rides up with the
@@ -820,6 +820,12 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             }
             .onChange(of: presentation.toolbarItems) { _, items in
                 terminalInputController.reconcileToolbarModifiers(Self.modifiers(armedBy: items))
+            }
+            // Back to hearing the keyboard (in front again, or a sheet that ignored it gone): it may have moved in
+            // the meantime, so the overlap is read back from where it last said it would be.
+            .onChange(of: shouldHandleTerminalKeyboardNotification) { _, handles in
+                guard handles else { return }
+                reconcileSoftwareKeyboardOverlap()
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) {
                 guard shouldHandleTerminalKeyboardNotification else { return }
@@ -1179,6 +1185,14 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             }
         }
 #endif
+    }
+
+    private func reconcileSoftwareKeyboardOverlap() {
+        let overlap = GhosttyKeyboardFrameTracker.shared.overlapHeight(in: UIScreen.main.bounds)
+        guard overlap != softwareKeyboardOverlapHeight else { return }
+        GhosttyRuntimeTrace.perf("kbd.overlapReconciled old=\(softwareKeyboardOverlapHeight) new=\(overlap)")
+        softwareKeyboardOverlapHeight = overlap
+        if overlap > 0 { lastSoftwareKeyboardOverlapHeight = overlap }
     }
 
     private var shouldHandleTerminalKeyboardNotification: Bool {
