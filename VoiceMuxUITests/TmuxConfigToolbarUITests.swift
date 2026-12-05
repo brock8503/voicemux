@@ -286,4 +286,45 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         diff.tap()
         waitForReceivedInput(#"git diff\r"#)
     }
+
+    /// With the software keyboard up, a tmux menu's dropdown draws above the keyboard, not under it: every entry
+    /// can be tapped, and tapping one runs it.
+    func testTmuxMenuOpensAboveTheKeyboard() {
+        launchWithTmuxOptions([
+            "@voicemux-toolbar-default": "esc @git",
+            "@voicemux-menu-git": #"label=git items="@status - @diff""#,
+            "@voicemux-alias-status": #"label=status send="git status{Enter}""#,
+            "@voicemux-alias-diff": #"label=diff send="git diff{Enter}""#,
+        ])
+
+        let git = key(1)
+        XCTAssertTrue(git.waitForExistence(timeout: 10))
+        let labelled = expectation(for: NSPredicate(format: "label == %@", "git"), evaluatedWith: git)
+        XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 10), .completed, "the toolbar has no git menu")
+
+        let keyboardToggle = app.buttons["terminal.keyboard"]
+        XCTAssertTrue(keyboardToggle.waitForExistence(timeout: 5))
+        let keyboard = app.keyboards.firstMatch
+        if !keyboard.exists { keyboardToggle.tap() }
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "the software keyboard didn't come up")
+        if app.buttons["Continue"].waitForExistence(timeout: 1) { app.buttons["Continue"].tap() }
+
+        git.tap()
+        let diff = app.buttons["diff"]
+        XCTAssertTrue(diff.waitForExistence(timeout: 5), "the menu didn't open")
+        XCTAssertTrue(keyboard.exists, "opening the menu put the keyboard away")
+        let keyboardTop = keyboard.frame.minY
+        for entry in [app.buttons["status"], diff] {
+            XCTAssertTrue(entry.exists, "\(entry.label) isn't in the menu")
+            XCTAssertTrue(entry.isHittable, "\(entry.label) can't be tapped")
+            XCTAssertLessThanOrEqual(
+                entry.frame.maxY, keyboardTop,
+                "\(entry.label) (\(entry.frame)) draws under the keyboard (top \(keyboardTop))"
+            )
+        }
+        saveScreenshot(named: "toolbar-menu-over-keyboard")
+
+        diff.tap()
+        waitForReceivedInput(#"git diff\r"#)
+    }
 }
