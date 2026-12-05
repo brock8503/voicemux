@@ -342,7 +342,7 @@ final class GhosttyManagedSurface {
             scheduleRedrawSettle()
         }
         scheduleMissingImageCheck()
-        let before = scrollState
+        let before = followedScrollPosition
         let sentInput = sentInputSinceTerminalChange
         sentInputSinceTerminalChange = false
         refreshInteractionState()
@@ -352,10 +352,10 @@ final class GhosttyManagedSurface {
             return
         }
         guard !sentInput, scrollRoute == .viewport,
-              case .rowsAboveBottom = GhosttyKeptScrollPosition(before),
-              GhosttyKeptScrollPosition(scrollState) == .bottom
+              case .rowsAboveBottom = before,
+              followedScrollPosition == .bottom
         else { return }
-        restore(GhosttyKeptScrollPosition(before))
+        restore(before)
     }
 
     /// Input went to the pane: its next change follows what was typed, and a held frame gives way at once. Typing
@@ -435,7 +435,7 @@ final class GhosttyManagedSurface {
         redrawSettle.noteClear()
         guard redrawSettle.holdCause == .resize, clearedPlace == nil, placingPlace == nil,
               let anchor = scrolledAnchor, scrollRoute == .viewport,
-              case .rowsAboveBottom = GhosttyKeptScrollPosition(scrollState)
+              case .rowsAboveBottom = followedScrollPosition
         else { return }
         releaseHeldAnchor(reason: "cleared")
         clearedPlace = ClearedPlace(anchor: anchor, clearedAt: .now)
@@ -708,7 +708,19 @@ final class GhosttyManagedSurface {
     /// can open at the same place.
     var keptScrollPosition: GhosttyKeptScrollPosition {
         refreshInteractionState()
-        return GhosttyKeptScrollPosition(scrollState)
+        return followedScrollPosition
+    }
+
+    /// Where the pane's scroll sits, in rows above its followed bottom: with the tall grid, a rest in the grid's
+    /// region above it counts too (`GhosttyKeptScrollPosition.init(_:grid:)`). Reads the state as it is.
+    var followedScrollPosition: GhosttyKeptScrollPosition {
+        GhosttyKeptScrollPosition(scrollState, grid: gridScroll)
+    }
+
+    /// How many rows the pane sits above its followed bottom, for the scroll to bottom button.
+    var rowsAboveFollowedBottom: UInt64 {
+        guard case .rowsAboveBottom(let rows, _) = followedScrollPosition else { return 0 }
+        return rows
     }
 
     /// Moves the viewport to `position`, counted up from this surface's bottom. A history shorter than that
@@ -718,20 +730,36 @@ final class GhosttyManagedSurface {
         guard case .rowsAboveBottom(let rows, let cellOffset) = position else { return }
         refreshInteractionState()
         guard scrollRoute == .viewport else { return }
-        let maxRow = scrollState.maxRow
-        if rows > maxRow {
-            scrollToPosition(row: maxRow, cellOffset: 0)
-        } else {
-            scrollToPosition(row: maxRow - rows, cellOffset: cellOffset)
-        }
+        // Counted up from the followed bottom: through the tall grid's region first, then the history.
+        let placed = gridScroll.place(rowsAboveFollowedBottom: rows, maxRow: scrollState.maxRow)
+        scrollToPosition(row: placed.row, cellOffset: placed.row == scrollState.maxRow ? 0 : cellOffset)
+        setGridRest(placed.gridRestRows)
+    }
+
+    /// Rests the pane's scroll `rows` below the tall grid's top row, or follows its bottom for nil, and has the
+    /// scroll container show it.
+    private func setGridRest(_ rows: UInt64?) {
+        var grid = gridScroll
+        let changed = rows.map { grid.rest(atRows: $0, targetRows: grid.travelRows) } ?? grid.follow()
+        guard changed else { return }
+        gridScroll = grid
+        onScrollStateChange?()
+        onScrollPositionChange?()
+    }
+
+    /// The viewport's rows from the window's top: below a rest in the tall grid's region, the rows the surface
+    /// moved up past it are off the window.
+    private func visibleTopRows() -> [String] {
+        let rows = controlSurface.readViewportRows() ?? []
+        let hidden = scrollState.offset >= scrollState.maxRow ? Int(gridScroll.restRows ?? 0) : 0
+        return Array(rows.dropFirst(hidden).prefix(GhosttyKeptScrollAnchor.rowCount)).map(Self.trimmingTrailingSpaces)
     }
 
     /// Where this surface's viewport sits, with the text of its top rows, for a reconnect's new terminal.
     var keptScrollAnchor: GhosttyKeptScrollAnchor {
         let position = keptScrollPosition
         guard case .rowsAboveBottom = position else { return .bottom }
-        let rows = controlSurface.readViewportRows().map { Array($0.prefix(GhosttyKeptScrollAnchor.rowCount)) } ?? []
-        return GhosttyKeptScrollAnchor(position: position, topRows: rows.map(Self.trimmingTrailingSpaces))
+        return GhosttyKeptScrollAnchor(position: position, topRows: visibleTopRows())
     }
 
     /// Moves the viewport to where `anchor`'s pane was: to the same rows above the bottom, then, when those
@@ -801,7 +829,7 @@ final class GhosttyManagedSurface {
         let decision = held.terminalChanged(
             sentInput: sentInput,
             isViewport: scrollRoute == .viewport,
-            isAtBottom: GhosttyKeptScrollPosition(scrollState) == .bottom,
+            isAtBottom: followedScrollPosition == .bottom,
             offset: scrollState.offset,
             total: scrollState.total,
             at: now
@@ -824,7 +852,7 @@ final class GhosttyManagedSurface {
         coverAnchorSearch()
         let start = scrollState.offset
         var moved = showAnchorRows(held.anchor)
-        let droppedToBottom = GhosttyKeptScrollPosition(scrollState) == .bottom
+        let droppedToBottom = followedScrollPosition == .bottom
         if droppedToBottom {
             restore(held.anchor.position)
             moved = showAnchorRows(held.anchor)
@@ -925,14 +953,11 @@ final class GhosttyManagedSurface {
     /// Reads the place the viewport shows now, or none at the bottom or when the pane's scrolling doesn't move it.
     private func readScrolledAnchor() {
         scrolledAnchorReadAt = .now
-        guard scrollRoute == .viewport, case .rowsAboveBottom = GhosttyKeptScrollPosition(scrollState) else {
+        guard scrollRoute == .viewport, case .rowsAboveBottom = followedScrollPosition else {
             scrolledAnchor = nil
             return
         }
-        let rows = controlSurface.readViewportRows().map { Array($0.prefix(GhosttyKeptScrollAnchor.rowCount)) } ?? []
-        scrolledAnchor = GhosttyKeptScrollAnchor(
-            position: GhosttyKeptScrollPosition(scrollState), topRows: rows.map(Self.trimmingTrailingSpaces)
-        )
+        scrolledAnchor = GhosttyKeptScrollAnchor(position: followedScrollPosition, topRows: visibleTopRows())
     }
 
     /// The terminal changed with a place kept: at most every `scrolledAnchorRefresh`, it is read again on the next
@@ -952,7 +977,7 @@ final class GhosttyManagedSurface {
     private func refreshScrolledAnchor() {
         isScrolledAnchorRefreshScheduled = false
         guard scrolledAnchor != nil, !redrawSettle.isHolding, heldAnchor == nil,
-              case .rowsAboveBottom = GhosttyKeptScrollPosition(scrollState)
+              case .rowsAboveBottom = followedScrollPosition
         else { return }
         readScrolledAnchor()
     }
@@ -1245,6 +1270,8 @@ final class GhosttyManagedSurface {
         // leaves, which a later full clear would put back. So the kept place goes once the pane is at its bottom.
         onScrollToBottom?()
         scrollToPosition(row: scrollState.maxRow, cellOffset: 0)
+        // The bottom is the followed one: the tall grid's last used row above the toolbar, not its last row.
+        setGridRest(nil)
         scrolledAnchor = nil
     }
 

@@ -5,13 +5,15 @@ import SwiftUI
 enum GhosttyScrollToBottomButton {
     /// Shown while the pane's own viewport sits above its newest row. A pane whose scrolling doesn't move
     /// its viewport (a full-screen app on the alternate screen, or one that reads the mouse) has nothing
-    /// to return to, so the button stays hidden for it.
+    /// to return to, so the button stays hidden for it. With the tall screen, a rest in the grid's region above
+    /// the followed bottom (`gridRowsAboveBottom`, Ghostty's viewport at its own bottom) is above it too.
     static func isVisible(
         scrollState: GhosttySurfaceScrollState,
         route: GhosttySurfaceScrollRoute,
-        isSuppressed: Bool
+        isSuppressed: Bool,
+        gridRowsAboveBottom: UInt64 = 0
     ) -> Bool {
-        !isSuppressed && route == .viewport && scrollState.rowsAboveBottom > 0
+        !isSuppressed && route == .viewport && (scrollState.rowsAboveBottom > 0 || gridRowsAboveBottom > 0)
     }
 }
 
@@ -52,7 +54,8 @@ final class GhosttyScrollToBottomTracker {
             GhosttyScrollToBottomButton.isVisible(
                 scrollState: $0.scrollState,
                 route: $0.scrollRoute,
-                isSuppressed: false
+                isSuppressed: false,
+                gridRowsAboveBottom: $0.rowsAboveFollowedBottom
             )
         } ?? false
         if scrolledUp != isScrolledUp { isScrolledUp = scrolledUp }

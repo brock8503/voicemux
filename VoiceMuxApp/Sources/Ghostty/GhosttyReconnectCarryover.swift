@@ -63,6 +63,18 @@ enum GhosttyKeptScrollPosition: Equatable {
             self = .rowsAboveBottom(maxRow - state.offset, cellOffset: state.cellOffset)
         }
     }
+
+    /// Rows above the followed bottom, with the tall grid's region (`GhosttyPaneGridScroll`) below the history: a rest
+    /// in the grid is the travel's rows above it, and a row of history adds the whole travel. With no travel, `init(_:)`.
+    init(_ state: GhosttySurfaceScrollState, grid: GhosttyPaneGridScroll) {
+        let maxRow = state.maxRow
+        if state.offset >= maxRow {
+            let rows = grid.rowsAboveFollowedBottom
+            self = rows == 0 ? .bottom : .rowsAboveBottom(rows, cellOffset: 0)
+        } else {
+            self = .rowsAboveBottom(maxRow - state.offset + grid.travelRows, cellOffset: state.cellOffset)
+        }
+    }
 }
 
 /// Where a kept pane was scrolled, with the text of the rows at the top of its viewport. Output the pane printed

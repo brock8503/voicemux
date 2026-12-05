@@ -867,7 +867,7 @@ final class TerminalPaneRenderer {
         guard lifecycle == .active, view.window != nil, hasPublishedFrame, rendererIsAvailable, sceneActive else {
             return .offScreen
         }
-        let isAtBottom = GhosttyKeptScrollPosition(managedSurface.scrollState) == .bottom
+        let isAtBottom = managedSurface.followedScrollPosition == .bottom
         guard isAtBottom || (keepsPlace && managedSurface.scrolledAnchor != nil) else { return .scrolledUp }
         guard GhosttyRedrawSettle.isClearHopOnTime(scannedAt: foundAt, at: now) else { return .late }
         if isAtBottom {

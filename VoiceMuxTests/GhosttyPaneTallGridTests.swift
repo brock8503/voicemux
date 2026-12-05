@@ -365,6 +365,42 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         XCTAssertFalse(grid.historyGrew(byRows: 3), "following, the rest is the bottom")
     }
 
+    // MARK: Rows above the followed bottom
+
+    /// A kept place counts its rows up from the followed bottom: a rest in the grid region is the travel's rows
+    /// below it, and a row of history adds the whole travel, so a reconnect or a clear puts back the same place.
+    func testAKeptPlaceCountsRowsAboveTheFollowedBottom() {
+        var grid = GhosttyPaneGridScroll()
+        grid.take(targetRows: 28)
+        XCTAssertEqual(GhosttyKeptScrollPosition(state(history: 40), grid: grid), .bottom)
+        grid.rest(atRows: 5, targetRows: 28)
+        XCTAssertEqual(GhosttyKeptScrollPosition(state(history: 40), grid: grid), .rowsAboveBottom(23, cellOffset: 0))
+        let inHistory = GhosttySurfaceScrollState(total: len + 40, offset: 30, len: len, cellOffset: 0.5)
+        XCTAssertEqual(GhosttyKeptScrollPosition(inHistory, grid: grid), .rowsAboveBottom(38, cellOffset: 0.5))
+    }
+
+    /// Putting a place back: rows within the travel rest in the grid region with Ghostty at its bottom; more go
+    /// into the history; more than the history holds go to the followed bottom.
+    func testAPlaceIsPutBackAcrossBothRegions() {
+        var grid = GhosttyPaneGridScroll()
+        grid.take(targetRows: 28)
+        XCTAssertEqual(grid.place(rowsAboveFollowedBottom: 23, maxRow: 40).row, 40)
+        XCTAssertEqual(grid.place(rowsAboveFollowedBottom: 23, maxRow: 40).gridRestRows, 5)
+        XCTAssertEqual(grid.place(rowsAboveFollowedBottom: 28, maxRow: 40).gridRestRows, 0)
+        XCTAssertEqual(grid.place(rowsAboveFollowedBottom: 38, maxRow: 40).row, 30)
+        XCTAssertNil(grid.place(rowsAboveFollowedBottom: 38, maxRow: 40).gridRestRows)
+        XCTAssertEqual(grid.place(rowsAboveFollowedBottom: 500, maxRow: 40).row, 40)
+        XCTAssertNil(grid.place(rowsAboveFollowedBottom: 500, maxRow: 40).gridRestRows)
+        // Each round trip is the same place.
+        for rows in [UInt64(1), 5, 27, 28, 29, 60, 68] {
+            let placed = grid.place(rowsAboveFollowedBottom: rows, maxRow: 40)
+            var rested = grid
+            rested.rest(atRows: placed.gridRestRows, targetRows: 28)
+            let state = GhosttySurfaceScrollState(total: len + 40, offset: placed.row, len: len, cellOffset: 0)
+            XCTAssertEqual(GhosttyKeptScrollPosition(state, grid: rested), .rowsAboveBottom(rows, cellOffset: 0))
+        }
+    }
+
     // MARK: Factor 1
 
     /// Today's size (the flag off, or a factor of 1): the window is the pane, nothing travels, and every mapping is
@@ -402,6 +438,10 @@ final class GhosttyPaneTallGridTests: XCTestCase {
                         )
                         if abs(today - tall) > 0.000_1 { failures.append("document \(tall), today \(today)") }
                         let maxOffset = max(0, today - pane)
+                        let kept = GhosttySurfaceScrollState(total: len + history, offset: history / 2, len: len, cellOffset: 0)
+                        if GhosttyKeptScrollPosition(kept, grid: GhosttyPaneGridScroll()) != GhosttyKeptScrollPosition(kept) {
+                            failures.append("kept position at history \(history)")
+                        }
                         for at in [state, GhosttySurfaceScrollState(total: len + history, offset: history, len: len, cellOffset: 0)] {
                             let todayOffset = GhosttyPaneScrollGeometry.contentOffsetY(
                                 for: at, cellHeight: cell, maxContentOffsetY: maxOffset

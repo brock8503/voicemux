@@ -46,6 +46,21 @@ final class GhosttyScrollToBottomButtonTests: XCTestCase {
         ))
     }
 
+    /// With the tall screen, a rest in the grid's rows above the followed bottom shows the button, though Ghostty's
+    /// viewport is at its own bottom; the alternate screen still hides it.
+    func testShownForARestAboveTheFollowedBottomInTheTallGrid() {
+        let atBottom = state(total: 100, offset: 76, len: 24)
+        XCTAssertTrue(GhosttyScrollToBottomButton.isVisible(
+            scrollState: atBottom, route: .viewport, isSuppressed: false, gridRowsAboveBottom: 4
+        ))
+        XCTAssertFalse(GhosttyScrollToBottomButton.isVisible(
+            scrollState: atBottom, route: .viewport, isSuppressed: false, gridRowsAboveBottom: 0
+        ))
+        XCTAssertFalse(GhosttyScrollToBottomButton.isVisible(
+            scrollState: atBottom, route: .altScreenCursor, isSuppressed: false, gridRowsAboveBottom: 4
+        ))
+    }
+
     func testRowsAboveBottom() {
         XCTAssertEqual(state(total: 100, offset: 70, len: 24).rowsAboveBottom, 6)
         XCTAssertEqual(state(total: 100, offset: 76, len: 24).rowsAboveBottom, 0)
