@@ -80,14 +80,14 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         scheduleTimedRedraws()
         // Output tmux would send once the panes are on screen; sent late, as a shell's would be, so the
         // client has a terminal for each pane by then. Only the first connection's panes print it.
-        let output = server.scrollbackOutput
-        guard !output.isEmpty, !connection.hasPrinted else {
+        guard !server.scrollbackOutput.isEmpty, !connection.hasPrinted else {
             startLiveRedraws()
             return
         }
         Task {
             try? await Task.sleep(for: .seconds(2))
-            self.yield(output)
+            // Made now, at the size the client has sent by then, which a path wrapped to the width needs.
+            self.yield(self.server.scrollbackOutput)
             Self.history.markPrinted()
             self.startLiveRedraws()
         }
@@ -317,6 +317,13 @@ struct SimulatedTmuxServer: Sendable {
     var reconnectColumns: Int?
     /// How long each printed line is; longer than `columns`, it wraps.
     var lineWidth: Int?
+    /// A path the first pane prints over and over to fill its screen, each copy wrapped across rows
+    /// (`VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH`).
+    var wrappedPath: String?
+    /// Whether the pane's program breaks the path's rows itself, as Ink does: each row full, the rows after
+    /// the first indented two columns, and no wrap flag on any. Off, the path is printed whole and the
+    /// terminal wraps it.
+    var wrapsPathItself = false
 
     /// What `disturbsAfterReconnect` sends, each after the delay before it: a pause of every pane, then each
     /// pane's last two lines erased and printed again, three times. The panes end as they were.
@@ -373,6 +380,8 @@ struct SimulatedTmuxServer: Sendable {
         historyComesLate = environment["VOICEMUX_UI_TEST_TMUX_LATE_HISTORY"] == "1"
         reconnectColumns = environment["VOICEMUX_UI_TEST_TMUX_RECONNECT_WIDTH"].flatMap(Int.init)
         lineWidth = environment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"].flatMap(Int.init)
+        wrappedPath = environment["VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH"]
+        wrapsPathItself = environment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"] == "1"
         // The redraw modes measure the app against a server that takes its size, so any list, even an empty
         // one, turns that on.
         if let list = environment["VOICEMUX_UI_TEST_TMUX_REDRAW"] {
@@ -395,10 +404,33 @@ struct SimulatedTmuxServer: Sendable {
 
     /// `%output` for `scrollbackLines` numbered lines in every pane, each naming its pane.
     var scrollbackOutput: String {
+        if let wrappedPath, let pane = windows.first?.panes.first {
+            return "%output %\(pane) " + wrappedPathOutput(wrappedPath) + "\n"
+        }
         guard scrollbackLines > 0 else { return "" }
         return windows.flatMap(\.panes).map { pane in
             "%output %\(pane) " + (1...scrollbackLines).map { line($0, of: pane) + "\\015\\012" }.joined() + "\n"
         }.joined()
+    }
+
+    /// `path` again and again down the screen, each copy wrapped across rows at the windows' width: printed
+    /// whole for the terminal to wrap, or broken into full rows by the program (`wrapsPathItself`).
+    private func wrappedPathOutput(_ path: String) -> String {
+        let copy: [String]
+        if wrapsPathItself {
+            var parts = [String(path.prefix(columns))]
+            var rest = path.dropFirst(columns)
+            while !rest.isEmpty {
+                parts.append("  " + rest.prefix(columns - 2))
+                rest = rest.dropFirst(columns - 2)
+            }
+            copy = parts
+        } else {
+            copy = [path]
+        }
+        let rowsPerCopy = wrapsPathItself ? copy.count : (path.count + columns - 1) / columns
+        let copies = max(1, (rows - 1) / max(rowsPerCopy, 1))
+        return Array(repeating: copy.map { $0 + "\\015\\012" }.joined(), count: copies).joined()
     }
 
     /// What tmux sends a client as it attaches.

@@ -388,22 +388,42 @@ final class GhosttyManagedSurface {
     func previewTapCandidate(at point: CGPoint) -> TerminalPreviewCandidate? {
         guard rendererIsAvailable else { return nil }
         let text: String?
+        let selection: GhosttyLocalSelectionSnapshot
         var explicitTarget: String?
         switch controlSurface.selectLink(at: point) {
-        case .match(_, let target):
+        case .match(let snapshot, let target):
             text = controlSurface.readSelection()
+            selection = snapshot
             explicitTarget = target
         case .noMatch:
             guard case .snapshot(let snapshot) = controlSurface.selectWord(at: point), snapshot.isActive else {
                 return nil
             }
             text = controlSurface.readSelection()
+            selection = snapshot
         case .unavailable:
             return nil
         }
         _ = controlSurface.clearSelection()
         guard let text, !text.isEmpty else { return nil }
-        return TerminalPreviewTapTarget.candidate(for: text, explicitTarget: explicitTarget)
+        if explicitTarget != nil {
+            return TerminalPreviewTapTarget.candidate(for: text, explicitTarget: explicitTarget)
+        }
+        // A program that wraps its own lines (Ink does) leaves no wrap flag for Ghostty to follow, so a path it
+        // broke across rows is joined from the screen's text.
+        return TerminalPreviewTapTarget.candidate(
+            for: text,
+            from: selection.start.flatMap(previewTapCell(of:)),
+            to: selection.end.flatMap(previewTapCell(of:)),
+            rows: controlSurface.readViewportRows(),
+            columns: Int(controlSurface.viewportSize.columns)
+        )
+    }
+
+    private func previewTapCell(of frame: CGRect) -> TerminalPreviewTapTarget.Cell? {
+        controlSurface.viewportCell(of: frame).map {
+            TerminalPreviewTapTarget.Cell(row: Int(clamping: $0.row), column: Int($0.column))
+        }
     }
 
     /// The inline image under the point, in the view's points.

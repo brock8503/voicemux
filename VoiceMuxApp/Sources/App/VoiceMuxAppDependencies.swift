@@ -775,8 +775,12 @@ struct VoiceMuxAppDependencies: Sendable {
             },
             sshConnectionPrewarmer: { _, _, _ in
             },
-            // The simulated server has no files to preview.
-            terminalPreviewClientFactory: { _, _, _ in nil },
+            // The simulated server has no files to preview, unless a test asks for stand-ins: each is a text file
+            // that names the path it stands for.
+            terminalPreviewClientFactory: { _, _, _ in
+                VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_PREVIEW_STUBS"] == "1"
+                    ? uiTestingStubPreviewClient() : nil
+            },
             // Nor any file to read.
             serverFileReader: { _, _, _, _, _ in throw CocoaError(.fileNoSuchFile) },
             // UI tests reach no real server: discovery and verification
@@ -1165,5 +1169,24 @@ private actor InMemorySSHCredentialStore: SSHCredentialStore {
     func deleteCredential(identityID: SSHIdentity.ID) async throws {
         credentials.removeValue(forKey: identityID)
     }
+}
+#endif
+
+
+#if DEBUG || VOICEMUX_LIVE_UI_TESTING
+/// A preview client for UI tests whose every file is text naming the path it was opened for.
+private func uiTestingStubPreviewClient() -> TerminalPreviewClient {
+    TerminalPreviewClient(
+        loadFile: { remotePath in
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("VoiceMuxPreviewStub-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            let name = URL(fileURLWithPath: remotePath).lastPathComponent
+            let url = directory.appendingPathComponent(name.isEmpty ? "Preview" : name)
+            try Data("stand-in for \(remotePath)\n".utf8).write(to: url)
+            return TerminalPreviewFileResource(url: url, directoryURL: directory)
+        },
+        openStaticHTML: { _ in throw TerminalPreviewFileError.unsupported }
+    )
 }
 #endif

@@ -3643,6 +3643,48 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         return title
     }
 
+    /// A path that wraps across rows opens whole, whichever row a tap lands on: wrapped by the terminal
+    /// (the rows carry its wrap flag) or broken into rows by the program itself, as Ink does.
+    @MainActor
+    func testATapOnAPathTheTerminalWrappedPreviewsTheWholePath() throws {
+        try assertATapOnAWrappedPathPreviewsTheWholePath(wrapsItself: false)
+    }
+
+    @MainActor
+    func testATapOnAPathTheProgramWrappedPreviewsTheWholePath() throws {
+        try assertATapOnAWrappedPathPreviewsTheWholePath(wrapsItself: true)
+    }
+
+    @MainActor
+    private func assertATapOnAWrappedPathPreviewsTheWholePath(wrapsItself: Bool) throws {
+        let folder = "/home/demo/projects/voicemux/VoiceMuxApp/Sources/Preview/Components/Sheets/Drawer"
+        let name = "TerminalPreviewWrappedPathFixture.swift"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        // The window takes the phone's width, so the path's 121 characters take three rows.
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH"] = folder + "/" + name
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"] = wrapsItself ? "1" : "0"
+        app.launchEnvironment["VOICEMUX_UI_TEST_PREVIEW_STUBS"] = "1"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        let terminal = app.otherElements["terminal.screen"].firstMatch
+        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        // The pane prints the copies a moment after it attaches.
+        RunLoop.current.run(until: Date().addingTimeInterval(4))
+        attach(app.screenshot(), named: "wrapped-path-\(wrapsItself ? "by-program" : "by-terminal")")
+
+        // The screen is full of copies three rows each, so taps a few rows apart land on different parts.
+        for dy in [0.22, 0.30, 0.38] {
+            terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: dy)).tap()
+            let title = elementWithIdentifier("terminal.preview.title")
+            XCTAssertTrue(title.waitForExistence(timeout: 5), "no preview opened for a tap at \(dy)")
+            XCTAssertTrue(title.label.contains(name), "a tap at \(dy) opened \(title.label)")
+            XCTAssertTrue(title.label.contains(folder), "a tap at \(dy) opened \(title.label)")
+            attach(app.screenshot(), named: "preview-\(dy)")
+            XCTAssertTrue(waitForElementToDisappear(swipePreviewSheetDown(), timeout: 5))
+        }
+    }
+
     func testLiveTerminalRelativeFilePreviewWhenConfigured() throws {
         try requireLivePreparedFixture("relative-file-preview")
         let sessionName = try generatedLiveLatencySessionName("relative-preview")

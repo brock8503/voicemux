@@ -42,4 +42,127 @@ enum TerminalPreviewTapTarget {
         // A bare name needs a real extension: `README.md`, not `v1.2`, `e.g` or `...`.
         return hasExtension && stem.count >= 2 && stem.contains(where: \.isLetter)
     }
+
+    // MARK: Paths a program wrapped
+
+    /// A cell of the screen's text: its row from the top of the screen and its column.
+    struct Cell: Equatable {
+        let row: Int
+        let column: Int
+    }
+
+    /// Characters a printed path runs through; anything else ends it.
+    static func isPathCharacter(_ character: Character) -> Bool {
+        !character.isWhitespace && !"\"'`()[]{}<>|,;│".contains(character)
+    }
+
+    /// The word Ghostty found from `start` to `end` (inclusive cells; Ghostty already joins rows a soft wrap
+    /// continues), with the parts of it a program wrapped onto other rows itself, as Ink does: a row whose last
+    /// column holds path characters runs on into the path characters starting the next row, after any indent.
+    /// `rows` are the screen's rows, top first; `columns` its width. Nil when nothing joins.
+    static func hardWrappedWord(
+        _ word: String,
+        from start: Cell,
+        to end: Cell,
+        rows: [String],
+        columns: Int
+    ) -> String? {
+        guard columns > 0 else { return nil }
+        let (reportedFirst, reportedLast) = start.row < end.row || (start.row == end.row && start.column <= end.column)
+            ? (start, end) : (end, start)
+        let grid = rows.map { cells(of: $0, columns: columns) }
+        // The rows a selection's cells name can be a row or two off the screen's text while it is scrolled, so
+        // the word is found where its first part actually sits, near there.
+        guard reportedFirst.column < columns, !word.isEmpty else { return nil }
+        let shown = word.prefix(columns - reportedFirst.column).count
+        guard let shift = [0, 1, -1, 2, -2].first(where: { shift in
+            let row = reportedFirst.row + shift
+            guard grid.indices.contains(row), grid.indices.contains(reportedLast.row + shift) else { return false }
+            return grid[row][reportedFirst.column...].compactMap { $0 }.prefix(shown).elementsEqual(word.prefix(shown))
+        }) else { return nil }
+        let first = Cell(row: reportedFirst.row + shift, column: reportedFirst.column)
+        let last = Cell(row: reportedLast.row + shift, column: reportedLast.column)
+
+        var prefix = ""
+        var row = first.row
+        var column = first.column
+        // Backward: the word starts its row (past an indent), and the row above ends in path characters.
+        while row > 0, grid[row][..<column].allSatisfy({ $0 == " " }),
+              grid[row - 1][columns - 1].map(isPathCharacter) == true {
+            var startColumn = columns - 1
+            while startColumn > 0, grid[row - 1][startColumn - 1].map(isPathCharacter) ?? true { startColumn -= 1 }
+            prefix = text(grid[row - 1][startColumn...]) + prefix
+            row -= 1
+            column = startColumn
+        }
+
+        var suffix = ""
+        row = last.row
+        column = last.column
+        // Forward: the word ends its row's last column, and the next row starts (past an indent) with path
+        // characters.
+        while column == columns - 1, row + 1 < grid.count {
+            let next = grid[row + 1]
+            guard let runStart = next.firstIndex(where: { $0 != " " }),
+                  next[runStart].map(isPathCharacter) == true
+            else { break }
+            var runEnd = runStart
+            while runEnd + 1 < columns, next[runEnd + 1].map(isPathCharacter) ?? true { runEnd += 1 }
+            suffix += text(next[runStart...runEnd])
+            row += 1
+            column = runEnd
+        }
+
+        guard !prefix.isEmpty || !suffix.isEmpty else { return nil }
+        return prefix + word + suffix
+    }
+
+    /// A row's cells, `columns` of them: a wide character's second cell is nil, and the row is padded with
+    /// spaces.
+    private static func cells(of row: String, columns: Int) -> [Character?] {
+        var cells: [Character?] = []
+        cells.reserveCapacity(columns)
+        for character in row {
+            cells.append(character)
+            if cellWidth(of: character) == 2 { cells.append(nil) }
+        }
+        if cells.count < columns { cells += Array(repeating: " ", count: columns - cells.count) }
+        return Array(cells.prefix(columns))
+    }
+
+    private static func text(_ cells: ArraySlice<Character?>) -> String {
+        String(cells.compactMap { $0 })
+    }
+
+    /// Cells a character takes: two for East Asian wide characters and emoji, else one.
+    static func cellWidth(of character: Character) -> Int {
+        if character.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }) { return 2 }
+        guard let scalar = character.unicodeScalars.first else { return 1 }
+        switch scalar.value {
+        case 0x1100...0x115F, 0x2E80...0x303E, 0x3041...0x33FF, 0x3400...0x4DBF, 0x4E00...0x9FFF,
+             0xA000...0xA4CF, 0xAC00...0xD7A3, 0xF900...0xFAFF, 0xFE30...0xFE4F, 0xFF00...0xFF60,
+             0xFFE0...0xFFE6, 0x20000...0x3FFFD:
+            return 2
+        default:
+            return 1
+        }
+    }
+
+    /// What a tap on `word` previews, with the rows a program wrapped it onto: the joined path when it reads as
+    /// one, else the word alone.
+    static func candidate(
+        for word: String,
+        from start: Cell?,
+        to end: Cell?,
+        rows: [String]?,
+        columns: Int
+    ) -> TerminalPreviewCandidate? {
+        if let start, let end, let rows,
+           let joined = hardWrappedWord(word, from: start, to: end, rows: rows, columns: columns),
+           let candidate = candidate(for: joined) {
+            return candidate
+        }
+        return candidate(for: word)
+    }
 }
+

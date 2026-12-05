@@ -43,4 +43,80 @@ final class TerminalPreviewTapTargetTests: XCTestCase {
             XCTAssertNil(candidate(word), word)
         }
     }
+
+    // MARK: Paths a program wrapped
+
+    private typealias Cell = TerminalPreviewTapTarget.Cell
+
+    /// What a tap on `word`, found by Ghostty from `start` to `end`, previews among `rows` 20 columns wide.
+    private func wrapped(_ word: String, _ start: (Int, Int), _ end: (Int, Int), _ rows: [String]) -> String? {
+        TerminalPreviewTapTarget.candidate(
+            for: word,
+            from: Cell(row: start.0, column: start.1),
+            to: Cell(row: end.0, column: end.1),
+            rows: rows,
+            columns: 20
+        )?.remotePath
+    }
+
+    // Ink breaks "see VoiceMuxApp/Sources/Preview/MenuPicker.swift now" at 20 columns, indenting its continuation
+    // rows two spaces; Ghostty finds only the row's own part, as no row carries the wrap flag.
+    private let inkRows = [
+        "see VoiceMuxApp/Sour",
+        "  ces/Preview/MenuPi",
+        "  cker.swift now",
+        "$ ",
+    ]
+
+    func testATapOnAnyPartOfAPathAProgramWrappedOpensTheWholePath() {
+        let path = "VoiceMuxApp/Sources/Preview/MenuPicker.swift"
+        XCTAssertEqual(wrapped("VoiceMuxApp/Sour", (0, 4), (0, 19), inkRows), path, "first part")
+        XCTAssertEqual(wrapped("ces/Preview/MenuPi", (1, 2), (1, 19), inkRows), path, "middle part")
+        XCTAssertEqual(wrapped("cker.swift", (2, 2), (2, 11), inkRows), path, "last part")
+    }
+
+    func testAPathWrappedWithNoIndentJoins() {
+        let rows = ["cat /var/log/install", ".log && echo done"]
+        XCTAssertEqual(wrapped(".log", (1, 0), (1, 3), rows), "/var/log/install.log")
+        XCTAssertEqual(wrapped("/var/log/install", (0, 4), (0, 19), rows), "/var/log/install.log")
+    }
+
+    /// Ghostty already joined a soft wrap: the word spans the rows, and nothing more is added.
+    func testASoftWrappedPathGhosttyJoinedIsKept() {
+        let rows = ["open docs/guides/set", "up.md please"]
+        XCTAssertEqual(wrapped("docs/guides/setup.md", (0, 5), (1, 4), rows), "docs/guides/setup.md")
+    }
+
+    /// Text that only happens to meet the edge stays the word alone when the joined text isn't a path.
+    func testRowsThatDoNotFormAPathFallBackToTheWord() {
+        let rows = ["build: src/main.swif", "t", "ok"]
+        XCTAssertEqual(wrapped("src/main.swif", (0, 7), (0, 19), rows), "src/main.swift")
+        let prose = ["see README.md versio", "n two of it"]
+        XCTAssertEqual(wrapped("README.md", (0, 4), (0, 12), prose), "README.md", "doesn't reach the edge")
+        let words = ["a path: notes/today", "and more"]
+        XCTAssertEqual(
+            TerminalPreviewTapTarget.hardWrappedWord(
+                "notes/today", from: Cell(row: 0, column: 8), to: Cell(row: 0, column: 18), rows: words, columns: 20
+            ),
+            nil,
+            "ends a column short of the edge"
+        )
+        let unrelated = ["ls: 1.2.3.4.5.6.7.8", "9.10 v2"]
+        XCTAssertNil(wrapped("1.2.3.4.5.6.7.8", (0, 4), (0, 18), unrelated))
+    }
+
+    /// The cells a selection names can be a row off the screen's text while scrolled; the word's own row is used.
+    func testASelectionARowOffFindsTheWordsRow() {
+        let path = "VoiceMuxApp/Sources/Preview/MenuPicker.swift"
+        XCTAssertEqual(wrapped("ces/Preview/MenuPi", (0, 2), (0, 19), inkRows), path, "named a row above")
+        XCTAssertEqual(wrapped("ces/Preview/MenuPi", (2, 2), (2, 19), inkRows), path, "named a row below")
+        XCTAssertEqual(wrapped("nowhere/on/screen", (1, 2), (1, 18), inkRows), "nowhere/on/screen")
+    }
+
+    func testWideCharactersBeforeAWrappedPathKeepTheColumns() {
+        // "日本" takes cells 0 to 3, so the path's first part ends in the last column, 19.
+        let rows = ["日本 docs/a/b/c/d/e", "/f.md"]
+        XCTAssertEqual(wrapped("docs/a/b/c/d/e", (0, 5), (0, 19), rows), "docs/a/b/c/d/e/f.md")
+    }
 }
+
