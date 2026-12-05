@@ -996,12 +996,12 @@ final class TmuxSessionController: @unchecked Sendable {
         let expired = renderHolds.filter { $0.value.deadline <= now }.map(\.key)
         for paneID in expired {
             renderHolds.removeValue(forKey: paneID)
-            // Main hears of it before the renderer is woken, so it takes the pane's frame before the half-drawn update.
             let endedAt = ContinuousClock.now
-            DispatchQueue.main.async { self.callbacks.onPaneRenderHoldTimedOut(paneID, endedAt) }
             guard ghostty_tmux_client_end_render_hold(client, paneID.rawValue) == GHOSTTY_TMUX_RESULT_OK else {
                 continue
             }
+            // Main hears of it before the renderer is woken, so it takes the pane's frame before the half-drawn update.
+            DispatchQueue.main.async { self.callbacks.onPaneRenderHoldTimedOut(paneID, endedAt) }
             paneTerminalChanged(paneID)
         }
         scheduleRenderHoldTimer()
