@@ -338,6 +338,32 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
                        title.label)
     }
 
+    /// A window's row shows a dot for each pane running an agent after its pane count, most urgent first, four at
+    /// most, and reads them out; a window with no agent has none. In Dracula and in Latte.
+    func testWindowRowsShowTheirAgentsMostUrgentFirst() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":1,"name":"agents","panes":[2,3,4,5,6,7]},{"id":2,"index":2,"name":"claude","panes":[8]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_AGENT_STATES"] = #"{"2":"0","3":"1","4":"2","5":"1","6":"0","7":"0","8":"1"}"#
+        for theme in ["dracula", "latte"] {
+            app.terminate()
+            if theme == "latte" {
+                app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = #"{"@voicemux-theme":"latte"}"#
+            }
+            launchSeededSimulatorTerminal()
+            app.buttons["terminal.navigation"].tap()
+            let agents = app.buttons["terminal.navigation.window.agents"]
+            XCTAssertTrue(agents.waitForExistence(timeout: 3))
+            let read = NSPredicate(format: "label == %@", "agents, 6 panes, 1 agent needs attention, 2 working, 3 idle")
+            XCTAssertEqual(
+                XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: read, object: agents)], timeout: 5), .completed,
+                "read as \(agents.label)"
+            )
+            XCTAssertEqual(app.buttons["terminal.navigation.window.claude"].label, "claude, 1 pane, 1 agent working")
+            XCTAssertEqual(app.buttons["terminal.navigation.window.window-0"].label, "window-0", "a window with no agent")
+            attach(app.screenshot(), name: "window-agent-dots-\(theme)")
+        }
+    }
+
     func testThePaneSegmentOpensTheWindowsPanes() {
         launchSeededSimulatorTerminal()
         let pane = app.buttons["terminal.navigation.title.pane"]

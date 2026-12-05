@@ -404,6 +404,10 @@ struct SimulatedTmuxServer: Sendable {
         paneCommands[pane] ?? "zsh"
     }
 
+    /// Each pane's `@agent_active`, by pane id, for one running a coding agent (`VOICEMUX_UI_TEST_TMUX_AGENT_STATES`,
+    /// a JSON object such as `{"1":"2","4":"1"}`: 0 idle, 1 working, 2 needs attention); any other pane has none.
+    var paneAgentStates: [UInt64: String] = [:]
+
     /// A command the first pane's shell runs this long after the client follows `@voicemux-hist`, bumping it as
     /// the plugin's prompt hook does (`VOICEMUX_UI_TEST_SHELL_HISTORY_BUMP`, `<ms>:<command>`).
     var historyBump: (after: Duration, command: String)?
@@ -446,6 +450,13 @@ struct SimulatedTmuxServer: Sendable {
             try? JSONDecoder().decode([String: String].self, from: Data($0.utf8))
         }) {
             paneCommands = Dictionary(uniqueKeysWithValues: commands.compactMap { key, value in
+                UInt64(key).map { ($0, value) }
+            })
+        }
+        if let states = environment["VOICEMUX_UI_TEST_TMUX_AGENT_STATES"].flatMap({
+            try? JSONDecoder().decode([String: String].self, from: Data($0.utf8))
+        }) {
+            paneAgentStates = Dictionary(uniqueKeysWithValues: states.compactMap { key, value in
                 UInt64(key).map { ($0, value) }
             })
         }
@@ -561,8 +572,10 @@ struct SimulatedTmuxServer: Sendable {
             return ("", paneRecord(pane, in: window))
         case "list-panes" where command.contains("#{pane_title}"):
             // The navigation menu's titles query: each pane at a shell prompt, or running its `paneCommands` program,
-            // with no agent.
-            return ("", windows.flatMap(\.panes).map { "%\($0)\t\t\(paneCommand(of: $0))\t\(paneCommand(of: $0))\n" }.joined())
+            // with its `paneAgentStates` state, if any.
+            return ("", windows.flatMap(\.panes).map {
+                "%\($0)\t\(paneAgentStates[$0] ?? "")\t\(paneCommand(of: $0))\t\(paneCommand(of: $0))\n"
+            }.joined())
         case "list-panes" where command.contains("-F '#{pane_id};#{pane_current_command};#{pane_current_path}'"):
             // GhosttyKit's metadata refresh for a window's panes: each at a shell prompt in the home folder.
             let shown = target(words, "@").map { id in windows.filter { $0.id == id } } ?? windows
@@ -754,7 +767,8 @@ struct SimulatedTmuxServer: Sendable {
     /// full-screen program. The zoomed pane fills its window.
     private func paneRecord(_ pane: UInt64, in window: Window) -> String {
         let fills = window.panes.count == 1 || (isZoomed(window) && activePane(of: window) == pane)
-        let width = fills ? columns : window.panes.first == pane ? splitWidths.left : splitWidths.right
+        let widths = columnWidths(window.panes.count)
+        let width = fills ? columns : window.panes.firstIndex(of: pane).map { widths[$0] } ?? columns
         let alternate = alternatePanes.contains(pane)
         // After printing its scrollback, the cursor waits on the bottom row and the rest is history. A full-screen
         // program leaves it on its last row too.
@@ -764,17 +778,22 @@ struct SimulatedTmuxServer: Sendable {
         return "%\(pane);\(width);\(rows);0;\(cursorY);1;;;;\(alternate ? 1 : 0);4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;\(history);0;\(rows - 1);8,16;zsh;/home/demo\n"
     }
 
-    /// The widths of the two panes side by side, either side of the column tmux draws between them.
-    private var splitWidths: (left: Int, right: Int) {
-        let left = (columns - 1) / 2
-        return (left, columns - 1 - left)
+    /// The widths of `count` panes side by side, less the column tmux draws between each two; the last takes
+    /// what's left over.
+    private func columnWidths(_ count: Int) -> [Int] {
+        guard count > 1 else { return [columns] }
+        let each = (columns - (count - 1)) / count
+        return Array(repeating: each, count: count - 1) + [columns - (count - 1) - each * (count - 1)]
     }
 
-    /// tmux's layout string for `window`: its one pane, or its first two side by side.
+    /// tmux's layout string for `window`: its one pane, or its panes side by side.
     private func layout(of window: Window) -> String {
-        let (left, right) = splitWidths
+        let widths = columnWidths(window.panes.count)
         let body = if window.panes.count > 1 {
-            "\(columns)x\(rows),0,0{\(left)x\(rows),0,0,\(window.panes[0]),\(right)x\(rows),\(left + 1),0,\(window.panes[1])}"
+            "\(columns)x\(rows),0,0{" + zip(window.panes, widths).enumerated().map { index, pane in
+                let x = widths.prefix(index).reduce(0, +) + index
+                return "\(pane.1)x\(rows),\(x),0,\(pane.0)"
+            }.joined(separator: ",") + "}"
         } else {
             "\(columns)x\(rows),0,0,\(window.panes.first ?? 0)"
         }

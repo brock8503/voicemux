@@ -61,6 +61,52 @@ enum TerminalPaneAgentState: Equatable, Sendable {
         default: return nil
         }
     }
+
+    /// Lower is more urgent: an agent that needs the user, then one at work, then one waiting.
+    var urgency: Int {
+        switch self {
+        case .needsAttention: 0
+        case .working: 1
+        case .idle: 2
+        }
+    }
+}
+
+/// A window's agents, as its row in the navigation menu shows them after its pane count: a dot for each pane
+/// running an agent, most urgent first, at most `cap`, and how many more past those.
+struct TerminalNavigationAgentDots: Equatable {
+    static let cap = 4
+
+    let shown: [TerminalPaneAgentState]
+    let more: Int
+    private let ordered: [TerminalPaneAgentState]
+
+    /// Nil when no pane runs an agent: such a window has no dots.
+    init?(_ states: [TerminalPaneAgentState]) {
+        guard !states.isEmpty else { return nil }
+        ordered = states.sorted { $0.urgency < $1.urgency }
+        shown = Array(ordered.prefix(Self.cap))
+        more = ordered.count - shown.count
+    }
+
+    /// How VoiceOver reads the dots: "1 agent needs attention, 2 working, 1 idle".
+    var accessibilityText: String {
+        let states: [TerminalPaneAgentState] = [.needsAttention, .working, .idle]
+        let groups: [(TerminalPaneAgentState, Int)] = states.compactMap { state in
+            let count = ordered.filter { $0 == state }.count
+            return count > 0 ? (state, count) : nil
+        }
+        return groups.enumerated().map { index, group in
+            let (state, count) = group
+            let noun = index == 0 ? (count == 1 ? " agent" : " agents") : ""
+            let words = switch state {
+            case .needsAttention: count == 1 ? "needs attention" : "need attention"
+            case .working: "working"
+            case .idle: "idle"
+            }
+            return "\(count)\(noun) \(words)"
+        }.joined(separator: ", ")
+    }
 }
 
 /// "session › window › pane": where the user is, as the terminal's top row names it.
@@ -568,6 +614,7 @@ struct TerminalNavigationMenu: View {
                 isCurrent: window.isCurrent,
                 indicator: nil,
                 hasChildren: true,
+                agentDots: TerminalNavigationAgentDots(topology.panes(window.id).compactMap(\.agentState)),
                 onConnect: { onClose(); topology.selectWindow(window.id) },
                 onOpen: { level = .panes(windowID: window.id) }
             )
@@ -704,6 +751,8 @@ private struct TerminalNavigationRow: View {
     var isEnabled = true
     /// Whether the current row is highlighted: the session, window and pane are; a server has its dot.
     var highlightsCurrent = true
+    /// A window's agents, as dots after its detail.
+    var agentDots: TerminalNavigationAgentDots? = nil
     let onConnect: () -> Void
     let onOpen: () -> Void
 
@@ -736,7 +785,17 @@ private struct TerminalNavigationRow: View {
                         .lineLimit(clampsText ? 1 : nil)
                         .truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: !clampsText)
-                    if let detail {
+                    if let detail, let agentDots {
+                        // Never wraps or shortens: the name above gives way instead.
+                        HStack(spacing: 6) {
+                            Text(detail)
+                                .font(VoiceMuxFont.font(.footnote))
+                                .foregroundStyle(.secondary)
+                            TerminalNavigationAgentDotsView(dots: agentDots)
+                        }
+                        .lineLimit(1)
+                        .fixedSize()
+                    } else if let detail {
                         Text(detail)
                             .font(VoiceMuxFont.font(.footnote))
                             .foregroundStyle(.secondary)
@@ -761,7 +820,7 @@ private struct TerminalNavigationRow: View {
             .onTapGesture(perform: onOpen)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(title)
+            .accessibilityLabel(accessibilityTitle)
             .accessibilityValue(isCurrent ? "Current" : "")
             .accessibilityAction { onOpen() }
             .accessibilityIdentifier(identifier)
@@ -773,6 +832,13 @@ private struct TerminalNavigationRow: View {
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.45)
         .overlay(alignment: .top) { TerminalNavigationDivider() }
+    }
+
+    /// The name, and with agents, the detail and what the agents are doing: "logs, 4 panes, 1 agent needs
+    /// attention, 2 working, 1 idle".
+    private var accessibilityTitle: String {
+        guard let agentDots else { return title }
+        return [title, detail, agentDots.accessibilityText].compactMap { $0 }.joined(separator: ", ")
     }
 
     @ViewBuilder
@@ -809,6 +875,25 @@ extension TerminalNavigationRow {
         case .working: "Agent working"
         case .needsAttention: "Agent needs attention"
         }
+    }
+}
+
+/// A window's agent dots: the pane rows' indicator, 8 pt and 4 pt apart, then "+N" for any past the cap.
+private struct TerminalNavigationAgentDotsView: View {
+    let dots: TerminalNavigationAgentDots
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(dots.shown.enumerated()), id: \.offset) { _, state in
+                Circle().fill(TerminalNavigationRow.color(state)).frame(width: 8, height: 8)
+            }
+            if dots.more > 0 {
+                Text("+\(dots.more)")
+                    .font(VoiceMuxFont.font(.footnote))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

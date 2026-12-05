@@ -66,3 +66,32 @@ final class TerminalLocationTitleTests: XCTestCase {
         )
     }
 }
+
+/// A window row's agent dots in the navigation menu.
+final class TerminalNavigationAgentDotsTests: XCTestCase {
+    func testAWindowWithNoAgentHasNoDots() {
+        XCTAssertNil(TerminalNavigationAgentDots([]))
+    }
+
+    func testTheMostUrgentAgentComesFirst() {
+        let dots = TerminalNavigationAgentDots([.idle, .working, .needsAttention, .working])
+        XCTAssertEqual(dots?.shown, [.needsAttention, .working, .working, .idle])
+        XCTAssertEqual(dots?.more, 0)
+    }
+
+    func testPastFourTheRestAreCounted() {
+        let dots = TerminalNavigationAgentDots([.idle, .idle, .working, .needsAttention, .idle, .working])
+        XCTAssertEqual(dots?.shown, [.needsAttention, .working, .working, .idle], "the most urgent four")
+        XCTAssertEqual(dots?.more, 2)
+    }
+
+    func testVoiceOverReadsEachStateOnceMostUrgentFirst() {
+        XCTAssertEqual(
+            TerminalNavigationAgentDots([.idle, .working, .needsAttention, .working])?.accessibilityText,
+            "1 agent needs attention, 2 working, 1 idle"
+        )
+        XCTAssertEqual(TerminalNavigationAgentDots([.needsAttention, .needsAttention])?.accessibilityText, "2 agents need attention")
+        XCTAssertEqual(TerminalNavigationAgentDots([.idle, .working])?.accessibilityText, "1 agent working, 1 idle")
+        XCTAssertEqual(TerminalNavigationAgentDots([.idle])?.accessibilityText, "1 agent idle")
+    }
+}
