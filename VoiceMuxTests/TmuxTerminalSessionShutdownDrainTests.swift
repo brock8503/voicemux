@@ -360,6 +360,43 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         for fixture in [kept, fresh] { await fixture.session.shutdown() }
     }
 
+    /// A held place whose search found nothing skips the next search while the offset and history length stay the
+    /// same, but tmux's new size for the pane, or a clear, can rewrite the history in place at the same length:
+    /// after either, the next change searches again.
+    func testAHistoryRewriteMakesAHeldPlaceSearchAgain() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let renderer = fixture.surface.renderer
+        let managed = try XCTUnwrap(renderer.managedSurface)
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+        let anchor = GhosttyKeptScrollAnchor(
+            position: .rowsAboveBottom(60, cellOffset: 0), topRows: ["not back yet", "nor this", "nor that"]
+        )
+        XCTAssertTrue(managed.restore(anchor), "rows not there are awaited")
+
+        managed.terminalDidChange()
+        managed.terminalDidChange()
+        renderer.noteTmuxSize(columns: 83, rows: 44)
+        renderer.noteTmuxSize(columns: 90, rows: 44)
+        managed.terminalDidChange()
+        managed.terminalDidChange()
+        // The size's hold would take the clear over (the place it keeps); a clear heard of too late holds nothing.
+        managed.endRedrawSettleForInactiveScene()
+        let now = ContinuousClock.now
+        renderer.noteCleared(scannedAt: now - .seconds(1), now: now)
+        managed.terminalDidChange()
+        managed.releaseHeldAnchor()
+
+        let released = logLines(store).first { $0.contains(" anchor.released ") } ?? "no anchor.released"
+        XCTAssertTrue(released.contains(" searches=4 "), released)
+        XCTAssertTrue(released.contains(" skipped=1"), released)
+
+        await fixture.session.shutdown()
+    }
+
     /// Records a surface's `onAnchorSettled` calls.
     @MainActor
     private final class Settlements {

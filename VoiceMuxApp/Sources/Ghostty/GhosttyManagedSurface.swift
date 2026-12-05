@@ -345,6 +345,13 @@ final class GhosttyManagedSurface {
         }
     }
 
+    /// Something that can rewrite the pane's history in place happened (a clear, tmux's new size for the pane, a pause
+    /// that the pane's recapture follows): a held place searches again even with its offset and history length as
+    /// they were (`GhosttyHeldAnchorPolicy.historyRewritten`).
+    func noteHistoryRewritten() {
+        heldAnchor?.historyRewritten(at: .now)
+    }
+
     /// Holds `frame` over the terminal while the redraw a resize starts settles. A resize during a hold keeps
     /// the frame held and waits for quiet again; `frame` is read only when a hold starts. `now` is when the
     /// resize happened, so a hold started for a client size sent counts from that send.

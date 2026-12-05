@@ -345,6 +345,47 @@ final class GhosttyHeldAnchorPolicyTests: XCTestCase {
         XCTAssertEqual(policy.skipped, 0)
     }
 
+    /// tmux's history is full, so a recapture rewrites it in place at the same length, with the viewport at the same
+    /// offset: the skip can't tell. Awaited rows that come back off screen that way are searched for once the
+    /// surface hears of the rewrite (a clear, tmux's size, a pause and recapture), including by a change that comes
+    /// after a stale one already searched again, for `rewriteWindow`.
+    func testRowsRewrittenInPlaceAtTheSameLengthAreSearchedOnceARewriteIsHeardOf() {
+        var pane = FakePane(history: Self.history(600), offset: 300)
+        let anchor = GhosttyKeptScrollAnchor(
+            position: .rowsAboveBottom(290, cellOffset: 0), topRows: ["late line", "x", "y"]
+        )
+        var policy = GhosttyHeldAnchorPolicy(anchor: anchor, isAwaitingRows: true, total: 600, at: at(0))
+        XCTAssertEqual(change(&policy, &pane, at: at(100)), .search)
+        pane.history[200] = "late line"
+        XCTAssertEqual(change(&policy, &pane, at: at(200)), .keep, "a same-length rewrite isn't seen on its own")
+        XCTAssertTrue(policy.isAwaitingRows)
+
+        policy.historyRewritten(at: at(250))
+        pane.history[200] = "still old"
+        XCTAssertEqual(change(&policy, &pane, at: at(260)), .search, "a change from before the recapture")
+        XCTAssertTrue(policy.isAwaitingRows)
+        pane.history[200] = "late line"
+        XCTAssertEqual(change(&policy, &pane, at: at(400)), .search, "the recapture's change was skipped")
+        XCTAssertFalse(policy.isAwaitingRows, "the rows weren't found")
+        XCTAssertEqual(pane.offset, 200)
+        XCTAssertEqual(pane.searches, 3)
+    }
+
+    /// Past the rewrite window, a search that found nothing is skipped again while nothing changes.
+    func testTheSkipComesBackAfterTheRewriteWindow() {
+        var pane = FakePane(history: Self.history(600), offset: 300)
+        let anchor = GhosttyKeptScrollAnchor(
+            position: .rowsAboveBottom(290, cellOffset: 0), topRows: ["never there", "a", "b"]
+        )
+        var policy = GhosttyHeldAnchorPolicy(anchor: anchor, isAwaitingRows: true, total: 600, at: at(0))
+        policy.historyRewritten(at: at(0))
+        XCTAssertEqual(change(&policy, &pane, at: at(100)), .search)
+        XCTAssertEqual(change(&policy, &pane, at: at(200)), .search, "inside the window")
+        let after = GhosttyHeldAnchorPolicy.rewriteWindow / .milliseconds(1)
+        XCTAssertEqual(change(&policy, &pane, at: at(Int(after))), .keep)
+        XCTAssertEqual(pane.searches, 2)
+    }
+
     /// However often the scroll state changes, a hold searches at most `maxSearches` times, then lets go as not
     /// found (the count stands).
     func testSearchesAreCappedPerHold() {

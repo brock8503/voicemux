@@ -15,7 +15,9 @@ import Foundation
 ///
 /// A search that found nothing isn't repeated until the viewport's offset or the history's length changes (an anchor
 /// whose rows hold live text, a spinner line, is never found, and each search reads screens on main), and a hold
-/// searches at most `maxSearches` times.
+/// searches at most `maxSearches` times. A history rewritten in place (tmux's history full, so a recapture keeps its
+/// length) can't be told by offset and length, so the owner reports the events that rewrite it (`historyRewritten`),
+/// and nothing is skipped for `rewriteWindow` after one.
 ///
 /// Found rows are stable once they haven't moved for `stableWindow` (`settleIfStable`): the last screen a reconnect
 /// keeps over the pane gives way only then, so it never shows the place being put back.
@@ -48,6 +50,9 @@ struct GhosttyHeldAnchorPolicy {
     static let stableWindow: Duration = .milliseconds(300)
     /// How many searches a hold runs before it takes its rows as not found.
     static let maxSearches = 20
+    /// How long after a rewrite of the history is heard of that no search is skipped: the rewrite's own change can
+    /// come after others that searched in vain meanwhile (a recapture takes a round trip to tmux).
+    static let rewriteWindow: Duration = .seconds(2)
 
     let anchor: GhosttyKeptScrollAnchor
     let restoredAt: ContinuousClock.Instant
@@ -69,6 +74,8 @@ struct GhosttyHeldAnchorPolicy {
     private(set) var skipped = 0
     /// The viewport's offset and the history's length after the last search, when it found nothing.
     private var fruitless: (offset: UInt64, total: UInt64)?
+    /// Until when no search is skipped, after a rewrite of the history was heard of.
+    private var rewrittenUntil: ContinuousClock.Instant?
     /// The rows are found but not yet stable: they moved, or were found, less than `stableWindow` ago.
     private(set) var isSettling: Bool
     /// When the rows last moved, or were found; the stable window counts from here.
@@ -127,7 +134,8 @@ struct GhosttyHeldAnchorPolicy {
             startSettling(at: now)
             return .found
         }
-        if let fruitless, fruitless.offset == offset, fruitless.total == total {
+        if let fruitless, fruitless.offset == offset, fruitless.total == total,
+           rewrittenUntil.map({ now >= $0 }) ?? true {
             skipped += 1
             return .keep
         }
@@ -151,6 +159,14 @@ struct GhosttyHeldAnchorPolicy {
         lastActivity = now
         startSettling(at: now)
         return true
+    }
+
+    /// Something that can rewrite the pane's history in place happened (a clear, tmux's new size, a pause and
+    /// recapture): the rows may be anywhere now, at the same offset and length, so no search is skipped for
+    /// `rewriteWindow`.
+    mutating func historyRewritten(at now: ContinuousClock.Instant) {
+        fruitless = nil
+        rewrittenUntil = now + Self.rewriteWindow
     }
 
     /// The awaited rows were found: they are stable once they stay put for `stableWindow` from now. Moves before

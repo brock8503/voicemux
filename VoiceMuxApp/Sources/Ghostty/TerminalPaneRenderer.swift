@@ -748,6 +748,8 @@ final class TerminalPaneRenderer {
         let previous = tmuxSize
         tmuxSize = (columns, rows)
         guard let previous, previous != (columns, rows), let managedSurface else { return }
+        // The pane's terminal rewraps, or is recaptured, at the new size.
+        managedSurface.noteHistoryRewritten()
         guard managedSurface.isHoldingRedraw || isOnScreenForRedrawHold else { return }
         managedSurface.beginRedrawSettleForTmuxSize(isSceneActive: sceneActive) { managedSurface.currentFrame() }
     }
@@ -802,6 +804,7 @@ final class TerminalPaneRenderer {
     @discardableResult
     func noteCleared(scannedAt: ContinuousClock.Instant, now: ContinuousClock.Instant = .now) -> ClearOutcome {
         guard let managedSurface else { return .offScreen }
+        managedSurface.noteHistoryRewritten()
         if managedSurface.isHoldingRedraw {
             // A resize's reprint begins with this clear: the end of its update is the reprint's.
             managedSurface.noteRedrawClear()
