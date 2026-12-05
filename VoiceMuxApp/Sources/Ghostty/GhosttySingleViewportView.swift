@@ -950,6 +950,11 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     private func targetMenu(for target: TerminalTapTarget, surfaceID: UUID) -> UIMenu {
         var actions: [UIMenuElement] = []
         switch target.kind {
+        // A local address opens in the drawer's web view, through the server, as a web one does.
+        case .preview(let candidate) where candidate.localhostTarget != nil:
+            actions.append(UIAction(title: "Open", image: UIImage(systemName: "safari")) { [weak self] _ in
+                self?.openTarget(candidate, surfaceID: surfaceID)
+            })
         case .preview(let candidate):
             actions.append(UIAction(title: "Preview", image: UIImage(systemName: "eye")) { [weak self] _ in
                 self?.openTarget(candidate, surfaceID: surfaceID)

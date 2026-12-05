@@ -1,7 +1,8 @@
 import Foundation
 
 /// A web address the terminal printed, found from a tapped cell: the run of URL characters around the cell, joined
-/// over the rows it wraps onto, and the `http://` or `https://` address in that run that covers the cell.
+/// over the rows it wraps onto, and the `http://` or `https://` address in that run that covers the cell, or the
+/// whole run when it is a local address with no scheme (`localhost:5173`).
 ///
 /// A run continues onto the next row when it fills its row's last column and the next row starts, past any
 /// indent, with URL characters. That covers a terminal's soft wrap (full rows, no indent) and a program that
@@ -80,6 +81,7 @@ enum TerminalWebLink {
             }
         }
         starts.sort()
+        if starts.isEmpty { return localMatch(in: run, covering: offset) }
         for (index, start) in starts.enumerated() {
             let limit = index + 1 < starts.count ? starts[index + 1] : run.count
             let candidate = trimmed(run[start..<limit])
@@ -92,6 +94,26 @@ enum TerminalWebLink {
             return (Match(printed: value, url: url), start..<(start + candidate.count))
         }
         return nil
+    }
+
+    /// Opening punctuation a bare local address can follow: `(localhost:3000)`.
+    private static let leadingPunctuation: Set<Character> = ["(", "[", "'"]
+
+    /// A local address printed with no scheme, as dev servers print one: `localhost:5173`, `127.0.0.1:8080/app`.
+    /// The run is all of it, past opening and closing punctuation; `12:30` or `a:b` is none.
+    static func localMatch(in run: [Character], covering offset: Int) -> (match: Match, range: Range<Int>)? {
+        var start = 0
+        while start < run.count, leadingPunctuation.contains(run[start]) { start += 1 }
+        let candidate = trimmed(run[start...])
+        guard offset >= start, offset < start + candidate.count else { return nil }
+        let value = String(candidate)
+        guard let colon = value.firstIndex(of: ":"),
+              !value[value.index(after: colon)...].prefix(while: { $0 != "/" && $0 != "?" && $0 != "#" }).isEmpty,
+              value[value.index(after: colon)...].prefix(while: { $0 != "/" && $0 != "?" && $0 != "#" })
+                .allSatisfy({ $0.isASCII && $0.isNumber }),
+              let local = TerminalPreviewLocalhostTarget(selection: value)
+        else { return nil }
+        return (Match(printed: value, url: local.url), start..<(start + candidate.count))
     }
 
     private static let openingBracket: [Character: Character] = [")": "(", "]": "["]

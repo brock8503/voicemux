@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Checks that the Ghostty fork's copy of the link examples matches VoiceMux's, so the links the renderer colours
+# at rest and the links a tap opens are tested against the same screens.
+#
+#   tools/check-rest-links-vectors [fork-ref]
+#
+# Reads the fork's copy from fork-ref (default kitty/next) in GHOSTTY_SRC (default ~/Development/ghostty-src),
+# without checking anything out.
+set -euo pipefail
+unset CDPATH
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ours="${repo_root}/VoiceMuxTests/Fixtures/rest-links-vectors.json"
+fork="${GHOSTTY_SRC:-${HOME}/Development/ghostty-src}"
+ref="${1:-kitty/next}"
+
+if ! theirs="$(git -C "${fork}" show "${ref}:src/remux/rest_links_vectors.json")"; then
+  echo "Could not read src/remux/rest_links_vectors.json at ${ref} in ${fork}." >&2
+  exit 2
+fi
+if ! diff -u "${ours}" <(printf '%s\n' "${theirs}"); then
+  echo "The fork's link examples (${ref}) differ from VoiceMux's: copy ${ours} to the fork." >&2
+  exit 1
+fi
+echo "Link examples match the fork's (${ref})."
