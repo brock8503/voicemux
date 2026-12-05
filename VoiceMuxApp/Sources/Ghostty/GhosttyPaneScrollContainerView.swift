@@ -82,8 +82,29 @@ enum GhosttyPaneScrollGeometry {
                 return min(maxOffset + ((clamped - maxOffset) / cellHeight).rounded() * cellHeight, slideTop)
             }
         }
-        if maxOffset - clamped < cellHeight / 2 { return maxOffset }
+        if isAtBottom(contentOffsetY: clamped, cellHeight: cellHeight, maxContentOffsetY: maxOffset) {
+            return maxOffset
+        }
         return min((clamped / cellHeight).rounded() * cellHeight, maxOffset)
+    }
+
+    /// Whether `contentOffsetY` shows the pane's bottom row: it is at or past half a row above the scroll view's end
+    /// (`maxContentOffsetY`). A scroll resting there goes to the end (`restingContentOffsetY`), and the surface is
+    /// put on its bottom row (`position(forContentOffsetY:)`), so the two never disagree. The end itself is often a
+    /// little short of the bottom row's offset, as the document's height is a sum of fractional points, and a
+    /// scroll the user lets go of rests on a device pixel; half a row covers both, and keeps the slide's room
+    /// past the end, which only a pane at its bottom row lifts into, a whole bottom.
+    static func isAtBottom(contentOffsetY: CGFloat, cellHeight: CGFloat, maxContentOffsetY: CGFloat) -> Bool {
+        let maxOffset = max(maxContentOffsetY, 0)
+        guard maxOffset > 0 else { return false }
+        return contentOffsetY >= maxOffset - cellHeight / 2
+    }
+
+    /// `rows` as a count of whole rows when it is one but for a float's error (`slideRowTolerance` of a row), so a
+    /// floor of it doesn't land a row short: a row's height in points is rarely an exact float.
+    static func wholeRowsIfNearlyWhole(_ rows: CGFloat) -> CGFloat {
+        let nearest = rows.rounded()
+        return abs(rows - nearest) <= slideRowTolerance ? nearest : rows
     }
 
     /// How far a pane's surface slides up so the cursor and what is drawn below it stay above `cover`, the part of
@@ -162,14 +183,18 @@ enum GhosttyPaneScrollGeometry {
         guard cellHeight.isFinite, cellHeight > 0 else { return nil }
 
         let clampedOffset = min(max(contentOffsetY, 0), max(maxContentOffsetY, 0))
-        let rowDouble = floor(clampedOffset / cellHeight)
         let maxRow = state.maxRow
-        guard rowDouble < CGFloat(maxRow) else {
+        // The end of the scroll view, and the slide's room past it that clamps to the end, is the bottom row.
+        let rows = wholeRowsIfNearlyWhole(clampedOffset / cellHeight)
+        let rowDouble = rows.rounded(.down)
+        guard rowDouble < CGFloat(maxRow),
+              !isAtBottom(contentOffsetY: clampedOffset, cellHeight: cellHeight, maxContentOffsetY: maxContentOffsetY)
+        else {
             return GhosttyPaneScrollPosition(row: maxRow, cellOffset: 0)
         }
 
         let row = min(UInt64(max(rowDouble, 0)), maxRow)
-        let fractional = Double((clampedOffset / cellHeight) - rowDouble)
+        let fractional = Double(rows - rowDouble)
         return GhosttyPaneScrollPosition(
             row: row,
             cellOffset: min(max(fractional, 0), 0.999_999_999)

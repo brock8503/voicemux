@@ -1295,6 +1295,91 @@ extension RedrawSmoothnessUITests {
         }.document)
     }
 
+    /// With the composer and the keyboard up, dragging the pane all the way down its history reaches its bottom
+    /// row, slid: the cursor's row ends above the composer, the ↓ button goes, and nothing drops the pane back a
+    /// row when the finger lifts. The scroll view's end used to map one row short of the bottom for some history
+    /// lengths, from a float's error in a row's fractional height, so the slide's lift went at the rest and the
+    /// cursor fell back under the composer with the ↓ button still up.
+    @MainActor
+    func testDraggingToTheEndWithTheComposerUpReachesTheSlidBottom() throws {
+        launch(redraw: "reprint_on_resize", scrollback: Self.endRoundingScrollback)
+        let field = app.textViews["terminal.composer.field"]
+        let toggle = app.buttons["terminal.composer.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the composer didn't open")
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the composer took no keyboard")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let start = try readRows()
+        XCTAssertEqual(start.rowsAboveBottom, 0, "the pane didn't start at its bottom: \(start)")
+        let startDocument = try readDocument()
+
+        /// A fling in the part of the pane above the composer, from `from` to `to` (fractions of its height), left
+        /// of the middle, where the ↓ button isn't.
+        func fling(from: CGFloat, to: CGFloat) {
+            let a = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: from))
+            let b = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: to))
+            a.press(forDuration: 0.02, thenDragTo: b, withVelocity: .fast, thenHoldForDuration: 0)
+            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        }
+        // Up the history, flung past the slide's room: a drag let go part way down the slid rows would leave the
+        // slide that much shorter, by design, and this test is about the bottom row, not that.
+        for _ in 0..<4 {
+            fling(from: 0.15, to: 0.45)
+            if try readRows().rowsAboveBottom >= start.length { break }
+        }
+        let up = try readRows()
+        let upDocument = try readDocument()
+        XCTAssertGreaterThan(up.rowsAboveBottom, 0, "the flings didn't scroll the pane up: \(up) \(upDocument)")
+        XCTAssertTrue(element("terminal.scrollToBottom").waitForExistence(timeout: 3), "no ↓ button while scrolled up")
+
+        // Down the history to its end and past it with flings, so each comes to rest at the end of the slide's room
+        // (a drag let go part way down the slid rows leaves the slide there, by design), until one moves nothing.
+        var last = (try readRows().offset, try readDocument()["offsetY"] ?? 0)
+        for _ in 0..<10 {
+            fling(from: 0.4, to: 0.1)
+            let now = (try readRows().offset, try readDocument()["offsetY"] ?? 0)
+            if now.0 == last.0, abs(now.1 - last.1) < 0.5 { break }
+            last = now
+        }
+        let samples = (0..<6).compactMap { _ -> (Rows, [String: Double])? in
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+            guard let rows = try? readRows(), let document = try? readDocument() else { return nil }
+            return (rows, document)
+        }
+        attachScreenshot("dragged_to_end")
+        let (rows, document) = try XCTUnwrap(samples.last)
+        record("DraggedToTheEnd", [("start", "\(start)"), ("start_document", "\(startDocument)"), ("end", "\(rows)"),
+                                   ("end_document", "\(document)")])
+        XCTAssertEqual(rows.offset, rows.maxRow, "the flings stopped short of the bottom row: \(rows)")
+        XCTAssertFalse(element("terminal.scrollToBottom").exists, "the ↓ button stayed at the bottom: \(rows)")
+        let slide = document["slide"] ?? 0
+        let cell = document["cellHeight"] ?? 0
+        XCTAssertGreaterThan(slide, 0, "the pane didn't slide above the composer: \(document)")
+        let paneTop: Double = document["screenY"] ?? 0
+        let surfaceTop: Double = (document["surfaceY"] ?? 0) - (document["offsetY"] ?? 0)
+        let cursorRow: Double = document["cursorBottom"] ?? 0
+        let cursorBottom = paneTop + surfaceTop + cursorRow
+        XCTAssertLessThanOrEqual(
+            cursorBottom + cell, field.frame.minY + 0.5,
+            "the cursor's row and the one under it don't end above the composer: \(document)"
+        )
+        for (sampleRows, sampleDocument) in samples {
+            XCTAssertEqual(sampleRows.offset, sampleRows.maxRow, "the pane dropped back off its bottom: \(sampleRows)")
+            let lift: Double = (sampleDocument["offsetY"] ?? 0) - (sampleDocument["surfaceY"] ?? 0)
+            XCTAssertEqual(
+                lift, sampleDocument["slide"] ?? -1,
+                accuracy: 0.5, "the slide's lift dropped after the fling: \(sampleDocument)"
+            )
+        }
+    }
+
+    /// How many lines the pane prints before `testDraggingToTheEndWithTheComposerUpReachesTheSlidBottom`: on this
+    /// simulator's iPhone (53 px rows at 3x in an 883.3 pt pane of 33 rows), a history whose scroll view end
+    /// mapped a row short of the bottom before the fix (about one length in six does).
+    private static let endRoundingScrollback = 143
+
     /// Drags `sheet` by its top edge down to `y`, a fraction of the screen's height.
     @MainActor
     private func dragSheetDown(_ sheet: XCUIElement, toY y: CGFloat) {
