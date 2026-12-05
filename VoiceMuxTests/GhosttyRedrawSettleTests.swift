@@ -263,6 +263,33 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertEqual(settle.deadline, at(2000) + GhosttyRedrawSettle.cap, "the cap still bounds the whole hold")
     }
 
+    /// A resize once the reprint has begun waits for quiet from the resize, but the hold keeps its start, so its
+    /// duration and its time to first output still count from when it began.
+    func testAResizeAfterOutputMovesTheQuietWindowNotTheStart() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0))
+        settle.noteOutput(at: at(100))
+        XCTAssertEqual(settle.deadline, at(220))
+        XCTAssertFalse(settle.begin(.resize, at: at(200)))
+        XCTAssertEqual(settle.deadline, at(320))
+        XCTAssertNil(settle.expire(at: at(220)))
+        XCTAssertEqual(settle.expire(at: at(320)), .init(
+            cause: .resize, ending: .quiet, duration: .milliseconds(320), outputs: 1, firstOutput: .milliseconds(100)
+        ))
+    }
+
+    /// An armed hold whose wait the resizes keep restarting still ends at `cap` from its start, as `cap`.
+    func testAnArmedHoldEndsAtTheCapFromItsStart() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.clear, at: at(0))
+        XCTAssertFalse(settle.begin(.resize, at: at(1500)))
+        XCTAssertEqual(settle.deadline, at(0) + GhosttyRedrawSettle.cap)
+        XCTAssertNil(settle.expire(at: at(1999)))
+        XCTAssertEqual(settle.expire(at: at(2000)), .init(
+            cause: .clear, ending: .cap, duration: .milliseconds(2000), outputs: 0, firstOutput: nil
+        ))
+    }
+
     /// Pane switches and anchor searches keep the short cap and count quiet from their start.
     func testPaneSwitchAndAnchorSearchAreNotArmed() {
         var settle = GhosttyRedrawSettle()
