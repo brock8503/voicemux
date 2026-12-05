@@ -43,8 +43,7 @@ struct ComposerMisspelling: Equatable {
         var found: [ComposerMisspelling] = []
         for word in Self.checkableWords(in: string) where NSMaxRange(word) != caret {
             let candidate = string.substring(with: word)
-            guard !vocabulary.isIgnored(candidate) else { continue }
-            let miss = checker.rangeOfMisspelledWord(
+                let miss = checker.rangeOfMisspelledWord(
                 in: text, range: word, startingAt: word.location, wrap: false, language: language
             )
             if miss.location != NSNotFound {
@@ -54,11 +53,13 @@ struct ComposerMisspelling: Equatable {
         return found
     }
 
-    /// Up to three replacements for `misspelling`, best first.
+    /// Up to `maximumGuesses` replacements for `misspelling`, best first: three show, the rest scroll.
     func guesses(for misspelling: ComposerMisspelling, in text: String) -> [String] {
         let guesses = checker.guesses(forWordRange: misspelling.range, in: text, language: language) ?? []
-        return Array(guesses.prefix(3))
+        return Array(guesses.prefix(Self.maximumGuesses))
     }
+
+    static let maximumGuesses = 8
 
     /// The plain words of `string`: each whitespace-separated token, less the punctuation around it, when what
     /// is left is letters and apostrophes, not all capitals and not camel case.
@@ -150,18 +151,6 @@ struct ComposerMisspelling: Equatable {
         }
     }
 
-    private var ignored: Set<String> = []
-
-    /// Ignore leaves a word alone in every composer until the app quits, as iOS's Ignore does.
-    func ignore(_ word: String) {
-        ignored.insert(word.lowercased())
-        VoiceMuxLog.info(.app, "spelling.ignore", ["ignored": ignored.count])
-    }
-
-    func isIgnored(_ word: String) -> Bool {
-        ignored.contains(word.lowercased())
-    }
-
     /// Every word taught so far, for the tests.
     var taughtWords: Set<String> { taught }
 }
@@ -218,7 +207,8 @@ enum ShellWordList {
 }
 
 /// One composer's spelling: it draws the red underline on the text view and, when the caret lands on an
-/// underlined word, offers that word's replacements and Ignore in the bar above the composer.
+/// underlined word, offers that word's replacements in the bar on top of the keyboard
+/// (`ComposerSuggestionBar`). Typing, or moving the caret off the word, closes the bar.
 @MainActor final class ComposerSpellingModel: ObservableObject {
     struct Choices: Equatable {
         let misspelling: ComposerMisspelling
@@ -291,14 +281,6 @@ enum ShellWordList {
         textView.replace(textRange, withText: guess)
         onTextReplaced?(textView.text)
         recheck(textView, typingAt: nil)
-        self.choices = nil
-    }
-
-    /// Leaves the word alone in every composer until the app quits.
-    func ignore() {
-        guard let choices else { return }
-        checker.vocabulary.ignore(choices.misspelling.word)
-        if let textView { recheck(textView, typingAt: nil) }
         self.choices = nil
     }
 

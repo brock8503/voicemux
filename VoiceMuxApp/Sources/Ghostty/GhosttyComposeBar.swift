@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 
@@ -433,20 +434,6 @@ struct GhosttyComposeBar: View {
             }
         }
 #endif
-        // Above the bar, over the terminal, so offering choices doesn't move the composer.
-        .overlay(alignment: .top) {
-            if let choices = spelling.choices, allowsInput, !dictationPhase.isActive {
-                ComposerSpellingBar(
-                    choices: choices,
-                    accent: Color(uiColor: AgentAccent.uiColor(.fill, theme: appTheme)),
-                    identifier: options.identifier(".spelling"),
-                    onPick: { spelling.pick($0) },
-                    onIgnore: { spelling.ignore() }
-                )
-                .offset(y: -(ComposerSpellingBar.height + 10))
-                .transition(.opacity.animation(.easeOut(duration: 0.12)))
-            }
-        }
 #if DEBUG
         .overlay {
             if VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TESTING"] == "1" {
@@ -676,6 +663,7 @@ struct GhosttyComposeBar: View {
                     onResponderAttached: onKeyboardResponderAttached,
                     onPasteAttachment: options.allowsAttachments ? onPasteAttachment : nil,
                     identifier: options.identifier(".field"),
+                    spellingIdentifier: options.identifier(".spelling"),
                     accessibilityLabel: composerAccessibilityLabel,
                     isDimmed: !options.isInputEnabled,
                     onHardwareReturn: options.onHardwareReturn,
@@ -1087,6 +1075,8 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
     let onResponderAttached: () -> Void
     let onPasteAttachment: (() -> Bool)?
     let identifier: String
+    /// The spelling row's, and its replacements' (`.guess.N`), identifiers start with this.
+    let spellingIdentifier: String
     /// What VoiceOver calls the field: its placeholder without the ellipsis.
     let accessibilityLabel: String
     /// Grey text, as a draft left in a bar that takes no input shows.
@@ -1120,6 +1110,12 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         ComposerSpellCheckingTraits.apply(to: textView)
         let coordinator = context.coordinator
         spelling.onTextReplaced = { [weak coordinator] text in coordinator?.parent.text = text }
+        // The choices for a tapped word ride on top of the keyboard.
+        let suggestionsIdentifier = spellingIdentifier
+        coordinator.choicesSubscription = spelling.$choices.removeDuplicates().sink { [weak textView, weak spelling] choices in
+            guard let textView, let spelling else { return }
+            textView.showSuggestions(choices, identifier: suggestionsIdentifier) { spelling.pick($0) }
+        }
         textView.textContainerInset = UIEdgeInsets(top: 5, left: 0, bottom: 5, right: 0)
         textView.textContainer.lineFragmentPadding = 4
         textView.isScrollEnabled = false
@@ -1200,6 +1196,7 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         var isSettingText = false
         /// Set from a keystroke until its changes land, so the caret's move isn't taken for a tap.
         private var isTyping = false
+        var choicesSubscription: AnyCancellable?
 
         init(parent: GhosttyComposerTextView) {
             self.parent = parent
@@ -1293,6 +1290,27 @@ private struct GhosttyComposeBarPerfMarker: View {
 #endif
 
 final class GhosttyComposerUITextView: UITextView {
+    private var suggestionBar: ComposerSuggestionBar?
+
+    /// Puts the spelling choices on top of the keyboard, or takes them off. Without choices there is no
+    /// accessory at all, so the keyboard is the terminal's height.
+    func showSuggestions(
+        _ choices: ComposerSpellingModel.Choices?, identifier: String, onPick: @escaping (String) -> Void
+    ) {
+        guard let choices, !choices.guesses.isEmpty else {
+            guard inputAccessoryView != nil else { return }
+            inputAccessoryView = nil
+            reloadInputViews()
+            return
+        }
+        let bar = suggestionBar ?? ComposerSuggestionBar(identifier: identifier)
+        suggestionBar = bar
+        bar.show(choices.guesses, for: choices.misspelling.word, identifier: identifier, onPick: onPick)
+        guard inputAccessoryView !== bar else { return }
+        inputAccessoryView = bar
+        reloadInputViews()
+    }
+
     /// False while a send is in flight. The field then takes no pasted attachment either: the send clears the draft it
     /// took, which would drop one added meanwhile.
     var allowsUserEdits = true
@@ -1909,60 +1927,6 @@ struct GhosttyComposerAttachmentMenu: View {
         return model.items.indices
             .first { Layout.rowFrame(at: $0, in: menu).contains(location) }
             .map { model.items[$0] }
-    }
-}
-
-/// The choices for an underlined word, in a glass capsule above the composer: its replacements, the best in the
-/// accent, then Ignore.
-private struct ComposerSpellingBar: View {
-    let choices: ComposerSpellingModel.Choices
-    let accent: Color
-    let identifier: String
-    let onPick: (String) -> Void
-    let onIgnore: () -> Void
-
-    static let height: CGFloat = 40
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(choices.guesses.enumerated()), id: \.offset) { index, guess in
-                choice(guess, color: index == 0 ? accent : .primary) { onPick(guess) }
-                    .accessibilityLabel("Replace with \(guess)")
-                    .accessibilityIdentifier("\(identifier).guess.\(index)")
-                divider
-            }
-            choice(choices.guesses.isEmpty ? "No Guesses \u{00B7} Ignore" : "Ignore", color: .primary, action: onIgnore)
-                .accessibilityLabel("Ignore \(choices.misspelling.word)")
-                .accessibilityIdentifier("\(identifier).ignore")
-        }
-        .padding(.horizontal, 4)
-        .frame(height: Self.height)
-        .ghosttyChromeGlass(in: Capsule(), isInteractive: false)
-        .fixedSize()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Spelling of \(choices.misspelling.word)")
-        .accessibilityIdentifier(identifier)
-    }
-
-    private func choice(_ title: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button {
-            Haptic.chromeControlPress()
-            action()
-        } label: {
-            Text(title)
-                .font(VoiceMuxFont.terminalInput)
-                .foregroundStyle(color)
-                .padding(.horizontal, 12)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var divider: some View {
-        Rectangle()
-            .fill(Color.primary.opacity(0.14))
-            .frame(width: 0.5, height: 20)
     }
 }
 

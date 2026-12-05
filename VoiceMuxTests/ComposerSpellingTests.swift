@@ -103,17 +103,28 @@ final class ComposerSpellingTests: XCTestCase {
         XCTAssertEqual(checker.misspellings(in: typing).map(\.word), ["scrol"])
     }
 
-    func testGuessesOfferTheRightWordAndIgnoreClearsTheFlag() {
-        let vocabulary = ComposerVocabulary()
-        let checker = ComposerSpellChecker(vocabulary: vocabulary, language: "en_US")
+    func testGuessesOfferTheRightWord() {
+        let checker = ComposerSpellChecker(vocabulary: ComposerVocabulary(), language: "en_US")
         let text = "please refacter it"
         let miss = try! XCTUnwrap(checker.misspellings(in: text).first)
         XCTAssertEqual(miss.range, NSRange(location: 7, length: 8))
         let guesses = checker.guesses(for: miss, in: text)
         XCTAssertTrue(guesses.contains("refactor"), "\(guesses)")
-        XCTAssertLessThanOrEqual(guesses.count, 3)
+        XCTAssertLessThanOrEqual(guesses.count, ComposerSpellChecker.maximumGuesses)
+    }
 
-        vocabulary.ignore("Refacter")
-        XCTAssertEqual(checker.misspellings(in: text), [])
+    /// The bar is the keyboard's width whatever it holds: three fill it, more scroll sideways.
+    func testTheSuggestionBarScrollsRatherThanGrowing() {
+        let bar = ComposerSuggestionBar(identifier: "bar")
+        bar.frame = CGRect(x: 0, y: 0, width: 402, height: ComposerSuggestionBar.height)
+        bar.show(["the", "ten", "tea"], for: "teh", identifier: "bar") { _ in }
+        bar.layoutIfNeeded()
+        XCTAssertFalse(bar.scrollsSideways)
+        XCTAssertEqual(bar.frame.width, 402)
+
+        bar.show(["the", "ten", "tea", "tbh", "yeh", "meh", "tech", "eh"], for: "teh", identifier: "bar") { _ in }
+        bar.layoutIfNeeded()
+        XCTAssertTrue(bar.scrollsSideways)
+        XCTAssertEqual(bar.frame.width, 402, "the bar grew")
     }
 }

@@ -625,36 +625,62 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(awake.waitForValue("off", timeout: 5), "the screen stayed held on after dictation stopped")
     }
 
-    /// The composer underlines a misspelling but not shell words; tapping the word offers replacements, and
-    /// picking one puts it in place of the word.
+    /// The composer underlines a misspelling but not shell words. Tapping the word brings a row of
+    /// replacements onto the keyboard, between the composer and the keys; picking one puts it in place of the
+    /// word and takes the row away. The row is never wider than the screen, has no Ignore, and scrolls when
+    /// more than three replacements are offered.
     func testComposerUnderlinesAMisspellingAndOffersReplacements() {
         launchSeededSimulatorTerminal(attachesTmux: false)
         app.buttons["terminal.composer.toggle"].tap()
         let field = app.textViews["terminal.composer.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 3))
         field.tap()
-        field.typeText("please refacter, grep kubectl rg ")
+        field.typeText("please refacter, teh grep kubectl rg ")
 
         let flagged = app.descendants(matching: .any)["terminal.composer.spelling.flagged"]
         XCTAssertTrue(flagged.waitForExistence(timeout: 3))
-        XCTAssertTrue(flagged.waitForValue("refacter", timeout: 3), "underlined \(flagged.value ?? "")")
+        XCTAssertTrue(flagged.waitForValue("refacter teh", timeout: 3), "underlined \(flagged.value ?? "")")
+        let firstGuess = app.buttons["terminal.composer.spelling.guess.0"]
+        XCTAssertFalse(firstGuess.exists, "the row showed before a word was tapped")
 
-        // One line: a tap level with it, in the middle of the word's characters (11 in, of a monospaced line),
-        // puts the caret in the word.
-        let characterWidth = field.frame.width / 40
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-            .withOffset(CGVector(dx: 4 + characterWidth * 11, dy: 0)).tap()
-        XCTAssertTrue(app.buttons["terminal.composer.spelling.guess.0"].waitForExistence(timeout: 3),
-                      "tapping the word offered nothing")
-        XCTAssertTrue(app.buttons["terminal.composer.spelling.ignore"].exists)
+        tapCharacter(11, in: field)
+        XCTAssertTrue(firstGuess.waitForExistence(timeout: 3), "tapping the word offered nothing")
+        let key = app.keyboards.keys.element(boundBy: 0)
+        XCTAssertGreaterThanOrEqual(firstGuess.frame.minY, field.frame.maxY, "the row isn't below the composer")
+        XCTAssertLessThanOrEqual(firstGuess.frame.maxY, key.frame.minY, "the row isn't above the keys")
+        XCTAssertFalse(app.buttons["Ignore"].exists)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ignore'")).firstMatch.exists)
+        let bar = app.descendants(matching: .any)["terminal.composer.spelling"].firstMatch
+        if bar.exists { XCTAssertLessThanOrEqual(bar.frame.width, app.frame.width, "the row is wider than the screen") }
+
         // The checker's order can differ between devices; the right word is among the choices.
         let guess = app.buttons.matching(NSPredicate(format: "label == %@", "Replace with refactor")).firstMatch
         XCTAssertTrue(guess.exists, "refactor wasn't offered")
-
         guess.tap()
-        XCTAssertTrue(field.waitForValue("please refactor, grep kubectl rg ", timeout: 3))
-        XCTAssertTrue(flagged.waitForValue("", timeout: 3), "still underlined \(flagged.value ?? "")")
-        XCTAssertFalse(guess.exists, "the choices stayed up")
+        XCTAssertTrue(field.waitForValue("please refactor, teh grep kubectl rg ", timeout: 3))
+        XCTAssertTrue(flagged.waitForValue("teh", timeout: 3), "still underlined \(flagged.value ?? "")")
+        XCTAssertTrue(firstGuess.waitForNonExistence(timeout: 3), "the row stayed up after a pick")
+
+        // "teh" has more replacements than fit: the fourth sits at the edge until the row is swiped.
+        tapCharacter(18, in: field)
+        XCTAssertTrue(firstGuess.waitForExistence(timeout: 3))
+        let fourth = app.buttons["terminal.composer.spelling.guess.3"]
+        XCTAssertTrue(fourth.exists, "fewer than four replacements for teh")
+        XCTAssertGreaterThan(fourth.frame.maxX, app.frame.maxX, "the fourth replacement fit without scrolling")
+        firstGuess.swipeLeft()
+        XCTAssertLessThanOrEqual(fourth.frame.maxX, app.frame.maxX + 1, "the row didn't scroll")
+
+        // Typing closes the row without a pick.
+        field.typeText("x")
+        XCTAssertTrue(firstGuess.waitForNonExistence(timeout: 3), "typing left the row up")
+    }
+
+    /// Taps the middle of character `index` of the composer's single, monospaced line: about 46 characters
+    /// across the field at the default font size.
+    private func tapCharacter(_ index: Int, in field: XCUIElement) {
+        let characterWidth = field.frame.width / 46
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: 4 + characterWidth * (CGFloat(index) + 0.5), dy: 0)).tap()
     }
 
     func testComposerDictationStopAndCancelFlow() {
