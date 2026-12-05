@@ -661,7 +661,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(flagged.waitForValue("teh", timeout: 3), "still underlined \(flagged.value ?? "")")
         XCTAssertTrue(firstGuess.waitForNonExistence(timeout: 3), "the row stayed up after a pick")
 
-        // "teh" has more replacements than fit: the fourth sits at the edge until the row is swiped.
+        // "teh" has more replacements than fit: the fourth sits at the edge until the row is swiped. The caret is
+        // moved to the end first: the pick left it three characters from "teh", where a press held a little long
+        // (a synthesized tap on a busy machine) starts UIKit's caret drag, which, cancelled by the tap, puts the
+        // caret back and opens the edit menu.
+        tapCharacter(40, in: field)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         tapCharacter(18, in: field)
         XCTAssertTrue(firstGuess.waitForExistence(timeout: 3))
         let fourth = app.buttons["terminal.composer.spelling.guess.3"]
