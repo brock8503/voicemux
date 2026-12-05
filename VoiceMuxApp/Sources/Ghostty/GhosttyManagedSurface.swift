@@ -875,6 +875,12 @@ final class GhosttyManagedSurface {
     private func placeAfterClear(_ place: ClearedPlace, after summary: GhosttyRedrawSettle.Summary) {
         onRedrawSettled?(summary)
         awaitsResizeChange = false
+        // Each hold gets its own interval, with its own ending; the frame stays over both.
+        endRedrawHoldSignpost("ended=\(summary.ending.rawValue) outputs=\(summary.outputs)")
+        redrawHoldSignpost = Self.signposter.beginInterval(
+            "Redraw hold", id: Self.signposter.makeSignpostID(),
+            "cause=\(GhosttyRedrawSettle.Cause.anchorSearch.rawValue, privacy: .public)"
+        )
         let now = ContinuousClock.now
         redrawSettle.begin(.anchorSearch, at: now)
         redrawSettle.awaitPlace(by: now + GhosttyHeldAnchorPolicy.limit)
