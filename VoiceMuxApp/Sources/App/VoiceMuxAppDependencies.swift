@@ -78,6 +78,7 @@ struct VoiceMuxAppDependencies: Sendable {
         _ trustedHostStore: TrustedHostStore,
         _ sshRootService: VoiceMuxSSHRootService
     ) -> TerminalPreviewClient?
+    private let serverFileReader: ServerFileReader
     private let tmuxSessionDiscoverer: @Sendable (
         _ target: SessionTarget,
         _ trustedHostStore: TrustedHostStore,
@@ -128,6 +129,8 @@ struct VoiceMuxAppDependencies: Sendable {
             _ trustedHostStore: TrustedHostStore,
             _ sshRootService: VoiceMuxSSHRootService
         ) -> TerminalPreviewClient?)? = nil,
+        // nil: read over SFTP, on `sftpSessions`.
+        serverFileReader: ServerFileReader? = nil,
         tmuxSessionDiscoverer: @escaping @Sendable (
             _ target: SessionTarget,
             _ trustedHostStore: TrustedHostStore,
@@ -173,6 +176,16 @@ struct VoiceMuxAppDependencies: Sendable {
                 trustedHostStore: trustedHostStore,
                 sshRootService: sshRootService,
                 sftpSessions: sftpSessions
+            )
+        }
+        self.serverFileReader = serverFileReader ?? { target, trustedHostStore, sshRootService, path, maximumByteCount in
+            try await Self.liveServerFileReader(
+                target: target,
+                trustedHostStore: trustedHostStore,
+                sshRootService: sshRootService,
+                sftpSessions: sftpSessions,
+                path: path,
+                maximumByteCount: maximumByteCount
             )
         }
         self.tmuxSessionDiscoverer = tmuxSessionDiscoverer
@@ -317,6 +330,19 @@ struct VoiceMuxAppDependencies: Sendable {
     /// Previews of the target server's files and local web pages, whichever backend its session runs.
     func makeTerminalPreviewClient(for target: SessionTarget) -> TerminalPreviewClient? {
         terminalPreviewClientFactory(target, trustedHostStore, sshRootService)
+    }
+
+    typealias ServerFileReader = @Sendable (
+        _ target: SessionTarget,
+        _ trustedHostStore: TrustedHostStore,
+        _ sshRootService: VoiceMuxSSHRootService,
+        _ path: String,
+        _ maximumByteCount: UInt64
+    ) async throws -> Data
+
+    /// A small file on the target server, read whole over SFTP; refused past `maximumByteCount`.
+    func readServerFile(for target: SessionTarget, path: String, maximumByteCount: UInt64) async throws -> Data {
+        try await serverFileReader(target, trustedHostStore, sshRootService, path, maximumByteCount)
     }
 
     func discoverTmuxSessions(for target: SessionTarget) async throws -> SessionListing {
@@ -475,6 +501,33 @@ struct VoiceMuxAppDependencies: Sendable {
                 rootConfiguration: rootConfiguration
             )
         )
+    }
+
+    /// On the server's transfer connection, like previews, so terminal traffic stays on the interactive one.
+    private static func liveServerFileReader(
+        target: SessionTarget,
+        trustedHostStore: TrustedHostStore,
+        sshRootService: VoiceMuxSSHRootService,
+        sftpSessions: VoiceMuxTransferSFTPSessions,
+        path: String,
+        maximumByteCount: UInt64
+    ) async throws -> Data {
+        let rootConfiguration = transferSSHRootConfiguration(
+            for: target,
+            trustedHostStore: trustedHostStore,
+            tailscaleSSHCheckChallengeBroker: sshRootService.tailscaleSSHCheckChallengeBroker
+        )
+        let provider = VoiceMuxCitadelSFTPClientProvider(
+            sshRootService: sshRootService,
+            sessions: sftpSessions,
+            rootKey: VoiceMuxSSHRootKey(target: target, purpose: .transfer),
+            rootConfiguration: rootConfiguration,
+            operationTimeout: VoiceMuxConnectionTimeouts.sftpOperation
+        )
+        let loader = TerminalPreviewFileLoader(provider: provider, maximumByteCount: maximumByteCount)
+        // The resource removes its local copy when it goes.
+        let resource = try await loader.load(remotePath: path)
+        return try Data(contentsOf: resource.url)
     }
 
     private static func liveTmuxSessionDiscoverer(
@@ -724,6 +777,8 @@ struct VoiceMuxAppDependencies: Sendable {
             },
             // The simulated server has no files to preview.
             terminalPreviewClientFactory: { _, _, _ in nil },
+            // Nor any file to read.
+            serverFileReader: { _, _, _, _, _ in throw CocoaError(.fileNoSuchFile) },
             // UI tests reach no real server: discovery and verification
             // answer like a server that signs in and whose tmux has only the
             // seeded session, if any.

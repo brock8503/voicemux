@@ -209,6 +209,11 @@ Besides settings, the config can define what the user taps
 - collections (`@voicemux-collection-<name>`): palette tabs of aliases.
   `StarterVisibility` hides the built-in starter shortcuts the user never
   touched when a server brings its own collections or turns them off.
+- spelling words (`@voicemux-words`, and the file `@voicemux-words-file`
+  names, read over SFTP up to 64 KB on each live read): words the composers'
+  spell checker should know. `TmuxComposerWords` gives them, with the
+  server's alias and collection names, to `ComposerVocabulary`, and drops a
+  server's when its config goes. The words are never logged, only counts.
 
 `InputSurfaceResolver.items(kind:profile:...)` decides what the toolbar and
 the composer row show for the focused pane: the app's tmux list, else tmux's

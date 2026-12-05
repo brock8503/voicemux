@@ -59,7 +59,10 @@ extension XCTestCase {
         agentMicrophonePermission: (any AgentMicrophonePermission)? = nil,
         composer: GhosttyComposerModel? = nil,
         reconnectLog: VoiceMuxReconnectLog = VoiceMuxReconnectLog(),
-        logger: VoiceMuxLogger = .shared
+        logger: VoiceMuxLogger = .shared,
+        serverFileReader: VoiceMuxAppDependencies.ServerFileReader? = nil,
+        // Not the shared one by default: a test's words would stay learned on the simulator.
+        composerVocabulary: ComposerVocabulary = ComposerVocabulary(learn: { _ in }, hasLearned: { _ in false })
     ) -> VoiceMuxRootModelHarness {
         let profileRepository = TestConnectionProfileRepository(
             servers: servers,
@@ -100,6 +103,7 @@ extension XCTestCase {
             sshConnectionPrewarmer: resolvedSSHConnectionPrewarmer,
             sshConnectionChecker: sshConnectionChecker ?? { _, _ in },
             attachmentTransferServiceFactory: resolvedAttachmentTransferServiceFactory,
+            serverFileReader: serverFileReader ?? { _, _, _, _, _ in throw CocoaError(.fileNoSuchFile) },
             tmuxSessionDiscoverer: { target, trustedHostStore, sshRootService in
                 SessionListing(
                     executablePath: VoiceMuxRootModelTests.tmuxPath,
@@ -123,6 +127,7 @@ extension XCTestCase {
                 composer: composer ?? GhosttyComposerModel(),
                 reconnectLog: reconnectLog,
                 logger: logger,
+                composerVocabulary: composerVocabulary,
                 makeNetworkPathObserver: { onUsablePathChange in
                     networkPath.attach(onUsablePathChange)
                     return networkPath

@@ -619,6 +619,10 @@ final class VoiceMuxRootModel: ObservableObject {
     @Published private(set) var deviceShortcuts: [Shortcut] = []
     /// The tmux config cache's writes, run one after another so a delete never lands before an earlier save.
     private var tmuxConfigCacheWrites: Task<Void, Never>?
+    /// The spelling words each server's tmux config gives the composers.
+    let composerWords: TmuxComposerWords
+    /// Each server's words file being read, by the path it was asked for.
+    private var wordsFileLoads: [UUID: (path: String, task: Task<Void, Never>)] = [:]
     @Published private(set) var activeSessions: [ActiveTerminalSession] = [] {
         didSet { refreshAgentContext() }
     }
@@ -828,6 +832,7 @@ final class VoiceMuxRootModel: ObservableObject {
         composer: GhosttyComposerModel = GhosttyComposerModel(),
         reconnectLog: VoiceMuxReconnectLog = .shared,
         logger: VoiceMuxLogger = .shared,
+        composerVocabulary: ComposerVocabulary = .shared,
         makeNetworkPathObserver: (
             @escaping @Sendable () -> Void
         ) -> any VoiceMuxNetworkPathObserving = { VoiceMuxNetworkPathObserver(onUsablePathChange: $0) }
@@ -835,6 +840,7 @@ final class VoiceMuxRootModel: ObservableObject {
         self.dependencies = dependencies
         self.reconnectLog = reconnectLog
         self.logger = logger
+        self.composerWords = TmuxComposerWords(vocabulary: composerVocabulary)
         let networkRelay = VoiceMuxNetworkPathRelay()
         self.networkPathObserver = makeNetworkPathObserver {
             Task { await dependencies.checkSSHConnections(reason: VoiceMuxSSHRootService.networkCheckReason) }
@@ -3101,6 +3107,8 @@ final class VoiceMuxRootModel: ObservableObject {
         let config = TmuxVoiceMuxConfig.parse(options)
         logTmuxConfigApplied(config, optionCount: options.count, server: server, source: "live")
         setTmuxConfig(config, serverID: serverID)
+        // Every live read reads the file again, so an edit to it is picked up when the options are.
+        loadWordsFile(config.wordsFile, server: server, again: true)
     }
 
     /// Applies the server's cached options, so a session opens with them before its first read. A live read, or
@@ -3118,6 +3126,65 @@ final class VoiceMuxRootModel: ObservableObject {
         let config = TmuxVoiceMuxConfig.parse(entry.options)
         logTmuxConfigApplied(config, optionCount: entry.options.count, server: server, source: "cache")
         setTmuxConfig(config, serverID: server.id)
+        loadWordsFile(config.wordsFile, server: server, again: false)
+    }
+
+    /// Reads the server's words file over SFTP and gives its words to the composers. A file that is missing, too
+    /// large or can't be read leaves its words out, and is logged. `again` reads a path already read.
+    private func loadWordsFile(_ path: String?, server: SavedServer, again: Bool) {
+        let serverID = server.id
+        guard let path else {
+            wordsFileLoads.removeValue(forKey: serverID)?.task.cancel()
+            composerWords.setFileWords([], serverID: serverID)
+            return
+        }
+        if !again, wordsFileLoads[serverID]?.path == path { return }
+        wordsFileLoads[serverID]?.task.cancel()
+        let task = Task { [weak self] in
+            guard let words = await self?.readWordsFile(path, server: server),
+                  let self, !Task.isCancelled, self.tmuxConfigs[serverID]?.wordsFile == path
+            else { return }
+            self.composerWords.setFileWords(words, serverID: serverID)
+        }
+        wordsFileLoads[serverID] = (path, task)
+    }
+
+    /// The words in the file, or nil if it can't be read. Never logs the words, nor the path.
+    private func readWordsFile(_ path: String, server: SavedServer) async -> [String]? {
+        do {
+            let sshAuth = try await resolveSSHAuth(for: server)
+            let fileTarget = target(
+                server: server,
+                workspace: SavedWorkspace(serverID: server.id, sessionName: ""),
+                sshAuth: sshAuth
+            )
+            let data = try await dependencies.readServerFile(
+                for: fileTarget,
+                path: TmuxWordList.sftpPath(path),
+                maximumByteCount: TmuxWordList.maxFileBytes
+            )
+            // A file saved with Windows line endings reads as one with newlines.
+            let text = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\r\n", with: "\n")
+            let reading = TmuxWordList.read(text)
+            logger.log(.info, .settings, "tmuxConfig.wordsFileRead", [
+                "server_id": server.id.uuidString,
+                "bytes": data.count,
+                "words": reading.words.count,
+                "problems": reading.problems.count,
+                "codes": Set(reading.problems.map(\.code.rawValue)).sorted().joined(separator: ","),
+            ])
+            return reading.words
+        } catch is CancellationError {
+            return nil
+        } catch {
+            // A read given up for a newer one isn't a failure.
+            if Task.isCancelled { return nil }
+            logger.log(.error, .settings, "tmuxConfig.wordsFileFailed", [
+                "server": server.displayName,
+                "server_id": server.id.uuidString,
+            ], error: error)
+            return []
+        }
     }
 
     /// Logs a read being applied: counts, and each problem's code and option name. Never the options' values,
@@ -3184,6 +3251,10 @@ final class VoiceMuxRootModel: ObservableObject {
     private func setTmuxConfig(_ config: TmuxVoiceMuxConfig?, serverID: SavedServer.ID) {
         guard tmuxConfigs[serverID] != config else { return }
         tmuxConfigs[serverID] = config
+        composerWords.setConfig(config, serverID: serverID)
+        if config?.wordsFile == nil {
+            wordsFileLoads.removeValue(forKey: serverID)?.task.cancel()
+        }
         applyTerminalSettingsToActiveSessions(onServer: serverID)
         for session in activeSessions where session.target.server.id == serverID {
             terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]?.applyPaneAppConfig(config)

@@ -1,3 +1,4 @@
+import NIOConcurrencyHelpers
 import XCTest
 @testable import VoiceMux
 
@@ -43,7 +44,8 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         cache: InMemoryTmuxConfigCacheStore = InMemoryTmuxConfigCacheStore(),
         cachedA: [String: String]? = nil,
         log: TestLogSink = TestLogSink(),
-        transport: ScriptedTmuxServerTransport? = nil
+        transport: ScriptedTmuxServerTransport? = nil,
+        serverFileReader: VoiceMuxAppDependencies.ServerFileReader? = nil
     ) async throws -> Fixture {
         let identityA = SSHIdentity(name: "Alpha", authenticationKind: .password)
         let identityB = SSHIdentity(name: "Bravo", authenticationKind: .password)
@@ -76,7 +78,8 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
                 { @Sendable _, _, _ -> any TmuxControlTransport in transport }
             },
             terminalScreenModelFactory: models.factory,
-            logger: log.logger
+            logger: log.logger,
+            serverFileReader: serverFileReader
         )
         try await harness.credentialHelper.savePassword("alpha-password", for: serverA.id)
         try await harness.credentialHelper.savePassword("bravo-password", for: serverB.id)
@@ -589,6 +592,92 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         XCTAssertEqual(forgotten.count, 1, "\(log.lines)")
         XCTAssertTrue(forgotten[0].hasSuffix(" reason=optedOut"), forgotten[0])
         XCTAssertTrue(forgotten[0].contains(" server=Alpha "), forgotten[0])
+    }
+
+    // MARK: Spelling words
+
+    private static let wordOptions = [
+        "@voicemux-words": "argocd",
+        "@voicemux-words-file": "~/.config/voicemux/words.txt",
+    ]
+
+    /// The composer words once `isDone` holds, or as they are after two seconds.
+    private func composerWords(
+        _ fixture: Fixture,
+        until isDone: (Set<String>) -> Bool
+    ) async throws -> Set<String> {
+        let deadline = Date().addingTimeInterval(2)
+        var words = Set(fixture.model.composerWords.composerWords)
+        while !isDone(words), Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+            words = Set(fixture.model.composerWords.composerWords)
+        }
+        return words
+    }
+
+    func testTheOptionsWordsAndTheFilesReachTheComposers() async throws {
+        let log = TestLogSink()
+        let reads = NIOLockedValueBox<[String]>([])
+        let fixture = try await makeFixture(log: log, serverFileReader: { _, _, _, path, maximumByteCount in
+            reads.withLockedValue { $0.append("\(path) \(maximumByteCount)") }
+            return Data("helmfile\r\nkubectx, k9s\n".utf8)
+        })
+        await fixture.model.connect(to: fixture.workspaceA.id)
+
+        try fixture.receive(Self.wordOptions, on: fixture.workspaceA)
+
+        let words = try await composerWords(fixture) { $0.contains("helmfile") }
+        XCTAssertEqual(words, ["argocd", "helmfile", "kubectx", "k9s"])
+        XCTAssertEqual(reads.withLockedValue { $0 }, [".config/voicemux/words.txt 65536"])
+        let read = try XCTUnwrap(log.lines("tmuxConfig.wordsFileRead").first)
+        XCTAssertTrue(read.contains(" words=3"), read)
+        XCTAssertFalse(read.contains("helmfile") || read.contains("words.txt"), "the words and path stay out of the log")
+    }
+
+    func testAnEditedFileIsReadAgainOnTheNextRead() async throws {
+        let contents = NIOLockedValueBox(["helmfile", "kubectx"])
+        let fixture = try await makeFixture(serverFileReader: { _, _, _, _, _ in
+            Data(contents.withLockedValue { $0.count > 1 ? $0.removeFirst() : $0[0] }.utf8)
+        })
+        await fixture.model.connect(to: fixture.workspaceA.id)
+
+        try fixture.receive(Self.wordOptions, on: fixture.workspaceA)
+        _ = try await composerWords(fixture) { $0.contains("helmfile") }
+        try fixture.receive(Self.wordOptions, on: fixture.workspaceA)
+
+        let words = try await composerWords(fixture) { $0.contains("kubectx") }
+        XCTAssertEqual(words, ["argocd", "kubectx"])
+    }
+
+    func testAFileThatCantBeReadIsLoggedAndTheOptionsWordsStay() async throws {
+        let log = TestLogSink()
+        let fixture = try await makeFixture(log: log, serverFileReader: { _, _, _, _, _ in
+            throw TerminalPreviewFileError.tooLarge(maximumByteCount: TmuxWordList.maxFileBytes)
+        })
+        await fixture.model.connect(to: fixture.workspaceA.id)
+
+        try fixture.receive(Self.wordOptions, on: fixture.workspaceA)
+
+        let deadline = Date().addingTimeInterval(2)
+        while log.lines("tmuxConfig.wordsFileFailed").isEmpty, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(log.contains("error", "settings", "tmuxConfig.wordsFileFailed"), "\(log.lines)")
+        XCTAssertEqual(Set(fixture.model.composerWords.composerWords), ["argocd"])
+    }
+
+    func testOptingOutForgetsTheServersWords() async throws {
+        let fixture = try await makeFixture(serverFileReader: { _, _, _, _, _ in Data("helmfile".utf8) })
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        try fixture.receive(Self.wordOptions, on: fixture.workspaceA)
+        _ = try await composerWords(fixture) { $0.contains("helmfile") }
+
+        var optedOut = fixture.serverA
+        optedOut.usesTmuxConfig = false
+        try await fixture.harness.profileRepository.saveServer(optedOut)
+        await fixture.model.showLibrary()
+
+        XCTAssertEqual(fixture.model.composerWords.composerWords, [])
     }
 
     func testHapticsFollowTheSessionOnScreen() async throws {

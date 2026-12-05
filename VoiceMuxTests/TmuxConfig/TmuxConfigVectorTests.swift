@@ -10,6 +10,7 @@ final class TmuxConfigVectorTests: XCTestCase {
         "@voicemux-haptics-bells", "@voicemux-haptics-keys", "@voicemux-starter-shortcuts",
         "@voicemux-app-format", "@voicemux-schema",
         "@voicemux-alias-", "@voicemux-menu-", "@voicemux-toolbar-", "@voicemux-composer-", "@voicemux-collection-",
+        "@voicemux-words", "@voicemux-words-file",
     ]
 
     private struct Vectors: Decodable {

@@ -116,6 +116,10 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
     var menus: [String: TmuxMenu] = [:]
     /// The server's palette collections, in option-name order.
     var collections: [TmuxCollection] = []
+    /// Spelling words from `@voicemux-words`, each one kept.
+    var words: [String] = []
+    /// The words file `@voicemux-words-file` names, as written: `~/` is the home directory.
+    var wordsFile: String?
 
     /// Whether a toolbar or composer list is kept for an app other than `default`, so the app in the focused pane
     /// matters.
@@ -263,6 +267,12 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
         "@voicemux-haptics-bells": boolHandler(\.hapticsBells),
         "@voicemux-haptics-keys": boolHandler(\.hapticsKeys),
         "@voicemux-starter-shortcuts": boolHandler(\.starterShortcuts),
+        TmuxWordList.fileOption: { value, config throws(Rejection) in
+            if let problem = TmuxWordList.pathProblem(value) {
+                throw Rejection(code: problem.code, message: problem.message)
+            }
+            config.wordsFile = value
+        },
         "@voicemux-app-format": { value, config throws(Rejection) in
             if TmuxEscapeHatchPolicy.holds(value, "#(") {
                 throw Rejection(code: .unsafeFormat, message: "#( runs a shell command.")
@@ -363,6 +373,21 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
                     if !tooLong { config.readCollection(id: suffix, option: name, value: value, defined: definedReferences) }
                 case .menu:
                     if !tooLong { config.readMenu(name: suffix, option: name, value: value, definedAliases: definedAliases) }
+                }
+                continue
+            }
+            // The words are read one by one: several can be refused while the others are kept.
+            if name == TmuxWordList.option {
+                if value.utf8.count > maxValueBytes {
+                    config.problems.append(
+                        TmuxConfigProblem(option: name, code: .tooLong, message: "The value is over \(maxValueBytes) bytes.")
+                    )
+                    continue
+                }
+                let reading = TmuxWordList.read(value)
+                config.words = reading.words
+                config.problems += reading.problems.map {
+                    TmuxConfigProblem(option: name, code: $0.code, message: $0.message)
                 }
                 continue
             }
