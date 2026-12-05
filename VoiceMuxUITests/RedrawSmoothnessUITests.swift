@@ -177,11 +177,12 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// Samples the screen across `clear_3j_after=6`'s clear, and the busy pane's bottom line where sampling paused.
     /// Each read of a probe keeps the app's main thread busy for 100 ms or more, and a clear that reaches main later
     /// than `clearHopLimit` holds nothing, by design. The busy pane streams a line every 100 ms, so its bottom line
-    /// tells the time: sample until about a second before the clear, leave main alone over it, then sample the hold
-    /// and what follows.
+    /// tells the time: sample until about 1.6 s before the clear, leave main alone for 1.9 s over it, then sample
+    /// the hold and what follows. A first read warms the accessibility tree up, which takes longest.
     @MainActor
     private func sampleAcrossTheClear() -> (samples: [Sample], bottomBefore: Int) {
         let probe = element("terminal.pane.rows")
+        _ = probe.value
         var samples: [Sample] = []
         var bottomBefore = -1
         let gateDeadline = Date().addingTimeInterval(20)
@@ -189,9 +190,9 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             guard let rows = (probe.value as? String).flatMap(Rows.init) else { continue }
             samples.append(Sample(at: Date(), isHeld: rows.isHeld, top: rows.rows.first))
             bottomBefore = (rows.rows.first.flatMap(Self.lineNumber) ?? 0) + rows.length - 1
-            if rows.isHeld || bottomBefore >= Self.clearBottomLine - 12 { break }
+            if rows.isHeld || bottomBefore >= Self.clearBottomLine - 16 { break }
         }
-        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        RunLoop.current.run(until: Date().addingTimeInterval(1.9))
         return (samples + sampleScreens(for: 6), bottomBefore)
     }
 
