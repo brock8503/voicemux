@@ -672,8 +672,9 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         ] as Metrics))
         XCTAssertNotNil(awaiting, "the last screen didn't wait for the restored place: \(events.map(\.name))")
         XCTAssertNotNil(settle, "the restored place never settled: \(events.map(\.name))")
+        // The spinner ran through the hold: it saw a dozen or more terminal changes.
         XCTAssertGreaterThanOrEqual(
-            after.offsetSets, gone.offsetSets, "the pane's surface changed after the last screen went (\(gone), \(after))"
+            Int(released["changes"] ?? "") ?? 0, 12, "the spinner didn't change the terminal: \(released.fields)"
         )
         XCTAssertEqual(
             after.unheldOffsetSets - gone.unheldOffsetSets, 0,
