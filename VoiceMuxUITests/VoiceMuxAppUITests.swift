@@ -838,10 +838,14 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(composerToggle.waitForExistence(timeout: 5))
         // Exercise the allocated button cell outside the inscribed circular
         // feedback. The full cell must remain interactive even though only
-        // the circle is rendered when the control is pressed.
+        // the circle is rendered when the control is pressed. The cell runs
+        // the group's full height, so its outer top corner lies on the
+        // group's rounded end, past the glass that takes touches; its inner
+        // top corner, beside the keyboard button, is under the group's
+        // straight top edge.
         composerToggle
-            .coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
-            .withOffset(CGVector(dx: 2, dy: 2))
+            .coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0))
+            .withOffset(CGVector(dx: -2, dy: 2))
             .tap()
 
         let composer = app.otherElements["terminal.composer.bounds"]
