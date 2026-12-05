@@ -183,6 +183,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         }
     }
     private var coverChangedAt: TimeInterval = 0
+    /// The scale the panes were last fitted at (`noteFitScale`).
+    private var lastFitScale: CGFloat = 1
     private var containersBySurfaceID: [UUID: GhosttyPaneScrollContainerView] = [:]
     /// The panes' lines in tmux's border cells, behind the panes.
     private let linesView = GhosttyPaneLinesUIView()
@@ -574,13 +576,45 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         setNeedsLayout()
     }
 
+    /// Puts a pane `size` big where it shows, `shown`, drawn at `scale`: its frame, or its bounds, centre and
+    /// transform when it is scaled to fit. True when anything moved.
+    private func place(
+        _ container: GhosttyPaneScrollContainerView, size: CGSize, shown: CGRect, scale: CGFloat
+    ) -> Bool {
+        let transform = scale == 1 ? CGAffineTransform.identity : CGAffineTransform(scaleX: scale, y: scale)
+        guard container.transform != transform || container.bounds.size != size || container.frame != shown else {
+            return false
+        }
+        container.transform = .identity
+        if scale == 1 {
+            container.frame = shown
+        } else {
+            container.bounds = CGRect(origin: .zero, size: size)
+            container.center = CGPoint(x: shown.midX, y: shown.midY)
+            container.transform = transform
+        }
+        return true
+    }
+
+    /// Logs the scale the panes are fitted at when it changes (`pane.scaled`): below 1 while a wider client
+    /// owns the window's size.
+    private func noteFitScale(_ scale: CGFloat, grid: GhosttyTerminalGridSize) {
+        guard scale != lastFitScale else { return }
+        lastFitScale = scale
+        VoiceMuxLog.info(.terminal, "pane.scaled", [
+            "scale": String(format: "%.3f", scale), "columns": grid.columns, "width": Int(bounds.width),
+        ])
+    }
+
     /// Each pane slides by what covers its own rows; the container clips, so a slid pane hides only its own top rows.
+    /// `frame` is where the pane shows; a pane fitted at a scale takes the cover in its own, unscaled points.
     private func updateCover(of container: GhosttyPaneScrollContainerView, frame: CGRect) {
         let cover = GhosttyPaneScrollGeometry.paneCover(
             paneFrame: frame, terminalTop: bounds.minY, terminalBottom: bounds.maxY, cover: coverHeight
         )
+        let scale = container.transform.a > 0 ? container.transform.a : 1
         container.updateCover(
-            height: cover.cover, visibleHeight: cover.visibleHeight, hiddenTop: cover.hiddenTop,
+            height: cover.cover / scale, visibleHeight: cover.visibleHeight / scale, hiddenTop: cover.hiddenTop / scale,
             changedAt: coverChangedAt
         )
     }
@@ -614,9 +648,13 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         // lays itself out here, so its own frames stay out of that animation too.
         UIView.performWithoutAnimation {
             // Behind the panes, their lines take the grid's canvas the same way (`GhosttyPaneLinesUIView`).
-            linesView.frame = CGRect(origin: layout.origin, size: layout.canvasSize)
-            linesView.update(lines: projection.paneLines, layout: layout, inks: inks)
-            placeOutline(layout: layout, color: inks.focus)
+            // A grid wider than the screen (a wider client owns the window) shows fitted to its width: the panes
+            // keep their size and draw scaled, and what draws over them is placed at that scale.
+            let fitted = layout.fitted
+            noteFitScale(layout.fitScale, grid: grid)
+            linesView.frame = CGRect(origin: fitted.origin, size: fitted.canvasSize)
+            linesView.update(lines: projection.paneLines, layout: fitted, inks: inks)
+            placeOutline(layout: fitted, color: inks.focus)
             for pane in projection.panes {
                 guard let visibleFrame = pane.visibleFrame,
                       let container = containersBySurfaceID[pane.id]
@@ -639,17 +677,17 @@ private final class GhosttyCompositeViewportContainerView: UIView,
                     targetFrame.origin.y -= above
                     targetFrame.size.height += above
                 }
-                guard container.frame != targetFrame else {
-                    updateCover(of: container, frame: targetFrame)
+                let shown = layout.fittedFrame(targetFrame)
+                guard place(container, size: targetFrame.size, shown: shown, scale: layout.fitScale) else {
+                    updateCover(of: container, frame: shown)
                     continue
                 }
-                container.frame = targetFrame
                 container.layoutIfNeeded()
-                updateCover(of: container, frame: targetFrame)
+                updateCover(of: container, frame: shown)
                 changed = true
             }
-            placeResizeHandles(layout: layout)
-            placeSurfaceBottomProbe(cellHeight: layout.cellSize.height)
+            placeResizeHandles(layout: fitted)
+            placeSurfaceBottomProbe(cellHeight: fitted.cellSize.height)
         }
         if let startedAt {
             GhosttyRuntimeTrace.perf(

@@ -540,7 +540,17 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             + "slide=\(points(slide.offset));cover=\(points(coverHeight));"
             + "cursorBottom=\(points(rows?.cursorBottom ?? -1));contentBottom=\(points(rows?.contentBottom ?? -1));"
             + "cellHeight=\(points(surface.map(cellHeight(for:)) ?? 0));"
-            + "screenY=\(points(convert(bounds.origin, to: nil).y))"
+            + "screenY=\(points(convert(bounds.origin, to: nil).y));"
+            + "fit=\(String(format: "%.3f", transform.a));"
+            + "screenWidth=\(points(convert(bounds, to: nil).width));"
+            + "cursorScreenBottom=\(points(cursorScreenBottom(rows?.cursorBottom)))"
+    }
+
+    /// For UI tests: the cursor row's bottom on the screen, through any scale the pane is fitted at; -1 with no cursor.
+    private func cursorScreenBottom(_ cursorBottom: CGFloat?) -> CGFloat {
+        guard let cursorBottom, cursorBottom >= 0, let surface else { return -1 }
+        let inPane = surface.view.frame.minY - scrollView.contentOffset.y + cursorBottom
+        return convert(CGPoint(x: 0, y: inPane), to: nil).y
     }
 #endif
 

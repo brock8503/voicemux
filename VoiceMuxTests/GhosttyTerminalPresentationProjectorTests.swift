@@ -106,6 +106,40 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
         )
     }
 
+    /// A grid wider than the viewport (a wider client owns the window) is fitted to its width: the panes show at
+    /// that scale from the left edge, top unchanged, and a pane's points map onto the fitted canvas in proportion.
+    func testAWiderGridIsFittedToTheViewportsWidth() throws {
+        let layout = try XCTUnwrap(GhosttyCompositeViewportLayout(
+            bounds: CGRect(x: 0, y: 0, width: 400, height: 800),
+            grid: .init(columns: 160, rows: 40),
+            cellMetrics: .init(pixelWidth: 8, pixelHeight: 16, contentScale: 2),
+            gridShift: 3
+        ))
+
+        XCTAssertEqual(layout.canvasSize.width, 640)
+        XCTAssertEqual(layout.fitScale, 0.625)
+        let fitted = layout.fitted
+        XCTAssertEqual(fitted.fitScale, 1)
+        XCTAssertEqual(fitted.origin, CGPoint(x: 0, y: 3))
+        XCTAssertEqual(fitted.canvasSize, CGSize(width: 400, height: 200))
+        XCTAssertEqual(fitted.cellSize, CGSize(width: 2.5, height: 5))
+        let pane = CGRect(x: 320, y: 3, width: 320, height: 160)
+        XCTAssertEqual(layout.fittedFrame(pane), CGRect(x: 200, y: 3, width: 200, height: 100))
+    }
+
+    /// A grid that fits isn't scaled.
+    func testAGridThatFitsIsNotScaled() throws {
+        let layout = try XCTUnwrap(GhosttyCompositeViewportLayout(
+            bounds: CGRect(x: 0, y: 0, width: 400, height: 300),
+            grid: .init(columns: 80, rows: 24),
+            cellMetrics: .init(pixelWidth: 8, pixelHeight: 16, contentScale: 2)
+        ))
+        XCTAssertEqual(layout.fitScale, 1)
+        XCTAssertEqual(layout.fitted, layout)
+        let pane = CGRect(x: 40, y: 0, width: 156, height: 192)
+        XCTAssertEqual(layout.fittedFrame(pane), pane)
+    }
+
     /// The keyboard closing grows the viewport before the server's taller grid arrives; the
     /// smaller grid must stay where it is meanwhile.
     func testCompositeLayoutKeepsAGridThatDoesNotFillTheViewportInPlaceAsTheViewportGrows() throws {
