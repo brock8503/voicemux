@@ -1701,6 +1701,46 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertNotEqual(ctrl.value as? String, "Armed")
     }
 
+    /// Every toolbar control takes touches over at least 44 points of height, and across over its own width, half
+    /// of each gap to a neighbour and, at a group's ends, the group's padding: the touch areas meet with no dead
+    /// strip, the ends reach 44 points, and the six default keys still fit the first page.
+    func testToolbarTouchTargetsMeetWithNoDeadStripsAndTheDefaultsFitOnePage() {
+        launchSeededSimulatorTerminal()
+        let keys = (0..<6).map { app.buttons["terminal.toolbar-key.\($0)"] }
+        XCTAssertTrue(keys[0].waitForExistence(timeout: 5))
+        XCTAssertEqual(keys.map { $0.label }, ["Control", "Escape", "Tab", "Shift-Tab", "Shift", "Alt"])
+        XCTAssertFalse(app.buttons["terminal.toolbar-key.6"].exists, "a seventh default key")
+        let screen = app.windows.firstMatch.frame
+        // One page: the keys only page, in a scroll view, when they don't all fit.
+        XCTAssertFalse(app.scrollViews["terminal.toolbar-keys"].exists, "the default keys don't fit one page")
+        for key in keys {
+            XCTAssertTrue(key.isHittable, "\(key.label) isn't on screen")
+            XCTAssertGreaterThanOrEqual(key.frame.height, 44 - 0.01, "\(key.label) is \(key.frame.height) points tall")
+            XCTAssertGreaterThanOrEqual(key.frame.width, 40, "\(key.label) is \(key.frame.width) points wide")
+        }
+        for (left, right) in zip(keys, keys.dropFirst()) {
+            XCTAssertEqual(left.frame.maxX, right.frame.minX, accuracy: 0.5, "a dead strip after \(left.label)")
+        }
+        let composer = app.buttons["terminal.composer.toggle"]
+        let keyboard = app.buttons["terminal.keyboard"]
+        XCTAssertEqual(composer.frame.maxX, keyboard.frame.minX, accuracy: 0.5, "a dead strip between composer and keyboard")
+        for control in [keys[0], keys[5], composer, keyboard] {
+            XCTAssertGreaterThanOrEqual(control.frame.width, 44 - 0.01, "\(control.label) is \(control.frame.width) points wide")
+            XCTAssertGreaterThanOrEqual(control.frame.height, 44 - 0.01, "\(control.label) is \(control.frame.height) points tall")
+        }
+        XCTAssertLessThanOrEqual(keys[5].frame.maxX, composer.frame.minX + 0.5, "the keys' and buttons' areas overlap")
+        XCTAssertGreaterThanOrEqual(keys[0].frame.minX, screen.minX)
+        XCTAssertLessThanOrEqual(keyboard.frame.maxX, screen.maxX)
+
+        // A touch in the gap between keys, and one in the group's padding beyond the first key, each lands on a key.
+        let gap = keys[0].coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -0.25, dy: 0))
+        gap.tap()
+        XCTAssertEqual(keys[0].value as? String, "Armed", "the gap after ctrl is dead")
+        keys[0].coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 1, dy: 0)).tap()
+        XCTAssertNotEqual(keys[0].value as? String, "Armed", "the group's padding before ctrl is dead")
+        attachScreenshot(named: "toolbar-touch-targets")
+    }
+
     /// The first time the keys have a second page they glide toward it and back, or stay still under Reduce Motion
     /// (VOICEMUX_EXPECT_REDUCE_MOTION=1, with Reduce Motion set on the simulator beforehand).
     func testToolbarFirstTimeGlide() {

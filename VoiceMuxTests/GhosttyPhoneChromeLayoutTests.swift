@@ -367,4 +367,26 @@ final class GhosttyPhoneChromeLayoutTests: XCTestCase {
 
         XCTAssertEqual(settled, ["second"])
     }
+
+    /// Touch areas meet halfway across each gap and take the group's padding at the ends; an end control
+    /// narrower than 44 points reaches past the padding until it is 44 across, and the rest of the row is unmoved.
+    func testToolbarTouchInsetsMeetInTheGapsAndReach44AtTheEnds() {
+        let keys = GhosttyKeyboardChromeSizing.touchInsets(widths: [40, 40, 40, 72], spacing: 1, edge: 3)
+        XCTAssertEqual(keys.map(\.leading), [3.5, 0.5, 0.5, 0.5])
+        XCTAssertEqual(keys.map(\.trailing), [0.5, 0.5, 0.5, 3])
+        XCTAssertEqual(40 + keys[0].leading + keys[0].trailing, 44)
+        let overflow = GhosttyTouchInsets.overflow(keys, edge: 3)
+        XCTAssertEqual(overflow.leading, 0.5)
+        XCTAssertEqual(overflow.trailing, 0)
+
+        let dock = GhosttyKeyboardChromeSizing.touchInsets(widths: [35, 35], spacing: 1, edge: 3)
+        XCTAssertEqual(dock, [GhosttyTouchInsets(leading: 8.5, trailing: 0.5), GhosttyTouchInsets(leading: 0.5, trailing: 8.5)])
+        XCTAssertEqual(GhosttyTouchInsets.overflow(dock, edge: 3).leading, 5.5)
+
+        let wide = GhosttyKeyboardChromeSizing.touchInsets(widths: [44, 44], spacing: 2, edge: 5)
+        XCTAssertEqual(wide, [GhosttyTouchInsets(leading: 5, trailing: 1), GhosttyTouchInsets(leading: 1, trailing: 5)])
+        XCTAssertEqual(GhosttyTouchInsets.overflow(wide, edge: 5).trailing, 0)
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.touchInsets(widths: [30], spacing: 1, edge: 3), [GhosttyTouchInsets(leading: 7, trailing: 7)])
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.touchInsets(widths: [], spacing: 1, edge: 3), [])
+    }
 }

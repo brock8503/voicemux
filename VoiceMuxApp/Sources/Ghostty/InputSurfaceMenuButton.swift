@@ -11,6 +11,10 @@ struct InputSurfaceMenuButton: View {
     var fontSize: CGFloat = GhosttyKeyboardChromeSizing.keyLabelFontSize
     let width: CGFloat
     var height: CGFloat = GhosttyKeyboardChromeSizing.dockButtonHeight
+    /// Room either side that takes its touches: the gaps to its neighbours and the group's padding. Above and
+    /// below, the group's padding takes them, as the keys' does.
+    var touchInsets: GhosttyTouchInsets = .zero
+    var verticalTouchPadding: CGFloat = GhosttyKeyboardChromeSizing.controlGroupVerticalPadding
     let isEnabled: Bool
     /// Offered to VoiceOver as an action, for the first item of a page, which opens Shortcuts when held.
     var onShowShortcuts: (() -> Void)?
@@ -49,6 +53,9 @@ struct InputSurfaceMenuButton: View {
             }
             .foregroundStyle(GhosttyPhoneChromePalette.chromeForeground)
             .frame(width: width, height: height)
+            .padding(.vertical, verticalTouchPadding)
+            .padding(.leading, touchInsets.leading)
+            .padding(.trailing, touchInsets.trailing)
             .contentShape(Rectangle())
         }
         .menuOrder(.fixed)

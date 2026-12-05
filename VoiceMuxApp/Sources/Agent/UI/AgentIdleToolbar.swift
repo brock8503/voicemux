@@ -15,11 +15,18 @@ struct AgentIdleToolbar: View {
 
     /// The composer's send button's size.
     static let orbDiameter: CGFloat = 34
+    private static let spacing: CGFloat = 2
+    private static let padding: CGFloat = 5
 
     var body: some View {
         HStack {
             Spacer(minLength: 0)
-            HStack(spacing: 2) {
+            // Each button takes touches over the gap between them and the group's padding: 44 pt across.
+            let insets = GhosttyKeyboardChromeSizing.touchInsets(
+                widths: [GhosttyKeyboardChromeSizing.dockButtonWidth, GhosttyKeyboardChromeSizing.dockButtonWidth],
+                spacing: Self.spacing, edge: Self.padding
+            )
+            HStack(spacing: 0) {
                 GhosttyKeyboardChromeDockButton(
                     systemName: "square.and.pencil",
                     badge: nil,
@@ -30,6 +37,7 @@ struct AgentIdleToolbar: View {
                     accessibilityIdentifier: textIdentifier,
                     isEnabled: true,
                     verticalTouchPadding: GhosttyKeyboardChromeSizing.controlGroupVerticalPadding,
+                    touchInsets: insets[0],
                     action: onText
                 )
                 Button { onVoice?() } label: {
@@ -38,6 +46,8 @@ struct AgentIdleToolbar: View {
                         // The group's padding, which the buttons supply themselves so each takes touches over
                         // its full height.
                         .padding(.vertical, GhosttyKeyboardChromeSizing.controlGroupVerticalPadding)
+                        .padding(.leading, insets[1].leading)
+                        .padding(.trailing, insets[1].trailing)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -46,7 +56,7 @@ struct AgentIdleToolbar: View {
                 .accessibilityHint("Talk to the agent hands-free.")
                 .accessibilityIdentifier(voiceIdentifier)
             }
-            .padding(.horizontal, 5)
+            .ghosttyTouchOverflow(GhosttyTouchInsets.overflow(insets, edge: Self.padding))
             .ghosttyToolbarGroupSurface()
         }
         .accessibilityElement(children: .contain)

@@ -6,6 +6,10 @@ struct AgentLaunchButton: View {
     @ObservedObject var agent: AgentSession
     var width: CGFloat = 38
     var height: CGFloat = 36
+    /// Room either side that takes its touches, in the toolbar's group: its gaps and padding. Above and below,
+    /// the group's padding.
+    var touchInsets: GhosttyTouchInsets = .zero
+    var verticalTouchPadding: CGFloat = 0
     /// Asked on each tap; the floating button says no to the tap that ends a drag.
     var shouldLaunch: @MainActor () -> Bool = { true }
 
@@ -20,6 +24,9 @@ struct AgentLaunchButton: View {
     var body: some View {
         AgentMeteredOrb(meter: agent.meter, activity: agent.activity, diameter: Self.orbDiameter)
             .frame(width: width, height: height)
+            .padding(.vertical, verticalTouchPadding)
+            .padding(.leading, touchInsets.leading)
+            .padding(.trailing, touchInsets.trailing)
             .contentShape(Rectangle())
             .gesture(Self.tapOrHold(
                 onTap: launchText,
@@ -83,30 +90,29 @@ struct AgentLaunchButton: View {
     }
 }
 
-/// The launch button in the terminal's toolbar, for the agent in the environment (`agentDockSession`), while
-/// the agent's bar is swiped away during a conversation; a tap brings the bar back. Nothing otherwise, or with
-/// no agent, as with the SDK's own widget.
-struct AgentToolbarLaunchSlot: View {
-    let width: CGFloat
-    let height: CGFloat
+/// Reads whether the terminal toolbar shows the agent's launch orb: for the agent in the environment
+/// (`agentDockSession`) while the agent's bar is swiped away during a conversation, when a tap brings the bar
+/// back. Nothing otherwise, or with no agent, as with the SDK's own widget. `content` gets the agent while the orb
+/// shows, so the toolbar can share its group's touch room between the controls it has.
+struct AgentToolbarLaunchSlotReader<Content: View>: View {
+    @ViewBuilder let content: (AgentSession?) -> Content
 
     @Environment(\.agentDockSession) private var session
 
     var body: some View {
         if let session {
-            AgentToolbarLaunchOrb(agent: session, width: width, height: height)
+            Observed(agent: session, content: content)
+        } else {
+            content(nil)
         }
     }
-}
 
-private struct AgentToolbarLaunchOrb: View {
-    @ObservedObject var agent: AgentSession
-    let width: CGFloat
-    let height: CGFloat
+    private struct Observed: View {
+        @ObservedObject var agent: AgentSession
+        let content: (AgentSession?) -> Content
 
-    var body: some View {
-        if !AgentDockView.isShown(phase: agent.phase, presentation: agent.presentation) {
-            AgentLaunchButton(agent: agent, width: width, height: height)
+        var body: some View {
+            content(AgentDockView.isShown(phase: agent.phase, presentation: agent.presentation) ? nil : agent)
         }
     }
 }

@@ -30,6 +30,28 @@ enum GhosttyKeyboardChromeMode: Equatable {
     }
 }
 
+/// Touch room either side of a toolbar control, outside its drawn size (`GhosttyKeyboardChromeSizing.touchInsets`).
+struct GhosttyTouchInsets: Equatable {
+    var leading: CGFloat
+    var trailing: CGFloat
+
+    static let zero = GhosttyTouchInsets(leading: 0, trailing: 0)
+
+    /// How far a row's touch areas reach past its group's `edge` padding, on each side: laid out with a negative
+    /// padding, so the group's glass keeps its size.
+    static func overflow(_ insets: [GhosttyTouchInsets], edge: CGFloat) -> (leading: CGFloat, trailing: CGFloat) {
+        (max(0, (insets.first?.leading ?? edge) - edge), max(0, (insets.last?.trailing ?? edge) - edge))
+    }
+}
+
+extension View {
+    /// Lays out a row of controls whose touch areas include the group's padding: the row is as wide as the
+    /// controls and that padding, while the end controls' touch areas reach `overflow` past it.
+    func ghosttyTouchOverflow(_ overflow: (leading: CGFloat, trailing: CGFloat)) -> some View {
+        padding(.leading, -overflow.leading).padding(.trailing, -overflow.trailing)
+    }
+}
+
 enum GhosttyKeyboardChromeSizing {
     static let dockButtonHeight: CGFloat = 38
     static let dockButtonWidth: CGFloat = 38
@@ -37,6 +59,27 @@ enum GhosttyKeyboardChromeSizing {
     /// Every toolbar key is this wide, however many there are: the group fits as many as its width holds.
     static let toolbarKeyWidth: CGFloat = 44
     static let compactToolbarKeyWidth: CGFloat = 40
+
+    /// The least a control's touch area should be across and high: iOS's own minimum.
+    static let minimumTouchTarget: CGFloat = 44
+
+    /// The room beside each of a group's controls that takes its touches, so the group has no dead strips: half
+    /// the gap to each neighbour, and at either end the group's padding. An end control narrower than
+    /// `minimumTouchTarget` reaches past the group's edge (`GhosttyTouchInsets.overflow`) until it is that wide.
+    /// The controls keep their size and places; only what a touch finds grows.
+    static func touchInsets(widths: [CGFloat], spacing: CGFloat, edge: CGFloat) -> [GhosttyTouchInsets] {
+        guard !widths.isEmpty else { return [] }
+        let half = spacing / 2
+        if widths.count == 1 {
+            let side = max(edge, (minimumTouchTarget - widths[0]) / 2)
+            return [GhosttyTouchInsets(leading: side, trailing: side)]
+        }
+        return widths.indices.map { index in
+            let leading = index == 0 ? max(edge, minimumTouchTarget - widths[index] - half) : half
+            let trailing = index == widths.count - 1 ? max(edge, minimumTouchTarget - widths[index] - half) : half
+            return GhosttyTouchInsets(leading: leading, trailing: trailing)
+        }
+    }
 
     /// How many fixed-width keys a page holds; three before the width is measured, as the settings group them.
     static func keysPerPage(width: CGFloat, keyWidth: CGFloat, spacing: CGFloat) -> Int {
@@ -365,7 +408,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     private var terminalKeyControls: some View {
         let pages = displayedKeyPages
         if pages.count == 1 {
-            controlGroup {
+            controlGroup(horizontalPadding: 0) {
                 keyPage(pages[0])
                     .frame(maxWidth: .infinity)
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { updateKeyAreaWidth($0) }
@@ -373,7 +416,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         } else {
             // The dots are part of the group's content, under the keys in its bottom padding: drawn outside the
             // glass, the glass container leaves them out.
-            controlGroup {
+            controlGroup(horizontalPadding: 0) {
                 pagedKeys(pages)
                     .frame(maxWidth: .infinity)
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { updateKeyAreaWidth($0) }
@@ -437,7 +480,8 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         let widths = toolbarItems.map {
             GhosttyKeyboardChromeSizing.toolbarItemWidth($0, keyWidth: keyWidth, measure: measure)
         }
-        return GhosttyKeyboardChromeSizing.toolbarPages(itemWidths: widths, width: keyAreaWidth, spacing: keySpacing)
+        let width = keyAreaWidth > 0 ? keyAreaWidth - groupPadding * 2 : 0
+        return GhosttyKeyboardChromeSizing.toolbarPages(itemWidths: widths, width: width, spacing: keySpacing)
             .map { range in
                 DisplayedKeyPage(start: range.lowerBound, values: Array(zip(toolbarItems[range], widths[range])))
             }
@@ -463,8 +507,16 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
 
     /// One page's keys. The first key of every page opens Shortcuts when held, so that stays one place
     /// whichever page is on show.
+    /// Each key takes touches over half the gap to its neighbours and, at the page's ends, the group's padding,
+    /// which the page holds itself, with whatever room the page has beyond its keys.
     private func keyPage(_ page: DisplayedKeyPage) -> some View {
-        HStack(spacing: keySpacing) {
+        let widths = page.values.map(\.width)
+        let keysWidth = widths.reduce(0, +) + keySpacing * CGFloat(max(0, widths.count - 1))
+        let room = keyAreaWidth > 0 ? max(0, (keyAreaWidth - groupPadding * 2 - keysWidth) / 2).rounded(.down) : 0
+        let insets = GhosttyKeyboardChromeSizing.touchInsets(
+            widths: widths, spacing: keySpacing, edge: groupPadding + room
+        )
+        return HStack(spacing: 0) {
             ForEach(Array(page.values.enumerated()), id: \.offset) { slot, entry in
                 let item = entry.item
                 let isArmed = isArmed(item)
@@ -475,6 +527,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
                         accessibilityIdentifier: "terminal.toolbar-key.\(page.start + slot)",
                         accessibilityHint: GhosttyKeyboardChromeSizing.toolbarItemAccessibilityHint(item),
                         width: entry.width,
+                        touchInsets: insets[slot],
                         isEnabled: areTerminalKeysUsable,
                         onShowShortcuts: slot == 0 ? onShowShortcuts : nil,
                         onRunItem: onRunItem
@@ -487,6 +540,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
                         accessibilityIdentifier: "terminal.toolbar-key.\(page.start + slot)",
                         accessibilityValue: isArmed ? "Armed" : nil,
                         width: entry.width,
+                        touchInsets: insets[slot],
                         isArmed: isArmed,
                         onLongPress: slot == 0 ? onShowShortcuts : nil
                     ) {
@@ -495,6 +549,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
                 }
             }
         }
+        .ghosttyTouchOverflow(GhosttyTouchInsets.overflow(insets, edge: groupPadding + room))
     }
 
     /// The pages side by side, one on show; a swipe moves a whole page and stops on it.
@@ -549,24 +604,47 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         isCompact ? 1 : 2
     }
 
-    /// A page of keys: the key group's measured width, or three keys' width before it is measured.
+    /// A page of keys, with the group's padding either side: the key group's measured width, or three keys'
+    /// width before it is measured.
     private var keyPageWidth: CGFloat {
-        keyAreaWidth > 0 ? keyAreaWidth : toolbarKeyWidth * 3 + keySpacing * 2
+        keyAreaWidth > 0 ? keyAreaWidth : toolbarKeyWidth * 3 + keySpacing * 2 + groupPadding * 2
     }
 
-    private var inputControls: some View {
-        controlGroup {
-            HStack(spacing: isCompact ? 1 : 2) {
-                // The agent's orb, where Home was; Home is the top row's ✕.
-                AgentToolbarLaunchSlot(width: dockButtonWidth, height: GhosttyKeyboardChromeSizing.dockButtonHeight)
+    /// A control group's padding either side of its controls, which their touch areas take.
+    private var groupPadding: CGFloat {
+        isCompact ? 3 : 5
+    }
 
-                composerButton
-                keyboardToggleButton
+    /// The agent's orb (while its bar is swiped away), the composer and the keyboard, each taking touches over
+    /// the group's gaps and padding.
+    private var inputControls: some View {
+        controlGroup(horizontalPadding: 0) {
+            AgentToolbarLaunchSlotReader { agent in
+                let insets = GhosttyKeyboardChromeSizing.touchInsets(
+                    widths: Array(repeating: dockButtonWidth, count: agent == nil ? 2 : 3),
+                    spacing: dockSpacing, edge: groupPadding
+                )
+                HStack(spacing: 0) {
+                    // The agent's orb, where Home was; Home is the top row's ✕.
+                    if let agent {
+                        AgentLaunchButton(
+                            agent: agent, width: dockButtonWidth, height: GhosttyKeyboardChromeSizing.dockButtonHeight,
+                            touchInsets: insets[0]
+                        )
+                    }
+                    composerButton(touchInsets: insets[insets.count - 2])
+                    keyboardToggleButton(touchInsets: insets[insets.count - 1])
+                }
+                .ghosttyTouchOverflow(GhosttyTouchInsets.overflow(insets, edge: groupPadding))
             }
         }
     }
 
-    private var composerButton: some View {
+    private var dockSpacing: CGFloat {
+        isCompact ? 1 : 2
+    }
+
+    private func composerButton(touchInsets: GhosttyTouchInsets) -> some View {
         GhosttyKeyboardChromeDockButton(
             systemName: "square.and.pencil",
             badge: nil,
@@ -577,13 +655,14 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             accessibilityIdentifier: "terminal.composer.toggle",
             isEnabled: !isInteractionLocked,
             verticalTouchPadding: GhosttyKeyboardChromeSizing.controlGroupVerticalPadding,
+            touchInsets: touchInsets,
             action: onOpenComposer
         )
     }
 
     /// The icon shows what a tap does, using iOS's own hide-keyboard symbol while the keyboard is up. The active fill
     /// stays with armed keys such as Control, so an open keyboard doesn't light the toolbar.
-    private var keyboardToggleButton: some View {
+    private func keyboardToggleButton(touchInsets: GhosttyTouchInsets) -> some View {
         GhosttyKeyboardChromeDockButton(
             systemName: keyboardMode == .hidden ? "keyboard" : "keyboard.chevron.compact.down",
             badge: nil,
@@ -594,15 +673,19 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             accessibilityIdentifier: "terminal.keyboard",
             isEnabled: isEnabled,
             verticalTouchPadding: GhosttyKeyboardChromeSizing.controlGroupVerticalPadding,
+            touchInsets: touchInsets,
             action: onToggleKeyboard
         )
     }
 
     /// A glass group of controls. Its vertical padding is its controls' own, so each takes touches over the
     /// group's full height; content without it is centred in that height.
-    private func controlGroup<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    private func controlGroup<Content: View>(
+        horizontalPadding: CGFloat? = nil,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
         content()
-            .padding(.horizontal, isCompact ? 3 : 5)
+            .padding(.horizontal, horizontalPadding ?? groupPadding)
             .frame(minHeight: GhosttyKeyboardChromeSizing.baselineHeight)
             .ghosttyToolbarGroupSurface()
     }
@@ -614,6 +697,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         accessibilityIdentifier: String,
         accessibilityValue: String? = nil,
         width: CGFloat,
+        touchInsets: GhosttyTouchInsets = .zero,
         isArmed: Bool = false,
         onLongPress: (() -> Void)? = nil,
         action: @escaping () -> Bool
@@ -627,6 +711,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             fontSize: GhosttyKeyboardChromeSizing.keyLabelFontSize,
             width: width,
             height: GhosttyKeyboardChromeSizing.dockButtonHeight,
+            touchInsets: touchInsets,
             isArmed: isArmed,
             isEnabled: areTerminalKeysUsable,
             onLongPress: onLongPress,
@@ -655,6 +740,8 @@ struct GhosttyKeyboardChromeDockButton: View {
     /// Room above and below the button, in a group, that takes its touches: the group's padding, which the
     /// button supplies itself so its target is the group's full height.
     var verticalTouchPadding: CGFloat = 0
+    /// Room either side that takes its touches: the group's gaps and padding.
+    var touchInsets: GhosttyTouchInsets = .zero
     let action: () -> Void
 
     var body: some View {
@@ -677,7 +764,8 @@ struct GhosttyKeyboardChromeDockButton: View {
             isEnabled: isEnabled,
             width: width,
             height: height,
-            verticalTouchPadding: verticalTouchPadding
+            verticalTouchPadding: verticalTouchPadding,
+            touchInsets: touchInsets
         ))
         .disabled(!isEnabled)
         .accessibilityLabel(accessibilityLabel)
@@ -729,6 +817,8 @@ struct GhosttyKeyboardKeyButton: View {
     /// Grows past `width` to share the group's width with its neighbours.
     var fills = false
     var height: CGFloat = GhosttyKeyboardChromeSizing.dockButtonHeight
+    /// Room either side that takes its touches: the gaps to its neighbours and the group's padding.
+    var touchInsets: GhosttyTouchInsets = .zero
     var isArmed = false
     let isEnabled: Bool
     var onLongPress: (() -> Void)?
@@ -764,6 +854,8 @@ struct GhosttyKeyboardKeyButton: View {
             .opacity(isEnabled ? 1 : 0.42)
             // The key group's padding, which the key supplies itself so its target is the group's full height.
             .padding(.vertical, GhosttyKeyboardChromeSizing.controlGroupVerticalPadding)
+            .padding(.leading, touchInsets.leading)
+            .padding(.trailing, touchInsets.trailing)
             .contentShape(Rectangle())
             .accessibilityLabel(accessibilityLabel)
             .accessibilityHint(accessibilityHint ?? "")
@@ -907,6 +999,7 @@ private struct GhosttyChromeDockButtonStyle: ButtonStyle {
     let width: CGFloat
     let height: CGFloat
     let verticalTouchPadding: CGFloat
+    let touchInsets: GhosttyTouchInsets
 
     func makeBody(configuration: Configuration) -> some View {
         GhosttyChromePressBody(
@@ -919,6 +1012,8 @@ private struct GhosttyChromeDockButtonStyle: ButtonStyle {
                 .frame(width: width, height: height)
                 .ghosttyToolbarButtonSurface(isPressed: configuration.isPressed, isEnabled: isEnabled)
                 .padding(.vertical, verticalTouchPadding)
+                .padding(.leading, touchInsets.leading)
+                .padding(.trailing, touchInsets.trailing)
                 .contentShape(Rectangle())
         }
     }

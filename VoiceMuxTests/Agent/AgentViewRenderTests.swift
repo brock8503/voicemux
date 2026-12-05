@@ -363,7 +363,10 @@ final class AgentViewRenderTests: XCTestCase {
         let c = makeConversation()
         let buttons = await show(VStack {
             AgentLaunchButton(agent: c.session)
-            AgentToolbarLaunchSlot(width: 38, height: 38).environment(\.agentDockSession, c.session)
+            AgentToolbarLaunchSlotReader { agent in
+                if let agent { AgentLaunchButton(agent: agent, width: 38, height: 38) }
+            }
+            .environment(\.agentDockSession, c.session)
         }.environment(\.agentStartVoice, AgentStartVoiceAction(audio: c.audio, docking: nil)))
         await c.session.launch(mode: .text)
         _ = await agentWaitUntil { c.session.phase == .live }
