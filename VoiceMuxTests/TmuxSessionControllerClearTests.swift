@@ -12,7 +12,7 @@ final class TmuxSessionControllerClearTests: TmuxControllerTestCase {
         let harness = try await readyController(
             listWindowsBody: Self.threePaneZoomedWindow,
             expectedPaneCount: 3,
-            callbacks: .init(onPaneCleared: { recorder.append($0) })
+            callbacks: .init(onPaneCleared: { paneID, _ in recorder.append(paneID) })
         )
 
         harness.controller.pump(Data((#"%output %0 hello\015\012"# + "\n").utf8))

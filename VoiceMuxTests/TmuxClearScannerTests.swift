@@ -55,6 +55,7 @@ final class TmuxClearScannerTests: XCTestCase {
             let second = scanner.scan(Data(bytes[cut...]))
             XCTAssertEqual(first + second, [21], "cut at \(cut): \(first) then \(second)")
         }
+        XCTAssertEqual(scan([#"%output %21 \03"#, "3", #"[3J"# + "\n"]), [[], [], [21]], "in three chunks")
     }
 
     /// A long line's header is far behind a clear at its end; the scanner keeps the pane, not the line.

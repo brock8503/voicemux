@@ -120,8 +120,8 @@ final class TmuxTerminalSession: ObservableObject {
             onPaneTerminal: { terminal in
                 MainActor.assumeIsolated { relay.target?.handlePaneTerminal(terminal) }
             },
-            onPaneCleared: { paneID in
-                MainActor.assumeIsolated { relay.target?.handlePaneCleared(paneID) }
+            onPaneCleared: { paneID, scannedAt in
+                MainActor.assumeIsolated { relay.target?.handlePaneCleared(paneID, scannedAt: scannedAt) }
             },
             onActivePaneChanged: { paneID in
                 MainActor.assumeIsolated { relay.target?.handleActivePaneChanged(paneID) }
@@ -308,10 +308,17 @@ final class TmuxTerminalSession: ObservableObject {
     }
 
     /// The pane's output cleared its screen and history, about to be reprinted: a pane on screen holds its frame.
-    private func handlePaneCleared(_ paneID: TmuxPaneID) {
+    /// The log gives how late the clear reached main, to tune `GhosttyRedrawSettle.clearHopLimit`.
+    private func handlePaneCleared(_ paneID: TmuxPaneID, scannedAt: ContinuousClock.Instant) {
         guard !isShutDown, let surface = surfacesByPaneID[paneID] else { return }
-        let held = surface.renderer.noteCleared()
-        VoiceMuxLog.debug(.terminal, "pane.cleared", ["pane": "\(paneID)", "held": held])
+        let now = ContinuousClock.now
+        let outcome = surface.renderer.noteCleared(scannedAt: scannedAt, now: now)
+        VoiceMuxLog.debug(.terminal, "pane.cleared", [
+            "pane": "\(paneID)",
+            "held": outcome == .held,
+            "reason": outcome.rawValue,
+            "late_ms": String(format: "%.1f", (now - scannedAt) / .milliseconds(1)),
+        ])
     }
 
     private func handleActivePaneChanged(_ paneID: TmuxPaneID) {

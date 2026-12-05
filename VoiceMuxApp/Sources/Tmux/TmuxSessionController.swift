@@ -216,8 +216,9 @@ final class TmuxSessionController: @unchecked Sendable {
         var onTopology: @Sendable (TopologySnapshot) -> Void = { _ in }
         var onPaneRemoved: @Sendable (TmuxPaneID) -> Void = { _ in }
         var onPaneTerminal: @Sendable (RetainedPaneTerminal) -> Void = { _ in }
-        /// A pane's output cleared its screen and history (`TmuxClearScanner`), before that output is fed.
-        var onPaneCleared: @Sendable (TmuxPaneID) -> Void = { _ in }
+        /// A pane's output cleared its screen and history (`TmuxClearScanner`), found at the instant given, before
+        /// that output is fed.
+        var onPaneCleared: @Sendable (TmuxPaneID, ContinuousClock.Instant) -> Void = { _, _ in }
         var onActivePaneChanged: @Sendable (TmuxPaneID) -> Void = { _ in }
         var onPaneSurfaceFailed: @Sendable (TmuxPaneID, TerminalSurfaceHandle?) -> Void = { _, _ in }
         var onRequestFailed: @Sendable (Request) -> Void = { _ in }
@@ -552,7 +553,8 @@ final class TmuxSessionController: @unchecked Sendable {
             // draw the cleared screen.
             let cleared = clearScanner.scan(data)
             if !cleared.isEmpty {
-                DispatchQueue.main.async { for paneID in cleared { self.callbacks.onPaneCleared(paneID) } }
+                let scannedAt = ContinuousClock.now
+                DispatchQueue.main.async { for paneID in cleared { self.callbacks.onPaneCleared(paneID, scannedAt) } }
             }
             let result = data.withUnsafeBytes { bytes in
                 ghostty_tmux_client_feed(

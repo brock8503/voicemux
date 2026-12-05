@@ -4,11 +4,13 @@ import Foundation
 /// it shows over the reprint that follows (`TerminalPaneRenderer.noteCleared`).
 ///
 /// A full clear is Ink's before a reprint (Claude Code's, say): an erase of the history (`ESC[3J`), or an erase of
-/// the screen next to a cursor home (`ESC[2J ESC[H`, in either order). tmux sends a pane's output octal-escaped on a
-/// `%output %<pane> ` or `%extended-output %<pane> <age> : ` line, so ESC is the text `\033`; a typed backslash is
-/// `\134`, so output can't spell a clear it didn't send. The transport's chunks split lines, and the sequence
-/// itself, anywhere: the scanner keeps the end of the line a chunk left unfinished, at most `tailLimit` bytes,
-/// and the pane that line is for when its start is further back.
+/// the screen next to a cursor home (`ESC[2J ESC[H`, in either order). The erase and the home count only side by
+/// side, not anywhere in the same line: a deliberate narrowing, which the fork's clear count will match later.
+///
+/// tmux sends a pane's output octal-escaped on a `%output %<pane> ` or `%extended-output %<pane> <age> : ` line, so
+/// ESC is the text `\033`; a typed backslash is `\134`, so output can't spell a clear it didn't send. The
+/// transport's chunks split lines, and the sequence itself, anywhere: the scanner keeps the end of the line a chunk
+/// left unfinished, at most `tailLimit` bytes, and the pane that line is for when its start is further back.
 ///
 /// Each chunk is searched with `memmem`; the line a match is on is read only then. Used on the controller's queue.
 struct TmuxClearScanner {
@@ -131,6 +133,7 @@ struct TmuxClearScanner {
         return offsets
     }
 
+    /// Darwin's libc has no `memrchr`; a chunk mostly ends on a newline, so this backward scan is short.
     private static func lastNewline(in buffer: UnsafeRawBufferPointer, before end: Int) -> Int? {
         var index = end - 1
         while index >= 0 {

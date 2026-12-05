@@ -753,18 +753,35 @@ final class TerminalPaneRenderer {
         managedSurface.beginRedrawSettle(.resize, isSceneActive: sceneActive) { managedSurface.currentFrame() }
     }
 
-    /// The pane's output cleared its screen and history (`TmuxClearScanner`), as Ink does before it reprints,
-    /// and the chunk that does is still to be fed. A pane on screen, as `noteTmuxSize` has it, and at its bottom
-    /// holds the frame it shows over the reprint; a pane scrolled up is left to its held place, and a hold already
-    /// over the pane goes on as it was. True when this started a hold.
+    /// What a clear did to the pane (`noteCleared`), as `pane.cleared` logs it.
+    enum ClearOutcome: String, Equatable {
+        /// The frame on screen is held over the reprint.
+        case held
+        /// A hold already covers the pane, and goes on as it was.
+        case holding
+        /// The pane isn't on screen, as `noteTmuxSize` has it, or the frame couldn't be read.
+        case offScreen = "off_screen"
+        /// The pane is scrolled up: its held place, not a frame, keeps what the user reads.
+        case scrolledUp = "scrolled_up"
+        /// The clear reached main too late (`GhosttyRedrawSettle.clearHopLimit`): the frame on screen may already
+        /// be the cleared one.
+        case late
+    }
+
+    /// The pane's output cleared its screen and history (`TmuxClearScanner`) at `scannedAt`, as Ink does before
+    /// it reprints, and the chunk that does was fed after this was sent. A pane on screen and at its bottom holds
+    /// the frame it shows over the reprint, if the clear arrived on time to find that frame still from before it.
     @discardableResult
-    func noteCleared() -> Bool {
-        guard let managedSurface, !managedSurface.isHoldingRedraw,
-              lifecycle == .active, view.window != nil, hasPublishedFrame, rendererIsAvailable,
-              GhosttyKeptScrollPosition(managedSurface.scrollState) == .bottom
-        else { return false }
+    func noteCleared(scannedAt: ContinuousClock.Instant, now: ContinuousClock.Instant = .now) -> ClearOutcome {
+        guard let managedSurface else { return .offScreen }
+        if managedSurface.isHoldingRedraw { return .holding }
+        guard lifecycle == .active, view.window != nil, hasPublishedFrame, rendererIsAvailable, sceneActive else {
+            return .offScreen
+        }
+        guard GhosttyKeptScrollPosition(managedSurface.scrollState) == .bottom else { return .scrolledUp }
+        guard GhosttyRedrawSettle.isClearHopOnTime(scannedAt: scannedAt, at: now) else { return .late }
         managedSurface.beginRedrawSettle(.clear, isSceneActive: sceneActive) { managedSurface.currentFrame() }
-        return managedSurface.isHoldingRedraw
+        return managedSurface.isHoldingRedraw ? .held : .offScreen
     }
 
     private func currentRendererSnapshot() -> CGImage? {

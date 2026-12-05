@@ -370,7 +370,8 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
 
     /// Ink clears its screen and history before it reprints. A full clear of the pane on screen, at its bottom,
     /// holds the frame it showed over the reprint as a `clear` hold, logged as `pane.cleared`; ordinary output
-    /// holds nothing. A pane scrolled up starts none (that is the held place's job).
+    /// holds nothing. A pane scrolled up starts none (that is the held place's job), and neither does a clear that
+    /// reached main too late to find the frame from before it on screen.
     func testAFullClearAtTheBottomHoldsTheFrameOverTheReprint() async throws {
         let settings = VoiceMuxLogSettings.shared
         let wasDetailed = settings.isDetailed
@@ -399,9 +400,20 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
             .split(separator: "\n").map(String.init)
         let cleared = lines.filter { $0.contains(" pane.cleared ") }
         XCTAssertEqual(cleared.count, 1, "\(cleared)")
-        XCTAssertTrue(cleared.first?.contains("held=true") == true, "\(cleared)")
+        XCTAssertTrue(cleared.first?.contains("held=true reason=held late_ms=") == true, "\(cleared)")
         let settled = try XCTUnwrap(lines.first { $0.contains(" redraw.settled ") }, "\(lines)")
         XCTAssertTrue(settled.contains("cause=clear"), settled)
+
+        let scannedAt = ContinuousClock.now
+        XCTAssertEqual(
+            fixture.surface.renderer.noteCleared(scannedAt: scannedAt, now: scannedAt + .milliseconds(13)), .late
+        )
+        XCTAssertNil(managed.redrawHoldCause, "a late clear held a frame")
+        XCTAssertEqual(
+            fixture.surface.renderer.noteCleared(scannedAt: scannedAt, now: scannedAt + .milliseconds(12)), .held
+        )
+        XCTAssertEqual(managed.redrawHoldCause, .clear)
+        try await waitUntil { !managed.isHoldingRedraw }
 
         try await fillScrollback(fixture, lines: 100)
         managed.scrollToPosition(row: managed.scrollState.maxRow - 30, cellOffset: 0)

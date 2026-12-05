@@ -56,6 +56,12 @@ struct GhosttyRedrawSettle {
     static let burstOutputs = 3
     /// When a `paneSwitch` or `anchorSearch` hold ends at the latest.
     static let shortCap: Duration = .milliseconds(500)
+    /// How late a clear's hop to main may be and still hold the frame (`TerminalPaneRenderer.noteCleared`). The layer
+    /// shows a frame from before the clear until main applies the renderer's next one, but the renderer reuses its
+    /// three buffers once the GPU is done with them, so a main thread blocked for a few frames after the feed can
+    /// find the cleared screen drawn into the very surface it shows. Holding that would freeze a blank pane. The hop
+    /// took 0 to 7 ms with main idle on the simulator; `pane.cleared` logs `late_ms` to tune this on a phone.
+    static let clearHopLimit: Duration = .milliseconds(12)
     /// How long after a search's move the frame stays, so the renderer has drawn the final position under it: a
     /// few frames at 60 Hz.
     static let placeDelay: Duration = .milliseconds(50)
@@ -99,6 +105,12 @@ struct GhosttyRedrawSettle {
             end = min(end, start + Self.cap)
         }
         return end
+    }
+
+    /// Whether a clear found at `scannedAt`, on the controller's queue, reached main at `now` soon enough that the
+    /// frame on screen is still from before it.
+    static func isClearHopOnTime(scannedAt: ContinuousClock.Instant, at now: ContinuousClock.Instant) -> Bool {
+        now - scannedAt <= clearHopLimit
     }
 
     /// Holds from a resize or a pane switch. True when this starts a hold, so its frame should be taken; a

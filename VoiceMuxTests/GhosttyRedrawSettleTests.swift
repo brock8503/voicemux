@@ -290,6 +290,15 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         ))
     }
 
+    /// A clear's hop to main holds the frame only while the frame on screen is surely from before the clear.
+    func testAClearHopIsOnTimeUpToTheLimit() {
+        XCTAssertEqual(GhosttyRedrawSettle.clearHopLimit, .milliseconds(12))
+        XCTAssertTrue(GhosttyRedrawSettle.isClearHopOnTime(scannedAt: at(0), at: at(0)))
+        XCTAssertTrue(GhosttyRedrawSettle.isClearHopOnTime(scannedAt: at(0), at: at(12)))
+        XCTAssertFalse(GhosttyRedrawSettle.isClearHopOnTime(scannedAt: at(0), at: at(13)))
+        XCTAssertFalse(GhosttyRedrawSettle.isClearHopOnTime(scannedAt: at(0), at: at(200)))
+    }
+
     /// Pane switches and anchor searches keep the short cap and count quiet from their start.
     func testPaneSwitchAndAnchorSearchAreNotArmed() {
         var settle = GhosttyRedrawSettle()
