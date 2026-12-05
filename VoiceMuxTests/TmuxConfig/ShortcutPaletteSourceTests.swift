@@ -79,6 +79,88 @@ final class ShortcutPaletteSourceTests: XCTestCase {
         snapshot.setTmuxFavorite(false, key: ShortcutPaletteSource.favoriteKey(serverID: serverID, alias: "compact"))
         XCTAssertEqual(ShortcutPaletteSource(snapshot: snapshot, tmux: tmux).favoriteAliases, [])
     }
+
+    private func key(_ alias: String, server: UUID? = nil) -> String {
+        ShortcutPaletteSource.favoriteKey(serverID: server ?? serverID, alias: alias)
+    }
+
+    /// A hidden alias leaves its collection's tab and Favorites, but Settings still lists it, to show again.
+    func testHiddenAliasLeavesItsTabAndFavorites() throws {
+        var options = aliases
+        options["@voicemux-collection-claude"] = #"title=Claude items="@compact @review""#
+        let tmux = config(options)
+        var snapshot = starters()
+        snapshot.setTmuxFavorite(true, key: key("compact"))
+        snapshot.setTmuxFavorite(true, key: key("review"))
+        snapshot.setTmuxHidden(true, key: key("compact"))
+
+        let source = ShortcutPaletteSource(snapshot: snapshot, tmux: tmux)
+        let compact = try XCTUnwrap(tmux.config.aliases["compact"])
+        let claude = try XCTUnwrap(source.collection("claude"))
+        XCTAssertTrue(source.isHidden(compact))
+        XCTAssertEqual(source.aliases(in: claude).map(\.name), ["review"])
+        XCTAssertEqual(source.favoriteAliases.map(\.name), ["review"])
+        XCTAssertEqual(source.allAliases(in: claude).map(\.name), ["compact", "review"])
+
+        snapshot.setTmuxHidden(false, key: key("compact"))
+        let shown = ShortcutPaletteSource(snapshot: snapshot, tmux: tmux)
+        XCTAssertFalse(shown.isHidden(compact))
+        XCTAssertEqual(shown.aliases(in: claude).map(\.name), ["compact", "review"])
+        XCTAssertEqual(shown.favoriteAliases.map(\.name), ["compact", "review"])
+    }
+
+    /// A collection whose aliases are all hidden has no tab, but stays in Settings' list of the server's collections.
+    func testAllHiddenCollectionHasNoTab() {
+        var options = aliases
+        options["@voicemux-collection-claude"] = #"title=Claude items="@compact @review""#
+        options["@voicemux-collection-one"] = "title=One items=@review"
+        var snapshot = starters()
+        snapshot.setTmuxHidden(true, key: key("review"))
+
+        let source = ShortcutPaletteSource(snapshot: snapshot, tmux: config(options))
+        XCTAssertEqual(source.tmuxCollections.map(\.id), ["claude"])
+        XCTAssertFalse(source.tabs.contains(.tmux("one")))
+        XCTAssertEqual(source.allTmuxCollections.map(\.id), ["claude", "one"])
+    }
+
+    func testAnotherServersHiddenKeyHasNoEffect() {
+        var options = aliases
+        options["@voicemux-collection-claude"] = #"title=Claude items="@compact @review""#
+        var snapshot = starters()
+        snapshot.setTmuxHidden(true, key: key("compact", server: UUID()))
+
+        let source = ShortcutPaletteSource(snapshot: snapshot, tmux: config(options))
+        XCTAssertEqual(source.aliases(in: source.tmuxCollections[0]).map(\.name), ["compact", "review"])
+    }
+
+    func testSettingHiddenTwiceKeepsOneKey() {
+        var snapshot = starters()
+        snapshot.setTmuxHidden(true, key: key("compact"))
+        snapshot.setTmuxHidden(true, key: key("compact"))
+        XCTAssertEqual(snapshot.tmuxHiddenKeys, [key("compact")])
+        snapshot.setTmuxHidden(false, key: key("compact"))
+        XCTAssertEqual(snapshot.tmuxHiddenKeys, [])
+    }
+
+    func testTmuxHiddenKeysDecodeFromAnOlderStore() throws {
+        var snapshot = starters()
+        snapshot.tmuxHiddenKeys = ["server:compact"]
+        let data = try JSONEncoder().encode(snapshot)
+        XCTAssertEqual(try JSONDecoder().decode(ShortcutStoreSnapshot.self, from: data).tmuxHiddenKeys, ["server:compact"])
+
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "tmuxHiddenKeys")
+        let old = try JSONSerialization.data(withJSONObject: object)
+        XCTAssertEqual(try JSONDecoder().decode(ShortcutStoreSnapshot.self, from: old).tmuxHiddenKeys, [])
+    }
+
+    func testAliasCountSaysHowManyAreHidden() {
+        XCTAssertEqual(ShortcutsSettingsView.aliasCount(total: 1, hidden: 0), "1 alias")
+        XCTAssertEqual(ShortcutsSettingsView.aliasCount(total: 4, hidden: 0), "4 aliases")
+        XCTAssertEqual(ShortcutsSettingsView.aliasCount(total: 4, hidden: 1), "3 aliases, 1 hidden")
+        XCTAssertEqual(ShortcutsSettingsView.aliasCount(total: 2, hidden: 1), "1 alias, 1 hidden")
+        XCTAssertEqual(ShortcutsSettingsView.aliasCount(total: 2, hidden: 2), "0 aliases, 2 hidden")
+    }
 }
 
 final class TmuxCollectionDuplicateTests: XCTestCase {
@@ -114,6 +196,29 @@ final class TmuxCollectionDuplicateTests: XCTestCase {
         XCTAssertEqual(shortcuts.map(\.title), ["/compact"])
         XCTAssertEqual(shortcuts.first?.hint, "Compact")
         XCTAssertEqual(shortcuts.first?.sequence, .text("/compact", submit: true))
+    }
+
+    /// An alias hidden from the palette is copied hidden, so the copy's tab shows what the server's did.
+    func testDuplicatingKeepsAHiddenAliasHidden() throws {
+        let config = TmuxVoiceMuxConfig.parse([
+            "@voicemux-alias-compact": #"label=/compact send="/compact{Enter}""#,
+            "@voicemux-alias-review": #"label=review send="/review{Enter}""#,
+            "@voicemux-collection-claude": #"title=Claude items="@compact @review""#,
+        ])
+        let serverID = UUID()
+        var snapshot = ShortcutStoreSnapshot()
+        snapshot.setTmuxHidden(true, key: ShortcutPaletteSource.favoriteKey(serverID: serverID, alias: "review"))
+        let source = ShortcutPaletteSource(snapshot: snapshot, tmux: TmuxSessionConfig(serverID: serverID, config: config))
+        let collection = try XCTUnwrap(source.allTmuxCollections.first)
+
+        let result = snapshot.duplicate(
+            collection, aliases: source.allAliases(in: collection), hiddenNames: source.hiddenAliasNames
+        )
+
+        XCTAssertEqual(result.added, 2)
+        let copy = try XCTUnwrap(snapshot.collections.last)
+        XCTAssertEqual(snapshot.shortcuts(in: copy.id).map(\.title), ["/compact", "review"])
+        XCTAssertEqual(snapshot.visibleShortcuts(in: copy.id).map(\.title), ["/compact"])
     }
 
     func testNothingCopyableMakesNoCollectionAndSaysSo() throws {

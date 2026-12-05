@@ -181,6 +181,71 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.buttons["tmuxAliases.alias.x"].waitForExistence(timeout: 5), "the row didn't open its aliases")
     }
 
+    /// Hiding an alias in shortcut settings' "From tmux" collection takes it out of the palette's tab; the list
+    /// keeps it, marked, and Show brings it back.
+    func testHidingATmuxAliasTakesItOutOfThePalette() {
+        launchWithTmuxOptions([
+            "@voicemux-alias-x": #"label=hi send="hi{Enter}""#,
+            "@voicemux-alias-y": #"label=bye send="bye{Enter}""#,
+            "@voicemux-collection-c": #"title=Claude items="@x @y""#,
+        ])
+
+        let control = key(0)
+        XCTAssertTrue(control.waitForExistence(timeout: 10))
+        control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
+        let tab = app.buttons["terminal.shortcuts.tab.tmux.c"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 10), "the palette has no tab for tmux's collection")
+        app.buttons["terminal.shortcuts.settings"].tap()
+
+        let row = app.descendants(matching: .any)["terminal.shortcuts.tmux.collection.c"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        let x = app.buttons["tmuxAliases.alias.x"]
+        XCTAssertTrue(x.waitForExistence(timeout: 5), "the row didn't open its aliases")
+        x.swipeLeft()
+        let hide = app.buttons["tmuxAliases.alias.x.hide"]
+        XCTAssertTrue(hide.waitForExistence(timeout: 5), "no Hide on the alias")
+        XCTAssertEqual(hide.label, "Hide")
+        hide.tap()
+        XCTAssertTrue(x.images["Hidden"].waitForExistence(timeout: 5), "the hidden alias isn't marked")
+        XCTAssertTrue(app.buttons["tmuxAliases.alias.y"].exists, "the other alias stays")
+        saveScreenshot(named: "tmux-alias-hidden")
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(
+            app.staticTexts["1 alias, 1 hidden"].waitForExistence(timeout: 5)
+                || row.label.contains("1 alias, 1 hidden"),
+            "the collection row doesn't count the hidden alias"
+        )
+        closeSettingsAndOpenTab(control: control, tab: tab)
+        XCTAssertTrue(app.buttons["terminal.shortcuts.alias.y"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["terminal.shortcuts.alias.x"].exists, "the hidden alias is still in the palette")
+
+        app.buttons["terminal.shortcuts.settings"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(x.waitForExistence(timeout: 5))
+        x.swipeLeft()
+        XCTAssertTrue(hide.waitForExistence(timeout: 5))
+        XCTAssertEqual(hide.label, "Show")
+        hide.tap()
+        XCTAssertTrue(x.images["Hidden"].waitForNonExistence(timeout: 5), "the shown alias is still marked")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        closeSettingsAndOpenTab(control: control, tab: tab)
+        XCTAssertTrue(app.buttons["terminal.shortcuts.alias.x"].waitForExistence(timeout: 5), "Show didn't bring it back")
+        XCTAssertTrue(app.buttons["terminal.shortcuts.alias.y"].exists)
+    }
+
+    /// Closes shortcut settings and opens the palette on the tmux collection's tab.
+    private func closeSettingsAndOpenTab(control: XCUIElement, tab: XCUIElement) {
+        app.buttons["Close Shortcuts"].tap()
+        if !tab.waitForExistence(timeout: 3) {
+            control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
+        }
+        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        tab.tap()
+    }
+
     /// A key tmux lists twice arms as one: both copies show armed, and either turns it off.
     func testRepeatedModifierArmsBothCopies() {
         launchWithTmuxOptions(["@voicemux-toolbar-default": "ctrl esc ctrl=^"])

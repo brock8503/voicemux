@@ -929,6 +929,32 @@ final class VoiceMuxAppControlTests: XCTestCase {
         XCTAssertNil(control.tmuxAlias(forShortcut: "Make"), "a device shortcut by that title runs first")
     }
 
+    /// An alias hidden from the palette on this device isn't the agent's to run either, by name or by label; one
+    /// hidden on another server doesn't count.
+    func testAgentSkipsAHiddenAlias() async throws {
+        let (fixture, control) = try await makeControl(transport: Self.server(options: Self.buildAlias))
+        try await control.openSession(server: "Build Host", session: "main")
+        let loaded = await eventually { fixture.model.tmuxConfigs[self.server.id]?.aliases["build"] != nil }
+        XCTAssertTrue(loaded)
+
+        fixture.model.setTmuxHiddenAliasKeys([ShortcutPaletteSource.favoriteKey(serverID: other.id, alias: "build")])
+        XCTAssertEqual(control.tmuxAlias(forShortcut: "build")?.name, "build", "another server's hidden key")
+
+        fixture.model.setTmuxHiddenAliasKeys([ShortcutPaletteSource.favoriteKey(serverID: server.id, alias: "build")])
+        XCTAssertNil(control.tmuxAlias(forShortcut: "build"))
+        XCTAssertNil(control.tmuxAlias(forShortcut: "Make"))
+        for name in ["build", "Make"] {
+            do {
+                try await control.runShortcut(named: name, pane: nil)
+                XCTFail("ran a hidden alias by \(name)")
+            } catch {
+                XCTAssertEqual(error as? AgentControlError, .notFound(
+                    kind: "shortcut", name: name, hint: "There are no saved shortcuts."
+                ))
+            }
+        }
+    }
+
     func testAgentRefusesAnInsertAliasForNow() async throws {
         let (fixture, control) = try await makeControl(
             transport: Self.server(options: #"@voicemux-alias-ultra "label=think insert=ultrathink""#)

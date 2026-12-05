@@ -209,6 +209,10 @@ Besides settings, the config can define what the user taps
 - collections (`@voicemux-collection-<name>`): palette tabs of aliases.
   `StarterVisibility` hides the built-in starter shortcuts the user never
   touched when a server brings its own collections or turns them off.
+  Favourite and hidden aliases are this device's, kept per server in the
+  shortcut store as `"<serverID>:<alias name>"`; a hidden alias leaves the
+  palette and the agent's `run_shortcut`, but not the toolbars, composer rows
+  or menus, which name it explicitly.
 - spelling words (`@voicemux-words`, and the file `@voicemux-words-file`
   names, read over SFTP up to 64 KB on each live read): words the composers'
   spell checker should know. `TmuxComposerWords` gives them, with the

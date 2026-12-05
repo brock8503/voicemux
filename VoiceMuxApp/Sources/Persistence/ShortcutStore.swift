@@ -14,6 +14,8 @@ struct ShortcutStoreSnapshot: Codable, Equatable, Sendable {
     var lastSelectedTab: ShortcutPaletteTabID
     /// Favourites among servers' tmux aliases, as `"<serverID>:<alias name>"`.
     var tmuxFavoriteKeys: [String]
+    /// Servers' tmux aliases hidden from the palette on this device, keyed as favourites are.
+    var tmuxHiddenKeys: [String]
 
     init(
         schemaVersion: Int = Self.currentSchemaVersion,
@@ -25,7 +27,8 @@ struct ShortcutStoreSnapshot: Codable, Equatable, Sendable {
         favoriteIDs: [UUID] = [],
         hiddenAppActionTabs: Set<AppActionTabID> = [.upload],
         lastSelectedTab: ShortcutPaletteTabID = .favorites,
-        tmuxFavoriteKeys: [String] = []
+        tmuxFavoriteKeys: [String] = [],
+        tmuxHiddenKeys: [String] = []
     ) {
         self.schemaVersion = schemaVersion
         self.installedStarterIDs = installedStarterIDs
@@ -35,6 +38,7 @@ struct ShortcutStoreSnapshot: Codable, Equatable, Sendable {
         self.shortcuts = shortcuts
         self.favoriteIDs = favoriteIDs
         self.tmuxFavoriteKeys = tmuxFavoriteKeys
+        self.tmuxHiddenKeys = tmuxHiddenKeys
         self.hiddenAppActionTabs = hiddenAppActionTabs
         self.lastSelectedTab = lastSelectedTab
         repairCollectionReferences()
@@ -51,6 +55,7 @@ struct ShortcutStoreSnapshot: Codable, Equatable, Sendable {
         case hiddenAppActionTabs
         case lastSelectedTab
         case tmuxFavoriteKeys
+        case tmuxHiddenKeys
     }
 
     init(from decoder: Decoder) throws {
@@ -65,6 +70,7 @@ struct ShortcutStoreSnapshot: Codable, Equatable, Sendable {
         hiddenAppActionTabs = try container.decodeIfPresent(Set<AppActionTabID>.self, forKey: .hiddenAppActionTabs) ?? [.upload]
         lastSelectedTab = try container.decodeIfPresent(ShortcutPaletteTabID.self, forKey: .lastSelectedTab) ?? .favorites
         tmuxFavoriteKeys = try container.decodeIfPresent([String].self, forKey: .tmuxFavoriteKeys) ?? []
+        tmuxHiddenKeys = try container.decodeIfPresent([String].self, forKey: .tmuxHiddenKeys) ?? []
         schemaVersion = Self.currentSchemaVersion
         repairCollectionReferences()
     }

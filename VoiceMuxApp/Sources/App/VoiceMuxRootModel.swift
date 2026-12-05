@@ -617,6 +617,9 @@ final class VoiceMuxRootModel: ObservableObject {
     /// This device's shortcuts, which the toolbar's device additions name; `setDeviceShortcuts` follows the
     /// shortcut store.
     @Published private(set) var deviceShortcuts: [Shortcut] = []
+    /// The tmux aliases hidden from the palette on this device, as the shortcut store keys them; the agent skips
+    /// them. `setTmuxHiddenAliasKeys` follows the store.
+    private(set) var tmuxHiddenAliasKeys: [String] = []
     /// The tmux config cache's writes, run one after another so a delete never lands before an earlier save.
     private var tmuxConfigCacheWrites: Task<Void, Never>?
     /// The spelling words each server's tmux config gives the composers.
@@ -735,6 +738,11 @@ final class VoiceMuxRootModel: ObservableObject {
     func setDeviceShortcuts(_ shortcuts: [Shortcut]) {
         guard deviceShortcuts != shortcuts else { return }
         deviceShortcuts = shortcuts
+    }
+
+    /// Follows the shortcut store's tmux aliases hidden from the palette.
+    func setTmuxHiddenAliasKeys(_ keys: [String]) {
+        tmuxHiddenAliasKeys = keys
     }
 
     /// The toolbar of a session on `serverID`: the server's tmux list, else this device's keys, then this

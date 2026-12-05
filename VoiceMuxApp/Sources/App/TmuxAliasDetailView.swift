@@ -77,39 +77,80 @@ struct TmuxAliasDetailView: View {
     }
 }
 
-/// A list of the server's aliases, a tmux collection's or menu's, each opening its detail.
+/// Hiding a list's aliases from the shortcut palette: which are hidden, and how to hide or show one.
+struct TmuxAliasHiding {
+    let hiddenNames: Set<String>
+    let toggle: (TmuxAlias) -> Void
+}
+
+/// A list of the server's aliases, a tmux collection's or menu's, each opening its detail. A collection's list
+/// offers Hide / Show from the palette (`hiding`) and keeps hidden aliases, marked, to show again; a menu's has no
+/// palette to hide from.
 struct TmuxAliasListView: View {
     let title: String
     let aliases: [TmuxAlias]
+    var hiding: TmuxAliasHiding? = nil
 
     var body: some View {
         List {
             Section {
                 // A menu may name an alias twice, so rows are told apart by place.
                 ForEach(Array(aliases.enumerated()), id: \.offset) { _, alias in
-                    NavigationLink {
-                        TmuxAliasDetailView(alias: alias)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(alias.label)
-                                .font(VoiceMuxFont.body)
-                            Text(alias.sends ? "Sends keys" : "Inserts text")
-                                .font(VoiceMuxFont.footnote)
-                                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                        }
-                    }
-                    .accessibilityIdentifier("tmuxAliases.alias.\(alias.name)")
+                    row(alias)
                 }
             } footer: {
-                Text("Set in this server's tmux config. Open one to see exactly what it sends.")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                Text(
+                    hiding == nil
+                        ? "Set in this server's tmux config. Open one to see exactly what it sends."
+                        : "Set in this server's tmux config. Open one to see exactly what it sends; swipe to hide "
+                            + "one from the palette."
+                )
+                .font(VoiceMuxFont.footnote)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .homeListRowSurface()
         }
         .libraryHomeGroupedScrollBackground()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ alias: TmuxAlias) -> some View {
+        let isHidden = hiding?.hiddenNames.contains(alias.name) == true
+        return NavigationLink {
+            TmuxAliasDetailView(alias: alias)
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(alias.label)
+                        .font(VoiceMuxFont.body)
+                        .foregroundStyle(
+                            isHidden ? AnyShapeStyle(VoiceMuxAppPalette.sectionHeader) : AnyShapeStyle(.foreground)
+                        )
+                    Text(alias.sends ? "Sends keys" : "Inserts text")
+                        .font(VoiceMuxFont.footnote)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                }
+                Spacer(minLength: 12)
+                if isHidden {
+                    Image(systemName: "eye.slash")
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                        .accessibilityLabel("Hidden")
+                }
+            }
+        }
+        .accessibilityIdentifier("tmuxAliases.alias.\(alias.name)")
+        .swipeActions(edge: .trailing) {
+            if let hiding {
+                Button {
+                    hiding.toggle(alias)
+                } label: {
+                    Label(isHidden ? "Show" : "Hide", systemImage: isHidden ? "eye" : "eye.slash")
+                }
+                .tint(Color(uiColor: .systemIndigo))
+                .accessibilityIdentifier("tmuxAliases.alias.\(alias.name).hide")
+            }
+        }
     }
 }
 

@@ -16,7 +16,8 @@ enum ShortcutPaletteTab: Hashable, Identifiable {
 
 /// What the shortcut palette shows for a session: Favorites, then the server's tmux collections, then the
 /// built-in starters this server doesn't hide (`StarterVisibility`), then the device's own collections and the app
-/// actions. Favourites of tmux aliases are this device's, kept per server as `"<serverID>:<alias name>"`.
+/// actions. Favourites of tmux aliases, and the ones hidden from the palette, are this device's, kept per server
+/// as `"<serverID>:<alias name>"`; a hidden alias shows nowhere in the palette.
 struct ShortcutPaletteSource {
     let snapshot: ShortcutStoreSnapshot
     let tmux: TmuxSessionConfig?
@@ -43,18 +44,30 @@ struct ShortcutPaletteSource {
         return [.store(.favorites)] + tmuxTabs + store.filter { $0 != .favorites }.map { .store($0) }
     }
 
-    /// The server's collections that have an alias to show; one whose items all dropped has no tab.
+    /// The server's collections that have an alias to show; one whose items all dropped, or are all hidden, has
+    /// no tab.
     var tmuxCollections: [TmuxCollection] {
         (tmux?.config.collections ?? []).filter { !aliases(in: $0).isEmpty }
+    }
+
+    /// The server's collections that name an alias, hidden or not, as Settings lists them.
+    var allTmuxCollections: [TmuxCollection] {
+        (tmux?.config.collections ?? []).filter { !allAliases(in: $0).isEmpty }
     }
 
     func collection(_ id: String) -> TmuxCollection? {
         tmuxCollections.first { $0.id == id }
     }
 
-    /// The collection's aliases, in its order, each once (the palette keys its tiles by name); references to
-    /// anything else (a menu, for now) are left out.
+    /// The collection's aliases the palette shows: those not hidden on this device.
     func aliases(in collection: TmuxCollection) -> [TmuxAlias] {
+        let hidden = hiddenAliasNames
+        return allAliases(in: collection).filter { !hidden.contains($0.name) }
+    }
+
+    /// The collection's aliases, hidden ones too, in its order, each once (the palette keys its tiles by name);
+    /// references to anything else (a menu, for now) are left out.
+    func allAliases(in collection: TmuxCollection) -> [TmuxAlias] {
         var seen: Set<String> = []
         return collection.items.compactMap { item in
             guard case .reference(let name, _) = item, seen.insert(name).inserted else { return nil }
@@ -68,6 +81,7 @@ struct ShortcutPaletteSource {
         return snapshot.visibleShortcuts(in: collection).filter { !hidden.contains($0.id) }
     }
 
+    /// The key of a server's alias in this device's favourites and hidden aliases.
     static func favoriteKey(serverID: UUID, alias: String) -> String {
         "\(serverID.uuidString):\(alias)"
     }
@@ -77,14 +91,35 @@ struct ShortcutPaletteSource {
         return snapshot.tmuxFavoriteKeys.contains(Self.favoriteKey(serverID: tmux.serverID, alias: alias.name))
     }
 
-    /// The server's favourite aliases, in the order they were favourited; ones it no longer defines are left out.
+    /// The server's favourite aliases, in the order they were favourited; ones it no longer defines, and hidden
+    /// ones, are left out.
     var favoriteAliases: [TmuxAlias] {
         guard let tmux else { return [] }
-        let prefix = "\(tmux.serverID.uuidString):"
-        return snapshot.tmuxFavoriteKeys.compactMap { key in
-            guard key.hasPrefix(prefix) else { return nil }
-            return tmux.config.aliases[String(key.dropFirst(prefix.count))]
+        let hidden = hiddenAliasNames
+        return Self.aliasNames(in: snapshot.tmuxFavoriteKeys, serverID: tmux.serverID).compactMap { name in
+            hidden.contains(name) ? nil : tmux.config.aliases[name]
         }
+    }
+
+    func isHidden(_ alias: TmuxAlias) -> Bool {
+        hiddenAliasNames.contains(alias.name)
+    }
+
+    /// The names of the server's aliases hidden from the palette on this device.
+    var hiddenAliasNames: Set<String> {
+        guard let tmux else { return [] }
+        return Self.hiddenAliasNames(in: snapshot.tmuxHiddenKeys, serverID: tmux.serverID)
+    }
+
+    /// The names of `serverID`'s aliases that `hiddenKeys` hide.
+    static func hiddenAliasNames(in hiddenKeys: some Sequence<String>, serverID: UUID) -> Set<String> {
+        Set(aliasNames(in: hiddenKeys, serverID: serverID))
+    }
+
+    /// The alias names of the keys that are `serverID`'s, in order.
+    private static func aliasNames(in keys: some Sequence<String>, serverID: UUID) -> [String] {
+        let prefix = "\(serverID.uuidString):"
+        return keys.compactMap { key in key.hasPrefix(prefix) ? String(key.dropFirst(prefix.count)) : nil }
     }
 
     func title(of tab: ShortcutPaletteTab) -> String {
@@ -100,6 +135,12 @@ extension ShortcutStoreSnapshot {
     mutating func setTmuxFavorite(_ favorite: Bool, key: String) {
         tmuxFavoriteKeys.removeAll { $0 == key }
         if favorite { tmuxFavoriteKeys.append(key) }
+    }
+
+    /// Hides a server's tmux alias from the palette on this device, or shows it again.
+    mutating func setTmuxHidden(_ hidden: Bool, key: String) {
+        tmuxHiddenKeys.removeAll { $0 == key }
+        if hidden { tmuxHiddenKeys.append(key) }
     }
 }
 
@@ -123,9 +164,14 @@ extension ShortcutSequence {
 extension ShortcutStoreSnapshot {
     /// Copies a server's tmux collection to this device as a collection of its own, which can then be edited
     /// like any other. Aliases that fit a device shortcut are copied; the rest (an insert alias, or several
-    /// steps) are counted as skipped. With nothing to copy, no collection is made.
+    /// steps) are counted as skipped. Aliases named in `hiddenNames` are copied hidden. With nothing to copy, no
+    /// collection is made.
     @discardableResult
-    mutating func duplicate(_ collection: TmuxCollection, aliases: [TmuxAlias]) -> (added: Int, skipped: Int) {
+    mutating func duplicate(
+        _ collection: TmuxCollection,
+        aliases: [TmuxAlias],
+        hiddenNames: Set<String> = []
+    ) -> (added: Int, skipped: Int) {
         let copies = aliases.compactMap { alias -> (TmuxAlias, ShortcutSequence)? in
             guard case .send(let steps) = alias.action, let sequence = ShortcutSequence(aliasSteps: steps) else {
                 return nil
@@ -136,7 +182,8 @@ extension ShortcutStoreSnapshot {
         let id = addCollection(title: collection.title)
         for (index, (alias, sequence)) in copies.enumerated() {
             upsertShortcut(Shortcut(
-                collection: id, title: alias.label, hint: alias.hint, sequence: sequence, sortIndex: index
+                collection: id, title: alias.label, hint: alias.hint, sequence: sequence, sortIndex: index,
+                isHidden: hiddenNames.contains(alias.name)
             ))
         }
         return (copies.count, aliases.count - copies.count)

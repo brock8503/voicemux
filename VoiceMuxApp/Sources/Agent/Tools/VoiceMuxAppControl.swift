@@ -510,16 +510,16 @@ import GhosttyKit
         guard let model, let shown = try? requireTerminal(),
               Self.match(name, in: model.deviceShortcuts.filter { !$0.isHidden }, name: \.title) == nil
         else { return nil }
-        let aliases = Self.aliases(of: model.tmuxConfigs[shown.session.target.server.id])
+        let aliases = visibleAliases(of: shown.session.target.server.id)
         return Self.match(name, in: aliases, name: \.name) ?? Self.match(name, in: aliases, name: \.label)
     }
 
     /// A device shortcut by title, else an alias of the server the pane is on (the session on screen's), by
-    /// name, then by label. Either runs as tapping it does.
+    /// name, then by label. Either runs as tapping it does; one hidden from the palette isn't run.
     func runShortcut(named name: String, pane: String?) async throws {
         let shortcuts = try await loadShortcuts().filter { !$0.isHidden }
         let shown = try requireTerminal()
-        let aliases = Self.aliases(of: model?.tmuxConfigs[shown.session.target.server.id])
+        let aliases = visibleAliases(of: shown.session.target.server.id)
         let shortcut = Self.match(name, in: shortcuts, name: \.title)
         let alias = shortcut == nil
             ? Self.match(name, in: aliases, name: \.name) ?? Self.match(name, in: aliases, name: \.label)
@@ -560,9 +560,11 @@ import GhosttyKit
         }
     }
 
-    /// The server's aliases, by name.
-    private static func aliases(of config: TmuxVoiceMuxConfig?) -> [TmuxAlias] {
-        (config?.aliases.values).map { $0.sorted { $0.name < $1.name } } ?? []
+    /// The server's aliases not hidden from the palette on this device, by name.
+    private func visibleAliases(of serverID: UUID) -> [TmuxAlias] {
+        guard let model, let config = model.tmuxConfigs[serverID] else { return [] }
+        let hidden = ShortcutPaletteSource.hiddenAliasNames(in: model.tmuxHiddenAliasKeys, serverID: serverID)
+        return config.aliases.values.filter { !hidden.contains($0.name) }.sorted { $0.name < $1.name }
     }
 
     // MARK: Settings

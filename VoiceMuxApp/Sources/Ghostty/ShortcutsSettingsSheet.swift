@@ -60,7 +60,7 @@ struct ShortcutsSettingsView: View {
 
     var body: some View {
         List {
-            if !source.tmuxCollections.isEmpty {
+            if !source.allTmuxCollections.isEmpty {
                 tmuxSection
             }
 
@@ -155,17 +155,22 @@ struct ShortcutsSettingsView: View {
     /// The server's collections, which only its tmux config changes; each can be copied to this device to edit.
     private var tmuxSection: some View {
         Section {
-            ForEach(source.tmuxCollections, id: \.id) { collection in
-                let aliases = source.aliases(in: collection)
-                // Opens the collection's aliases, each with exactly what it sends. The borderless button acts alone.
+            ForEach(source.allTmuxCollections, id: \.id) { collection in
+                let aliases = source.allAliases(in: collection)
+                let hidden = source.hiddenAliasNames
+                // Opens the collection's aliases, each with exactly what it sends and Hide / Show from the palette.
+                // The borderless button acts alone.
                 NavigationLink {
-                    TmuxAliasListView(title: collection.title, aliases: aliases)
+                    TmuxCollectionAliasList(store: store, tmux: tmux, collection: collection)
                 } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(collection.title)
                                 .font(VoiceMuxFont.body)
-                            Text(aliases.count == 1 ? "1 alias" : "\(aliases.count) aliases")
+                            Text(Self.aliasCount(
+                                total: aliases.count,
+                                hidden: aliases.filter { hidden.contains($0.name) }.count
+                            ))
                                 .font(VoiceMuxFont.footnote)
                                 .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                         }
@@ -174,7 +179,7 @@ struct ShortcutsSettingsView: View {
                         Spacer(minLength: 0)
                         Button("Duplicate to iPhone") {
                             var result = (added: 0, skipped: 0)
-                            store.update { result = $0.duplicate(collection, aliases: aliases) }
+                            store.update { result = $0.duplicate(collection, aliases: aliases, hiddenNames: hidden) }
                             duplicateNote = Self.duplicateNote(title: collection.title, result: result)
                         }
                         .font(VoiceMuxFont.footnote)
@@ -193,6 +198,13 @@ struct ShortcutsSettingsView: View {
                 .font(VoiceMuxFont.footnote)
                 .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
         }
+    }
+
+    /// A tmux collection row's count: the aliases the palette shows, then how many are hidden, if any.
+    static func aliasCount(total: Int, hidden: Int) -> String {
+        let visible = total - hidden
+        let count = visible == 1 ? "1 alias" : "\(visible) aliases"
+        return hidden > 0 ? "\(count), \(hidden) hidden" : count
     }
 
     static func duplicateNote(title: String, result: (added: Int, skipped: Int)) -> String {
@@ -237,6 +249,26 @@ struct ShortcutsSettingsView: View {
             totalCount: store.snapshot.shortcuts(in: collection.id).count,
             visibleCount: store.snapshot.visibleShortcuts(in: collection.id).count,
             favoriteCount: favoriteCount(in: collection.id)
+        )
+    }
+}
+
+/// A server's tmux collection's aliases, hidden ones marked, each hidden from the palette or shown again here.
+private struct TmuxCollectionAliasList: View {
+    @ObservedObject var store: ShortcutStore
+    let tmux: TmuxSessionConfig?
+    let collection: TmuxCollection
+
+    var body: some View {
+        let source = ShortcutPaletteSource(snapshot: store.snapshot, tmux: tmux)
+        TmuxAliasListView(
+            title: collection.title,
+            aliases: source.allAliases(in: collection),
+            hiding: TmuxAliasHiding(hiddenNames: source.hiddenAliasNames) { alias in
+                guard let tmux else { return }
+                let key = ShortcutPaletteSource.favoriteKey(serverID: tmux.serverID, alias: alias.name)
+                store.update { $0.setTmuxHidden(!source.isHidden(alias), key: key) }
+            }
         )
     }
 }
