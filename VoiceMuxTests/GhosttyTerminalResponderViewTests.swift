@@ -887,15 +887,14 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
         view.endFloatingCursor()
         XCTAssertEqual(driver.feedback.state, .hidden)
 
-        // The thumb starts at the space bar, near the window's bottom, so a slide down reaches the edge and repeats.
+        // The thumb starts at the space bar, near the window's bottom: a long slide down toward the edge sends four
+        // arrows and no more, with nothing repeating there.
         receivedEvents = []
         view.beginFloatingCursor(at: CGPoint(x: 120, y: 40))
-        view.updateFloatingCursor(at: CGPoint(x: 120, y: 70))
-        XCTAssertTrue(driver.feedback.state.isRepeating)
-        let byTravel = receivedEvents.count
-        driver.repeatTick(at: .greatestFiniteMagnitude)
-        XCTAssertEqual(receivedEvents.count, byTravel + 1)
-        XCTAssertEqual(receivedEvents.last?.keyCode, .arrowDown)
+        view.updateFloatingCursor(at: CGPoint(x: 120, y: 200))
+        XCTAssertEqual(receivedEvents.map(\.keyCode), Array(repeating: .arrowDown, count: 4))
+        view.updateFloatingCursor(at: CGPoint(x: 120, y: 260))
+        XCTAssertEqual(receivedEvents.count, 4)
         view.endFloatingCursor()
         XCTAssertEqual(driver.feedback.state, .hidden)
     }
@@ -943,8 +942,8 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
         )
 
         view.beginFloatingCursor(at: .zero)
-        view.updateFloatingCursor(at: .init(x: 0, y: 100))
-        XCTAssertTrue(driver.feedback.state.isRepeating)
+        view.updateFloatingCursor(at: .init(x: 0, y: 40))
+        XCTAssertTrue(driver.feedback.state.isVisible)
         let eventCountBeforeDisable = receivedEvents.count
 
         view.update(
@@ -957,7 +956,7 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
         )
 
         XCTAssertEqual(driver.feedback.state, .hidden)
-        driver.repeatTick(at: .greatestFiniteMagnitude)
+        view.updateFloatingCursor(at: .init(x: 0, y: 80))
         XCTAssertEqual(receivedEvents.count, eventCountBeforeDisable)
     }
 

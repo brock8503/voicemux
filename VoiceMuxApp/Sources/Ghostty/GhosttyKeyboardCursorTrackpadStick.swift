@@ -63,9 +63,8 @@ struct GhosttyKeyboardCursorTrackpadStick: View {
 }
 
 /// A 60 pt disc of the toolbar's glass and a knob in the armed key's colour. On the side the arrows are going a wedge
-/// fans out from the centre, faint and growing toward the rim as the run nears repeating; repeating fills it to the
-/// rim, a step denser, and every arrow pulses it, so the rhythm on screen is the repeat itself. The knob never changes.
-/// Reduce Motion keeps the pulses and drops the knob's nudge.
+/// fans out from the centre, a step further toward the rim with each of the run's four arrows, and every arrow
+/// pulses it. The knob never changes. Reduce Motion keeps the pulses and drops the knob's nudge.
 private struct GhosttyKeyboardCursorTrackpadStickDisc: View {
     let state: GhosttyKeyboardCursorTrackpad.FeedbackState
 
@@ -75,13 +74,13 @@ private struct GhosttyKeyboardCursorTrackpadStickDisc: View {
 
     private static let radius = GhosttyKeyboardCursorTrackpadStick.radius
     private static let knobRadius: CGFloat = 11
-    /// How far the knob leans at the boundary of repeating.
+    /// How far the knob leans once the run's four arrows have gone.
     private static let knobTravel: CGFloat = 16
 
     var body: some View {
         let direction = state.direction
-        let progress = state.isRepeating ? 1 : state.progress
-        // While stepping the wedge runs ahead of the knob, from half the radius to the rim at the boundary.
+        let progress = state.progress
+        // The wedge runs ahead of the knob, from half the radius to the rim at the run's last arrow.
         let reach = 0.5 + 0.5 * progress
         let strength = 0.3 + 0.7 * Double(progress)
         ZStack {
@@ -90,13 +89,7 @@ private struct GhosttyKeyboardCursorTrackpadStickDisc: View {
                 .ghosttyChromeGlass(in: Circle(), isInteractive: false)
             ForEach(GhosttyKeyboardCursorTrackpad.Direction.allCases, id: \.self) { side in
                 let shownReach = side == direction && progress > 0 ? reach : 0
-                ZStack {
-                    wedge(side, reach: shownReach, inner: 0.12, outer: 0.26 + 0.2 * strength)
-                        .opacity(state.isRepeating ? 0 : 1)
-                    wedge(side, reach: shownReach, inner: 0.2, outer: 0.64)
-                        .opacity(state.isRepeating ? 1 : 0)
-                }
-                .animation(.easeInOut(duration: 0.22), value: state.isRepeating)
+                wedge(side, reach: shownReach, inner: 0.12, outer: 0.26 + 0.2 * strength)
                 wedge(side, reach: shownReach, inner: 0.04, outer: 0.2)
                     .opacity(pulse ? 1 : 0)
                     .animation(.easeOut(duration: pulse ? 0.03 : 0.2), value: pulse)

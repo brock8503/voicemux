@@ -3942,10 +3942,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
-    /// Past six rows the arrows repeat while the thumb rests, and turning back stops them at once: the last arrow
-    /// comes well before the thumb lifts a second later, and none goes back up a row the thumb didn't travel.
+    /// Nothing repeats: eight rows down send four arrows, resting there sends nothing more, and easing back less
+    /// than a row sends none up.
     @MainActor
-    func testLiveTerminalFollowRepeatStopsOnTurningBackWhenConfigured() throws {
+    func testLiveTerminalFollowSendsFourAndNeverRepeatsWhenConfigured() throws {
         let sessionName = try generatedLiveLatencySessionName("follow-turn")
         defer {
             cleanupGeneratedLiveLatencySessionIfPossible(sessionName)
@@ -3957,7 +3957,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         let terminal = app.otherElements["terminal.screen"].firstMatch
         XCTAssertTrue(terminal.waitForExistence(timeout: 10))
-        sendTerminalCommand(arrowKeyCollector(name: "TURN", passes: "d >= 10 && u + l + r == 0 && span < 2000"))
+        sendTerminalCommand(arrowKeyCollector(name: "TURN", passes: "d == 4 && u + l + r == 0"))
         hideKeyboardIfPresent()
 
         let frame = terminal.frame

@@ -707,7 +707,6 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         driver.begin(
             owner: self,
             at: recognizer.location(in: nil),
-            edges: window.map(GhosttyKeyboardCursorTrackpadDriver.edges(of:)),
             source: .terminal,
             sendKeyEvent: { [weak self, weak surface] event in
                 guard let self, let surface, self.isShown(surface) else { return false }

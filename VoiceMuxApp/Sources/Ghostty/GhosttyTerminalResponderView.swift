@@ -679,7 +679,6 @@ final class GhosttyTerminalResponderUIView: UIView, UIKeyInput, UITextInputTrait
         trackpadDriver.begin(
             owner: self,
             at: thumb,
-            edges: window.map(GhosttyKeyboardCursorTrackpadDriver.edges(of:)),
             source: .spaceBar,
             sendKeyEvent: { [weak self] event in
                 self?.sendCursorKeyEventHandler?(event) == true
