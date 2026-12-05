@@ -5,18 +5,43 @@ import UniformTypeIdentifiers
 import WebKit
 
 enum TerminalPreviewResource: Equatable, Sendable {
+    /// A file Quick Look shows.
     case file(TerminalPreviewFileResource)
+    /// A file shown as its text, in the terminal's font.
+    case text(TerminalPreviewFileResource, TerminalPreviewText)
+    /// A picture, fitted to the sheet's width.
+    case image(TerminalPreviewFileResource)
     case staticHTML(TerminalPreviewStaticHTMLResource)
     case liveWeb(TerminalPreviewLiveWebResource)
 
     var shareURL: URL? {
-        guard case .file(let resource) = self else { return nil }
-        return resource.url
+        switch self {
+        case .file(let resource), .text(let resource, _), .image(let resource): resource.url
+        case .staticHTML, .liveWeb: nil
+        }
+    }
+
+    /// A downloaded file as the sheet shows it: its text, its picture, or Quick Look for anything else. Reads the
+    /// file, so not on the main thread.
+    func classified() throws -> Self {
+        guard case .file(let file) = self else { return self }
+        let content: TerminalPreviewFileContent
+        do {
+            content = try TerminalPreviewFileContent.classify(file.url)
+        } catch {
+            VoiceMuxLog.warning(.terminal, "preview.classifyFailed", error: error)
+            throw error
+        }
+        switch content {
+        case .text(let text): return .text(file, text)
+        case .image: return .image(file)
+        case .quickLook: return self
+        }
     }
 
     func close() {
         switch self {
-        case .file:
+        case .file, .text, .image:
             break
         case .staticHTML(let resource):
             resource.close()

@@ -7,6 +7,7 @@ struct TerminalPreviewView: View {
     let terminalTheme: TerminalTheme
     @State private var webReloadGeneration: UInt = 0
 
+    let fontSize: Double
     @State private var detent: PresentationDetent = .medium
 
     var body: some View {
@@ -63,6 +64,10 @@ struct TerminalPreviewView: View {
         .preferredColorScheme(terminalTheme.terminalChromeColorScheme)
     }
 
+    private var pageStyle: TerminalPreviewPage.Style {
+        TerminalPreviewPage.Style(theme: terminalTheme, fontSize: fontSize)
+    }
+
     @ViewBuilder
     private var content: some View {
         switch session.state {
@@ -77,6 +82,10 @@ struct TerminalPreviewView: View {
                 switch resource {
                 case .file(let file):
                     GhosttyQuickLookPreview(resource: file)
+                case .text(_, let text):
+                    TerminalPreviewDocumentView(content: .text(text), style: pageStyle)
+                case .image(let file):
+                    TerminalPreviewDocumentView(content: .image(file), style: pageStyle)
                 case .staticHTML(let html):
                     TerminalPreviewStaticHTMLView(
                         resource: html,
@@ -117,7 +126,7 @@ struct TerminalPreviewView: View {
         switch session.state {
         case .ready(_, let resource):
             switch resource {
-            case .file:
+            case .file, .text, .image:
                 session.restart()
             case .staticHTML, .liveWeb:
                 webReloadGeneration &+= 1

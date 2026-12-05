@@ -119,7 +119,7 @@ final class TerminalPreviewSession: ObservableObject {
                     let remotePath = try await resolver()
                     resolvedRemotePath = remotePath
                     try Task.checkCancellation()
-                    resource = try await client.load(remotePath: remotePath)
+                    resource = try await client.load(remotePath: remotePath).classified()
                 }
                 try Task.checkCancellation()
                 result = .success(resource)

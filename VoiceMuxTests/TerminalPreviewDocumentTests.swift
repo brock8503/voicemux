@@ -1,0 +1,117 @@
+import Foundation
+import UIKit
+import XCTest
+
+@testable import VoiceMux
+
+final class TerminalPreviewDocumentTests: XCTestCase {
+    private var directory: URL!
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TerminalPreviewDocumentTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try FileManager.default.removeItem(at: directory)
+    }
+
+    private func write(_ name: String, _ data: Data) throws -> URL {
+        let url = directory.appendingPathComponent(name)
+        try data.write(to: url)
+        return url
+    }
+
+    func testSourceAndLogsAreText() throws {
+        let swift = try write("MenuPicker.swift", Data("import SwiftUI\n\tlet x = 1\r\n".utf8))
+        XCTAssertEqual(
+            try TerminalPreviewFileContent.classify(swift),
+            .text(TerminalPreviewText(text: "import SwiftUI\n\tlet x = 1\r\n", isTruncated: false))
+        )
+        // A log keeps its colour codes; they show as they are.
+        let log = try write("build", Data("\u{1b}[31merror\u{1b}[0m: é ✓\n".utf8))
+        guard case .text(let text) = try TerminalPreviewFileContent.classify(log) else {
+            return XCTFail("a log with escapes is text")
+        }
+        XCTAssertEqual(text.text, "\u{1b}[31merror\u{1b}[0m: é ✓\n")
+    }
+
+    func testBinaryGoesToQuickLook() throws {
+        let pdf = try write("report.pdf", Data([0x25, 0x50, 0x44, 0x46, 0x00, 0x01, 0xFF]))
+        XCTAssertEqual(try TerminalPreviewFileContent.classify(pdf), .quickLook)
+        let latin1 = try write("old.txt", Data([0x63, 0x61, 0x66, 0xE9, 0x0A]))
+        XCTAssertEqual(try TerminalPreviewFileContent.classify(latin1), .quickLook)
+    }
+
+    func testLongTextIsCutAtALineBreak() throws {
+        let line = String(repeating: "x", count: 99) + "\n"
+        let url = try write("big.log", Data(String(repeating: line, count: 30).utf8))
+        guard case .text(let text) = try TerminalPreviewFileContent.classify(url, textLimit: 1_050) else {
+            return XCTFail("text")
+        }
+        XCTAssertTrue(text.isTruncated)
+        XCTAssertEqual(text.text, String(repeating: line, count: 10))
+    }
+
+    func testACutInsideAMultibyteCharacterStaysText() throws {
+        // "é" is two bytes; a limit landing between them must not turn the file into binary.
+        let url = try write("notes.md", Data(("ab\n" + String(repeating: "é", count: 20) + "\n").utf8))
+        guard case .text(let text) = try TerminalPreviewFileContent.classify(url, textLimit: 8) else {
+            return XCTFail("text")
+        }
+        XCTAssertEqual(text.text, "ab\n")
+        XCTAssertTrue(text.isTruncated)
+    }
+
+    func testPicturesAreImagesAndABrokenOneGoesToQuickLook() throws {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 3))
+        let png = renderer.pngData { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: 3))
+        }
+        XCTAssertEqual(try TerminalPreviewFileContent.classify(write("shot.PNG", png)), .image)
+        let jpeg = renderer.jpegData(withCompressionQuality: 0.8) { _ in }
+        XCTAssertEqual(try TerminalPreviewFileContent.classify(write("photo.jpeg", jpeg)), .image)
+        XCTAssertEqual(
+            try TerminalPreviewFileContent.classify(write("logo.svg", Data("<svg xmlns='http://www.w3.org/2000/svg'/>".utf8))),
+            .image
+        )
+        XCTAssertEqual(try TerminalPreviewFileContent.classify(write("broken.png", Data("not a png".utf8))), .quickLook)
+    }
+
+    func testTextPageNumbersLinesEscapesAndUsesTheTheme() {
+        let style = TerminalPreviewPage.Style(theme: .dracula, fontSize: 13)
+        let page = TerminalPreviewPage.text(
+            TerminalPreviewText(text: "<b>&\"x\"</b>\r\nsecond\n", isTruncated: false),
+            style: style
+        )
+        XCTAssertTrue(page.contains("<span class=n>1</span><span class=t>&lt;b&gt;&amp;&quot;x&quot;&lt;/b&gt;</span>"), page)
+        XCTAssertTrue(page.contains("<span class=n>2</span><span class=t>second</span>"))
+        XCTAssertFalse(page.contains("<span class=n>3</span>"), "a final line break starts no empty line")
+        XCTAssertTrue(page.contains("background: #282a36"))
+        XCTAssertTrue(page.contains("color: #f8f8f2"))
+        XCTAssertTrue(page.contains("font: 13.0px/1.5 'VoiceMuxTerminal'"))
+        XCTAssertFalse(page.contains("<script"))
+        XCTAssertFalse(page.contains("class=cut"))
+    }
+
+    func testTruncatedTextSaysSo() {
+        let page = TerminalPreviewPage.text(
+            TerminalPreviewText(text: "a\nb\n", isTruncated: true),
+            style: TerminalPreviewPage.Style(theme: .voicemuxLight, fontSize: 12)
+        )
+        XCTAssertTrue(page.contains("The file goes on: the preview shows its first 2 lines."), page)
+    }
+
+    func testImagePageFitsWidthAndZooms() {
+        let page = TerminalPreviewPage.image(
+            fileName: "my shot \"1\".png",
+            style: TerminalPreviewPage.Style(theme: .voicemuxDark, fontSize: 12)
+        )
+        XCTAssertTrue(page.contains("<img src=\"my%20shot%20%221%22.png\""), page)
+        XCTAssertTrue(page.contains("max-width: 100%"))
+        XCTAssertTrue(page.contains("maximum-scale=8"))
+        XCTAssertTrue(page.contains("background: #1e1e2e"))
+    }
+}

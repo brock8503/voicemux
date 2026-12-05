@@ -176,7 +176,7 @@ final class TerminalPreviewSessionTests: XCTestCase {
         let tempRoot = try makeTempRoot()
         defer { try? FileManager.default.removeItem(at: tempRoot) }
         let client = filePreviewClient { path in
-            try Self.makeResource(path: path, in: tempRoot)
+            try Self.makeResource(path: path, in: tempRoot, contents: Data([0x00, 0xFF, 0x01]))
         }
         let session = TerminalPreviewSession(
             client: client,
@@ -216,6 +216,28 @@ final class TerminalPreviewSessionTests: XCTestCase {
         XCTAssertNil(session.currentDirectory)
     }
 
+    /// Text shows as itself in the terminal's font, whatever Quick Look makes of it.
+    func testTextFileShowsAsText() async throws {
+        let tempRoot = try makeTempRoot()
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+        let client = filePreviewClient { path in
+            try Self.makeResource(path: path, in: tempRoot, contents: Data("let x = 1\n".utf8))
+        }
+        let session = TerminalPreviewSession(client: client, serverDisplayName: "Server", canPreview: { _ in false })
+
+        open(path: "/src/Thing.swift", in: session)
+        try await waitUntil("text did not open") {
+            if case .ready = session.state { return true }
+            return false
+        }
+        guard case .ready(_, .text(let file, let text)) = session.state else {
+            return XCTFail("expected text, got \(session.state)")
+        }
+        XCTAssertEqual(text, TerminalPreviewText(text: "let x = 1\n", isTruncated: false))
+        XCTAssertEqual(file.url.lastPathComponent, "Thing.swift")
+        XCTAssertEqual(session.currentDirectory, "/src")
+    }
+
     private func request(path: String) -> TerminalPreviewCandidate {
         TerminalPreviewCandidate(selection: path)!
     }
@@ -245,14 +267,15 @@ final class TerminalPreviewSessionTests: XCTestCase {
 
     nonisolated private static func makeResource(
         path: String,
-        in root: URL
+        in root: URL,
+        contents: Data = Data("preview".utf8)
     ) throws -> TerminalPreviewFileResource {
         let directory = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         let url = directory.appendingPathComponent(
             URL(fileURLWithPath: path).lastPathComponent
         )
-        try Data("preview".utf8).write(to: url)
+        try contents.write(to: url)
         return TerminalPreviewFileResource(url: url, directoryURL: directory)
     }
 }

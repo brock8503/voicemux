@@ -1301,7 +1301,8 @@ private struct ActiveTerminalSessionView: View {
         .sheet(isPresented: previewSheetBinding) {
             TerminalPreviewView(
                 session: previewSession,
-                terminalTheme: entry.presentation.terminalTheme
+                terminalTheme: entry.presentation.terminalTheme,
+                fontSize: TerminalPreviewPage.defaultFontSize
             )
         }
     }
