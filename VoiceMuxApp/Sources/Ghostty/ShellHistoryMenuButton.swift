@@ -55,10 +55,16 @@ struct ShellHistoryMenuButton: View {
             onShowShortcuts: onShowShortcuts,
             elements: { menuElements() },
             contentVersion: pane.map(cache.version(for:)) ?? 0,
-            onOpen: { if let pane { cache.refresh(pane) } }
+            onOpen: { if let pane { cache.refresh(pane) } },
+            // The newest command nearest the key, and the menu opening on it; scrolling away from the key goes
+            // back in time.
+            elementOrder: .priority
         )
     }
 
+    /// How many of the newest commands show at the top level; the older ones are under `olderTitle`.
+    static let shownCommands = 10
+    static let olderTitle = "Older"
     static let setUpTitle = "Set up instant history…"
     static let copyTitle = "Copy"
 
@@ -76,9 +82,20 @@ struct ShellHistoryMenuButton: View {
             return [Self.note(Self.emptyTitle)]
         case .loaded(let history):
             let pick = onPick
-            // Newest first in the history; listed the other way so the newest is nearest the key.
-            let commands = history.entries.reversed().map { command in
+            // Newest first, as the history has them: UIKit puts the first nearest the key (`.priority`). The newest
+            // few show under the header, and the rest under Older, so the menu opens on the newest with the header
+            // in view rather than scrolled away from it (UIKit shows about a dozen rows before it scrolls).
+            func action(_ command: String) -> UIAction {
                 UIAction(title: Self.menuTitle(command)) { _ in pick(command) }
+            }
+            var commands: [UIMenuElement] = history.entries.prefix(Self.shownCommands).map(action)
+            if history.entries.count > Self.shownCommands {
+                commands.append(UIMenu(
+                    title: Self.olderTitle, image: UIImage(systemName: "clock.arrow.circlepath"),
+                    // The submenu opens down from its row but takes the menu's upward order, which would put its
+                    // oldest at the top: listed oldest first, its newest come out on top.
+                    children: history.entries.dropFirst(Self.shownCommands).reversed().map(action)
+                ))
             }
             let header = ShellHistory.header(shell: history.shell, serverName: serverName, limit: cache.historyLimit)
             let list = UIMenu(title: header, options: .displayInline, children: commands)

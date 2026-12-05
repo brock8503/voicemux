@@ -24,6 +24,9 @@ struct ToolbarMenuKey: View {
     var contentVersion = 0
     /// The menu is opening.
     var onOpen: (() -> Void)?
+    /// How UIKit orders the menu's elements: `.fixed` keeps them as listed; `.priority` puts the first nearest the
+    /// key, whichever way the menu opens.
+    var elementOrder: UIContextMenuConfiguration.ElementOrder = .fixed
 
     @State private var isOpen = false
 
@@ -57,6 +60,7 @@ struct ToolbarMenuKey: View {
                 accessibilityIdentifier: accessibilityIdentifier,
                 onShowShortcuts: onShowShortcuts,
                 contentVersion: contentVersion,
+                elementOrder: elementOrder,
                 onOpenChange: { open in
                     isOpen = open
                     if open { onOpen?() }
@@ -79,17 +83,19 @@ struct ToolbarMenuHost: UIViewRepresentable {
     let accessibilityIdentifier: String
     let onShowShortcuts: (() -> Void)?
     var contentVersion = 0
+    var elementOrder: UIContextMenuConfiguration.ElementOrder = .fixed
     let onOpenChange: (Bool) -> Void
 
     func makeUIView(context: Context) -> MenuButton {
         let button = MenuButton(type: .custom)
         button.showsMenuAsPrimaryAction = true
-        button.preferredMenuElementOrder = .fixed
+        button.preferredMenuElementOrder = elementOrder
         return button
     }
 
     func updateUIView(_ button: MenuButton, context: Context) {
         button.onOpenChange = onOpenChange
+        if button.preferredMenuElementOrder != elementOrder { button.preferredMenuElementOrder = elementOrder }
         let elements = elements
         let version = contentVersion
         button.menu = UIMenu(children: [

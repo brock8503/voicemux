@@ -55,6 +55,33 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
     }
 
     /// The menu opens with the commands already read, newest nearest the key, under the shell and server.
+    /// With a full history (50 commands, more than the menu shows at once) the menu opens on the newest, next to
+    /// the key, with no scrolling, and its header naming the shell and server is on screen.
+    func testAFullHistoryOpensOnTheNewestCommandWithItsHeader() {
+        let fifty = (1...50).map { "command \($0)" }
+        launch(environment: ["VOICEMUX_UI_TEST_SHELL_HISTORY": fifty.joined(separator: "\u{1e}")])
+        let newest = app.buttons["command 50"]
+        openUntil(newest, by: historyKey)
+        screenshot("shell-history-fifty")
+        XCTAssertTrue(newest.isHittable, "the newest command needs a scroll to reach: \(newest.frame)")
+        let screen = app.windows.firstMatch.frame
+        XCTAssertTrue(screen.contains(newest.frame), "the newest command is off screen: \(newest.frame)")
+        let header = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' · last 50'")).firstMatch
+        XCTAssertTrue(header.exists, "no header")
+        XCTAssertTrue(screen.contains(header.frame) && header.isHittable, "the header is off screen: \(header.frame)")
+        XCTAssertFalse(app.buttons["command 40"].exists, "more than the newest ten show at the top level")
+
+        // The rest are under Older, newest of them first.
+        let older = app.buttons["Older"]
+        XCTAssertTrue(older.isHittable, "no Older submenu")
+        older.tap()
+        let next = app.buttons["command 40"]
+        _ = next.waitForExistence(timeout: 3)
+        screenshot("shell-history-older")
+        XCTAssertTrue(next.exists, "Older doesn't list the eleventh newest")
+        XCTAssertTrue(next.isHittable, "the newest of the older commands needs a scroll: \(next.frame)")
+    }
+
     func testTheMenuListsThePanesCommandsNewestNearestTheKey() {
         launch()
         XCTAssertEqual(historyKey.label, "Shell History")
