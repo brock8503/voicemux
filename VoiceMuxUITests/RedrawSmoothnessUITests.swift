@@ -426,15 +426,27 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         subscript(_ key: String) -> String? { fields[key] }
     }
 
-    /// The log events the probe keeps, after the one numbered `since`.
+    /// The log events the probe keeps, after the one numbered `since`. The probe keeps only its last 150, so a
+    /// read after a mark fails when the oldest it still has came later than the one after the mark: events since
+    /// the mark were dropped, and a count of them would be short.
     @MainActor
     private func readEvents(since mark: Int = 0) throws -> [Event] {
+        let kept = try readKeptEvents()
+        if mark > 0, let oldest = kept.first, oldest.number > mark + 1 {
+            XCTFail("the log events probe dropped events after \(mark): the oldest it keeps is \(oldest.number)")
+        }
+        return kept.filter { $0.number > mark }
+    }
+
+    /// Every log event the probe keeps, oldest first.
+    @MainActor
+    private func readKeptEvents() throws -> [Event] {
         let probe = element("terminal.log.events")
         XCTAssertTrue(probe.waitForExistence(timeout: 5), "no log events probe")
         let text = try XCTUnwrap(probe.value as? String, "the log events probe has no value")
         return text.split(separator: "\n").compactMap { line -> Event? in
             let words = line.split(separator: " ").map(String.init)
-            guard words.count >= 2, let number = Int(words[0]), number > mark else { return nil }
+            guard words.count >= 2, let number = Int(words[0]) else { return nil }
             var fields: [String: String] = [:]
             for word in words.dropFirst(2) {
                 let pair = word.split(separator: "=", maxSplits: 1).map(String.init)
@@ -447,7 +459,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// The newest log event's number, to read what comes after it.
     @MainActor
     private func eventMark() throws -> Int {
-        try readEvents().last?.number ?? 0
+        try readKeptEvents().last?.number ?? 0
     }
 
     /// Waits for the first `name` event after `since`, and returns it.
