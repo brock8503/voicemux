@@ -239,4 +239,22 @@ final class VoiceMuxLogTests: XCTestCase {
         XCTAssertEqual(GhosttyRuntimeTrace.tracePreview(Data("secret output".utf8)), "[13 bytes]")
         XCTAssertEqual(GhosttyRuntimeTrace.keyCodeLabel(4), "-")
     }
+
+    /// The UI tests' tap keeps only the events they count, numbered, the newest `limit`.
+    func testTheTestTapKeepsTheCountedEventsNumbered() {
+        let tap = VoiceMuxLogTestTap(isEnabled: true)
+        tap.record("clientSize.sent", [("cols", "83"), ("rows", "44")])
+        tap.record("keyboard.shown", [("height", "300")])
+        tap.record("redraw.settled", [("cause", "resize"), ("ended", "quiet")])
+        XCTAssertEqual(tap.text, "1 clientSize.sent cols=83 rows=44\n2 redraw.settled cause=resize ended=quiet")
+
+        for _ in 0..<VoiceMuxLogTestTap.limit { tap.record("pane.resized", []) }
+        let lines = tap.text.split(separator: "\n")
+        XCTAssertEqual(lines.count, VoiceMuxLogTestTap.limit)
+        XCTAssertEqual(lines.last, "\(VoiceMuxLogTestTap.limit + 2) pane.resized")
+
+        let off = VoiceMuxLogTestTap(isEnabled: false)
+        off.record("clientSize.sent", [])
+        XCTAssertEqual(off.text, "")
+    }
 }

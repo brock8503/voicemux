@@ -593,6 +593,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     private func placeSurfaceBottomProbe(cellHeight: CGFloat) {
 #if DEBUG
         guard GhosttySurfaceScreenPerfProbe.isEnabled else { return }
+        placeRedrawProbes()
         guard let bottom = containersBySurfaceID.values.map(\.frame.maxY).max() else { return }
         surfaceBottomProbe.frame = CGRect(x: 0, y: bottom - 1, width: 1, height: 1)
         surfaceBottomProbe.accessibilityValue = "\(cellHeight)"
@@ -601,6 +602,35 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     }
 
 #if DEBUG
+    /// For the redraw tests: the focused pane's top rows and scroll state (`terminal.pane.rows`), its scroll
+    /// view's geometry (`terminal.pane.document`), and the log events they count (`terminal.log.events`). The
+    /// screen's own viewport has them, not the kept terminal's, so each is on screen once.
+    private func placeRedrawProbes() {
+        guard !reclaimsSurfaces else { return }
+        for (index, probe) in [paneRowsProbe, paneDocumentProbe, logEventsProbe].enumerated() {
+            probe.frame = CGRect(x: CGFloat(index), y: 0, width: 1, height: 1)
+            if probe.superview !== self { addSubview(probe) }
+        }
+    }
+
+    /// The focused pane's container, or the only one.
+    private var focusedContainer: GhosttyPaneScrollContainerView? {
+        if let id = projection.focusedSurfaceID, let container = containersBySurfaceID[id] { return container }
+        return containersBySurfaceID.count == 1 ? containersBySurfaceID.values.first : nil
+    }
+
+    private lazy var paneRowsProbe = GhosttyTestingProbeView(identifier: "terminal.pane.rows", label: "Pane rows") {
+        [weak self] in self?.focusedContainer?.testingRowsDescription ?? ""
+    }
+
+    private lazy var paneDocumentProbe = GhosttyTestingProbeView(
+        identifier: "terminal.pane.document", label: "Pane document"
+    ) { [weak self] in self?.focusedContainer?.testingDocumentDescription ?? "" }
+
+    private lazy var logEventsProbe = GhosttyTestingProbeView(identifier: "terminal.log.events", label: "Log events") {
+        VoiceMuxLogTestTap.shared.text
+    }
+
     private lazy var surfaceBottomProbe: UIView = {
         let probe = UIView()
         probe.isUserInteractionEnabled = false
@@ -1416,6 +1446,33 @@ final class GhosttyPaneLinesUIView: UIView {
         }
     }
 }
+
+#if DEBUG
+/// A point UI tests read. Its value is worked out only when a test reads it, so the rows and the log it describes
+/// cost nothing between reads.
+final class GhosttyTestingProbeView: UIView {
+    private let value: () -> String
+
+    init(identifier: String, label: String, value: @escaping () -> String) {
+        self.value = value
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = true
+        accessibilityIdentifier = identifier
+        accessibilityLabel = label
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var accessibilityValue: String? {
+        get { value() }
+        set {}
+    }
+}
+#endif
 
 /// The focused pane's outline (`GhosttyPaneOutline.Stroke`), stroked over the screen it is laid out on.
 final class GhosttyPaneOutlineUIView: UIView {

@@ -1,5 +1,6 @@
 import Foundation
 import GhosttyKit
+import OSLog
 import UIKit
 
 enum GhosttyRuntimeSelectionDirection {
@@ -61,7 +62,13 @@ final class GhosttyManagedSurface {
     private(set) var isVisible = false
     private(set) var rendererIsAvailable = true
     private(set) var rendererRecoverySnapshot: CGImage?
-    private(set) var scrollState: GhosttySurfaceScrollState
+    private(set) var scrollState: GhosttySurfaceScrollState {
+        didSet {
+            #if DEBUG
+            noteRedrawPosition(from: oldValue)
+            #endif
+        }
+    }
     private(set) var scrollRoute: GhosttySurfaceScrollRoute
     /// Whether input went to the pane since its terminal last changed, so a move to the bottom since then
     /// is the user's.
@@ -114,6 +121,13 @@ final class GhosttyManagedSurface {
     var onRedrawSettled: ((GhosttyRedrawSettle.Summary) -> Void)?
     private var redrawSettle = GhosttyRedrawSettle()
     private var redrawSettleTimer: DispatchWorkItem?
+    /// For Instruments: each redraw hold, from its frame taken to its release, next to Ghostty's frame signposts.
+    private static let signposter = OSSignposter(subsystem: "io.github.brock8503.voicemux", category: .pointsOfInterest)
+    private var redrawHoldSignpost: OSSignpostIntervalState?
+    #if DEBUG
+    /// For the redraw tests: where the top row the user was reading went across a full clear.
+    private var redrawPosition = GhosttyRedrawPositionProbe()
+    #endif
 
     init(
         id: UUID,
@@ -207,6 +221,7 @@ final class GhosttyManagedSurface {
         redrawSettleFrame = nil
         onRedrawSettleChange = nil
         onRedrawSettled = nil
+        endRedrawHoldSignpost("ended=removed")
     }
 
     func replaceControlSurface(_ replacement: GhosttyKitControlSurface) {
@@ -295,6 +310,9 @@ final class GhosttyManagedSurface {
             guard let frame = frame() else { return }
             redrawSettleFrame = frame
             onRedrawSettleChange?()
+            redrawHoldSignpost = Self.signposter.beginInterval(
+                "Redraw hold", id: Self.signposter.makeSignpostID(), "cause=\(cause.rawValue, privacy: .public)"
+            )
         }
         redrawSettle.begin(cause, at: .now, isSceneActive: isSceneActive)
         scheduleRedrawSettle()
@@ -337,6 +355,13 @@ final class GhosttyManagedSurface {
         redrawSettleFrame = nil
         onRedrawSettleChange?()
         onRedrawSettled?(summary)
+        endRedrawHoldSignpost("ended=\(summary.ending.rawValue) outputs=\(summary.outputs)")
+    }
+
+    private func endRedrawHoldSignpost(_ outcome: String) {
+        guard let state = redrawHoldSignpost else { return }
+        redrawHoldSignpost = nil
+        Self.signposter.endInterval("Redraw hold", state, "\(outcome, privacy: .public)")
     }
 
     func refreshInteractionState() {
@@ -597,6 +622,42 @@ final class GhosttyManagedSurface {
     #if DEBUG
     func readViewportRowsForTesting() -> [String]? {
         controlSurface.readViewportRows()?.map(Self.trimmingTrailingSpaces)
+    }
+
+    /// Follows the scroll state for `redrawPosition` (UI tests only, so nothing else reads rows on a scroll):
+    /// keeps the top rows while scrolled up, and once a full clear has been reprinted logs where they went.
+    private func noteRedrawPosition(from old: GhosttySurfaceScrollState) {
+        guard GhosttySurfaceScreenPerfProbe.isEnabled, old != scrollState else { return }
+        switch redrawPosition.observe(from: old, to: scrollState, at: .now) {
+        case .none:
+            break
+        case .capture:
+            redrawPosition.capture(readViewportRowsForTesting() ?? [], offset: scrollState.offset)
+        case .cleared(let clear):
+            DispatchQueue.main.asyncAfter(deadline: .now() + GhosttyRedrawPositionProbe.cap) {
+                [weak self] in
+                self?.measureRedrawPosition(clear, regained: false)
+            }
+        case .regained(let clear):
+            // After the change that regained the rows has been handled, as the user would see it.
+            DispatchQueue.main.async { [weak self] in self?.measureRedrawPosition(clear, regained: true) }
+        }
+    }
+
+    private func measureRedrawPosition(_ clear: Int, regained: Bool) {
+        guard let cleared = redrawPosition.finish(clear) else { return }
+        let rows = readViewportRowsForTesting() ?? []
+        let moved = GhosttyRedrawPositionProbe.moved(from: cleared.topRows, to: rows)
+        VoiceMuxLog.info(.terminal, "redraw.position", [
+            "surface": ghosttyDiagnosticShortID(id),
+            "found": moved != nil,
+            "moved": moved.map { "\($0)" } ?? "none",
+            "rows_above_bottom_before": cleared.rowsAboveBottom,
+            "rows_above_bottom": scrollState.rowsAboveBottom,
+            "regained": regained,
+            "after_ms": Int((ContinuousClock.now - cleared.at) / .milliseconds(1)),
+        ])
+        if scrollState.rowsAboveBottom > 0 { redrawPosition.capture(rows, offset: scrollState.offset) }
     }
     #endif
 

@@ -143,6 +143,9 @@ final class VoiceMuxLogger: @unchecked Sendable {
         pairs fields: [(String, String)],
         error: (any Error)? = nil
     ) {
+        #if DEBUG
+        VoiceMuxLogTestTap.shared.record(event, fields)
+        #endif
         guard level > .debug || settings.isDetailed else { return }
         var pairs = fields
         if let error { pairs += Self.errorFields(error) }
@@ -205,6 +208,51 @@ final class VoiceMuxLogger: @unchecked Sendable {
         date.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: true).timeZone(separator: .omitted))
     }
 }
+
+#if DEBUG
+/// For UI tests (VOICEMUX_UI_TESTING): the last of the events they count, whatever their level, with a number
+/// each, so a test reads what happened since a number it saw (`terminal.log.events`). Only names, ids, sizes and
+/// timings, as the log itself holds.
+final class VoiceMuxLogTestTap: @unchecked Sendable {
+    static let shared = VoiceMuxLogTestTap(
+        isEnabled: VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TESTING"] == "1"
+    )
+
+    /// The events the redraw tests count.
+    static let events: Set<String> = [
+        "clientSize.sent", "pane.resized", "redraw.settled", "redraw.position", "redraw.holdFailed",
+        "anchor.restored", "anchor.reapplied", "anchor.found", "anchor.released", "anchor.skipped",
+    ]
+    /// How many lines are kept; the oldest go first.
+    static let limit = 150
+
+    let isEnabled: Bool
+    private let lock = NSLock()
+    private var lines: [String] = []
+    private var count = 0
+
+    init(isEnabled: Bool) {
+        self.isEnabled = isEnabled
+    }
+
+    func record(_ event: StaticString, _ fields: [(String, String)]) {
+        guard isEnabled else { return }
+        let name = "\(event)"
+        guard Self.events.contains(name) else { return }
+        let values = fields.map { " \($0.0)=\($0.1.replacingOccurrences(of: " ", with: "_"))" }.joined()
+        lock.withLock {
+            count += 1
+            lines.append("\(count) \(name)\(values)")
+            if lines.count > Self.limit { lines.removeFirst(lines.count - Self.limit) }
+        }
+    }
+
+    /// The kept lines, oldest first, one per line: `<number> <event> key=value…`.
+    var text: String {
+        lock.withLock { lines.joined(separator: "\n") }
+    }
+}
+#endif
 
 /// Settings' Detailed Logging: debug lines are recorded until `detailedUntil`, which turning it on sets 24 hours
 /// ahead, so it turns itself off.

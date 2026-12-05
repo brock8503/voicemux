@@ -15,6 +15,11 @@ markers=(
   AgentDeveloperSection
   VOICEMUX_LIVE_AGENT_CONFIG
   VOICEMUX_UI_TEST_AGENT_SCRIPT
+  GhosttyTestingProbeView
+  GhosttyRedrawPositionProbe
+  VoiceMuxLogTestTap
+  terminal.pane.rows
+  terminal.log.events
 )
 
 [[ $# -eq 1 ]] || {

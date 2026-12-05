@@ -418,6 +418,7 @@ final class TmuxTerminalSession: ObservableObject {
                         "ended": summary.ending.rawValue,
                         "duration_ms": Int(summary.duration / .milliseconds(1)),
                         "outputs": summary.outputs,
+                        "first_output_ms": summary.firstOutput.map { "\(Int($0 / .milliseconds(1)))" } ?? "none",
                     ])
                 }
                 surfacesByPaneID[paneID] = surface

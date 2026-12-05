@@ -24,7 +24,9 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertEqual(settle.deadline, at(90) + GhosttyRedrawSettle.quietWindow)
 
         let summary = settle.expire(at: at(210))
-        XCTAssertEqual(summary, .init(cause: .resize, ending: .quiet, duration: .milliseconds(210), outputs: 2))
+        XCTAssertEqual(summary, .init(
+            cause: .resize, ending: .quiet, duration: .milliseconds(210), outputs: 2, firstOutput: .milliseconds(40)
+        ))
         XCTAssertFalse(settle.isHolding)
         XCTAssertNil(settle.deadline)
     }
@@ -36,6 +38,21 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertEqual(settle.deadline, at(0) + GhosttyRedrawSettle.cap)
         XCTAssertNil(settle.expire(at: at(499)))
         XCTAssertEqual(settle.expire(at: at(500))?.ending, .cap)
+    }
+
+    /// The time to the first output counts from the hold's start, and a hold no output reached has none.
+    func testTheFirstOutputIsTimedFromTheHoldsStart() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0))
+        settle.begin(.resize, at: at(60))
+        settle.noteOutput(at: at(150))
+        settle.noteOutput(at: at(170))
+        XCTAssertEqual(settle.expire(at: at(400))?.firstOutput, .milliseconds(150))
+
+        settle.begin(.resize, at: at(1000))
+        let quiet = settle.expire(at: at(1200))
+        XCTAssertEqual(quiet?.outputs, 0)
+        XCTAssertNil(quiet?.firstOutput)
     }
 
     func testInputEndsTheHoldAtOnce() {
@@ -70,7 +87,9 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         settle.begin(.resize, at: at(0))
         settle.noteOutput(at: at(30))
         let summary = settle.endForInactiveScene(at: at(40))
-        XCTAssertEqual(summary, .init(cause: .resize, ending: .inactive, duration: .milliseconds(40), outputs: 1))
+        XCTAssertEqual(summary, .init(
+            cause: .resize, ending: .inactive, duration: .milliseconds(40), outputs: 1, firstOutput: .milliseconds(30)
+        ))
         XCTAssertFalse(settle.isHolding)
         XCTAssertNil(settle.endForInactiveScene(at: at(50)), "nothing held, nothing to end")
     }
@@ -82,5 +101,49 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertFalse(settle.begin(.resize, at: at(0), isSceneActive: false))
         XCTAssertFalse(settle.isHolding)
         XCTAssertNil(settle.deadline)
+    }
+
+    // MARK: Redraw position
+
+    private func state(total: UInt64, offset: UInt64) -> GhosttySurfaceScrollState {
+        GhosttySurfaceScrollState(total: total, offset: offset, len: 44, cellOffset: 0)
+    }
+
+    /// Scrolled up, the top rows are kept; a shrinking history is a clear, measured once the history is back.
+    func testAClearWhileScrolledUpIsMeasuredOnceItsHistoryIsBack() {
+        var probe = GhosttyRedrawPositionProbe()
+        let reading = state(total: 644, offset: 300)
+        XCTAssertEqual(probe.observe(from: state(total: 644, offset: 600), to: reading, at: at(0)), .capture)
+        probe.capture(["line 301", "line 302", "line 303", "line 304"], offset: 300)
+        XCTAssertEqual(probe.topRows, ["line 301", "line 302", "line 303"])
+        XCTAssertEqual(probe.observe(from: reading, to: state(total: 645, offset: 300), at: at(10)), .none)
+
+        XCTAssertEqual(probe.observe(from: state(total: 645, offset: 300), to: state(total: 44, offset: 0), at: at(20)), .cleared(1))
+        XCTAssertEqual(probe.observe(from: state(total: 44, offset: 0), to: state(total: 300, offset: 0), at: at(40)), .none)
+        XCTAssertEqual(probe.observe(from: state(total: 300, offset: 0), to: state(total: 645, offset: 301), at: at(60)), .regained(1))
+        XCTAssertEqual(probe.observe(from: state(total: 645, offset: 301), to: state(total: 646, offset: 301), at: at(70)), .none)
+
+        XCTAssertNil(probe.finish(2), "only the clear being reprinted ends")
+        let clear = probe.finish(1)
+        XCTAssertEqual(clear?.topRows, ["line 301", "line 302", "line 303"])
+        XCTAssertEqual(clear?.rowsAboveBottom, 645 - 44 - 300)
+        XCTAssertNil(probe.finish(1))
+    }
+
+    /// At the bottom nothing is kept, so a clear there isn't measured.
+    func testAClearAtTheBottomIsNotMeasured() {
+        var probe = GhosttyRedrawPositionProbe()
+        XCTAssertEqual(probe.observe(from: state(total: 643, offset: 599), to: state(total: 644, offset: 600), at: at(0)), .none)
+        XCTAssertEqual(probe.observe(from: state(total: 644, offset: 600), to: state(total: 44, offset: 0), at: at(10)), .none)
+        XCTAssertNil(probe.clear)
+    }
+
+    func testTheTopRowsMoveToTheirNearestMatchOnScreen() {
+        let top = ["line 301", "line 302", "line 303"]
+        XCTAssertEqual(GhosttyRedrawPositionProbe.moved(from: top, to: ["line 301", "line 302"]), 0)
+        XCTAssertEqual(GhosttyRedrawPositionProbe.moved(from: top, to: ["line 299", "line 300", "line 301"]), 2)
+        XCTAssertEqual(GhosttyRedrawPositionProbe.moved(from: top, to: ["line 303", "line 304"]), -2)
+        XCTAssertNil(GhosttyRedrawPositionProbe.moved(from: top, to: ["line 1", "line 2"]))
+        XCTAssertNil(GhosttyRedrawPositionProbe.moved(from: ["", ""], to: ["", ""]), "blank rows match nothing")
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import GhosttyKit
+import OSLog
 
 private func decodeTmuxString(_ bytes: ghostty_tmux_bytes_s) -> String {
     guard let pointer = bytes.ptr, bytes.len > 0 else { return "" }
@@ -45,6 +46,9 @@ enum TmuxCommandError: LocalizedError, Equatable, Sendable {
 /// borrowed renderer handles used to notify retained pane surfaces directly.
 /// Every libghostty call for one client runs on `queue`.
 final class TmuxSessionController: @unchecked Sendable {
+    /// For Instruments: each client size sent to tmux, next to the redraw holds and Ghostty's frame signposts.
+    private static let signposter = OSSignposter(subsystem: "io.github.brock8503.voicemux", category: .pointsOfInterest)
+
     enum SessionState: Equatable, Sendable {
         case detached(DetachReason?)
         case attaching
@@ -2118,6 +2122,7 @@ final class TmuxSessionController: @unchecked Sendable {
             return false
         }
         VoiceMuxLog.info(.tmux, "clientSize.sent", ["cols": size.cols, "rows": size.rows])
+        Self.signposter.emitEvent("Client size", "\(size.cols)x\(size.rows)")
         return true
     }
 
