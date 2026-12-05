@@ -79,6 +79,10 @@ final class TmuxScreenModel: ObservableObject {
     private var viewportIsStable = true
     private var lastViewportPointSize: CGSize?
     private var lastViewportScale: CGFloat?
+    /// Whether tmux's screen is taller than the one shown (`TmuxClientSizePolicy.tallScreenEnabled`); tests set it.
+    var tallScreenEnabled = TmuxClientSizePolicy.tallScreenEnabled
+    /// The size policy of the last measurement: the rows shown and the factor, and so the size sent.
+    private(set) var clientSizePolicy: TmuxClientSizePolicy?
 
     private let initialClientSize: TmuxSessionController.ClientSize?
     private let clientSizeScheduler: TmuxClientSizeDebouncer.Scheduler
@@ -281,21 +285,56 @@ final class TmuxScreenModel: ObservableObject {
                 return
             }
             session?.updateViewportMeasurement(measurement)
+            let policy = clientSizePolicy(for: measurement.controlViewport)
             if initialViewport == nil {
-                connect(viewport: measurement.controlViewport)
+                connect(viewport: Self.viewport(measurement.controlViewport, rows: policy.rows))
             } else {
-                _ = submitClientSizeIfChanged(
-                    TmuxSessionController.ClientSize(
-                        cols: UInt32(measurement.controlViewport.columns),
-                        rows: UInt32(measurement.controlViewport.rows)
-                    ),
-                    claimActiveViewport: claimActiveViewport
-                )
+                _ = submitClientSizeIfChanged(policy.clientSize, claimActiveViewport: claimActiveViewport)
             }
         } catch {
             startupFailure = String(describing: error)
             report(.disconnected(Self.initialViewportFailureReason))
         }
+    }
+
+    /// The size policy for the measured `viewport`: its columns, and its rows (the rows the screen shows, without
+    /// its chrome) made taller by the tall screen's factor. The alternate screen's rows are not followed yet.
+    private func clientSizePolicy(for viewport: TmuxControlViewport) -> TmuxClientSizePolicy {
+        let policy = TmuxClientSizePolicy(
+            visibleRows: UInt32(viewport.rows),
+            columns: UInt32(viewport.columns),
+            factor: TmuxClientSizePolicy.effectiveFactor(
+                setting: currentTerminalSettings.tallScreenFactor,
+                enabled: tallScreenEnabled
+            ),
+            altRows: nil,
+            focusedPaneOnAlternateScreen: false
+        )
+        if policy != clientSizePolicy {
+            clientSizePolicy = policy
+            session?.noteClientSizePolicy(policy)
+            VoiceMuxLog.info(.tmux, "clientSize.policy", [
+                "cols": policy.columns,
+                "visible_rows": policy.visibleRows,
+                "rows": policy.rows,
+                "factor": policy.factor,
+                "tall": policy.isTall,
+                "alternate": policy.focusedPaneOnAlternateScreen,
+            ])
+        }
+        return policy
+    }
+
+    /// The measured `viewport` with tmux's `rows`, its pixel height scaled with them.
+    private static func viewport(_ viewport: TmuxControlViewport, rows: UInt32) -> TmuxControlViewport {
+        let measuredRows = UInt64(max(viewport.rows, 1))
+        let pixelHeight = UInt64(viewport.pixelHeight) * UInt64(rows) / measuredRows
+        return TmuxControlViewport(
+            columns: viewport.columns,
+            rows: UInt16(min(rows, UInt32(UInt16.max))),
+            pixelWidth: viewport.pixelWidth,
+            pixelHeight: UInt32(min(pixelHeight, UInt64(UInt32.max)))
+        )
     }
 
     /// The single host authority for this control connection's client grid.
@@ -418,8 +457,13 @@ final class TmuxScreenModel: ObservableObject {
             settings.zoomMultipaneWindowsByDefault
         )
         terminalScreenAdapter.setPredictsTyping(settings.predictsTyping)
+        let tallScreenFactorChanged = settings.tallScreenFactor != currentTerminalSettings.tallScreenFactor
         guard !settings.hasSameTerminalAppearance(as: currentTerminalSettings) else {
             currentTerminalSettings = settings
+            // A new factor is a new client size, through the settling wait as any other.
+            if tallScreenFactorChanged, let lastViewportPointSize, let lastViewportScale {
+                prepareInitialViewport(size: lastViewportPointSize, scale: lastViewportScale)
+            }
             return
         }
         try runtime?.applyTerminalSettings(settings)

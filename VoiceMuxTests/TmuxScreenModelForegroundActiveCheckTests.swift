@@ -300,6 +300,111 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         XCTAssertEqual(closeDispositions, [.reusable])
     }
 
+    /// With the tall screen on, the attach asks tmux for 2.5 times the rows the screen shows.
+    func testTheTallScreenAttachesAtTheTallRows() async throws {
+        let transport = ForegroundInactiveTransport(isActive: true)
+        let model = TmuxScreenModel(
+            target: makeTarget(),
+            sessionInstanceID: UUID(),
+            transportFactory: { _ in transport },
+            onRuntimeStateChange: { _ in }
+        )
+        defer {
+            Task { @MainActor in
+                await model.stop()
+            }
+        }
+        model.tallScreenEnabled = true
+        model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 756), scale: 3)
+
+        try await waitUntil("transport did not start after viewport report") {
+            await transport.didStart()
+        }
+        let started = await transport.startedViewport()
+        let viewport = try XCTUnwrap(started)
+        let policy = try XCTUnwrap(model.clientSizePolicy)
+        XCTAssertEqual(policy.factor, 2.5)
+        XCTAssertGreaterThan(policy.visibleRows, 0)
+        let tallRows = UInt32((2.5 * Double(policy.visibleRows)).rounded(.up))
+        XCTAssertEqual(UInt32(viewport.rows), tallRows)
+        XCTAssertEqual(model.carriedClientSize, .init(cols: UInt32(viewport.columns), rows: tallRows))
+        await model.stop()
+    }
+
+    /// A new factor sends tmux one new size, through the settling wait; the same factor again sends nothing.
+    func testAFactorChangeResendsTheSizeOnce() async throws {
+        let transport = ForegroundInactiveTransport(isActive: true)
+        let clock = ManualClientSizeClock()
+        let target = makeTarget()
+        let model = TmuxScreenModel(
+            target: target,
+            sessionInstanceID: UUID(),
+            transportFactory: { _ in transport },
+            onRuntimeStateChange: { _ in },
+            clientSizeScheduler: clock.scheduler
+        )
+        defer {
+            Task { @MainActor in
+                await model.stop()
+            }
+        }
+        model.tallScreenEnabled = true
+        var sent: [TmuxSessionController.ClientSize] = []
+        model.onClientSizeSent = { sent.append($0) }
+        model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 756), scale: 3)
+        try await waitUntil("transport did not start") {
+            await transport.didStart()
+        }
+        let visible = try XCTUnwrap(model.clientSizePolicy).visibleRows
+
+        var settings = target.terminalSettings
+        settings.tallScreenFactor = 3
+        try model.applyTerminalSettings(settings)
+        clock.advance(by: 1)
+        try model.applyTerminalSettings(settings)
+        clock.advance(by: 1)
+
+        XCTAssertEqual(sent.map(\.rows), [visible * 3])
+        await model.stop()
+    }
+
+    /// With the tall screen off, as it ships until the scroll document takes the taller surface, the factor
+    /// changes nothing.
+    func testAFactorChangeSendsNothingWithTheTallScreenOff() async throws {
+        let transport = ForegroundInactiveTransport(isActive: true)
+        let clock = ManualClientSizeClock()
+        let target = makeTarget()
+        let model = TmuxScreenModel(
+            target: target,
+            sessionInstanceID: UUID(),
+            transportFactory: { _ in transport },
+            onRuntimeStateChange: { _ in },
+            clientSizeScheduler: clock.scheduler
+        )
+        defer {
+            Task { @MainActor in
+                await model.stop()
+            }
+        }
+        var sent: [TmuxSessionController.ClientSize] = []
+        model.onClientSizeSent = { sent.append($0) }
+        model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 756), scale: 3)
+        try await waitUntil("transport did not start") {
+            await transport.didStart()
+        }
+        let started = await transport.startedViewport()
+        let viewport = try XCTUnwrap(started)
+        XCTAssertEqual(UInt32(viewport.rows), try XCTUnwrap(model.clientSizePolicy).visibleRows)
+
+        var settings = target.terminalSettings
+        settings.tallScreenFactor = 3
+        try model.applyTerminalSettings(settings)
+        clock.advance(by: 1)
+
+        XCTAssertEqual(sent, [])
+        await model.stop()
+    }
+
     private func waitUntil(
         _ failureMessage: String,
         timeout: Duration = .seconds(2),

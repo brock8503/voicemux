@@ -1,0 +1,65 @@
+import Foundation
+
+/// The client size VoiceMux sends tmux: the screen's columns, and rows a `factor` taller than the rows it shows, so a
+/// program whose live region is taller than the screen (Claude Code's Ink) redraws it in place instead of clearing
+/// and reprinting it. On the alternate screen, a full-screen program gets the rows between the breadcrumbs and the
+/// toolbar's keys instead (`altRows`), since it draws exactly that many.
+struct TmuxClientSizePolicy: Equatable, Sendable {
+    static let defaultFactor: Double = 2.5
+    static let factorRange: ClosedRange<Double> = 1.0...4.0
+
+    /// Whether the tall screen is on: off until the pane's scroll document can lay out a surface taller than the
+    /// screen (Task 6.2), so shipping builds send today's size whatever the setting says. A DEBUG launch with
+    /// `VOICEMUX_TALL_SCREEN=1` turns it on.
+    static let tallScreenEnabled: Bool = {
+        #if DEBUG
+        return VoiceMuxProcessEnvironment.current["VOICEMUX_TALL_SCREEN"] == "1"
+        #else
+        return false
+        #endif
+    }()
+
+    /// The rows the screen shows, without its chrome.
+    let visibleRows: UInt32
+    let columns: UInt32
+    /// How much taller than `visibleRows` tmux's screen is; 1 is the screen's own size.
+    let factor: Double
+    /// The rows a full-screen program gets on the alternate screen.
+    let altRows: UInt32?
+    let focusedPaneOnAlternateScreen: Bool
+
+    init(
+        visibleRows: UInt32,
+        columns: UInt32,
+        factor: Double,
+        altRows: UInt32? = nil,
+        focusedPaneOnAlternateScreen: Bool = false
+    ) {
+        self.visibleRows = visibleRows
+        self.columns = columns
+        self.factor = factor
+        self.altRows = altRows
+        self.focusedPaneOnAlternateScreen = focusedPaneOnAlternateScreen
+    }
+
+    /// The factor in use: the setting's, clamped to `factorRange`, when the tall screen is `enabled`; else 1.
+    static func effectiveFactor(setting: Double, enabled: Bool) -> Double {
+        guard enabled, setting.isFinite else { return 1 }
+        return min(max(setting, factorRange.lowerBound), factorRange.upperBound)
+    }
+
+    /// Whether tmux's screen is taller than the one shown.
+    var isTall: Bool { rows > visibleRows }
+
+    var rows: UInt32 {
+        if focusedPaneOnAlternateScreen, let altRows, altRows > 0 { return altRows }
+        let factor = factor.isFinite ? max(factor, 1) : 1
+        // A hair under, so a product a rounding error past a whole row (1.1 x 10) isn't a row taller.
+        let tall = (factor * Double(visibleRows) - 1e-9).rounded(.up)
+        return max(visibleRows, UInt32(min(tall, Double(UInt16.max))))
+    }
+
+    var clientSize: TmuxSessionController.ClientSize {
+        TmuxSessionController.ClientSize(cols: columns, rows: rows)
+    }
+}

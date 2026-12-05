@@ -86,6 +86,8 @@ final class TmuxTerminalSession: ObservableObject {
     private var loggedFocusedPaneID: TmuxPaneID?
     /// The client size tmux was last given: at the attach, then by `noteClientSizeSent`.
     private var sentClientSize: TmuxSessionController.ClientSize?
+    /// The size policy of the client size the app sends tmux, which says whether tmux's screen is the tall one.
+    private var clientSizePolicy: TmuxClientSizePolicy?
     /// When the app last sent tmux a new client size (`noteClientSizeSent`), which a resize hold's log counts from.
     private var clientSizeSentAt: ContinuousClock.Instant?
     /// When the synchronized update that is ending each pane's hold ended (`handlePaneRenderHoldEnded`).
@@ -447,6 +449,11 @@ final class TmuxTerminalSession: ObservableObject {
         for surface in surfacesByPaneID.values {
             surface.renderer.noteClientSizeSent(at: sentAt)
         }
+    }
+
+    /// The screen model chose the client size by `policy`: each pane's size log says whether it is tall.
+    func noteClientSizePolicy(_ policy: TmuxClientSizePolicy) {
+        clientSizePolicy = policy
     }
 
     func updateViewportMeasurement(_ measurement: GhosttyTerminalViewportMeasurement) {

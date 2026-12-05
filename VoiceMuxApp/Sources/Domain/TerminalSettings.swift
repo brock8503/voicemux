@@ -523,6 +523,13 @@ struct TerminalSettings: Equatable, Codable, Sendable {
     }
 
     static let shellHistoryLimits = 10...200
+
+    /// How much taller than the rows the screen shows tmux's screen is (`TmuxClientSizePolicy`), within
+    /// `TmuxClientSizePolicy.factorRange`; 1 is the screen's own size. Only this device has it. Defaults to
+    /// `TmuxClientSizePolicy.defaultFactor`, also when absent from persisted settings.
+    var tallScreenFactor: Double {
+        didSet { tallScreenFactor = Self.clampedTallScreenFactor(tallScreenFactor) }
+    }
     static let shellHistoryLimitStep = 10
 
     /// The settings this device pins, which win over a server's `@voicemux-*` options. Everything else follows
@@ -560,6 +567,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         agentTypesFreely: Bool = false,
         keepsScreenOn: Bool = false,
         shellHistoryLimit: Int = ShellHistory.defaultLimit,
+        tallScreenFactor: Double = TmuxClientSizePolicy.defaultFactor,
         overriddenKeys: Set<TerminalSettingKey> = [],
         toolbarAdditions: [String: [DeviceInputItem]] = [:],
         composerAdditions: [String: [DeviceInputItem]] = [:],
@@ -578,6 +586,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         self.agentTypesFreely = agentTypesFreely
         self.keepsScreenOn = keepsScreenOn
         self.shellHistoryLimit = Self.clampedShellHistoryLimit(shellHistoryLimit)
+        self.tallScreenFactor = Self.clampedTallScreenFactor(tallScreenFactor)
         self.overriddenKeys = overriddenKeys
         self.toolbarAdditions = toolbarAdditions
         self.composerAdditions = composerAdditions
@@ -605,6 +614,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         case agentTypesFreely
         case keepsScreenOn
         case shellHistoryLimit
+        case tallScreenFactor
         case overriddenKeys
         case toolbarAdditions
         case composerAdditions
@@ -643,6 +653,8 @@ struct TerminalSettings: Equatable, Codable, Sendable {
             keepsScreenOn: try container.decodeIfPresent(Bool.self, forKey: .keepsScreenOn) ?? false,
             shellHistoryLimit: try container.decodeIfPresent(Int.self, forKey: .shellHistoryLimit)
                 ?? ShellHistory.defaultLimit,
+            tallScreenFactor: try container.decodeIfPresent(Double.self, forKey: .tallScreenFactor)
+                ?? TmuxClientSizePolicy.defaultFactor,
             toolbarAdditions: try container.decodeIfPresent(
                 [String: [DeviceInputItem]].self,
                 forKey: .toolbarAdditions
@@ -711,6 +723,12 @@ struct TerminalSettings: Equatable, Codable, Sendable {
 
     private static func clampedShellHistoryLimit(_ value: Int) -> Int {
         min(max(value, shellHistoryLimits.lowerBound), shellHistoryLimits.upperBound)
+    }
+
+    private static func clampedTallScreenFactor(_ value: Double) -> Double {
+        let range = TmuxClientSizePolicy.factorRange
+        guard value.isFinite else { return TmuxClientSizePolicy.defaultFactor }
+        return min(max(value, range.lowerBound), range.upperBound)
     }
 
     private static func normalizedFontSize(_ value: Float32?) -> Float32? {

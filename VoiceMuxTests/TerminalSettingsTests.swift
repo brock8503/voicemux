@@ -137,6 +137,30 @@ final class TerminalSettingsTests: XCTestCase {
         }
     }
 
+    /// How much taller than the screen tmux's screen is: 2.5 unless set, also for settings saved before it, and
+    /// kept within 1...4.
+    func testTheTallScreenFactorIsTwoAndAHalfByDefaultAndForSettingsSavedBeforeIt() throws {
+        XCTAssertEqual(TerminalSettings.default.tallScreenFactor, 2.5)
+        let data = Data(#"{"fontSize":16,"theme":"voicemuxLight"}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(TerminalSettings.self, from: data).tallScreenFactor, 2.5)
+
+        var settings = TerminalSettings.default
+        settings.tallScreenFactor = 3
+        let decoded = try JSONDecoder().decode(TerminalSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(decoded.tallScreenFactor, 3)
+    }
+
+    func testATallScreenFactorOutsideTheRangeIsClamped() throws {
+        for (stored, read) in [(0.5, 1.0), (9.0, 4.0)] {
+            let data = Data(#"{"fontSize":16,"theme":"voicemuxLight","tallScreenFactor":\#(stored)}"#.utf8)
+            XCTAssertEqual(try JSONDecoder().decode(TerminalSettings.self, from: data).tallScreenFactor, read)
+
+            var settings = TerminalSettings.default
+            settings.tallScreenFactor = stored
+            XCTAssertEqual(settings.tallScreenFactor, read)
+        }
+    }
+
     func testEachHapticsSwitchIsSavedOnItsOwn() throws {
         for (bells, keys) in [(false, true), (true, false), (false, false)] {
             var settings = TerminalSettings.default
