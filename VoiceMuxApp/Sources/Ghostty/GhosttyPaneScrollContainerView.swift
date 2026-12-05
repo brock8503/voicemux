@@ -28,36 +28,120 @@ enum GhosttyPaneScrollGeometry {
         return CGSize(width: bounds.width, height: bounds.height)
     }
 
+    /// The scroll view's content height: the history's rows, then the surface's. With the tall screen
+    /// (`gridTravel` given) the surface is taller than `viewportHeight`, the scroll view's window, and its part is
+    /// the window and the `gridTravel` its used rows travel up through (`gridTravel(rows:...)`); nil is a surface
+    /// the window shows whole, today's.
     static func documentHeight(
         viewportHeight: CGFloat,
         cellHeight: CGFloat,
-        state: GhosttySurfaceScrollState
+        state: GhosttySurfaceScrollState,
+        gridTravel: CGFloat? = nil
     ) -> CGFloat {
         guard viewportHeight.isFinite, viewportHeight > 0 else { return 1 }
         guard cellHeight.isFinite, cellHeight > 0 else { return viewportHeight }
 
+        if let gridTravel {
+            let travel = gridTravel.isFinite ? max(gridTravel, 0) : 0
+            return max(viewportHeight, CGFloat(state.maxRow) * cellHeight + viewportHeight + travel)
+        }
         let gridHeight = CGFloat(state.total) * cellHeight
         let viewportGridHeight = CGFloat(state.len) * cellHeight
         let padding = max(0, viewportHeight - viewportGridHeight)
         return max(viewportHeight, gridHeight + padding)
     }
 
+    /// The offset that shows `state`. At Ghostty's bottom row that is the followed bottom, the scroll view's end,
+    /// or, for a rest in the grid region (`gridRest`, points below the grid's top row), that rest; above it, the
+    /// row in the history, which ends at the grid's top row (`maxContentOffsetY` less `gridTravel`).
     static func contentOffsetY(
         for state: GhosttySurfaceScrollState,
         cellHeight: CGFloat,
-        maxContentOffsetY: CGFloat
+        maxContentOffsetY: CGFloat,
+        gridTravel: CGFloat = 0,
+        gridRest: CGFloat? = nil
     ) -> CGFloat {
         guard cellHeight.isFinite, cellHeight > 0 else { return 0 }
 
+        let maxOffset = max(maxContentOffsetY, 0)
+        let travel = Self.travel(gridTravel, maxContentOffsetY: maxOffset)
         let row = min(state.offset, state.maxRow)
         if row == state.maxRow {
-            return max(maxContentOffsetY, 0)
+            guard travel > 0, let gridRest, gridRest.isFinite else { return maxOffset }
+            return min(maxOffset - travel + max(gridRest, 0), maxOffset)
         }
         let cellOffset = row == state.maxRow
             ? 0
             : min(max(state.cellOffset, 0), 0.999_999_999)
         let rawOffset = (CGFloat(row) + CGFloat(cellOffset)) * cellHeight
-        return min(max(rawOffset, 0), max(maxContentOffsetY, 0))
+        return min(max(rawOffset, 0), maxOffset - travel)
+    }
+
+    /// `gridTravel` as the scroll view can have it: never negative, never past its end.
+    private static func travel(_ gridTravel: CGFloat, maxContentOffsetY: CGFloat) -> CGFloat {
+        guard gridTravel.isFinite else { return 0 }
+        return min(max(gridTravel, 0), max(maxContentOffsetY, 0))
+    }
+
+    // MARK: The tall grid
+
+    /// The part of a pane the scroll view shows, its window: all of it, or, for a pane that runs past the screen's
+    /// bottom edge by more than half a row (the tall screen's, `TmuxClientSizePolicy`), the part above that edge.
+    /// `screenBottom` is the edge in points down from the pane's top. A pane that ends at the edge, give or take a
+    /// float's error, keeps its own height, so today's size scrolls as it did.
+    static func scrollWindowHeight(paneHeight: CGFloat, screenBottom: CGFloat, cellHeight: CGFloat) -> CGFloat {
+        guard paneHeight.isFinite, screenBottom.isFinite, cellHeight.isFinite, cellHeight > 0,
+              screenBottom >= cellHeight, paneHeight - screenBottom > cellHeight / 2
+        else { return paneHeight }
+        return screenBottom
+    }
+
+    /// How far a surface taller than its window travels up within the document so its used rows (`rows`: the
+    /// frame's content and its cursor, in points from the surface's top) end above `followTarget`, the toolbar's top
+    /// in the window: whole rows, never so many that the surface's last row ends above the window's. 0 with nothing
+    /// drawn, and for a surface no taller than its window.
+    static func gridTravel(
+        rows: GhosttyFrameRows?,
+        followTarget: CGFloat,
+        windowHeight: CGFloat,
+        surfaceHeight: CGFloat,
+        cellHeight: CGFloat
+    ) -> CGFloat {
+        guard cellHeight.isFinite, cellHeight > 0, windowHeight.isFinite, surfaceHeight.isFinite,
+              let used = [rows?.contentBottom, rows?.cursorBottom].compactMap({ $0 }).filter(\.isFinite).max()
+        else { return 0 }
+        let room = ((surfaceHeight - windowHeight) / cellHeight + slideRowTolerance).rounded(.down)
+        guard room > 0 else { return 0 }
+        let target = followTarget.isFinite && followTarget > 0 ? min(followTarget, windowHeight) : windowHeight
+        let needed = ((used - target) / cellHeight - slideRowTolerance).rounded(.up)
+        return min(max(needed, 0), room) * cellHeight
+    }
+
+    /// Where the surface's top sits in the document at `contentOffsetY`: on the window's top in the history, and at
+    /// the grid's top row (`maxContentOffsetY` less `gridTravel`) in the grid region, where the offset moves the
+    /// surface up instead of Ghostty's viewport. The two meet at the grid's top row, Ghostty's viewport at its
+    /// bottom, so a row of history scrolled in moves the picture a row, as a row of travel does. The slide's lift
+    /// (`surfaceLift`) comes off this.
+    static func surfaceOrigin(
+        forContentOffsetY contentOffsetY: CGFloat,
+        maxContentOffsetY: CGFloat,
+        gridTravel: CGFloat
+    ) -> CGFloat {
+        guard contentOffsetY.isFinite, maxContentOffsetY.isFinite else { return contentOffsetY }
+        let maxOffset = max(maxContentOffsetY, 0)
+        let travel = Self.travel(gridTravel, maxContentOffsetY: maxOffset)
+        return contentOffsetY - min(max(contentOffsetY - (maxOffset - travel), 0), travel)
+    }
+
+    /// `rows` as the window shows them with the surface moved up `gridTranslate` points: for the slide, which works
+    /// in the window.
+    static func rowsInWindow(_ rows: GhosttyFrameRows, gridTranslate: CGFloat) -> GhosttyFrameRows {
+        guard gridTranslate.isFinite, gridTranslate != 0 else { return rows }
+        return GhosttyFrameRows(
+            cursorTop: rows.cursorTop.map { $0 - gridTranslate },
+            cursorBottom: rows.cursorBottom.map { $0 - gridTranslate },
+            contentBottom: rows.contentBottom.map { $0 - gridTranslate }
+        )
     }
 
     /// Where a scroll comes to rest: on the whole row nearest the one it was heading for, so with the grid's shift
@@ -174,20 +258,25 @@ enum GhosttyPaneScrollGeometry {
         return (min(max(covered, 0), visibleHeight), visibleHeight, hiddenTop)
     }
 
+    /// Ghostty's viewport position for `contentOffsetY`. The grid region, from the grid's top row
+    /// (`maxContentOffsetY` less `gridTravel`) down, is its bottom row: there the surface moves instead.
     static func position(
         forContentOffsetY contentOffsetY: CGFloat,
         cellHeight: CGFloat,
         state: GhosttySurfaceScrollState,
-        maxContentOffsetY: CGFloat
+        maxContentOffsetY: CGFloat,
+        gridTravel: CGFloat = 0
     ) -> GhosttyPaneScrollPosition? {
         guard cellHeight.isFinite, cellHeight > 0 else { return nil }
 
         let clampedOffset = min(max(contentOffsetY, 0), max(maxContentOffsetY, 0))
         let maxRow = state.maxRow
+        let travel = Self.travel(gridTravel, maxContentOffsetY: maxContentOffsetY)
         // The end of the scroll view, and the slide's room past it that clamps to the end, is the bottom row.
         let rows = wholeRowsIfNearlyWhole(clampedOffset / cellHeight)
         let rowDouble = rows.rounded(.down)
         guard rowDouble < CGFloat(maxRow),
+              travel == 0 || clampedOffset < max(maxContentOffsetY, 0) - travel,
               !isAtBottom(contentOffsetY: clampedOffset, cellHeight: cellHeight, maxContentOffsetY: maxContentOffsetY)
         else {
             return GhosttyPaneScrollPosition(row: maxRow, cellOffset: 0)
@@ -221,6 +310,86 @@ struct GhosttySlideTiming: Equatable {
         let curveBits = UInt(max(keyboard.curve, 0)) << 16
         // Not from the current state: the places are put back to where they were shown before it starts.
         options = [UIView.AnimationOptions(rawValue: curveBits), .allowUserInteraction]
+    }
+}
+
+/// The tall grid's part of a pane's scroll (`GhosttyPaneScrollGeometry.gridTravel`): how far the surface travels
+/// up at the followed bottom, and where the user's scroll rests in the grid region, in whole rows.
+///
+/// - At the bottom the travel never shrinks: a frame that draws less for a moment, as Ink's when it erases its
+///   footer, leaves it. It grows with the used rows.
+/// - A clear, an alternate screen or a resize (`reset`) follows the bottom again, and the next frame's rows set the
+///   travel, smaller or not. So does the user's scroll coming to rest (`rest`), from the frame on screen.
+/// - Rows pushed into the history while the user rests in the grid move the rest up with the rows they read.
+struct GhosttyPaneGridScroll: Equatable {
+    /// Rows the surface travels up within the document at the followed bottom.
+    private(set) var travelRows: UInt64 = 0
+    /// Rows below the grid's top row where the user's scroll rests; nil follows the bottom.
+    private(set) var restRows: UInt64?
+    /// The next frame's rows set the travel, even a smaller one.
+    private(set) var awaitsRows = false
+
+    /// Rows the scroll rests above the followed bottom while Ghostty's viewport is at its own bottom.
+    var rowsAboveFollowedBottom: UInt64 {
+        restRows.map { travelRows - min($0, travelRows) } ?? 0
+    }
+
+    /// The travel a frame at Ghostty's bottom asks for: it grows to it, or, after a reset or a rest, takes it.
+    /// True when anything changed.
+    @discardableResult
+    mutating func take(targetRows: UInt64) -> Bool {
+        let previous = self
+        travelRows = awaitsRows ? targetRows : max(travelRows, targetRows)
+        awaitsRows = false
+        clampRest()
+        return self != previous
+    }
+
+    /// The user's scroll came to rest `atRows` below the grid's top row, or nil at the followed bottom or in the
+    /// history. The travel is the frame on screen's (`targetRows`), or, with no such frame (scrolled into the
+    /// history, whose frames show history), the next frame's at the bottom.
+    @discardableResult
+    mutating func rest(atRows: UInt64?, targetRows: UInt64?) -> Bool {
+        let previous = self
+        if let targetRows {
+            travelRows = targetRows
+            awaitsRows = false
+        } else {
+            awaitsRows = true
+        }
+        restRows = atRows
+        clampRest()
+        return self != previous
+    }
+
+    /// Back to the followed bottom (the scroll to bottom button).
+    @discardableResult
+    mutating func follow() -> Bool {
+        guard restRows != nil else { return false }
+        restRows = nil
+        return true
+    }
+
+    /// A clear, an alternate screen or a resize: the bottom is followed, and the next frame's rows set the travel.
+    @discardableResult
+    mutating func reset() -> Bool {
+        let previous = self
+        restRows = nil
+        awaitsRows = true
+        return self != previous
+    }
+
+    /// Rows went into the history from the grid's top while the user rests in the grid region.
+    @discardableResult
+    mutating func historyGrew(byRows rows: UInt64) -> Bool {
+        guard let rest = restRows, rows > 0, rest > 0 else { return false }
+        restRows = rest - min(rest, rows)
+        return true
+    }
+
+    /// A rest at or past the travel's end is the followed bottom.
+    private mutating func clampRest() {
+        if let rest = restRows, rest >= travelRows { restRows = nil }
     }
 }
 

@@ -1,0 +1,437 @@
+import XCTest
+
+@testable import VoiceMux
+
+/// The pane's document with the tall screen (`TmuxClientSizePolicy`): tmux's grid is taller than the screen, so the
+/// scroll view shows only the top of the pane's surface (its window). The document is the history, then the grid's
+/// used rows, then the window's part below the toolbar: scrolling moves the surface within the grid region first,
+/// and past the grid's top row moves Ghostty's viewport into the history, as before.
+///
+/// The numbers are a phone's: 53 px rows at 3x, a window of 3 top overscan rows, 33 shown rows and 2 rows under the
+/// toolbar, and a grid of 83 rows (2.5 x 33).
+final class GhosttyPaneTallGridTests: XCTestCase {
+    private let cell: CGFloat = 53.0 / 3
+    private let topRows: CGFloat = 3
+    private let shownRows: CGFloat = 33
+    private let bottomRows: CGFloat = 2
+    private let tallRows: CGFloat = 83
+
+    /// The scroll view's height: the part of the pane above the screen's bottom edge.
+    private var window: CGFloat { (topRows + shownRows + bottomRows) * cell }
+    /// The surface's height: tmux's tall grid and the overscan rows.
+    private var surface: CGFloat { (topRows + tallRows + bottomRows) * cell }
+    /// From the pane's top to the toolbar's top: the toolbar covers part of the window's last rows.
+    private var followTarget: CGFloat { window - 1.6 * cell }
+    private var len: UInt64 { UInt64(topRows + tallRows + bottomRows) }
+
+    private func state(history: UInt64, offset: UInt64? = nil) -> GhosttySurfaceScrollState {
+        GhosttySurfaceScrollState(total: len + history, offset: offset ?? history, len: len, cellOffset: 0)
+    }
+
+    /// The frame's rows with `lines` printed and the cursor on the row under them, in points from the pane's top.
+    private func rows(lines: CGFloat) -> GhosttyFrameRows {
+        let cursorTop = (topRows + lines) * cell
+        return GhosttyFrameRows(cursorTop: cursorTop, cursorBottom: cursorTop + cell, contentBottom: cursorTop)
+    }
+
+    private func travel(_ rows: GhosttyFrameRows?) -> CGFloat {
+        GhosttyPaneScrollGeometry.gridTravel(
+            rows: rows, followTarget: followTarget, windowHeight: window, surfaceHeight: surface, cellHeight: cell
+        )
+    }
+
+    private func document(history: UInt64, travel: CGFloat) -> CGFloat {
+        GhosttyPaneScrollGeometry.documentHeight(
+            viewportHeight: window, cellHeight: cell, state: state(history: history), gridTravel: travel
+        )
+    }
+
+    // MARK: The window
+
+    /// A pane taller than the screen scrolls in the part above the screen's bottom edge; a pane that ends at it
+    /// (today's, or the tall screen at a factor of 1) scrolls in all of itself, a float's error past it or not.
+    func testTheScrollWindowIsThePartAboveTheScreensBottomEdge() {
+        XCTAssertEqual(
+            GhosttyPaneScrollGeometry.scrollWindowHeight(paneHeight: surface, screenBottom: window, cellHeight: cell),
+            window
+        )
+        for pane in [window, window + 0.000_1, window - 0.000_1, window + cell / 3] {
+            XCTAssertEqual(
+                GhosttyPaneScrollGeometry.scrollWindowHeight(paneHeight: pane, screenBottom: window, cellHeight: cell),
+                pane
+            )
+        }
+        XCTAssertEqual(
+            GhosttyPaneScrollGeometry.scrollWindowHeight(paneHeight: surface, screenBottom: 0, cellHeight: cell),
+            surface, "a screen's bottom above the pane's first row isn't a window"
+        )
+        XCTAssertEqual(
+            GhosttyPaneScrollGeometry.scrollWindowHeight(paneHeight: surface, screenBottom: window, cellHeight: 0),
+            surface
+        )
+    }
+
+    // MARK: Panel C: nothing yet
+
+    /// A prompt on the grid's first row: nothing travels, the document is the window, and the surface's first row
+    /// is at the window's top, under the breadcrumbs. The scroll view can't scroll.
+    func testAnEmptyPaneIsTopAlignedAndCantScroll() {
+        let travel = travel(rows(lines: 0))
+        XCTAssertEqual(travel, 0)
+        let height = document(history: 0, travel: travel)
+        XCTAssertEqual(height, window, accuracy: 0.000_1)
+        let maxOffset = max(0, height - window)
+        XCTAssertEqual(maxOffset, 0, accuracy: 0.000_1)
+        XCTAssertEqual(
+            GhosttyPaneScrollGeometry.contentOffsetY(
+                for: state(history: 0), cellHeight: cell, maxContentOffsetY: maxOffset, gridTravel: travel
+            ),
+            0
+        )
+        XCTAssertEqual(
+            GhosttyPaneScrollGeometry.surfaceOrigin(forContentOffsetY: 0, maxContentOffsetY: maxOffset, gridTravel: 0),
+            0
+        )
+    }
+
+    /// Nothing drawn, or no frame yet: nothing travels.
+    func testNothingDrawnTravelsNothing() {
+        XCTAssertEqual(travel(nil), 0)
+        XCTAssertEqual(travel(GhosttyFrameRows(cursorTop: nil, cursorBottom: nil, contentBottom: nil)), 0)
+    }
+
+    // MARK: Panel D: filling up
+
+    /// 60 lines and the cursor under them on a 33-row window: the surface travels up whole rows until the cursor's
+    /// row ends above the toolbar, and at the bottom the offset follows it there. The lines above the phone's top
+    /// are the grid region's: scrolling up through them moves the surface, not Ghostty's viewport.
+    func testOutputFollowsTheCursorAboveTheToolbar() throws {
+        let rows = rows(lines: 60)
+        let travel = travel(rows)
+        XCTAssertEqual(travel / cell, 28, accuracy: 0.000_1, "61 used rows less 33 shown, a part row under the toolbar")
+        let height = document(history: 0, travel: travel)
+        XCTAssertEqual(height, window + travel, accuracy: 0.000_1)
+        let maxOffset = height - window
+        let followed = GhosttyPaneScrollGeometry.contentOffsetY(
+            for: state(history: 0), cellHeight: cell, maxContentOffsetY: maxOffset, gridTravel: travel
+        )
+        XCTAssertEqual(followed, maxOffset, "at the bottom the offset follows the cursor")
+        let origin = GhosttyPaneScrollGeometry.surfaceOrigin(
+            forContentOffsetY: followed, maxContentOffsetY: maxOffset, gridTravel: travel
+        )
+        XCTAssertEqual(origin, 0, accuracy: 0.000_1, "the surface's row 0 stays at the document's grid top")
+        let cursorBottomOnScreen = try XCTUnwrap(rows.cursorBottom) + origin - followed
+        XCTAssertLessThanOrEqual(cursorBottomOnScreen, followTarget + 0.000_1, "the cursor's row ends under the toolbar")
+        XCTAssertGreaterThan(cursorBottomOnScreen, followTarget - cell, "the cursor's row isn't the last above it")
+
+        // Up the grid region: Ghostty's viewport stays on its active area, the surface moves down the window.
+        for rowsUp in 0...28 {
+            let offsetY = maxOffset - CGFloat(rowsUp) * cell
+            XCTAssertEqual(
+                GhosttyPaneScrollGeometry.position(
+                    forContentOffsetY: offsetY, cellHeight: cell, state: state(history: 0), maxContentOffsetY: maxOffset,
+                    gridTravel: travel
+                ),
+                GhosttyPaneScrollPosition(row: 0, cellOffset: 0)
+            )
+            let surfaceTop = GhosttyPaneScrollGeometry.surfaceOrigin(
+                forContentOffsetY: offsetY, maxContentOffsetY: maxOffset, gridTravel: travel
+            ) - offsetY
+            XCTAssertEqual(surfaceTop, -CGFloat(28 - rowsUp) * cell, accuracy: 0.000_1)
+        }
+    }
+
+    /// The surface never travels so far that its last row ends above the window's: a grid filled to its last row
+    /// travels its rows less the window's.
+    func testTheTravelStopsAtTheSurfacesLastRow() {
+        XCTAssertEqual(travel(rows(lines: 82)) / cell, 50, accuracy: 0.000_1)
+        XCTAssertEqual(travel(rows(lines: 200)) / cell, 50, accuracy: 0.000_1)
+    }
+
+    /// With the keyboard, the composer or the agent's bar up, the slide is on top of the travel: its rows are the
+    /// frame's, raised by the travel, and its lift adds to it.
+    func testTheCoverSlidesOnTopOfTheTravel() throws {
+        let rows = rows(lines: 60)
+        let travel = travel(rows)
+        let raised = GhosttyPaneScrollGeometry.rowsInWindow(rows, gridTranslate: travel)
+        XCTAssertEqual(try XCTUnwrap(raised.cursorBottom), try XCTUnwrap(rows.cursorBottom) - travel, accuracy: 0.000_1)
+        XCTAssertEqual(try XCTUnwrap(raised.contentBottom), try XCTUnwrap(rows.contentBottom) - travel, accuracy: 0.000_1)
+        XCTAssertEqual(try XCTUnwrap(raised.cursorTop), try XCTUnwrap(rows.cursorTop) - travel, accuracy: 0.000_1)
+        let cover = 10 * cell
+        let slide = GhosttyPaneScrollGeometry.slide(
+            contentBottom: raised.contentBottom, cursorBottom: raised.cursorBottom, cover: cover,
+            visibleHeight: followTarget, cellHeight: cell
+        )
+        XCTAssertEqual(slide / cell, 10, accuracy: 0.000_1, "the slide is at most the cover's rows")
+
+        let maxOffset = document(history: 0, travel: travel) - window
+        let offsetY = maxOffset + slide
+        let lift = GhosttyPaneScrollGeometry.surfaceLift(contentOffsetY: offsetY, maxContentOffsetY: maxOffset, slide: slide)
+        let origin = GhosttyPaneScrollGeometry.surfaceOrigin(
+            forContentOffsetY: offsetY, maxContentOffsetY: maxOffset, gridTravel: travel
+        )
+        XCTAssertEqual(origin - lift - offsetY, -(travel + slide), accuracy: 0.000_1)
+        let cursorBottomOnScreen = try XCTUnwrap(rows.cursorBottom) + origin - lift - offsetY
+        XCTAssertLessThanOrEqual(cursorBottomOnScreen, followTarget - cover + 0.000_1, "the cursor's row ends under the cover")
+        XCTAssertEqual(
+            GhosttyPaneScrollGeometry.position(
+                forContentOffsetY: offsetY, cellHeight: cell, state: state(history: 0), maxContentOffsetY: maxOffset,
+                gridTravel: travel
+            ),
+            GhosttyPaneScrollPosition(row: 0, cellOffset: 0)
+        )
+    }
+
+    // MARK: Panel B: full
+
+    /// 200 lines on the 83-row grid: 118 rows of history above the full grid. The history comes first in the
+    /// document, then the grid region, which the surface travels its 50 rows through.
+    func testAFullGridHasItsHistoryAboveTheGridRegion() {
+        let history: UInt64 = 118
+        let travel = travel(rows(lines: 82))
+        let height = document(history: history, travel: travel)
+        XCTAssertEqual(height, CGFloat(history) * cell + window + travel, accuracy: 0.000_1)
+        let maxOffset = height - window
+        XCTAssertEqual(
+            GhosttyPaneScrollGeometry.contentOffsetY(
+                for: state(history: history), cellHeight: cell, maxContentOffsetY: maxOffset, gridTravel: travel
+            ),
+            maxOffset
+        )
+        let row = GhosttyPaneScrollGeometry.contentOffsetY(
+            for: state(history: history, offset: 100), cellHeight: cell, maxContentOffsetY: maxOffset, gridTravel: travel
+        )
+        XCTAssertEqual(row, 100 * cell, accuracy: 0.000_1, "a row of the history is where it was")
+    }
+
+    /// Across the grid's top row the picture moves a row for every row scrolled: the row at the window's top is
+    /// the offset's row, whether the surface moved (in the grid region) or Ghostty's viewport did (in the history).
+    func testTheSeamIsContinuous() {
+        let history: UInt64 = 118
+        let travel = travel(rows(lines: 82))
+        let maxOffset = document(history: history, travel: travel) - window
+        let seam = maxOffset - travel
+        XCTAssertEqual(seam, CGFloat(history) * cell, accuracy: 0.000_1)
+        var row = maxOffset / cell
+        for step in 0...80 {
+            let offsetY = maxOffset - CGFloat(step) * cell
+            guard let position = GhosttyPaneScrollGeometry.position(
+                forContentOffsetY: offsetY, cellHeight: cell, state: state(history: history), maxContentOffsetY: maxOffset,
+                gridTravel: travel
+            ) else { return XCTFail("no position at \(offsetY)") }
+            let origin = GhosttyPaneScrollGeometry.surfaceOrigin(
+                forContentOffsetY: offsetY, maxContentOffsetY: maxOffset, gridTravel: travel
+            )
+            // The row at the window's top: Ghostty's viewport's row, and the rows the surface moved up past it.
+            let topRow = CGFloat(position.row) + CGFloat(position.cellOffset) + (offsetY - origin) / cell
+            XCTAssertEqual(topRow, row, accuracy: 0.000_1, "step \(step): \(position), origin \(origin)")
+            if offsetY >= seam - 0.000_1 {
+                XCTAssertEqual(position.row, history, "step \(step): the grid region moved Ghostty's viewport")
+            } else {
+                XCTAssertEqual(origin, offsetY, accuracy: 0.000_1, "step \(step): the surface isn't on the window")
+                XCTAssertLessThan(position.row, history, "step \(step)")
+            }
+            row -= 1
+        }
+        // Part way up a row of history, as during a drag.
+        let between = GhosttyPaneScrollGeometry.position(
+            forContentOffsetY: seam - cell / 4, cellHeight: cell, state: state(history: history),
+            maxContentOffsetY: maxOffset, gridTravel: travel
+        )
+        XCTAssertEqual(between?.row, history - 1)
+        XCTAssertEqual(between?.cellOffset ?? 0, 0.75, accuracy: 0.000_1)
+    }
+
+    // MARK: Resting and scrolling to the bottom
+
+    /// A scroll rests on whole rows in the grid region too, so a row boundary still meets the screen's bottom edge,
+    /// and within half a row of the followed bottom it rests there.
+    func testARestInTheGridRegionIsOnAWholeRow() {
+        let travel = travel(rows(lines: 60))
+        let maxOffset = document(history: 40, travel: travel) - window
+        let seam = maxOffset - travel
+        XCTAssertEqual(
+            GhosttyPaneScrollGeometry.restingContentOffsetY(
+                target: seam + 5.3 * cell, cellHeight: cell, maxContentOffsetY: maxOffset
+            ),
+            seam + 5 * cell, accuracy: 0.000_1
+        )
+        XCTAssertEqual(
+            GhosttyPaneScrollGeometry.restingContentOffsetY(
+                target: maxOffset - 0.4 * cell, cellHeight: cell, maxContentOffsetY: maxOffset
+            ),
+            maxOffset
+        )
+        XCTAssertTrue(
+            GhosttyPaneScrollGeometry.isAtBottom(
+                contentOffsetY: maxOffset - 0.4 * cell, cellHeight: cell, maxContentOffsetY: maxOffset
+            )
+        )
+        XCTAssertFalse(
+            GhosttyPaneScrollGeometry.isAtBottom(contentOffsetY: seam, cellHeight: cell, maxContentOffsetY: maxOffset),
+            "the grid's top row isn't the bottom: the followed bottom is"
+        )
+    }
+
+    /// A rest in the grid region stays where it is while Ghostty is at its bottom; scrolling to the bottom is the
+    /// followed bottom, not the grid's last row.
+    func testARestInTheGridRegionAndTheScrollToBottom() {
+        let travel = travel(rows(lines: 60))
+        let maxOffset = document(history: 40, travel: travel) - window
+        let seam = maxOffset - travel
+        XCTAssertEqual(
+            GhosttyPaneScrollGeometry.contentOffsetY(
+                for: state(history: 40), cellHeight: cell, maxContentOffsetY: maxOffset, gridTravel: travel,
+                gridRest: 5 * cell
+            ),
+            seam + 5 * cell, accuracy: 0.000_1
+        )
+        XCTAssertEqual(
+            GhosttyPaneScrollGeometry.contentOffsetY(
+                for: state(history: 40), cellHeight: cell, maxContentOffsetY: maxOffset, gridTravel: travel,
+                gridRest: 500 * cell
+            ),
+            maxOffset, "a rest past the travel is the followed bottom"
+        )
+        var grid = GhosttyPaneGridScroll()
+        grid.take(targetRows: 28)
+        grid.rest(atRows: 5, targetRows: 28)
+        XCTAssertEqual(grid.restRows, 5)
+        XCTAssertEqual(grid.rowsAboveFollowedBottom, 23)
+        XCTAssertTrue(grid.follow())
+        XCTAssertNil(grid.restRows)
+        XCTAssertEqual(grid.rowsAboveFollowedBottom, 0)
+        XCTAssertEqual(grid.travelRows, 28)
+        XCTAssertFalse(grid.follow(), "following already")
+    }
+
+    // MARK: Hysteresis
+
+    /// At the bottom the document never shrinks: Ink's footer erase lowers the used rows for a frame. A clear, an
+    /// alternate screen, a resize, or the user's scroll lets the next frame's rows set it again.
+    func testTheTravelNeverShrinksAtTheBottomUntilAResetOrARest() {
+        var grid = GhosttyPaneGridScroll()
+        XCTAssertTrue(grid.take(targetRows: 28))
+        XCTAssertFalse(grid.take(targetRows: 26), "a frame that draws less for a moment")
+        XCTAssertEqual(grid.travelRows, 28)
+        XCTAssertTrue(grid.take(targetRows: 30))
+        XCTAssertEqual(grid.travelRows, 30)
+
+        XCTAssertTrue(grid.reset())
+        XCTAssertEqual(grid.travelRows, 30, "a reset waits for the next frame's rows")
+        XCTAssertTrue(grid.take(targetRows: 0))
+        XCTAssertEqual(grid.travelRows, 0, "the clear's frame sets the travel")
+        XCTAssertTrue(grid.take(targetRows: 4))
+        XCTAssertFalse(grid.take(targetRows: 2))
+        XCTAssertEqual(grid.travelRows, 4)
+
+        // The user's rest recomputes it from the frame on screen.
+        grid.take(targetRows: 12)
+        grid.rest(atRows: nil, targetRows: 9)
+        XCTAssertEqual(grid.travelRows, 9)
+        XCTAssertNil(grid.restRows)
+        // A rest in the history can't read the active area's rows: the next frame at the bottom sets it.
+        grid.rest(atRows: nil, targetRows: nil)
+        XCTAssertEqual(grid.travelRows, 9)
+        XCTAssertTrue(grid.take(targetRows: 3))
+        XCTAssertEqual(grid.travelRows, 3)
+    }
+
+    /// A reset follows the bottom again, and a rest past a shrunk travel is at its end.
+    func testAResetFollowsAndARestStaysWithinTheTravel() {
+        var grid = GhosttyPaneGridScroll()
+        grid.take(targetRows: 20)
+        grid.rest(atRows: 15, targetRows: 20)
+        XCTAssertEqual(grid.restRows, 15)
+        grid.rest(atRows: 15, targetRows: 10)
+        XCTAssertNil(grid.restRows, "a rest at the end of the travel is the followed bottom")
+        grid.rest(atRows: 4, targetRows: 10)
+        XCTAssertTrue(grid.reset())
+        XCTAssertNil(grid.restRows)
+    }
+
+    /// Rows pushed into the history while the user rests in the grid region: the rows they read moved up that many
+    /// rows of the grid, and the rest goes with them, as far as the grid's top row.
+    func testARestInTheGridGoesUpWithRowsPushedIntoTheHistory() {
+        var grid = GhosttyPaneGridScroll()
+        grid.take(targetRows: 50)
+        grid.rest(atRows: 10, targetRows: 50)
+        XCTAssertTrue(grid.historyGrew(byRows: 3))
+        XCTAssertEqual(grid.restRows, 7)
+        XCTAssertTrue(grid.historyGrew(byRows: 30))
+        XCTAssertEqual(grid.restRows, 0)
+        XCTAssertFalse(grid.historyGrew(byRows: 3))
+        grid.follow()
+        XCTAssertFalse(grid.historyGrew(byRows: 3), "following, the rest is the bottom")
+    }
+
+    // MARK: Factor 1
+
+    /// Today's size (the flag off, or a factor of 1): the window is the pane, nothing travels, and every mapping is
+    /// today's, over the phones' row and pane heights and histories.
+    func testAtAFactorOfOneTheMappingIsTodays() {
+        var failures: [String] = []
+        for scale in [CGFloat(2), 3] {
+            for cellPixels in stride(from: 30, through: 80, by: 7) {
+                for panePixels in [1120, 1882, 2100, 2436] {
+                    let cell = CGFloat(cellPixels) / scale
+                    let pane = CGFloat(panePixels) / scale
+                    let len = UInt64(panePixels / cellPixels)
+                    let windowHeight = GhosttyPaneScrollGeometry.scrollWindowHeight(
+                        paneHeight: pane, screenBottom: pane, cellHeight: cell
+                    )
+                    if windowHeight != pane { failures.append("window \(windowHeight) of \(pane)") }
+                    let lines = CGFloat(len) - 1
+                    let frame = GhosttyFrameRows(
+                        cursorTop: lines * cell, cursorBottom: (lines + 1) * cell, contentBottom: lines * cell
+                    )
+                    let travel = GhosttyPaneScrollGeometry.gridTravel(
+                        rows: frame, followTarget: pane - cell / 2, windowHeight: windowHeight, surfaceHeight: pane,
+                        cellHeight: cell
+                    )
+                    if travel != 0 { failures.append("travel \(travel) at cell \(cell) pane \(pane)") }
+                    for history in [0, 1, 7, 143, 600] as [UInt64] {
+                        let state = GhosttySurfaceScrollState(
+                            total: len + history, offset: history / 2, len: len, cellOffset: 0.25
+                        )
+                        let today = GhosttyPaneScrollGeometry.documentHeight(
+                            viewportHeight: pane, cellHeight: cell, state: state
+                        )
+                        let tall = GhosttyPaneScrollGeometry.documentHeight(
+                            viewportHeight: windowHeight, cellHeight: cell, state: state, gridTravel: travel
+                        )
+                        if abs(today - tall) > 0.000_1 { failures.append("document \(tall), today \(today)") }
+                        let maxOffset = max(0, today - pane)
+                        for at in [state, GhosttySurfaceScrollState(total: len + history, offset: history, len: len, cellOffset: 0)] {
+                            let todayOffset = GhosttyPaneScrollGeometry.contentOffsetY(
+                                for: at, cellHeight: cell, maxContentOffsetY: maxOffset
+                            )
+                            let tallOffset = GhosttyPaneScrollGeometry.contentOffsetY(
+                                for: at, cellHeight: cell, maxContentOffsetY: maxOffset, gridTravel: travel,
+                                gridRest: 3 * cell
+                            )
+                            if todayOffset != tallOffset { failures.append("offset \(tallOffset), today \(todayOffset)") }
+                        }
+                        for offsetY in stride(from: 0, through: maxOffset + 2 * cell, by: max(cell / 3, maxOffset / 40)) {
+                            let todayPosition = GhosttyPaneScrollGeometry.position(
+                                forContentOffsetY: offsetY, cellHeight: cell, state: state, maxContentOffsetY: maxOffset
+                            )
+                            let tallPosition = GhosttyPaneScrollGeometry.position(
+                                forContentOffsetY: offsetY, cellHeight: cell, state: state, maxContentOffsetY: maxOffset,
+                                gridTravel: travel
+                            )
+                            if todayPosition != tallPosition {
+                                failures.append("position \(String(describing: tallPosition)), today \(String(describing: todayPosition))")
+                            }
+                            let origin = GhosttyPaneScrollGeometry.surfaceOrigin(
+                                forContentOffsetY: offsetY, maxContentOffsetY: maxOffset, gridTravel: travel
+                            )
+                            if origin != offsetY { failures.append("origin \(origin) at \(offsetY)") }
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(failures.count, 0, "factor 1 differs from today: \(failures.prefix(5))")
+    }
+}
