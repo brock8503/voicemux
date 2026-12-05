@@ -224,6 +224,7 @@ final class VoiceMuxLogTestTap: @unchecked Sendable {
         "redraw.place",
         "redraw.holdFailed",
         "anchor.restored", "anchor.reapplied", "anchor.found", "anchor.released", "anchor.skipped",
+        "anchor.awaiting", "anchor.stable",
         "pane.slid",
     ]
     /// How many lines are kept; the oldest go first.

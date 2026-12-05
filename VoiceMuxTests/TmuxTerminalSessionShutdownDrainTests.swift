@@ -329,6 +329,51 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         for fixture in [kept, fresh] { await fixture.session.shutdown() }
     }
 
+    /// A restored place whose rows were found at once isn't settled by the find: the last screen kept over the pane
+    /// waits until the rows have stayed where they are for the stable window, so it never shows them being put back.
+    func testARestoredPlaceSettlesOnlyOnceItsRowsAreStill() async throws {
+        let kept = try await makeNativeFixture()
+        defer { kept.window.isHidden = true }
+        let fresh = try await makeNativeFixture()
+        defer { fresh.window.isHidden = true }
+        for fixture in [kept, fresh] { fixture.session.handleStateForTesting(.ready) }
+        try await fillScrollback(kept, lines: 200)
+        try await fillScrollback(fresh, lines: 225)
+        let keptSurface = try XCTUnwrap(kept.surface.renderer.managedSurface)
+        let freshSurface = try XCTUnwrap(fresh.surface.renderer.managedSurface)
+        keptSurface.scrollToPosition(row: keptSurface.scrollState.maxRow - 60, cellOffset: 0)
+        let anchor = keptSurface.keptScrollAnchor
+        XCTAssertTrue(anchor.isFindable, "\(anchor.topRows)")
+
+        let restoredAt = ContinuousClock.now
+        XCTAssertTrue(freshSurface.restore(anchor), "a place found at once counted as settled")
+        let settlements = Settlements(freshSurface)
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(settlements.all, [], "settled before the rows were still for the window")
+        try await waitUntil { !settlements.all.isEmpty }
+        XCTAssertEqual(settlements.all, [.found])
+        let settledAfter = try XCTUnwrap(settlements.at) - restoredAt
+        XCTAssertGreaterThanOrEqual(settledAfter, GhosttyManagedSurface.heldAnchorStableWindow)
+        freshSurface.releaseHeldAnchor()
+        XCTAssertEqual(settlements.all, [.found], "the release settled it again")
+
+        for fixture in [kept, fresh] { await fixture.session.shutdown() }
+    }
+
+    /// Records a surface's `onAnchorSettled` calls.
+    @MainActor
+    private final class Settlements {
+        private(set) var all: [GhosttyManagedSurface.AnchorSettlement] = []
+        private(set) var at: ContinuousClock.Instant?
+
+        init(_ surface: GhosttyManagedSurface) {
+            surface.onAnchorSettled = { [weak self] settlement in
+                self?.all.append(settlement)
+                self?.at = .now
+            }
+        }
+    }
+
     /// A held place sees every terminal change while a reconnect settles, a hundred or more with a spinner. While its
     /// rows stay on screen a change neither looks for them nor moves the viewport (each look used to reach the screen
     /// as a flash of another place); the log gets no reapply lines, and the release says none were needed.

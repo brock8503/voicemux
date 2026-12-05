@@ -233,6 +233,71 @@ final class GhosttyHeldAnchorPolicyTests: XCTestCase {
         XCTAssertEqual(policy.changes, 5)
     }
 
+    // MARK: Stable window
+
+    /// Rows the changes keep moving are put back each time, and the place is stable, so the last screen kept over it
+    /// can give way, only once they have stayed where they are for `stableWindow` after the last move: a spinner
+    /// meanwhile doesn't delay it.
+    func testRowsThatMoveThreeTimesAreStableAWindowAfterTheLastMove() {
+        var pane = FakePane(history: Self.history(600), offset: 300)
+        var policy = GhosttyHeldAnchorPolicy(anchor: Self.anchor(at: 300, of: pane), isAwaitingRows: false, total: 600, at: at(0))
+        XCTAssertFalse(policy.isStable, "found at the restore, but not still yet")
+        XCTAssertEqual(policy.stableDeadline, at(300))
+        for (index, ms) in [100, 200, 300].enumerated() {
+            pane.history.insert("shifted \(index)", at: 0)
+            XCTAssertEqual(change(&policy, &pane, at: at(ms)), .search)
+            XCTAssertFalse(policy.settleIfStable(at: at(ms)), "stable while the rows moved at \(ms) ms")
+        }
+        var settledAt: Int?
+        for ms in stride(from: 340, through: 1000, by: 20) {
+            pane.history[pane.history.count - 1] = "spinner \(ms)"
+            XCTAssertEqual(change(&policy, &pane, at: at(ms)), .keep)
+            if policy.settleIfStable(at: at(ms)) {
+                XCTAssertNil(settledAt, "settled twice")
+                settledAt = ms
+            }
+        }
+        XCTAssertEqual(policy.reapplied, 3)
+        XCTAssertEqual(pane.moves, 3)
+        XCTAssertEqual(settledAt, 600, "300 ms after the last move")
+        XCTAssertTrue(policy.isStable)
+        XCTAssertNil(policy.stableDeadline)
+    }
+
+    /// The deadline is exact: a check just before it doesn't settle, one at it does, once.
+    func testStableSettlesOnceAtItsDeadline() {
+        var pane = FakePane(history: Self.history(600), offset: 300)
+        var policy = GhosttyHeldAnchorPolicy(anchor: Self.anchor(at: 300, of: pane), isAwaitingRows: false, total: 600, at: at(0))
+        pane.history.insert("shifted", at: 0)
+        XCTAssertEqual(change(&policy, &pane, at: at(150)), .search)
+        XCTAssertEqual(policy.stableDeadline, at(450))
+        XCTAssertFalse(policy.settleIfStable(at: at(449)))
+        XCTAssertTrue(policy.settleIfStable(at: at(450)))
+        XCTAssertFalse(policy.settleIfStable(at: at(500)), "settled again")
+    }
+
+    /// Rows still awaited aren't stable; once found (on screen here, with no search) they are a window later.
+    func testAwaitedRowsAreStableAWindowAfterTheyAreFound() {
+        var pane = FakePane(history: Self.history(600), offset: 300)
+        var policy = GhosttyHeldAnchorPolicy(anchor: Self.anchor(at: 300, of: pane), isAwaitingRows: true, total: 600, at: at(0))
+        XCTAssertFalse(policy.isStable)
+        XCTAssertNil(policy.stableDeadline, "awaited rows have no deadline")
+        XCTAssertFalse(policy.settleIfStable(at: at(400)))
+        XCTAssertEqual(change(&policy, &pane, at: at(500)), .found)
+        XCTAssertFalse(policy.isStable)
+        XCTAssertEqual(policy.stableDeadline, at(800))
+        XCTAssertTrue(policy.settleIfStable(at: at(800)))
+        XCTAssertTrue(policy.isStable)
+    }
+
+    /// A place the count alone restores (rows too short to find) has nothing to wait for.
+    func testUnfindableRowsAreStableAtOnce() {
+        let anchor = GhosttyKeptScrollAnchor(position: .rowsAboveBottom(290, cellOffset: 0), topRows: ["$", "", ""])
+        let policy = GhosttyHeldAnchorPolicy(anchor: anchor, isAwaitingRows: false, total: 600, at: at(0))
+        XCTAssertTrue(policy.isStable)
+        XCTAssertNil(policy.stableDeadline)
+    }
+
     /// The rows on screen are matched as the search matches them: without spaces or breaks, so rows wrapped at
     /// another width still count, and from the viewport's top.
     func testTheRowsOnScreenMatchWithoutSpacesFromTheTop() {

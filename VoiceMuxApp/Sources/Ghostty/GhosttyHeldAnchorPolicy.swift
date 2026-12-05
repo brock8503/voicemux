@@ -12,6 +12,9 @@ import Foundation
 /// spinner redrawing in place doesn't keep it), at `limit`, after `maxReapplies` moves, on input, or when the
 /// pane's scrolling stops moving its viewport. Time and the viewport's rows are passed in, so the owner searches and moves
 /// the viewport, and tests drive it.
+///
+/// Found rows are stable once they haven't moved for `stableWindow` (`settleIfStable`): the last screen a reconnect
+/// keeps over the pane gives way only then, so it never shows the place being put back.
 struct GhosttyHeldAnchorPolicy {
     enum Release: String, Equatable {
         case input
@@ -35,6 +38,8 @@ struct GhosttyHeldAnchorPolicy {
     static let limit: Duration = .seconds(6)
     /// How many times a hold puts its rows back before it lets go: a place that keeps moving is lost anyway.
     static let maxReapplies = 10
+    /// How long found rows stay where they are before they count as stable.
+    static let stableWindow: Duration = .milliseconds(300)
 
     let anchor: GhosttyKeptScrollAnchor
     let restoredAt: ContinuousClock.Instant
@@ -52,6 +57,10 @@ struct GhosttyHeldAnchorPolicy {
     private(set) var searches = 0
     /// How many terminal changes the hold saw.
     private(set) var changes = 0
+    /// The rows are found but not yet stable: they moved, or were found, less than `stableWindow` ago.
+    private(set) var isSettling: Bool
+    /// When the rows last moved, or were found; the stable window counts from here.
+    private var lastMove: ContinuousClock.Instant
 
     /// `total` is the terminal's rows, history and screen, at the restore.
     init(anchor: GhosttyKeptScrollAnchor, isAwaitingRows: Bool, total: UInt64, at now: ContinuousClock.Instant) {
@@ -60,6 +69,22 @@ struct GhosttyHeldAnchorPolicy {
         lastActivity = now
         self.total = total
         self.isAwaitingRows = isAwaitingRows
+        // Rows the restore found are where it put them from now; rows too short to find have nothing to wait for.
+        isSettling = anchor.isFindable && !isAwaitingRows
+        lastMove = now
+    }
+
+    /// Whether the place is settled: its rows found and still for `stableWindow`, or none to find.
+    var isStable: Bool { !isAwaitingRows && !isSettling }
+
+    /// When the found rows become stable if they don't move again; nil when they are awaited or stable already.
+    var stableDeadline: ContinuousClock.Instant? { isSettling ? lastMove + Self.stableWindow : nil }
+
+    /// True once, when the found rows haven't moved for `stableWindow` by `now`.
+    mutating func settleIfStable(at now: ContinuousClock.Instant) -> Bool {
+        guard let stableDeadline, now >= stableDeadline else { return false }
+        isSettling = false
+        return true
     }
 
     /// The pane's terminal changed; `total` is its rows now, history and screen. `viewportRows` is read only when
@@ -86,6 +111,7 @@ struct GhosttyHeldAnchorPolicy {
             guard isAwaitingRows else { return .keep }
             isAwaitingRows = false
             lastActivity = now
+            startSettling(at: now)
             return .found
         }
         searches += 1
@@ -99,11 +125,20 @@ struct GhosttyHeldAnchorPolicy {
         if moved {
             reapplied += 1
             lastActivity = now
+            lastMove = now
         }
         guard found, isAwaitingRows else { return false }
         isAwaitingRows = false
         lastActivity = now
+        startSettling(at: now)
         return true
+    }
+
+    /// The awaited rows were found: they are stable once they stay put for `stableWindow` from now. Moves before
+    /// that start the window again (`searched`); moves after it don't unsettle the place, whose last screen is gone.
+    private mutating func startSettling(at now: ContinuousClock.Instant) {
+        isSettling = true
+        lastMove = now
     }
 
     /// Whether `rows`, a viewport top first, start with `anchor`'s rows, compared as the search compares them:

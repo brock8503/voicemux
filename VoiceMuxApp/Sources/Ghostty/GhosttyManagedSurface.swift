@@ -78,6 +78,8 @@ final class GhosttyManagedSurface {
     /// terminal again. A change that moved the anchor's rows puts them back on screen; the policy says which
     /// changes did, and when the hold ends. Typing or a scroll of the user's ends it.
     private var heldAnchor: GhosttyHeldAnchorPolicy?
+    /// Fires when the held place's found rows become stable, if no change comes first (`settleHeldAnchorIfStable`).
+    private var heldAnchorStableTimer: DispatchWorkItem?
 
     /// How a restored place's wait for its rows ended (`onAnchorSettled`).
     enum AnchorSettlement: Equatable {
@@ -85,12 +87,13 @@ final class GhosttyManagedSurface {
         case released(String)
     }
 
-    /// Called once when a restored place whose rows weren't there at first (`restore` returned true) has them
-    /// on screen, or its hold ends without them.
+    /// Called once when a restored place that wasn't settled at first (`restore` returned true) is: its rows on
+    /// screen and still for the policy's stable window, or its hold ended.
     var onAnchorSettled: ((AnchorSettlement) -> Void)?
 
     static let heldAnchorQuiet = GhosttyHeldAnchorPolicy.quiet
     static let heldAnchorLimit = GhosttyHeldAnchorPolicy.limit
+    static let heldAnchorStableWindow = GhosttyHeldAnchorPolicy.stableWindow
 
     /// Where the user's scroll last came to rest above the bottom, with its top rows: the place a full clear of the
     /// pane (Claude Code clears and reprints its history) puts back once the reprint is in. Kept from the rest, read
@@ -657,8 +660,8 @@ final class GhosttyManagedSurface {
     /// connection was down moves the bottom, so the count alone would land too low. When the rows can't be found
     /// (rewrapped by a width change, or out of the history), the count stands.
     ///
-    /// Returns true while the rows are still to come: findable, but not found yet. `onAnchorSettled` then says
-    /// when they are, or when the hold ends without them.
+    /// Returns true while the place isn't settled: its rows still to come (findable, but not found yet), or found
+    /// but not yet still for the stable window. `onAnchorSettled` then says when it is, or when the hold ends.
     @discardableResult
     func restore(_ anchor: GhosttyKeptScrollAnchor) -> Bool {
         guard case .rowsAboveBottom(let rows, _) = anchor.position else { return false }
@@ -676,7 +679,7 @@ final class GhosttyManagedSurface {
         // The restored place is the one a full clear puts back, until the user scrolls.
         scrolledAnchor = anchor
         scrolledAnchorReadAt = .now
-        return placed.isAwaitingRows
+        return placed.isAwaitingRows || heldAnchor?.isStable == false
     }
 
     /// Moves the viewport to `anchor`'s rows above the bottom, then to its rows, looked for over `searchingScreens`
@@ -694,6 +697,7 @@ final class GhosttyManagedSurface {
         heldAnchor = GhosttyHeldAnchorPolicy(
             anchor: anchor, isAwaitingRows: isAwaitingRows, total: scrollState.total, at: .now
         )
+        scheduleHeldAnchorStable()
         return (moved, isAwaitingRows)
     }
 
@@ -725,9 +729,11 @@ final class GhosttyManagedSurface {
         heldAnchor = held
         switch decision {
         case .keep:
+            settleHeldAnchorIfStable(at: now)
             return true
         case .found:
             settleAnchorFound(distance: 0, restoredAt: held.restoredAt, at: now)
+            settleHeldAnchorIfStable(at: now)
             return true
         case .release(let reason):
             releaseHeldAnchor(reason: reason.rawValue)
@@ -752,16 +758,53 @@ final class GhosttyManagedSurface {
             ])
         }
         if isFirstFind { settleAnchorFound(distance: moved ?? 0, restoredAt: held.restoredAt, at: now) }
+        settleHeldAnchorIfStable(at: now)
         return true
     }
 
-    /// The rows a restored place waited for are on screen: the wait is over.
+    /// The rows a restored place waited for are on screen: the wait for them is over, and a cleared place is put
+    /// back. A reconnect's last screen waits on until they are stable too (`settleHeldAnchorIfStable`).
     private func settleAnchorFound(distance: Int, restoredAt: ContinuousClock.Instant, at now: ContinuousClock.Instant) {
         VoiceMuxLog.info(.reconnect, "anchor.found", [
             "distance": distance, "after_ms": Int((now - restoredAt) / .milliseconds(1)),
         ])
         if placingPlace != nil { finishClearedPlace(found: true, distance: distance) }
-        onAnchorSettled?(.found)
+    }
+
+    /// The held place's found rows haven't moved for the policy's stable window: the place is settled
+    /// (`onAnchorSettled`), so a reconnect's last screen gives way to it. Otherwise waits for the window's end.
+    private func settleHeldAnchorIfStable(at now: ContinuousClock.Instant = .now) {
+        guard var held = heldAnchor else { return }
+        if held.settleIfStable(at: now) {
+            heldAnchor = held
+            logAnchorStable(held, at: now)
+            onAnchorSettled?(.found)
+        }
+        scheduleHeldAnchorStable()
+    }
+
+    /// Wakes at the held place's stable deadline, so a place whose pane goes quiet still settles.
+    private func scheduleHeldAnchorStable() {
+        heldAnchorStableTimer?.cancel()
+        heldAnchorStableTimer = nil
+        guard let deadline = heldAnchor?.stableDeadline else { return }
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.settleHeldAnchorIfStable() }
+        }
+        heldAnchorStableTimer = item
+        let delay = ContinuousClock.now.duration(to: deadline)
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + .nanoseconds(Int(max(0, delay / .nanoseconds(1)))),
+            execute: item
+        )
+    }
+
+    private func logAnchorStable(_ held: GhosttyHeldAnchorPolicy, at now: ContinuousClock.Instant) {
+        VoiceMuxLog.info(.reconnect, "anchor.stable", [
+            "after_ms": Int((now - held.restoredAt) / .milliseconds(1)),
+            "reapplied": held.reapplied,
+            "searches": held.searches,
+        ])
     }
 
     /// Holds the frame the pane shows over its terminal while a held place's search moves the viewport to look,
@@ -842,11 +885,18 @@ final class GhosttyManagedSurface {
     private func releaseHeldAnchor(reason: String) {
         guard let held = heldAnchor else { return }
         heldAnchor = nil
+        heldAnchorStableTimer?.cancel()
+        heldAnchorStableTimer = nil
         VoiceMuxLog.info(.reconnect, "anchor.released", [
             "reason": reason, "found": !held.isAwaitingRows, "reapplied": held.reapplied, "searches": held.searches,
             "changes": held.changes,
         ])
-        if held.isAwaitingRows { onAnchorSettled?(.released(reason)) }
+        // Rows found but still moving when the hold ends: the place is where the hold left it.
+        if held.isAwaitingRows {
+            onAnchorSettled?(.released(reason))
+        } else if !held.isStable {
+            onAnchorSettled?(.found)
+        }
         // A cleared place whose rows never came stands at its rows above the bottom.
         if placingPlace != nil { finishClearedPlace(found: false, distance: nil) }
     }

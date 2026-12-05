@@ -2120,9 +2120,10 @@ final class VoiceMuxRootModel: ObservableObject {
 
     /// The new screen opens where the user had scrolled the kept terminal, in the same pass that drops the kept
     /// one, so it never shows the bottom first. Panes at the bottom, or no longer there, stay at the bottom.
-    /// Returns true when a pane's rows aren't back yet (its history comes late): the kept one then stays until
-    /// they are, or the hold on them ends (`GhosttyManagedSurface.heldAnchorLimit` at most), so the user never
-    /// sees other lines first and then a jump.
+    /// Returns true when a pane's place isn't settled yet (its history comes late, or its rows were found but are
+    /// still moving): the kept one then stays until they are back and still for the stable window, or the hold on
+    /// them ends (`GhosttyManagedSurface.heldAnchorLimit` at most), so the user never sees other lines first and
+    /// then a jump.
     private func carryKeptScrollPositions(_ id: SavedWorkspace.ID) -> Bool {
         guard let carryover = reconnectCarryovers[id], let kept = carryover.liveTerminal else { return false }
         let positions = kept.scrollPositions()
@@ -2139,8 +2140,11 @@ final class VoiceMuxRootModel: ObservableObject {
         VoiceMuxLog.info(.reconnect, "anchor.awaiting", ["session": VoiceMuxReconnectLog.sessionTag(id)])
         carryover.isAwaitingAnchor = true
         Task { @MainActor [weak self] in
-            // Past the hold's own limit, in case no change comes to end it.
-            try? await Task.sleep(for: GhosttyManagedSurface.heldAnchorLimit + .milliseconds(250))
+            // Past the hold's own limit and a last stable window, in case no change comes to end it.
+            try? await Task.sleep(
+                for: GhosttyManagedSurface.heldAnchorLimit + GhosttyManagedSurface.heldAnchorStableWindow
+                    + .milliseconds(250)
+            )
             self?.finishAwaitingAnchor(id, settlement: .released("limit"))
         }
         return true
