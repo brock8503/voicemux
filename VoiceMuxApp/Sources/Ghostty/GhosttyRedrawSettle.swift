@@ -121,6 +121,11 @@ struct GhosttyRedrawSettle {
         }
         if isArmed { return min(lastActivity + Self.firstOutputWait, capsFrom + Self.cap) }
         let synced = syncedAt.map { $0 + Self.placeDelay }
+        // Caps a render hold's timeout moved end at `cap` from it: the frame has already been up for the timeout.
+        guard !capsMoved else {
+            let end = min(lastActivity + Self.quietWindow, capsFrom + Self.cap)
+            return synced.map { min(end, $0) } ?? end
+        }
         var end = min(lastActivity + Self.quietWindow, capsFrom + Self.burstCap)
         if recentOutputs.count == Self.burstOutputs, let oldest = recentOutputs.first {
             end = min(end, max(capsFrom + Self.cap, oldest + Self.burstWindow))
@@ -204,7 +209,8 @@ struct GhosttyRedrawSettle {
     /// The fork's render hold over the pane timed out at `now`, while this hold covers it: the program's
     /// synchronized update is still being drawn, and what the render hold kept back draws from now. A hold that waits
     /// for the reprint goes back to armed for the rest of the update, and its caps count from now, so the update's
-    /// rest stays behind the frame however long the hold has run. The caps move once a hold, so a program that keeps
+    /// rest stays behind the frame however long the hold has run. It then ends at `cap` from now at the latest,
+    /// with no `burstCap`: the frame has already been up for the render hold's timeout. The caps move once a hold, so a program that keeps
     /// leaving its updates open can't hold the frame for long. The hold keeps its start and cause. False, and nothing
     /// changes, for a hold that doesn't wait for the reprint, one whose caps already moved, or none.
     @discardableResult

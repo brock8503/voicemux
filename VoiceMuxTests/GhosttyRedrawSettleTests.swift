@@ -423,11 +423,27 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         settle.noteOutput(at: at(1100))
         XCTAssertFalse(settle.renderHoldTimedOut(at: at(2500)))
         for ms in stride(from: 2550, through: 4500, by: 50) { settle.noteOutput(at: at(ms)) }
-        XCTAssertEqual(settle.deadline, at(1000) + GhosttyRedrawSettle.burstCap)
-        XCTAssertEqual(settle.expire(at: at(4000))?.ending, .cap)
+        XCTAssertEqual(settle.deadline, at(1000) + GhosttyRedrawSettle.cap)
+        XCTAssertEqual(settle.expire(at: at(3000))?.ending, .cap)
 
         settle.begin(.clear, at: at(5000))
         XCTAssertTrue(settle.renderHoldTimedOut(at: at(5100)), "a new hold can move its caps again")
+    }
+
+    /// Caps a timeout moved end at `cap` from it, with no `burstCap`, however busy the output: the frame has
+    /// already been up for the render hold's timeout.
+    func testMovedCapsEndAtTheCapWithNoBurstCap() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0))
+        settle.noteOutput(at: at(100))
+        settle.renderHoldTimedOut(at: at(2500))
+        for ms in stride(from: 2550, through: 5000, by: 50) { settle.noteOutput(at: at(ms)) }
+        XCTAssertEqual(settle.deadline, at(2500) + GhosttyRedrawSettle.cap)
+        XCTAssertNil(settle.expire(at: at(4499)))
+        XCTAssertEqual(settle.expire(at: at(4500)), .init(
+            cause: .resize, ending: .cap, duration: .milliseconds(4500), outputs: 50, firstOutput: .milliseconds(100),
+            start: at(0)
+        ))
     }
 
     /// A pane switch's hold and a held place's search keep their own short ending; with no hold, the timeout
