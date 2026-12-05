@@ -9,9 +9,21 @@ final class TerminalPreviewRemoteFileReaderTests: XCTestCase {
 
     func testKnownSizeReadsEightAtATimeAndHandsDataOnInOrder() async throws {
         let contents = Self.patternedData(count: 20 * length + 1_000)
-        // Within each window the earlier reads answer last.
-        let client = WindowReadClient(contents: contents, delay: { offset in
-            .milliseconds(8 - Int(offset / UInt64(Self.length)) % 8)
+        let size = UInt64(contents.count)
+        // The reads out with the end, the last window's chunks, answer only once the end has answered, so the end
+        // comes back before the reads ahead of it, and they come back out of order. Every other read answers at
+        // once. A gate rather than staggered sleeps, which a loaded Mac ran in the wrong order. The 50 ms after the
+        // end lets its task hand its answer to the reader first, which takes microseconds.
+        let chunks = Int((size + UInt64(length) - 1) / UInt64(length))
+        let firstHeld = UInt64(chunks - (TerminalPreviewRemoteFileReader.readWindow - 1)) * UInt64(length)
+        let endAnswered = AsyncFlag()
+        let client = WindowReadClient(contents: contents, beforeReply: { offset in
+            if offset == size {
+                await endAnswered.set()
+            } else if offset >= firstHeld {
+                await endAnswered.wait()
+                try? await Task.sleep(for: .milliseconds(50))
+            }
         })
         let received = ReceivedData()
 
@@ -19,7 +31,6 @@ final class TerminalPreviewRemoteFileReaderTests: XCTestCase {
 
         XCTAssertEqual(received.data, contents)
         let requests = client.requests
-        let size = UInt64(contents.count)
         let chunkOffsets = stride(from: UInt64(0), to: size, by: length).map { $0 }
         XCTAssertEqual(Set(requests.map(\.offset)), Set(chunkOffsets + [size]))
         // The end came back before the reads ahead of it (they answer last here), so one more read confirmed it.
