@@ -143,9 +143,11 @@ final class TerminalImageLiveUITests: VoiceMuxUITestCase {
         XCTAssertTrue(preview.waitForExistence(timeout: 5), "tapping the \(tool) image did not open the preview")
         attachScreenshot(named: "\(tool)-preview")
 
-        let close = app.buttons["terminal.imagePreview.close"]
-        XCTAssertTrue(close.waitForExistence(timeout: 3), "the preview has no close button")
-        close.tap()
+        // The drawer closes with a swipe down from its header.
+        let title = app.descendants(matching: .any)["terminal.imagePreview.title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 3), "the preview has no header")
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
         let gone = NSPredicate(format: "exists == false")
         XCTAssertEqual(
             XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: gone, object: preview)], timeout: 5),

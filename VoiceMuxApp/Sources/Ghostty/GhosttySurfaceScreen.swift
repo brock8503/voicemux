@@ -998,10 +998,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 .voicemuxSheetPresentationBackground()
                 .ghosttyTerminalChromePresentation(presentation.terminalTheme)
             }
-            .fullScreenCover(item: terminalImagePreviewBinding) { image in
-                GhosttyTerminalImagePreview(image: image) {
-                    terminalImagePreview.close()
-                }
+            .sheet(item: terminalImagePreviewBinding) { image in
+                GhosttyTerminalImagePreview(image: image, theme: presentation.terminalTheme)
             }
             .fullScreenCover(isPresented: $isAttachmentCameraPresented) {
                 GhosttyAttachmentCameraPicker(onFinish: handleAttachmentCameraCapture)

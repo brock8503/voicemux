@@ -27,11 +27,8 @@ final class GhosttyTerminalImagePreviewTests: XCTestCase {
         XCTAssertEqual(shared.size, CGSize(width: 1, height: 1))
     }
 
-    func testASwipeDownFarOrFastEnoughDismisses() {
-        XCTAssertFalse(GhosttyTerminalImagePreview.dismissesOnSwipe(translation: 40, predictedEnd: 60))
-        XCTAssertTrue(GhosttyTerminalImagePreview.dismissesOnSwipe(translation: 140, predictedEnd: 150))
-        XCTAssertTrue(GhosttyTerminalImagePreview.dismissesOnSwipe(translation: 50, predictedEnd: 400))
-        XCTAssertFalse(GhosttyTerminalImagePreview.dismissesOnSwipe(translation: -200, predictedEnd: -400))
+    func testTheSubtitleIsThePicturesSize() throws {
+        XCTAssertEqual(GhosttyTerminalImagePreview.subtitle(for: try makeImage()), "1 \u{00D7} 1")
     }
 
     func testTheAppCanAskToSaveImagesToThePhotoLibrary() {
