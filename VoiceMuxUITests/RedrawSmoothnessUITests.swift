@@ -107,7 +107,12 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             width = turnedWidth
             metrics.append(("\(name)_pane_width", turnedWidth))
             metrics.append(("\(name)_clientSize_sent", events.count("clientSize.sent")))
+            // One size per turn: a terminal first laid out with the old orientation's home indicator inset sent tmux
+            // a size a row off, then the right one.
+            XCTAssertEqual(events.count("clientSize.sent"), 1, "\(name) sent tmux more than one size")
             metrics.append(("\(name)_pane_resized", events.count("pane.resized")))
+            metrics.append(("\(name)_clientSize_sizes", events.filter { $0.name == "clientSize.sent" }
+                .map { "\($0.number):\($0.fields["cols"] ?? "?")x\($0.fields["rows"] ?? "?")" }.joined(separator: ",")))
             metrics += settledMetrics(events).map { ("\(name)_\($0.0)", $0.1) }
             metrics += sampleMetrics(samples, from: turned).map { ("\(name)_\($0.0)", $0.1) }
             metrics.append(("\(name)_surface_wider_than_pane", (document["surfaceWidth"] ?? 0) > (document["width"] ?? 0) + 1))

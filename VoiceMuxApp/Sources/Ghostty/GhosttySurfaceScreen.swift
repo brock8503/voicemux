@@ -269,8 +269,12 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             let bottomChromeHeight = bottomChromeReservation.layoutHeight(
                 fallback: toolbarChromeHeight
             )
-            // The key window's inset stands in only until the reader's first value, which it matches.
-            let homeIndicatorHeight = homeIndicatorInset ?? Self.windowSafeAreaBottom
+            // The key window's inset, read in the same pass as the screen's new size. The reader's value comes a
+            // pass late: on a rotation the terminal would first be laid out with the old orientation's inset, and
+            // tmux sent a size a row off before the right one. The reader's value stands in with no key window, and
+            // reading it here re-runs the body if the inset ever changes alone.
+            let readHomeIndicatorInset = homeIndicatorInset
+            let homeIndicatorHeight = Self.windowSafeAreaBottom ?? readHomeIndicatorInset ?? 0
             let dockReservation = GhosttyTerminalCoverModel.dockReservation(canShowDock: agentDockSession != nil)
             let terminalCover = GhosttyTerminalCoverModel(
                 softwareKeyboardOverlapHeight: softwareKeyboardOverlapHeight,
@@ -776,7 +780,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
 #if DEBUG
                     // The reader stands for the window's own inset, which no keyboard changes; a keyboard's
                     // height in it would move the terminal's bottom edge with the keyboard after all.
-                    let window = Self.windowSafeAreaBottom
+                    let window = Self.windowSafeAreaBottom ?? inset
                     if abs(window - inset) > 0.5 {
                         VoiceMuxLog.error(.terminal, "homeIndicator.mismatch", ["read": inset, "window": window])
                     }
@@ -2302,11 +2306,11 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     }
 #endif
 
-    /// The window's own bottom inset, the home indicator's, which a keyboard never changes.
-    @MainActor private static var windowSafeAreaBottom: CGFloat {
+    /// The window's own bottom inset, the home indicator's, which a keyboard never changes; nil with no key window.
+    @MainActor private static var windowSafeAreaBottom: CGFloat? {
         UIApplication.shared.connectedScenes
             .compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom }
-            .first ?? 0
+            .first
     }
 
     // MARK: Navigation menu
