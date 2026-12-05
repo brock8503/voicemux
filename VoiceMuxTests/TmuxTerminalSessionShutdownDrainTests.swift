@@ -508,6 +508,209 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// Claude Code clears its screen and history and prints it all again. A pane scrolled up holds the frame it
+    /// shows (its place) over the reprint, and once the reprint is in puts the place back on screen, found by its
+    /// rows, before the frame goes: every move of the viewport, the search's looks too, happens under the frame,
+    /// which is cut away, never crossfaded, so only the place reaches the screen.
+    func testAFullClearWhileScrolledUpKeepsTheScrolledPlace() async throws {
+        let (fixture, managed, before) = try await scrolledUpFixture()
+        defer { fixture.window.isHidden = true }
+        let controller = try XCTUnwrap(fixture.session.controller)
+        let moves = ViewportMoves(managed)
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+
+        controller.pump(Data(#"%output %0 \033[2J\033[3J\033[H"#.utf8 + Data("\n".utf8)))
+        await drain(controller)
+        XCTAssertEqual(managed.redrawHoldCause, .clear)
+        XCTAssertNotNil(managed.redrawSettleFrame, "the scrolled-up frame is held")
+        controller.pump(Data(Self.lines(1...200).utf8))
+        for _ in 0..<3 { await drain(controller) }
+        try await waitUntil { !managed.isHoldingRedraw }
+
+        XCTAssertEqual(try XCTUnwrap(managed.readViewportRowsForTesting()).prefix(3), before.prefix(3))
+        XCTAssertEqual(managed.scrollState.rowsAboveBottom, 60)
+        XCTAssertGreaterThan(moves.all, 0, "nothing moved the viewport")
+        XCTAssertEqual(moves.unheld, 0, "the viewport moved with no frame held")
+        XCTAssertTrue(managed.redrawSettleEndsWithCut, "the frame was crossfaded")
+        let place = logLines(store).first { $0.contains(" redraw.place ") } ?? "no redraw.place"
+        XCTAssertTrue(place.contains(" found=true"), place)
+        XCTAssertFalse(place.contains("line "), "the log carries the rows' text: \(place)")
+
+        await fixture.session.shutdown()
+    }
+
+    /// A program that reprints at another width breaks its lines elsewhere; the place's rows are compared without
+    /// spaces or line breaks, so they are still found.
+    func testAReprintAtAnotherWidthStillFindsTheScrolledPlace() async throws {
+        let (fixture, managed, before) = try await scrolledUpFixture()
+        defer { fixture.window.isHidden = true }
+        let controller = try XCTUnwrap(fixture.session.controller)
+        let anchor = try XCTUnwrap(managed.scrolledAnchor)
+        let moves = ViewportMoves(managed)
+
+        controller.pump(Data(#"%output %0 \033[2J\033[3J\033[H"#.utf8 + Data("\n".utf8)))
+        await drain(controller)
+        XCTAssertEqual(managed.redrawHoldCause, .clear)
+        let narrow = (1...200).map { "%output %0 lin\\015\\012e \($0)\\015\\012\n" }.joined()
+        controller.pump(Data(narrow.utf8))
+        for _ in 0..<3 { await drain(controller) }
+        try await waitUntil { !managed.isHoldingRedraw }
+
+        let after = try XCTUnwrap(managed.readViewportRowsForTesting())
+        XCTAssertNotEqual(after.prefix(3), before.prefix(3), "the reprint wasn't at another width")
+        XCTAssertTrue(GhosttyHeldAnchorPolicy.isShowing(anchor, in: after), "\(anchor.topRows) not at the top of \(after)")
+        XCTAssertEqual(moves.unheld, 0, "the viewport moved with no frame held")
+
+        await fixture.session.shutdown()
+    }
+
+    /// A reprint without the place's rows (they went past the history, or the width changed past what the compare
+    /// allows) leaves the pane at the same rows above the bottom, as before, logged `found=false`; the frame waits
+    /// for them until the history has been quiet for a while.
+    func testAClearWhoseScrolledPlaceIsGoneKeepsItsRowsAboveTheBottom() async throws {
+        let (fixture, managed, _) = try await scrolledUpFixture()
+        defer { fixture.window.isHidden = true }
+        let controller = try XCTUnwrap(fixture.session.controller)
+        let moves = ViewportMoves(managed)
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+
+        controller.pump(Data(#"%output %0 \033[2J\033[3J\033[H"#.utf8 + Data("\n".utf8)))
+        await drain(controller)
+        let other = (1...200).map { "%output %0 other \($0)\\015\\012\n" }.joined()
+        controller.pump(Data(other.utf8))
+        for _ in 0..<3 { await drain(controller) }
+        try await waitUntil { !managed.isHoldingRedraw }
+
+        XCTAssertEqual(managed.scrollState.rowsAboveBottom, 60)
+        XCTAssertEqual(moves.unheld, 0, "the viewport moved with no frame held")
+        XCTAssertTrue(managed.redrawSettleEndsWithCut, "the frame was crossfaded")
+        let place = logLines(store).first { $0.contains(" redraw.place ") } ?? "no redraw.place"
+        XCTAssertTrue(place.contains(" found=false"), place)
+        XCTAssertTrue(place.contains(" rows_above_bottom=60"), place)
+
+        await fixture.session.shutdown()
+    }
+
+    /// The reprint can still be arriving when the clear's hold ends. The place then waits for its rows under the
+    /// frame, looking for them as each part comes in, and is put back once they are.
+    func testAReprintStillArrivingAfterTheClearsHoldIsWaitedForUnderTheFrame() async throws {
+        let (fixture, managed, before) = try await scrolledUpFixture()
+        defer { fixture.window.isHidden = true }
+        let controller = try XCTUnwrap(fixture.session.controller)
+        let moves = ViewportMoves(managed)
+
+        controller.pump(Data(#"%output %0 \033[2J\033[3J\033[H"#.utf8 + Data("\n".utf8)))
+        await drain(controller)
+        try await waitUntil { managed.redrawHoldCause == .anchorSearch }
+        for part in stride(from: 1, through: 200, by: 50) {
+            controller.pump(Data(Self.lines(part...(part + 49)).utf8))
+            for _ in 0..<3 { await drain(controller) }
+            try await Task.sleep(for: .milliseconds(30))
+            if part < 101 { XCTAssertTrue(managed.isHoldingRedraw, "the frame went before the place's rows came") }
+        }
+        try await waitUntil { !managed.isHoldingRedraw }
+
+        XCTAssertEqual(try XCTUnwrap(managed.readViewportRowsForTesting()).prefix(3), before.prefix(3))
+        XCTAssertEqual(moves.unheld, 0, "the viewport moved with no frame held")
+
+        await fixture.session.shutdown()
+    }
+
+    /// Typing during the clear's hold ends it at once, and the place isn't put back.
+    func testTypingDuringAScrolledUpClearDropsThePlace() async throws {
+        let (fixture, managed, _) = try await scrolledUpFixture()
+        defer { fixture.window.isHidden = true }
+        let controller = try XCTUnwrap(fixture.session.controller)
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+
+        controller.pump(Data(#"%output %0 \033[2J\033[3J\033[H"#.utf8 + Data("\n".utf8)))
+        await drain(controller)
+        XCTAssertEqual(managed.redrawHoldCause, .clear)
+        let moves = ViewportMoves(managed)
+        managed.sendInput("x")
+        XCTAssertFalse(managed.isHoldingRedraw, "typing left the frame up")
+        controller.pump(Data(Self.lines(1...200).utf8))
+        for _ in 0..<3 { await drain(controller) }
+        try await Task.sleep(for: .milliseconds(300))
+
+        XCTAssertFalse(managed.isHoldingRedraw)
+        XCTAssertEqual(moves.all, 0, "the place was put back after the typing")
+        XCTAssertNil(logLines(store).first { $0.contains(" redraw.place ") })
+
+        await fixture.session.shutdown()
+    }
+
+    /// The user's own scroll while the place waits for its rows ends the hold at once, and the place isn't put back.
+    func testAScrollWhileThePlaceWaitsDropsIt() async throws {
+        let (fixture, managed, _) = try await scrolledUpFixture()
+        defer { fixture.window.isHidden = true }
+        let controller = try XCTUnwrap(fixture.session.controller)
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+
+        controller.pump(Data(#"%output %0 \033[2J\033[3J\033[H"#.utf8 + Data("\n".utf8)))
+        await drain(controller)
+        try await waitUntil { managed.redrawHoldCause == .anchorSearch }
+        let moves = ViewportMoves(managed)
+        // What a drag's start does (`GhosttyPaneScrollContainerView.scrollViewWillBeginDragging`).
+        managed.releaseHeldAnchor()
+        XCTAssertFalse(managed.isHoldingRedraw, "the scroll left the frame up")
+        controller.pump(Data(Self.lines(1...200).utf8))
+        for _ in 0..<3 { await drain(controller) }
+        try await Task.sleep(for: .milliseconds(300))
+
+        XCTAssertFalse(managed.isHoldingRedraw)
+        XCTAssertEqual(moves.all, 0, "the place was put back after the scroll")
+        XCTAssertNil(logLines(store).first { $0.contains(" redraw.place ") })
+
+        await fixture.session.shutdown()
+    }
+
+    /// A pane with 200 lines, scrolled to rest 60 rows above its bottom, and the rows it shows there.
+    private func scrolledUpFixture() async throws -> (NativeFixture, GhosttyManagedSurface, [String]) {
+        let settings = VoiceMuxLogSettings.shared
+        let wasDetailed = settings.isDetailed
+        settings.setDetailed(true)
+        addTeardownBlock { @MainActor in settings.setDetailed(wasDetailed) }
+        let fixture = try await makeNativeFixture()
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        // The output's last change reaches main up to a display frame later; then the clear's goes at once.
+        try await Task.sleep(for: .milliseconds(100))
+        let managed = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        managed.scrollToPosition(row: managed.scrollState.maxRow - 60, cellOffset: 0)
+        managed.noteScrollRested()
+        XCTAssertNotNil(managed.scrolledAnchor)
+        return (fixture, managed, try XCTUnwrap(managed.readViewportRowsForTesting()))
+    }
+
+    private static func lines(_ numbers: ClosedRange<Int>) -> String {
+        numbers.map { "%output %0 line \($0)\\015\\012\n" }.joined()
+    }
+
+    private func logLines(_ store: VoiceMuxLogStore) -> [String] {
+        store.flush()
+        return store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+            .split(separator: "\n").map(String.init)
+    }
+
+    /// Counts the surface's viewport moves, and those made with no frame held over it.
+    @MainActor
+    private final class ViewportMoves {
+        private(set) var all = 0
+        private(set) var unheld = 0
+
+        init(_ surface: GhosttyManagedSurface) {
+            surface.onViewportSetForTesting = { [weak self, unowned surface] in
+                self?.all += 1
+                if !surface.isHoldingRedraw { self?.unheld += 1 }
+            }
+        }
+    }
+
     /// Claude Code wraps every frame in a synchronized update, its spinner's too, and keeps drawing at the old size
     /// before tmux's new size arrives and while it waits to reprint. Those updates' ends don't end a resize hold;
     /// the end of the update its reprint's clear is in does (`synced`).

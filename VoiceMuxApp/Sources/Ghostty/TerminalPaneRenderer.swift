@@ -787,7 +787,8 @@ final class TerminalPaneRenderer {
         case extended
         /// The pane isn't on screen, as `noteTmuxSize` has it, or the frame couldn't be read.
         case offScreen = "off_screen"
-        /// The pane is scrolled up: its held place, not a frame, keeps what the user reads.
+        /// The pane is scrolled up with no place kept (`GhosttyManagedSurface.scrolledAnchor`), or for a render hold's
+        /// timeout: no frame is held.
         case scrolledUp = "scrolled_up"
         /// The clear reached main too late (`GhosttyRedrawSettle.clearHopLimit`): the frame on screen may already
         /// be the cleared one.
@@ -795,8 +796,9 @@ final class TerminalPaneRenderer {
     }
 
     /// The pane's output cleared its screen and history (`TmuxClearScanner`) at `scannedAt`, as Ink does before
-    /// it reprints, and the chunk that does was fed after this was sent. A pane on screen and at its bottom holds
-    /// the frame it shows over the reprint, if the clear arrived on time to find that frame still from before it.
+    /// it reprints, and the chunk that does was fed after this was sent. A pane on screen holds the frame it shows
+    /// over the reprint, if the clear arrived on time to find that frame still from before it: at its bottom, or
+    /// scrolled up to a place it keeps, which is put back once the reprint is in.
     @discardableResult
     func noteCleared(scannedAt: ContinuousClock.Instant, now: ContinuousClock.Instant = .now) -> ClearOutcome {
         guard let managedSurface else { return .offScreen }
@@ -805,7 +807,7 @@ final class TerminalPaneRenderer {
             managedSurface.noteRedrawClear()
             return .holding
         }
-        return holdFrameOverReprint(managedSurface, foundAt: scannedAt, now: now)
+        return holdFrameOverReprint(managedSurface, foundAt: scannedAt, now: now, keepsPlace: true)
     }
 
     /// The fork ended the pane's render hold at `endedAt`, on the controller's queue, because the program's
@@ -826,18 +828,25 @@ final class TerminalPaneRenderer {
     }
 
     /// Holds the frame the pane shows as a `clear` hold, for a redraw found on the controller's queue at `foundAt`
-    /// and heard of on main at `now`, when the pane is on screen, at its bottom, and heard of it in time.
+    /// and heard of on main at `now`, when the pane is on screen, heard of it in time, and at its bottom, or, when
+    /// `keepsPlace`, scrolled up to a kept place (`GhosttyManagedSurface.beginRedrawSettleKeepingPlace`).
     private func holdFrameOverReprint(
         _ managedSurface: GhosttyManagedSurface,
         foundAt: ContinuousClock.Instant,
-        now: ContinuousClock.Instant
+        now: ContinuousClock.Instant,
+        keepsPlace: Bool = false
     ) -> ClearOutcome {
         guard lifecycle == .active, view.window != nil, hasPublishedFrame, rendererIsAvailable, sceneActive else {
             return .offScreen
         }
-        guard GhosttyKeptScrollPosition(managedSurface.scrollState) == .bottom else { return .scrolledUp }
+        let isAtBottom = GhosttyKeptScrollPosition(managedSurface.scrollState) == .bottom
+        guard isAtBottom || (keepsPlace && managedSurface.scrolledAnchor != nil) else { return .scrolledUp }
         guard GhosttyRedrawSettle.isClearHopOnTime(scannedAt: foundAt, at: now) else { return .late }
-        managedSurface.beginRedrawSettle(.clear, isSceneActive: sceneActive) { managedSurface.currentFrame() }
+        if isAtBottom {
+            managedSurface.beginRedrawSettle(.clear, isSceneActive: sceneActive) { managedSurface.currentFrame() }
+        } else {
+            managedSurface.beginRedrawSettleKeepingPlace(isSceneActive: sceneActive)
+        }
         return managedSurface.isHoldingRedraw ? .held : .offScreen
     }
 

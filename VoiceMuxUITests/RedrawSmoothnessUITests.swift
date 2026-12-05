@@ -63,6 +63,80 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
 
     // MARK: Full clear
 
+    /// Claude Code's full clear and reprint while the user is scrolled up two screens: the pane holds the scrolled-up
+    /// picture over the reprint, puts the place back under it, found by its rows, and cuts the picture away. Only the
+    /// place reaches the screen: the top rows after are the ones before, and every move of the viewport after the
+    /// user's scroll (the search's looks too) is made with a frame held, which the surface counts.
+    ///
+    /// The probes aren't read across the clear: a read keeps the app's main thread busy for 100 ms or more, and a
+    /// clear that reaches main late (`clearHopLimit`) holds nothing, by design.
+    @MainActor
+    func testAFullClearKeepsTheScrolledPlace() throws {
+        launch(redraw: "clear_3j_after=\(Self.scrolledClearAfter)", scrollback: 600, settle: 0)
+        terminal.swipeDown(velocity: .slow)
+        terminal.swipeDown(velocity: .slow)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let before = try readRows()
+        let mark = try eventMark()
+        XCTAssertGreaterThanOrEqual(
+            before.rowsAboveBottom, 2 * before.length, "the swipes didn't scroll the pane up two screens: \(before)"
+        )
+        attachScreenshot("before-clear")
+        // The busy pane's bottom line tells the time: leave main alone until just after the clear.
+        let bottom = (before.rows.first.flatMap(Self.lineNumber) ?? 0) + before.rowsAboveBottom + before.length - 1
+        let untilClear = Double(Self.scrolledClearBottomLine - bottom) / 10
+        XCTAssertGreaterThan(untilClear, 1, "the clear came too soon after the swipes: \(before)")
+        RunLoop.current.run(until: Date().addingTimeInterval(min(max(untilClear, 0), 20) + 0.5))
+
+        var placeEvents = try readEvents(since: mark)
+        let placeDeadline = Date().addingTimeInterval(30)
+        while placeEvents.last("redraw.place") == nil, Date() < placeDeadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            placeEvents = try readEvents(since: mark)
+        }
+        let place = try XCTUnwrap(
+            placeEvents.last("redraw.place"),
+            "no redraw.place; before \(before), events since: \(placeEvents.map { "\($0.name) \($0.fields)" })"
+        )
+        let deadline = Date().addingTimeInterval(5)
+        var after = try readRows()
+        while after.isHeld, Date() < deadline { after = try readRows() }
+        attachScreenshot("after-clear")
+        let events = try readEvents(since: mark)
+        let cleared = events.last("pane.cleared")
+        record("FullClearKeepsTheScrolledPlace", ([
+            ("cleared_held", cleared?["held"] ?? "?"),
+            ("cleared_reason", cleared?["reason"] ?? "?"),
+            ("cleared_late_ms", cleared?["late_ms"] ?? "?"),
+            ("found", place["found"] ?? "?"),
+            ("distance", place["distance"] ?? "?"),
+            ("waited_ms", place["waited_ms"] ?? "?"),
+            ("place_after_ms", place["after_ms"] ?? "?"),
+            ("rows_above_bottom_before", before.rowsAboveBottom),
+            ("rows_above_bottom_after", after.rowsAboveBottom),
+            ("viewport_sets", after.offsetSets - before.offsetSets),
+            ("unheld_viewport_sets", after.unheldOffsetSets - before.unheldOffsetSets),
+            ("top_before", before.rows.first ?? ""),
+            ("top_after", after.rows.first ?? ""),
+        ] as Metrics) + settledMetrics(events))
+
+        XCTAssertEqual(cleared?["held"], "true", "the clear started no hold: \(cleared?.fields ?? [:])")
+        XCTAssertEqual(place["found"], "true", "the place wasn't found: \(place.fields)")
+        XCTAssertFalse(after.isHeld, "the frame was still held 5 s after the place: \(after)")
+        XCTAssertEqual(after.rows, before.rows, "the pane isn't at the rows it showed (\(before), \(after))")
+        XCTAssertGreaterThan(after.offsetSets, before.offsetSets, "nothing moved the viewport: \(before), \(after)")
+        XCTAssertEqual(
+            after.unheldOffsetSets, before.unheldOffsetSets,
+            "the viewport moved with no frame held over it: \(before), \(after)"
+        )
+    }
+
+    /// When `testAFullClearKeepsTheScrolledPlace`'s clear comes, in seconds after the attach: well after the launch
+    /// and the swipes, which can take 10 s or more here.
+    private static let scrolledClearAfter = 22
+    /// The busy pane's bottom line then: 600 lines of scrollback, then a line every 100 ms.
+    private static let scrolledClearBottomLine = 600 + 10 * scrolledClearAfter
+
     /// Ink's full clear (`ESC[3J`) at the bottom, and its reprint over 1.5 s: the pane holds the frame it showed
     /// from the clear until the reprint is done, so no screen of the reprint shows.
     ///
@@ -849,11 +923,13 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         let length: Int
         let isHeld: Bool
         let offsetSets: Int
+        /// How many of `offsetSets` were made with no frame held over the pane.
+        let unheldOffsetSets: Int
         let rows: [String]
 
         var rowsAboveBottom: Int { max(0, maxRow - offset) }
         var description: String {
-            "\(offset)/\(maxRow)/\(length)\(isHeld ? " held" : "") sets=\(offsetSets) \(rows)"
+            "\(offset)/\(maxRow)/\(length)\(isHeld ? " held" : "") sets=\(offsetSets) unheld=\(unheldOffsetSets) \(rows)"
         }
 
         /// `text` as the probe gives it; nil when it isn't the probe's form.
@@ -867,6 +943,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             length = state[2]
             isHeld = head.contains("held=1")
             offsetSets = head.first { $0.hasPrefix("sets=") }.flatMap { Int($0.dropFirst("sets=".count)) } ?? 0
+            unheldOffsetSets = head.first { $0.hasPrefix("unheld=") }.flatMap { Int($0.dropFirst("unheld=".count)) } ?? 0
             rows = Array(lines.dropFirst())
         }
     }

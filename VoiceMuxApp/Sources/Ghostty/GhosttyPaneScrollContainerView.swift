@@ -466,15 +466,17 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
 #if DEBUG
     /// For UI tests (`terminal.pane.rows`): the scroll state as `offset/maxRow/len`, whether a frame is held
-    /// over the pane (`held=1`) and how many times the surface set its viewport (`sets=`), then the viewport's top
-    /// three rows, a line each. One read gives all of them, so a test sampling the screen pays for one query a sample.
+    /// over the pane (`held=1`), how many times the surface set its viewport (`sets=`) and how many of those with no
+    /// frame held (`unheld=`), then the viewport's top three rows, a line each. One read gives all of them, so a test
+    /// sampling the screen pays for one query a sample.
     var testingRowsDescription: String {
         guard let surface else { return "" }
         let state = surface.scrollState
         let rows = surface.readViewportRowsForTesting()?.prefix(3) ?? []
         let held = surface.redrawSettleFrame == nil ? 0 : 1
         let sets = surface.viewportOffsetSetsForTesting
-        return (["\(state.offset)/\(state.maxRow)/\(state.len) held=\(held) sets=\(sets)"] + rows)
+        let unheld = surface.unheldViewportOffsetSetsForTesting
+        return (["\(state.offset)/\(state.maxRow)/\(state.len) held=\(held) sets=\(sets) unheld=\(unheld)"] + rows)
             .joined(separator: "\n")
     }
 

@@ -102,6 +102,23 @@ final class GhosttyManagedSurface {
     /// A read of `scrolledAnchor` waits for the next main turn, out of the terminal change that asked for it.
     private var isScrolledAnchorRefreshScheduled = false
     static let scrolledAnchorRefresh: Duration = .seconds(2)
+
+    /// A place a full clear of the pane is to put back: the kept place's rows, and when.
+    private struct ClearedPlace {
+        let anchor: GhosttyKeptScrollAnchor
+        let clearedAt: ContinuousClock.Instant
+        /// When the clear's hold ended and the place began to be put back under the frame.
+        var placingSince: ContinuousClock.Instant?
+    }
+
+    /// The place the `clear` hold over the pane puts back when it ends (`beginRedrawSettleKeepingPlace`).
+    private var clearedPlace: ClearedPlace?
+    /// The place being put back under the frame, its rows maybe still to come (`placeAfterClear`).
+    private var placingPlace: ClearedPlace?
+    /// How far a held place's search goes, in screens: a reconnect's place looks further than a cleared one.
+    private var anchorSearchScreens = GhosttyManagedSurface.maxScreensSearched
+    /// How far a cleared place's search goes, in screens, nearest first.
+    static let clearedPlaceSearchScreens = 40
     var onScrollStateChange: (() -> Void)?
     /// For the pane viewport: the viewport is about to go to the bottom, so a scroll the user still has in
     /// flight has to stop first instead of carrying it back up.
@@ -134,6 +151,10 @@ final class GhosttyManagedSurface {
     /// For the reconnect tests (`terminal.pane.rows`): how many times this surface set its terminal's viewport,
     /// a search's looks included. A look shows for a frame, too short for a screenshot, so the tests count them.
     private(set) var viewportOffsetSetsForTesting = 0
+    /// How many of those were made with no frame held over the pane: a user's scroll, or a move that reached the screen.
+    private(set) var unheldViewportOffsetSetsForTesting = 0
+    /// For the unit tests: called as this surface sets its terminal's viewport, before it does.
+    var onViewportSetForTesting: (() -> Void)?
     #endif
 
     init(
@@ -273,7 +294,10 @@ final class GhosttyManagedSurface {
         sentInputSinceTerminalChange = false
         refreshInteractionState()
         noteOutputForScrolledAnchor()
-        if followHeldAnchor(sentInput: sentInput) { return }
+        if followHeldAnchor(sentInput: sentInput) {
+            awaitClearedPlace()
+            return
+        }
         guard !sentInput, scrollRoute == .viewport,
               case .rowsAboveBottom = GhosttyKeptScrollPosition(before),
               GhosttyKeptScrollPosition(scrollState) == .bottom
@@ -407,7 +431,13 @@ final class GhosttyManagedSurface {
     }
 
     private func expireRedrawSettle() {
-        guard let summary = redrawSettle.expire(at: .now) else {
+        let now = ContinuousClock.now
+        if placingPlace != nil, let placeBy = redrawSettle.placeDeadline, now >= placeBy {
+            giveUpClearedPlace(at: now)
+            scheduleRedrawSettle()
+            return
+        }
+        guard let summary = redrawSettle.expire(at: now) else {
             scheduleRedrawSettle()
             return
         }
@@ -415,6 +445,19 @@ final class GhosttyManagedSurface {
     }
 
     private func finishRedrawSettle(_ summary: GhosttyRedrawSettle.Summary) {
+        let isUsers = summary.ending == .input || summary.ending == .inactive
+        if let place = clearedPlace {
+            clearedPlace = nil
+            if summary.cause == .clear, !isUsers {
+                placeAfterClear(place, after: summary)
+                return
+            }
+        }
+        if placingPlace != nil {
+            // Input, or the app leaving the foreground: the place isn't put back.
+            placingPlace = nil
+            releaseHeldAnchor(reason: summary.ending.rawValue)
+        }
         awaitsResizeChange = false
         redrawSettleTimer?.cancel()
         redrawSettleTimer = nil
@@ -619,24 +662,36 @@ final class GhosttyManagedSurface {
     @discardableResult
     func restore(_ anchor: GhosttyKeptScrollAnchor) -> Bool {
         guard case .rowsAboveBottom(let rows, _) = anchor.position else { return false }
-        restore(anchor.position)
-        guard scrollRoute == .viewport else {
+        guard let placed = hold(anchor, searchingScreens: Self.maxScreensSearched) else {
             VoiceMuxLog.info(.reconnect, "anchor.skipped", ["reason": "not_viewport"])
             return false
         }
-        let moved = showAnchorRows(anchor)
         VoiceMuxLog.info(.reconnect, "anchor.restored", [
             "rows_above_bottom": rows,
             "findable": anchor.isFindable,
-            "found": moved != nil,
-            "distance": moved ?? 0,
+            "found": placed.distance != nil,
+            "distance": placed.distance ?? 0,
             "history_rows": scrollState.maxRow,
         ])
+        return placed.isAwaitingRows
+    }
+
+    /// Moves the viewport to `anchor`'s rows above the bottom, then to its rows, looked for over `searchingScreens`
+    /// screens nearest there, and holds the place there (`heldAnchor`). How far it moved for the rows (nil when they
+    /// weren't found) and whether they are still to come; nil when the pane's scrolling doesn't move its viewport.
+    private func hold(
+        _ anchor: GhosttyKeptScrollAnchor,
+        searchingScreens: Int
+    ) -> (distance: Int?, isAwaitingRows: Bool)? {
+        restore(anchor.position)
+        guard scrollRoute == .viewport else { return nil }
+        anchorSearchScreens = searchingScreens
+        let moved = showAnchorRows(anchor)
         let isAwaitingRows = anchor.isFindable && moved == nil
         heldAnchor = GhosttyHeldAnchorPolicy(
             anchor: anchor, isAwaitingRows: isAwaitingRows, total: scrollState.total, at: .now
         )
-        return isAwaitingRows
+        return (moved, isAwaitingRows)
     }
 
     /// Moves the viewport to `anchor`'s rows, found nearest where it is now. The rows it moved (negative up), 0
@@ -645,7 +700,7 @@ final class GhosttyManagedSurface {
     private func showAnchorRows(_ anchor: GhosttyKeptScrollAnchor) -> Int? {
         guard anchor.isFindable, case .rowsAboveBottom(_, let cellOffset) = anchor.position else { return nil }
         let current = scrollState.offset
-        guard let found = findRows(anchor.topRows, near: current) else { return nil }
+        guard let found = findRows(anchor.topRows, near: current, screens: anchorSearchScreens) else { return nil }
         if found != current { scrollToPosition(row: found, cellOffset: cellOffset) }
         return Int(found) - Int(current)
     }
@@ -702,6 +757,7 @@ final class GhosttyManagedSurface {
         VoiceMuxLog.info(.reconnect, "anchor.found", [
             "distance": distance, "after_ms": Int((now - restoredAt) / .milliseconds(1)),
         ])
+        if placingPlace != nil { finishClearedPlace(found: true, distance: distance) }
         onAnchorSettled?(.found)
     }
 
@@ -766,9 +822,15 @@ final class GhosttyManagedSurface {
         readScrolledAnchor()
     }
 
-    /// The user took over the viewport (a scroll, the scroll to bottom button): a held place no longer applies.
+    /// The user took over the viewport (a scroll, the scroll to bottom button): a held place no longer applies, and
+    /// a cleared place isn't put back; the frame held for either gives way at once.
     func releaseHeldAnchor() {
+        let keptPlace = clearedPlace != nil || placingPlace != nil
+        clearedPlace = nil
+        placingPlace = nil
         releaseHeldAnchor(reason: "user")
+        guard keptPlace, redrawSettle.isHolding, let summary = redrawSettle.noteInput(at: .now) else { return }
+        finishRedrawSettle(summary)
     }
 
     private func releaseHeldAnchor(reason: String) {
@@ -779,13 +841,98 @@ final class GhosttyManagedSurface {
             "changes": held.changes,
         ])
         if held.isAwaitingRows { onAnchorSettled?(.released(reason)) }
+        // A cleared place whose rows never came stands at its rows above the bottom.
+        if placingPlace != nil { finishClearedPlace(found: false, distance: nil) }
+    }
+
+    // MARK: Cleared place
+
+    /// A full clear of the pane (Claude Code clears and reprints its history) while the user is scrolled up to a
+    /// kept place (`scrolledAnchor`): holds the frame the pane shows, that place, as a `clear` hold, and once the
+    /// hold ends puts the place back under the frame (`placeAfterClear`). A held place's own searches stop, as they
+    /// would look through the reprint. False when there is no place to keep, a hold is already up, or none started.
+    @discardableResult
+    func beginRedrawSettleKeepingPlace(isSceneActive: Bool = true) -> Bool {
+        guard let anchor = scrolledAnchor, scrollRoute == .viewport, !redrawSettle.isHolding else { return false }
+        beginRedrawSettle(.clear, isSceneActive: isSceneActive) { currentFrame() }
+        guard redrawSettle.isHolding else { return false }
+        releaseHeldAnchor(reason: "cleared")
+        clearedPlace = ClearedPlace(anchor: anchor, clearedAt: .now)
+        return true
+    }
+
+    /// The clear's hold ended: its frame stays, now a search's (`anchorSearch`), while the place is put back under
+    /// it, found by its rows over `clearedPlaceSearchScreens` screens nearest its rows above the bottom. Rows still
+    /// to come are awaited under the frame (`awaitClearedPlace`), each change looking for them as a held place
+    /// does, and the frame is cut away only once the place is set (`finishClearedPlace`). So only the place, held
+    /// and then put back, reaches the screen; never the bottom, a look of the search, or part of the reprint.
+    private func placeAfterClear(_ place: ClearedPlace, after summary: GhosttyRedrawSettle.Summary) {
+        onRedrawSettled?(summary)
+        awaitsResizeChange = false
+        let now = ContinuousClock.now
+        redrawSettle.begin(.anchorSearch, at: now)
+        redrawSettle.awaitPlace(by: now + GhosttyHeldAnchorPolicy.limit)
+        var place = place
+        place.placingSince = now
+        placingPlace = place
+        refreshInteractionState()
+        guard let placed = hold(place.anchor, searchingScreens: Self.clearedPlaceSearchScreens) else {
+            finishClearedPlace(found: false, distance: nil)
+            return
+        }
+        if placed.isAwaitingRows {
+            awaitClearedPlace()
+        } else {
+            finishClearedPlace(found: placed.distance != nil, distance: placed.distance)
+        }
+    }
+
+    /// While a cleared place's rows are awaited: the frame waits for them until the history has stopped growing
+    /// for the held place's quiet (the reprint is in, without them), or its limit from the clear's hold's end.
+    private func awaitClearedPlace() {
+        guard let since = placingPlace?.placingSince, let held = heldAnchor, held.isAwaitingRows else { return }
+        redrawSettle.awaitPlace(
+            by: min(since + GhosttyHeldAnchorPolicy.limit, held.lastActivity + GhosttyHeldAnchorPolicy.quiet)
+        )
+        scheduleRedrawSettle()
+    }
+
+    /// The cleared place's rows didn't come in time: it stands at its rows above the bottom.
+    private func giveUpClearedPlace(at now: ContinuousClock.Instant) {
+        let since = placingPlace?.placingSince ?? now
+        releaseHeldAnchor(reason: now >= since + GhosttyHeldAnchorPolicy.limit ? "limit" : "quiet")
+        finishClearedPlace(found: false, distance: nil)
+    }
+
+    /// The cleared place is set: found (`distance` rows from its rows above the bottom), or, not found, at its rows
+    /// above the bottom, as before the place was kept. Logged as `redraw.place`; the frame is cut away once it has
+    /// been drawn, and the place shown is kept from now.
+    private func finishClearedPlace(found: Bool, distance: Int?) {
+        guard let place = placingPlace else { return }
+        placingPlace = nil
+        let now = ContinuousClock.now
+        if !found { restore(place.anchor.position) }
+        var rowsBefore: UInt64 = 0
+        if case .rowsAboveBottom(let rows, _) = place.anchor.position { rowsBefore = rows }
+        VoiceMuxLog.info(.terminal, "redraw.place", [
+            "surface": ghosttyDiagnosticShortID(id),
+            "found": found,
+            "distance": distance ?? 0,
+            "rows_above_bottom_before": rowsBefore,
+            "rows_above_bottom": scrollState.rowsAboveBottom,
+            "waited_ms": Int((now - (place.placingSince ?? now)) / .milliseconds(1)),
+            "after_ms": Int((now - place.clearedAt) / .milliseconds(1)),
+        ])
+        redrawSettle.place(at: now)
+        scheduleRedrawSettle()
+        readScrolledAnchor()
     }
 
     /// The row where `rows`' text starts, the match nearest `expected`, looked for a screen at a time outward
-    /// from it. The text is compared without spaces or line breaks, so rows wrapped at another width (the window
-    /// went to another client's size while this one was away) still match. The surface is moved to look and put
-    /// back; nil when the text isn't in the history.
-    private func findRows(_ rows: [String], near expected: UInt64) -> UInt64? {
+    /// from it, `screens` screens at most. The text is compared without spaces or line breaks, so rows wrapped at
+    /// another width (the window went to another client's size while this one was away) still match. The surface
+    /// is moved to look and put back; nil when the text isn't in the history.
+    private func findRows(_ rows: [String], near expected: UInt64, screens: Int) -> UInt64? {
         let key = Array(GhosttyKeptScrollAnchor.normalized(rows.joined()))
         guard key.count >= GhosttyKeptScrollAnchor.minimumKeyLength else { return nil }
         let maxRow = scrollState.maxRow
@@ -800,7 +947,7 @@ final class GhosttyManagedSurface {
         starts.sort { distance($0) < distance($1) }
         var best: UInt64?
         defer { _ = setViewport(row: expected, cellOffset: scrollState.cellOffset) }
-        for start in starts.prefix(Self.maxScreensSearched) {
+        for start in starts.prefix(screens) {
             if let best, distance(start) > distance(best) + screen { break }
             _ = setViewport(row: start, cellOffset: 0)
             guard let shown = controlSurface.readViewportRows() else { continue }
@@ -826,7 +973,11 @@ final class GhosttyManagedSurface {
     /// Sets the terminal's viewport. Every move this surface makes goes through here, so the tests can count them.
     private func setViewport(row: UInt64, cellOffset: Double) -> GhosttySurfaceScrollState {
         #if DEBUG
-        if GhosttySurfaceScreenPerfProbe.isEnabled { viewportOffsetSetsForTesting += 1 }
+        if GhosttySurfaceScreenPerfProbe.isEnabled {
+            viewportOffsetSetsForTesting += 1
+            if !redrawSettle.isHolding { unheldViewportOffsetSetsForTesting += 1 }
+        }
+        onViewportSetForTesting?()
         #endif
         return controlSurface.scrollToPosition(row: row, cellOffset: cellOffset)
     }
@@ -888,7 +1039,8 @@ final class GhosttyManagedSurface {
     /// How many rows of one screen the next one looked at shares, so text can't fall between them.
     private static let screenOverlap: UInt64 = 20
 
-    /// How far the search for a kept pane's rows goes, in screens: past it the pane opens at the counted place.
+    /// How far the search for a reconnect's kept pane's rows goes, in screens: past it the pane opens at the counted
+    /// place.
     private static let maxScreensSearched = 200
 
     private static func trimmingTrailingSpaces(_ row: String) -> String {

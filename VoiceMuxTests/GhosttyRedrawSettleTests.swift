@@ -189,6 +189,44 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertEqual(settle.noteInput(at: at(210))?.ending, .input)
     }
 
+    /// A cleared place whose rows are still to come keeps the frame past the short cap, through searches that don't
+    /// find them, until it is placed; then the frame is cut away once the place has been drawn.
+    func testAnAwaitedPlaceHoldsUntilItIsPlaced() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.anchorSearch, at: at(0))
+        settle.awaitPlace(by: at(1500))
+        XCTAssertEqual(settle.placeDeadline, at(1500))
+        XCTAssertEqual(settle.deadline, at(1500))
+        settle.noteOutput(at: at(600))
+        XCTAssertNil(settle.placed(moved: false, at: at(700)), "a search that didn't find the rows ended it")
+        XCTAssertNil(settle.placed(moved: true, at: at(710)))
+        XCTAssertNil(settle.expire(at: at(800)))
+        XCTAssertTrue(settle.isHolding)
+
+        settle.place(at: at(900))
+        XCTAssertNil(settle.placeDeadline)
+        XCTAssertEqual(settle.deadline, at(900) + GhosttyRedrawSettle.placeDelay)
+        XCTAssertNil(settle.placed(moved: false, at: at(910)), "a later search's cover ended it before the place drew")
+        XCTAssertNil(settle.expire(at: at(949)))
+        XCTAssertEqual(settle.expire(at: at(950))?.ending, .placed)
+        XCTAssertNil(settle.placeDeadline)
+    }
+
+    /// Input ends an awaited place's hold at once; and only a hold a search began can await a place.
+    func testAnAwaitedPlaceEndsAtInputAndNeedsASearchHold() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.anchorSearch, at: at(0))
+        settle.awaitPlace(by: at(1500))
+        XCTAssertEqual(settle.noteInput(at: at(300))?.ending, .input)
+        XCTAssertNil(settle.placeDeadline)
+
+        settle.begin(.clear, at: at(400))
+        settle.awaitPlace(by: at(1900))
+        XCTAssertNil(settle.placeDeadline, "a clear hold awaited a place")
+        settle.noteOutput(at: at(410))
+        XCTAssertEqual(settle.expire(at: at(530))?.ending, .quiet)
+    }
+
     // MARK: Waiting for the reprint
 
     /// An armed hold waits `firstOutputWait` for the reprint and ends with `noOutput` when none comes.

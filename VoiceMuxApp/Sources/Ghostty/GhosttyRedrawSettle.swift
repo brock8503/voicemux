@@ -91,6 +91,9 @@ struct GhosttyRedrawSettle {
     private var firstOutput: Duration?
     /// When a held place's search set its final position: the hold ends `placeDelay` after it, whatever output does.
     private var placedAt: ContinuousClock.Instant?
+    /// A cleared place awaited under the frame (`awaitPlace`): the hold lasts until it is placed (`place`), and the
+    /// owner gives up on it at this time. Searches meanwhile don't end the hold.
+    private var placeBy: ContinuousClock.Instant?
     /// When the program's synchronized update ended with the reprint: the hold ends `placeDelay` after it.
     private var syncedAt: ContinuousClock.Instant?
     /// Whether the reprint's clear has reached the hold: a `clear` hold starts with it, and a `resize` hold gets it
@@ -116,6 +119,7 @@ struct GhosttyRedrawSettle {
     var deadline: ContinuousClock.Instant? {
         guard let start, let lastActivity, let capsFrom else { return nil }
         guard waitsForReprint else {
+            if let placeBy { return placedAt.map { $0 + Self.placeDelay } ?? placeBy }
             if let placedAt { return min(placedAt + Self.placeDelay, start + Self.shortCap) }
             return min(lastActivity + Self.quietWindow, start + Self.shortCap)
         }
@@ -162,6 +166,7 @@ struct GhosttyRedrawSettle {
         recentOutputs = []
         firstOutput = nil
         placedAt = nil
+        placeBy = nil
         return true
     }
 
@@ -228,11 +233,31 @@ struct GhosttyRedrawSettle {
     /// A held place's search ended, on a hold it began (`anchorSearch`; any other hold goes on as it would). When it
     /// moved the viewport the hold ends `placeDelay` from now, once the final position has been drawn under it;
     /// when it didn't, the screen already shows the place, and the hold ends now. Either way the frame is cut away.
+    /// A hold awaiting a place (`awaitPlace`) ignores it: only `place` ends that one.
     mutating func placed(moved: Bool, at now: ContinuousClock.Instant) -> Summary? {
-        guard start != nil, cause == .anchorSearch else { return nil }
+        guard start != nil, cause == .anchorSearch, placeBy == nil else { return nil }
         guard moved else { return end(.placed, at: now) }
         placedAt = now
         return nil
+    }
+
+    /// When the owner gives up on the place this hold awaits; nil when it awaits none, or it has been placed.
+    var placeDeadline: ContinuousClock.Instant? { placedAt == nil ? placeBy : nil }
+
+    /// A place cleared by the pane's program (`GhosttyManagedSurface`) is looked for under this hold, a search's, and
+    /// its rows may still be on their way: the frame stays past `shortCap`, through searches that don't find them,
+    /// until `place`. The owner gives up on the rows at `by`, and calls `place` for where it leaves the viewport then.
+    /// Called again, it moves that time. Nothing changes for any other hold.
+    mutating func awaitPlace(by: ContinuousClock.Instant) {
+        guard start != nil, cause == .anchorSearch, placedAt == nil else { return }
+        placeBy = by
+    }
+
+    /// The awaited place is set: the hold ends `placeDelay` from now, once it has been drawn, and the frame is cut
+    /// away. Later searches don't move that.
+    mutating func place(at now: ContinuousClock.Instant) {
+        guard start != nil, placeBy != nil, placedAt == nil else { return }
+        placedAt = now
     }
 
     /// The pane's terminal changed. Only a hold counts it; ordinary output never starts one.
@@ -278,6 +303,7 @@ struct GhosttyRedrawSettle {
         lastActivity = nil
         recentOutputs = []
         placedAt = nil
+        placeBy = nil
         syncedAt = nil
         sawClear = false
         return summary
