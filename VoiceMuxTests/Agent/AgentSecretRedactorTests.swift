@@ -60,9 +60,7 @@ final class AgentSecretRedactorTests: XCTestCase {
         let line = "drwxr-xr-x  5 me staff  160 Nov 22 10:00 Sources and some ordinary build output\n"
         var text = ""
         while text.utf8.count < 4096 { text += line }
-        let clock = ContinuousClock()
-        let elapsed = clock.measure { _ = redactor.scrub(text) }
-        XCTAssertLessThan(elapsed, .milliseconds(50))
+        XCTAssertLessThan(cpuTime { _ = redactor.scrub(text) }, .milliseconds(50))
     }
 
     func testAdversarialInputsScrubQuickly() {
@@ -84,11 +82,23 @@ final class AgentSecretRedactorTests: XCTestCase {
             "orphan end after long body": String(repeating: "A", count: 4000) + "-----END PRIVATE KEY-----",
             "near-miss end lines": String(repeating: "-----END RSA PRIVATE KE", count: 178),
         ]
-        let clock = ContinuousClock()
         for (name, input) in inputs {
-            let elapsed = clock.measure { _ = redactor.scrub(input) }
-            XCTAssertLessThan(elapsed, .milliseconds(50), name)
+            XCTAssertLessThan(cpuTime { _ = redactor.scrub(input) }, .milliseconds(50), name)
         }
+    }
+
+    /// The least CPU time this thread spends on `work` in `runs` tries: what the work costs, without the time a
+    /// loaded machine spends on other threads, which a wall clock counts (a full suite on a busy Mac took 69 ms of
+    /// wall time for a 30 ms scrub). A scrub that backtracks still burns its time here, so it still fails.
+    private func cpuTime(runs: Int = 3, _ work: () -> Void) -> Duration {
+        var best = Duration.seconds(60)
+        for _ in 0..<runs {
+            let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            work()
+            let end = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            best = min(best, .nanoseconds(Int64(end - start)))
+        }
+        return best
     }
 
     /// Text that keeps one rule trying and failing, by the rule, made `count` units long. Shared with
