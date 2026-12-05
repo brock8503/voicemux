@@ -197,6 +197,25 @@ final class TerminalPreviewSessionTests: XCTestCase {
         XCTAssertEqual(message, TerminalPreviewFileError.unsupported.localizedDescription)
     }
 
+    /// The sheet's header names the folder of the file on show.
+    func testCurrentDirectoryIsTheFilesFolder() async throws {
+        let tempRoot = try makeTempRoot()
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+        let client = filePreviewClient { path in try Self.makeResource(path: path, in: tempRoot) }
+        let session = TerminalPreviewSession(client: client, serverDisplayName: "Server", canPreview: { _ in true })
+        XCTAssertNil(session.currentDirectory)
+
+        session.open(request(path: "notes/todo.txt"), resolvingPathWith: { "/srv/app/notes/todo.txt" })
+        XCTAssertEqual(session.currentDirectory, "notes", "before the path resolves, the folder as printed")
+        try await waitUntil("file did not open") {
+            if case .ready = session.state { return true }
+            return false
+        }
+        XCTAssertEqual(session.currentDirectory, "/srv/app/notes")
+        session.close()
+        XCTAssertNil(session.currentDirectory)
+    }
+
     private func request(path: String) -> TerminalPreviewCandidate {
         TerminalPreviewCandidate(selection: path)!
     }

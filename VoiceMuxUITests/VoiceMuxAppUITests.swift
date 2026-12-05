@@ -3634,6 +3634,15 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
+    /// Swipes the preview sheet away by its header, as a person closes it; returns the header to wait on.
+    private func swipePreviewSheetDown(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let title = elementWithIdentifier("terminal.preview.title")
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "The preview sheet should be up.", file: file, line: line)
+        let start = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 600)))
+        return title
+    }
+
     func testLiveTerminalRelativeFilePreviewWhenConfigured() throws {
         try requireLivePreparedFixture("relative-file-preview")
         let sessionName = try generatedLiveLatencySessionName("relative-preview")
@@ -3729,14 +3738,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         ))
         fflush(stdout)
 
-        let close = app.buttons["terminal.preview.close"].firstMatch
-        XCTAssertTrue(close.waitForExistence(timeout: 5))
-        XCTAssertEqual(close.label, "Close Preview")
         let previewCloseStarted = ProcessInfo.processInfo.systemUptime
-        close.tap()
+        let previewTitle = swipePreviewSheetDown()
         XCTAssertTrue(
-            waitForElementToDisappear(close, timeout: 5),
-            "Close should return directly to the retained terminal."
+            waitForElementToDisappear(previewTitle, timeout: 5),
+            "A swipe down should return directly to the retained terminal."
         )
         print(String(
             format: "VOICEMUX_PREVIEW_CLOSE_MS %.1f",
@@ -3768,15 +3774,14 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         print("VOICEMUX_PREVIEW_RAPID_DISMISS_BEGIN")
         fflush(stdout)
         rapidPreview.tap()
-        let rapidClose = app.buttons["terminal.preview.close"].firstMatch
         XCTAssertTrue(
-            rapidClose.waitForExistence(timeout: 2),
+            elementWithIdentifier("terminal.preview.title").waitForExistence(timeout: 2),
             "Preview chrome should appear immediately while the file is loading."
         )
-        rapidClose.tap()
+        let rapidTitle = swipePreviewSheetDown()
         XCTAssertTrue(
-            waitForElementToDisappear(rapidClose, timeout: 5),
-            "Immediate Close should return to the retained terminal."
+            waitForElementToDisappear(rapidTitle, timeout: 5),
+            "An immediate swipe down should return to the retained terminal."
         )
         waitForLiveTerminalInputReady(timeout: 10)
         XCTAssertTrue(
@@ -3860,10 +3865,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
                 XCTAssertFalse(scenarioContent.exists)
             }
 
-            let scenarioClose = app.buttons["terminal.preview.close"].firstMatch
-            XCTAssertTrue(scenarioClose.waitForExistence(timeout: 5))
-            scenarioClose.tap()
-            XCTAssertTrue(waitForElementToDisappear(scenarioClose, timeout: 5))
+            XCTAssertTrue(waitForElementToDisappear(swipePreviewSheetDown(), timeout: 5))
             waitForLiveTerminalInputReady(timeout: 10)
             XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 10))
         }

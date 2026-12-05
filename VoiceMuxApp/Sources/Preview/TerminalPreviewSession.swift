@@ -58,6 +58,14 @@ final class TerminalPreviewSession: ObservableObject {
         }
     }
 
+    /// The folder of the file on show, as the server names it: the resolved path once known, else the path as
+    /// printed.
+    var currentDirectory: String? {
+        guard let path = resolvedRemotePath ?? currentCandidate?.remotePath else { return nil }
+        let directory = (path as NSString).deletingLastPathComponent
+        return directory.isEmpty ? nil : directory
+    }
+
     func open(
         _ candidate: TerminalPreviewCandidate,
         resolvingPathWith resolver: @escaping PathResolver

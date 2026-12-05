@@ -1292,20 +1292,28 @@ private struct ActiveTerminalSessionView: View {
     }
 
     var body: some View {
-        ZStack {
+        Group {
             switch entry.runtime {
             case .tmux(let model):
                 screen(model.terminalScreenAdapter)
             }
-
-            if previewSession.isPresented {
-                TerminalPreviewView(
-                    session: previewSession,
-                    terminalTheme: entry.presentation.terminalTheme
-                )
-                .zIndex(1)
-            }
         }
+        .sheet(isPresented: previewSheetBinding) {
+            TerminalPreviewView(
+                session: previewSession,
+                terminalTheme: entry.presentation.terminalTheme
+            )
+        }
+    }
+
+    /// The preview sheet is up while the session has something to show; a swipe down closes the preview.
+    private var previewSheetBinding: Binding<Bool> {
+        Binding(
+            get: { previewSession.isPresented },
+            set: { isPresented in
+                if !isPresented, previewSession.isPresented { previewSession.close() }
+            }
+        )
     }
 
     private func screen<Model: GhosttyTerminalScreenModeling>(_ model: Model) -> some View {

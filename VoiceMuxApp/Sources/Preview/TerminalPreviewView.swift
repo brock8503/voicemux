@@ -1,24 +1,48 @@
 import SwiftUI
 
+/// A file or page the terminal printed, in a sheet over the terminal: half height, the terminal still usable
+/// above it, or full height; a swipe down puts it away.
 struct TerminalPreviewView: View {
     @ObservedObject var session: TerminalPreviewSession
     let terminalTheme: TerminalTheme
     @State private var webReloadGeneration: UInt = 0
 
+    @State private var detent: PresentationDetent = .medium
+
     var body: some View {
         NavigationStack {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea(edges: .bottom)
                 .background(terminalTheme.terminalSurfaceBackground)
-                .navigationTitle(session.currentCandidate?.filename ?? "Preview")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(action: session.close) {
-                            Image(systemName: "xmark")
+                    ToolbarItem(placement: .principal) {
+                        VStack(spacing: 1) {
+                            Text(session.currentCandidate?.filename ?? "Preview")
+                                .font(VoiceMuxFont.headline)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            if let directory = session.currentDirectory {
+                                Text(directory)
+                                    .font(VoiceMuxFont.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.head)
+                            }
                         }
-                        .accessibilityLabel("Close Preview")
-                        .accessibilityIdentifier("terminal.preview.close")
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("terminal.preview.title")
+                    }
+                    if case .ready(_, let resource) = session.state,
+                       let shareURL = resource.shareURL {
+                        ToolbarItem(placement: .topBarLeading) {
+                            ShareLink(item: shareURL) {
+                                Image(systemName: "square.and.arrow.up")
+                            }
+                            .accessibilityLabel("Share")
+                            .accessibilityIdentifier("terminal.preview.share")
+                        }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(action: refreshPreview) {
@@ -27,24 +51,16 @@ struct TerminalPreviewView: View {
                         .accessibilityLabel("Refresh")
                         .accessibilityIdentifier("terminal.preview.refresh")
                     }
-                    if case .ready(_, let resource) = session.state,
-                       let shareURL = resource.shareURL {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            ShareLink(item: shareURL) {
-                                Image(systemName: "square.and.arrow.up")
-                            }
-                            .accessibilityLabel("Share")
-                            .accessibilityIdentifier("terminal.preview.share")
-                        }
-                    }
                 }
-                .toolbarBackground(
-                    terminalTheme.terminalSurfaceBackground,
-                    for: .navigationBar
-                )
+                .toolbarBackground(terminalTheme.terminalSurfaceBackground, for: .navigationBar)
                 .toolbarBackground(.visible, for: .navigationBar)
         }
         .tint(.primary)
+        .presentationDetents([.medium, .large], selection: $detent)
+        .presentationDragIndicator(.visible)
+        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        .presentationBackground(terminalTheme.terminalSurfaceBackground)
+        .preferredColorScheme(terminalTheme.terminalChromeColorScheme)
     }
 
     @ViewBuilder
