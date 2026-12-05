@@ -1155,15 +1155,18 @@ final class GhosttyManagedSurface {
         return String(row)
     }
 
-    /// Returns a pane whose scrolling moves its own viewport to its newest row.
+    /// Returns a pane whose scrolling moves its own viewport to its newest row, and leaves it no kept place.
     func scrollViewportToBottom() {
         releaseHeldAnchor()
         scrolledAnchor = nil
         refreshInteractionState()
         guard scrollRoute == .viewport else { return }
         // A scroll still in flight stops first, where it is, so its last offset can't move the viewport back up.
+        // Stopping it ends it as a rest (`noteScrollRested`), which keeps the place it stopped at: the place this
+        // leaves, which a later full clear would put back. So the kept place goes once the pane is at its bottom.
         onScrollToBottom?()
         scrollToPosition(row: scrollState.maxRow, cellOffset: 0)
+        scrolledAnchor = nil
     }
 
     func notifyLocalSelectionGeometryChanged() {

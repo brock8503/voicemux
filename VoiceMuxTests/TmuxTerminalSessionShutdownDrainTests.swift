@@ -1231,6 +1231,60 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// The ↓ button leaves the pane no kept place, so a later full clear has none to put back. Stopping the
+    /// pane's scroll on the way down (`GhosttyPaneScrollContainerView.stopViewportScroll`) ends it as a rest,
+    /// which used to keep the place the button was leaving. A drag that comes to rest above the bottom still
+    /// keeps its place.
+    func testTheScrollToBottomButtonLeavesNoKeptPlace() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        let container = GhosttyPaneScrollContainerView(frame: fixture.surface.renderer.view.bounds)
+        fixture.window.addSubview(container)
+        container.update(
+            surface: surface,
+            displayScale: CGFloat(fixture.metrics.contentScale),
+            submitRouteForwardedMouseScroll: nil,
+            submitRouteForwardedMousePosition: nil
+        )
+        container.layoutIfNeeded()
+        let scrollView = try XCTUnwrap(
+            container.subviews.first { type(of: $0) == UIScrollView.self } as? UIScrollView
+        )
+        let bottomOffsetY = scrollView.contentOffset.y
+        XCTAssertGreaterThan(bottomOffsetY, 0)
+
+        // A drag up the history, let go with no fling.
+        scrollView.delegate?.scrollViewWillBeginDragging?(scrollView)
+        scrollView.setContentOffset(CGPoint(x: 0, y: bottomOffsetY / 2), animated: false)
+        scrollView.delegate?.scrollViewDidEndDragging?(scrollView, willDecelerate: false)
+        XCTAssertGreaterThan(surface.scrollState.rowsAboveBottom, 0, "the drag didn't scroll the pane up")
+        XCTAssertNotNil(surface.scrolledAnchor, "a drag at rest above the bottom kept no place")
+
+        surface.scrollViewportToBottom()
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow, "the ↓ button didn't reach the bottom")
+        XCTAssertNil(surface.scrolledAnchor, "the ↓ button kept the place it left: \(String(describing: surface.scrolledAnchor))")
+
+        // The same with the scroll still in flight when the button is tapped.
+        scrollView.delegate?.scrollViewWillBeginDragging?(scrollView)
+        scrollView.setContentOffset(CGPoint(x: 0, y: bottomOffsetY / 3), animated: false)
+        scrollView.delegate?.scrollViewDidEndDragging?(scrollView, willDecelerate: false)
+        XCTAssertNotNil(surface.scrolledAnchor)
+        scrollView.delegate?.scrollViewWillBeginDragging?(scrollView)
+        scrollView.setContentOffset(CGPoint(x: 0, y: bottomOffsetY / 4), animated: true)
+        try await Task.sleep(for: .milliseconds(50))
+        surface.scrollViewportToBottom()
+        XCTAssertNil(surface.scrolledAnchor, "the ↓ button during a scroll kept a place")
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow)
+        XCTAssertNil(surface.scrolledAnchor, "the stopped scroll's end kept a place after the ↓ button")
+
+        container.removeFromSuperview()
+        await fixture.session.shutdown()
+    }
+
     /// A pane coming back on screen gets a new container, which starts with no size; the pane stays at the
     /// bottom it was anchored to.
     func testAPaneShownInANewContainerStaysAtTheBottom() async throws {

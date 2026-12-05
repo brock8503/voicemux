@@ -1380,6 +1380,45 @@ extension RedrawSmoothnessUITests {
     /// mapped a row short of the bottom before the fix (about one length in six does).
     private static let endRoundingScrollback = 143
 
+    /// After the ↓ button, with a spinner drawing and a full clear and reprint (Claude Code's) coming, the pane
+    /// stays at its bottom and no place is put back: the button leaves the pane no kept place. It used to keep
+    /// the place it scrolled away from, which a later clear would put back.
+    @MainActor
+    func testTheScrollToBottomButtonLeavesNoPlaceForAClearToPutBack() throws {
+        launch(
+            redraw: "clear_3j_after=\(Self.scrolledClearAfter),spinner_fps=12", scrollback: 600, settle: 0
+        )
+        terminal.swipeDown(velocity: .slow)
+        terminal.swipeDown(velocity: .slow)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let before = try readRows()
+        XCTAssertGreaterThan(before.rowsAboveBottom, 0, "the swipes didn't scroll the pane up: \(before)")
+        let mark = try eventMark()
+        let button = element("terminal.scrollToBottom")
+        XCTAssertTrue(button.waitForExistence(timeout: 3), "no ↓ button while scrolled up")
+        button.tap()
+        XCTAssertTrue(button.waitForNonExistence(timeout: 3), "the ↓ button stayed after its tap")
+        let tapped = Date()
+
+        // Until 5 s past the clear, or 5 s after the tap if the clear came before it: the pane stays at its bottom.
+        var clearedAt: Date?
+        var samples: [Rows] = []
+        let deadline = Date().addingTimeInterval(Double(Self.scrolledClearAfter) + 20)
+        while Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            samples.append(try readRows())
+            if clearedAt == nil, try readEvents(since: mark).last("pane.cleared") != nil { clearedAt = Date() }
+            if let clearedAt, Date().timeIntervalSince(clearedAt) >= 5, Date().timeIntervalSince(tapped) >= 5 { break }
+        }
+        attachScreenshot("after-clear")
+        let events = try readEvents(since: mark)
+        XCTAssertNotNil(clearedAt, "the pane never cleared: \(events.map { "\($0.name) \($0.fields)" })")
+        XCTAssertNil(events.last("redraw.place"), "a clear put a place back after the ↓ button: \(events.last("redraw.place")?.fields ?? [:])")
+        for sample in samples {
+            XCTAssertEqual(sample.rowsAboveBottom, 0, "the pane left its bottom after the ↓ button: \(sample)")
+        }
+    }
+
     /// Drags `sheet` by its top edge down to `y`, a fraction of the screen's height.
     @MainActor
     private func dragSheetDown(_ sheet: XCUIElement, toY y: CGFloat) {
