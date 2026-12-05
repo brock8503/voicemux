@@ -47,6 +47,20 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertEqual(answer, "%begin 1 2 1\n%0;zsh;/home/demo\n%1;zsh;/home/demo\n%end 1 2 1\n")
     }
 
+    /// A recapture asks for one pane's state with display-message, in list-panes' format; tmux prints that
+    /// pane's line, the same as list-panes does.
+    func testARecapturesPaneStateIsThePanesListPanesLine() {
+        var tmux = server()
+        let format = "'#{pane_id};#{pane_width};#{pane_height};#{cursor_x};#{cursor_y}'"
+        let listed = tmux.answer("list-panes -s -F \(format)")
+        let paneLine = try? XCTUnwrap(listed.split(separator: "\n").first { $0.hasPrefix("%1;") })
+        XCTAssertEqual(
+            tmux.answer("display-message -p -t %1 -F \(format)"),
+            "%begin 1 3 1\n\(paneLine ?? "")\n%end 1 3 1\n"
+        )
+        XCTAssertEqual(tmux.answer("display-message -p -t %9 -F \(format)"), "%begin 1 4 1\n%end 1 4 1\n")
+    }
+
     func testNewWindowIsAddedAndShown() {
         var tmux = server()
         let answer = tmux.answer("new-window -n 'tests'")

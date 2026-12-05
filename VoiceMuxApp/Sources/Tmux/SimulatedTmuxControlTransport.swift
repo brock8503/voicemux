@@ -415,6 +415,13 @@ struct SimulatedTmuxServer: Sendable {
             return ("", windows.map { "@\($0.id) \(isZoomed($0) ? 1 : 0) \n" }.joined())
         case "list-windows" where command.contains("#{window_index}"):
             return ("", windows.map { "@\($0.id) \($0.index)\n" }.joined())
+        case "display-message" where command.contains("-t %") && command.contains("#{pane_width}"):
+            // A recapture's state of the one pane, in list-panes' format, as tmux prints it. Without it the client
+            // keeps the pane's old history under the recaptured one.
+            guard let pane = target(words, "%"),
+                  let window = windows.first(where: { $0.panes.contains(pane) })
+            else { return ("", "") }
+            return ("", paneRecord(pane, in: window))
         case "list-panes" where command.contains("#{pane_title}"):
             // The navigation menu's titles query: each pane at a shell prompt, with no agent.
             return ("", windows.flatMap(\.panes).map { "%\($0)\t\tzsh\n" }.joined())
