@@ -3701,6 +3701,29 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         try assertATapOnAWrappedPathPreviewsTheWholePath(wrapsItself: true)
     }
 
+    /// A `~/` path Claude Code wrapped, ending a sentence, opens whole in the home directory from either row: the
+    /// second row's part alone once opened in the pane's current directory.
+    @MainActor
+    func testATapOnEitherRowOfAWrappedHomePathOpensAllOfIt() throws {
+        let terminal = try launchWithAWrappedPath(
+            wrapsItself: true, text: "~/Development/scratch/voicemux-mocks/window-agent-dot/mock.png."
+        )
+        attach(app.screenshot(), named: "wrapped-home-path")
+        // Copies two rows each: taps a row apart land on both rows.
+        for dy in [0.22, 0.245, 0.27, 0.295] {
+            terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: dy)).tap()
+            let title = elementWithIdentifier("terminal.preview.title")
+            XCTAssertTrue(title.waitForExistence(timeout: 5), "no preview opened for a tap at \(dy)")
+            XCTAssertTrue(title.label.contains("mock.png"), "a tap at \(dy) opened \(title.label)")
+            XCTAssertTrue(
+                title.label.contains("~/Development/scratch/voicemux-mocks/window-agent-dot"),
+                "a tap at \(dy) opened \(title.label)"
+            )
+            attach(app.screenshot(), named: "home-path-\(dy)")
+            XCTAssertTrue(waitForElementToDisappear(swipePreviewSheetDown(), timeout: 5))
+        }
+    }
+
     /// A hold on a path selects all of it, over every row it wraps onto, with only Preview and Copy to choose.
     @MainActor
     func testAHoldOnAWrappedPathSelectsItWholeWithPreviewAndCopy() throws {

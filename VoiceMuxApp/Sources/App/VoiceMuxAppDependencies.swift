@@ -1237,7 +1237,8 @@ private func uiTestingStubPreviewClient() -> TerminalPreviewClient {
             try Data("stand-in for \(remotePath)\n".utf8).write(to: url)
             return TerminalPreviewFileResource(url: url, directoryURL: directory)
         },
-        openStaticHTML: { _ in throw TerminalPreviewFileError.unsupported }
+        openStaticHTML: { _ in throw TerminalPreviewFileError.unsupported },
+        homeDirectory: { "/home/tester" }
     )
 }
 #endif

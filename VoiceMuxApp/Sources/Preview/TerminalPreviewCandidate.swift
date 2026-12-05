@@ -3,17 +3,32 @@ import Foundation
 enum TerminalPreviewPath: Equatable, Sendable {
     case absolute(String)
     case relative(String)
+    /// A path under the server user's home, printed as `~/rest`: holds `rest`.
+    case home(String)
 
     var value: String {
         switch self {
         case .absolute(let value), .relative(let value): value
+        case .home(let rest): "~/" + rest
         }
+    }
+
+    /// A `~/` path in `home`, the server user's home directory as the server names it.
+    func resolved(home: String) throws -> String {
+        guard case .home(let rest) = self else { return value }
+        guard home.hasPrefix("/"), !home.contains("\0"), !home.contains("\n"), !home.contains("\r") else {
+            throw TerminalPreviewPathError.invalidHomeDirectory
+        }
+        return ((home as NSString).appendingPathComponent(rest) as NSString).standardizingPath
     }
 
     func resolved(relativeTo currentDirectory: String) throws -> String {
         switch self {
         case .absolute(let path):
             return path
+        case .home:
+            // Resolved against the home directory instead, which the preview client looks up.
+            return value
         case .relative(let path):
             guard currentDirectory.hasPrefix("/"),
                   !currentDirectory.contains("\0"),
@@ -34,9 +49,13 @@ enum TerminalPreviewPath: Equatable, Sendable {
 
 enum TerminalPreviewPathError: LocalizedError, Equatable, Sendable {
     case invalidCurrentDirectory
+    case invalidHomeDirectory
 
     var errorDescription: String? {
-        "The terminal's current directory is unavailable."
+        switch self {
+        case .invalidCurrentDirectory: "The terminal's current directory is unavailable."
+        case .invalidHomeDirectory: "The server's home directory is unavailable."
+        }
     }
 }
 
@@ -151,6 +170,10 @@ struct TerminalPreviewCandidate: Equatable, Sendable {
             path = .absolute(url.path)
         } else if value.hasPrefix("/") {
             path = .absolute(value)
+        } else if value.hasPrefix("~/") {
+            let rest = String(value.dropFirst(2))
+            guard !rest.isEmpty, !rest.hasPrefix("/") else { return nil }
+            path = .home(rest)
         } else {
             guard !value.hasPrefix("~"),
                   value != ".",

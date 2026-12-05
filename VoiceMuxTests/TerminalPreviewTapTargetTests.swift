@@ -37,7 +37,7 @@ final class TerminalPreviewTapTargetTests: XCTestCase {
 
     func testProseDoesNotOpen() {
         for word in [
-            "v1.2", "e.g.", "and/or", "1/2", "wait...", "user@host", "~/notes.md", "--output=file", "world.",
+            "v1.2", "e.g.", "and/or", "1/2", "wait...", "user@host", "~notes.md", "--output=file", "world.",
             "src/", "https://example.com/a.html", "/", "x.y",
         ] {
             XCTAssertNil(candidate(word), word)

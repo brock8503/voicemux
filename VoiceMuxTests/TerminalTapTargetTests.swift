@@ -34,6 +34,22 @@ final class TerminalTapTargetTests: XCTestCase {
         }
     }
 
+    /// A `~/` path Claude Code wrapped in a paragraph opens whole from either row, in the home directory: the
+    /// second row's part alone (`s/window-agent-dot/mock.png`) once opened in the pane's current directory.
+    func testAHomePathInkWrappedOpensWholeFromEitherRow() {
+        let rows = ["  agent. The mock is at", "  ~/Development/scratch/voicemux-mock", "  s/window-agent-dot/mock.png.", ""]
+        let whole = "~/Development/scratch/voicemux-mocks/window-agent-dot/mock.png"
+        for (word, start, end) in [
+            ("~/Development/scratch/voicemux-mock", (1, 2), (1, 36)), ("s/window-agent-dot/mock.png.", (2, 2), (2, 29)),
+        ] {
+            let target = resolve(word, start, end, rows, columns: 37)
+            XCTAssertEqual(target?.previewCandidate?.path, .home("Development/scratch/voicemux-mocks/window-agent-dot/mock.png"), word)
+            XCTAssertEqual(target?.text, whole, word)
+            XCTAssertEqual(target?.segments.map(\.row), [1, 2], word)
+            XCTAssertEqual(target?.segments.first?.columns, 2...36, word)
+        }
+    }
+
     /// The highlight covers each row's part, not the indent before the rows a program wrapped it onto.
     func testEachRowsPartLeavesOutTheIndent() {
         let segments = resolve("cker.swift", (2, 2), (2, 11), inkRows)?.segments

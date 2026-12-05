@@ -16,10 +16,22 @@ final class TerminalPreviewCandidateTests: XCTestCase {
         )
     }
 
+    /// `~/rest` is a path in the server's home; a bare `~`, `~/` and `~user` aren't opened.
+    func testAHomePathIsUnderTheServersHome() throws {
+        XCTAssertEqual(TerminalPreviewCandidate(selection: "~/notes/todo.md")?.path, .home("notes/todo.md"))
+        XCTAssertEqual(TerminalPreviewCandidate(selection: "~/notes/todo.md")?.remotePath, "~/notes/todo.md")
+        XCTAssertNil(TerminalPreviewCandidate(selection: "~"))
+        XCTAssertNil(TerminalPreviewCandidate(selection: "~/"))
+        XCTAssertNil(TerminalPreviewCandidate(selection: "~me/x.md"))
+        XCTAssertEqual(try TerminalPreviewPath.home("a/../b.md").resolved(home: "/home/dev/"), "/home/dev/b.md")
+        XCTAssertThrowsError(try TerminalPreviewPath.home("a.md").resolved(home: ""))
+        XCTAssertThrowsError(try TerminalPreviewPath.home("a.md").resolved(home: "relative"))
+    }
+
     func testRejectsNonFilePreviewTargets() {
         for value in [
             "README",
-            "~/README.md",
+            "~/",
             "https://example.com/readme.pdf",
             "file://server/srv/app/readme.md",
             "/srv/app/bad\0name.txt",
@@ -124,7 +136,7 @@ final class TerminalPreviewCandidateTests: XCTestCase {
     }
 
     func testRejectsInvalidRelativePathInputsAndCurrentDirectories() throws {
-        for value in ["~/README.md", ".", "..", "https://example.com/file.txt"] {
+        for value in ["~", "~me/README.md", ".", "..", "https://example.com/file.txt"] {
             XCTAssertNil(
                 TerminalPreviewCandidate(selection: value),
                 value

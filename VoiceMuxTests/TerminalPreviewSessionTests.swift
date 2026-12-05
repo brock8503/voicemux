@@ -288,6 +288,53 @@ final class TerminalPreviewSessionTests: XCTestCase {
         XCTAssertEqual(asks.value, 1)
     }
 
+    /// A `~/` path opens in the server's home, never in the pane's current directory.
+    func testAHomePathOpensInTheServersHome() async throws {
+        let tempRoot = try makeTempRoot()
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+        let loaded = LockedPaths()
+        let client = TerminalPreviewClient(
+            loadFile: { path in
+                loaded.append(path)
+                return try Self.makeResource(path: path, in: tempRoot)
+            },
+            openStaticHTML: { _ in throw PreviewTestError.failed },
+            homeDirectory: { "/home/dev" }
+        )
+        let session = TerminalPreviewSession(client: client, serverDisplayName: "Server", canPreview: { _ in true })
+        let candidate = try XCTUnwrap(TerminalPreviewCandidate(selection: "~/scratch/mocks/mock.png"))
+        session.open(candidate, resolvingPathWith: { "/home/dev/project/scratch/mocks/mock.png" })
+        try await waitUntil("the home path did not open", timeout: .seconds(5)) {
+            if case .ready = session.state { return true }
+            return false
+        }
+        XCTAssertEqual(loaded.values, ["/home/dev/scratch/mocks/mock.png"])
+        XCTAssertEqual(session.currentDirectory, "/home/dev/scratch/mocks")
+    }
+
+    /// With no home to resolve it in, a `~/` path fails with a reason instead of opening somewhere else.
+    func testAHomePathWithNoHomeFails() async throws {
+        let client = TerminalPreviewClient(
+            loadFile: { _ in throw PreviewTestError.failed },
+            openStaticHTML: { _ in throw PreviewTestError.failed }
+        )
+        let session = TerminalPreviewSession(client: client, serverDisplayName: "Server", canPreview: { _ in true })
+        session.open(try XCTUnwrap(TerminalPreviewCandidate(selection: "~/a.md")), resolvingPathWith: { "/cwd/a.md" })
+        try await waitUntil("the home path did not fail", timeout: .seconds(5)) {
+            if case .failed(_, let reason) = session.state {
+                return reason == TerminalPreviewPathError.invalidHomeDirectory.localizedDescription
+            }
+            return false
+        }
+    }
+
+    private final class LockedPaths: @unchecked Sendable {
+        private let lock = NSLock()
+        private var paths: [String] = []
+        func append(_ path: String) { lock.lock(); paths.append(path); lock.unlock() }
+        var values: [String] { lock.lock(); defer { lock.unlock() }; return paths }
+    }
+
     func testAbbreviationOnlyTakesWholeFolders() {
         XCTAssertEqual(TerminalPreviewSession.abbreviated("/home/dev", home: "/home/dev"), "~")
         XCTAssertEqual(TerminalPreviewSession.abbreviated("/home/dev/a", home: "/home/dev/"), "~/a")

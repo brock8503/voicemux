@@ -25,6 +25,8 @@ enum TerminalPreviewTapTarget {
     }
 
     static func looksLikePath(_ path: String) -> Bool {
+        // `~/` names the server user's home; `~user` and a bare `~` aren't opened.
+        if path.hasPrefix("~/") { return looksLikePath("/" + path.dropFirst(2)) }
         guard !path.isEmpty, !path.contains(":"), !path.hasPrefix("~"), !path.hasPrefix("-") else { return false }
         if path.hasPrefix("/") { return path.count > 1 && !path.hasSuffix("/") }
         let name = (path as NSString).lastPathComponent

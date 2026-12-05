@@ -150,8 +150,12 @@ final class TerminalPreviewSession: ObservableObject {
                     resource = try await client.openLiveWeb(target)
                 case .web(let match):
                     resource = .web(match)
-                case .file:
-                    let remotePath = try await resolver()
+                case .file(let path):
+                    let remotePath = if case .home = path {
+                        try path.resolved(home: try await client.homeDirectory() ?? "")
+                    } else {
+                        try await resolver()
+                    }
                     resolvedRemotePath = remotePath
                     try Task.checkCancellation()
                     resource = try await client.load(remotePath: remotePath).classified()

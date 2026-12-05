@@ -128,6 +128,9 @@ enum TerminalRuntime {
             return { "" }
         case .file(.absolute(let remotePath)):
             return { remotePath }
+        case .file(.home):
+            // The preview session resolves a `~/` path against the server's home; it never invokes this.
+            return { "" }
         case .file(.relative(let path)):
             let relativePath = TerminalPreviewPath.relative(path)
             let currentDirectory = switch self {
