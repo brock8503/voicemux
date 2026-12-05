@@ -5544,18 +5544,25 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
+    /// Taps a sign-in method's segment once the form has settled. A Return in the form's last field scrolls it to
+    /// the password field, slowly on a loaded Mac; a snapshot taken while it moves can come back with every frame
+    /// infinite, and asking such an element whether it's hittable fails the test outright. So the segment is
+    /// asked only once its frame is real, and the form is swiped only if it settles with the segment out of reach.
     private func selectAuthentication(_ name: String) {
         let button = app.buttons[name]
-        if !button.isHittable {
-            app.swipeUp()
+        let reachable = NSPredicate { _, _ in
+            guard button.exists else { return false }
+            let frame = button.frame
+            return !frame.isNull && !frame.isInfinite && !frame.isEmpty && button.isHittable
         }
-
-        let expectation = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "exists == true AND hittable == true"),
-            object: button
-        )
-        guard XCTWaiter.wait(for: [expectation], timeout: 2) == .completed else {
-            return XCTFail("Authentication option \(name) is not hittable.")
+        func waitUntilReachable() -> Bool {
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: reachable, object: nil)], timeout: 8) == .completed
+        }
+        if !waitUntilReachable() {
+            app.swipeUp()
+            guard waitUntilReachable() else {
+                return XCTFail("Authentication option \(name) is not hittable.")
+            }
         }
         button.tap()
     }
