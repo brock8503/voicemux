@@ -1471,6 +1471,197 @@ extension RedrawSmoothnessUITests {
         XCTAssertEqual(pane["surface_cells"], "\(columns)x\(tall + overscan)")
     }
 
+    // MARK: The tall screen's document
+
+    /// Panel C: the tall screen with nothing printed. The pane's first row sits at its top, under the breadcrumbs,
+    /// as at today's size, the scroll view's window is the part of the tall pane above the screen's bottom edge, and
+    /// the document is that window, so swipes don't scroll it.
+    @MainActor
+    func testEmptyPaneIsTopAligned() throws {
+        try launchTall(scrollback: 0)
+        let document = try readDocument()
+        let rows = try readRows()
+        attachScreenshot("empty")
+        let window = try XCTUnwrap(document["window"], "the pane document probe has no window: \(document)")
+        XCTAssertLessThan(window + 1, document["height"] ?? 0, "the tall pane's window is the whole pane: \(document)")
+        XCTAssertEqual(rows.maxRow, 0, "the empty pane has history: \(rows)")
+        XCTAssertEqual(document["travel"] ?? -1, 0, "the empty pane travels: \(document)")
+        XCTAssertEqual(document["contentHeight"] ?? 0, window, accuracy: 0.5, "the document isn't the window: \(document)")
+        XCTAssertEqual(document["offsetY"] ?? -1, 0, accuracy: 0.5, "the empty pane is scrolled: \(document)")
+        XCTAssertEqual(document["surfaceY"] ?? -1, 0, accuracy: 0.5, "the surface's first row isn't at the top: \(document)")
+
+        terminal.swipeUp(velocity: .slow)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        terminal.swipeDown(velocity: .slow)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let after = try readDocument()
+        XCTAssertEqual(after["offsetY"] ?? -1, 0, accuracy: 0.5, "a swipe scrolled the empty pane: \(after)")
+        XCTAssertEqual(after["surfaceY"] ?? -1, 0, accuracy: 0.5, "a swipe moved the empty pane's surface: \(after)")
+        XCTAssertEqual(after["contentHeight"] ?? 0, window, accuracy: 0.5, "a swipe grew the document: \(after)")
+    }
+
+    /// Panel D: 60 lines on a 33-row screen with an 83-row grid. The surface travels up so the last line's row, and
+    /// the cursor's under it, end just above the toolbar (or the agent's bar), with no history; swiping down then
+    /// brings back the lines above the phone's top a row at a time, moving the surface while Ghostty's viewport stays
+    /// at its bottom, until the first line is at the top again.
+    @MainActor
+    func testOutputFollowsTheCursor() throws {
+        try launchTall(scrollback: 60)
+        let document = try waitForStillDocument()
+        let rows = try readRows()
+        attachScreenshot("followed")
+        let cell = try XCTUnwrap(document["cellHeight"], "the pane document probe has no row height")
+        XCTAssertGreaterThan(cell, 0)
+        XCTAssertEqual(rows.maxRow, 0, "60 lines on an 83-row grid made history: \(rows)")
+        let travel = document["travel"] ?? 0
+        XCTAssertGreaterThan(travel, 0, "the surface didn't travel: \(document)")
+        XCTAssertEqual(travel / cell, (travel / cell).rounded(), accuracy: 0.1, "not whole rows: \(document)")
+        let maxOffset = (document["contentHeight"] ?? 0) - (document["window"] ?? 0)
+        XCTAssertEqual(document["offsetY"] ?? -1, maxOffset + (document["slide"] ?? 0), accuracy: 0.5,
+                       "the pane isn't at its followed bottom: \(document)")
+        XCTAssertEqual((document["offsetY"] ?? 0) - (document["surfaceY"] ?? 0), travel + (document["slide"] ?? 0),
+                       accuracy: 0.5, "the surface didn't move up by its travel: \(document)")
+
+        let top = coverTop()
+        let lastLine = onScreen(document, "contentBottom")
+        let cursor = onScreen(document, "cursorBottom")
+        XCTAssertLessThanOrEqual(lastLine, top + 0.5, "the last line's row ends under the toolbar: \(document)")
+        XCTAssertLessThanOrEqual(cursor, top + 0.5, "the cursor's row ends under the toolbar: \(document)")
+        XCTAssertLessThan(top - cursor, cell + 8, "the cursor isn't on the last row above the toolbar: \(document)")
+
+        // Down the grid's rows: Ghostty's viewport stays at its bottom, the surface comes down, rests are whole rows.
+        var previous = document
+        for _ in 0..<12 {
+            dragRows(from: 0.3, to: 0.55)
+            let now = try readDocument()
+            let state = try readRows()
+            XCTAssertEqual(state.offset, state.maxRow, "the grid's rows scrolled Ghostty's viewport: \(state)")
+            let offsetY = now["offsetY"] ?? 0
+            XCTAssertEqual(offsetY / cell, (offsetY / cell).rounded(), accuracy: 0.1, "a rest between rows: \(now)")
+            XCTAssertLessThanOrEqual(offsetY, (previous["offsetY"] ?? 0) + 0.5, "a swipe down scrolled down: \(now)")
+            previous = now
+            if offsetY < 0.5 { break }
+        }
+        attachScreenshot("top")
+        XCTAssertEqual(previous["offsetY"] ?? -1, 0, accuracy: 0.5, "the swipes didn't reach the first line: \(previous)")
+        XCTAssertEqual(previous["surfaceY"] ?? -1, 0, accuracy: 0.5, "the first row isn't at the top: \(previous)")
+        let first = try readRows()
+        XCTAssertTrue(
+            first.rows.contains { $0.contains("pane 0 line 1") || $0.contains("pane 0 line 2") },
+            "the first lines aren't at the top: \(first)"
+        )
+    }
+
+    /// Panel B: 200 lines fill the 83-row grid and push the rest into the history. Swiping down from the followed
+    /// bottom goes up the grid's rows and on into the history past the grid's top row: the line at the window's top
+    /// moves exactly as many lines as the scroll moved rows, so none is shown twice or skipped at the seam.
+    @MainActor
+    func testFullGridPushesHistory() throws {
+        try launchTall(scrollback: 200)
+        let document = try waitForStillDocument()
+        let start = try readRows()
+        attachScreenshot("full")
+        let cell = try XCTUnwrap(document["cellHeight"], "the pane document probe has no row height")
+        XCTAssertGreaterThan(start.maxRow, 0, "200 lines made no history: \(start)")
+        XCTAssertGreaterThan(document["travel"] ?? 0, 0, "the full grid didn't travel: \(document)")
+        XCTAssertEqual(start.offset, start.maxRow, "the pane didn't start at its bottom: \(start)")
+
+        /// The number of the line at the window's top: Ghostty's viewport's top line and the rows the surface moved
+        /// up past it in the grid region; nil when none of the viewport's top rows is a line.
+        func topLine(_ rows: Rows, _ document: [String: Double]) -> Int? {
+            guard let (index, line) = rows.rows.enumerated().lazy.compactMap({ index, row in
+                Self.lineNumber(row).map { (index, $0) }
+            }).first else { return nil }
+            let offsetY: Double = document["offsetY"] ?? 0
+            let surfaceY: Double = document["surfaceY"] ?? 0
+            let moved = ((offsetY - surfaceY) / cell).rounded()
+            return line - index + Int(moved)
+        }
+
+        var samples: [(rows: Rows, document: [String: Double], line: Int?)] = [(start, document, topLine(start, document))]
+        for _ in 0..<16 {
+            dragRows(from: 0.3, to: 0.5)
+            let rows = try readRows()
+            let now = try readDocument()
+            samples.append((rows, now, topLine(rows, now)))
+            if rows.offset + 10 < rows.maxRow { break }
+        }
+        attachScreenshot("history")
+        record("FullGridPushesHistory", samples.map { ("\($0.rows)", "\($0.document) line=\($0.line ?? -1)") })
+        let last = try XCTUnwrap(samples.last)
+        XCTAssertLessThan(last.rows.offset, last.rows.maxRow, "the swipes never reached the history: \(last.rows)")
+        let gridRests = samples.filter { sample in
+            let moved: Double = (sample.document["offsetY"] ?? 0) - (sample.document["surfaceY"] ?? 0)
+            return sample.rows.offset == sample.rows.maxRow && sample.document["gridRest"] ?? -1 >= 0 && moved > 0.5
+        }
+        XCTAssertFalse(gridRests.isEmpty, "no rest in the grid's rows above the followed bottom")
+        for (before, after) in zip(samples, samples.dropFirst()) {
+            guard let from = before.line, let to = after.line else { continue }
+            let afterY: Double = after.document["offsetY"] ?? 0
+            let beforeY: Double = before.document["offsetY"] ?? 0
+            let scrolled = ((afterY - beforeY) / cell).rounded()
+            XCTAssertEqual(to - from, Int(scrolled),
+                           "the top line moved \(to - from) lines for \(Int(scrolled)) rows: \(before.rows) \(before.document) -> \(after.rows) \(after.document)")
+        }
+        XCTAssertGreaterThan(samples.compactMap(\.line).count, samples.count / 2, "too few top lines read: \(samples.map(\.rows))")
+    }
+
+    /// Launches with the tall screen on the simulated server that follows the client's size, `scrollback` lines in
+    /// the pane, and waits for tmux's tall rows to reach the pane.
+    @MainActor
+    private func launchTall(scrollback: Int) throws {
+        app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "1"
+        launch(redraw: "", scrollback: scrollback)
+        let deadline = Date().addingTimeInterval(15)
+        var resized = try readEvents().last("pane.resized")
+        while Date() < deadline, resized?["tall"] != "true" {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            resized = try readEvents().last("pane.resized")
+        }
+        XCTAssertEqual(resized?["tall"], "true", "the pane never took the tall rows")
+        XCTAssertEqual(resized?["mismatch"], "false", "the surface isn't tmux's size: \(resized?.fields ?? [:])")
+    }
+
+    /// The pane's document once two reads half a second apart agree.
+    @MainActor
+    private func waitForStillDocument(timeout: TimeInterval = 10) throws -> [String: Double] {
+        let deadline = Date().addingTimeInterval(timeout)
+        var last = try readDocument()
+        while Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            let now = try readDocument()
+            if now == last { return now }
+            last = now
+        }
+        return last
+    }
+
+    /// A slow drag down the terminal, left of the middle, held before the finger lifts so it doesn't coast.
+    @MainActor
+    private func dragRows(from: CGFloat, to: CGFloat) {
+        let a = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: from))
+        let b = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: to))
+        a.press(forDuration: 0.1, thenDragTo: b, withVelocity: .slow, thenHoldForDuration: 0.3)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+    }
+
+    /// Where `key` (a row's bottom in the surface) is on the screen: the pane's top, the surface's place in it.
+    private func onScreen(_ document: [String: Double], _ key: String) -> Double {
+        let paneTop: Double = document["screenY"] ?? 0
+        let surfaceTop: Double = (document["surfaceY"] ?? 0) - (document["offsetY"] ?? 0)
+        let row: Double = document[key] ?? 0
+        return paneTop + surfaceTop + row
+    }
+
+    /// The top of what covers the terminal's foot with nothing up: the toolbar's keys, and the agent's bar.
+    @MainActor
+    private func coverTop() -> Double {
+        let key = app.buttons["terminal.toolbar-key.0"]
+        XCTAssertTrue(key.waitForExistence(timeout: 5), "no toolbar key")
+        let dock = element("agent.dock")
+        return ([Double(key.frame.minY)] + (dock.exists ? [Double(dock.frame.minY)] : [])).min() ?? 0
+    }
+
     /// Drags `sheet` by its top edge down to `y`, a fraction of the screen's height.
     @MainActor
     private func dragSheetDown(_ sheet: XCUIElement, toY y: CGFloat) {
