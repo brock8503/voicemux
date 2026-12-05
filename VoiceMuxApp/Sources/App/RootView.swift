@@ -2670,7 +2670,7 @@ private struct TerminalSettingsView: View {
                 } label: {
                     LabeledContent("tmux config") {
                         Text(problems.isEmpty ? "No problems" : "\(problems.count)")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     }
                 }
                 .accessibilityValue(
@@ -2680,6 +2680,7 @@ private struct TerminalSettingsView: View {
             } footer: {
                 Text("Settings you change here stay on this iPhone and win over the server's.")
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .homeListRowSurface()
         }
@@ -3269,6 +3270,7 @@ private struct TerminalInputSurfaceSettingsView: View {
             } header: {
                 Text("Apps")
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             } footer: {
                 Text(
                     tmuxSetsKind
@@ -3276,6 +3278,7 @@ private struct TerminalInputSurfaceSettingsView: View {
                         : "Add items for one app, or for all apps, after the list above."
                 )
                 .font(VoiceMuxFont.footnote)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .homeListRowSurface()
         }
@@ -3305,7 +3308,7 @@ private struct TerminalInputSurfaceSettingsView: View {
         } label: {
             LabeledContent(title) {
                 Text(Self.countSummary(tmux: tmuxCount, added: added.count))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
         }
         .accessibilityIdentifier("settings.inputs.profile.\(TerminalInputProfileSettingsView.identifier(profile))")
@@ -3344,12 +3347,14 @@ private struct TerminalInputSurfaceSettingsView: View {
         } header: {
             Text(baseHeader)
                 .font(VoiceMuxFont.footnote)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
         } footer: {
             Text(
                 "The toolbar shows as many keys as fit; swipe it for the rest. Touch and hold the first key "
                     + "on show to open Shortcuts."
             )
             .font(VoiceMuxFont.footnote)
+            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
         }
         .homeListRowSurface()
 
@@ -3449,9 +3454,11 @@ private struct TerminalInputProfileSettingsView: View {
                 } header: {
                     Text("From tmux")
                         .font(VoiceMuxFont.footnote)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 } footer: {
                     Text(tmuxFooter)
                         .font(VoiceMuxFont.footnote)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 }
                 .homeListRowSurface()
             }
@@ -3526,12 +3533,12 @@ private struct TmuxInputItemRow: View {
                     .font(VoiceMuxFont.body)
                 Text(kindDescription)
                     .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             Spacer(minLength: 0)
             Text("tmux")
                 .font(VoiceMuxFont.font(.caption2, weight: .bold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .overlay(Capsule().stroke(Color.secondary.opacity(0.5), lineWidth: 1))
@@ -3571,7 +3578,7 @@ private struct DeviceInputItemsSection: View {
                         .font(VoiceMuxFont.body)
                     Text(kindDescription(of: item))
                         .font(VoiceMuxFont.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("\(identifier).added.\(index)")
@@ -3593,9 +3600,11 @@ private struct DeviceInputItemsSection: View {
         } header: {
             Text(header)
                 .font(VoiceMuxFont.footnote)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
         } footer: {
             Text(footer)
                 .font(VoiceMuxFont.footnote)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
         }
         .homeListRowSurface()
     }
@@ -3944,6 +3953,7 @@ struct ConnectionSetupView: View {
                             + "What you change in Settings on this iPhone still wins."
                     )
                         .font(VoiceMuxFont.footnote)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 }
                 .connectionSetupListRowSurface()
 

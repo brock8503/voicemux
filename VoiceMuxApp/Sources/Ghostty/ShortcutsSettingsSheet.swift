@@ -167,7 +167,7 @@ struct ShortcutsSettingsView: View {
                                 .font(VoiceMuxFont.body)
                             Text(aliases.count == 1 ? "1 alias" : "\(aliases.count) aliases")
                                 .font(VoiceMuxFont.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("terminal.shortcuts.tmux.collection.\(collection.id)")
@@ -191,6 +191,7 @@ struct ShortcutsSettingsView: View {
         } footer: {
             Text(duplicateNote ?? "Set in this server's tmux config. Duplicate one to edit a copy on this iPhone.")
                 .font(VoiceMuxFont.footnote)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
         }
     }
 

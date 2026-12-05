@@ -51,7 +51,7 @@ struct TerminalSettingSourceLine: View {
                 if let secondary = label.secondary {
                     Text(secondary)
                         .font(VoiceMuxFont.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 }
             }
             .accessibilityElement(children: .ignore)

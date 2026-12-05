@@ -22,7 +22,7 @@ struct TmuxConfigProblemsView: View {
             Section {
                 if problems.isEmpty {
                     Text("No problems with this server's tmux config.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 }
                 ForEach(Array(problems.enumerated()), id: \.offset) { _, problem in
                     VStack(alignment: .leading, spacing: 4) {
@@ -32,7 +32,7 @@ struct TmuxConfigProblemsView: View {
                             Spacer(minLength: 8)
                             Text(problem.code.rawValue)
                                 .font(VoiceMuxFont.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                         }
                         Text(problem.message)
                             .font(VoiceMuxFont.footnote)
@@ -44,6 +44,7 @@ struct TmuxConfigProblemsView: View {
                 if !problems.isEmpty {
                     Text("VoiceMux skips these options and uses this iPhone's settings or the defaults instead.")
                         .font(VoiceMuxFont.footnote)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 }
             }
             .homeListRowSurface()

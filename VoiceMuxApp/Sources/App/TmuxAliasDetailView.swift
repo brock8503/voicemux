@@ -45,6 +45,7 @@ struct TmuxAliasDetailView: View {
                         : "Put in the composer's draft when you tap it, to edit before sending."
                 )
                 .font(VoiceMuxFont.footnote)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .homeListRowSurface()
 
@@ -56,6 +57,7 @@ struct TmuxAliasDetailView: View {
             } header: {
                 Text(alias.sends ? "Sends" : "Inserts")
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             } footer: {
                 Text(
                     alias.sends
@@ -64,6 +66,7 @@ struct TmuxAliasDetailView: View {
                             + "and other key tokens are left out."
                 )
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .homeListRowSurface()
         }
@@ -92,7 +95,7 @@ struct TmuxAliasListView: View {
                                 .font(VoiceMuxFont.body)
                             Text(alias.sends ? "Sends keys" : "Inserts text")
                                 .font(VoiceMuxFont.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                         }
                     }
                     .accessibilityIdentifier("tmuxAliases.alias.\(alias.name)")
@@ -100,6 +103,7 @@ struct TmuxAliasListView: View {
             } footer: {
                 Text("Set in this server's tmux config. Open one to see exactly what it sends.")
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .homeListRowSurface()
         }
