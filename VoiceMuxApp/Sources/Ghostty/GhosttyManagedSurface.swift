@@ -325,9 +325,10 @@ final class GhosttyManagedSurface {
     var isHoldingRedraw: Bool { redrawSettle.isHolding }
 
     /// What the held frame is held for; nil when none is.
+    var redrawHoldCause: GhosttyRedrawSettle.Cause? { redrawSettle.holdCause }
+
     /// When the current redraw hold began; nil when none is held.
     var redrawHoldStart: ContinuousClock.Instant? { redrawSettle.holdStart }
-    var redrawHoldCause: GhosttyRedrawSettle.Cause? { redrawSettle.holdCause }
 
     /// The frame the pane shows now; nil, logged, when it can't be read.
     func currentFrame() -> CGImage? {

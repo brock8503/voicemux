@@ -452,7 +452,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertTrue(["quiet", "cap"].contains(settled["ended"]), "the hold ended early: \(settled.fields)")
         let heldMs = try XCTUnwrap(settled["duration_ms"].flatMap(Double.init), "\(settled.fields)")
         XCTAssertGreaterThan(heldMs, 2500, "the hold ended before the render hold's timeout: \(settled.fields)")
-        XCTAssertLessThanOrEqual(heldMs, 3300, "the freeze outlasted the 3 s total cap: \(settled.fields)")
+        XCTAssertLessThanOrEqual(heldMs, 3150, "the freeze outlasted the 3 s total cap: \(settled.fields)")
         XCTAssertTrue(samples.contains(where: \.isHeld), "no held frame was sampled")
         XCTAssertEqual(intermediate, 0, "screens of the reprint showed: \(screens)")
         XCTAssertFalse(samples.last?.isHeld ?? true, "the frame was still held 6 s after the rotation")
