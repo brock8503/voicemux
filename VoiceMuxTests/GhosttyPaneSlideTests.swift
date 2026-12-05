@@ -85,8 +85,10 @@ final class GhosttyPaneSlideTests: XCTestCase {
         // The keyboard goes and the composer stays: three and a half rows of cover are left, four whole ones.
         XCTAssertTrue(pane.update(rows: rows(cursor: 780, content: 780), cover: 70, visibleHeight: height, cellHeight: cell))
         XCTAssertEqual(pane.offset, 80)
-        // A cover the cursor's rows clear needs no slide at all.
-        XCTAssertTrue(pane.update(rows: rows(cursor: 600, content: 600), cover: 70, visibleHeight: height, cellHeight: cell))
+        // A cover that shrinks clear of the cursor's rows leaves no slide at all.
+        pane.update(rows: rows(cursor: 600, content: 600), cover: 300, visibleHeight: height, cellHeight: cell)
+        XCTAssertEqual(pane.offset, 120)
+        XCTAssertTrue(pane.update(rows: rows(cursor: 600, content: 600), cover: 60, visibleHeight: height, cellHeight: cell))
         XCTAssertEqual(pane.offset, 0)
         pane.update(rows: rows(cursor: 780, content: 780), cover: 300, visibleHeight: height, cellHeight: cell)
         XCTAssertTrue(pane.update(rows: rows(cursor: 780, content: 780), cover: 0, visibleHeight: height, cellHeight: cell))
@@ -110,12 +112,57 @@ final class GhosttyPaneSlideTests: XCTestCase {
         XCTAssertEqual(pane.offset, 160)
     }
 
-    /// A cleared pane, its prompt back at the top, needs no slide.
+    /// Ink erasing a region taller than the cover: for a frame the cursor and everything drawn end above the
+    /// cover, yet the screen doesn't jump down and back up.
+    func testATallEraseWithTheCursorAboveTheCoverLeavesTheSlide() {
+        var pane = GhosttyPaneSlide()
+        pane.update(rows: rows(cursor: 600, content: 640), cover: 300, visibleHeight: height, cellHeight: cell)
+        XCTAssertEqual(pane.offset, 160)
+        XCTAssertFalse(pane.update(rows: rows(cursor: 300, content: 300), cover: 300, visibleHeight: height, cellHeight: cell))
+        XCTAssertEqual(pane.offset, 160)
+        pane.update(rows: rows(cursor: 600, content: 640), cover: 300, visibleHeight: height, cellHeight: cell)
+        XCTAssertEqual(pane.offset, 160)
+    }
+
+    /// A cleared pane, its prompt back in the top rows, needs no slide.
     func testAClearedPaneDropsTheSlide() {
         var pane = GhosttyPaneSlide()
         pane.update(rows: rows(cursor: 600, content: 640), cover: 300, visibleHeight: height, cellHeight: cell)
         XCTAssertTrue(pane.update(rows: rows(cursor: 20, content: 20), cover: 300, visibleHeight: height, cellHeight: cell))
         XCTAssertEqual(pane.offset, 0)
+        pane.update(rows: rows(cursor: 600, content: 640), cover: 300, visibleHeight: height, cellHeight: cell)
+        XCTAssertEqual(pane.offset, 160)
+        // The prompt on the second row, after a banner line.
+        XCTAssertTrue(pane.update(rows: rows(cursor: 40, content: 40), cover: 300, visibleHeight: height, cellHeight: cell))
+        XCTAssertEqual(pane.offset, 0)
+    }
+
+    /// A full-screen program (vim) draws to the bottom whatever its cursor does. After `G` the slide follows the
+    /// cursor down; after `gg` the cursor's row is back at the top and the slide never lifts it out of view.
+    func testTheSlideNeverLiftsTheCursorAboveTheTop() {
+        var pane = GhosttyPaneSlide()
+        pane.update(rows: rows(cursor: 780, content: 800), cover: 300, visibleHeight: height, cellHeight: cell)
+        XCTAssertEqual(pane.offset, 300)
+        XCTAssertTrue(pane.update(rows: rows(cursor: 20, content: 800), cover: 300, visibleHeight: height, cellHeight: cell))
+        XCTAssertEqual(pane.offset, 0)
+        pane.update(rows: rows(cursor: 780, content: 800), cover: 300, visibleHeight: height, cellHeight: cell)
+        XCTAssertEqual(pane.offset, 300)
+        // On a middle row the slide keeps that row at the top.
+        pane.update(rows: rows(cursor: 120, content: 800), cover: 300, visibleHeight: height, cellHeight: cell)
+        XCTAssertEqual(pane.offset, 100)
+    }
+
+    /// A top pane's first rows lie under the top bars; the cursor's row stays below them.
+    func testTheSlideKeepsTheCursorBelowTheTopBars() {
+        var pane = GhosttyPaneSlide()
+        pane.update(
+            rows: rows(cursor: 780, content: 800), cover: 300, visibleHeight: height, hiddenTop: 60, cellHeight: cell
+        )
+        XCTAssertEqual(pane.offset, 300)
+        pane.update(
+            rows: rows(cursor: 200, content: 800), cover: 300, visibleHeight: height, hiddenTop: 60, cellHeight: cell
+        )
+        XCTAssertEqual(pane.offset, 120)
     }
 
     /// Without a frame (the pane scrolled up into its history, whose frames say nothing of the bottom) the slide
@@ -142,12 +189,31 @@ final class GhosttyPaneSlideTests: XCTestCase {
         XCTAssertEqual(pane.offset, 0)
     }
 
+    /// The scroll's end syncs the pane with the frame on screen, which still has the cursor under the cover: what
+    /// the user left stands. A new frame, or a new cover, lets it grow again.
+    func testARestedSlideHoldsUntilANewFrameOrCover() {
+        var pane = GhosttyPaneSlide()
+        let shown = rows(cursor: 600, content: 640)
+        pane.update(rows: shown, cover: 300, visibleHeight: height, cellHeight: cell)
+        pane.rest(at: 60, cellHeight: cell)
+        XCTAssertFalse(pane.update(rows: shown, cover: 300, visibleHeight: height, cellHeight: cell))
+        XCTAssertEqual(pane.offset, 60)
+        XCTAssertTrue(pane.update(rows: rows(cursor: 620, content: 660), cover: 300, visibleHeight: height, cellHeight: cell))
+        XCTAssertEqual(pane.offset, 180)
+
+        pane.rest(at: 40, cellHeight: cell)
+        pane.update(rows: nil, cover: 300, visibleHeight: height, cellHeight: cell)
+        XCTAssertEqual(pane.offset, 40)
+        pane.update(rows: rows(cursor: 620, content: 660), cover: 320, visibleHeight: height, cellHeight: cell)
+        XCTAssertEqual(pane.offset, 200)
+    }
+
     // MARK: Each pane's cover
 
     /// The viewport's terminal ends at 700 (the toolbar row's top) and the keyboard covers 300 pt above it.
     func testEachPaneWorksOutItsOwnCover() {
-        func cover(_ frame: CGRect) -> (cover: CGFloat, visibleHeight: CGFloat) {
-            GhosttyPaneScrollGeometry.paneCover(paneFrame: frame, terminalBottom: 700, cover: 300)
+        func cover(_ frame: CGRect) -> (cover: CGFloat, visibleHeight: CGFloat, hiddenTop: CGFloat) {
+            GhosttyPaneScrollGeometry.paneCover(paneFrame: frame, terminalTop: 0, terminalBottom: 700, cover: 300)
         }
         // A bottom pane drawing 80 pt under the toolbar: only its rows above the toolbar count.
         let bottom = cover(CGRect(x: 0, y: 350, width: 400, height: 430))
@@ -157,19 +223,22 @@ final class GhosttyPaneSlideTests: XCTestCase {
         let middle = cover(CGRect(x: 0, y: 100, width: 400, height: 350))
         XCTAssertEqual(middle.cover, 50)
         XCTAssertEqual(middle.visibleHeight, 350)
-        // A pane that ends above it slides nothing.
-        XCTAssertEqual(cover(CGRect(x: 0, y: -40, width: 400, height: 380)).cover, 0)
+        // A pane that ends above it slides nothing. Its first 40 pt are under the top bars.
+        let top = cover(CGRect(x: 0, y: -40, width: 400, height: 380))
+        XCTAssertEqual(top.cover, 0)
+        XCTAssertEqual(top.hiddenTop, 40)
+        XCTAssertEqual(middle.hiddenTop, 0)
         // A cover taller than the pane covers all of it, no more.
         XCTAssertEqual(
             GhosttyPaneScrollGeometry.paneCover(
-                paneFrame: CGRect(x: 0, y: 500, width: 400, height: 280), terminalBottom: 700, cover: 400
+                paneFrame: CGRect(x: 0, y: 500, width: 400, height: 280), terminalTop: 0, terminalBottom: 700, cover: 400
             ).cover,
             200
         )
         // Only the toolbar: nothing covered.
         XCTAssertEqual(
             GhosttyPaneScrollGeometry.paneCover(
-                paneFrame: CGRect(x: 0, y: 350, width: 400, height: 430), terminalBottom: 700, cover: 0
+                paneFrame: CGRect(x: 0, y: 350, width: 400, height: 430), terminalTop: 0, terminalBottom: 700, cover: 0
             ).cover,
             0
         )

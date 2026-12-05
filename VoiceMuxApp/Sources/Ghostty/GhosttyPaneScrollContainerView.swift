@@ -90,9 +90,11 @@ enum GhosttyPaneScrollGeometry {
     /// the pane's `visibleHeight` covered at its foot (the keyboard, the composer, the agent's bar): enough whole
     /// rows that the lower of `cursorBottom` and `contentBottom` and one row under it end above the cover. Never
     /// negative and never more than the cover rounded up to whole rows: enough to lift the pane's last row clear of
-    /// the cover, which is all a cursor on that row needs since no row of the pane is under it. All in points down
-    /// from the pane's top edge; nil means no cursor shown, or nothing drawn. Whole rows keep the grid's shift
-    /// (`TerminalTopOverscan.gridShift`).
+    /// the cover, which is all a cursor on that row needs since no row of the pane is under it. The part of a row
+    /// past the cover lifts a bottom pane's rows drawn under the chrome (`TerminalBottomOverscan`); a pane whose
+    /// bottom edge lies inside the cover (the top pane of a split) shows a strip of its background, shorter than a
+    /// row, between its last row and the cover. All in points down from the pane's top edge; nil means no cursor
+    /// shown, or nothing drawn. Whole rows keep the grid's shift (`TerminalTopOverscan.gridShift`).
     static func slide(
         contentBottom: CGFloat?,
         cursorBottom: CGFloat?,
@@ -123,22 +125,27 @@ enum GhosttyPaneScrollGeometry {
     /// A row's height in points is a whole number of pixels, rarely an exact float: this much of a row is noise.
     static let slideRowTolerance: CGFloat = 0.001
 
-    /// The part of a pane the cover hides, for its slide: a pane at `paneFrame` in a viewport whose terminal ends at
-    /// `terminalBottom` (the toolbar row's top), with `cover` points over the terminal above that edge. The pane's
-    /// visible height runs from its top edge to the terminal's bottom edge, or its own if that is higher; a bottom
-    /// pane's rows drawn under the toolbar (`TerminalBottomOverscan`) don't count, so with only the toolbar there
-    /// nothing slides. A pane that ends above the cover isn't covered at all.
+    /// The part of a pane the cover hides, for its slide: a pane at `paneFrame` in a viewport whose terminal runs
+    /// from `terminalTop` to `terminalBottom` (the top of the agent's bar's place, or of the toolbar row), with
+    /// `cover` points over the terminal above its bottom edge. The pane's visible height runs from its top edge to
+    /// the terminal's bottom edge, or its own if that is higher; a bottom pane's rows drawn under the chrome
+    /// (`TerminalBottomOverscan`) don't count, so with nothing up nothing slides. A pane that ends above the cover
+    /// isn't covered at all. `hiddenTop` is how much of a top pane's rows lie above the terminal's top edge, under
+    /// the top bars (`TerminalTopOverscan`).
     static func paneCover(
         paneFrame: CGRect,
+        terminalTop: CGFloat,
         terminalBottom: CGFloat,
         cover: CGFloat
-    ) -> (cover: CGFloat, visibleHeight: CGFloat) {
-        guard paneFrame.minY.isFinite, paneFrame.maxY.isFinite, terminalBottom.isFinite, cover.isFinite
-        else { return (0, 0) }
+    ) -> (cover: CGFloat, visibleHeight: CGFloat, hiddenTop: CGFloat) {
+        guard paneFrame.minY.isFinite, paneFrame.maxY.isFinite, terminalTop.isFinite, terminalBottom.isFinite,
+              cover.isFinite
+        else { return (0, 0, 0) }
         let visibleBottom = min(paneFrame.maxY, terminalBottom)
         let visibleHeight = max(0, visibleBottom - paneFrame.minY)
         let covered = visibleBottom - (terminalBottom - max(cover, 0))
-        return (min(max(covered, 0), visibleHeight), visibleHeight)
+        let hiddenTop = min(max(terminalTop - paneFrame.minY, 0), visibleHeight)
+        return (min(max(covered, 0), visibleHeight), visibleHeight, hiddenTop)
     }
 
     static func position(
@@ -165,35 +172,76 @@ enum GhosttyPaneScrollGeometry {
     }
 }
 
-/// A pane's slide (`GhosttyPaneScrollGeometry.slide`) as frames come and go. It grows only while the cursor is in
-/// the rows the cover hides when nothing slides, so a screen that fills the pane with its cursor parked higher up
-/// keeps its top rows. It shrinks only when the cover does (the keyboard going down) or when what is drawn needs
-/// no slide at all with the cursor shown (the pane cleared): a frame that draws less for a moment, as Ink's when it
-/// erases its footer to draw it again, leaves it where it is.
+/// A pane's slide (`GhosttyPaneScrollGeometry.slide`) as frames come and go.
+///
+/// - It grows only while the cursor is in the rows the cover hides when nothing slides, so a screen that fills the
+///   pane with its cursor parked higher up keeps its top rows.
+/// - It never lifts the cursor's row above the pane's visible top: a full-screen program whose cursor goes back up
+///   (vim's `gg`) brings its top rows back, even though what it draws still reaches the bottom.
+/// - It shrinks to what is needed when the cover does (the keyboard going down), and to nothing when the pane
+///   clears: the cursor shown in its top two visible rows, or nothing drawn but the cursor. A frame that draws less
+///   for a moment, as Ink's when it erases its footer or a taller region to draw it again, leaves it where it is,
+///   even when the cursor rises above the cover for that frame. A clear is told by where the cursor is rather than
+///   by how long the slide has looked unneeded, since a pane that goes quiet after its erase publishes no frame to
+///   end such a wait.
+/// - A slide the user scrolled partly back down stays as they left it until a new frame or a new cover.
 struct GhosttyPaneSlide: Equatable {
     /// Points the surface sits above its place, whole rows.
     private(set) var offset: CGFloat = 0
+    private var lastCover: CGFloat = 0
+    private var lastRows: GhosttyFrameRows?
+    /// Set when the user rests the slide lower; growth waits for a new frame or a new cover.
+    private var isHeldByUser = false
+
+    /// Rows of the pane's top a cursor in which means the pane cleared.
+    static let clearedRows: CGFloat = 2
 
     /// Takes the latest frame's `rows` (in points; nil when there is no frame that shows the pane's bottom, as
-    /// while it is scrolled up) and the cover over the pane's foot. True when the slide changed.
+    /// while it is scrolled up) and the cover over the pane's foot. `hiddenTop` is the part of the pane's top under
+    /// the top bars. True when the slide changed.
     @discardableResult
-    mutating func update(rows: GhosttyFrameRows?, cover: CGFloat, visibleHeight: CGFloat, cellHeight: CGFloat) -> Bool {
+    mutating func update(
+        rows: GhosttyFrameRows?,
+        cover: CGFloat,
+        visibleHeight: CGFloat,
+        hiddenTop: CGFloat = 0,
+        cellHeight: CGFloat
+    ) -> Bool {
         let previous = offset
-        offset = next(rows: rows, cover: cover, visibleHeight: visibleHeight, cellHeight: cellHeight)
+        let coverShrank = cover < lastCover
+        if isHeldByUser, cover != lastCover || (rows != nil && rows != lastRows) { isHeldByUser = false }
+        offset = next(
+            rows: rows, cover: cover, visibleHeight: visibleHeight, hiddenTop: hiddenTop, cellHeight: cellHeight,
+            coverShrank: coverShrank
+        )
+        lastCover = cover
+        if let rows { lastRows = rows }
         return offset != previous
     }
 
     /// The user scrolled the slid rows partly back down and left them at `slide`: what they left stands, in whole
-    /// rows, until the cursor needs more.
+    /// rows, until a new frame or a new cover.
     mutating func rest(at slide: CGFloat, cellHeight: CGFloat) {
         guard slide.isFinite, cellHeight.isFinite, cellHeight > 0 else { return }
-        offset = min(offset, (max(slide, 0) / cellHeight).rounded() * cellHeight)
+        let rested = min(offset, (max(slide, 0) / cellHeight).rounded() * cellHeight)
+        guard rested < offset else { return }
+        offset = rested
+        isHeldByUser = true
     }
 
-    private func next(rows: GhosttyFrameRows?, cover: CGFloat, visibleHeight: CGFloat, cellHeight: CGFloat) -> CGFloat {
+    private func next(
+        rows: GhosttyFrameRows?,
+        cover: CGFloat,
+        visibleHeight: CGFloat,
+        hiddenTop: CGFloat,
+        cellHeight: CGFloat,
+        coverShrank: Bool
+    ) -> CGFloat {
         guard cellHeight.isFinite, cellHeight > 0, cover.isFinite, cover > 0, visibleHeight.isFinite else { return 0 }
         let capped = min(offset, GhosttyPaneScrollGeometry.coverRows(cover, cellHeight: cellHeight) * cellHeight)
-        guard let rows, let cursorBottom = rows.cursorBottom, cursorBottom.isFinite else { return capped }
+        guard let rows, let cursorTop = rows.cursorTop, let cursorBottom = rows.cursorBottom,
+              cursorTop.isFinite, cursorBottom.isFinite
+        else { return capped }
         let target = GhosttyPaneScrollGeometry.slide(
             contentBottom: rows.contentBottom,
             cursorBottom: cursorBottom,
@@ -201,12 +249,19 @@ struct GhosttyPaneSlide: Equatable {
             visibleHeight: visibleHeight,
             cellHeight: cellHeight
         )
-        if target > capped {
-            let cursorUnderCover = cursorBottom + cellHeight - (visibleHeight - cover)
-                > cellHeight * GhosttyPaneScrollGeometry.slideRowTolerance
-            return cursorUnderCover ? target : capped
+        let tolerance = GhosttyPaneScrollGeometry.slideRowTolerance
+        let cursorRow = (cursorTop - max(hiddenTop, 0)) / cellHeight
+        // The cursor's row stays at or below the pane's visible top.
+        let cursorLimit = max(0, (cursorRow + tolerance).rounded(.down)) * cellHeight
+        var slide = capped
+        if target > capped, !isHeldByUser,
+           cursorBottom + cellHeight - (visibleHeight - cover) > cellHeight * tolerance {
+            slide = target
+        } else if target < capped {
+            let cleared = rows.contentBottom == nil || cursorRow < Self.clearedRows - tolerance
+            if cleared { slide = 0 } else if coverShrank { slide = target }
         }
-        return target == 0 ? 0 : capped
+        return min(slide, cursorLimit)
     }
 }
 
@@ -235,6 +290,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// height that it covers the bottom of (`GhosttyPaneScrollGeometry.paneCover`), set by the viewport.
     private(set) var coverHeight: CGFloat = 0
     private var coverVisibleHeight: CGFloat = 0
+    private var coverHiddenTop: CGFloat = 0
     /// How far the surface sits above its place to keep the cursor above the cover. At the bottom the scroll view
     /// rests that far past its content (a bottom inset of the same height), so scrolling up first brings the slid
     /// rows back down, and scrolled up into history the surface is where the user put it.
@@ -244,7 +300,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private weak var observedRendererLayer: CALayer?
     private var rendererFrameObservation: NSKeyValueObservation?
     private var lastFrameRowsData: Data?
-    private static var hasLoggedFrameRowsFailure = false
+    /// The reasons already logged, each once a launch, and whether any frame's rows have decoded yet: before the
+    /// first does, a layer without them is a renderer that hasn't published yet, not a failure.
+    private static var loggedFrameRowsFailures: Set<String> = []
+    private static var hasDecodedFrameRows = false
     private var submitRouteForwardedMouseScroll: ((UUID, GhosttySurfaceMouseScrollEvent) -> GhosttyMouseInputSubmissionOutcome)?
     private var submitRouteForwardedMousePosition: ((UUID, CGPoint, GhosttySurfaceKeyEvent.Mods) -> GhosttyMouseInputSubmissionOutcome)?
 
@@ -384,10 +443,12 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
     /// The viewport's cover over this pane (`GhosttyPaneScrollGeometry.paneCover`). A change slides the surface at
     /// once, in the same layout pass, from the rows of the frame already on screen.
-    func updateCover(height: CGFloat, visibleHeight: CGFloat) {
-        guard height != coverHeight || visibleHeight != coverVisibleHeight else { return }
+    func updateCover(height: CGFloat, visibleHeight: CGFloat, hiddenTop: CGFloat) {
+        guard height != coverHeight || visibleHeight != coverVisibleHeight || hiddenTop != coverHiddenTop
+        else { return }
         coverHeight = height
         coverVisibleHeight = visibleHeight
+        coverHiddenTop = hiddenTop
         guard !isActiveViewportScrollInteraction, updateSlide() else { return }
         UIView.performWithoutAnimation { synchronizeFromSurface() }
     }
@@ -768,8 +829,13 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         let rows = Self.isAtBottom(surface.scrollState) ? currentFrameRows() : nil
         let previous = slide.offset
         let cellHeight = cellHeight(for: surface)
-        guard slide.update(rows: rows, cover: coverHeight, visibleHeight: coverVisibleHeight, cellHeight: cellHeight)
-        else { return false }
+        guard slide.update(
+            rows: rows,
+            cover: coverHeight,
+            visibleHeight: coverVisibleHeight,
+            hiddenTop: coverHiddenTop,
+            cellHeight: cellHeight
+        ) else { return false }
         VoiceMuxLog.debug(.terminal, "pane.slid", [
             "rows": cellHeight > 0 ? Int((slide.offset / cellHeight).rounded()) : 0,
             "previous_rows": cellHeight > 0 ? Int((previous / cellHeight).rounded()) : 0,
@@ -818,11 +884,17 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         guard let layer = observedRendererLayer, layer.contents != nil else { return nil }
         let value = layer.value(forKey: GhosttyFrameRows.layerKey)
         guard let data = value as? Data else {
-            Self.logFrameRowsFailure(reason: value == nil ? "missing" : "notData", error: nil)
+            if value != nil {
+                Self.logFrameRowsFailure(reason: "notData", error: nil)
+            } else if Self.hasDecodedFrameRows {
+                Self.logFrameRowsFailure(reason: "missing", error: nil)
+            }
             return nil
         }
         do {
-            return try GhosttyFrameRows(data).points(scale: displayScale)
+            let rows = try GhosttyFrameRows(data).points(scale: displayScale)
+            Self.hasDecodedFrameRows = true
+            return rows
         } catch {
             Self.logFrameRowsFailure(reason: "undecodable", error: error)
             return nil
@@ -830,8 +902,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     }
 
     private static func logFrameRowsFailure(reason: String, error: (any Error)?) {
-        guard !hasLoggedFrameRowsFailure else { return }
-        hasLoggedFrameRowsFailure = true
+        guard loggedFrameRowsFailures.insert(reason).inserted else { return }
         VoiceMuxLog.error(.terminal, "frameRows.unreadable", ["reason": reason], error: error)
     }
 

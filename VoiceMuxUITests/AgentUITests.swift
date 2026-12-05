@@ -105,6 +105,10 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(dock.waitForExistence(timeout: 3))
         let toolbarKey = app.buttons["terminal.toolbar-key.0"]
         let terminal = app.otherElements["terminal.screen"]
+        // At rest the terminal ends where the agent's bar's place begins, so the bar hides none of its rows.
+        if !app.keyboards.firstMatch.exists {
+            XCTAssertLessThanOrEqual(terminal.frame.maxY, dock.frame.minY + 1, "the terminal reaches under the dock")
+        }
 
         terminal.tap()
         let keyboard = app.keyboards.firstMatch
@@ -126,8 +130,11 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(dock.isHittable)
         XCTAssertLessThanOrEqual(dock.frame.maxY, toolbarKey.frame.minY, "dock \(dock.frame) toolbar \(toolbarKey.frame)")
         XCTAssertGreaterThanOrEqual(dock.frame.minY, terminal.frame.minY)
-        // The dock covers the terminal's foot rather than shrink it, so tmux's rows don't change as it comes and goes.
-        XCTAssertGreaterThan(terminal.frame.maxY, dock.frame.minY, "the terminal ends above the dock")
+        // The keyboard covers the terminal's foot rather than shrink it, carrying the dock up over the terminal, so
+        // tmux's rows don't change as it comes and goes.
+        if softwareKeyboardOnScreen {
+            XCTAssertGreaterThan(terminal.frame.maxY, dock.frame.minY, "the terminal shrank for the keyboard")
+        }
     }
 
     /// The simulated server has one session, so leaving for Home and coming back stands in for a switch:

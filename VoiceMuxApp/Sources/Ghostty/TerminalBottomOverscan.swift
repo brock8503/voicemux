@@ -3,14 +3,15 @@ import Foundation
 import SwiftUI
 import UIKit
 
-/// How far the toolbar covers the bottom of the terminal. Bottom panes draw that many extra rows past
-/// tmux's grid, under the toolbar: blank while at the bottom, so the prompt rests above the toolbar, and
-/// history while scrolled back. tmux never sees these rows.
+/// How far the toolbar and the agent's bar's place cover the bottom of the terminal. Bottom panes draw that many
+/// extra rows past tmux's grid, under them: blank while at the bottom, so the prompt rests above them, and history
+/// while scrolled back. tmux never sees these rows.
 @MainActor
 enum TerminalBottomOverscan {
     static let didChange = Notification.Name("TerminalBottomOverscan.didChange")
-    /// The most rows drawn under the toolbar, so a tall keyboard doesn't ask for a screenful.
-    static let maximumRows: UInt16 = 12
+    /// The most rows drawn under the chrome: enough for the toolbar, the agent's bar's place and the home
+    /// indicator's inset at the smallest font, so the rows reach the screen's bottom edge at every size.
+    static let maximumRows: UInt16 = 32
 
     /// Points from the terminal's bottom edge to the screen's bottom edge.
     static var points: CGFloat = 0 {
@@ -30,8 +31,8 @@ enum TerminalBottomOverscan {
     }
 }
 
-/// How far the keyboard, the composer and the agent's bar cover the terminal above its bottom edge (the toolbar
-/// row's top): 0 with only the toolbar there. They cover the terminal rather than shrink it, so tmux's size never
+/// How far the keyboard and the composer cover the terminal above its bottom edge (the top of the agent's bar's
+/// place, or of the toolbar row where no bar can show): 0 with neither up. They cover the terminal rather than shrink it, so tmux's size never
 /// changes for them; the panes they cover slide their rows up instead, far enough to keep the cursor in view
 /// (`GhosttyPaneSlide`).
 @MainActor

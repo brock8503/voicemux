@@ -564,9 +564,9 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     /// Each pane slides by what covers its own rows; the container clips, so a slid pane hides only its own top rows.
     private func updateCover(of container: GhosttyPaneScrollContainerView, frame: CGRect) {
         let cover = GhosttyPaneScrollGeometry.paneCover(
-            paneFrame: frame, terminalBottom: bounds.maxY, cover: TerminalBottomCover.points
+            paneFrame: frame, terminalTop: bounds.minY, terminalBottom: bounds.maxY, cover: TerminalBottomCover.points
         )
-        container.updateCover(height: cover.cover, visibleHeight: cover.visibleHeight)
+        container.updateCover(height: cover.cover, visibleHeight: cover.visibleHeight, hiddenTop: cover.hiddenTop)
     }
 
     private func layoutVisibleSurfaces() {
@@ -628,8 +628,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
                     continue
                 }
                 container.frame = targetFrame
-                updateCover(of: container, frame: targetFrame)
                 container.layoutIfNeeded()
+                updateCover(of: container, frame: targetFrame)
                 changed = true
             }
             placeResizeHandles(layout: layout)

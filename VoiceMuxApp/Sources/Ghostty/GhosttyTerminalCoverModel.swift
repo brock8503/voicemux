@@ -1,18 +1,22 @@
 import CoreGraphics
 
-/// What covers the bottom of the terminal. tmux's rows come from the terminal laid out above the toolbar row
-/// alone (`toolbarChromeHeight`); the keyboard, the composer and the agent's bar don't shrink it, they cover it,
-/// so bringing them up or down never sends tmux a client size.
+/// What covers the bottom of the terminal. tmux's rows come from the terminal laid out above the toolbar row and the
+/// agent's bar's place (`terminalBottomInset`); the keyboard and the composer don't shrink it, they cover it, so
+/// bringing them up or down never sends tmux a client size.
 struct GhosttyTerminalCoverModel: Equatable {
     /// How far the software keyboard reaches up from the screen's bottom edge, 0 once it is hidden. It counts
     /// whoever owns the keyboard, the terminal or the composer, and while a dismissal the terminal asked for is
     /// still on screen: the keyboard mode says what the terminal wants, not what covers it.
     let softwareKeyboardOverlapHeight: CGFloat
-    /// The whole bottom chrome as laid out: the agent's bar, the toolbar row or the composer in its place, and
-    /// their padding.
+    /// The whole bottom chrome as laid out: the agent's bar's place, the toolbar row or the composer in its place,
+    /// and their padding.
     let bottomChromeHeight: CGFloat
     /// The window's own bottom inset, the home indicator's, under the chrome while no keyboard is up.
     let homeIndicatorHeight: CGFloat
+    /// The bottom chrome with only the toolbar row (`toolbarChromeHeight`).
+    let toolbarChromeHeight: CGFloat
+    /// The agent's bar's place above the toolbar row (`dockReservation`).
+    let dockReservation: CGFloat
 
     /// The bottom chrome with only the toolbar row: the key group, the padding above it, and the padding below
     /// it. The row is a fixed height (`GhosttyKeyboardChromeSizing.baselineHeight`, its buttons' own height and
@@ -25,9 +29,23 @@ struct GhosttyTerminalCoverModel: Equatable {
     /// The space between the bottom chrome's top edge and its first row, the agent's bar or the toolbar's.
     static let toolbarTopPadding: CGFloat = 4
 
-    /// Points from the screen's bottom edge, where the terminal's drawing ends, up to the top of the bottom
-    /// chrome: the keyboard (or the home indicator's inset while it is down) and the chrome riding on it.
+    /// The agent's bar's place: its fixed height (`AgentDockView.height`) wherever a bar can show, whether it shows
+    /// now or not (it goes under the voice screen and when swiped away during a conversation), so the terminal
+    /// never resizes as it comes and goes; nothing where none can, as when the SDK widget stands in for it.
+    static func dockReservation(canShowDock: Bool) -> CGFloat {
+        canShowDock ? AgentDockView.height : 0
+    }
+
+    /// Points from the terminal's bottom edge down to the screen's: the agent's bar's place, the toolbar row and
+    /// the home indicator's inset, none of which any keyboard or composer changes.
+    var terminalBottomInset: CGFloat {
+        toolbarChromeHeight + dockReservation + homeIndicatorHeight
+    }
+
+    /// How far the keyboard and the composer cover the terminal, up from its bottom edge: the keyboard (or the home
+    /// indicator's inset while it is down) and the chrome riding on it, less what the terminal leaves below itself.
+    /// 0 with only the toolbar and the agent's bar there.
     var coverHeight: CGFloat {
-        max(softwareKeyboardOverlapHeight, homeIndicatorHeight) + bottomChromeHeight
+        max(0, max(softwareKeyboardOverlapHeight, homeIndicatorHeight) + bottomChromeHeight - terminalBottomInset)
     }
 }

@@ -733,8 +733,8 @@ extension RedrawSmoothnessUITests {
     /// With the pane's cursor on its last row, the keyboard comes up over it: the pane's surface slides up by whole
     /// rows, in the same frame as the screen takes the keyboard's end frame, until the cursor's row ends above the
     /// keyboard and its toolbar. The composer, a shorter cover, slides it too. Each slide goes again with its cover,
-    /// and none of it sends tmux a client size or changes the pane's text. The agent's bar, when it is there, covers
-    /// the terminal's foot with nothing else up, so the pane rests slid above it.
+    /// and none of it sends tmux a client size or changes the pane's text. The agent's bar has its own place above
+    /// the toolbar, which the terminal ends above, so at rest nothing slides and the pane's top rows are in view.
     @MainActor
     func testCursorStaysAboveTheKeyboard() throws {
         launch(redraw: "reprint_on_resize", scrollback: 100)
@@ -754,20 +754,21 @@ extension RedrawSmoothnessUITests {
         let toolbarKey = app.buttons["terminal.toolbar-key.0"]
         XCTAssertTrue(toolbarKey.waitForExistence(timeout: 5), "no toolbar key")
         let restingSlide = resting["slide"] ?? -1
-        XCTAssertLessThan(
-            toolbarKey.frame.minY - (cursorBottom(resting) + restingSlide), cell + 8,
-            "the cursor isn't on the pane's last row, just above the toolbar: \(resting)"
-        )
         let dock = element("agent.dock")
         /// The top of what covers the terminal: `tops`, and the agent's bar when it is there.
         func coverTop(_ tops: Double...) -> Double {
             (tops + (dock.exists ? [Double(dock.frame.minY)] : [])).min() ?? 0
         }
-        if dock.exists {
-            XCTAssertGreaterThan(restingSlide, 0, "the pane didn't slide above the agent's bar: \(resting)")
-        } else {
-            XCTAssertEqual(restingSlide, 0, "the pane slid with only the toolbar over it: \(resting)")
-        }
+        XCTAssertTrue(dock.exists, "no agent bar")
+        XCTAssertLessThan(
+            coverTop(toolbarKey.frame.minY) - cursorBottom(resting), cell + 8,
+            "the cursor isn't on the pane's last row, just above the agent's bar: \(resting)"
+        )
+        XCTAssertEqual(restingSlide, 0, "the pane slid with only the toolbar and the agent's bar below it: \(resting)")
+        XCTAssertEqual(
+            resting["offsetY"] ?? 0, resting["surfaceY"] ?? -1, accuracy: 0.5,
+            "the pane's top rows are lifted out of view at rest: \(resting)"
+        )
         XCTAssertLessThanOrEqual(
             cursorBottom(resting), coverTop(toolbarKey.frame.minY) + 0.5,
             "the cursor's row ends under the toolbar or the agent's bar: \(resting)"

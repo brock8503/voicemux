@@ -92,6 +92,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @Environment(TerminalLocationBridge.self) private var locationBridge: TerminalLocationBridge?
     /// What the agent asks to have outlined; only the terminal in front shows it.
     @Environment(\.agentHighlights) private var agentHighlights
+    /// Whether an agent's bar can show here; the terminal keeps its place whether it shows now or not.
+    @Environment(\.agentDockSession) private var agentDockSession
     /// The agent drawer's presentation as last seen, to act once when it comes up.
     @State private var isAgentDrawerPresented = false
     private let composer: GhosttyComposerModel
@@ -269,14 +271,17 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             )
             // The key window's inset stands in only until the reader's first value, which it matches.
             let homeIndicatorHeight = homeIndicatorInset ?? Self.windowSafeAreaBottom
+            let dockReservation = GhosttyTerminalCoverModel.dockReservation(canShowDock: agentDockSession != nil)
             let terminalCover = GhosttyTerminalCoverModel(
                 softwareKeyboardOverlapHeight: softwareKeyboardOverlapHeight,
                 bottomChromeHeight: bottomChromeHeight,
-                homeIndicatorHeight: homeIndicatorHeight
+                homeIndicatorHeight: homeIndicatorHeight,
+                toolbarChromeHeight: toolbarChromeHeight,
+                dockReservation: dockReservation
             )
-            // From the terminal's bottom edge to the screen's: the toolbar row and the home indicator's inset,
-            // which no keyboard changes.
-            let terminalBottomInset = toolbarChromeHeight + homeIndicatorHeight
+            // From the terminal's bottom edge to the screen's: the agent's bar's place, the toolbar row and the home
+            // indicator's inset, which no keyboard changes.
+            let terminalBottomInset = terminalCover.terminalBottomInset
             let screenProjection = model.terminalScreenPresentationProjection
             let readiness = screenProjection.readiness
             let interactionProjection = screenProjection.interaction
@@ -506,7 +511,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                                 underline: presentation.terminalTheme.paletteColor(3)
                             )
                             // Above what covers the terminal's foot, where it can be read.
-                            .padding(.bottom, max(0, terminalCover.coverHeight - terminalBottomInset))
+                            .padding(.bottom, terminalCover.coverHeight)
                         }
                     }
                     .overlay {
@@ -628,7 +633,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     TerminalBottomOverscan.points = inset
                 }
                 // What covers the terminal above the toolbar row, for the panes' slide.
-                .onChange(of: max(0, terminalCover.coverHeight - terminalBottomInset), initial: true) { _, cover in
+                .onChange(of: terminalCover.coverHeight, initial: true) { _, cover in
                     TerminalBottomCover.points = cover
                 }
             }
@@ -713,8 +718,13 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     .overlay(alignment: .bottom) {
                         VStack(spacing: 0) {
                             // The agent's bar sits above the toolbar keys, inside the measured chrome, so the
-                            // keyboard carries it up with the keys. It covers the terminal, which keeps its size.
-                            AgentDockSlot()
+                            // keyboard carries it up with the keys. Its place is kept whether it shows or not, and
+                            // the terminal ends above it, so it never hides a row nor resizes the terminal.
+                            GhosttyAgentDockPlace(
+                                height: dockReservation,
+                                background: presentation.terminalTheme.terminalSurfaceBackground,
+                                horizontalBleed: chrome.surfaceHorizontalPadding
+                            )
                             keyboardChrome(.bottom, isCompact: chrome.isCompact)
 #if DEBUG
                                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
@@ -3670,5 +3680,46 @@ extension View {
     /// Applies `transform` to the view, to split a long modifier chain into parts.
     func applying<Result: View>(@ViewBuilder _ transform: (Self) -> Result) -> Result {
         transform(self)
+    }
+}
+
+/// The agent's bar in its kept place (`GhosttyTerminalCoverModel.dockReservation`): laid out at the bar's height
+/// wherever a bar can show, so the terminal above it never resizes as the bar comes and goes. While the bar is
+/// away (under the voice screen, or swiped away during a conversation) its place shows the terminal's own
+/// background across the screen's width, so it reads as more terminal rather than a gap.
+private struct GhosttyAgentDockPlace: View {
+    let height: CGFloat
+    let background: Color
+    let horizontalBleed: CGFloat
+    @Environment(\.agentDockSession) private var session
+
+    var body: some View {
+        if let session, height > 0 {
+            Place(session: session, height: height, background: background, horizontalBleed: horizontalBleed)
+        } else {
+            AgentDockSlot()
+        }
+    }
+
+    private struct Place: View {
+        @ObservedObject var session: AgentSession
+        let height: CGFloat
+        let background: Color
+        let horizontalBleed: CGFloat
+
+        var body: some View {
+            let isShown = AgentDockView.isShown(phase: session.phase, presentation: session.presentation)
+            AgentDockSlot()
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .background {
+                    if !isShown {
+                        background
+                            .padding(.horizontal, -horizontalBleed)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+        }
     }
 }

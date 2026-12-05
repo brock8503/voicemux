@@ -5,75 +5,76 @@ final class GhosttyTerminalCoverModelTests: XCTestCase {
     /// The portrait toolbar row: the 46 pt key group, 4 pt above it and 4 pt below it.
     private let portraitToolbar: CGFloat = 54
     private let portraitHomeIndicator: CGFloat = 34
+    private let dock: CGFloat = 68
     private let portrait = GhosttyPhoneChromeLayout(screenSize: CGSize(width: 440, height: 956))
     private let landscape = GhosttyPhoneChromeLayout(screenSize: CGSize(width: 956, height: 440))
+
+    private func model(
+        keyboard: CGFloat = 0,
+        chrome: CGFloat,
+        home: CGFloat = 34,
+        toolbar: CGFloat = 54,
+        dock: CGFloat = 0
+    ) -> GhosttyTerminalCoverModel {
+        GhosttyTerminalCoverModel(
+            softwareKeyboardOverlapHeight: keyboard,
+            bottomChromeHeight: chrome,
+            homeIndicatorHeight: home,
+            toolbarChromeHeight: toolbar,
+            dockReservation: dock
+        )
+    }
 
     func testTheToolbarChromeIsTheKeyRowWithItsPadding() {
         XCTAssertEqual(GhosttyTerminalCoverModel.toolbarChromeHeight(portrait), portraitToolbar)
         XCTAssertEqual(GhosttyTerminalCoverModel.toolbarChromeHeight(landscape), 52)
     }
 
-    func testWithNothingUpTheToolbarAndTheHomeIndicatorCover() {
-        let model = GhosttyTerminalCoverModel(
-            softwareKeyboardOverlapHeight: 0,
-            bottomChromeHeight: portraitToolbar,
-            homeIndicatorHeight: portraitHomeIndicator
-        )
-        XCTAssertEqual(model.coverHeight, 88)
+    /// The agent's bar's place is kept wherever a bar can show, and not where none can.
+    func testTheDocksPlaceIsReservedWhereADockCanShow() {
+        XCTAssertEqual(GhosttyTerminalCoverModel.dockReservation(canShowDock: true), dock)
+        XCTAssertEqual(GhosttyTerminalCoverModel.dockReservation(canShowDock: false), 0)
     }
 
-    func testTheKeyboardCoversFromTheScreensEdgeWithTheToolbarOnTop() {
-        let model = GhosttyTerminalCoverModel(
-            softwareKeyboardOverlapHeight: 336,
-            bottomChromeHeight: portraitToolbar,
-            homeIndicatorHeight: portraitHomeIndicator
-        )
-        XCTAssertEqual(model.coverHeight, 390)
+    func testWithNothingUpNothingCoversTheTerminal() {
+        let toolbarOnly = model(chrome: portraitToolbar)
+        XCTAssertEqual(toolbarOnly.terminalBottomInset, 88)
+        XCTAssertEqual(toolbarOnly.coverHeight, 0)
+    }
+
+    /// The agent's bar's place is part of the terminal's inset, not a cover: nothing is hidden at rest, and the
+    /// place stays whether the bar shows or not (it is laid out at its height either way).
+    func testTheDocksPlaceIsInsetNotCover() {
+        let withDock = model(chrome: portraitToolbar + dock, dock: dock)
+        XCTAssertEqual(withDock.terminalBottomInset, 156)
+        XCTAssertEqual(withDock.coverHeight, 0)
+    }
+
+    func testTheKeyboardCoversFromTheTerminalsBottomEdge() {
+        XCTAssertEqual(model(keyboard: 336, chrome: portraitToolbar).coverHeight, 302)
+        // The agent's bar rides up on the keyboard and adds nothing to what it covers.
+        XCTAssertEqual(model(keyboard: 336, chrome: portraitToolbar + dock, dock: dock).coverHeight, 302)
     }
 
     func testTheComposerCoversWhatItAddsToTheChrome() {
-        let model = GhosttyTerminalCoverModel(
-            softwareKeyboardOverlapHeight: 0,
-            bottomChromeHeight: 120,
-            homeIndicatorHeight: portraitHomeIndicator
-        )
-        XCTAssertEqual(model.coverHeight, 154)
+        XCTAssertEqual(model(chrome: 120).coverHeight, 66)
+        XCTAssertEqual(model(chrome: 120 + dock, dock: dock).coverHeight, 66)
     }
 
     /// The composer's own keyboard covers as the terminal's does: the overlap counts whoever owns the keyboard,
     /// with the composer's height on top of it.
     func testTheComposersKeyboardAndTheComposerTogether() {
-        let model = GhosttyTerminalCoverModel(
-            softwareKeyboardOverlapHeight: 336,
-            bottomChromeHeight: 120,
-            homeIndicatorHeight: portraitHomeIndicator
-        )
-        XCTAssertEqual(model.coverHeight, 456)
+        XCTAssertEqual(model(keyboard: 336, chrome: 120).coverHeight, 368)
     }
 
     /// A hardware keyboard's shortcut bar is shorter than the home indicator's inset, which still holds.
     func testAShortOverlapNeverUncoversTheHomeIndicator() {
-        let model = GhosttyTerminalCoverModel(
-            softwareKeyboardOverlapHeight: 20,
-            bottomChromeHeight: portraitToolbar,
-            homeIndicatorHeight: portraitHomeIndicator
-        )
-        XCTAssertEqual(model.coverHeight, 88)
+        XCTAssertEqual(model(keyboard: 20, chrome: portraitToolbar).coverHeight, 0)
     }
 
     func testLandscapeKeyboardAndComposer() {
         let toolbar = GhosttyTerminalCoverModel.toolbarChromeHeight(landscape)
-        let keyboardOnly = GhosttyTerminalCoverModel(
-            softwareKeyboardOverlapHeight: 209,
-            bottomChromeHeight: toolbar,
-            homeIndicatorHeight: 21
-        )
-        XCTAssertEqual(keyboardOnly.coverHeight, 261)
-        let both = GhosttyTerminalCoverModel(
-            softwareKeyboardOverlapHeight: 209,
-            bottomChromeHeight: 98,
-            homeIndicatorHeight: 21
-        )
-        XCTAssertEqual(both.coverHeight, 307)
+        XCTAssertEqual(model(keyboard: 209, chrome: toolbar, home: 21, toolbar: toolbar).coverHeight, 188)
+        XCTAssertEqual(model(keyboard: 209, chrome: 98, home: 21, toolbar: toolbar).coverHeight, 234)
     }
 }
