@@ -685,6 +685,32 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// A reconnect's restored place is kept as the pane's place, so a full clear after it puts it back.
+    func testAReconnectsRestoredPlaceIsKeptForAClear() async throws {
+        let (fixture, managed, before) = try await scrolledUpFixture()
+        defer { fixture.window.isHidden = true }
+        let controller = try XCTUnwrap(fixture.session.controller)
+        let anchor = managed.keptScrollAnchor
+        managed.releaseHeldAnchor()
+        managed.scrollToPosition(row: managed.scrollState.maxRow, cellOffset: 0)
+        XCTAssertNil(managed.scrolledAnchor)
+
+        managed.restore(anchor)
+        XCTAssertEqual(managed.scrolledAnchor, anchor, "the restored place wasn't kept")
+        let moves = ViewportMoves(managed)
+        controller.pump(Data(#"%output %0 \033[2J\033[3J\033[H"#.utf8 + Data("\n".utf8)))
+        await drain(controller)
+        XCTAssertEqual(managed.redrawHoldCause, .clear)
+        controller.pump(Data(Self.lines(1...200).utf8))
+        for _ in 0..<3 { await drain(controller) }
+        try await waitUntil { !managed.isHoldingRedraw }
+
+        XCTAssertEqual(try XCTUnwrap(managed.readViewportRowsForTesting()).prefix(3), before.prefix(3))
+        XCTAssertEqual(moves.unheld, 0, "the viewport moved with no frame held")
+
+        await fixture.session.shutdown()
+    }
+
     /// A pane with 200 lines, scrolled to rest 60 rows above its bottom, and the rows it shows there.
     private func scrolledUpFixture() async throws -> (NativeFixture, GhosttyManagedSurface, [String]) {
         let settings = VoiceMuxLogSettings.shared

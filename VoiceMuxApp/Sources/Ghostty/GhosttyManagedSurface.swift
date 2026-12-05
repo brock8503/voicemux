@@ -673,6 +673,9 @@ final class GhosttyManagedSurface {
             "distance": placed.distance ?? 0,
             "history_rows": scrollState.maxRow,
         ])
+        // The restored place is the one a full clear puts back, until the user scrolls.
+        scrolledAnchor = anchor
+        scrolledAnchorReadAt = .now
         return placed.isAwaitingRows
     }
 
