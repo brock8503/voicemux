@@ -129,6 +129,9 @@ final class TmuxTerminalSession: ObservableObject {
             onPaneCleared: { paneID, scannedAt in
                 MainActor.assumeIsolated { relay.target?.handlePaneCleared(paneID, scannedAt: scannedAt) }
             },
+            onPanePaused: { paneID in
+                MainActor.assumeIsolated { relay.target?.handlePanePaused(paneID) }
+            },
             onPaneRenderHoldTimedOut: { paneID, endedAt in
                 MainActor.assumeIsolated { relay.target?.handlePaneRenderHoldTimedOut(paneID, endedAt: endedAt) }
             },
@@ -319,6 +322,12 @@ final class TmuxTerminalSession: ObservableObject {
 
     private func markPaneLiveAfterTerminalHandoff(_ paneID: TmuxPaneID) {
         livePaneIDs.insert(paneID)
+    }
+
+    /// tmux paused the pane; its recapture follows and can rewrite its history in place.
+    private func handlePanePaused(_ paneID: TmuxPaneID) {
+        guard !isShutDown, let surface = surfacesByPaneID[paneID] else { return }
+        surface.renderer.notePanePaused()
     }
 
     /// The pane's output cleared its screen and history, about to be reprinted: a pane on screen holds its frame.

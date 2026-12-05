@@ -219,6 +219,9 @@ final class TmuxSessionController: @unchecked Sendable {
         /// A pane's output cleared its screen and history (`TmuxClearScanner`), found at the instant given, before
         /// that output is fed.
         var onPaneCleared: @Sendable (TmuxPaneID, ContinuousClock.Instant) -> Void = { _, _ in }
+        /// tmux paused a pane (`%pause`), found before that output is fed: the client recaptures it, which can rewrite
+        /// its history in place.
+        var onPanePaused: @Sendable (TmuxPaneID) -> Void = { _ in }
         /// A pane's synchronized output ran past `renderHoldTimeout` and is ended at the instant given, before the
         /// pane's renderer is woken to draw what it kept back.
         var onPaneRenderHoldTimedOut: @Sendable (TmuxPaneID, ContinuousClock.Instant) -> Void = { _, _ in }
@@ -303,6 +306,7 @@ final class TmuxSessionController: @unchecked Sendable {
     private var loggedPassthroughBreaks: [TmuxPaneID: UInt32] = [:]
     /// Finds the full clears in the bytes `pump` feeds, across its chunks.
     private var clearScanner = TmuxClearScanner()
+    private var pauseScanner = TmuxPauseScanner()
     private var requestsByToken: [UInt64: OutstandingRequest] = [:]
     private var deferredNavigationIntent: NavigationIntent?
     private var successfulMutationRequiredAfterRevision: UInt64?
@@ -565,6 +569,10 @@ final class TmuxSessionController: @unchecked Sendable {
             if !cleared.isEmpty {
                 let scannedAt = ContinuousClock.now
                 DispatchQueue.main.async { for paneID in cleared { self.callbacks.onPaneCleared(paneID, scannedAt) } }
+            }
+            let paused = pauseScanner.scan(data)
+            if !paused.isEmpty {
+                DispatchQueue.main.async { for paneID in paused { self.callbacks.onPanePaused(paneID) } }
             }
             let result = data.withUnsafeBytes { bytes in
                 ghostty_tmux_client_feed(

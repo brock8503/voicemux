@@ -368,6 +368,8 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         defer { fixture.window.isHidden = true }
         fixture.session.handleStateForTesting(.ready)
         try await fillScrollback(fixture, lines: 200)
+        // The output's last change reaches main up to a display frame later.
+        try await Task.sleep(for: .milliseconds(100))
         let renderer = fixture.surface.renderer
         let managed = try XCTUnwrap(renderer.managedSurface)
         let store = VoiceMuxLogger.shared.store
@@ -392,6 +394,38 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
 
         let released = logLines(store).first { $0.contains(" anchor.released ") } ?? "no anchor.released"
         XCTAssertTrue(released.contains(" searches=4 "), released)
+        XCTAssertTrue(released.contains(" skipped=1"), released)
+
+        await fixture.session.shutdown()
+    }
+
+    /// tmux's pause of the pane (`%pause`) comes before the client's recapture of it, which can rewrite its history
+    /// in place: a held place whose search found nothing searches again after it.
+    func testAPauseOfThePaneMakesAHeldPlaceSearchAgain() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        // The output's last change reaches main up to a display frame later.
+        try await Task.sleep(for: .milliseconds(100))
+        let managed = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        let controller = try XCTUnwrap(fixture.session.controller)
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+        let anchor = GhosttyKeptScrollAnchor(
+            position: .rowsAboveBottom(60, cellOffset: 0), topRows: ["not back yet", "nor this", "nor that"]
+        )
+        XCTAssertTrue(managed.restore(anchor), "rows not there are awaited")
+
+        managed.terminalDidChange()
+        managed.terminalDidChange()
+        controller.pump(Data("%pause %0\n".utf8))
+        await drain(controller)
+        managed.terminalDidChange()
+        managed.releaseHeldAnchor()
+
+        let released = logLines(store).first { $0.contains(" anchor.released ") } ?? "no anchor.released"
+        XCTAssertTrue(released.contains(" searches=2 "), released)
         XCTAssertTrue(released.contains(" skipped=1"), released)
 
         await fixture.session.shutdown()

@@ -797,6 +797,12 @@ final class TerminalPaneRenderer {
         case late
     }
 
+    /// tmux paused the pane (`TmuxPauseScanner`): the client's recapture of it follows, and can rewrite its history in
+    /// place (`GhosttyManagedSurface.noteHistoryRewritten`).
+    func notePanePaused() {
+        managedSurface?.noteHistoryRewritten()
+    }
+
     /// The pane's output cleared its screen and history (`TmuxClearScanner`) at `scannedAt`, as Ink does before
     /// it reprints, and the chunk that does was fed after this was sent. A pane on screen holds the frame it shows
     /// over the reprint, if the clear arrived on time to find that frame still from before it: at its bottom, or
