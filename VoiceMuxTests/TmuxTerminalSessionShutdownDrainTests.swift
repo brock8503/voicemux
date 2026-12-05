@@ -384,6 +384,18 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// A pane keeps a long history: 6,000 printed lines stay scrollable, where the old 10 KB scrollback kept one
+    /// or two thousand.
+    func testAPaneKeepsMoreThanFiveThousandRowsOfHistory() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 6_000)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        XCTAssertGreaterThan(surface.scrollState.total, 6_000, "\(surface.scrollState)")
+        await fixture.session.shutdown()
+    }
+
     /// tmux rehydrates a pane whose size its terminal couldn't follow, which erases the pane's history and
     /// replays it. A viewport the user had scrolled up stays the same rows above the bottom instead of
     /// landing at the top, as does the position a reconnect restored; a pane at the bottom stays there.

@@ -4,13 +4,13 @@ import XCTest
 @testable import VoiceMux
 
 /// A pane whose history is coloured cell by cell answers the attach's history capture with more than the parser
-/// keeps (tmux 3.6a sends 1.77 MB for 2,000 such rows at 83 columns). The session still attaches, the history
-/// is captured again with fewer rows, so the pane keeps its newest history rather than none, and the log says what
-/// was lost.
+/// keeps (tmux 3.6a sends 1.77 MB for 2,000 such rows at 83 columns, and the attach asks for 5,000). The session
+/// still attaches, the history is captured again with half the rows, so the pane keeps its newest history rather
+/// than none, and the log says what was lost.
 @MainActor
 final class TmuxHistoryCaptureLimitTests: TmuxControllerTestCase {
-    /// The pane-state scan's line for pane 0: 83 by 44 at the prompt, with 2,000 rows of history.
-    static let paneState = "%0;83;44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;2000;0;43;8,16;zsh;/tmp\n"
+    /// The pane-state scan's line for pane 0: 83 by 44 at the prompt, with 5,000 rows of history.
+    static let paneState = "%0;83;44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;5000;0;43;8,16;zsh;/tmp\n"
 
     func testAnOversizedHistoryCaptureIsRetriedWithFewerRows() async throws {
         let states = StateLog()
@@ -27,7 +27,7 @@ final class TmuxHistoryCaptureLimitTests: TmuxControllerTestCase {
         var captured = false
         let replies = harness.hydrationCommands.enumerated().map { index, command -> String in
             let number = harness.firstHydrationCommandNumber + index
-            let isHistory = command.contains("capture-pane -p -e -N -q -S -2000")
+            let isHistory = command.contains("capture-pane -p -e -N -q -S -\(TmuxSessionController.historyLineLimit)")
             captured = captured || isHistory
             let body: String
             if isHistory {
@@ -48,13 +48,13 @@ final class TmuxHistoryCaptureLimitTests: TmuxControllerTestCase {
 
         XCTAssertEqual(states.all.last, "ready", "\(states.all)")
         let writes = harness.recorder.takeStrings().joined()
-        XCTAssertTrue(writes.contains("capture-pane -p -e -N -q -S -1000 -E -1 -t %0"), writes)
+        XCTAssertTrue(writes.contains("capture-pane -p -e -N -q -S -2500 -E -1 -t %0"), writes)
 
         store.flush()
         let log = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
         let dropped = log.split(separator: "\n").first { $0.contains(" history.dropped ") }.map(String.init) ?? ""
         XCTAssertTrue(dropped.contains(" warning terminal history.dropped reason=reply_too_large pane=0 "
-            + "requested_rows=2000 kept_rows=1000 bytes="), log)
+            + "requested_rows=5000 kept_rows=2500 bytes="), log)
         let bytes = dropped.split(separator: " ").first { $0.hasPrefix("bytes=") }.flatMap { Int($0.dropFirst(6)) }
         XCTAssertGreaterThan(bytes ?? 0, 1_048_576, dropped)
     }

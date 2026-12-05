@@ -318,6 +318,13 @@ final class TmuxSessionController: @unchecked Sendable {
     /// hold after one second.
     static let defaultRenderHoldTimeout: DispatchTimeInterval = .seconds(1)
 
+    /// History rows captured for each pane when it attaches (tmux keeps 2,000 by default; users raise it).
+    static let historyLineLimit = 5_000
+    /// Bytes of scrollback each pane's terminal keeps. Ghostty counts page memory, about 9 bytes a cell whatever
+    /// the text (4 MB held 5,443 rows of 83 columns), so 6 MB keeps about 8,000 rows at 83 columns and 5,500 at 120:
+    /// the captured history with room for what streams in after. 7 panes are at most 42 MB.
+    static let maxScrollbackBytes = 6 * 1024 * 1024
+
     init(
         callbacks: Callbacks,
         zoomOwner: TmuxZoomOwner? = nil,
@@ -400,8 +407,8 @@ final class TmuxSessionController: @unchecked Sendable {
                 controller.handleAction(action.pointee)
             }
             config.history_line_limit_is_set = true
-            config.history_line_limit = 2_000
-            config.max_scrollback = 10_000
+            config.history_line_limit = Self.historyLineLimit
+            config.max_scrollback = Self.maxScrollbackBytes
             config.initial_columns = columns
             config.initial_rows = rows
 

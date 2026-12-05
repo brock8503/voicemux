@@ -4138,6 +4138,39 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         try assertReconnectKeepsTheScrolledLines(printedWhileAway: 0, disturbed: true, historyComesLate: true)
     }
 
+    /// A reconnect brings back at least 5,000 rows of a long history (8,000 printed lines), not the one or two
+    /// thousand the old limits kept.
+    @MainActor
+    func testAReconnectKeepsFiveThousandRowsOfHistory() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "8000"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "16"
+        app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_POSITION"] = "1"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        let terminal = app.otherElements["terminal.screen"].firstMatch
+        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        let position = app.otherElements["terminal.scroll.position"].firstMatch
+        XCTAssertTrue(position.waitForExistence(timeout: 10))
+
+        let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
+        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
+        // "rows above the bottom/rows|top row": the rows the reconnected pane holds.
+        let deadline = Date().addingTimeInterval(10)
+        var rows = 0
+        var shown = ""
+        repeat {
+            shown = position.value as? String ?? ""
+            let counts = (shown.split(separator: "|").first ?? "").split(separator: "/").compactMap { Int($0) }
+            rows = counts.count == 2 ? counts[1] : 0
+            if rows >= 5_000 { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        } while Date() < deadline
+        attach(app.screenshot(), named: "after-\(shown)")
+        XCTAssertGreaterThanOrEqual(rows, 5_000, "rows after the reconnect: \(shown)")
+    }
+
     /// A second finger's tap on the scroll to bottom button while the first is still dragging the pane takes it
     /// to the bottom, and the drag, which goes on after the tap, doesn't carry it back up.
     @MainActor

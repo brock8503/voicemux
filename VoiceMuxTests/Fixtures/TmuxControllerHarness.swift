@@ -156,7 +156,7 @@ class TmuxControllerTestCase: XCTestCase {
             + "#{mouse_sgr_flag};#{history_size};"
             + "#{scroll_region_upper};#{scroll_region_lower};#{pane_tabs};"
             + "#{pane_current_command};#{pane_current_path}'"
-            + " ; capture-pane -p -e -N -q -S -2000 -E -1 -t %\(paneID)"
+            + " ; capture-pane -p -e -N -q -S -\(TmuxSessionController.historyLineLimit) -E -1 -t %\(paneID)"
             + " ; capture-pane -p -e -N -a -q -t %\(paneID)"
             + " ; capture-pane -p -e -N -q -t %\(paneID)"
             + " ; capture-pane -p -P -C -t %\(paneID)\n"
