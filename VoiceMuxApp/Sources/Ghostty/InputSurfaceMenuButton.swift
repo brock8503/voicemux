@@ -1,8 +1,10 @@
 import SwiftUI
+import UIKit
 
-/// A toolbar item that opens a tmux menu (`@voicemux-menu-<name>`): its label in the toolbar keys' font with a
-/// small chevron, and a dropdown of the menu's aliases in the order the menu lists them. An entry shows its symbol
-/// only when every entry has one. Tapping an entry runs that alias through `onRunItem`, the toolbar's own path.
+/// A toolbar item that opens a tmux menu (`@voicemux-menu-<name>`): a `ToolbarMenuKey`, its label in the toolbar
+/// keys' font with a small chevron that turns up while the menu is open, and a dropdown of the menu's aliases in the
+/// order the menu lists them. An entry shows its symbol only when every entry has one. Tapping an entry runs that
+/// alias through `onRunItem`, the toolbar's own path.
 struct InputSurfaceMenuButton: View {
     let item: InputSurfaceItem
     let menu: TmuxMenu
@@ -21,54 +23,44 @@ struct InputSurfaceMenuButton: View {
     let onRunItem: (InputSurfaceItem) -> Bool
 
     var body: some View {
-        Menu {
-            ForEach(Array(menu.entries.enumerated()), id: \.offset) { index, entry in
-                switch entry {
-                case .alias(let alias):
-                    Button {
-                        _ = onRunItem(item.menuEntryItem(alias, at: index))
-                    } label: {
-                        if menu.showsIcons, let symbol = alias.symbol {
-                            Label(alias.label, systemImage: symbol)
-                        } else {
-                            Text(alias.label)
-                        }
-                    }
-                    .accessibilityLabel(alias.label)
-                    .accessibilityHint(alias.hint ?? "")
-                    .accessibilityIdentifier("\(accessibilityIdentifier).entry.\(index)")
-                case .divider:
-                    Divider()
-                }
-            }
-        } label: {
-            HStack(spacing: GhosttyKeyboardChromeSizing.toolbarMenuChevronSpacing) {
-                Text(item.label)
-                    .font(VoiceMuxFont.fixed(fontSize, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-                    .accessibilityHidden(true)
-            }
-            .foregroundStyle(GhosttyPhoneChromePalette.chromeForeground)
-            .frame(width: width, height: height)
-            .padding(.vertical, verticalTouchPadding)
-            .padding(.leading, touchInsets.leading)
-            .padding(.trailing, touchInsets.trailing)
-            .contentShape(Rectangle())
-        }
-        .menuOrder(.fixed)
-        .tint(GhosttyPhoneChromePalette.chromeForeground)
-        .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.42)
-        .accessibilityLabel(item.label)
-        .accessibilityHint(accessibilityHint)
-        .accessibilityIdentifier(accessibilityIdentifier)
-        .accessibilityActions {
-            if isEnabled, let onShowShortcuts {
-                Button("Open Shortcuts", action: onShowShortcuts)
+        ToolbarMenuKey(
+            title: item.label,
+            fontSize: fontSize,
+            width: width,
+            height: height,
+            touchInsets: touchInsets,
+            verticalTouchPadding: verticalTouchPadding,
+            isEnabled: isEnabled,
+            accessibilityLabel: item.label,
+            accessibilityHint: accessibilityHint,
+            accessibilityIdentifier: accessibilityIdentifier,
+            onShowShortcuts: isEnabled ? onShowShortcuts : nil,
+            elements: { menuElements() }
+        )
+    }
+
+    /// The menu's aliases in its order, each run of them between dividers a section of its own.
+    private func menuElements() -> [UIMenuElement] {
+        var sections: [[UIMenuElement]] = [[]]
+        for (index, entry) in menu.entries.enumerated() {
+            switch entry {
+            case .alias(let alias):
+                sections[sections.count - 1].append(action(alias, at: index))
+            case .divider:
+                sections.append([])
             }
         }
+        guard sections.count > 1 else { return sections[0] }
+        return sections.map { UIMenu(options: .displayInline, children: $0) }
+    }
+
+    private func action(_ alias: TmuxAlias, at index: Int) -> UIAction {
+        let image = menu.showsIcons ? alias.symbol.flatMap { UIImage(systemName: $0) } : nil
+        let entryItem = item.menuEntryItem(alias, at: index)
+        let run = onRunItem
+        let action = UIAction(title: alias.label, image: image) { _ in _ = run(entryItem) }
+        action.accessibilityHint = alias.hint
+        action.accessibilityIdentifier = "\(accessibilityIdentifier).entry.\(index)"
+        return action
     }
 }

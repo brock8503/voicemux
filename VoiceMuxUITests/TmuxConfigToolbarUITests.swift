@@ -328,4 +328,49 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         diff.tap()
         waitForReceivedInput(#"git diff\r"#)
     }
+
+    /// A tmux menu's chevron turns up while its dropdown is open, as the history key's does: VoiceOver reads the key
+    /// as "Open" then, and as nothing once a pick or a tap outside closes it.
+    func testTmuxMenuChevronTurnsUpWhileOpen() {
+        launchWithTmuxOptions([
+            "@voicemux-toolbar-default": "esc @git",
+            "@voicemux-menu-git": #"label=git items="@status - @diff""#,
+            "@voicemux-alias-status": #"label=status send="git status{Enter}""#,
+            "@voicemux-alias-diff": #"label=diff send="git diff{Enter}""#,
+        ])
+
+        let git = key(1)
+        XCTAssertTrue(git.waitForExistence(timeout: 10))
+        let labelled = expectation(for: NSPredicate(format: "label == %@", "git"), evaluatedWith: git)
+        XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 10), .completed, "the toolbar has no git menu")
+        XCTAssertEqual(git.value as? String ?? "", "", "the closed menu reads as open")
+
+        git.tap()
+        let diff = app.buttons["diff"]
+        XCTAssertTrue(diff.waitForExistence(timeout: 5), "the menu didn't open")
+        waitForMenuValue(of: git, "Open", "the chevron didn't turn up while the menu is open")
+        XCTAssertEqual(
+            app.buttons["terminal.toolbar-key.1.entry.2"].label, "diff", "the entry isn't found by its identifier"
+        )
+        saveScreenshot(named: "toolbar-menu-chevron-open")
+
+        diff.tap()
+        waitForReceivedInput(#"git diff\r"#)
+        waitForMenuValue(of: git, "", "the chevron didn't turn back after a pick")
+
+        git.tap()
+        XCTAssertTrue(diff.waitForExistence(timeout: 5), "the menu didn't open again")
+        waitForMenuValue(of: git, "Open", "the chevron didn't turn up the second time")
+        app.otherElements["terminal.screen"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+        XCTAssertTrue(diff.waitForNonExistence(timeout: 5), "a tap outside didn't close the menu")
+        waitForMenuValue(of: git, "", "the chevron didn't turn back after a tap outside")
+    }
+
+    private func waitForMenuValue(
+        of key: XCUIElement, _ expected: String, _ message: String, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let matches = NSPredicate { _, _ in (key.value as? String ?? "") == expected }
+        let result = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: matches, object: nil)], timeout: 3)
+        XCTAssertEqual(result, .completed, "\(message); value \(String(describing: key.value))", file: file, line: line)
+    }
 }
