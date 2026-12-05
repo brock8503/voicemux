@@ -73,15 +73,47 @@ final class ComposerSpellingTests: XCTestCase {
         XCTAssertEqual(miss.location, 0, "didn't catch the misspelling")
     }
 
-    /// Spelling is underlined, but nothing rewrites what is typed: no autocorrect, smart quotes, dashes or
-    /// spacing, which would turn `--` into a dash or `'` into a curly quote.
-    func testTheComposerTraitsUnderlineWithoutRewriting() {
+    /// Nothing rewrites what is typed, and iOS's own checker is off: its suggestion bar would make the keyboard
+    /// taller in the composer than in the terminal.
+    func testTheComposerTraitsRewriteNothingAndLeaveTheSystemCheckerOff() {
         let textView = UITextView()
         ComposerSpellCheckingTraits.apply(to: textView)
-        XCTAssertEqual(textView.spellCheckingType, .yes)
+        XCTAssertEqual(textView.spellCheckingType, .no)
         XCTAssertEqual(textView.autocorrectionType, .no)
         XCTAssertEqual(textView.smartQuotesType, .no)
         XCTAssertEqual(textView.smartDashesType, .no)
         XCTAssertEqual(textView.smartInsertDeleteType, .no)
+    }
+
+    /// Only plain words are checked: flags, paths, variables, file names, capitals and camel case are shell.
+    func testOnlyPlainWordsAreChecked() {
+        let text = "please (refacter), the --scrol ./scrol/x $SCROL SCROL fooBar a.txt `scrol` v2 don't" as NSString
+        let words = ComposerSpellChecker.checkableWords(in: text).map { text.substring(with: $0) }
+        XCTAssertEqual(words, ["please", "refacter", "the", "don't"])
+    }
+
+    func testMisspellingsSkipShellWordsAndTheWordBeingTyped() {
+        let checker = ComposerSpellChecker(vocabulary: ComposerVocabulary(), language: "en_US")
+        let text = "please refacter the scrol anchor, then run grep kubectl and rg"
+        XCTAssertEqual(checker.misspellings(in: text).map(\.word), ["refacter", "scrol"])
+
+        let typing = "run the scrol"
+        XCTAssertEqual(checker.misspellings(in: typing, typingAt: (typing as NSString).length), [],
+                       "flagged the word still being typed")
+        XCTAssertEqual(checker.misspellings(in: typing).map(\.word), ["scrol"])
+    }
+
+    func testGuessesOfferTheRightWordAndIgnoreClearsTheFlag() {
+        let vocabulary = ComposerVocabulary()
+        let checker = ComposerSpellChecker(vocabulary: vocabulary, language: "en_US")
+        let text = "please refacter it"
+        let miss = try! XCTUnwrap(checker.misspellings(in: text).first)
+        XCTAssertEqual(miss.range, NSRange(location: 7, length: 8))
+        let guesses = checker.guesses(for: miss, in: text)
+        XCTAssertTrue(guesses.contains("refactor"), "\(guesses)")
+        XCTAssertLessThanOrEqual(guesses.count, 3)
+
+        vocabulary.ignore("Refacter")
+        XCTAssertEqual(checker.misspellings(in: text), [])
     }
 }

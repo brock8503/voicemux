@@ -258,6 +258,10 @@ struct GhosttyComposeBar: View {
     @State private var isShowingKeyboardDismissHint = false
     /// How much taller the text field is than its lines, as a short draft leaves it.
     @State private var textExcessHeight: CGFloat = 0
+    /// The red underline and the bar of replacements for the word the caret is on.
+    @StateObject private var spelling = ComposerSpellingModel(
+        publishesFlaggedWords: VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TESTING"] == "1"
+    )
     @State private var hasCommittedKeyboardDismissDrag = false
     /// The open attachment menu, or `nil` while it is closed.
     @State private var attachmentMenu: GhosttyComposerAttachmentMenuModel?
@@ -426,6 +430,27 @@ struct GhosttyComposeBar: View {
                 GhosttyComposeBarPerfMarker(
                     value: GhosttySurfaceScreenPerfProbe.markerValue
                 )
+            }
+        }
+#endif
+        // Above the bar, over the terminal, so offering choices doesn't move the composer.
+        .overlay(alignment: .top) {
+            if let choices = spelling.choices, allowsInput, !dictationPhase.isActive {
+                ComposerSpellingBar(
+                    choices: choices,
+                    accent: Color(uiColor: AgentAccent.uiColor(.fill, theme: appTheme)),
+                    identifier: options.identifier(".spelling"),
+                    onPick: { spelling.pick($0) },
+                    onIgnore: { spelling.ignore() }
+                )
+                .offset(y: -(ComposerSpellingBar.height + 10))
+                .transition(.opacity.animation(.easeOut(duration: 0.12)))
+            }
+        }
+#if DEBUG
+        .overlay {
+            if VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TESTING"] == "1" {
+                ComposerSpellingTestMarker(model: spelling, identifier: options.identifier(".spelling.flagged"))
             }
         }
 #endif
@@ -640,6 +665,7 @@ struct GhosttyComposeBar: View {
             ZStack(alignment: .topLeading) {
                 GhosttyComposerTextView(
                     text: $composer.draft,
+                    spelling: spelling,
                     caretColor: AgentAccent.uiColor(.fill, theme: appTheme),
                     allowsUserEdits: allowsInput
                         && !dictationPhase.isActive,
@@ -1051,6 +1077,7 @@ private struct GhosttyComposerClearButton: View {
 
 private struct GhosttyComposerTextView: UIViewRepresentable {
     @Binding var text: String
+    let spelling: ComposerSpellingModel
     let caretColor: UIColor
     let allowsUserEdits: Bool
     let wantsFirstResponder: Bool
@@ -1088,13 +1115,11 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         textView.textColor = .label
         textView.tintColor = caretColor
         textView.autocapitalizationType = .none
-        textView.autocorrectionType = .no
-        // Keep the keyboard's assistance geometry identical when ownership
-        // moves between the terminal and composer responders.
-        textView.spellCheckingType = .no
-        textView.smartDashesType = .no
-        textView.smartQuotesType = .no
-        textView.smartInsertDeleteType = .no
+        // Nothing rewrites shell text, and iOS's checker stays off so the keyboard keeps the terminal's height;
+        // `spelling` draws its own underline.
+        ComposerSpellCheckingTraits.apply(to: textView)
+        let coordinator = context.coordinator
+        spelling.onTextReplaced = { [weak coordinator] text in coordinator?.parent.text = text }
         textView.textContainerInset = UIEdgeInsets(top: 5, left: 0, bottom: 5, right: 0)
         textView.textContainer.lineFragmentPadding = 4
         textView.isScrollEnabled = false
@@ -1126,11 +1151,14 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         responderHandoff.register(textView, as: .composer)
 
         if textView.text != text {
+            context.coordinator.isSettingText = true
             textView.text = text
             textView.selectedRange = NSRange(
                 location: textView.text.utf16.count,
                 length: 0
             )
+            context.coordinator.isSettingText = false
+            spelling.textWasReplaced(in: textView)
         }
 
         context.coordinator.reconcileFirstResponder(
@@ -1168,6 +1196,10 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         var parent: GhosttyComposerTextView
         private var appliedActivationToken = -1
         private var reconciliationGeneration: UInt64 = 0
+        /// Set while the text is set from the draft, so the caret's move isn't taken for a tap.
+        var isSettingText = false
+        /// Set from a keystroke until its changes land, so the caret's move isn't taken for a tap.
+        private var isTyping = false
 
         init(parent: GhosttyComposerTextView) {
             self.parent = parent
@@ -1178,7 +1210,13 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
+            parent.spelling.dismiss()
             parent.onEndEditing?()
+        }
+
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            guard !isTyping, !isSettingText else { return }
+            parent.spelling.selectionDidChange(in: textView)
         }
 
         func textViewDidChange(_ textView: UITextView) {
@@ -1187,6 +1225,8 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
 #endif
             parent.text = textView.text
             textView.invalidateIntrinsicContentSize()
+            parent.spelling.textDidChange(in: textView)
+            DispatchQueue.main.async { [weak self] in self?.isTyping = false }
         }
 
         func textView(
@@ -1194,7 +1234,8 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
             shouldChangeTextIn range: NSRange,
             replacementText text: String
         ) -> Bool {
-            parent.allowsUserEdits
+            if parent.allowsUserEdits { isTyping = true }
+            return parent.allowsUserEdits
         }
 
         func reconcileFirstResponder(
@@ -1870,3 +1911,75 @@ struct GhosttyComposerAttachmentMenu: View {
             .map { model.items[$0] }
     }
 }
+
+/// The choices for an underlined word, in a glass capsule above the composer: its replacements, the best in the
+/// accent, then Ignore.
+private struct ComposerSpellingBar: View {
+    let choices: ComposerSpellingModel.Choices
+    let accent: Color
+    let identifier: String
+    let onPick: (String) -> Void
+    let onIgnore: () -> Void
+
+    static let height: CGFloat = 40
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(choices.guesses.enumerated()), id: \.offset) { index, guess in
+                choice(guess, color: index == 0 ? accent : .primary) { onPick(guess) }
+                    .accessibilityLabel("Replace with \(guess)")
+                    .accessibilityIdentifier("\(identifier).guess.\(index)")
+                divider
+            }
+            choice(choices.guesses.isEmpty ? "No Guesses \u{00B7} Ignore" : "Ignore", color: .primary, action: onIgnore)
+                .accessibilityLabel("Ignore \(choices.misspelling.word)")
+                .accessibilityIdentifier("\(identifier).ignore")
+        }
+        .padding(.horizontal, 4)
+        .frame(height: Self.height)
+        .ghosttyChromeGlass(in: Capsule(), isInteractive: false)
+        .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Spelling of \(choices.misspelling.word)")
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func choice(_ title: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button {
+            Haptic.chromeControlPress()
+            action()
+        } label: {
+            Text(title)
+                .font(VoiceMuxFont.terminalInput)
+                .foregroundStyle(color)
+                .padding(.horizontal, 12)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var divider: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.14))
+            .frame(width: 0.5, height: 20)
+    }
+}
+
+#if DEBUG
+/// Under UI testing, the words the composer underlines: XCUITest can't see an underline.
+private struct ComposerSpellingTestMarker: View {
+    @ObservedObject var model: ComposerSpellingModel
+    let identifier: String
+
+    var body: some View {
+        Color.clear
+            .frame(width: 1, height: 1)
+            .allowsHitTesting(false)
+            .accessibilityElement()
+            .accessibilityLabel("Underlined words")
+            .accessibilityValue(model.flaggedWords.joined(separator: " "))
+            .accessibilityIdentifier(identifier)
+    }
+}
+#endif

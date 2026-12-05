@@ -1,15 +1,103 @@
 import UIKit
 
-/// How the composers check spelling: iOS's red underline on unknown words, and nothing that rewrites what is
-/// typed. Autocorrect and the smart quotes, dashes and spacing all change shell text (`--` to an en dash, `'` to
-/// a curly quote), so they stay off.
+/// The composers' text settings: nothing rewrites what is typed, since autocorrect and the smart quotes, dashes
+/// and spacing all change shell text (`--` to an en dash, `'` to a curly quote). iOS's own spell checking stays
+/// off too: it adds a suggestion bar that makes the keyboard 27 points taller in the composer than in the
+/// terminal, so the keyboard would jump each time focus moved. `ComposerSpellChecker` underlines instead.
 enum ComposerSpellCheckingTraits {
     @MainActor static func apply(to textView: UITextView) {
-        textView.spellCheckingType = .yes
+        textView.spellCheckingType = .no
         textView.autocorrectionType = .no
         textView.smartQuotesType = .no
         textView.smartDashesType = .no
         textView.smartInsertDeleteType = .no
+    }
+}
+
+/// A word the composer underlines, by its UTF-16 range in the draft.
+struct ComposerMisspelling: Equatable {
+    let range: NSRange
+    let word: String
+}
+
+/// Finds the misspelled words in a draft, with UITextChecker and the shell vocabulary, and the replacements to
+/// offer. Only plain words are checked: a token with a digit, a slash, a dash, a dot inside it, a `$` or any
+/// other symbol is shell syntax (a flag, a path, a variable, a file name), as is one in capitals or camel case.
+@MainActor final class ComposerSpellChecker {
+    static let shared = ComposerSpellChecker()
+
+    let vocabulary: ComposerVocabulary
+    private let checker = UITextChecker()
+    let language: String
+
+    init(vocabulary: ComposerVocabulary = .shared, language: String? = nil) {
+        self.vocabulary = vocabulary
+        self.language = language ?? Self.preferredLanguage()
+        vocabulary.refresh()
+    }
+
+    /// The draft's misspelled words. A word that ends at `typingAt`, the caret just after a keystroke, is left
+    /// until the user moves on from it, as iOS does.
+    func misspellings(in text: String, typingAt caret: Int? = nil) -> [ComposerMisspelling] {
+        let string = text as NSString
+        var found: [ComposerMisspelling] = []
+        for word in Self.checkableWords(in: string) where NSMaxRange(word) != caret {
+            let candidate = string.substring(with: word)
+            guard !vocabulary.isIgnored(candidate) else { continue }
+            let miss = checker.rangeOfMisspelledWord(
+                in: text, range: word, startingAt: word.location, wrap: false, language: language
+            )
+            if miss.location != NSNotFound {
+                found.append(ComposerMisspelling(range: word, word: candidate))
+            }
+        }
+        return found
+    }
+
+    /// Up to three replacements for `misspelling`, best first.
+    func guesses(for misspelling: ComposerMisspelling, in text: String) -> [String] {
+        let guesses = checker.guesses(forWordRange: misspelling.range, in: text, language: language) ?? []
+        return Array(guesses.prefix(3))
+    }
+
+    /// The plain words of `string`: each whitespace-separated token, less the punctuation around it, when what
+    /// is left is letters and apostrophes, not all capitals and not camel case.
+    static func checkableWords(in string: NSString) -> [NSRange] {
+        let edges = CharacterSet(charactersIn: ".,;:!?\"'()[]{}<>")
+        var words: [NSRange] = []
+        for match in tokenPattern.matches(in: string as String, range: NSRange(location: 0, length: string.length)) {
+            var range = match.range
+            while range.length > 0,
+                  let scalar = UnicodeScalar(string.character(at: range.location)), edges.contains(scalar) {
+                range.location += 1
+                range.length -= 1
+            }
+            while range.length > 0,
+                  let scalar = UnicodeScalar(string.character(at: NSMaxRange(range) - 1)), edges.contains(scalar) {
+                range.length -= 1
+            }
+            guard range.length > 1 else { continue }
+            let word = string.substring(with: range)
+            guard word.allSatisfy({ $0.isLetter || $0 == "'" }) else { continue }
+            let rest = word.dropFirst()
+            // PATH, HEAD; fooBar.
+            guard word != word.uppercased(), !rest.contains(where: \.isUppercase) else { continue }
+            words.append(range)
+        }
+        return words
+    }
+
+    private static let tokenPattern = try! NSRegularExpression(pattern: "\\S+")
+
+    /// The user's first language that the checker has, else English.
+    private static func preferredLanguage() -> String {
+        let available = UITextChecker.availableLanguages
+        for language in Locale.preferredLanguages {
+            let code = language.replacingOccurrences(of: "-", with: "_")
+            if available.contains(code) { return code }
+            if let match = available.first(where: { $0.hasPrefix(String(code.prefix(2))) }) { return match }
+        }
+        return available.contains("en_US") ? "en_US" : (available.first ?? "en_US")
     }
 }
 
@@ -60,6 +148,18 @@ enum ComposerSpellCheckingTraits {
         if added > 0 {
             VoiceMuxLog.info(.app, "spelling.learned", ["count": added])
         }
+    }
+
+    private var ignored: Set<String> = []
+
+    /// Ignore leaves a word alone in every composer until the app quits, as iOS's Ignore does.
+    func ignore(_ word: String) {
+        ignored.insert(word.lowercased())
+        VoiceMuxLog.info(.app, "spelling.ignore", ["ignored": ignored.count])
+    }
+
+    func isIgnored(_ word: String) -> Bool {
+        ignored.contains(word.lowercased())
     }
 
     /// Every word taught so far, for the tests.
@@ -115,4 +215,135 @@ enum ShellWordList {
         "--save-dev", "--frozen-lockfile", "--watch", "--release", "--debug", "--quiet", "--output", "--json",
         "--namespace", "--context", "--selector", "--rm", "--detach", "--env", "--volume", "--workdir",
     ]
+}
+
+/// One composer's spelling: it draws the red underline on the text view and, when the caret lands on an
+/// underlined word, offers that word's replacements and Ignore in the bar above the composer.
+@MainActor final class ComposerSpellingModel: ObservableObject {
+    struct Choices: Equatable {
+        let misspelling: ComposerMisspelling
+        let guesses: [String]
+    }
+
+    @Published private(set) var choices: Choices?
+    /// The underlined words, for the UI tests' marker: XCUITest can't see an underline.
+    @Published private(set) var flaggedWords: [String] = []
+
+    let checker: ComposerSpellChecker
+    private weak var textView: UITextView?
+    private var misspellings: [ComposerMisspelling] = []
+    /// Told the text after a replacement, so the draft's binding follows.
+    var onTextReplaced: ((String) -> Void)?
+    private let publishesFlaggedWords: Bool
+
+    init(checker: ComposerSpellChecker = .shared, publishesFlaggedWords: Bool = false) {
+        self.checker = checker
+        self.publishesFlaggedWords = publishesFlaggedWords
+    }
+
+    static let underline: [NSAttributedString.Key: Any] = [
+        .underlineStyle: NSUnderlineStyle.single.rawValue | NSUnderlineStyle.patternDot.rawValue,
+        .underlineColor: UIColor.systemRed,
+    ]
+
+    /// After a keystroke: the word being typed isn't judged until the user moves on.
+    func textDidChange(in textView: UITextView) {
+        let caret = textView.selectedRange
+        recheck(textView, typingAt: caret.length == 0 ? caret.location : nil)
+        choices = nil
+    }
+
+    /// After the text was set from outside (a send cleared it, dictation filled it).
+    func textWasReplaced(in textView: UITextView) {
+        recheck(textView, typingAt: nil)
+        choices = nil
+    }
+
+    /// The caret moved by a tap or an arrow key, not by typing: the words are judged again, and when the caret
+    /// is on an underlined word its choices are offered.
+    func selectionDidChange(in textView: UITextView) {
+        recheck(textView, typingAt: nil)
+        let caret = textView.selectedRange
+        guard caret.length == 0,
+              let hit = misspellings.first(where: { caret.location >= $0.range.location && caret.location <= NSMaxRange($0.range) })
+        else {
+            choices = nil
+            return
+        }
+        guard choices?.misspelling != hit else { return }
+        choices = Choices(misspelling: hit, guesses: checker.guesses(for: hit, in: textView.text))
+    }
+
+    func dismiss() {
+        choices = nil
+    }
+
+    /// Puts `guess` in place of the word, as a typed edit (so it undoes).
+    func pick(_ guess: String) {
+        guard let textView, let choices, let range = currentRange(of: choices.misspelling, in: textView),
+              let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
+              let end = textView.position(from: start, offset: range.length),
+              let textRange = textView.textRange(from: start, to: end) else {
+            dismiss()
+            return
+        }
+        VoiceMuxLog.info(.app, "spelling.pick", ["choice": choices.guesses.firstIndex(of: guess) ?? -1])
+        textView.replace(textRange, withText: guess)
+        onTextReplaced?(textView.text)
+        recheck(textView, typingAt: nil)
+        self.choices = nil
+    }
+
+    /// Leaves the word alone in every composer until the app quits.
+    func ignore() {
+        guard let choices else { return }
+        checker.vocabulary.ignore(choices.misspelling.word)
+        if let textView { recheck(textView, typingAt: nil) }
+        self.choices = nil
+    }
+
+    private func currentRange(of misspelling: ComposerMisspelling, in textView: UITextView) -> NSRange? {
+        let text = textView.text as NSString
+        guard NSMaxRange(misspelling.range) <= text.length,
+              text.substring(with: misspelling.range) == misspelling.word else { return nil }
+        return misspelling.range
+    }
+
+    private func recheck(_ textView: UITextView, typingAt caret: Int?) {
+        self.textView = textView
+        // Not mid-composition: the marked text's own styling is the keyboard's.
+        guard textView.markedTextRange == nil else { return }
+        let found = checker.misspellings(in: textView.text, typingAt: caret)
+        if found != misspellings || !hasDrawn(found, in: textView) {
+            misspellings = found
+            draw(found, in: textView)
+        }
+        if publishesFlaggedWords {
+            let words = found.map(\.word)
+            if words != flaggedWords { flaggedWords = words }
+        }
+    }
+
+    /// Whether the underline is on the text as `found` says: setting the text drops it.
+    private func hasDrawn(_ found: [ComposerMisspelling], in textView: UITextView) -> Bool {
+        let storage = textView.textStorage
+        var drawn: [NSRange] = []
+        storage.enumerateAttribute(.underlineColor, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            if value != nil { drawn.append(range) }
+        }
+        return drawn == found.map(\.range)
+    }
+
+    private func draw(_ found: [ComposerMisspelling], in textView: UITextView) {
+        let storage = textView.textStorage
+        let all = NSRange(location: 0, length: storage.length)
+        storage.beginEditing()
+        for key in Self.underline.keys { storage.removeAttribute(key, range: all) }
+        for miss in found where NSMaxRange(miss.range) <= storage.length {
+            storage.addAttributes(Self.underline, range: miss.range)
+        }
+        storage.endEditing()
+        // What is typed next doesn't carry the underline of the word before it.
+        for key in Self.underline.keys { textView.typingAttributes[key] = nil }
+    }
 }
