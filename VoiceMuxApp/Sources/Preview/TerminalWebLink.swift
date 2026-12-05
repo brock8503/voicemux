@@ -24,46 +24,53 @@ enum TerminalWebLink {
     /// The address printed at `cell`, if the cell is part of one. `rows` are the screen's rows, top first;
     /// `columns` its width.
     static func match(at cell: Cell, rows: [String], columns: Int) -> Match? {
-        guard columns > 0, rows.indices.contains(cell.row), (0..<columns).contains(cell.column) else { return nil }
-        let grid = rows.map { TerminalPreviewTapTarget.cells(of: $0, columns: columns) }
-        guard let tapped = grid[cell.row][cell.column], isURLCharacter(tapped) else { return nil }
+        guard columns > 0 else { return nil }
+        return located(at: cell, grid: rows.map { TerminalPreviewTapTarget.cells(of: $0, columns: columns) })?.match
+    }
+
+    /// The address at `cell` of `grid` (rows of cells, as `TerminalPreviewTapTarget.cells(of:columns:)` makes
+    /// them), with its first and last cells.
+    static func located(at cell: Cell, grid: [[Character?]]) -> (match: Match, start: Cell, end: Cell)? {
+        guard let columns = grid.first?.count, columns > 0, grid.indices.contains(cell.row),
+              (0..<columns).contains(cell.column),
+              let tapped = grid[cell.row][cell.column], isURLCharacter(tapped)
+        else { return nil }
         let isPart: (Character?) -> Bool = { $0.map(isURLCharacter) ?? false }
+        func run(of row: Int, from start: Int) -> [(Character, Cell)] {
+            grid[row][start...].enumerated().prefix { isPart($0.element) }
+                .compactMap { offset, character in character.map { ($0, Cell(row: row, column: start + offset)) } }
+        }
 
         // Back to the run's start, over the rows it continues from.
         var row = cell.row
         var start = cell.column
         while start > 0, isPart(grid[row][start - 1]) { start -= 1 }
-        let tappedRowBefore = grid[cell.row][start..<cell.column].compactMap { $0 }
-        var before: [Character] = []
+        var cells = run(of: row, from: start)
         while row > 0, grid[row][..<start].allSatisfy({ $0 == " " }), isPart(grid[row - 1][columns - 1]) {
             var previousStart = columns - 1
             while previousStart > 0, isPart(grid[row - 1][previousStart - 1]) { previousStart -= 1 }
-            before = grid[row - 1][previousStart...].compactMap { $0 } + before
+            cells = run(of: row - 1, from: previousStart) + cells
             row -= 1
             start = previousStart
         }
-        let head = grid[cell.row][cell.column...].prefix { isPart($0) }.compactMap { $0 }
-        let offset = before.count + tappedRowBefore.count
+        guard let offset = cells.firstIndex(where: { $0.1 == cell }) else { return nil }
 
         // On to its end, over the rows it continues onto.
-        var run = before + tappedRowBefore + head
         row = cell.row
-        var end = cell.column + head.count - 1
-        while end == columns - 1, row + 1 < grid.count {
+        while let last = cells.last?.1, last.row == row, last.column == columns - 1, row + 1 < grid.count {
             let next = grid[row + 1]
             guard let runStart = next.firstIndex(where: { $0 != " " }), isPart(next[runStart]) else { break }
-            let part = next[runStart...].prefix { isPart($0) }
-            run += part.compactMap { $0 }
+            cells += run(of: row + 1, from: runStart)
             row += 1
-            end = runStart + part.count - 1
         }
-        return match(in: run, covering: offset)
+        guard let found = match(in: cells.map(\.0), covering: offset) else { return nil }
+        return (found.match, cells[found.range.lowerBound].1, cells[found.range.upperBound - 1].1)
     }
 
-    /// The `http(s)` address in `run` that covers the character at `offset`, trimmed as address detectors trim.
-    static func match(in run: [Character], covering offset: Int) -> Match? {
+    /// The `http(s)` address in `run` that covers the character at `offset`, trimmed as address detectors trim,
+    /// with the characters of `run` it takes.
+    static func match(in run: [Character], covering offset: Int) -> (match: Match, range: Range<Int>)? {
         let text = String(run).lowercased()
-        let characters = Array(text)
         var starts: [Int] = []
         for scheme in ["http://", "https://"] {
             var searchFrom = text.startIndex
@@ -74,7 +81,7 @@ enum TerminalWebLink {
         }
         starts.sort()
         for (index, start) in starts.enumerated() {
-            let limit = index + 1 < starts.count ? starts[index + 1] : characters.count
+            let limit = index + 1 < starts.count ? starts[index + 1] : run.count
             let candidate = trimmed(run[start..<limit])
             guard offset >= start, offset < start + candidate.count else { continue }
             let value = String(candidate)
@@ -82,7 +89,7 @@ enum TerminalWebLink {
                   let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
                   let host = url.host, !host.isEmpty
             else { return nil }
-            return Match(printed: value, url: url)
+            return (Match(printed: value, url: url), start..<(start + candidate.count))
         }
         return nil
     }

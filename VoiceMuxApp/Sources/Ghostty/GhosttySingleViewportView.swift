@@ -904,7 +904,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         let image = surface.image(at: localPoint)
         // Only looked up when it could open: the row text is read from the renderer's state.
         let preview = image == nil && !mouseCaptured && shouldShowKeyboard && onPreviewSelection != nil
-            ? surface.previewTapCandidate(at: localPoint) : nil
+            ? surface.tapTarget(at: localPoint)?.previewCandidate : nil
         for action in GhosttySurfaceTapGesture.actions(
             forLocalPoint: localPoint,
             mouseCaptured: mouseCaptured,

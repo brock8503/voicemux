@@ -385,7 +385,9 @@ final class GhosttyManagedSurface {
     /// The file path or local address printed under the point, in the view's points, that a tap previews.
     /// Ghostty finds the link or word there as a long press would, and the selection that takes is cleared
     /// again before the screen draws; the caller taps only when nothing is selected.
-    func previewTapCandidate(at point: CGPoint) -> TerminalPreviewCandidate? {
+    /// What a press at `point` is on: a path or address, with every cell it takes over the rows it wraps onto.
+    /// Found with Ghostty's own hit test (a link, else a word), whose selection is cleared at once.
+    func tapTarget(at point: CGPoint) -> TerminalTapTarget? {
         guard rendererIsAvailable else { return nil }
         let text: String?
         let selection: GhosttyLocalSelectionSnapshot
@@ -406,16 +408,14 @@ final class GhosttyManagedSurface {
         }
         _ = controlSurface.clearSelection()
         guard let text, !text.isEmpty else { return nil }
-        if explicitTarget != nil {
-            return TerminalPreviewTapTarget.candidate(for: text, explicitTarget: explicitTarget)
-        }
-        // A program that wraps its own lines (Ink does) leaves no wrap flag for Ghostty to follow, so a path it
-        // broke across rows is joined from the screen's text.
-        return TerminalPreviewTapTarget.candidate(
-            for: text,
+        // A program that wraps its own lines (Ink does) leaves no wrap flag for Ghostty to follow, so a path or
+        // address it broke across rows is joined from the screen's text.
+        return TerminalTapTarget.resolve(
+            word: text,
+            explicitTarget: explicitTarget,
             from: selection.start.flatMap(previewTapCell(of:)),
             to: selection.end.flatMap(previewTapCell(of:)),
-            rows: controlSurface.readViewportRows(),
+            rows: explicitTarget == nil ? controlSurface.readViewportRows() : nil,
             columns: Int(controlSurface.viewportSize.columns)
         )
     }

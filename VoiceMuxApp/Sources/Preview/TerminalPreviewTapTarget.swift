@@ -68,21 +68,47 @@ enum TerminalPreviewTapTarget {
         columns: Int
     ) -> String? {
         guard columns > 0 else { return nil }
-        let (reportedFirst, reportedLast) = start.row < end.row || (start.row == end.row && start.column <= end.column)
-            ? (start, end) : (end, start)
         let grid = rows.map { cells(of: $0, columns: columns) }
-        // The rows a selection's cells name can be a row or two off the screen's text while it is scrolled, so
-        // the word is found where its first part actually sits, near there.
-        guard reportedFirst.column < columns, !word.isEmpty else { return nil }
-        let shown = word.prefix(columns - reportedFirst.column).count
-        guard let shift = [0, 1, -1, 2, -2].first(where: { shift in
-            let row = reportedFirst.row + shift
-            guard grid.indices.contains(row), grid.indices.contains(reportedLast.row + shift) else { return false }
-            return grid[row][reportedFirst.column...].compactMap { $0 }.prefix(shown).elementsEqual(word.prefix(shown))
-        }) else { return nil }
-        let first = Cell(row: reportedFirst.row + shift, column: reportedFirst.column)
-        let last = Cell(row: reportedLast.row + shift, column: reportedLast.column)
+        let (first, last) = ordered(start, end)
+        guard let shift = rowShift(of: word, from: first, to: last, grid: grid),
+              let joined = hardWrappedSpan(
+                  word,
+                  from: Cell(row: first.row + shift, column: first.column),
+                  to: Cell(row: last.row + shift, column: last.column),
+                  grid: grid
+              ),
+              joined.text != word
+        else { return nil }
+        return joined.text
+    }
 
+    static func ordered(_ start: Cell, _ end: Cell) -> (Cell, Cell) {
+        start.row < end.row || (start.row == end.row && start.column <= end.column) ? (start, end) : (end, start)
+    }
+
+    /// How many rows below the reported ones `word` actually sits in `grid`: the rows a selection's cells name
+    /// can be a row or two off the screen's text while it is scrolled. Nil when it isn't near.
+    static func rowShift(of word: String, from first: Cell, to last: Cell, grid: [[Character?]]) -> Int? {
+        guard let columns = grid.first?.count, first.column < columns, !word.isEmpty else { return nil }
+        let shown = word.prefix(columns - first.column).count
+        return [0, 1, -1, 2, -2].first { shift in
+            let row = first.row + shift
+            guard grid.indices.contains(row), grid.indices.contains(last.row + shift) else { return false }
+            return grid[row][first.column...].compactMap { $0 }.prefix(shown).elementsEqual(word.prefix(shown))
+        }
+    }
+
+    /// `word`, from `first` to `last` of `grid`, joined with the rows a program wrapped it onto, with the cells
+    /// the whole takes.
+    static func hardWrappedSpan(
+        _ word: String,
+        from first: Cell,
+        to last: Cell,
+        grid: [[Character?]]
+    ) -> (text: String, start: Cell, end: Cell)? {
+        guard let columns = grid.first?.count, columns > 0,
+              grid.indices.contains(first.row), grid.indices.contains(last.row)
+        else { return nil }
         var prefix = ""
         var row = first.row
         var column = first.column
@@ -95,6 +121,7 @@ enum TerminalPreviewTapTarget {
             row -= 1
             column = startColumn
         }
+        let start = Cell(row: row, column: column)
 
         var suffix = ""
         row = last.row
@@ -112,9 +139,7 @@ enum TerminalPreviewTapTarget {
             row += 1
             column = runEnd
         }
-
-        guard !prefix.isEmpty || !suffix.isEmpty else { return nil }
-        return prefix + word + suffix
+        return (prefix + word + suffix, start, Cell(row: row, column: column))
     }
 
     /// A row's cells, `columns` of them: a wide character's second cell is nil, and the row is padded with
@@ -157,12 +182,7 @@ enum TerminalPreviewTapTarget {
         rows: [String]?,
         columns: Int
     ) -> TerminalPreviewCandidate? {
-        if let start, let end, let rows,
-           let joined = hardWrappedWord(word, from: start, to: end, rows: rows, columns: columns),
-           let candidate = candidate(for: joined) {
-            return candidate
-        }
-        return candidate(for: word)
+        TerminalTapTarget.resolve(word: word, from: start, to: end, rows: rows, columns: columns)?.previewCandidate
     }
 }
 
