@@ -309,6 +309,9 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         return recognizer
     }()
     private var pressStart: CGPoint?
+    /// What the press lit up, for the tap that ends it to open: the same target, even if the screen redrew
+    /// between touch-down and lift. Taken by that tap; dropped when the finger moves off or the next press starts.
+    private var pressTarget: (surfaceID: UUID, target: TerminalTapTarget)?
     /// The path or address a long press selected whole, whose menu is its own until the selection changes.
     private var targetSelection: TerminalTapTarget?
     private let pressHighlightLayer: CAShapeLayer = {
@@ -1014,8 +1017,10 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         let localPoint = recognizer.location(in: surface.view)
         let image = surface.image(at: localPoint)
         // Only looked up when it could open: the row text is read from the renderer's state.
+        let lit = pressTarget.flatMap { $0.surfaceID == surfaceID ? $0.target : nil }
+        pressTarget = nil
         let preview = image == nil && !mouseCaptured && shouldShowKeyboard && onPreviewSelection != nil
-            ? surface.tapTarget(at: localPoint).flatMap { opensOnTap($0) ? $0.candidate : nil } : nil
+            ? (lit ?? surface.tapTarget(at: localPoint)).flatMap { opensOnTap($0) ? $0.candidate : nil } : nil
         for action in GhosttySurfaceTapGesture.actions(
             forLocalPoint: localPoint,
             mouseCaptured: mouseCaptured,
@@ -1057,6 +1062,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     /// A finger touched down: a path or address under it lights up, with a light tick, when a tap would open it.
     private func pressBegan(at point: CGPoint) {
         endPressHighlight()
+        pressTarget = nil
         guard !selectionSnapshot.isActive, onPreviewSelection != nil,
               let (surfaceID, surface, container) = visibleSurface(at: point),
               !projection.isOverview || projection.focusedSurfaceID == surfaceID,
@@ -1069,6 +1075,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         let frames = surface.frames(of: target).map { surface.view.convert($0, to: self) }
         guard !frames.isEmpty else { return }
         pressStart = point
+        pressTarget = (surfaceID, target)
         let path = UIBezierPath()
         for frame in frames {
             path.append(UIBezierPath(roundedRect: frame.insetBy(dx: -1, dy: 0), cornerRadius: 3))
@@ -1085,6 +1092,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     /// A finger that moves off where it touched down is dragging or scrolling, not tapping.
     private func pressMoved(to point: CGPoint) {
         guard let pressStart, hypot(point.x - pressStart.x, point.y - pressStart.y) > 10 else { return }
+        pressTarget = nil
         endPressHighlight()
     }
 
