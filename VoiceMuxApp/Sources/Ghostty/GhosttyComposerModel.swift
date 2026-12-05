@@ -464,19 +464,24 @@ final class GhosttyComposerModel: ObservableObject {
         beginAttachmentPreparation(attachmentID, from: source)
     }
 
-    func submit(to destination: GhosttyComposerSubmissionDestination) {
+    /// Sends the draft and attachments to the pane, then Enter. With nothing written, Enter alone goes, as a
+    /// terminal's empty line, and nothing is kept in the history; but not after dictation that heard nothing.
+    func submit(to destination: GhosttyComposerSubmissionDestination, sendsEnterWhenEmpty: Bool = true) {
         guard !isSubmitting else { return }
 
         // Sent once the recognizer has finished the transcript, so the words still being finalized go with it.
         if dictationController.phase.isActive {
             dictationController.finish(afterTranscription: { [weak self] in
-                self?.submit(to: destination)
+                self?.submit(to: destination, sendsEnterWhenEmpty: false)
             })
             return
         }
 
         let session = snapshot
-        guard session.hasContent else { return }
+        guard session.hasContent else {
+            if sendsEnterWhenEmpty { submitEnter(to: destination) }
+            return
+        }
         guard session.areAttachmentsReady else {
             statusMessage = attachmentPreparationMessage(for: session.attachments)
             return
@@ -497,6 +502,25 @@ final class GhosttyComposerModel: ObservableObject {
             await self?.performSubmission(session, to: destination)
         }
     }
+
+    /// Enter alone, as an empty draft sends it: the draft, attachments and history are left as they are.
+    private func submitEnter(to destination: GhosttyComposerSubmissionDestination) {
+        isSubmitting = true
+        statusMessage = nil
+        submissionTask = Task { @MainActor [weak self] in
+            destination.prepareTerminalInput()
+            let sent = await destination.sendEnter()
+            guard let self else { return }
+            self.isSubmitting = false
+            self.submissionTask = nil
+            if !sent {
+                VoiceMuxLog.error(.terminal, "composer.emptyEnterFailed", error: ComposerEnterError.notSent)
+                self.statusMessage = "Couldn’t send Enter."
+            }
+        }
+    }
+
+    enum ComposerEnterError: Error { case notSent }
 
     private func performSubmission(
         _ session: GhosttyComposerSessionState,

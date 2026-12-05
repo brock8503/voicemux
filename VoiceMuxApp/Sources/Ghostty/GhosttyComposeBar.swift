@@ -48,8 +48,15 @@ struct GhosttyComposeBarOptions {
     var onRunRowItem: ((InputSurfaceItem) -> Void)?
     /// The shell history key's menu, when the row has the key: its source, and where a picked command goes.
     var shellHistory: (source: ShellHistorySource, onPick: (String) -> Void)?
+    /// Send is on with nothing written, and then sends Enter alone: the terminal's, where an empty line means
+    /// something. The agent's composer has nothing to send then.
+    var sendsEnterWhenEmpty = false
 
-    static var terminal: GhosttyComposeBarOptions { GhosttyComposeBarOptions() }
+    static var terminal: GhosttyComposeBarOptions {
+        var options = GhosttyComposeBarOptions()
+        options.sendsEnterWhenEmpty = true
+        return options
+    }
 
     func identifier(_ suffix: String) -> String { identifierPrefix + suffix }
 }
@@ -77,18 +84,21 @@ enum GhosttyComposeBarSubmissionState: Equatable {
     }
 
     /// What Send shows. While dictation runs, Send is on from the dictation button's tap, before any words are in
-    /// the draft: it stops dictation and sends once the final transcript is in.
+    /// the draft: it stops dictation and sends once the final transcript is in. A composer that `sendsEnterWhenEmpty`
+    /// keeps Send on with nothing written.
     static func resolve(
         isSubmitting: Bool,
         isSendQueued: Bool,
         canSubmit: Bool,
         hasContent: Bool,
         areAttachmentsReady: Bool,
-        dictationPhase: GhosttyComposerDictationPhase
+        dictationPhase: GhosttyComposerDictationPhase,
+        sendsEnterWhenEmpty: Bool = false
     ) -> Self {
         if isSubmitting || isSendQueued { return .sending }
         return .composing(
-            canSend: canSubmit && areAttachmentsReady && (hasContent || dictationPhase.isActive)
+            canSend: canSubmit && areAttachmentsReady
+                && (hasContent || dictationPhase.isActive || sendsEnterWhenEmpty)
         )
     }
 }
@@ -383,7 +393,8 @@ struct GhosttyComposeBar: View {
             canSubmit: canSubmit,
             hasContent: composer.hasContent,
             areAttachmentsReady: composer.areAttachmentsReady,
-            dictationPhase: dictationPhase
+            dictationPhase: dictationPhase,
+            sendsEnterWhenEmpty: options.sendsEnterWhenEmpty
         )
     }
 
@@ -1032,6 +1043,10 @@ struct GhosttyComposeBar: View {
         .disabled(!allowsTap)
         .opacity(allowsTap || state.isSending ? 1 : 0.38)
         .accessibilityLabel("Send")
+        .accessibilityHint(
+            options.sendsEnterWhenEmpty && !composer.hasContent && !dictationPhase.isActive
+                ? "Nothing is written, so this sends Enter to the pane." : ""
+        )
         .accessibilityIdentifier(options.identifier(".send"))
     }
 }
