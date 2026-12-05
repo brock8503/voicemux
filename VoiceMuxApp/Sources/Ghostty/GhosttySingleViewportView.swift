@@ -285,6 +285,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         return recognizer
     }()
     private var pressStart: CGPoint?
+    /// The path or address a long press selected whole, whose menu is its own until the selection changes.
+    private var targetSelection: TerminalTapTarget?
     private let pressHighlightLayer: CAShapeLayer = {
         let layer = CAShapeLayer()
         layer.zPosition = 1_000
@@ -798,6 +800,16 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             return
         }
 
+        // A hold on a path or address selects all of it, over every row it wraps onto, with a menu of its own.
+        if onPreviewSelection != nil, let target = surface.tapTarget(at: point), target.span != nil,
+           case .snapshot(let snapshot) = surface.selectWhole(target), snapshot.isActive {
+            longPressOriginalPoint = nil
+            previewSelectionContext.selectionDidChange()
+            applySelectionOutcome(.snapshot(snapshot), presentMenu: false)
+            presentTargetMenu(for: target)
+            return
+        }
+
         switch surface.selectLink(at: point) {
         case .match(let snapshot, let explicitTarget):
             longPressOriginalPoint = nil
@@ -884,6 +896,34 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             self.selectionEditMenuInteraction.reloadVisibleMenu()
             self.selectionEditMenuInteraction.updateVisibleMenuPosition(animated: true)
         }
+    }
+
+    private func presentTargetMenu(for target: TerminalTapTarget) {
+        guard selectionSnapshot.isActive, let anchor = selectionMenuAnchorHandle else { return }
+        invalidateSelectionMenu()
+        targetSelection = target
+        selectionEditMenuInteraction.presentEditMenu(
+            with: UIEditMenuConfiguration(identifier: nil, sourcePoint: anchor.center)
+        )
+    }
+
+    /// A selected path's menu is Preview and Copy; an address's, Open and Copy. Copy takes it as one line.
+    private func targetMenu(for target: TerminalTapTarget, surfaceID: UUID) -> UIMenu {
+        var actions: [UIMenuElement] = []
+        switch target.kind {
+        case .preview(let candidate):
+            actions.append(UIAction(title: "Preview", image: UIImage(systemName: "eye")) { [weak self] _ in
+                self?.openTarget(candidate, surfaceID: surfaceID)
+            })
+        case .web(let match):
+            actions.append(UIAction(title: "Open", image: UIImage(systemName: "safari")) { _ in
+                Task { @MainActor in _ = await UIApplication.shared.open(match.url) }
+            })
+        }
+        actions.append(UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { _ in
+            UIPasteboard.general.string = target.text
+        })
+        return UIMenu(children: actions)
     }
 
     private func presentSelectionCopyMenu(completing link: (CGPoint, GhosttyLongPressSelection)? = nil) {
@@ -1187,6 +1227,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
 
     private func cancelLocalSelectionInteraction() {
         invalidateSelectionMenu()
+        targetSelection = nil
         localSelectionSurface?.onLocalSelectionGeometryChange = nil
         selectionEditMenuInteraction.dismissMenu()
         localSelectionSurface = nil
@@ -1220,6 +1261,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         }
         if recognizer.state == .began {
             invalidateSelectionMenu()
+            targetSelection = nil
             previewSelectionContext.selectionDidChange()
             selectionEditMenuInteraction.dismissMenu()
         }
@@ -1338,9 +1380,12 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         _ = configuration
         _ = suggestedActions
         guard selectionSnapshot.isActive,
-              exactLocalSelectionSurface() != nil,
+              let (selectedSurface, _) = exactLocalSelectionSurface(),
               selectionMenuAnchorHandle != nil
         else { return nil }
+        if let targetSelection {
+            return targetMenu(for: targetSelection, surfaceID: selectedSurface.id)
+        }
 
         // Link and Preview actions use a known embedded destination immediately. Plain-text targets
         // require completed backend text; ordinary Copy always keeps the backend's selected-text semantics.

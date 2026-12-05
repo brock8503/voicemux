@@ -420,6 +420,18 @@ final class GhosttyManagedSurface {
         )
     }
 
+    /// Selects every cell `target` takes, from its first to its last, over the rows it wraps onto.
+    func selectWhole(_ target: TerminalTapTarget) -> GhosttyLocalSelectionOutcome {
+        guard let span = target.span,
+              let first = controlSurface.viewportFrame(row: span.start.row, columns: span.start.column...span.start.column),
+              let last = controlSurface.viewportFrame(row: span.end.row, columns: span.end.column...span.end.column)
+        else { return .unavailable }
+        let start = CGPoint(x: first.midX, y: first.midY)
+        guard case .snapshot = selectWord(at: start) else { return .unavailable }
+        _ = setSelectionEndpoint(GHOSTTY_TERMINAL_SURFACE_SELECTION_ENDPOINT_START, at: start)
+        return setSelectionEndpoint(GHOSTTY_TERMINAL_SURFACE_SELECTION_ENDPOINT_END, at: CGPoint(x: last.midX, y: last.midY))
+    }
+
     /// The frames of the cells `target` takes, a frame for each row, in the view's points.
     func frames(of target: TerminalTapTarget) -> [CGRect] {
         target.segments.compactMap { controlSurface.viewportFrame(row: $0.row, columns: $0.columns) }

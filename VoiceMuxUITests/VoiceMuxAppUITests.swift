@@ -3695,14 +3695,32 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         try assertATapOnAWrappedPathPreviewsTheWholePath(wrapsItself: true)
     }
 
+    /// A hold on a path selects all of it, over every row it wraps onto, with only Preview and Copy to choose.
     @MainActor
-    private func assertATapOnAWrappedPathPreviewsTheWholePath(wrapsItself: Bool) throws {
-        let folder = "/home/demo/projects/voicemux/VoiceMuxApp/Sources/Preview/Components/Sheets/Drawer"
-        let name = "TerminalPreviewWrappedPathFixture.swift"
+    func testAHoldOnAWrappedPathSelectsItWholeWithPreviewAndCopy() throws {
+        let terminal = try launchWithAWrappedPath(wrapsItself: true)
+        terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).press(forDuration: 1.0)
+        let preview = app.menuItems["Preview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.menuItems["Copy"].exists)
+        XCTAssertEqual(app.menuItems.count, 2, "only Preview and Copy")
+        attach(app.screenshot(), named: "hold-on-a-wrapped-path")
+        preview.tap()
+        let title = elementWithIdentifier("terminal.preview.title")
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.label.contains(Self.wrappedPathName), title.label)
+        XCTAssertTrue(title.label.contains(Self.wrappedPathFolder), title.label)
+    }
+
+    private static let wrappedPathFolder = "/home/demo/projects/voicemux/VoiceMuxApp/Sources/Preview/Components/Sheets/Drawer"
+    private static let wrappedPathName = "TerminalPreviewWrappedPathFixture.swift"
+
+    /// Opens a pane full of copies of a 121-character path, each wrapped across three rows at the phone's width.
+    @MainActor
+    private func launchWithAWrappedPath(wrapsItself: Bool) throws -> XCUIElement {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
-        // The window takes the phone's width, so the path's 121 characters take three rows.
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH"] = folder + "/" + name
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH"] = Self.wrappedPathFolder + "/" + Self.wrappedPathName
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"] = wrapsItself ? "1" : "0"
         app.launchEnvironment["VOICEMUX_UI_TEST_PREVIEW_STUBS"] = "1"
         launchSeededSimulatorTerminal()
@@ -3711,6 +3729,14 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(terminal.waitForExistence(timeout: 10))
         // The pane prints the copies a moment after it attaches.
         RunLoop.current.run(until: Date().addingTimeInterval(4))
+        return terminal
+    }
+
+    @MainActor
+    private func assertATapOnAWrappedPathPreviewsTheWholePath(wrapsItself: Bool) throws {
+        let folder = Self.wrappedPathFolder
+        let name = Self.wrappedPathName
+        let terminal = try launchWithAWrappedPath(wrapsItself: wrapsItself)
         attach(app.screenshot(), named: "wrapped-path-\(wrapsItself ? "by-program" : "by-terminal")")
 
         // The screen is full of copies three rows each, so taps a few rows apart land on different parts.
