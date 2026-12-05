@@ -723,6 +723,7 @@ final class GhosttyManagedSurface {
             sentInput: sentInput,
             isViewport: scrollRoute == .viewport,
             isAtBottom: GhosttyKeptScrollPosition(scrollState) == .bottom,
+            offset: scrollState.offset,
             total: scrollState.total,
             at: now
         ) { controlSurface.readViewportRows() }
@@ -751,7 +752,9 @@ final class GhosttyManagedSurface {
         }
         let didMove = scrollState.offset != start
         uncoverAnchorSearch(moved: didMove)
-        let isFirstFind = heldAnchor?.searched(found: moved != nil, moved: didMove, at: now) ?? false
+        let isFirstFind = heldAnchor?.searched(
+            found: moved != nil, moved: didMove, offset: scrollState.offset, at: now
+        ) ?? false
         if didMove {
             VoiceMuxLog.debug(.reconnect, "anchor.reapplied", [
                 "found": moved != nil, "distance": moved ?? 0, "dropped_to_bottom": droppedToBottom,
@@ -889,7 +892,7 @@ final class GhosttyManagedSurface {
         heldAnchorStableTimer = nil
         VoiceMuxLog.info(.reconnect, "anchor.released", [
             "reason": reason, "found": !held.isAwaitingRows, "reapplied": held.reapplied, "searches": held.searches,
-            "changes": held.changes,
+            "changes": held.changes, "skipped": held.skipped,
         ])
         // Rows found but still moving when the hold ends: the place is where the hold left it.
         if held.isAwaitingRows {

@@ -13,6 +13,10 @@ import Foundation
 /// pane's scrolling stops moving its viewport. Time and the viewport's rows are passed in, so the owner searches and moves
 /// the viewport, and tests drive it.
 ///
+/// A search that found nothing isn't repeated until the viewport's offset or the history's length changes (an anchor
+/// whose rows hold live text, a spinner line, is never found, and each search reads screens on main), and a hold
+/// searches at most `maxSearches` times.
+///
 /// Found rows are stable once they haven't moved for `stableWindow` (`settleIfStable`): the last screen a reconnect
 /// keeps over the pane gives way only then, so it never shows the place being put back.
 struct GhosttyHeldAnchorPolicy {
@@ -21,6 +25,8 @@ struct GhosttyHeldAnchorPolicy {
         case notViewport = "not_viewport"
         case limit
         case quiet
+        /// The hold searched `maxSearches` times: its rows are taken as not found, and the count stands.
+        case searches
     }
 
     enum Decision: Equatable {
@@ -40,6 +46,8 @@ struct GhosttyHeldAnchorPolicy {
     static let maxReapplies = 10
     /// How long found rows stay where they are before they count as stable.
     static let stableWindow: Duration = .milliseconds(300)
+    /// How many searches a hold runs before it takes its rows as not found.
+    static let maxSearches = 20
 
     let anchor: GhosttyKeptScrollAnchor
     let restoredAt: ContinuousClock.Instant
@@ -57,6 +65,10 @@ struct GhosttyHeldAnchorPolicy {
     private(set) var searches = 0
     /// How many terminal changes the hold saw.
     private(set) var changes = 0
+    /// How many searches were skipped: nothing had changed since one that found nothing.
+    private(set) var skipped = 0
+    /// The viewport's offset and the history's length after the last search, when it found nothing.
+    private var fruitless: (offset: UInt64, total: UInt64)?
     /// The rows are found but not yet stable: they moved, or were found, less than `stableWindow` ago.
     private(set) var isSettling: Bool
     /// When the rows last moved, or were found; the stable window counts from here.
@@ -87,12 +99,13 @@ struct GhosttyHeldAnchorPolicy {
         return true
     }
 
-    /// The pane's terminal changed; `total` is its rows now, history and screen. `viewportRows` is read only when
-    /// the decision needs it: never for a release, nor for rows too short to find.
+    /// The pane's terminal changed; `offset` is its viewport's top row and `total` its rows now, history and screen.
+    /// `viewportRows` is read only when the decision needs it: never for a release, nor for rows too short to find.
     mutating func terminalChanged(
         sentInput: Bool,
         isViewport: Bool,
         isAtBottom: Bool,
+        offset: UInt64,
         total: UInt64,
         at now: ContinuousClock.Instant,
         viewportRows: () -> [String]?
@@ -114,14 +127,20 @@ struct GhosttyHeldAnchorPolicy {
             startSettling(at: now)
             return .found
         }
+        if let fruitless, fruitless.offset == offset, fruitless.total == total {
+            skipped += 1
+            return .keep
+        }
+        if searches >= Self.maxSearches { return .release(.searches) }
         searches += 1
         return .search
     }
 
-    /// A search asked for ran. `moved` says whether it moved the viewport. True when this is the first time the
-    /// rows were found, which settles a wait for them.
+    /// A search asked for ran. `moved` says whether it moved the viewport, and `offset` is where it left it. True
+    /// when this is the first time the rows were found, which settles a wait for them.
     @discardableResult
-    mutating func searched(found: Bool, moved: Bool, at now: ContinuousClock.Instant) -> Bool {
+    mutating func searched(found: Bool, moved: Bool, offset: UInt64, at now: ContinuousClock.Instant) -> Bool {
+        fruitless = found ? nil : (offset, total)
         if moved {
             reapplied += 1
             lastActivity = now

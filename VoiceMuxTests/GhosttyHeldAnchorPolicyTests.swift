@@ -63,13 +63,14 @@ final class GhosttyHeldAnchorPolicyTests: XCTestCase {
         sentInput: Bool = false
     ) -> GhosttyHeldAnchorPolicy.Decision {
         let decision = policy.terminalChanged(
-            sentInput: sentInput, isViewport: true, isAtBottom: pane.isAtBottom, total: pane.total, at: now
+            sentInput: sentInput, isViewport: true, isAtBottom: pane.isAtBottom, offset: UInt64(pane.offset),
+            total: pane.total, at: now
         ) { pane.readViewport() }
         guard decision == .search else { return decision }
         let before = pane.offset
         let found = pane.search(policy.anchor)
         if let found { pane.move(to: found) }
-        policy.searched(found: found != nil, moved: pane.offset != before, at: now)
+        policy.searched(found: found != nil, moved: pane.offset != before, offset: UInt64(pane.offset), at: now)
         return decision
     }
 
@@ -140,9 +141,12 @@ final class GhosttyHeldAnchorPolicyTests: XCTestCase {
         var policy = GhosttyHeldAnchorPolicy(anchor: anchor, isAwaitingRows: true, total: 600, at: at(0))
         XCTAssertEqual(change(&policy, &pane, at: at(3000)), .search)
         XCTAssertTrue(policy.isAwaitingRows)
+        XCTAssertEqual(change(&policy, &pane, at: at(5000)), .keep, "nothing changed since the search found nothing")
+        pane.history.append("printed")
         XCTAssertEqual(change(&policy, &pane, at: at(5999)), .search)
         XCTAssertEqual(change(&policy, &pane, at: at(6000)), .release(.limit))
         XCTAssertEqual(pane.moves, 0)
+        XCTAssertEqual(pane.searches, 2)
     }
 
     /// Rows that come back are found once, and settle the wait.
@@ -153,14 +157,17 @@ final class GhosttyHeldAnchorPolicyTests: XCTestCase {
         )
         var policy = GhosttyHeldAnchorPolicy(anchor: anchor, isAwaitingRows: true, total: 600, at: at(0))
         XCTAssertEqual(change(&policy, &pane, at: at(100)), .search)
+        // A recapture brings the history back, with a line more.
         pane.history[200] = "late line"
+        pane.history.append("printed")
         let decision = policy.terminalChanged(
-            sentInput: false, isViewport: true, isAtBottom: false, total: pane.total, at: at(200)
+            sentInput: false, isViewport: true, isAtBottom: false, offset: UInt64(pane.offset), total: pane.total,
+            at: at(200)
         ) { pane.readViewport() }
         XCTAssertEqual(decision, .search)
-        XCTAssertTrue(policy.searched(found: true, moved: true, at: at(200)), "the first find settles the wait")
+        XCTAssertTrue(policy.searched(found: true, moved: true, offset: 200, at: at(200)), "the first find settles the wait")
         XCTAssertFalse(policy.isAwaitingRows)
-        XCTAssertFalse(policy.searched(found: true, moved: false, at: at(300)), "a later find doesn't again")
+        XCTAssertFalse(policy.searched(found: true, moved: false, offset: 200, at: at(300)), "a later find doesn't again")
     }
 
     /// However often the rows move, a hold puts them back at most `maxReapplies` times, then lets go.
@@ -184,7 +191,8 @@ final class GhosttyHeldAnchorPolicyTests: XCTestCase {
         var policy = GhosttyHeldAnchorPolicy(anchor: Self.anchor(at: 300, of: pane), isAwaitingRows: false, total: 600, at: at(0))
         XCTAssertEqual(change(&policy, &pane, at: at(100), sentInput: true), .release(.input))
         let decision = policy.terminalChanged(
-            sentInput: false, isViewport: false, isAtBottom: false, total: pane.total, at: at(100)
+            sentInput: false, isViewport: false, isAtBottom: false, offset: UInt64(pane.offset), total: pane.total,
+            at: at(100)
         ) { pane.readViewport() }
         XCTAssertEqual(decision, .release(.notViewport))
         XCTAssertEqual(pane.reads, 0, "a release reads no rows")
@@ -199,7 +207,8 @@ final class GhosttyHeldAnchorPolicyTests: XCTestCase {
         XCTAssertEqual(pane.reads, 0)
         pane.offset = pane.maxRow
         let decision = policy.terminalChanged(
-            sentInput: false, isViewport: true, isAtBottom: true, total: pane.total, at: at(200)
+            sentInput: false, isViewport: true, isAtBottom: true, offset: UInt64(pane.offset), total: pane.total,
+            at: at(200)
         ) { pane.readViewport() }
         XCTAssertEqual(decision, .search)
     }
@@ -296,6 +305,64 @@ final class GhosttyHeldAnchorPolicyTests: XCTestCase {
         let policy = GhosttyHeldAnchorPolicy(anchor: anchor, isAwaitingRows: false, total: 600, at: at(0))
         XCTAssertTrue(policy.isStable)
         XCTAssertNil(policy.stableDeadline)
+    }
+
+    // MARK: Search capping
+
+    /// An anchor whose rows hold live text (a spinner line within them, the user scrolled up only a little) is never
+    /// found again. A search that found nothing isn't repeated while the viewport's offset and the history's length
+    /// stay as they were: each would read up to a few dozen screens on main a dozen times a second, for nothing.
+    func testASearchThatFoundNothingIsntRepeatedUntilTheScrollStateChanges() {
+        var pane = FakePane(history: Self.history(600), offset: 300)
+        var policy = GhosttyHeldAnchorPolicy(anchor: Self.anchor(at: 300, of: pane), isAwaitingRows: false, total: 600, at: at(0))
+        var decisions: [GhosttyHeldAnchorPolicy.Decision] = []
+        for index in 1...30 {
+            // The spinner redraws the anchor's rows in place, so neither the screen nor the search finds them.
+            pane.history[300] = "spinner row \(index)"
+            pane.history[301] = "spinner \(index)"
+            decisions.append(change(&policy, &pane, at: at(40 * index)))
+        }
+        XCTAssertEqual(decisions.first, .search)
+        XCTAssertEqual(decisions.dropFirst(), ArraySlice(repeating: .keep, count: 29))
+        XCTAssertEqual(pane.searches, 1)
+        XCTAssertEqual(policy.searches, 1)
+        XCTAssertEqual(policy.skipped, 29)
+        pane.history.append("a recapture's line")
+        XCTAssertEqual(change(&policy, &pane, at: at(1300)), .search, "the history changed length")
+        XCTAssertEqual(change(&policy, &pane, at: at(1340)), .keep)
+        XCTAssertEqual(pane.searches, 2)
+    }
+
+    /// A search that found the rows doesn't stop the next one: the skip is only for one that found nothing.
+    func testAFoundSearchDoesntSkipTheNext() {
+        var pane = FakePane(history: Self.history(600), offset: 300)
+        var policy = GhosttyHeldAnchorPolicy(anchor: Self.anchor(at: 300, of: pane), isAwaitingRows: false, total: 600, at: at(0))
+        pane.offset = 310
+        XCTAssertEqual(change(&policy, &pane, at: at(100)), .search)
+        XCTAssertEqual(pane.offset, 300)
+        pane.offset = 310
+        XCTAssertEqual(change(&policy, &pane, at: at(200)), .search)
+        XCTAssertEqual(policy.skipped, 0)
+    }
+
+    /// However often the scroll state changes, a hold searches at most `maxSearches` times, then lets go as not
+    /// found (the count stands).
+    func testSearchesAreCappedPerHold() {
+        var pane = FakePane(history: Self.history(600), offset: 300)
+        let anchor = GhosttyKeptScrollAnchor(
+            position: .rowsAboveBottom(290, cellOffset: 0), topRows: ["never there", "a", "b"]
+        )
+        var policy = GhosttyHeldAnchorPolicy(anchor: anchor, isAwaitingRows: true, total: 600, at: at(0))
+        var decisions: [GhosttyHeldAnchorPolicy.Decision] = []
+        for index in 0..<25 {
+            pane.history.append("streamed \(index)")
+            decisions.append(change(&policy, &pane, at: at(100 * (index + 1))))
+        }
+        XCTAssertEqual(GhosttyHeldAnchorPolicy.maxSearches, 20)
+        XCTAssertEqual(decisions.prefix(20), ArraySlice(repeating: .search, count: 20))
+        XCTAssertEqual(decisions[20], .release(.searches))
+        XCTAssertEqual(pane.searches, 20)
+        XCTAssertTrue(policy.isAwaitingRows, "released as not found")
     }
 
     /// The rows on screen are matched as the search matches them: without spaces or breaks, so rows wrapped at
