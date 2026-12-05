@@ -189,6 +189,46 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         ] as Metrics) + sampleMetrics(samples, from: back))
     }
 
+    /// A reconnect while scrolled up, with a spinner redrawing 12 times a second, shows only the restored place.
+    /// The held place used to look for its rows on every change by moving the live viewport a screen at a time,
+    /// and each look reached the screen for a frame, blending with the restored place into doubled text. A frame
+    /// is too short for a screenshot, so the surface's count of viewport moves is what's checked: once the last
+    /// screen gives way, the rows are on screen and nothing needs moving.
+    @MainActor
+    func testReconnectWhileScrolledUpWithASpinnerShowsOnePosition() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "16"
+        launch(redraw: "spinner_fps=12", scrollback: 600)
+        terminal.swipeDown(velocity: .slow)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let before = try readRows()
+        XCTAssertGreaterThan(before.rowsAboveBottom, 0, "the swipe didn't scroll the pane up: \(before)")
+        let mark = try eventMark()
+
+        let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
+        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
+        let shown = try readRows()
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        let later = try readRows()
+        attachScreenshot("after-reconnect")
+        let released = try waitForEvent("anchor.released", since: mark, timeout: 10)
+        let after = try readRows()
+        let events = try readEvents(since: mark)
+        let moves = later.offsetSets - shown.offsetSets
+        record("ReconnectWithSpinnerOnePosition", ([
+            ("viewport_sets_in_3s", moves),
+            ("anchor_reapplied_total", released["reapplied"] ?? "none"),
+            ("anchor_released_reason", released["reason"] ?? "none"),
+            ("anchor_reapplied_lines", events.count("anchor.reapplied")),
+            ("redraw_settled", events.count("redraw.settled")),
+        ] as Metrics))
+        XCTAssertLessThanOrEqual(moves, 3, "the viewport moved \(moves) times in the 3 s after the last screen went")
+        XCTAssertLessThanOrEqual(
+            Int(released["reapplied"] ?? "") ?? .max, 3, "the held place was put back too often: \(released.fields)"
+        )
+        XCTAssertEqual(after.rows, before.rows, "the reconnected pane isn't at the rows it showed (\(before), \(after))")
+    }
+
     /// A reprint inside one synchronized update (DEC mode 2026) 3 s long: the block or the hold should cover it.
     @MainActor
     func testBaselineSyncBlock() throws {
@@ -473,17 +513,20 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         return try XCTUnwrap(nil as Event?, "no \(name) within \(timeout) s")
     }
 
-    /// `terminal.pane.rows`: the focused pane's scroll state, whether a frame is held over it, and its top three
-    /// rows.
+    /// `terminal.pane.rows`: the focused pane's scroll state, whether a frame is held over it, how many times its
+    /// surface set its viewport, and its top three rows.
     struct Rows: CustomStringConvertible {
         let offset: Int
         let maxRow: Int
         let length: Int
         let isHeld: Bool
+        let offsetSets: Int
         let rows: [String]
 
         var rowsAboveBottom: Int { max(0, maxRow - offset) }
-        var description: String { "\(offset)/\(maxRow)/\(length)\(isHeld ? " held" : "") \(rows)" }
+        var description: String {
+            "\(offset)/\(maxRow)/\(length)\(isHeld ? " held" : "") sets=\(offsetSets) \(rows)"
+        }
 
         /// `text` as the probe gives it; nil when it isn't the probe's form.
         init?(_ text: String) {
@@ -495,6 +538,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             maxRow = state[1]
             length = state[2]
             isHeld = head.contains("held=1")
+            offsetSets = head.first { $0.hasPrefix("sets=") }.flatMap { Int($0.dropFirst("sets=".count)) } ?? 0
             rows = Array(lines.dropFirst())
         }
     }

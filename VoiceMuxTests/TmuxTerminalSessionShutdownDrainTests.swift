@@ -329,9 +329,10 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         for fixture in [kept, fresh] { await fixture.session.shutdown() }
     }
 
-    /// A held place is reapplied at every terminal change while a reconnect settles, a hundred times or more; the
-    /// log gets a line only when the outcome changes, and the count when the hold ends.
-    func testAHeldAnchorLogsItsReappliesOnlyWhenTheyChange() async throws {
+    /// A held place sees every terminal change while a reconnect settles, a hundred or more with a spinner. While its
+    /// rows stay on screen a change neither looks for them nor moves the viewport (each look used to reach the screen
+    /// as a flash of another place); the log gets no reapply lines, and the release says none were needed.
+    func testAHeldAnchorWhoseRowsStayOnScreenIsLeftAlone() async throws {
         let settings = VoiceMuxLogSettings.shared
         let wasDetailed = settings.isDetailed
         settings.setDetailed(true)
@@ -350,16 +351,19 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         store.clear()
 
         freshSurface.restore(keptSurface.keptScrollAnchor)
-        for _ in 0..<20 { freshSurface.terminalDidChange() }
+        let restored = freshSurface.scrollState
+        for _ in 0..<50 { freshSurface.terminalDidChange() }
+        XCTAssertEqual(freshSurface.scrollState, restored, "the viewport moved")
+        XCTAssertNil(freshSurface.redrawSettleFrame, "a frame was held over the pane")
         freshSurface.releaseHeldAnchor()
 
         store.flush()
         let lines = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
             .split(separator: "\n").map(String.init)
         let reapplied = lines.filter { $0.contains(" anchor.reapplied ") }
-        XCTAssertEqual(reapplied.count, 1, "\(reapplied)")
+        XCTAssertEqual(reapplied.count, 0, "\(reapplied)")
         let released = try XCTUnwrap(lines.first { $0.contains(" anchor.released ") }, "\(lines)")
-        XCTAssertTrue(released.contains(" reapplied=20"), released)
+        XCTAssertTrue(released.contains(" reapplied=0 searches=0"), released)
 
         for fixture in [kept, fresh] { await fixture.session.shutdown() }
     }

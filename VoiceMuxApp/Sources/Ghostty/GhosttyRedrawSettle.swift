@@ -11,6 +11,8 @@ struct GhosttyRedrawSettle {
     enum Cause: String, Equatable {
         case resize
         case paneSwitch = "pane_switch"
+        /// A reconnect's held place looking for its rows, which moves the viewport (`GhosttyManagedSurface`).
+        case anchorSearch = "anchor_search"
     }
 
     enum Ending: String, Equatable {

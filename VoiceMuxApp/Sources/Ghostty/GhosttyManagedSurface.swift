@@ -75,23 +75,9 @@ final class GhosttyManagedSurface {
     private var sentInputSinceTerminalChange = false
     /// A reconnect's restored place, kept for a while after the restore: the pane's program redraws, and tmux
     /// recaptures the pane, as the window goes back to this client's size, and each of those changes the
-    /// terminal again. Until output has been quiet for `heldAnchorQuiet` (at most `heldAnchorLimit`), every
-    /// change puts the anchor's rows back on screen. Typing or a scroll of the user's ends it.
-    private var heldAnchor: HeldAnchor?
-
-    private struct HeldAnchor {
-        let anchor: GhosttyKeptScrollAnchor
-        let restoredAt: ContinuousClock.Instant
-        var lastChange: ContinuousClock.Instant
-        let until: ContinuousClock.Instant
-        /// Its rows haven't been found yet (the pane's history hasn't come back): quiet output doesn't end the
-        /// hold then, only the limit, input or a scroll of the user's.
-        var isAwaitingRows: Bool
-        /// How often a terminal change reapplied it, and the outcome last logged, so the log gets a line only
-        /// when the outcome changes and the count when the hold ends.
-        var reapplied = 0
-        var lastLoggedReapply: String?
-    }
+    /// terminal again. A change that moved the anchor's rows puts them back on screen; the policy says which
+    /// changes did, and when the hold ends. Typing or a scroll of the user's ends it.
+    private var heldAnchor: GhosttyHeldAnchorPolicy?
 
     /// How a restored place's wait for its rows ended (`onAnchorSettled`).
     enum AnchorSettlement: Equatable {
@@ -103,8 +89,8 @@ final class GhosttyManagedSurface {
     /// on screen, or its hold ends without them.
     var onAnchorSettled: ((AnchorSettlement) -> Void)?
 
-    static let heldAnchorQuiet: Duration = .milliseconds(1500)
-    static let heldAnchorLimit: Duration = .seconds(6)
+    static let heldAnchorQuiet = GhosttyHeldAnchorPolicy.quiet
+    static let heldAnchorLimit = GhosttyHeldAnchorPolicy.limit
     var onScrollStateChange: (() -> Void)?
     /// For the pane viewport: the viewport is about to go to the bottom, so a scroll the user still has in
     /// flight has to stop first instead of carrying it back up.
@@ -129,6 +115,9 @@ final class GhosttyManagedSurface {
     private var redrawPosition = GhosttyRedrawPositionProbe()
     /// The probe's rows are read on the next main turn, not inside the scroll state's change.
     private var isRedrawPositionCaptureScheduled = false
+    /// For the reconnect tests (`terminal.pane.rows`): how many times this surface set its terminal's viewport,
+    /// a search's looks included. A look shows for a frame, too short for a screenshot, so the tests count them.
+    private(set) var viewportOffsetSetsForTesting = 0
     #endif
 
     init(
@@ -262,7 +251,7 @@ final class GhosttyManagedSurface {
         let sentInput = sentInputSinceTerminalChange
         sentInputSinceTerminalChange = false
         refreshInteractionState()
-        if followHeldAnchor(sentInput: sentInput, before: before) { return }
+        if followHeldAnchor(sentInput: sentInput) { return }
         guard !sentInput, scrollRoute == .viewport,
               case .rowsAboveBottom = GhosttyKeptScrollPosition(before),
               GhosttyKeptScrollPosition(scrollState) == .bottom
@@ -444,7 +433,7 @@ final class GhosttyManagedSurface {
     @discardableResult
     func scrollToPosition(row: UInt64, cellOffset: Double) -> GhosttySurfaceScrollState {
         guard rendererIsAvailable else { return scrollState }
-        let next = controlSurface.scrollToPosition(row: row, cellOffset: cellOffset)
+        let next = setViewport(row: row, cellOffset: cellOffset)
         guard next != scrollState else { return scrollState }
         scrollState = next
         onScrollStateChange?()
@@ -506,12 +495,8 @@ final class GhosttyManagedSurface {
             "distance": moved ?? 0,
             "history_rows": scrollState.maxRow,
         ])
-        let now = ContinuousClock.now
         let isAwaitingRows = anchor.isFindable && moved == nil
-        heldAnchor = HeldAnchor(
-            anchor: anchor, restoredAt: now, lastChange: now, until: now + Self.heldAnchorLimit,
-            isAwaitingRows: isAwaitingRows
-        )
+        heldAnchor = GhosttyHeldAnchorPolicy(anchor: anchor, isAwaitingRows: isAwaitingRows, at: .now)
         return isAwaitingRows
     }
 
@@ -527,42 +512,58 @@ final class GhosttyManagedSurface {
     }
 
     /// After a terminal change while a restored place is held: back to its rows, or, when they can't be found
-    /// and the change dropped the viewport to the bottom, back to its rows above the bottom. True while it holds.
-    private func followHeldAnchor(sentInput: Bool, before: GhosttySurfaceScrollState) -> Bool {
-        guard let held = heldAnchor else { return false }
+    /// and the change dropped the viewport to the bottom, back to its rows above the bottom. A change that left
+    /// the rows on screen does nothing, and a search runs under the frame the pane shows (`coverAnchorSearch`), so
+    /// only the place itself, or where its rows moved to, reaches the screen. True while it holds.
+    private func followHeldAnchor(sentInput: Bool) -> Bool {
+        guard var held = heldAnchor else { return false }
         let now = ContinuousClock.now
-        let reason: StaticString? = if sentInput { "input" }
-            else if scrollRoute != .viewport { "not_viewport" }
-            else if now >= held.until { "limit" }
-            else if !held.isAwaitingRows, now - held.lastChange >= Self.heldAnchorQuiet { "quiet" }
-            else { nil }
-        if let reason {
-            releaseHeldAnchor(reason: reason)
+        let decision = held.terminalChanged(
+            sentInput: sentInput,
+            isViewport: scrollRoute == .viewport,
+            isAtBottom: GhosttyKeptScrollPosition(scrollState) == .bottom,
+            at: now
+        ) { controlSurface.readViewportRows() }
+        heldAnchor = held
+        switch decision {
+        case .keep:
+            return true
+        case .release(let reason):
+            releaseHeldAnchor(reason: reason.rawValue)
             return false
+        case .search:
+            break
         }
-        heldAnchor?.lastChange = now
+        coverAnchorSearch()
+        let start = scrollState.offset
         var moved = showAnchorRows(held.anchor)
         let droppedToBottom = GhosttyKeptScrollPosition(scrollState) == .bottom
         if droppedToBottom {
             restore(held.anchor.position)
             moved = showAnchorRows(held.anchor)
         }
-        heldAnchor?.reapplied += 1
-        let outcome = "\(moved != nil) \(moved ?? 0) \(droppedToBottom)"
-        if heldAnchor?.lastLoggedReapply != outcome {
-            heldAnchor?.lastLoggedReapply = outcome
+        let didMove = scrollState.offset != start
+        let isFirstFind = heldAnchor?.searched(found: moved != nil, moved: didMove, at: now) ?? false
+        if didMove {
             VoiceMuxLog.debug(.reconnect, "anchor.reapplied", [
                 "found": moved != nil, "distance": moved ?? 0, "dropped_to_bottom": droppedToBottom,
             ])
         }
-        if let moved, heldAnchor?.isAwaitingRows == true {
-            heldAnchor?.isAwaitingRows = false
+        if isFirstFind {
             VoiceMuxLog.info(.reconnect, "anchor.found", [
-                "distance": moved, "after_ms": Int((now - held.restoredAt) / .milliseconds(1)),
+                "distance": moved ?? 0, "after_ms": Int((now - held.restoredAt) / .milliseconds(1)),
             ])
             onAnchorSettled?(.found)
         }
         return true
+    }
+
+    /// Holds the frame the pane shows over its terminal while a held place's search moves the viewport to look,
+    /// so the looks stay behind it. It gives way as a redraw's hold does, crossfading once output is quiet or at
+    /// the cap, and at once on input.
+    private func coverAnchorSearch() {
+        guard view.window != nil else { return }
+        beginRedrawSettle(.anchorSearch, isSceneActive: isVisible) { currentFrame() }
     }
 
     /// The user took over the viewport (a scroll, the scroll to bottom button): a held place no longer applies.
@@ -570,13 +571,13 @@ final class GhosttyManagedSurface {
         releaseHeldAnchor(reason: "user")
     }
 
-    private func releaseHeldAnchor(reason: StaticString) {
+    private func releaseHeldAnchor(reason: String) {
         guard let held = heldAnchor else { return }
         heldAnchor = nil
         VoiceMuxLog.info(.reconnect, "anchor.released", [
-            "reason": "\(reason)", "found": !held.isAwaitingRows, "reapplied": held.reapplied,
+            "reason": reason, "found": !held.isAwaitingRows, "reapplied": held.reapplied, "searches": held.searches,
         ])
-        if held.isAwaitingRows { onAnchorSettled?(.released("\(reason)")) }
+        if held.isAwaitingRows { onAnchorSettled?(.released(reason)) }
     }
 
     /// The row where `rows`' text starts, the match nearest `expected`, looked for a screen at a time outward
@@ -597,10 +598,10 @@ final class GhosttyManagedSurface {
         func distance(_ row: UInt64) -> UInt64 { row > expected ? row - expected : expected - row }
         starts.sort { distance($0) < distance($1) }
         var best: UInt64?
-        defer { _ = controlSurface.scrollToPosition(row: expected, cellOffset: scrollState.cellOffset) }
+        defer { _ = setViewport(row: expected, cellOffset: scrollState.cellOffset) }
         for start in starts.prefix(Self.maxScreensSearched) {
             if let best, distance(start) > distance(best) + screen { break }
-            _ = controlSurface.scrollToPosition(row: start, cellOffset: 0)
+            _ = setViewport(row: start, cellOffset: 0)
             guard let shown = controlSurface.readViewportRows() else { continue }
             // The screen's text without spaces or breaks, with the row each character is on.
             var text: [Character] = []
@@ -619,6 +620,14 @@ final class GhosttyManagedSurface {
             }
         }
         return best
+    }
+
+    /// Sets the terminal's viewport. Every move this surface makes goes through here, so the tests can count them.
+    private func setViewport(row: UInt64, cellOffset: Double) -> GhosttySurfaceScrollState {
+        #if DEBUG
+        if GhosttySurfaceScreenPerfProbe.isEnabled { viewportOffsetSetsForTesting += 1 }
+        #endif
+        return controlSurface.scrollToPosition(row: row, cellOffset: cellOffset)
     }
 
     #if DEBUG
