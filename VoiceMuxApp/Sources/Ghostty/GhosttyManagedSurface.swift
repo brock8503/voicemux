@@ -70,6 +70,10 @@ final class GhosttyManagedSurface {
         }
     }
     private(set) var scrollRoute: GhosttySurfaceScrollRoute
+    /// The tall grid's part of the pane's scroll (`GhosttyPaneGridScroll`): how far the surface travels up at the
+    /// followed bottom, and where the user rests in the grid region, which the pane's scroll container sets. A
+    /// pane at today's size never travels.
+    private(set) var gridScroll = GhosttyPaneGridScroll()
     /// Whether input went to the pane since its terminal last changed, so a move to the bottom since then
     /// is the user's.
     private var sentInputSinceTerminalChange = false
@@ -546,6 +550,14 @@ final class GhosttyManagedSurface {
     func refreshInteractionState() {
         let state = controlSurface.interactionState()
         let changed = state.scrollState != scrollState || state.scrollRoute != scrollRoute
+        if state.scrollRoute != scrollRoute {
+            // Another screen (the alternate one) or a mouse mode: the bottom is followed again.
+            gridScroll.reset()
+        } else if scrollState.offset >= scrollState.maxRow, state.scrollState.offset >= state.scrollState.maxRow,
+                  state.scrollState.maxRow > scrollState.maxRow {
+            // Rows went into the history from the grid's top: a rest in the grid goes up with what it showed.
+            gridScroll.historyGrew(byRows: state.scrollState.maxRow - scrollState.maxRow)
+        }
         scrollState = state.scrollState
         scrollRoute = state.scrollRoute
         if changed {
@@ -1198,6 +1210,28 @@ final class GhosttyManagedSurface {
         var row = Substring(row)
         while row.last == " " { row = row.dropLast() }
         return String(row)
+    }
+
+    /// Changes `gridScroll` for the pane's scroll container, which shows the change itself; the scroll to bottom
+    /// button hears of it. True when it changed.
+    @discardableResult
+    func updateGridScroll(_ change: (inout GhosttyPaneGridScroll) -> Bool) -> Bool {
+        var grid = gridScroll
+        guard change(&grid) else { return false }
+        gridScroll = grid
+        onScrollPositionChange?()
+        return true
+    }
+
+    /// A clear or tmux's new size for the pane: it follows its bottom again, and the next frame's rows set how far
+    /// the tall grid travels.
+    func resetGridScroll() {
+        let wasResting = gridScroll.restRows != nil
+        gridScroll.reset()
+        // Only a rest given up moves the pane now; the travel waits for the next frame.
+        guard wasResting else { return }
+        onScrollStateChange?()
+        onScrollPositionChange?()
     }
 
     /// Returns a pane whose scrolling moves its own viewport to its newest row, and leaves it no kept place.

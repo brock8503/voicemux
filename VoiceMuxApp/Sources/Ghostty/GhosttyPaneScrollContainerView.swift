@@ -518,6 +518,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// rests that far past its content (a bottom inset of the same height), so scrolling up first brings the slid
     /// rows back down, and scrolled up into history the surface is where the user put it.
     private var slide = GhosttyPaneSlide()
+    /// With the tall screen (`TmuxClientSizePolicy`), the pane runs past the screen's bottom edge and the scroll view
+    /// shows only the part above it, this high (`GhosttyPaneScrollGeometry.scrollWindowHeight`); nil when it shows
+    /// the whole pane, as at today's size.
+    private var tallWindowHeight: CGFloat?
     /// The renderer's layer, watched for each frame it publishes (its `contents`) to read the frame's rows
     /// (`GhosttyFrameRows`) in the same main-thread step that shows the frame.
     private weak var observedRendererLayer: CALayer?
@@ -654,8 +658,12 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             // Resizing the scroll view can move its offset, as when a new container takes its first size.
             // That isn't the user scrolling, so the surface keeps its position (and its anchor to the bottom)
             // and the sync below shows it.
+            let windowHeight = measuredScrollWindowHeight()
+            tallWindowHeight = windowHeight < bounds.height ? windowHeight : nil
             withProgrammaticScrollSynchronization {
-                scrollView.frame = bounds
+                scrollView.frame = tallWindowHeight.map {
+                    CGRect(origin: bounds.origin, size: CGSize(width: bounds.width, height: $0))
+                } ?? bounds
             }
             physicsScrollView.frame = bounds
             rendererRecoveryImageView.frame = bounds
@@ -671,12 +679,17 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// once, in the same layout pass, from the rows of the frame already on screen.
     func updateCover(height: CGFloat, visibleHeight: CGFloat, hiddenTop: CGFloat, changedAt: TimeInterval) {
         coverChangedAt = changedAt
+        // The pane moved against the screen's bottom edge without changing its size: its window follows.
+        let windowHeight = measuredScrollWindowHeight()
+        if (windowHeight < bounds.height ? windowHeight : nil) != tallWindowHeight { setNeedsLayout() }
         guard height != coverHeight || visibleHeight != coverVisibleHeight || hiddenTop != coverHiddenTop
         else { return }
         coverHeight = height
         coverVisibleHeight = visibleHeight
         coverHiddenTop = hiddenTop
-        guard !isActiveViewportScrollInteraction, updateSlide() else { return }
+        guard !isActiveViewportScrollInteraction else { return }
+        let traveled = updateGridTravel()
+        guard updateSlide() || traveled else { return }
         synchronizeSlide()
     }
 
@@ -712,7 +725,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             + "slide=\(points(slide.offset));cover=\(points(coverHeight));"
             + "cursorBottom=\(points(rows?.cursorBottom ?? -1));contentBottom=\(points(rows?.contentBottom ?? -1));"
             + "cellHeight=\(points(surface.map(cellHeight(for:)) ?? 0));"
-            + "screenY=\(points(convert(bounds.origin, to: nil).y))"
+            + "screenY=\(points(convert(bounds.origin, to: nil).y));"
+            + "window=\(points(scrollWindowHeight));"
+            + "travel=\(points(surface.flatMap { gridTravel(for: $0) } ?? 0));"
+            + "gridRest=\(points(surface.flatMap { grid in grid.gridScroll.restRows.map { CGFloat($0) * cellHeight(for: grid) } } ?? -1))"
     }
 #endif
 
@@ -965,12 +981,15 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         GhosttyScrollSyncCounter.shared.note()
         synchronizeRoute()
 
-        let viewportHeight = max(bounds.height, 1)
+        let viewportHeight = max(scrollWindowHeight, 1)
         let cellHeight = cellHeight(for: surface)
+        if !isActiveViewportScrollInteraction { updateGridTravel() }
+        let travel = gridTravel(for: surface)
         let contentHeight = GhosttyPaneScrollGeometry.documentHeight(
             viewportHeight: viewportHeight,
             cellHeight: cellHeight,
-            state: surface.scrollState
+            state: surface.scrollState,
+            gridTravel: travel
         )
         let contentSize = CGSize(width: max(bounds.width, 1), height: contentHeight)
         let maxOffsetY = max(0, contentHeight - viewportHeight)
@@ -990,10 +1009,12 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             var offsetY = GhosttyPaneScrollGeometry.contentOffsetY(
                 for: surface.scrollState,
                 cellHeight: cellHeight,
-                maxContentOffsetY: maxOffsetY
+                maxContentOffsetY: maxOffsetY,
+                gridTravel: travel ?? 0,
+                gridRest: surface.gridScroll.restRows.map { CGFloat($0) * cellHeight }
             )
             // At the bottom the scroll view rests past its content by the slide, which lifts the surface.
-            if Self.isAtBottom(surface.scrollState) {
+            if isAtFollowedBottom(surface) {
                 offsetY = maxOffsetY + slide.offset
             }
             applyProgrammaticContentOffset(CGPoint(x: 0, y: offsetY))
@@ -1015,16 +1036,25 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     ) {
         // In the slide's room past the content's bottom the surface rises with the offset. Hit testing follows the
         // surface's frame.
+        let offsetY = scrollView.contentOffset.y
+        let maxOffsetY = scrollView.contentSize.height - scrollWindowHeight
         let lift = GhosttyPaneScrollGeometry.surfaceLift(
-            contentOffsetY: scrollView.contentOffset.y,
-            maxContentOffsetY: scrollView.contentSize.height - viewportSize.height,
+            contentOffsetY: offsetY,
+            maxContentOffsetY: maxOffsetY,
             slide: slide.offset
         )
+        // In the tall grid's region the surface stays at the grid's top row while the offset moves the window down
+        // it; the slide's lift comes off on top of that.
+        let surfaceTop = GhosttyPaneScrollGeometry.surfaceOrigin(
+            forContentOffsetY: offsetY, maxContentOffsetY: maxOffsetY, gridTravel: gridTravel(for: surface) ?? 0
+        )
         // The held redraw frame and the recovery picture stand in for the surface, so they sit where it does.
-        let shown = GhosttyPaneScrollGeometry.surfaceFrameInPane(viewportSize: viewportSize, lift: lift)
+        let shown = GhosttyPaneScrollGeometry.surfaceFrameInPane(
+            viewportSize: viewportSize, lift: lift + (offsetY - surfaceTop)
+        )
         if redrawSettleImageView.frame != shown { redrawSettleImageView.frame = shown }
         if rendererRecoveryImageView.frame != shown { rendererRecoveryImageView.frame = shown }
-        let origin = CGPoint(x: scrollView.contentOffset.x, y: scrollView.contentOffset.y - lift)
+        let origin = CGPoint(x: scrollView.contentOffset.x, y: surfaceTop - lift)
         let frame = CGRect(origin: origin, size: viewportSize)
         guard surface.view.frame != frame else { return }
         surface.view.frame = frame
@@ -1053,6 +1083,93 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         state.offset >= state.maxRow
     }
 
+    // MARK: Tall grid
+
+    /// The scroll view's height: the pane's, or its part above the screen's bottom edge with the tall screen.
+    private var scrollWindowHeight: CGFloat { tallWindowHeight ?? bounds.height }
+
+    /// The window the pane's place on the screen gives it now (`GhosttyPaneScrollGeometry.scrollWindowHeight`). Only
+    /// the tall screen's panes run past the screen's bottom edge, so with it off the window is the pane.
+    private func measuredScrollWindowHeight() -> CGFloat {
+        guard TmuxClientSizePolicy.tallScreenEnabled, window != nil, let surface,
+              TerminalTopOverscan.screenBottom > 0
+        else { return bounds.height }
+        let screenBottom = convert(CGPoint(x: 0, y: TerminalTopOverscan.screenBottom), from: nil).y - bounds.minY
+        return GhosttyPaneScrollGeometry.scrollWindowHeight(
+            paneHeight: bounds.height, screenBottom: screenBottom, cellHeight: cellHeight(for: surface)
+        )
+    }
+
+    /// How far the surface travels up in the document at the followed bottom, in points; nil for a pane the scroll
+    /// view shows whole.
+    private func gridTravel(for surface: GhosttyManagedSurface) -> CGFloat? {
+        guard tallWindowHeight != nil else { return nil }
+        return CGFloat(surface.gridScroll.travelRows) * cellHeight(for: surface)
+    }
+
+    /// Whether the pane shows its followed bottom: Ghostty's viewport at its bottom row, and no rest in the tall
+    /// grid's region above it.
+    private func isAtFollowedBottom(_ surface: GhosttyManagedSurface) -> Bool {
+        Self.isAtBottom(surface.scrollState) && (tallWindowHeight == nil || surface.gridScroll.restRows == nil)
+    }
+
+    /// The travel the frame on screen asks for, in rows (`GhosttyPaneScrollGeometry.gridTravel`), with its used rows
+    /// above the toolbar; nil with no frame's rows to read.
+    private func gridTravelRows(for surface: GhosttyManagedSurface) -> UInt64? {
+        let cellHeight = cellHeight(for: surface)
+        guard cellHeight > 0, let rows = currentFrameRows() else { return nil }
+        let travel = GhosttyPaneScrollGeometry.gridTravel(
+            rows: rows,
+            followTarget: coverVisibleHeight,
+            windowHeight: scrollWindowHeight,
+            surfaceHeight: bounds.height,
+            cellHeight: cellHeight
+        )
+        return UInt64(max(0, (travel / cellHeight).rounded()))
+    }
+
+    /// Takes the frame on screen's travel while Ghostty's viewport is at its bottom (its frames show the active
+    /// area then); true when the travel changed. A pane the scroll view shows whole travels nothing.
+    @discardableResult
+    private func updateGridTravel() -> Bool {
+        guard let surface else { return false }
+        guard tallWindowHeight != nil else {
+            // Back from the tall screen (a factor of 1): nothing travels.
+            guard surface.gridScroll.travelRows > 0 || surface.gridScroll.restRows != nil else { return false }
+            return surface.updateGridScroll { $0.rest(atRows: nil, targetRows: 0) }
+        }
+        guard Self.isAtBottom(surface.scrollState), let target = gridTravelRows(for: surface) else { return false }
+        let previous = surface.gridScroll.travelRows
+        guard surface.updateGridScroll({ $0.take(targetRows: target) }) else { return false }
+        VoiceMuxLog.debug(.terminal, "pane.followed", [
+            "travel_rows": Int(surface.gridScroll.travelRows),
+            "previous_rows": Int(previous),
+            "target_rows": Int(target),
+        ])
+        return true
+    }
+
+    /// The user's scroll came to rest: in the tall grid's region it stays there while output comes, at the followed
+    /// bottom it follows, and either way the travel is the frame on screen's again, smaller or not.
+    private func noteGridRest() {
+        guard let surface, tallWindowHeight != nil, surface.scrollRoute == .viewport else { return }
+        let cellHeight = cellHeight(for: surface)
+        guard cellHeight > 0 else { return }
+        let offsetY = scrollView.contentOffset.y
+        let maxOffsetY = max(0, scrollView.contentSize.height - scrollWindowHeight)
+        let seam = maxOffsetY - min(CGFloat(surface.gridScroll.travelRows) * cellHeight, maxOffsetY)
+        let isAtBottom = Self.isAtBottom(surface.scrollState)
+        var restRows: UInt64?
+        if isAtBottom,
+           !GhosttyPaneScrollGeometry.isAtBottom(
+               contentOffsetY: offsetY, cellHeight: cellHeight, maxContentOffsetY: maxOffsetY
+           ) {
+            restRows = UInt64(max(0, ((offsetY - seam) / cellHeight).rounded()))
+        }
+        let target = isAtBottom ? gridTravelRows(for: surface) : nil
+        surface.updateGridScroll { $0.rest(atRows: restRows, targetRows: target) }
+    }
+
     // MARK: Slide
 
     /// Takes the cover and the latest frame's rows into the slide; true when it changed. While the pane is scrolled
@@ -1061,7 +1178,11 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private func updateSlide() -> Bool {
         guard let surface else { return false }
         observeRendererFrames()
-        let rows = Self.isAtBottom(surface.scrollState) ? currentFrameRows() : nil
+        // The slide works in the window: with the tall grid's surface moved up by its travel, so are its rows.
+        let travel = gridTravel(for: surface) ?? 0
+        let rows = isAtFollowedBottom(surface)
+            ? currentFrameRows().map { GhosttyPaneScrollGeometry.rowsInWindow($0, gridTranslate: travel) }
+            : nil
         let previous = slide.offset
         let cellHeight = cellHeight(for: surface)
         guard slide.update(
@@ -1110,7 +1231,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         let data = layer.value(forKey: GhosttyFrameRows.layerKey) as? Data
         guard data != lastFrameRowsData else { return }
         lastFrameRowsData = data
-        guard !isActiveViewportScrollInteraction, updateSlide() else { return }
+        guard !isActiveViewportScrollInteraction else { return }
+        let traveled = updateGridTravel()
+        guard updateSlide() || traveled else { return }
         synchronizeSlide()
     }
 
@@ -1257,6 +1380,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         if isUserViewportScrolling { lastScrollStoppedAt = CACurrentMediaTime() }
         isUserViewportScrolling = false
         endViewportScrollSignpost()
+        noteGridRest()
         synchronizeFromSurface()
         // Where the scroll rests is the place a full clear of the pane puts back.
         surface?.noteScrollRested()
@@ -1270,13 +1394,14 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
     private func scrollSurface(toContentOffsetY offsetY: CGFloat) {
         guard let surface, surface.scrollRoute == .viewport else { return }
-        let viewportHeight = max(bounds.height, 1)
+        let viewportHeight = max(scrollWindowHeight, 1)
         let maxOffsetY = max(0, scrollView.contentSize.height - viewportHeight)
         guard let position = GhosttyPaneScrollGeometry.position(
             forContentOffsetY: offsetY,
             cellHeight: cellHeight(for: surface),
             state: surface.scrollState,
-            maxContentOffsetY: maxOffsetY
+            maxContentOffsetY: maxOffsetY,
+            gridTravel: gridTravel(for: surface) ?? 0
         ) else {
             return
         }

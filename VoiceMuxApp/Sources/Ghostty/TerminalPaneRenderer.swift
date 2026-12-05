@@ -750,6 +750,7 @@ final class TerminalPaneRenderer {
         guard let previous, previous != (columns, rows), let managedSurface else { return }
         // The pane's terminal rewraps, or is recaptured, at the new size.
         managedSurface.noteHistoryRewritten()
+        managedSurface.resetGridScroll()
         guard managedSurface.isHoldingRedraw || isOnScreenForRedrawHold else { return }
         managedSurface.beginRedrawSettleForTmuxSize(isSceneActive: sceneActive) { managedSurface.currentFrame() }
     }
@@ -815,6 +816,8 @@ final class TerminalPaneRenderer {
     func noteCleared(scannedAt: ContinuousClock.Instant, now: ContinuousClock.Instant = .now) -> ClearOutcome {
         guard let managedSurface else { return .offScreen }
         managedSurface.noteHistoryRewritten()
+        // The tall grid's document starts again from the reprint's rows, once the hold has its place.
+        defer { managedSurface.resetGridScroll() }
         if managedSurface.isHoldingRedraw {
             // A resize's reprint begins with this clear: the end of its update is the reprint's.
             managedSurface.noteRedrawClear()
