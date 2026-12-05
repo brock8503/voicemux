@@ -42,6 +42,8 @@ enum AgentCaptionInk {
     /// Text on a fill of palette entry `index` (the approval card's confirm button, the highlight's tag): the
     /// theme's background colour, moved toward black or white, whichever stands out more on the fill, until it
     /// reaches `minimumContrast`.
+    /// White, or dark ink toward the theme's background, on palette entry `index`, whichever reads at
+    /// `minimumContrast`; the accent's ink (`TerminalTheme.accentInkUIColor`) is entry 4's.
     static func inkOnPalette(_ index: Int, theme: TerminalTheme?) -> UIColor {
         let theme = theme ?? TerminalSettings.default.theme
         let fill = theme.paletteUIColor(index)
@@ -135,5 +137,14 @@ private extension UIColor {
             blue: b1 + (b2 - b1) * fraction,
             alpha: 1
         )
+    }
+}
+
+extension TerminalTheme {
+    /// Text and glyphs on the accent fill, for every accent button and bubble: white where white reads at 4.5:1
+    /// on it (Latte's blue), else dark ink (Dracula's purple, Mocha's and Ghostty's blues, where white reads at 2
+    /// to 2.7:1).
+    var accentInkUIColor: UIColor {
+        AgentCaptionInk.inkOnPalette(AgentAccent.paletteIndex, theme: self)
     }
 }

@@ -117,14 +117,14 @@ enum VoiceMuxAccent {
     static var theme: TerminalTheme = TerminalSettings.default.theme
 
     static var fill: Color { Color(uiColor: uiFill) }
-    /// Text and glyphs drawn on `fill`.
-    static let onFill = Color.white
+    /// Text and glyphs drawn on `fill`: white where it reads at 4.5:1, else dark ink (`TerminalTheme.accentInk`).
+    static var onFill: Color { Color(uiColor: uiOnFill) }
 
     static var selectedFill: Color { fill.opacity(0.18) }
     static var selectedStroke: Color { fill.opacity(0.76) }
 
     static var uiFill: UIColor { uiColor(for: theme) }
-    static let uiOnFill = UIColor.white
+    static var uiOnFill: UIColor { theme.accentInkUIColor }
 
     nonisolated static func uiColor(for theme: TerminalTheme) -> UIColor {
         let hex = theme.accentHex
