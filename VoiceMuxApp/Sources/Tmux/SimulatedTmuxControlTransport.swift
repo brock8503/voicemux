@@ -291,6 +291,19 @@ final class SimulatedShellHistoryLog: @unchecked Sendable {
     var all: [String] { lock.withLock { commands } }
 }
 
+/// What a tmux server holds for all its clients: its global environment and server options. Two simulated clients
+/// given one store see each other's.
+final class SimulatedTmuxServerStore: @unchecked Sendable {
+    private let lock = NSLock()
+    private var environment: [String: String] = [:]
+    private var serverOptions: [String: String] = [:]
+
+    func setEnvironment(_ name: String, _ value: String) { lock.withLock { environment[name] = value } }
+    func environment(_ name: String) -> String? { lock.withLock { environment[name] } }
+    func setServerOption(_ name: String, _ value: String?) { lock.withLock { serverOptions[name] = value } }
+    var allServerOptions: [String: String] { lock.withLock { serverOptions } }
+}
+
 /// The windows and panes of one tmux session, and what tmux answers each control-mode command with.
 /// Windows start 83x44; a window has one pane, or two side by side, and a window of two can be zoomed on one.
 /// A server that follows the client's size (`followsClientSize`) takes the size each `refresh-client -C` sends.
@@ -309,6 +322,10 @@ struct SimulatedTmuxServer: Sendable {
     }
 
     private(set) var windows: [Window]
+    /// This client's name, as `#{client_name}` gives it: a control client's tty.
+    var clientName = "/dev/pts/0"
+    /// The server's environment and server options, shared by every client given the same store.
+    var store = SimulatedTmuxServerStore()
     /// The session's name, as tmux reports it on attach.
     var sessionName = "main"
     /// Lines each pane prints after the client attaches, so a test has history to scroll through.
@@ -510,6 +527,21 @@ struct SimulatedTmuxServer: Sendable {
         case "display-message" where command.contains("#{@voicemux-rev}"):
             // The plugin's revision, which never changes: the options are read once, on attach.
             return ("", "1\n")
+        case "display-message" where command.contains("#{client_name}"):
+            return ("", clientName + "\n")
+        case "set-environment" where words.count >= 4 && words[1] == "-g":
+            store.setEnvironment(words[2], unquoted(words.dropFirst(3).joined(separator: " ")))
+            return ("", "")
+        case "show-environment" where words.count >= 3 && words[1] == "-g":
+            return ("", store.environment(words[2]).map { "\(words[2])=\($0)\n" } ?? "")
+        case "set-option" where words.count >= 3 && words[1] == "-su":
+            store.setServerOption(words[2], nil)
+            return ("", "")
+        case "set-option" where words.count >= 4 && words[1] == "-s":
+            store.setServerOption(words[2], unquoted(words.dropFirst(3).joined(separator: " ")))
+            return ("", "")
+        case "show-options" where words.contains("-s"):
+            return ("", store.allServerOptions.sorted { $0.key < $1.key }.map { "\($0.key) \"\($0.value)\"\n" }.joined())
         case "show-options":
             return ("", optionLines)
         case "list-windows" where command.contains("#{window_layout}"):
@@ -786,6 +818,11 @@ struct SimulatedTmuxServer: Sendable {
     }
 
     /// The id after `-t` when it has `prefix`: `-t @2` is window 2, `-t %4` pane 4.
+    /// A single-quoted tmux word's text.
+    private func unquoted(_ word: String) -> String {
+        word.count >= 2 && word.hasPrefix("'") && word.hasSuffix("'") ? String(word.dropFirst().dropLast()) : word
+    }
+
     private func target(_ words: [String], _ prefix: Character) -> UInt64? {
         guard let flag = words.firstIndex(of: "-t"), flag + 1 < words.count else { return nil }
         let value = words[flag + 1]

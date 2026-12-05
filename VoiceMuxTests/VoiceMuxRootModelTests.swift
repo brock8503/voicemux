@@ -5609,3 +5609,68 @@ final class TestNetworkPath: VoiceMuxNetworkPathObserving, @unchecked Sendable {
         onUsablePathChange?()
     }
 }
+
+/// Each session's control client tells the tmux server which VoiceMux build attached, and takes its own entry away
+/// when the session is closed.
+@MainActor
+extension VoiceMuxRootModelTests {
+    func testEachAttachedClientAnnouncesItsBuildAndAClosedOneTakesItsEntryAway() async throws {
+        let passwordBackedServer = makePasswordBackedServer()
+        let server = passwordBackedServer.server
+        let first = SavedWorkspace(serverID: server.id, sessionName: "base")
+        let second = SavedWorkspace(serverID: server.id, sessionName: "logs")
+        let store = SimulatedTmuxServerStore()
+        let clients = ClientNames()
+        let harness = makeRootModelHarness(
+            servers: [server],
+            workspaces: [first, second],
+            identities: [passwordBackedServer.identity],
+            transportFactory: { target, _, _ in
+                var tmux = SimulatedTmuxServer(windows: [.init(id: 0, index: 0, name: "window-0", panes: [0])])
+                tmux.sessionName = target.workspace.sessionName
+                tmux.clientName = clients.next()
+                tmux.store = store
+                return SimulatedTmuxControlTransport(server: tmux)
+            }
+        )
+        try await harness.credentialStore.saveCredential(
+            .password("demo-password"),
+            identityID: passwordBackedServer.identity.id
+        )
+        await harness.model.load()
+
+        await harness.model.connect(to: first.id)
+        let announced = await waitUntil(timeout: 10) { store.allServerOptions.count == 1 }
+        XCTAssertTrue(announced, "the first client never announced its build")
+        await harness.model.connect(to: second.id)
+        let both = await waitUntil(timeout: 10) { store.allServerOptions.count == 2 }
+        XCTAssertTrue(both, "the second client never announced its build")
+
+        let build = TmuxClientAnnouncer.Build.current
+        XCTAssertEqual(store.environment("VOICEMUX_APP_VERSION"), build.versionAndBuild)
+        // A transport may be made ahead of the attach, so which tty each client got isn't fixed.
+        XCTAssertTrue(store.allServerOptions.keys.allSatisfy { $0.hasPrefix("@voicemux-client-dev-pts-") })
+        let firstKey = Set(store.allServerOptions.keys)
+        for value in store.allServerOptions.values {
+            XCTAssertTrue(value.hasPrefix("\(build.versionAndBuild) \(build.deviceModel) iOS \(build.systemVersion) "), value)
+        }
+
+        harness.model.disconnectActiveSession(second.id)
+        let left = await waitUntil(timeout: 10) { store.allServerOptions.count == 1 }
+        XCTAssertTrue(left, "the closed session's entry stayed")
+        XCTAssertTrue(firstKey.isSuperset(of: store.allServerOptions.keys))
+    }
+}
+
+/// Names each simulated control client as tmux names a tty: `/dev/pts/1`, `/dev/pts/2`, ...
+private final class ClientNames: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    func next() -> String {
+        lock.withLock {
+            count += 1
+            return "/dev/pts/\(count)"
+        }
+    }
+}

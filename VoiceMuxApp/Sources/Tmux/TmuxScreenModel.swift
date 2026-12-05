@@ -54,6 +54,7 @@ final class TmuxScreenModel: ObservableObject {
     /// Follows each pane's app by subscription, for the toolbar's profile.
     let paneAppMonitor = TmuxPaneAppMonitor(run: { _ in "" })
     let shellHistoryMonitor = TmuxShellHistoryMonitor(run: { _ in "" })
+    let clientAnnouncer = TmuxClientAnnouncer(build: .current, run: { _ in "" })
     /// A pane's `@voicemux-hist` changed (empty when its shell has no hook), or Enter went to it: the session's
     /// shell history reads it again.
     var onShellHistoryBump: ((TmuxPaneID, String) -> Void)?
@@ -177,6 +178,10 @@ final class TmuxScreenModel: ObservableObject {
             self?.paneAppMonitor.subscriptionChanged(name: TmuxPaneAppMonitor.subscriptionName, value: value)
         }
         shellHistoryMonitor.run = { [weak session] command in
+            guard let controller = session?.controller else { throw CancellationError() }
+            return try await controller.run(command)
+        }
+        clientAnnouncer.run = { [weak session] command in
             guard let controller = session?.controller else { throw CancellationError() }
             return try await controller.run(command)
         }
@@ -433,6 +438,8 @@ final class TmuxScreenModel: ObservableObject {
         transportFailureObservation = nil
         presentationObservation = nil
         stopConfigMonitor()
+        // Ended here, so this client's entry goes; one a dropped link leaves behind, the plugin's reader prunes.
+        if reason == .sessionEnded { await clientAnnouncer.leave() }
         await tearDown(reason)
     }
 
@@ -522,6 +529,7 @@ final class TmuxScreenModel: ObservableObject {
         }
         paneAppMonitor.isAttached = state == .ready
         shellHistoryMonitor.isAttached = state == .ready
+        clientAnnouncer.isAttached = state == .ready
         if case .detached = state,
            let reason = pendingForegroundInactiveReason {
             pendingForegroundInactiveReason = nil
