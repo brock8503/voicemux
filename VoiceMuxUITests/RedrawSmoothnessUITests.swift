@@ -92,6 +92,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     func testBaselineRotation() throws {
         launch(redraw: "reprint_on_resize", scrollback: 600)
         var metrics: [(String, Any)] = []
+        var width = try readDocument()["width"] ?? 0
         for (name, orientation) in [("landscape", UIDeviceOrientation.landscapeLeft), ("portrait", .portrait)] {
             let mark = try eventMark()
             let turned = Date()
@@ -100,6 +101,10 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             let events = try readEvents(since: mark)
             let document = try readDocument()
             attachScreenshot(name)
+            let turnedWidth = document["width"] ?? 0
+            XCTAssertNotEqual(turnedWidth, width, "the pane's width didn't change for \(name)")
+            width = turnedWidth
+            metrics.append(("\(name)_pane_width", turnedWidth))
             metrics.append(("\(name)_clientSize_sent", events.count("clientSize.sent")))
             metrics.append(("\(name)_pane_resized", events.count("pane.resized")))
             metrics += settledMetrics(events).map { ("\(name)_\($0.0)", $0.1) }
@@ -109,31 +114,44 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         record("Rotation", metrics)
     }
 
-    /// Showing both panes of a zoomed window, zooming back in, and switching to the other pane: the arriving pane
-    /// should show no screen between its old one and its settled one.
+    /// Showing both panes of a zoomed window, zooming back in, and switching to the other pane while zoomed: the
+    /// arriving pane should show no screen between its old one and its settled one. Zoom goes through the
+    /// navigation menu's Zoom and Unzoom, a control that works on the simulator, where a pinch doesn't zoom in.
     @MainActor
     func testBaselineZoomAndPaneSwitch() throws {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
         launch(redraw: "reprint_on_resize", scrollback: 300, panes: [0, 1])
         var metrics: [(String, Any)] = []
-        func step(_ name: String, _ action: () -> Void) throws {
+        var document = try readDocument()
+        @discardableResult
+        func step(_ name: String, _ action: () -> Void) throws -> (before: [String: Double], after: [String: Double]) {
+            let before = document
             let mark = try eventMark()
             let started = Date()
             action()
             let samples = sampleScreens(for: 4)
             let events = try readEvents(since: mark)
-            let document = try readDocument()
+            document = try readDocument()
             attachScreenshot(name)
             metrics.append(("\(name)_clientSize_sent", events.count("clientSize.sent")))
             metrics.append(("\(name)_pane_resized", events.count("pane.resized")))
             metrics.append(("\(name)_pane_width", document["width"] ?? 0))
             metrics += settledMetrics(events).map { ("\(name)_\($0.0)", $0.1) }
             metrics += sampleMetrics(samples, from: started).map { ("\(name)_\($0.0)", $0.1) }
+            return (before, document)
         }
-        try step("zoom_out") { terminal.pinch(withScale: 0.4, velocity: -2) }
-        try step("zoom_in") { terminal.pinch(withScale: 3, velocity: 4) }
-        try step("pane_switch") { goToPane(at: 1) }
+        let out = try step("zoom_out") { togglePaneZoom(at: 0) }
+        XCTAssertLessThan(out.after["width"] ?? 0, (out.before["width"] ?? 0) - 1, "unzooming didn't narrow the pane")
+        let zoomedIn = try step("zoom_in") { togglePaneZoom(at: 0) }
+        XCTAssertGreaterThan(
+            zoomedIn.after["width"] ?? 0, (zoomedIn.before["width"] ?? 0) + 1, "zooming didn't widen the pane"
+        )
+        let switched = try step("pane_switch") { goToPane(at: 1) }
+        XCTAssertEqual(
+            switched.after["width"] ?? 0, switched.before["width"] ?? 0, accuracy: 1, "the switch left the zoom"
+        )
         record("ZoomAndPaneSwitch", metrics)
+        XCTAssertEqual(currentPaneIndex(), 1, "the switch didn't make pane 1 current")
     }
 
     /// A reconnect while scrolled up, with a spinner redrawing 12 times a second: the restored place should hold
@@ -227,6 +245,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
             rows = try readRows()
         }
+        XCTAssertTrue((rows.rows.first ?? "").contains("alternate"), "the pane never went to its alternate screen: \(rows)")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         let events = try readEvents(since: mark)
         let bottom = app.descendants(matching: .any)["terminal.surface.bottom"].firstMatch
@@ -283,6 +302,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             steady = next.maxRow == history.maxRow ? steady + 1 : 0
             history = next
         }
+        XCTAssertGreaterThanOrEqual(steady, 3, "the first print's history never stopped growing: \(history)")
         let mark = try eventMark()
         let shown = Date()
         showKeyboard(timeout: 30)
@@ -338,6 +358,43 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         keyboard.tap()
         _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 5)
+    }
+
+    /// Zooms or unzooms the window's pane at `index` (in the menu's order) with the navigation menu's pane action.
+    @MainActor
+    private func togglePaneZoom(at index: Int) {
+        app.buttons["terminal.navigation"].tap()
+        let window = app.buttons["terminal.navigation.window.window-0"]
+        XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
+        window.tap()
+        let pane = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
+        )).element(boundBy: index)
+        XCTAssertTrue(pane.waitForExistence(timeout: 3), "no pane \(index) in the menu")
+        pane.tap()
+        let zoom = app.buttons["terminal.navigation.pane-action.zoom"]
+        XCTAssertTrue(zoom.waitForExistence(timeout: 3), "no Zoom action for pane \(index)")
+        zoom.tap()
+    }
+
+    /// The index of the window's current pane (in the menu's order), as the navigation menu marks it; the menu is
+    /// closed again by going to that pane.
+    @MainActor
+    private func currentPaneIndex() -> Int? {
+        app.buttons["terminal.navigation"].tap()
+        let window = app.buttons["terminal.navigation.window.window-0"]
+        XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
+        window.tap()
+        let rows = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
+        ))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 3), "no panes in the menu")
+        let index = rows.allElementsBoundByIndex.firstIndex { $0.value as? String == "Current" }
+        let connects = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND identifier ENDSWITH '.connect'"
+        ))
+        connects.element(boundBy: index ?? 0).tap()
+        return index
     }
 
     /// Goes to the window's pane at `index` (in the menu's order) through the navigation menu.
