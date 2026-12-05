@@ -42,6 +42,8 @@ struct GhosttyRedrawSettle {
         /// From the hold's start to its first output: how long the program took to begin its redraw. Nil when
         /// none came.
         var firstOutput: Duration? = nil
+        /// When the hold began, which a later resize during it doesn't move.
+        let start: ContinuousClock.Instant
     }
 
     static let quietWindow: Duration = .milliseconds(120)
@@ -174,7 +176,8 @@ struct GhosttyRedrawSettle {
     private mutating func end(_ ending: Ending, at now: ContinuousClock.Instant) -> Summary? {
         guard let start else { return nil }
         let summary = Summary(
-            cause: cause, ending: ending, duration: now - start, outputs: outputs, firstOutput: firstOutput
+            cause: cause, ending: ending, duration: now - start, outputs: outputs, firstOutput: firstOutput,
+            start: start
         )
         self.start = nil
         lastActivity = nil

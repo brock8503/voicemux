@@ -82,6 +82,10 @@ final class TmuxTerminalSession: ObservableObject {
     private var loggedPaneSizes: [TmuxPaneID: PaneSizeLog] = [:]
     /// The pane focused when the last switch was logged.
     private var loggedFocusedPaneID: TmuxPaneID?
+    /// The client size tmux was last given: at the attach, then by `noteClientSizeSent`.
+    private var sentClientSize: TmuxSessionController.ClientSize?
+    /// When the app last sent tmux a new client size (`noteClientSizeSent`), which a resize hold's log counts from.
+    private var clientSizeSentAt: ContinuousClock.Instant?
     private(set) var bottomOverscanObserver: NSObjectProtocol?
     private(set) var topOverscanObserver: NSObjectProtocol?
     private var closesDrainedContinuation: CheckedContinuation<Void, Never>?
@@ -158,6 +162,7 @@ final class TmuxTerminalSession: ObservableObject {
     func connect(viewport: TmuxControlViewport?) {
         guard !isShutDown, !didStartLink, let viewport else { return }
         didStartLink = true
+        sentClientSize = .init(cols: UInt32(viewport.columns), rows: UInt32(viewport.rows))
         linkIsActive = true
         transportFailure = nil
         let link = self.link
@@ -381,6 +386,18 @@ final class TmuxTerminalSession: ObservableObject {
 
     // MARK: Viewport and surface creation
 
+    /// The app sent tmux a client size: when it is a new one, the focused pane holds its frame over the reprint
+    /// from now (`TerminalPaneRenderer.noteClientSizeSent`). A claim of the active viewport at the size tmux has
+    /// resizes nothing, so it holds nothing.
+    func noteClientSizeSent(_ size: TmuxSessionController.ClientSize, at sentAt: ContinuousClock.Instant = .now) {
+        guard !isShutDown, size != sentClientSize else { return }
+        sentClientSize = size
+        clientSizeSentAt = sentAt
+        for surface in surfacesByPaneID.values {
+            surface.renderer.noteClientSizeSent(at: sentAt)
+        }
+    }
+
     func updateViewportMeasurement(_ measurement: GhosttyTerminalViewportMeasurement) {
         guard measurement != viewportMeasurement else { return }
         viewportMeasurement = measurement
@@ -433,7 +450,13 @@ final class TmuxTerminalSession: ObservableObject {
                     return
                 }
                 surface.renderer.onPresentationChange = { [weak self] in self?.presentationDidChange() }
-                surface.renderer.onRedrawSettled = { summary in
+                surface.renderer.onRedrawSettled = { [weak self] summary in
+                    // From the last client size sent to a resize hold's start: 0 when the send started it,
+                    // more when only tmux's layout change did.
+                    let fromSend: Int? = {
+                        guard summary.cause == .resize, let sent = self?.clientSizeSentAt else { return nil }
+                        return Int((summary.start - sent) / .milliseconds(1))
+                    }()
                     VoiceMuxLog.info(.terminal, "redraw.settled", [
                         "pane": "\(paneID)",
                         "cause": summary.cause.rawValue,
@@ -441,6 +464,7 @@ final class TmuxTerminalSession: ObservableObject {
                         "duration_ms": Int(summary.duration / .milliseconds(1)),
                         "outputs": summary.outputs,
                         "first_output_ms": summary.firstOutput.map { "\(Int($0 / .milliseconds(1)))" } ?? "none",
+                        "from_send_ms": fromSend.map { "\($0)" } ?? "none",
                     ])
                 }
                 surfacesByPaneID[paneID] = surface

@@ -424,6 +424,49 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// A client size sent holds the focused pane's frame from the send, not from tmux's layout change a round trip
+    /// later, which only extends that hold: `redraw.settled` logs the hold's start as 0 ms from the send. The same
+    /// size sent again (a claim of the active viewport) holds nothing. A pane that isn't focused starts no hold at
+    /// the send, but still holds from its own layout change.
+    func testAClientSizeSentHoldsTheFocusedPaneFromTheSend() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 20)
+        let renderer = fixture.surface.renderer
+        let managed = try XCTUnwrap(renderer.managedSurface)
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+
+        let sentAt = ContinuousClock.now
+        fixture.session.noteClientSizeSent(.init(cols: 90, rows: 44), at: sentAt)
+        XCTAssertEqual(managed.redrawHoldCause, .resize, "the send held no frame")
+        XCTAssertNotNil(managed.redrawSettleFrame, "the frame on screen is held")
+        renderer.noteTmuxSize(columns: 90, rows: 44)
+        XCTAssertEqual(managed.redrawHoldCause, .resize, "the layout change ended the hold")
+        try await waitUntil { !managed.isHoldingRedraw }
+
+        store.flush()
+        let lines = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+            .split(separator: "\n").map(String.init)
+        let settled = lines.filter { $0.contains(" redraw.settled ") }
+        XCTAssertEqual(settled.count, 1, "the layout change started a second hold: \(settled)")
+        XCTAssertTrue(settled.first?.contains("cause=resize") == true, "\(settled)")
+        XCTAssertTrue(settled.first?.contains("from_send_ms=0") == true, "the hold didn't start at the send: \(settled)")
+
+        fixture.session.noteClientSizeSent(.init(cols: 90, rows: 44))
+        XCTAssertNil(managed.redrawHoldCause, "a claim at the size tmux has held a frame")
+
+        renderer.setFocused(false)
+        fixture.session.noteClientSizeSent(.init(cols: 83, rows: 44))
+        XCTAssertNil(managed.redrawHoldCause, "a pane that isn't focused held a frame at the send")
+        renderer.noteTmuxSize(columns: 83, rows: 44)
+        XCTAssertEqual(managed.redrawHoldCause, .resize, "a pane that isn't focused didn't hold over its layout change")
+        try await waitUntil { !managed.isHoldingRedraw }
+
+        await fixture.session.shutdown()
+    }
+
     /// A recapture replaces the pane's rows with tmux's: its history and its screen, no more. Rows from before it
     /// left behind would show twice, as a line repeated where the replayed history meets them.
     func testARecaptureLeavesTmuxsRowsAndNoMore() async throws {

@@ -225,6 +225,56 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         record("Rotation", metrics)
     }
 
+    // MARK: Rotation
+
+    /// Turning the phone resizes tmux's client, and tmux's reprint at the new width follows. The pane holds the
+    /// frame it showed from the moment the app sends the new size (`clientSize.sent`), rather than from tmux's
+    /// layout change a round trip later, so no screen between the two shows.
+    ///
+    /// The log says when the hold started: `redraw.settled`'s `from_send_ms` counts from the client size sent to
+    /// the hold's start, 0 when the send started it. The hold ended with output (`quiet`, or `cap`), not for want
+    /// of it. Once it has gone, the surface is no wider than the pane: the reprint is at the new width, so nothing
+    /// is cut at the right edge. The tops seen while no frame was held are recorded, not asserted: the pane's own
+    /// resize counts as the hold's first output, so its quiet window can run out before the reprint starts.
+    @MainActor
+    func testRotationHoldsTheOldFrameUntilTheReprint() throws {
+        launch(redraw: "reprint_on_resize", scrollback: 600)
+        var metrics: Metrics = []
+        for (name, orientation) in [("landscape", UIDeviceOrientation.landscapeLeft), ("portrait", .portrait)] {
+            let mark = try eventMark()
+            let turned = Date()
+            XCUIDevice.shared.orientation = orientation
+            let samples = sampleScreens(for: 4)
+            let settled = try waitForEvent("redraw.settled", since: mark, timeout: 10)
+            let events = try readEvents(since: mark)
+            let document = try readDocument()
+            attachScreenshot(name)
+            metrics += [
+                ("\(name)_clientSize_sent", events.count("clientSize.sent")),
+                ("\(name)_pane_resized", events.count("pane.resized")),
+                ("\(name)_from_send_ms", settled["from_send_ms"] ?? "?"),
+                ("\(name)_events", events.map(\.name).joined(separator: ",")),
+            ] as Metrics
+            metrics += settledMetrics(events).map { ("\(name)_\($0.0)", $0.1) }
+            metrics += sampleMetrics(samples, from: turned).map { ("\(name)_\($0.0)", $0.1) }
+
+            XCTAssertGreaterThan(events.count("clientSize.sent"), 0, "no client size was sent for \(name)")
+            XCTAssertEqual(settled["cause"], "resize", "\(name): \(settled.fields)")
+            XCTAssertGreaterThan(Int(settled["outputs"] ?? "") ?? 0, 0, "\(name): the hold saw no reprint: \(settled.fields)")
+            XCTAssertTrue(
+                ["quiet", "cap"].contains(settled["ended"]), "\(name): the hold didn't end with output: \(settled.fields)"
+            )
+            let fromSend = try XCTUnwrap(
+                settled["from_send_ms"].flatMap(Int.init), "\(name): the hold's start isn't known: \(settled.fields)"
+            )
+            XCTAssertLessThanOrEqual(fromSend, 0, "\(name): the hold started after the client size was sent")
+            XCTAssertTrue(samples.contains(where: \.isHeld), "\(name): no held frame was sampled")
+            let surfaceWidth = try XCTUnwrap(document["surfaceWidth"]), width = try XCTUnwrap(document["width"])
+            XCTAssertLessThanOrEqual(surfaceWidth, width + 1, "\(name): the surface is cut at the right edge: \(document)")
+        }
+        record("RotationHold", metrics)
+    }
+
     /// Showing both panes of a zoomed window, zooming back in, and switching to the other pane while zoomed: the
     /// arriving pane should show no screen between its old one and its settled one. Zoom goes through the
     /// navigation menu's Zoom and Unzoom, a control that works on the simulator, where a pinch doesn't zoom in.

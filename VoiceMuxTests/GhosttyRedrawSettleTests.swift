@@ -25,7 +25,8 @@ final class GhosttyRedrawSettleTests: XCTestCase {
 
         let summary = settle.expire(at: at(210))
         XCTAssertEqual(summary, .init(
-            cause: .resize, ending: .quiet, duration: .milliseconds(210), outputs: 2, firstOutput: .milliseconds(40)
+            cause: .resize, ending: .quiet, duration: .milliseconds(210), outputs: 2, firstOutput: .milliseconds(40),
+            start: at(0)
         ))
         XCTAssertFalse(settle.isHolding)
         XCTAssertNil(settle.deadline)
@@ -88,7 +89,8 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         settle.noteOutput(at: at(30))
         let summary = settle.endForInactiveScene(at: at(40))
         XCTAssertEqual(summary, .init(
-            cause: .resize, ending: .inactive, duration: .milliseconds(40), outputs: 1, firstOutput: .milliseconds(30)
+            cause: .resize, ending: .inactive, duration: .milliseconds(40), outputs: 1, firstOutput: .milliseconds(30),
+            start: at(0)
         ))
         XCTAssertFalse(settle.isHolding)
         XCTAssertNil(settle.endForInactiveScene(at: at(50)), "nothing held, nothing to end")
@@ -197,7 +199,8 @@ final class GhosttyRedrawSettleTests: XCTestCase {
             XCTAssertEqual(settle.deadline, at(600))
             XCTAssertNil(settle.expire(at: at(599)), "quiet doesn't count before any output")
             XCTAssertEqual(settle.expire(at: at(600)), .init(
-                cause: cause, ending: .noOutput, duration: .milliseconds(600), outputs: 0, firstOutput: nil
+                cause: cause, ending: .noOutput, duration: .milliseconds(600), outputs: 0, firstOutput: nil,
+                start: at(0)
             ))
             XCTAssertEqual(GhosttyRedrawSettle.Ending.noOutput.rawValue, "no_output")
         }
@@ -274,7 +277,8 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertEqual(settle.deadline, at(320))
         XCTAssertNil(settle.expire(at: at(220)))
         XCTAssertEqual(settle.expire(at: at(320)), .init(
-            cause: .resize, ending: .quiet, duration: .milliseconds(320), outputs: 1, firstOutput: .milliseconds(100)
+            cause: .resize, ending: .quiet, duration: .milliseconds(320), outputs: 1, firstOutput: .milliseconds(100),
+            start: at(0)
         ))
     }
 
@@ -286,7 +290,8 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertEqual(settle.deadline, at(0) + GhosttyRedrawSettle.cap)
         XCTAssertNil(settle.expire(at: at(1999)))
         XCTAssertEqual(settle.expire(at: at(2000)), .init(
-            cause: .clear, ending: .cap, duration: .milliseconds(2000), outputs: 0, firstOutput: nil
+            cause: .clear, ending: .cap, duration: .milliseconds(2000), outputs: 0, firstOutput: nil,
+            start: at(0)
         ))
     }
 

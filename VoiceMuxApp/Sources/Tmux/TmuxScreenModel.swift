@@ -129,6 +129,8 @@ final class TmuxScreenModel: ObservableObject {
             kittyImageSource: kittyImageSource
         )
         self.session = session
+        // The focused pane holds its frame over the reprint from the send, not from tmux's layout change after it.
+        onClientSizeSent = { [weak session] size in session?.noteClientSizeSent(size) }
         terminalScreenAdapter.activate(
             session: session,
             zoomMultipaneWindowsByDefault: currentTerminalSettings.zoomMultipaneWindowsByDefault,

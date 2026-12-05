@@ -296,10 +296,12 @@ final class GhosttyManagedSurface {
     }
 
     /// Holds `frame` over the terminal while the redraw a resize starts settles. A resize during a hold keeps
-    /// the frame held and waits for quiet again; `frame` is read only when a hold starts.
+    /// the frame held and waits for quiet again; `frame` is read only when a hold starts. `now` is when the
+    /// resize happened, so a hold started for a client size sent counts from that send.
     func beginRedrawSettle(
         _ cause: GhosttyRedrawSettle.Cause,
         isSceneActive: Bool = true,
+        at now: ContinuousClock.Instant = .now,
         frame: () -> CGImage?
     ) {
         guard isSceneActive else { return }
@@ -311,7 +313,7 @@ final class GhosttyManagedSurface {
                 "Redraw hold", id: Self.signposter.makeSignpostID(), "cause=\(cause.rawValue, privacy: .public)"
             )
         }
-        redrawSettle.begin(cause, at: .now, isSceneActive: isSceneActive)
+        redrawSettle.begin(cause, at: now, isSceneActive: isSceneActive)
         scheduleRedrawSettle()
     }
 
