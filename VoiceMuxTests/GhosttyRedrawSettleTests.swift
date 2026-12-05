@@ -459,20 +459,21 @@ final class GhosttyRedrawSettleTests: XCTestCase {
 
     /// When the fork's render hold times out over a hold that waits for the reprint, the rest of the program's
     /// synchronized update plays behind the frame: the hold goes back to armed, and its caps count again from the
-    /// timeout, so a reprint longer than `burstCap` from the hold's start stays covered. Its start, and so its
-    /// duration, stay where the hold began. The block began at 1 s here, so it may go on to 4 s.
+    /// timeout. Its start, and so its duration, stay where the hold began.
     func testARenderHoldTimeoutCoversTheRestOfTheUpdate() {
         var settle = GhosttyRedrawSettle()
         settle.begin(.resize, at: at(0))
-        for ms in stride(from: 150, through: 3450, by: 50) { settle.noteOutput(at: at(ms)) }
-        XCTAssertTrue(settle.renderHoldTimedOut(at: at(3500), blockBegan: at(1000)))
+        for ms in stride(from: 150, through: 2450, by: 50) { settle.noteOutput(at: at(ms)) }
+        XCTAssertTrue(settle.renderHoldTimedOut(at: at(2500), blockBegan: at(0)))
         XCTAssertEqual(settle.holdCause, .resize)
-        XCTAssertEqual(settle.deadline, at(4000), "armed: the first-output wait from the timeout, bounded by the block's 3 s")
-        for ms in stride(from: 3550, through: 3750, by: 50) { settle.noteOutput(at: at(ms)) }
-        XCTAssertNil(settle.expire(at: at(3700)), "the caps count from the timeout, not the start")
-        XCTAssertEqual(settle.deadline, at(3870))
-        XCTAssertEqual(settle.expire(at: at(3870)), .init(
-            cause: .resize, ending: .quiet, duration: .milliseconds(3870), outputs: 5,
+        XCTAssertEqual(
+            settle.deadline, at(3000), "armed: the first-output wait, bounded by the block's 3 s"
+        )
+        for ms in stride(from: 2550, through: 2650, by: 50) { settle.noteOutput(at: at(ms)) }
+        XCTAssertNil(settle.expire(at: at(2700)))
+        XCTAssertEqual(settle.deadline, at(2770))
+        XCTAssertEqual(settle.expire(at: at(2770)), .init(
+            cause: .resize, ending: .quiet, duration: .milliseconds(2770), outputs: 3,
             firstOutput: .milliseconds(150), start: at(0)
         ))
     }
@@ -491,7 +492,9 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertEqual(settle.expire(at: at(3000))?.ending, .cap)
 
         settle.begin(.clear, at: at(5000))
-        XCTAssertTrue(settle.renderHoldTimedOut(at: at(5100), blockBegan: at(5000)), "a new hold can move its caps again")
+        XCTAssertTrue(
+            settle.renderHoldTimedOut(at: at(5100), blockBegan: at(5000)), "a new hold can move its caps again"
+        )
     }
 
     /// Caps a timeout moved end at `cap` from it, with no `burstCap`, however busy the output: the frame has
@@ -520,7 +523,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
     /// the render hold's freeze and the settle after it total 3 s, not the 4.5 s the caps alone would allow.
     func testAStreamingBlockThatTimedOutEndsThreeSecondsAfterItBegan() {
         var settle = GhosttyRedrawSettle()
-        settle.begin(.resize, at: at(-500))
+        settle.begin(.resize, at: at(0))
         settle.noteOutput(at: at(0))
         XCTAssertTrue(settle.renderHoldTimedOut(at: at(2500), blockBegan: at(0)))
         for ms in stride(from: 2520, through: 3400, by: 20) { settle.noteOutput(at: at(ms)) }
@@ -533,7 +536,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
     /// Output that goes quiet before that ends the hold at its quiet window, as before.
     func testQuietBeforeTheTotalFreezeCapEndsEarlier() {
         var settle = GhosttyRedrawSettle()
-        settle.begin(.resize, at: at(-500))
+        settle.begin(.resize, at: at(0))
         settle.noteOutput(at: at(0))
         settle.renderHoldTimedOut(at: at(2500), blockBegan: at(0))
         settle.noteOutput(at: at(2540))
@@ -545,14 +548,14 @@ final class GhosttyRedrawSettleTests: XCTestCase {
     /// The bound holds for the armed wait (no output after the timeout) and for a synchronized update's end too.
     func testTheTotalFreezeCapBoundsTheArmedWaitAndTheSyncedEnd() {
         var armed = GhosttyRedrawSettle()
-        armed.begin(.resize, at: at(-500))
+        armed.begin(.resize, at: at(0))
         armed.noteOutput(at: at(0))
         armed.renderHoldTimedOut(at: at(2500), blockBegan: at(0))
         XCTAssertEqual(armed.deadline, at(3000), "600 ms of first-output wait would pass 3 s")
         XCTAssertEqual(armed.expire(at: at(3000))?.ending, .cap)
 
         var synced = GhosttyRedrawSettle()
-        synced.begin(.clear, at: at(-500))
+        synced.begin(.clear, at: at(0))
         synced.noteOutput(at: at(0))
         synced.renderHoldTimedOut(at: at(2500), blockBegan: at(0))
         synced.noteOutput(at: at(2900))
@@ -560,10 +563,35 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertEqual(synced.deadline, at(3000), "the synced end's place delay would pass 3 s")
     }
 
+    /// The user sees the pane frozen from the earlier of the block's begin and the hold's start: a hold that began
+    /// 270 ms before the block (the resize's frame, up before the reprint's first output) ends 3 s after its own
+    /// start, not after the block's.
+    func testTheTotalFreezeCapCountsFromTheHoldsStartWhenItBeganBeforeTheBlock() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(-270))
+        settle.noteOutput(at: at(0))
+        XCTAssertTrue(settle.renderHoldTimedOut(at: at(2500), blockBegan: at(0)))
+        for ms in stride(from: 2520, through: 3400, by: 20) { settle.noteOutput(at: at(ms)) }
+        XCTAssertEqual(settle.deadline, at(2730))
+        XCTAssertEqual(settle.expire(at: at(2730))?.ending, .cap)
+    }
+
+    /// A block longer than 3 s, silent after the render hold's timeout, ends at the 3 s total, not at the armed
+    /// wait's 600 ms or the cap's 2 s after the timeout.
+    func testABlockLongerThanThreeSecondsEndsAtTheTotalFreezeCap() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0))
+        settle.noteOutput(at: at(100))
+        settle.renderHoldTimedOut(at: at(2500), blockBegan: at(0))
+        XCTAssertEqual(settle.deadline, at(3000))
+        XCTAssertNil(settle.expire(at: at(2999)))
+        XCTAssertEqual(settle.expire(at: at(3000))?.ending, .cap)
+    }
+
     /// A hold already up whose caps move after the block's 3 s ends at once: its deadline is already past.
     func testACapsMoveAfterTheTotalFreezeCapEndsTheHoldAtOnce() {
         var settle = GhosttyRedrawSettle()
-        settle.begin(.resize, at: at(-500))
+        settle.begin(.resize, at: at(0))
         settle.noteOutput(at: at(0))
         XCTAssertTrue(settle.renderHoldTimedOut(at: at(3100), blockBegan: at(0)))
         XCTAssertEqual(settle.deadline, at(3000))

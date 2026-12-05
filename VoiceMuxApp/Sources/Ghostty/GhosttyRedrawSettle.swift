@@ -16,7 +16,7 @@ import Foundation
 /// output faster than the quiet window (a spinner) doesn't keep it to the cap. An update the fork's render hold cut
 /// off at its timeout goes on behind the frame: the hold re-arms and counts its caps again from the timeout, once
 /// (`renderHoldTimedOut`), and the freeze the block caused, the render hold's and this hold's together, ends at
-/// `totalFreezeCap` from the block's start at the latest.
+/// `totalFreezeCap` from the earlier of the block's begin and the hold's start at the latest.
 /// Time is passed in, so the owner schedules the `deadline` and tests drive it.
 struct GhosttyRedrawSettle {
     enum Cause: String, Equatable {
@@ -73,7 +73,7 @@ struct GhosttyRedrawSettle {
     static let burstOutputs = 3
     /// The most a program's synchronized update can freeze a pane in all: the fork's render hold from when the block
     /// opened, and the hold over the rest of it after the render hold's timeout. A hold whose caps a timeout moved
-    /// ends by then, on every path (armed, quiet, synced, cap).
+    /// ends by then (from the earlier of the block's begin and the hold's start), on every path (armed, quiet, synced, cap).
     static let totalFreezeCap: Duration = .seconds(3)
     /// When a `paneSwitch` or `anchorSearch` hold ends at the latest.
     static let shortCap: Duration = .milliseconds(500)
@@ -115,6 +115,18 @@ struct GhosttyRedrawSettle {
     private var sawClear = false
 
     var isHolding: Bool { start != nil }
+
+    /// When the current hold began; nil when none is held.
+    var holdStart: ContinuousClock.Instant? { start }
+
+    /// When the freeze a block caused began, counting the hold's frame, shown from the hold's start, and the render
+    /// hold, from the block's begin: the earlier of the two.
+    static func freezeBegan(
+        holdStart: ContinuousClock.Instant?,
+        blockBegan: ContinuousClock.Instant
+    ) -> ContinuousClock.Instant {
+        min(holdStart ?? blockBegan, blockBegan)
+    }
 
     /// What the current hold is for; nil when none is held.
     var holdCause: Cause? { start == nil ? nil : cause }
@@ -235,7 +247,7 @@ struct GhosttyRedrawSettle {
     /// for the reprint goes back to armed for the rest of the update, and its caps count from now, so the update's
     /// rest stays behind the frame however long the hold has run. It then ends at `cap` from now at the latest,
     /// with no `burstCap`: the frame has already been up for the render hold's timeout. All of it is bounded by
-    /// `totalFreezeCap` from `blockBegan`, when the block opened: a timeout heard of after that leaves a deadline
+    /// `totalFreezeCap` from the earlier of `blockBegan`, when the block opened, and the hold's start: a timeout heard of after that leaves a deadline
     /// already past, so the hold ends at once. The caps move once a hold, so a program that keeps
     /// leaving its updates open can't hold the frame for long. The hold keeps its start and cause. False, and nothing
     /// changes, for a hold that doesn't wait for the reprint, one whose caps already moved, or none.
@@ -243,7 +255,7 @@ struct GhosttyRedrawSettle {
     mutating func renderHoldTimedOut(at now: ContinuousClock.Instant, blockBegan: ContinuousClock.Instant) -> Bool {
         guard start != nil, waitsForReprint, !capsMoved else { return false }
         capsMoved = true
-        freezeLimit = blockBegan + Self.totalFreezeCap
+        freezeLimit = Self.freezeBegan(holdStart: start, blockBegan: blockBegan) + Self.totalFreezeCap
         capsFrom = now
         lastActivity = now
         outputs = 0

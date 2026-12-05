@@ -836,7 +836,10 @@ final class TerminalPaneRenderer {
         guard let managedSurface else { return .offScreen }
         // The block's freeze, the render hold's and this hold's together, is `totalFreezeCap`; past it, nothing starts
         // or extends, and a hold already up ends at once (its caps move to a deadline already past).
-        let isTooLate = now - blockBegan >= GhosttyRedrawSettle.totalFreezeCap
+        let freezeBegan = GhosttyRedrawSettle.freezeBegan(
+            holdStart: managedSurface.redrawHoldStart, blockBegan: blockBegan
+        )
+        let isTooLate = now - freezeBegan >= GhosttyRedrawSettle.totalFreezeCap
         if managedSurface.isHoldingRedraw {
             let extended = managedSurface.extendRedrawSettleForRenderHoldTimeout(blockBegan: blockBegan)
             return isTooLate ? .tooLate : extended ? .extended : .holding

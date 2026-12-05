@@ -342,6 +342,7 @@ final class TmuxSessionController: @unchecked Sendable {
 
     private struct RenderHold {
         let generation: UInt64
+        /// When the controller first saw the hold: the block's begin, which the pane's total freeze counts from.
         let began: ContinuousClock.Instant
         let deadline: DispatchTime
     }

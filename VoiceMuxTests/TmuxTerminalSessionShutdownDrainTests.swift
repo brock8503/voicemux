@@ -1011,16 +1011,27 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         // already up.
         let late = ContinuousClock.now
         XCTAssertEqual(
-            renderer.noteRenderHoldTimedOut(endedAt: late, blockBegan: late - .milliseconds(2500), now: late + .milliseconds(501)),
+            renderer.noteRenderHoldTimedOut(
+                endedAt: late, blockBegan: late - .milliseconds(2500), now: late + .milliseconds(501)
+            ),
             .tooLate
         )
         XCTAssertNil(managed.redrawHoldCause, "a timeout past the 3 s freeze cap held a frame")
         fixture.session.noteClientSizeSent(.init(cols: 91, rows: 44), at: .now)
         XCTAssertEqual(managed.redrawHoldCause, .resize)
         XCTAssertEqual(
-            renderer.noteRenderHoldTimedOut(endedAt: late, blockBegan: late - .milliseconds(2500), now: late + .milliseconds(501)),
+            renderer.noteRenderHoldTimedOut(
+                endedAt: late, blockBegan: late - .milliseconds(2500), now: late + .milliseconds(501)
+            ),
             .tooLate
         )
+        try await waitUntil { !managed.isHoldingRedraw }
+
+        // The freeze counts from the earlier of the block's begin and the hold's start: a hold that began 3.2 s
+        // ago is labelled too late for a block that began just now.
+        fixture.session.noteClientSizeSent(.init(cols: 92, rows: 44), at: .now - .milliseconds(3200))
+        XCTAssertEqual(managed.redrawHoldCause, .resize)
+        XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: .now, blockBegan: .now), .tooLate)
         try await waitUntil { !managed.isHoldingRedraw }
 
         managed.scrollToPosition(row: managed.scrollState.maxRow - 30, cellOffset: 0)
