@@ -739,7 +739,10 @@ struct VoiceMuxAppDependencies: Sendable {
     private static func uiTestingMicrophonePermission() -> (any AgentMicrophonePermission)? {
         let environment = VoiceMuxProcessEnvironment.current
         guard let name = environment["VOICEMUX_UI_TEST_AGENT_SCRIPT"], !name.isEmpty else { return nil }
-        return FixedAgentMicrophonePermission(granted: environment["VOICEMUX_UI_TEST_MIC_PERMISSION"] != "denied")
+        let delay = environment["VOICEMUX_UI_TEST_MIC_PERMISSION_DELAY_MS"].flatMap(Int.init).map { Duration.milliseconds($0) }
+        return FixedAgentMicrophonePermission(
+            granted: environment["VOICEMUX_UI_TEST_MIC_PERMISSION"] != "denied", delay: delay ?? .zero
+        )
     }
 
     /// With `VOICEMUX_UI_TEST_AGENT_SCRIPT=<fixture name>`, the agent replays that bundled script and its

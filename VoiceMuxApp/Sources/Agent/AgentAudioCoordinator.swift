@@ -31,8 +31,14 @@ struct LiveAgentMicrophonePermission: AgentMicrophonePermission {
 /// Always answers `granted`, for UI tests that must not raise the system prompt.
 struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     let granted: Bool
+    /// How long the answer takes, as the system's prompt or a slow check would; UI tests set it to start voice
+    /// late.
+    var delay: Duration = .zero
 
-    func request() async -> Bool { granted }
+    func request() async -> Bool {
+        if delay > .zero { try? await Task.sleep(for: delay) }
+        return granted
+    }
 }
 
 /// Hands the microphone between the composer's dictation and the agent's voice conversation, so two are

@@ -31,6 +31,18 @@ struct AgentSheetChromeFade: Equatable {
         terminal = Self.fraction(of: p, through: Self.terminalFadesIn)
     }
 
+    /// The fade for a sheet whose top is at `sheetTop`. The drawer has no copy of its own, so while it shows only
+    /// the terminal's fades. `largeTop` is the highest the voice screen has been, when known; the medium detent
+    /// stops about halfway down the screen, the large one just under the status bar.
+    init(sheetTop: CGFloat, showsVoice: Bool, largeTop: CGFloat?, screenHeight: CGFloat) {
+        let mediumTop = (screenHeight * 0.5).rounded()
+        let progress = Self.progress(
+            sheetTop: sheetTop, largeTop: largeTop ?? (screenHeight * 0.07).rounded(), mediumTop: mediumTop
+        )
+        let fade = AgentSheetChromeFade(progress: progress)
+        self = showsVoice ? fade : AgentSheetChromeFade(sheet: 0, terminal: fade.terminal)
+    }
+
     /// How far down the sheet's top is, from the voice screen's height to the drawer's.
     static func progress(sheetTop: CGFloat, largeTop: CGFloat, mediumTop: CGFloat) -> Double {
         guard mediumTop > largeTop else { return 0 }

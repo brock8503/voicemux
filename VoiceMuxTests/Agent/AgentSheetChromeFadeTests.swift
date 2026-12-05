@@ -36,4 +36,19 @@ final class AgentSheetChromeFadeTests: XCTestCase {
         XCTAssertEqual(AgentSheetChromeFade.progress(sheetTop: 250, largeTop: 60, mediumTop: 440), 0.5)
         XCTAssertEqual(AgentSheetChromeFade.progress(sheetTop: 500, largeTop: 60, mediumTop: 440), 1)
     }
+
+    /// A sheet at the voice screen's height shows only its own row once it shows voice, even before the voice
+    /// screen's height is known, and none while it still shows the drawer there.
+    func testASheetAtFullHeightShowsItsOwnRowOnceItShowsVoice() {
+        let screen: CGFloat = 874
+        // Before the voice screen's height is known its estimate stands in, a point or two off.
+        let atTop = AgentSheetChromeFade(sheetTop: 62, showsVoice: true, largeTop: nil, screenHeight: screen)
+        XCTAssertGreaterThan(atTop.sheet, 0.95)
+        XCTAssertEqual(atTop.terminal, 0)
+        XCTAssertEqual(AgentSheetChromeFade(sheetTop: 62, showsVoice: true, largeTop: 62, screenHeight: screen), .voice)
+        let drawerThere = AgentSheetChromeFade(sheetTop: 62, showsVoice: false, largeTop: nil, screenHeight: screen)
+        XCTAssertEqual(drawerThere.sheet, 0)
+        let atMedium = AgentSheetChromeFade(sheetTop: 437, showsVoice: true, largeTop: 62, screenHeight: screen)
+        XCTAssertEqual(atMedium.sheet, 0)
+    }
 }

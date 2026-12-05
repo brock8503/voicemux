@@ -357,15 +357,10 @@ struct AgentSheetPresenter: ViewModifier {
     /// The drawer has no copy of its own, so there only the terminal's fades, as the sheet is dragged up toward
     /// voice; the voice screen's copy shows once voice does.
     private func followSheetTop(_ top: CGFloat) {
-        let screenHeight = UIScreen.main.bounds.height
         if shown == .voice, top < (largeTop ?? .infinity) { largeTop = top }
-        // The medium detent stops about halfway down the screen; the large one just under the status bar.
-        let mediumTop = (screenHeight * 0.5).rounded()
-        let progress = AgentSheetChromeFade.progress(
-            sheetTop: top, largeTop: largeTop ?? (screenHeight * 0.07).rounded(), mediumTop: mediumTop
+        edge.chromeFade = AgentSheetChromeFade(
+            sheetTop: top, showsVoice: shown == .voice, largeTop: largeTop, screenHeight: UIScreen.main.bounds.height
         )
-        let fade = AgentSheetChromeFade(progress: progress)
-        edge.chromeFade = shown == .voice ? fade : AgentSheetChromeFade(sheet: 0, terminal: fade.terminal)
     }
 
     private var detents: Set<PresentationDetent> {
@@ -391,7 +386,15 @@ struct AgentSheetPresenter: ViewModifier {
         let presentation = session.presentation
         guard let target = AgentSheetDetents.detent(for: presentation) else { return }
         shown = presentation
-        if presentation != .voice { edge.chromeFade = .terminalOnly }
+        if presentation != .voice {
+            edge.chromeFade = .terminalOnly
+        } else if let top = edge.top {
+            // Voice can come up after the sheet has stopped moving (a drag up starts it, and it arrives later),
+            // when no geometry change follows to fade the voice screen's row in: done here from where it stands.
+            followSheetTop(top)
+        } else {
+            edge.chromeFade = .voice
+        }
         if target != detent, detents.contains(target) { detent = target }
     }
 
