@@ -229,7 +229,9 @@ final class ShellHistoryCache: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             let outcome = await load(pane)
-            if outcome == .readAtAnotherLimit || readAgain.remove(pane) != nil { refresh(pane) }
+            // Both asks are for one more read: take the pending one too, so it doesn't bring a third.
+            let askedAgain = readAgain.remove(pane) != nil
+            if outcome == .readAtAnotherLimit || askedAgain { refresh(pane) }
         }
     }
 

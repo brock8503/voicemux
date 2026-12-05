@@ -167,6 +167,24 @@ final class ShellHistoryCacheTests: XCTestCase {
         XCTAssertEqual(reader.limits, [50, 2])
     }
 
+    /// A loaded pane mid-refresh when the limit changes is read once more at the new limit, not twice: the read
+    /// under way is thrown away and read again, which covers the change's own request for it.
+    func testALimitChangeDuringARefreshReadsOnceMore() async throws {
+        let reader = Reader(commands: ["ls", "make", "git status"])
+        let cache = reader.cache()
+        cache.prefetch(pane)
+        try await waitUntil { cache.state(for: self.pane) != .loading }
+        reader.delay = .milliseconds(100)
+        cache.refresh(pane)
+        try await reader.waitForReads(2)
+
+        cache.historyLimit = 2
+
+        try await waitUntil { cache.state(for: self.pane) == .loaded(ShellHistory(shell: .zsh, entries: ["git status", "make"])) }
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(reader.limits, [50, 50, 2], "a read more than the change needs")
+    }
+
     /// Setting the limit it already has keeps what's read.
     func testTheSameLimitKeepsWhatWasRead() async throws {
         let reader = Reader(commands: ["ls"])
