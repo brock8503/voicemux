@@ -25,7 +25,22 @@ final class ShellHistoryCache: ObservableObject {
     /// Gave up on: the pane's shell, or its history, not read in this long.
     struct TimedOut: Error {}
 
-    private let limit: Int
+    /// How many commands a read asks for, Settings' Shell History. A change drops what was read at the old limit and
+    /// reads those panes again; a read under way then is thrown away when it ends, and its pane read again.
+    @Published var historyLimit: Int {
+        didSet {
+            guard historyLimit != oldValue else { return }
+            let loaded = states.keys.filter { if case .loaded = states[$0] { true } else { false } }
+            VoiceMuxLog.info(.terminal, "shellHistory.limitChanged", [
+                "limit": historyLimit, "dropped": loaded.count,
+            ])
+            for pane in loaded {
+                states[pane] = nil
+                readAt[pane] = nil
+                refresh(pane)
+            }
+        }
+    }
     private let timeout: Duration
     private let now: () -> Date
     private let paneCurrentCommand: (TmuxPaneID) async throws -> String
@@ -41,14 +56,12 @@ final class ShellHistoryCache: ObservableObject {
         paneCurrentCommand: @escaping (TmuxPaneID) async throws -> String,
         read: @escaping (ShellHistoryShell, Int) async throws -> ShellHistory
     ) {
-        self.limit = limit
+        self.historyLimit = limit
         self.timeout = timeout
         self.now = now
         self.paneCurrentCommand = paneCurrentCommand
         self.read = read
     }
-
-    var historyLimit: Int { limit }
 
     func state(for pane: TmuxPaneID) -> State {
         states[pane] ?? .loading
@@ -78,11 +91,18 @@ final class ShellHistoryCache: ObservableObject {
     func refresh(_ pane: TmuxPaneID) {
         guard reading.insert(pane).inserted else { return }
         Task { [weak self] in
-            await self?.load(pane)
+            guard let self, await load(pane) == .readAtAnotherLimit else { return }
+            refresh(pane)
         }
     }
 
-    private func load(_ pane: TmuxPaneID) async {
+    private enum LoadOutcome {
+        case done
+        /// The limit changed while the pane was read; nothing was kept.
+        case readAtAnotherLimit
+    }
+
+    private func load(_ pane: TmuxPaneID) async -> LoadOutcome {
         defer { reading.remove(pane) }
         VoiceMuxLog.info(.terminal, "shellHistory.reading", ["pane": pane.rawValue])
         let command: String
@@ -91,17 +111,23 @@ final class ShellHistoryCache: ObservableObject {
         } catch {
             VoiceMuxLog.error(.terminal, "shellHistory.shellLookupFailed", error: error)
             states[pane] = .unavailable(.failed)
-            return
+            return .done
         }
         guard let shell = ShellHistoryShell(paneCurrentCommand: command) else {
             VoiceMuxLog.info(.terminal, "shellHistory.notAShell", ["pane": pane.rawValue])
             states[pane] = .unavailable(.notAShell)
             readAt[pane] = nil
-            return
+            return .done
         }
+        let limit = historyLimit
         do {
-            let limit = limit
             let history = try await withTimeout { try await self.read(shell, limit) }
+            guard limit == historyLimit else {
+                VoiceMuxLog.info(.terminal, "shellHistory.readAtAnotherLimit", [
+                    "pane": pane.rawValue, "limit": limit, "now": historyLimit,
+                ])
+                return .readAtAnotherLimit
+            }
             VoiceMuxLog.info(.terminal, "shellHistory.cached", [
                 "pane": pane.rawValue, "shell": shell.rawValue, "entries": history.entries.count,
             ])
@@ -109,9 +135,11 @@ final class ShellHistoryCache: ObservableObject {
             readAt[pane] = now()
         } catch {
             VoiceMuxLog.error(.terminal, "shellHistory.cacheReadFailed", ["shell": shell.rawValue], error: error)
+            guard limit == historyLimit else { return .readAtAnotherLimit }
             states[pane] = .unavailable(.failed)
             readAt[pane] = nil
         }
+        return .done
     }
 
     /// `operation`'s result, or `TimedOut` once `timeout` passes without one.

@@ -515,6 +515,16 @@ struct TerminalSettings: Equatable, Codable, Sendable {
     /// absent from persisted settings.
     var keepsScreenOn: Bool
 
+    /// How many of the shell's recent commands the history key and the palette list, within
+    /// `shellHistoryLimits`. Only this device has it. Defaults to `ShellHistory.defaultLimit`, also when absent
+    /// from persisted settings.
+    var shellHistoryLimit: Int {
+        didSet { shellHistoryLimit = Self.clampedShellHistoryLimit(shellHistoryLimit) }
+    }
+
+    static let shellHistoryLimits = 10...200
+    static let shellHistoryLimitStep = 10
+
     /// The settings this device pins, which win over a server's `@voicemux-*` options. Everything else follows
     /// the server, then the built-in default.
     var overriddenKeys: Set<TerminalSettingKey>
@@ -549,6 +559,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         importedFonts: [TerminalFontChoice] = [],
         agentTypesFreely: Bool = false,
         keepsScreenOn: Bool = false,
+        shellHistoryLimit: Int = ShellHistory.defaultLimit,
         overriddenKeys: Set<TerminalSettingKey> = [],
         toolbarAdditions: [String: [DeviceInputItem]] = [:],
         composerAdditions: [String: [DeviceInputItem]] = [:],
@@ -566,6 +577,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         self.importedFonts = importedFonts
         self.agentTypesFreely = agentTypesFreely
         self.keepsScreenOn = keepsScreenOn
+        self.shellHistoryLimit = Self.clampedShellHistoryLimit(shellHistoryLimit)
         self.overriddenKeys = overriddenKeys
         self.toolbarAdditions = toolbarAdditions
         self.composerAdditions = composerAdditions
@@ -592,6 +604,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         case importedFonts
         case agentTypesFreely
         case keepsScreenOn
+        case shellHistoryLimit
         case overriddenKeys
         case toolbarAdditions
         case composerAdditions
@@ -628,6 +641,8 @@ struct TerminalSettings: Equatable, Codable, Sendable {
             importedFonts: try container.decodeIfPresent([TerminalFontChoice].self, forKey: .importedFonts) ?? [],
             agentTypesFreely: try container.decodeIfPresent(Bool.self, forKey: .agentTypesFreely) ?? false,
             keepsScreenOn: try container.decodeIfPresent(Bool.self, forKey: .keepsScreenOn) ?? false,
+            shellHistoryLimit: try container.decodeIfPresent(Int.self, forKey: .shellHistoryLimit)
+                ?? ShellHistory.defaultLimit,
             toolbarAdditions: try container.decodeIfPresent(
                 [String: [DeviceInputItem]].self,
                 forKey: .toolbarAdditions
@@ -692,6 +707,10 @@ struct TerminalSettings: Equatable, Codable, Sendable {
 
         guard !lines.isEmpty else { return nil }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    private static func clampedShellHistoryLimit(_ value: Int) -> Int {
+        min(max(value, shellHistoryLimits.lowerBound), shellHistoryLimits.upperBound)
     }
 
     private static func normalizedFontSize(_ value: Float32?) -> Float32? {

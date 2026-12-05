@@ -127,6 +127,55 @@ final class ShellHistoryCacheTests: XCTestCase {
         XCTAssertEqual(cache.nextPrefetch(pane), .seconds(ShellHistoryCache.freshFor))
     }
 
+    /// Settings' limit changes the next read, and what was read at the old one goes at once, so the header's
+    /// "last N" never sits over a list read at another N.
+    func testAChangedLimitDropsWhatWasReadAndReadsAgainWithIt() async throws {
+        let reader = Reader(commands: ["ls", "make", "git status"])
+        let cache = reader.cache()
+        cache.prefetch(pane)
+        try await waitUntil { cache.state(for: self.pane) != .loading }
+
+        cache.historyLimit = 2
+
+        XCTAssertEqual(cache.historyLimit, 2)
+        XCTAssertNotEqual(
+            cache.state(for: pane), .loaded(ShellHistory(shell: .zsh, entries: ["git status", "make", "ls"])),
+            "the history read at 50 is still held"
+        )
+        cache.prefetch(pane)
+        try await waitUntil { cache.state(for: self.pane) != .loading }
+        XCTAssertEqual(cache.state(for: pane), .loaded(ShellHistory(shell: .zsh, entries: ["git status", "make"])))
+        XCTAssertEqual(reader.limits, [50, 2])
+    }
+
+    /// A read under way when the limit changes ends at the old limit: it's thrown away and the pane read again.
+    func testAReadUnderWayWhenTheLimitChangesIsThrownAway() async throws {
+        let reader = Reader(commands: ["ls", "make", "git status"])
+        reader.delay = .milliseconds(100)
+        let cache = reader.cache()
+        cache.prefetch(pane)
+        try await reader.waitForReads(1)
+
+        cache.historyLimit = 2
+
+        try await waitUntil { cache.state(for: self.pane) != .loading }
+        XCTAssertEqual(cache.state(for: pane), .loaded(ShellHistory(shell: .zsh, entries: ["git status", "make"])))
+        XCTAssertEqual(reader.limits, [50, 2])
+    }
+
+    /// Setting the limit it already has keeps what's read.
+    func testTheSameLimitKeepsWhatWasRead() async throws {
+        let reader = Reader(commands: ["ls"])
+        let cache = reader.cache()
+        cache.prefetch(pane)
+        try await waitUntil { cache.state(for: self.pane) != .loading }
+
+        cache.historyLimit = 50
+
+        XCTAssertEqual(cache.state(for: pane), .loaded(ShellHistory(shell: .zsh, entries: ["ls"])))
+        XCTAssertEqual(reader.limits, [50])
+    }
+
     // MARK: Helpers
 
     @MainActor
@@ -134,7 +183,11 @@ final class ShellHistoryCacheTests: XCTestCase {
         var commands: [String]
         var shells: [TmuxPaneID: String] = [:]
         var fails = false
+        /// How long each read takes, after it's counted.
+        var delay: Duration?
         private(set) var reads: [ShellHistoryShell] = []
+        /// The limit each read asked for.
+        private(set) var limits: [Int] = []
 
         init(commands: [String]) {
             self.commands = commands
@@ -147,6 +200,8 @@ final class ShellHistoryCacheTests: XCTestCase {
                 paneCurrentCommand: { [unowned self] pane in self.shells[pane] ?? "zsh" },
                 read: { [unowned self] shell, limit in
                     self.reads.append(shell)
+                    self.limits.append(limit)
+                    if let delay = self.delay { try await Task.sleep(for: delay) }
                     if self.fails { throw URLError(.timedOut) }
                     return ShellHistory(shell: shell, entries: ShellHistory.recent(self.commands, limit: limit))
                 }

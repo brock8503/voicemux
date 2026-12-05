@@ -595,6 +595,9 @@ final class VoiceMuxRootModel: ObservableObject {
     /// session uses is `effectiveTerminalSettings(serverID:)`, which adds the server's tmux options.
     @Published private(set) var terminalSettings: TerminalSettings = .default {
         didSet {
+            if terminalSettings.shellHistoryLimit != oldValue.shellHistoryLimit {
+                for cache in shellHistoryCaches.values { cache.historyLimit = terminalSettings.shellHistoryLimit }
+            }
             // Imported fonts register when settings load, before any terminal writes its Ghostty config.
             if terminalSettings.importedFonts != oldValue.importedFonts {
                 // Fonts whose file is gone (or no longer registers) leave the list and the selection.
@@ -812,7 +815,7 @@ final class VoiceMuxRootModel: ObservableObject {
     }
 
     /// Each session's shell history, read ahead for the toolbar's history menu; kept across reconnects, whose
-    /// tmux server and panes are the same.
+    /// tmux server and panes are the same. Each follows Settings' Shell History limit.
     private var shellHistoryCaches: [SavedWorkspace.ID: ShellHistoryCache] = [:]
 
     private func shellHistorySource(for session: ActiveTerminalSession, runtime: TerminalRuntime) -> ShellHistorySource {
@@ -820,6 +823,7 @@ final class VoiceMuxRootModel: ObservableObject {
         let target = runtime.target
         let cache = shellHistoryCaches[id] ?? {
             let cache = ShellHistoryCache(
+                limit: terminalSettings.shellHistoryLimit,
                 paneCurrentCommand: { [weak self] pane in
                     guard let self,
                           let session = self.activeSessions.first(where: { $0.id == id }),

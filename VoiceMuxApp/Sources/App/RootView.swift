@@ -2909,7 +2909,7 @@ private struct TerminalSettingsView: View {
             }
             .homeListRowSurface()
 
-            Section(voiceMuxHeader: "Keyboard") {
+            Section {
                 NavigationLink {
                     TerminalInputSurfaceSettingsView(
                         settings: inputSurfaceSettingsBinding,
@@ -2953,6 +2953,34 @@ private struct TerminalSettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("settings.composer-history")
+
+                Stepper(
+                    value: shellHistoryLimitBinding,
+                    in: TerminalSettings.shellHistoryLimits,
+                    step: TerminalSettings.shellHistoryLimitStep
+                ) {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Shell History")
+                            Text("Last \(settings.shellHistoryLimit) commands")
+                                .font(VoiceMuxFont.footnote)
+                                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                                .monospacedDigit()
+                        }
+                    } icon: {
+                        Image(systemName: "terminal")
+                            .foregroundStyle(VoiceMuxAccent.fill)
+                    }
+                }
+                .accessibilityIdentifier("settings.shellHistoryLimit")
+            } header: {
+                Text("Keyboard")
+                    .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            } footer: {
+                Text("How many of the shell's recent commands the hist key and the palette list.")
+                    .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .homeListRowSurface()
 
@@ -3232,6 +3260,13 @@ private struct TerminalSettingsView: View {
         Binding(
             get: { settings.keepsScreenOn },
             set: { value in setDeviceOnly { $0.keepsScreenOn = value } }
+        )
+    }
+
+    private var shellHistoryLimitBinding: Binding<Int> {
+        Binding(
+            get: { settings.shellHistoryLimit },
+            set: { value in setDeviceOnly { $0.shellHistoryLimit = value } }
         )
     }
 

@@ -113,6 +113,30 @@ final class TerminalSettingsTests: XCTestCase {
         XCTAssertTrue(decoded.keepsScreenOn)
     }
 
+    /// How many shell history commands the hist key and the palette list: 50 unless set, also for settings saved
+    /// before the stepper, and kept within 10...200.
+    func testTheShellHistoryLimitIsFiftyByDefaultAndForSettingsSavedBeforeTheStepper() throws {
+        XCTAssertEqual(TerminalSettings.default.shellHistoryLimit, 50)
+        let data = Data(#"{"fontSize":16,"theme":"voicemuxLight"}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(TerminalSettings.self, from: data).shellHistoryLimit, 50)
+
+        var settings = TerminalSettings.default
+        settings.shellHistoryLimit = 30
+        let decoded = try JSONDecoder().decode(TerminalSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(decoded.shellHistoryLimit, 30)
+    }
+
+    func testAShellHistoryLimitOutsideTheRangeIsClamped() throws {
+        for (stored, read) in [(5, 10), (999, 200)] {
+            let data = Data(#"{"fontSize":16,"theme":"voicemuxLight","shellHistoryLimit":\#(stored)}"#.utf8)
+            XCTAssertEqual(try JSONDecoder().decode(TerminalSettings.self, from: data).shellHistoryLimit, read)
+
+            var settings = TerminalSettings.default
+            settings.shellHistoryLimit = stored
+            XCTAssertEqual(settings.shellHistoryLimit, read)
+        }
+    }
+
     func testEachHapticsSwitchIsSavedOnItsOwn() throws {
         for (bells, keys) in [(false, true), (true, false), (false, false)] {
             var settings = TerminalSettings.default

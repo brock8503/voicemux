@@ -151,6 +151,29 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         )
     }
 
+    /// Settings' Shell History stepper sets how many commands the menu lists; stepped down from 50 to 40, the open
+    /// session's menu says so in its header.
+    func testTheSettingsStepperSetsHowManyCommandsTheMenuLists() {
+        launch()
+        openMenuWithCommands()
+        XCTAssertTrue(header(limit: 50).exists, "the menu didn't start at the last 50")
+        dismissMenu()
+
+        openSettingsFromTerminal()
+        let stepper = app.steppers["settings.shellHistoryLimit"]
+        for _ in 0..<10 where !stepper.isHittable { settingsForm.swipeUp() }
+        XCTAssertTrue(stepper.waitForExistence(timeout: 2), "Settings has no Shell History stepper")
+        XCTAssertTrue(app.staticTexts["Last 50 commands"].exists, "the stepper doesn't show the last 50")
+        stepper.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.staticTexts["Last 40 commands"].waitForExistence(timeout: 3), "the stepper didn't go to 40")
+        screenshot("shell-history-limit-setting")
+        app.buttons["terminal.settings.done"].tap()
+
+        openMenuWithCommands()
+        XCTAssertTrue(header(limit: 40).exists, "the menu's header doesn't read the last 40")
+        screenshot("shell-history-menu-last-40")
+    }
+
     // MARK: Helpers
 
     /// Opens `menu` until `entry` is in it: the history is read ahead, and a first open may beat the read.
@@ -167,6 +190,26 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
 
     private func openMenuWithCommands() {
         openUntil(entry(0), by: historyKey)
+    }
+
+    /// The open menu's "zsh · <server> · last N" header.
+    private func header(limit: Int) -> XCUIElement {
+        app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH 'zsh · ' AND label ENDSWITH %@", " · last \(limit)")
+        ).firstMatch
+    }
+
+    /// Settings over the terminal, from the navigation menu's Servers level.
+    private func openSettingsFromTerminal() {
+        let button = app.buttons["terminal.navigation"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        button.tap()
+        let back = app.buttons["terminal.navigation.back"]
+        while back.waitForExistence(timeout: 1) { back.tap() }
+        let settings = app.buttons["terminal.navigation.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 2), "no Settings on the servers")
+        settings.tap()
+        XCTAssertTrue(settingsForm.waitForExistence(timeout: 5), "Settings didn't open")
     }
 
     private func dismissMenu() {
