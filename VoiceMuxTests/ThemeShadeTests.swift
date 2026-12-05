@@ -42,8 +42,8 @@ final class ThemeShadeTests: XCTestCase {
         XCTAssertEqual(ThemeShade.contrastRatio(0x777777, 0x777777), 1, accuracy: 0.001)
     }
 
-    /// Section headers and secondary text, the foreground at part opacity, still read at 4.5:1 on the page in
-    /// every theme, light ones included.
+    /// Section headers and secondary text, the foreground at part opacity, still read at 4.5:1 on the page and
+    /// on the row shade in every theme, light ones included.
     func testSectionHeadersAreReadableInEveryTheme() {
         for theme in TerminalTheme.allCases {
             let page = theme.terminalBackgroundUIColor
@@ -54,6 +54,13 @@ final class ThemeShadeTests: XCTestCase {
             page.getRed(&pr, green: &pg, blue: &pb, alpha: &pa)
             let drawn = UIColor(red: r * a + pr * (1 - a), green: g * a + pg * (1 - a), blue: b * a + pb * (1 - a), alpha: 1)
             XCTAssertGreaterThanOrEqual(AgentCaptionInk.contrastRatio(drawn, page), 4.5, "\(theme)")
+
+            // And as rows' secondary text, on Home's row shade.
+            let shade = UIColor(voicemuxHex: ThemeShade.darker(theme.terminalBackgroundHex))
+            var (sr, sg, sb, sa): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+            shade.getRed(&sr, green: &sg, blue: &sb, alpha: &sa)
+            let onShade = UIColor(red: r * a + sr * (1 - a), green: g * a + sg * (1 - a), blue: b * a + sb * (1 - a), alpha: 1)
+            XCTAssertGreaterThanOrEqual(AgentCaptionInk.contrastRatio(onShade, shade), 4.5, "\(theme) on its row shade")
         }
     }
 }

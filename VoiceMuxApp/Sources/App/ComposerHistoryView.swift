@@ -29,7 +29,7 @@ struct ComposerHistoryView: View {
                 Section {
                     Text("Messages you send from the terminal's composer or the agent's drawer show here.")
                         .font(VoiceMuxFont.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                         .accessibilityIdentifier("composer-history.empty")
                 }
                 .homeListRowSurface()
@@ -88,7 +88,7 @@ struct ComposerHistoryView: View {
                         .layoutPriority(1)
                 }
                 .font(VoiceMuxFont.font(.caption))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())

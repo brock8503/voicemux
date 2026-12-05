@@ -1965,7 +1965,7 @@ private struct ServerDetailView: View {
                     HStack(spacing: 12) {
                         ProgressView()
                         Text("Checking the server…")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     }
                     .accessibilityIdentifier("library.server.available.loading")
                 } else if let failure = notices.checkFailure {
@@ -2075,7 +2075,7 @@ private struct ServerDetailView: View {
                         .foregroundStyle(isChanged ? Color.red : VoiceMuxAccent.fill)
                     Text(isChanged ? "VoiceMux won't connect until you review it." : "First connection. Check its host key.")
                         .font(VoiceMuxFont.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 }
 
                 Spacer(minLength: 8)
@@ -2122,7 +2122,7 @@ private struct AvailableServerSessionRow: View {
                     .truncationMode(.middle)
                 Text(detail)
                     .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .lineLimit(2)
             }
 
@@ -2188,7 +2188,7 @@ struct DisclosureRowLabel: View {
     var body: some View {
         Label(title, systemImage: systemImage)
             .font(VoiceMuxFont.font(.subheadline, weight: .medium))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -2204,7 +2204,7 @@ private struct DeviceKeyInfoButton: View {
         } label: {
             Image(systemName: "info.circle")
                 .font(VoiceMuxFont.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -2290,11 +2290,11 @@ private struct ServerStateRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: systemImage)
                     .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .accessibilityHidden(true)
                 Text(message)
                     .font(VoiceMuxFont.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier(messageIdentifier)
             }
@@ -2384,7 +2384,7 @@ private struct ActiveSessionLibraryRow: View {
                     .voicemuxRowLineLimit()
                 Text(isOpening ? AgentHomeOpeningRow.subtitle(server: session.target.server.displayName) : session.target.server.displayName)
                     .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .voicemuxRowLineLimit()
             }
 
@@ -2464,7 +2464,7 @@ private struct SessionLibraryRow: View {
             } else if showsTrailingLastOpened, !isOpening, problem == nil {
                 Text(SessionLastOpenedText.shortValue(for: workspace.lastOpenedAt))
                     .font(VoiceMuxFont.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .lineLimit(1)
                     .fixedSize()
             }
@@ -2483,7 +2483,7 @@ private struct SessionLibraryRow: View {
         if isOpening {
             Text(AgentHomeOpeningRow.subtitle(server: server.displayName))
                 .font(VoiceMuxFont.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 .voicemuxRowLineLimit()
         } else if let problem {
             // Wraps rather than truncates: beside a session's state, "Set path" would be cut off.
@@ -2503,7 +2503,7 @@ private struct SessionLibraryRow: View {
             // When it was opened is the row's trailing value, beside the runtime state.
             Text(server.displayName)
                 .font(VoiceMuxFont.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 .voicemuxRowLineLimit()
 
         case .serverAndLastOpened:
@@ -2512,13 +2512,13 @@ private struct SessionLibraryRow: View {
             Text("\(server.displayName) \u{00B7} \(lastOpened)")
                 .accessibilityLabel("\(server.displayName), \(lastOpened)")
                 .font(VoiceMuxFont.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 .voicemuxRowLineLimit()
 
         case .lastOpenedOnly:
             SessionLastOpenedText(date: workspace.lastOpenedAt)
                 .font(VoiceMuxFont.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 .voicemuxRowLineLimit()
         }
     }
@@ -2541,7 +2541,7 @@ private struct ServerLibraryRow: View {
 
                 Text(server.displayAddress)
                     .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .voicemuxRowLineLimit()
             }
 
@@ -2550,7 +2550,7 @@ private struct ServerLibraryRow: View {
             // The session count, as Mail counts a mailbox; VoiceOver reads the whole summary.
             Text("\(sessionCount)")
                 .font(VoiceMuxFont.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 .accessibilityLabel(
                     serverSummary(
                         sessionCount: sessionCount,
@@ -2795,7 +2795,7 @@ private struct TerminalSettingsView: View {
                     Label {
                         LabeledContent("Toolbar Keys") {
                             Text(settings.toolbarKeys.compactSummary)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                         }
                     } icon: {
                         Image(systemName: "keyboard.badge.ellipsis")
@@ -3264,7 +3264,7 @@ private struct TerminalThemePreviewPanel: View {
 
                 Text(settings.theme.displayName)
                     .font(VoiceMuxFont.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
 
             GeometryReader { proxy in
@@ -3321,7 +3321,7 @@ private struct TerminalThemePreviewSurface: View {
             case .failed:
                 Label("Preview unavailable", systemImage: "exclamationmark.triangle")
                     .font(VoiceMuxFont.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -3855,7 +3855,7 @@ struct ConnectionSetupView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
                 .font(VoiceMuxFont.font(.footnote, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
 
             HStack(spacing: 8) {
                 TextField(placeholder, text: binding(for: keyPath))
@@ -3896,7 +3896,7 @@ struct ConnectionSetupView: View {
                     }
                 }
                 .font(VoiceMuxFont.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
         }
         .padding(.vertical, 6)
@@ -3964,7 +3964,7 @@ struct ConnectionSetupView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Password")
                 .font(VoiceMuxFont.font(.footnote, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
 
             SecureField(isClosing ? "" : "Required", text: secureBinding(for: \.password))
                 .textInputAutocapitalization(.never)
@@ -3992,7 +3992,7 @@ struct ConnectionSetupView: View {
             "If Tailscale asks you to verify, VoiceMux offers to open the verification page."
         )
         .font(VoiceMuxFont.footnote)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
         .padding(.vertical, 6)
         .accessibilityIdentifier("connection.authentication.tailscale-info")
     }
@@ -4182,7 +4182,7 @@ struct ConnectionSetupView: View {
 
                 Text(importedPrivateKeySubtitle)
                     .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .lineLimit(1)
             }
 
@@ -4351,7 +4351,7 @@ struct ConnectionSetupView: View {
             HStack(spacing: 12) {
                 Image(systemName: "ellipsis.circle")
                     .font(VoiceMuxFont.font(.body, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .frame(width: 22)
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -4360,7 +4360,7 @@ struct ConnectionSetupView: View {
 
                     Text("Import, paste, generate, remove")
                         .font(VoiceMuxFont.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 }
 
                 Spacer(minLength: 12)
@@ -4379,7 +4379,7 @@ struct ConnectionSetupView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Key Passphrase")
                 .font(VoiceMuxFont.font(.footnote, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
 
             SecureField(
                 isClosing ? "" : "Required for encrypted keys",
@@ -4618,7 +4618,7 @@ private struct ConnectionServerSummaryRow: View {
 
                 Text("\(draft.username)@\(draft.host)\(draft.resolvedPort.map { $0 == TmuxConnectionDraft.defaultPort ? "" : ":\($0)" } ?? ":\(draft.port)")")
                     .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
@@ -4768,7 +4768,7 @@ private extension View {
                                 .font(VoiceMuxFont.headline)
                             Text(subtitle)
                                 .font(VoiceMuxFont.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                         }
                         .accessibilityElement(children: .combine)
                     }

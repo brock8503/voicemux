@@ -34,7 +34,7 @@ struct AcknowledgementsView: View {
                             Text(item.name)
                             Text(item.license)
                                 .font(VoiceMuxFont.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                         }
                     }
                     .accessibilityIdentifier("acknowledgements.row.\(item.name)")

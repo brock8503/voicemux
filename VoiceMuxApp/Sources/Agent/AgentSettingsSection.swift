@@ -129,7 +129,7 @@ struct AgentSettingsSection: View {
                 } else if didSave {
                     Text("Saved")
                         .font(VoiceMuxFont.font(.footnote))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                         .accessibilityIdentifier("agent.settings.saved")
                 }
 
@@ -175,7 +175,7 @@ struct AgentSettingsSection: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(VoiceMuxFont.font(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 .accessibilityHidden(true)
             content()
         }
