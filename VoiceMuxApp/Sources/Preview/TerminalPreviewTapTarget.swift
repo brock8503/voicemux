@@ -106,8 +106,10 @@ enum TerminalPreviewTapTarget {
         to last: Cell,
         grid: [[Character?]]
     ) -> (text: String, start: Cell, end: Cell)? {
+        // A word that isn't a path's (the indent of a row a program wrapped onto) joins nothing.
         guard let columns = grid.first?.count, columns > 0,
-              grid.indices.contains(first.row), grid.indices.contains(last.row)
+              grid.indices.contains(first.row), grid.indices.contains(last.row),
+              word.first.map(isPathCharacter) == true
         else { return nil }
         var prefix = ""
         var row = first.row

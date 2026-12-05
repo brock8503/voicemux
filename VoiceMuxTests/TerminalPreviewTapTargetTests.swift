@@ -73,6 +73,7 @@ final class TerminalPreviewTapTargetTests: XCTestCase {
         XCTAssertEqual(wrapped("VoiceMuxApp/Sour", (0, 4), (0, 19), inkRows), path, "first part")
         XCTAssertEqual(wrapped("ces/Preview/MenuPi", (1, 2), (1, 19), inkRows), path, "middle part")
         XCTAssertEqual(wrapped("cker.swift", (2, 2), (2, 11), inkRows), path, "last part")
+        XCTAssertNil(wrapped(" ", (1, 0), (1, 0), inkRows), "the indent of a row it wrapped onto is not part of it")
     }
 
     func testAPathWrappedWithNoIndentJoins() {
