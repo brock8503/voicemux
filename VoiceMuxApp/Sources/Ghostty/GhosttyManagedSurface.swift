@@ -382,6 +382,30 @@ final class GhosttyManagedSurface {
         controlSurface.selectLink(at: point)
     }
 
+    /// The file path or local address printed under the point, in the view's points, that a tap previews.
+    /// Ghostty finds the link or word there as a long press would, and the selection that takes is cleared
+    /// again before the screen draws; the caller taps only when nothing is selected.
+    func previewTapCandidate(at point: CGPoint) -> TerminalPreviewCandidate? {
+        guard rendererIsAvailable else { return nil }
+        let text: String?
+        var explicitTarget: String?
+        switch controlSurface.selectLink(at: point) {
+        case .match(_, let target):
+            text = controlSurface.readSelection()
+            explicitTarget = target
+        case .noMatch:
+            guard case .snapshot(let snapshot) = controlSurface.selectWord(at: point), snapshot.isActive else {
+                return nil
+            }
+            text = controlSurface.readSelection()
+        case .unavailable:
+            return nil
+        }
+        _ = controlSurface.clearSelection()
+        guard let text, !text.isEmpty else { return nil }
+        return TerminalPreviewTapTarget.candidate(for: text, explicitTarget: explicitTarget)
+    }
+
     /// The inline image under the point, in the view's points.
     func image(at point: CGPoint) -> GhosttyTerminalImage? {
         controlSurface.image(at: point)

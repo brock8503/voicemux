@@ -156,15 +156,21 @@ struct GhosttySurfaceTapGesture {
         case mouseButton(GhosttySurfaceMouseButtonEvent)
         /// Opens the inline image under the tap; nothing else happens.
         case openImage(GhosttyTerminalImage)
+        /// Opens the preview of the path or local address under the tap, without the keyboard.
+        case openPreview(TerminalPreviewCandidate)
     }
 
+    /// `preview` is what the text under the tap would preview: it opens only when the pane's program doesn't
+    /// read the mouse, and, in the overview, only in the focused pane.
     static func actions(
         forLocalPoint point: CGPoint,
         mouseCaptured: Bool,
         showsKeyboard: Bool = true,
-        image: GhosttyTerminalImage? = nil
+        image: GhosttyTerminalImage? = nil,
+        preview: TerminalPreviewCandidate? = nil
     ) -> [Action] {
         if let image { return [.openImage(image)] }
+        if let preview, !mouseCaptured, showsKeyboard { return [.focusPane, .openPreview(preview)] }
         var actions: [Action] = [showsKeyboard ? .activateInput : .focusPane]
         guard mouseCaptured else { return actions }
 

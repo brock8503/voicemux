@@ -121,4 +121,26 @@ final class GhosttySurfaceMouseEventTests: XCTestCase {
             ]
         )
     }
+
+    /// A tap on a printed path opens its preview, keyboard down; a program reading the mouse gets its click
+    /// instead, and in the overview a tap on another pane only selects it.
+    func testTapGestureOnAPathOpensItsPreview() throws {
+        let point = CGPoint(x: 10, y: 20)
+        let preview = try XCTUnwrap(TerminalPreviewCandidate(selection: "src/main.swift"))
+
+        XCTAssertEqual(
+            GhosttySurfaceTapGesture.actions(forLocalPoint: point, mouseCaptured: false, preview: preview),
+            [.focusPane, .openPreview(preview)]
+        )
+        XCTAssertEqual(
+            GhosttySurfaceTapGesture.actions(forLocalPoint: point, mouseCaptured: true, preview: preview).first,
+            .activateInput
+        )
+        XCTAssertEqual(
+            GhosttySurfaceTapGesture.actions(
+                forLocalPoint: point, mouseCaptured: false, showsKeyboard: false, preview: preview
+            ),
+            [.focusPane]
+        )
+    }
 }

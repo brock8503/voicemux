@@ -902,11 +902,15 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         }
         let localPoint = recognizer.location(in: surface.view)
         let image = surface.image(at: localPoint)
+        // Only looked up when it could open: the row text is read from the renderer's state.
+        let preview = image == nil && !mouseCaptured && shouldShowKeyboard && onPreviewSelection != nil
+            ? surface.previewTapCandidate(at: localPoint) : nil
         for action in GhosttySurfaceTapGesture.actions(
             forLocalPoint: localPoint,
             mouseCaptured: mouseCaptured,
             showsKeyboard: shouldShowKeyboard,
-            image: image
+            image: image,
+            preview: preview
         ) {
             switch action {
             case .activateInput:
@@ -919,6 +923,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
                 _ = submitMouseButton?(surfaceID, event)
             case .openImage(let image):
                 onImageTap?(surfaceID, image)
+            case .openPreview(let candidate):
+                onPreviewSelection?(surfaceID, candidate)
             }
         }
     }
