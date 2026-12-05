@@ -262,6 +262,47 @@ final class TerminalPreviewSessionTests: XCTestCase {
         XCTAssertEqual(session.currentDirectory, "/src")
     }
 
+    func testAFolderUnderHomeShowsAsATildeAndHomeIsAskedOnce() async throws {
+        let tempRoot = try makeTempRoot()
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+        let asks = LockedCounter()
+        let client = TerminalPreviewClient(
+            loadFile: { path in try Self.makeResource(path: path, in: tempRoot) },
+            openStaticHTML: { _ in throw PreviewTestError.failed },
+            homeDirectory: {
+                asks.increment()
+                return "/home/dev"
+            }
+        )
+        let session = TerminalPreviewSession(client: client, serverDisplayName: "Server", canPreview: { _ in true })
+
+        open(path: "/home/dev/src/app/main.swift", in: session)
+        try await waitUntil("home was not looked up", timeout: .seconds(5)) { session.homeDirectory != nil }
+        XCTAssertEqual(session.displayDirectory, "~/src/app")
+        open(path: "/etc/hosts", in: session)
+        try await waitUntil("second file did not open") {
+            guard case .ready(let candidate, _) = session.state else { return false }
+            return candidate.remotePath == "/etc/hosts"
+        }
+        XCTAssertEqual(session.displayDirectory, "/etc", "a folder outside home shows in full")
+        XCTAssertEqual(asks.value, 1)
+    }
+
+    func testAbbreviationOnlyTakesWholeFolders() {
+        XCTAssertEqual(TerminalPreviewSession.abbreviated("/home/dev", home: "/home/dev"), "~")
+        XCTAssertEqual(TerminalPreviewSession.abbreviated("/home/dev/a", home: "/home/dev/"), "~/a")
+        XCTAssertEqual(TerminalPreviewSession.abbreviated("/home/devx/a", home: "/home/dev"), "/home/devx/a")
+        XCTAssertEqual(TerminalPreviewSession.abbreviated("/a/b", home: nil), "/a/b")
+        XCTAssertEqual(TerminalPreviewSession.abbreviated("/a/b", home: "/"), "/a/b")
+    }
+
+    private final class LockedCounter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        var value: Int { lock.withLock { count } }
+        func increment() { lock.withLock { count += 1 } }
+    }
+
     private func request(path: String) -> TerminalPreviewCandidate {
         TerminalPreviewCandidate(selection: path)!
     }

@@ -60,6 +60,7 @@ struct TerminalPreviewClient: Sendable {
     private let fileClient: TerminalPreviewFileClient
     private let staticHTMLClient: TerminalPreviewStaticHTMLClient
     private let liveWebClient: TerminalPreviewLiveWebClient?
+    private let homeDirectoryHandler: (@Sendable () async throws -> String)?
 
     init(
         sftpProvider: VoiceMuxCitadelSFTPClientProvider,
@@ -68,6 +69,10 @@ struct TerminalPreviewClient: Sendable {
         self.fileClient = TerminalPreviewFileClient(provider: sftpProvider)
         self.staticHTMLClient = TerminalPreviewStaticHTMLClient(provider: sftpProvider)
         self.liveWebClient = TerminalPreviewLiveWebClient(provider: liveForwardProvider)
+        // SFTP starts in the user's home directory, so "." resolves to it.
+        self.homeDirectoryHandler = {
+            try await sftpProvider.withClient { try await $0.realPath(atPath: ".") }
+        }
     }
 
     init(
@@ -75,11 +80,18 @@ struct TerminalPreviewClient: Sendable {
         openStaticHTML: @escaping @Sendable (String) async throws -> TerminalPreviewStaticHTMLResource,
         openLiveWeb: (@Sendable (
             TerminalPreviewLocalhostTarget
-        ) async throws -> TerminalPreviewLiveWebResource)? = nil
+        ) async throws -> TerminalPreviewLiveWebResource)? = nil,
+        homeDirectory: (@Sendable () async throws -> String)? = nil
     ) {
         self.fileClient = TerminalPreviewFileClient(load: loadFile)
         self.staticHTMLClient = TerminalPreviewStaticHTMLClient(open: openStaticHTML)
         self.liveWebClient = openLiveWeb.map { TerminalPreviewLiveWebClient(open: $0) }
+        self.homeDirectoryHandler = homeDirectory
+    }
+
+    /// The server user's home directory, as the server names it; nil where the client can't ask.
+    func homeDirectory() async throws -> String? {
+        try await homeDirectoryHandler?()
     }
 
     func load(remotePath: String) async throws -> TerminalPreviewResource {

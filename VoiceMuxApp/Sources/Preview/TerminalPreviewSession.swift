@@ -21,6 +21,9 @@ final class TerminalPreviewSession: ObservableObject {
     private var task: Task<Void, Never>?
     private var pathResolver: PathResolver?
     private var resolvedRemotePath: String?
+    /// The server user's home directory, asked once per session, for showing folders as `~/…`.
+    @Published private(set) var homeDirectory: String?
+    private var homeDirectoryLookup: Task<Void, Never>?
 
     init(
         client: TerminalPreviewClient?,
@@ -36,6 +39,7 @@ final class TerminalPreviewSession: ObservableObject {
 
     deinit {
         task?.cancel()
+        homeDirectoryLookup?.cancel()
     }
 
     var isPresented: Bool {
@@ -66,6 +70,34 @@ final class TerminalPreviewSession: ObservableObject {
         return directory.isEmpty ? nil : directory
     }
 
+    /// `currentDirectory` as a shell shows it: under the home directory as `~/…`, else in full.
+    var displayDirectory: String? {
+        currentDirectory.map { Self.abbreviated($0, home: homeDirectory) }
+    }
+
+    static func abbreviated(_ path: String, home: String?) -> String {
+        guard let home, home.hasPrefix("/"), home != "/" else { return path }
+        let base = home.hasSuffix("/") ? String(home.dropLast()) : home
+        if path == base { return "~" }
+        guard path.hasPrefix(base + "/") else { return path }
+        return "~" + path.dropFirst(base.count)
+    }
+
+    /// Asks the server for its home directory, once; without it, folders show in full.
+    private func lookUpHomeDirectory(client: TerminalPreviewClient) {
+        guard homeDirectory == nil, homeDirectoryLookup == nil else { return }
+        homeDirectoryLookup = Task { [weak self] in
+            do {
+                let home = try await client.homeDirectory()
+                self?.homeDirectory = home
+            } catch is CancellationError {
+                self?.homeDirectoryLookup = nil
+            } catch {
+                VoiceMuxLog.warning(.terminal, "preview.homeDirectoryFailed", error: error)
+            }
+        }
+    }
+
     func open(
         _ candidate: TerminalPreviewCandidate,
         resolvingPathWith resolver: @escaping PathResolver
@@ -76,6 +108,7 @@ final class TerminalPreviewSession: ObservableObject {
         requestGeneration &+= 1
         pathResolver = resolver
         resolvedRemotePath = nil
+        if candidate.path != nil { lookUpHomeDirectory(client: client) }
         startLoading(candidate, resolvingPathWith: resolver, client: client)
     }
 

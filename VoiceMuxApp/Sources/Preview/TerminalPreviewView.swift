@@ -67,7 +67,7 @@ struct TerminalPreviewView: View {
 
     private var subtitle: String? {
         if let webLink { return (webState.url ?? webLink.url).host }
-        return session.currentDirectory
+        return session.displayDirectory
     }
 
     private var shareURL: URL? {
