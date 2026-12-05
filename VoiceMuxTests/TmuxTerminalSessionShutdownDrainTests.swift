@@ -424,6 +424,50 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// Ink clears and reprints inside one synchronized update. The clear holds the frame, and once the update ends
+    /// the hold ends soon after (`synced`), though a spinner keeps the output busier than the quiet window.
+    func testTheEndOfTheUpdateAClearWasInEndsItsHold() async throws {
+        let settings = VoiceMuxLogSettings.shared
+        let wasDetailed = settings.isDetailed
+        settings.setDetailed(true)
+        defer { settings.setDetailed(wasDetailed) }
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 100)
+        // The output's last change reaches main up to a display frame later; then the clear's goes at once.
+        try await Task.sleep(for: .milliseconds(100))
+        let managed = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+
+        let controller = try XCTUnwrap(fixture.session.controller)
+        controller.pump(Data(#"%output %0 \033[?2026h\033[2J\033[3J\033[Hline 1\015\012"#.utf8 + Data("\n".utf8)))
+        await drain(controller)
+        XCTAssertEqual(managed.redrawHoldCause, .clear)
+        try await Task.sleep(for: .milliseconds(40))
+        controller.pump(Data(#"%output %0 line 2\015\012\033[?2026l"#.utf8 + Data("\n".utf8)))
+        let ended = ContinuousClock.now
+        // A spinner every 40 ms, under the quiet window.
+        for frame in 0..<8 where managed.isHoldingRedraw {
+            controller.pump(Data(#"%output %0 \015\033[2K"#.utf8 + Data("spin \(frame)\n".utf8)))
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        try await waitUntil { !managed.isHoldingRedraw }
+        XCTAssertLessThan(ContinuousClock.now - ended, .milliseconds(250), "the hold outlasted the update")
+
+        store.flush()
+        let lines = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+            .split(separator: "\n").map(String.init)
+        let settled = try XCTUnwrap(lines.first { $0.contains(" redraw.settled ") }, "\(lines)")
+        XCTAssertTrue(settled.contains("cause=clear"), settled)
+        XCTAssertTrue(settled.contains("ended=synced"), settled)
+        let fromEnd = settled.components(separatedBy: "from_sync_end_ms=").last?.prefix { $0.isNumber }
+        XCTAssertLessThan(Int(fromEnd ?? "") ?? .max, 250, "the update's end to the release: \(settled)")
+
+        await fixture.session.shutdown()
+    }
+
     /// A program's synchronized update that runs past the render hold's timeout is ended then, and what it kept back
     /// would draw at once, half a screen. A pane on screen and at its bottom holds the frame it shows over the rest
     /// of the update, as for a clear, if main hears of the timeout before the renderer can draw that: in time

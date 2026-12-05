@@ -304,11 +304,13 @@ final class GhosttyManagedSurface {
 
     /// Holds `frame` over the terminal while the redraw a resize starts settles. A resize during a hold keeps
     /// the frame held and waits for quiet again; `frame` is read only when a hold starts. `now` is when the
-    /// resize happened, so a hold started for a client size sent counts from that send.
+    /// resize happened, so a hold started for a client size sent counts from that send, and `awaitsTmuxSize` says
+    /// tmux's size for it is still to come (`GhosttyRedrawSettle.begin`).
     func beginRedrawSettle(
         _ cause: GhosttyRedrawSettle.Cause,
         isSceneActive: Bool = true,
         at now: ContinuousClock.Instant = .now,
+        awaitsTmuxSize: Bool = false,
         frame: () -> CGImage?
     ) {
         guard isSceneActive else { return }
@@ -321,8 +323,17 @@ final class GhosttyManagedSurface {
                 "Redraw hold", id: Self.signposter.makeSignpostID(), "cause=\(cause.rawValue, privacy: .public)"
             )
         }
-        redrawSettle.begin(cause, at: now, isSceneActive: isSceneActive)
+        redrawSettle.begin(cause, at: now, isSceneActive: isSceneActive, awaitsTmuxSize: awaitsTmuxSize)
         scheduleRedrawSettle()
+    }
+
+    /// The program ended a synchronized update in the pane's output: a hold over its reprint ends soon after
+    /// (`GhosttyRedrawSettle.noteSynchronizedUpdateEnded`). True when it does.
+    @discardableResult
+    func noteSynchronizedUpdateEnded() -> Bool {
+        guard redrawSettle.noteSynchronizedUpdateEnded(at: .now) else { return false }
+        scheduleRedrawSettle()
+        return true
     }
 
     /// tmux's new size for the pane, before the surface's terminal takes it. A hold that waits for the reprint

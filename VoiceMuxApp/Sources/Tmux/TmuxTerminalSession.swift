@@ -86,6 +86,8 @@ final class TmuxTerminalSession: ObservableObject {
     private var sentClientSize: TmuxSessionController.ClientSize?
     /// When the app last sent tmux a new client size (`noteClientSizeSent`), which a resize hold's log counts from.
     private var clientSizeSentAt: ContinuousClock.Instant?
+    /// When the synchronized update that is ending each pane's hold ended (`handlePaneRenderHoldEnded`).
+    private var synchronizedUpdateEndedAt: [TmuxPaneID: ContinuousClock.Instant] = [:]
     private(set) var bottomOverscanObserver: NSObjectProtocol?
     private(set) var topOverscanObserver: NSObjectProtocol?
     private var closesDrainedContinuation: CheckedContinuation<Void, Never>?
@@ -129,6 +131,9 @@ final class TmuxTerminalSession: ObservableObject {
             },
             onPaneRenderHoldTimedOut: { paneID, endedAt in
                 MainActor.assumeIsolated { relay.target?.handlePaneRenderHoldTimedOut(paneID, endedAt: endedAt) }
+            },
+            onPaneRenderHoldEnded: { paneID, endedAt in
+                MainActor.assumeIsolated { relay.target?.handlePaneRenderHoldEnded(paneID, endedAt: endedAt) }
             },
             onActivePaneChanged: { paneID in
                 MainActor.assumeIsolated { relay.target?.handleActivePaneChanged(paneID) }
@@ -343,6 +348,13 @@ final class TmuxTerminalSession: ObservableObject {
         ])
     }
 
+    /// The pane's program ended a synchronized update at `endedAt`, as the controller fed it: a hold over its
+    /// reprint ends soon after, and its `redraw.settled` gives the time from that end to the release.
+    private func handlePaneRenderHoldEnded(_ paneID: TmuxPaneID, endedAt: ContinuousClock.Instant) {
+        guard !isShutDown, surfacesByPaneID[paneID]?.renderer.noteSynchronizedUpdateEnded() == true else { return }
+        synchronizedUpdateEndedAt[paneID] = endedAt
+    }
+
     private func handleActivePaneChanged(_ paneID: TmuxPaneID) {
         surfacesByPaneID[paneID]?.renderer.terminalDidChange()
     }
@@ -474,6 +486,13 @@ final class TmuxTerminalSession: ObservableObject {
                         guard summary.cause == .resize, let sent = self?.clientSizeSentAt else { return nil }
                         return Int((summary.start - sent) / .milliseconds(1))
                     }()
+                    // From the synchronized update's end, as its last byte was fed, to a `synced` hold's release.
+                    let fromSyncEnd: Int? = {
+                        guard let ended = self?.synchronizedUpdateEndedAt.removeValue(forKey: paneID),
+                              summary.ending == .synced
+                        else { return nil }
+                        return Int((ContinuousClock.now - ended) / .milliseconds(1))
+                    }()
                     VoiceMuxLog.info(.terminal, "redraw.settled", [
                         "pane": "\(paneID)",
                         "cause": summary.cause.rawValue,
@@ -482,6 +501,7 @@ final class TmuxTerminalSession: ObservableObject {
                         "outputs": summary.outputs,
                         "first_output_ms": summary.firstOutput.map { "\(Int($0 / .milliseconds(1)))" } ?? "none",
                         "from_send_ms": fromSend.map { "\($0)" } ?? "none",
+                        "from_sync_end_ms": fromSyncEnd.map { "\($0)" } ?? "none",
                     ])
                 }
                 surfacesByPaneID[paneID] = surface

@@ -78,22 +78,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         // longer than 2 s here.
         launch(redraw: "clear_3j_after=6", scrollback: 600, settle: 0)
         let shown = Date()
-        // Each read of a probe keeps the app's main thread busy for 100 ms or more, and a clear that reaches main
-        // later than `clearHopLimit` holds nothing, by design. The busy pane streams a line every 100 ms, so its
-        // bottom line tells the time: sample until about a second before the clear, leave main alone over it, then
-        // sample the hold and what follows.
-        let probe = element("terminal.pane.rows")
-        var samples: [Sample] = []
-        var bottomBefore = -1
-        let gateDeadline = Date().addingTimeInterval(20)
-        while Date() < gateDeadline {
-            guard let rows = (probe.value as? String).flatMap(Rows.init) else { continue }
-            samples.append(Sample(at: Date(), isHeld: rows.isHeld, top: rows.rows.first))
-            bottomBefore = (rows.rows.first.flatMap(Self.lineNumber) ?? 0) + rows.length - 1
-            if rows.isHeld || bottomBefore >= Self.clearBottomLine - 12 { break }
-        }
-        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
-        samples += sampleScreens(for: 6)
+        let (samples, bottomBefore) = sampleAcrossTheClear()
         let events = try readEvents()
         let after = try readRows()
         attachScreenshot("after-clear")
@@ -107,18 +92,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         let visible = samples.indices.filter { !samples[$0].isHeld && $0 != (firstHeld ?? 0) - 1 }
         let numbers = visible.compactMap { samples[$0].top.flatMap(Self.lineNumber) }
         let backwards = zip(numbers, numbers.dropFirst()).filter { $0.1 < $0.0 }
-        let lastHeld = samples.lastIndex(where: \.isHeld)
-        let firstAfter = lastHeld.flatMap { held in samples[(held + 1)...].first { !$0.isHeld } }
-        let topBefore = samples.prefix(while: { !$0.isHeld }).compactMap { $0.top.flatMap(Self.lineNumber) }.max()
-        // For a hold that ends with the reprint (Task 1.4): from the first held sample whose rows (the model's) are
-        // back to the screen before the clear, the reprint's last screen, to the first sample after the hold. To
-        // the sampling's resolution, a few tens of milliseconds.
-        let reprintDone = topBefore.flatMap { before in
-            samples.first { $0.isHeld && ($0.top.flatMap(Self.lineNumber) ?? 0) >= before }
-        }
-        let reprintToRelease = reprintDone.flatMap { done in
-            firstAfter.map { Int($0.at.timeIntervalSince(done.at) * 1000) }
-        }
+        let (topBefore, firstAfter, reprintToRelease) = Self.release(samples)
         record("FullClearAtTheBottom", ([
             ("bottom_at_gate", bottomBefore),
             ("cleared_held", cleared?["held"] ?? "?"),
@@ -154,6 +128,88 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertEqual(afterNumbers.count, after.rows.count, "rows that aren't the pane's lines: \(after.rows)")
         XCTAssertEqual(afterNumbers, afterNumbers.first.map { Array($0..<$0 + afterNumbers.count) },
                        "the top rows are out of order: \(after.rows)")
+    }
+
+    /// Ink's full clear and reprint inside one synchronized update (DEC 2026), with a spinner 12 times a second
+    /// once the reprint is done, faster than the quiet window. The update's end says the reprint is done, so the
+    /// held frame gives way to the live screen soon after it (`ended=synced`), not at the cap: within 300 ms of the
+    /// update's last byte, as `redraw.settled`'s `from_sync_end_ms` measures it. Sampling, which reads a few times a
+    /// second, records the same time to its resolution (`reprint_to_release_ms`).
+    @MainActor
+    func testASpinnerAfterASynchronizedReprintShowsTheLiveScreenSoon() throws {
+        launch(redraw: "clear_3j_after=6,sync_block=1500,spinner_fps=12", scrollback: 600, settle: 0)
+        let shown = Date()
+        let (samples, bottomBefore) = sampleAcrossTheClear()
+        let events = try readEvents()
+        attachScreenshot("after-clear")
+        let cleared = events.last("pane.cleared")
+        let since = cleared?.number ?? .max
+        let (topBefore, firstAfter, reprintToRelease) = Self.release(samples)
+        let visible = samples.filter { !$0.isHeld }.compactMap { $0.top.flatMap(Self.lineNumber) }
+        let backwards = zip(visible, visible.dropFirst()).filter { $0.1 < $0.0 }
+        record("SpinnerAfterSynchronizedReprint", ([
+            ("bottom_at_gate", bottomBefore),
+            ("cleared_held", cleared?["held"] ?? "?"),
+            ("cleared_late_ms", cleared?["late_ms"] ?? "?"),
+            ("reprint_to_release_ms", reprintToRelease ?? -1),
+            ("from_sync_end_ms", events.first { $0.name == "redraw.settled" && $0.number > since }?["from_sync_end_ms"]
+                ?? "none"),
+            ("top_before", topBefore ?? -1),
+            ("top_after_hold", firstAfter?.top ?? ""),
+            ("tops_backwards", backwards.count),
+            ("tops", samples.map { $0.isHeld ? "H" : $0.top.flatMap(Self.lineNumber).map(String.init) ?? "?" }
+                .joined(separator: ",")),
+        ] as Metrics) + settledMetrics(events.filter { $0.number >= since })
+            + sampleMetrics(samples, from: shown))
+
+        XCTAssertEqual(cleared?["held"], "true", "the clear started no hold: \(cleared?.fields ?? [:])")
+        let settled = try XCTUnwrap(
+            events.first { $0.name == "redraw.settled" && $0.number > since },
+            "no hold settled after the clear: \(events.map(\.name))"
+        )
+        XCTAssertEqual(settled["cause"], "clear")
+        XCTAssertEqual(settled["ended"], "synced", "the hold didn't end with the update: \(settled.fields)")
+        let release = try XCTUnwrap(settled["from_sync_end_ms"].flatMap(Int.init), "no release time: \(settled.fields)")
+        XCTAssertLessThan(release, 300, "the held frame outlasted the reprint: \(settled.fields)")
+        XCTAssertTrue(backwards.isEmpty, "the top row went back, a screen of the reprint showed: \(backwards)")
+    }
+
+    /// Samples the screen across `clear_3j_after=6`'s clear, and the busy pane's bottom line where sampling paused.
+    /// Each read of a probe keeps the app's main thread busy for 100 ms or more, and a clear that reaches main later
+    /// than `clearHopLimit` holds nothing, by design. The busy pane streams a line every 100 ms, so its bottom line
+    /// tells the time: sample until about a second before the clear, leave main alone over it, then sample the hold
+    /// and what follows.
+    @MainActor
+    private func sampleAcrossTheClear() -> (samples: [Sample], bottomBefore: Int) {
+        let probe = element("terminal.pane.rows")
+        var samples: [Sample] = []
+        var bottomBefore = -1
+        let gateDeadline = Date().addingTimeInterval(20)
+        while Date() < gateDeadline {
+            guard let rows = (probe.value as? String).flatMap(Rows.init) else { continue }
+            samples.append(Sample(at: Date(), isHeld: rows.isHeld, top: rows.rows.first))
+            bottomBefore = (rows.rows.first.flatMap(Self.lineNumber) ?? 0) + rows.length - 1
+            if rows.isHeld || bottomBefore >= Self.clearBottomLine - 12 { break }
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        return (samples + sampleScreens(for: 6), bottomBefore)
+    }
+
+    /// How a clear's hold let go, from samples across it: the top line before the clear, the first sample after the
+    /// hold, and the time between the reprint's end and that sample. The reprint's end is the first held sample whose
+    /// rows (the model's, which the hold doesn't stop) are back to the screen before the clear, the reprint's last
+    /// screen; the time is to the sampling's resolution, a few tens of milliseconds.
+    private static func release(_ samples: [Sample]) -> (topBefore: Int?, firstAfter: Sample?, milliseconds: Int?) {
+        let lastHeld = samples.lastIndex(where: \.isHeld)
+        let firstAfter = lastHeld.flatMap { held in samples[(held + 1)...].first { !$0.isHeld } }
+        let topBefore = samples.prefix(while: { !$0.isHeld }).compactMap { $0.top.flatMap(Self.lineNumber) }.max()
+        let reprintDone = topBefore.flatMap { before in
+            samples.first { $0.isHeld && ($0.top.flatMap(Self.lineNumber) ?? 0) >= before }
+        }
+        let milliseconds = reprintDone.flatMap { done in
+            firstAfter.map { Int($0.at.timeIntervalSince(done.at) * 1000) }
+        }
+        return (topBefore, firstAfter, milliseconds)
     }
 
     /// The busy pane's bottom line when `clear_3j_after=6` clears it: 600 lines of scrollback, then a line every

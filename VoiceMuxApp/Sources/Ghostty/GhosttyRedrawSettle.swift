@@ -11,8 +11,11 @@ import Foundation
 /// at `cap` once output has slowed, or after `burstCap` whatever output does. A `paneSwitch` or `anchorSearch`
 /// hold counts quiet from its start and ends after `shortCap` at most. Ordinary output never starts a hold.
 ///
-/// A program's synchronized update (DEC mode 2026) that the fork's render hold cut off at its timeout goes on behind
-/// the frame: the hold re-arms and counts its caps again from the timeout, once (`renderHoldTimedOut`).
+/// A program that draws its reprint inside a synchronized update (DEC mode 2026), as Ink does, has drawn all of it
+/// when the update ends: a hold that waits for the reprint ends soon after (`noteSynchronizedUpdateEnded`), so
+/// output faster than the quiet window (a spinner) doesn't keep it to the cap. An update the fork's render hold cut
+/// off at its timeout goes on behind the frame: the hold re-arms and counts its caps again from the timeout, once
+/// (`renderHoldTimedOut`).
 /// Time is passed in, so the owner schedules the `deadline` and tests drive it.
 struct GhosttyRedrawSettle {
     enum Cause: String, Equatable {
@@ -35,6 +38,9 @@ struct GhosttyRedrawSettle {
         /// A held place's search set its final position (`placed`): the frame is cut away, not crossfaded, since
         /// a crossfade would show the two positions over each other.
         case placed
+        /// The program's synchronized update ended with the reprint drawn (`noteSynchronizedUpdateEnded`). The
+        /// frame crossfades as at `quiet`: the reprint ends where the frame was, so no two positions show.
+        case synced
     }
 
     struct Summary: Equatable {
@@ -67,8 +73,8 @@ struct GhosttyRedrawSettle {
     /// find the cleared screen drawn into the very surface it shows. Holding that would freeze a blank pane. The hop
     /// took 0 to 7 ms with main idle on the simulator; `pane.cleared` logs `late_ms` to tune this on a phone.
     static let clearHopLimit: Duration = .milliseconds(12)
-    /// How long after a search's move the frame stays, so the renderer has drawn the final position under it: a
-    /// few frames at 60 Hz.
+    /// How long after a search's move, or a synchronized update's end, the frame stays, so the renderer has drawn
+    /// the final position or the update's last frame under it: a few frames at 60 Hz.
     static let placeDelay: Duration = .milliseconds(50)
 
     private var start: ContinuousClock.Instant?
@@ -85,6 +91,11 @@ struct GhosttyRedrawSettle {
     private var firstOutput: Duration?
     /// When a held place's search set its final position: the hold ends `placeDelay` after it, whatever output does.
     private var placedAt: ContinuousClock.Instant?
+    /// When the program's synchronized update ended with the reprint: the hold ends `placeDelay` after it.
+    private var syncedAt: ContinuousClock.Instant?
+    /// A `resize` hold the client size sent started, before tmux's size reached the pane: the program still draws
+    /// at the old size, so its updates' ends aren't the reprint's.
+    private var awaitsTmuxSize = false
 
     var isHolding: Bool { start != nil }
 
@@ -107,13 +118,14 @@ struct GhosttyRedrawSettle {
             return min(lastActivity + Self.quietWindow, start + Self.shortCap)
         }
         if isArmed { return min(lastActivity + Self.firstOutputWait, capsFrom + Self.cap) }
+        let synced = syncedAt.map { $0 + Self.placeDelay }
         var end = min(lastActivity + Self.quietWindow, capsFrom + Self.burstCap)
         if recentOutputs.count == Self.burstOutputs, let oldest = recentOutputs.first {
             end = min(end, max(capsFrom + Self.cap, oldest + Self.burstWindow))
         } else {
             end = min(end, capsFrom + Self.cap)
         }
-        return end
+        return synced.map { min(end, $0) } ?? end
     }
 
     /// Whether a clear found at `scannedAt`, on the controller's queue, reached main at `now` soon enough that the
@@ -123,13 +135,24 @@ struct GhosttyRedrawSettle {
     }
 
     /// Holds from a resize or a pane switch. True when this starts a hold, so its frame should be taken; a
-    /// resize during a hold keeps the frame and start it has, and waits for quiet again. Nothing holds while the
-    /// app isn't active: nobody sees the redraw, and a suspended app couldn't end the hold at its cap.
+    /// resize during a hold keeps the frame and start it has, and waits for quiet again, and for another reprint.
+    /// Nothing holds while the app isn't active: nobody sees the redraw, and a suspended app couldn't end the hold
+    /// at its cap. `awaitsTmuxSize` is for a client size sent, which tmux's size then reaches (`rearm`).
     @discardableResult
-    mutating func begin(_ cause: Cause, at now: ContinuousClock.Instant, isSceneActive: Bool = true) -> Bool {
+    mutating func begin(
+        _ cause: Cause,
+        at now: ContinuousClock.Instant,
+        isSceneActive: Bool = true,
+        awaitsTmuxSize: Bool = false
+    ) -> Bool {
         guard isSceneActive else { return false }
         lastActivity = now
+        if cause == .resize || cause == .clear {
+            syncedAt = nil
+            if awaitsTmuxSize { self.awaitsTmuxSize = true }
+        }
         guard start == nil else { return false }
+        self.awaitsTmuxSize = awaitsTmuxSize
         start = now
         capsFrom = now
         capsMoved = false
@@ -153,6 +176,22 @@ struct GhosttyRedrawSettle {
         outputs = 0
         recentOutputs = []
         firstOutput = nil
+        syncedAt = nil
+        awaitsTmuxSize = false
+        return true
+    }
+
+    /// The program ended a synchronized update (DEC mode 2026) in the pane's output. When the update drew the reprint
+    /// a hold waits for, the reprint is whole: if the clear was inside the update, its end is the reprint's; if not,
+    /// an update that ends after output reached the hold comes after the reprint anyway. The hold then ends
+    /// `placeDelay` from now, once the renderer has drawn the update's last frame, whatever output follows. True when
+    /// it does. False, and nothing changes, before any output reached the hold (an update from before the clear),
+    /// before tmux's size reached a hold the client size sent started, for a hold that doesn't wait for the
+    /// reprint, or for none.
+    @discardableResult
+    mutating func noteSynchronizedUpdateEnded(at now: ContinuousClock.Instant) -> Bool {
+        guard start != nil, waitsForReprint, outputs > 0, !awaitsTmuxSize, syncedAt == nil else { return false }
+        syncedAt = now
         return true
     }
 
@@ -170,6 +209,7 @@ struct GhosttyRedrawSettle {
         lastActivity = now
         outputs = 0
         recentOutputs = []
+        syncedAt = nil
         return true
     }
 
@@ -210,6 +250,7 @@ struct GhosttyRedrawSettle {
         guard waitsForReprint else { return end(now >= start + Self.shortCap ? .cap : .quiet, at: now) }
         if now >= capsFrom + Self.burstCap { return end(.cap, at: now) }
         if isArmed { return end(now >= capsFrom + Self.cap ? .cap : .noOutput, at: now) }
+        if let syncedAt, now >= syncedAt + Self.placeDelay { return end(.synced, at: now) }
         if let lastActivity, now >= lastActivity + Self.quietWindow { return end(.quiet, at: now) }
         return end(.cap, at: now)
     }
@@ -225,6 +266,8 @@ struct GhosttyRedrawSettle {
         lastActivity = nil
         recentOutputs = []
         placedAt = nil
+        syncedAt = nil
+        awaitsTmuxSize = false
         return summary
     }
 }

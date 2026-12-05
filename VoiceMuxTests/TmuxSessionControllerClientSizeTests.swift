@@ -1413,6 +1413,62 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         XCTAssertEqual(timeouts.panes, [0])
     }
 
+    /// Each synchronized update the output ends reaches main once: one ended by a later output, and one begun and
+    /// ended within one. Output in no update ends none, and an update the timeout ended isn't ended again by the reset
+    /// that comes after it, which is no end of the reprint.
+    func testEachUpdateTheOutputEndsIsReportedOnce() async throws {
+        let wakes = PaneWakeCounter()
+        let ends = RenderHoldEndRecorder()
+        var callbacks = wakes.callbacks
+        callbacks.onPaneRenderHoldEnded = { paneID, _ in MainActor.assumeIsolated { ends.append(paneID) } }
+        let harness = try await readyController(
+            listWindowsBody: Self.onePaneWindow,
+            expectedPaneCount: 1,
+            callbacks: callbacks,
+            renderHoldTimeout: .milliseconds(200)
+        )
+
+        harness.controller.pump(Data("%output %0 \\033[?2026hA\n".utf8))
+        harness.controller.pump(Data("%output %0 plain\n".utf8))
+        await drain(harness.controller)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(ends.panes, [], "the update hasn't ended")
+        harness.controller.pump(Data("%output %0 B\\033[?2026l\n".utf8))
+        harness.controller.pump(Data("%output %0 \\033[?2026hC\\033[?2026l\n".utf8))
+        harness.controller.pump(Data("%output %0 plain\n".utf8))
+        try await waitUntil("the updates' ends didn't reach main") { ends.panes.count == 2 }
+
+        harness.controller.pump(Data("%output %0 \\033[?2026hD\n".utf8))
+        try await Task.sleep(for: .milliseconds(400))
+        harness.controller.pump(Data("%output %0 E\\033[?2026l\n".utf8))
+        await drain(harness.controller)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(ends.panes, [0, 0])
+    }
+
+    /// An update's end reaches main after the change of the output that ends it, so the pane counts that output
+    /// before it hears the update ended.
+    func testAnUpdatesEndReachesMainAfterItsChange() async throws {
+        let wakes = PaneWakeCounter()
+        let ends = RenderHoldEndRecorder()
+        var callbacks = wakes.callbacks
+        callbacks.onPaneRenderHoldEnded = { paneID, _ in
+            MainActor.assumeIsolated { ends.append(paneID, wakes: wakes.count) }
+        }
+        let harness = try await readyController(
+            listWindowsBody: Self.onePaneWindow,
+            expectedPaneCount: 1,
+            callbacks: callbacks
+        )
+        // A display frame after any change before, so this one goes to main at once.
+        try await Task.sleep(for: .milliseconds(50))
+        let before = wakes.count
+
+        harness.controller.pump(Data("%output %0 \\033[?2026h\\033[2J\\033[3J\\033[Hframe\\033[?2026l\n".utf8))
+        try await waitUntil("the update's end didn't reach main") { ends.panes.count == 1 }
+        XCTAssertEqual(ends.wakesBefore, [before + 1], "the end reached main before the output's change")
+    }
+
     /// A hold the output ends, later or within the same output, leaves nothing to time out.
     func testARenderHoldTheOutputEndsWakesNothingMore() async throws {
         let wakes = PaneWakeCounter()
@@ -1610,6 +1666,18 @@ private final class PaneWakeCounter {
             }
         }
         return callbacks
+    }
+}
+
+@MainActor
+private final class RenderHoldEndRecorder {
+    private(set) var panes: [TmuxPaneID] = []
+    /// The pane's wakes counted when each end reached main.
+    private(set) var wakesBefore: [Int] = []
+
+    func append(_ paneID: TmuxPaneID, wakes: Int = 0) {
+        panes.append(paneID)
+        wakesBefore.append(wakes)
     }
 }
 

@@ -222,6 +222,9 @@ final class TmuxSessionController: @unchecked Sendable {
         /// A pane's synchronized output ran past `renderHoldTimeout` and is ended at the instant given, before the
         /// pane's renderer is woken to draw what it kept back.
         var onPaneRenderHoldTimedOut: @Sendable (TmuxPaneID, ContinuousClock.Instant) -> Void = { _, _ in }
+        /// A pane's output ended a synchronized update it began (not the timeout), at the instant given, as that
+        /// output was fed; sent after that output's change.
+        var onPaneRenderHoldEnded: @Sendable (TmuxPaneID, ContinuousClock.Instant) -> Void = { _, _ in }
         var onActivePaneChanged: @Sendable (TmuxPaneID) -> Void = { _ in }
         var onPaneSurfaceFailed: @Sendable (TmuxPaneID, TerminalSurfaceHandle?) -> Void = { _, _ in }
         var onRequestFailed: @Sendable (Request) -> Void = { _ in }
@@ -310,6 +313,9 @@ final class TmuxSessionController: @unchecked Sendable {
     /// Panes whose program holds their drawing (synchronized output), each with the hold it was last seen to begin
     /// and when that hold times out.
     private var renderHolds: [TmuxPaneID: RenderHold] = [:]
+    /// Each pane's count of the holds its output began, as last reported, to tell when one began and ended between
+    /// two reports.
+    private var renderHoldGenerations: [TmuxPaneID: UInt64] = [:]
     private var renderHoldTimer: DispatchSourceTimer?
     /// The active pane's changes reach main at most once a display frame.
     private lazy var paneChangeCoalescer = TmuxPaneChangeCoalescer(queue: queue) { [callbacks] paneID in
@@ -712,6 +718,7 @@ final class TmuxSessionController: @unchecked Sendable {
             retainedPaneIDs.remove(paneID)
             surfacesByPaneID.removeValue(forKey: paneID)
             renderHolds.removeValue(forKey: paneID)
+            renderHoldGenerations.removeValue(forKey: paneID)
         }
         let didBecomeReady = state != .ready
         VoiceMuxLog.info(.tmux, "topology", [
@@ -756,7 +763,8 @@ final class TmuxSessionController: @unchecked Sendable {
         preconditionOnWriterQueue()
         guard let client else { return }
         let paneID = TmuxPaneID(change.pane_id)
-        trackRenderHold(of: paneID, held: change.render_hold, generation: change.render_hold_generation)
+        let holdEnded = trackRenderHold(of: paneID, held: change.render_hold, generation: change.render_hold_generation)
+        let endedAt = ContinuousClock.now
         logPassthroughBreak(of: paneID, client: client)
 
         if retainedPaneIDs.insert(paneID).inserted {
@@ -778,6 +786,8 @@ final class TmuxSessionController: @unchecked Sendable {
         }
 
         paneTerminalChanged(paneID)
+        // After the change, so main counts the output before it hears the update ended.
+        if holdEnded { DispatchQueue.main.async { self.callbacks.onPaneRenderHoldEnded(paneID, endedAt) } }
     }
 
     private func passthroughStats(
@@ -943,15 +953,22 @@ final class TmuxSessionController: @unchecked Sendable {
 
     // MARK: Render holds
 
-    /// A hold times out a fixed time after it begins; a hold seen to end needs nothing.
-    private func trackRenderHold(of paneID: TmuxPaneID, held: Bool, generation: UInt64) {
+    /// A hold times out a fixed time after it begins; a hold seen to end needs nothing. True when the output ended a
+    /// hold since the last report: one being timed that is no longer held or was followed by another, or one that
+    /// began and ended between the two reports. A hold the timeout ended isn't timed any more, so the reset its
+    /// program sends later ends nothing.
+    private func trackRenderHold(of paneID: TmuxPaneID, held: Bool, generation: UInt64) -> Bool {
+        let last = renderHoldGenerations.updateValue(generation, forKey: paneID) ?? 0
+        let began = generation &- last
+        let ended = renderHolds[paneID] != nil ? (!held || began > 0) : (began > 0 && (!held || began > 1))
         guard held else {
             renderHolds.removeValue(forKey: paneID)
-            return
+            return ended
         }
-        guard renderHolds[paneID]?.generation != generation else { return }
+        guard renderHolds[paneID]?.generation != generation else { return ended }
         renderHolds[paneID] = RenderHold(generation: generation, deadline: .now() + renderHoldTimeout)
         if renderHoldTimer == nil { scheduleRenderHoldTimer() }
+        return ended
     }
 
     /// One timer for the earliest deadline. A hold that begins again only moves its own deadline, so a program that
@@ -992,6 +1009,7 @@ final class TmuxSessionController: @unchecked Sendable {
 
     private func endRenderHoldTracking() {
         renderHolds.removeAll()
+        renderHoldGenerations.removeAll()
         renderHoldTimer?.cancel()
         renderHoldTimer = nil
     }

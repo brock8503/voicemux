@@ -758,9 +758,16 @@ final class TerminalPaneRenderer {
     /// the reprint then replaces. Other panes hold from their own layout change.
     func noteClientSizeSent(at sentAt: ContinuousClock.Instant = .now) {
         guard focused, let managedSurface, managedSurface.isHoldingRedraw || isOnScreenForRedrawHold else { return }
-        managedSurface.beginRedrawSettle(.resize, isSceneActive: sceneActive, at: sentAt) {
+        managedSurface.beginRedrawSettle(.resize, isSceneActive: sceneActive, at: sentAt, awaitsTmuxSize: true) {
             managedSurface.currentFrame()
         }
+    }
+
+    /// The pane's program ended a synchronized update (DEC mode 2026): a hold over its reprint ends soon after.
+    /// True when it does.
+    @discardableResult
+    func noteSynchronizedUpdateEnded() -> Bool {
+        managedSurface?.noteSynchronizedUpdateEnded() ?? false
     }
 
     /// Whether the pane shows a frame a redraw hold could take. On screen is the view's window, not `presented`:

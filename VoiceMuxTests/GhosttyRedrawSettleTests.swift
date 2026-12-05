@@ -444,4 +444,102 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertFalse(idle.renderHoldTimedOut(at: at(0)))
         XCTAssertFalse(idle.isHolding)
     }
+
+    // MARK: The end of a synchronized update
+
+    /// A program that wraps its reprint in a synchronized update (DEC 2026, as Ink does) has drawn all of it once the
+    /// update ends. A hold that waits for the reprint and has seen some of it ends `placeDelay` later, once the
+    /// renderer has drawn the update's last frame under it, as `synced`, however busy the output after it: a
+    /// spinner faster than the quiet window would otherwise keep it to the cap.
+    func testTheEndOfASynchronizedUpdateEndsAHoldThatSawOutputSoon() {
+        for cause in [GhosttyRedrawSettle.Cause.resize, .clear] {
+            var settle = GhosttyRedrawSettle()
+            settle.begin(cause, at: at(0))
+            for ms in stride(from: 20, through: 1500, by: 50) { settle.noteOutput(at: at(ms)) }
+            XCTAssertTrue(settle.noteSynchronizedUpdateEnded(at: at(1520)), "\(cause)")
+            XCTAssertEqual(settle.deadline, at(1520) + GhosttyRedrawSettle.placeDelay, "\(cause)")
+            for ms in stride(from: 1530, through: 1600, by: 20) { settle.noteOutput(at: at(ms)) }
+            XCTAssertEqual(settle.deadline, at(1570), "output after the update doesn't move the end: \(cause)")
+            XCTAssertNil(settle.expire(at: at(1569)), "\(cause)")
+            XCTAssertEqual(settle.expire(at: at(1570)), .init(
+                cause: cause, ending: .synced, duration: .milliseconds(1570), outputs: 34,
+                firstOutput: .milliseconds(20), start: at(0)
+            ), "\(cause)")
+        }
+    }
+
+    /// An update that ends before any output reached the hold (one from before the clear, say) isn't the reprint's:
+    /// the hold goes on waiting for it.
+    func testAnUpdateThatEndsBeforeAnyOutputLeavesTheHold() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.clear, at: at(0))
+        XCTAssertFalse(settle.noteSynchronizedUpdateEnded(at: at(5)))
+        XCTAssertEqual(settle.deadline, at(0) + GhosttyRedrawSettle.firstOutputWait)
+        settle.noteOutput(at: at(40))
+        XCTAssertEqual(settle.expire(at: at(160))?.ending, .quiet)
+    }
+
+    /// A pane switch's hold and a held place's search keep their own endings, and nothing is held for no hold.
+    func testAnUpdateEndingLeavesHoldsThatDontWaitForTheReprint() {
+        for cause in [GhosttyRedrawSettle.Cause.paneSwitch, .anchorSearch] {
+            var settle = GhosttyRedrawSettle()
+            settle.begin(cause, at: at(0))
+            settle.noteOutput(at: at(30))
+            let deadline = settle.deadline
+            XCTAssertFalse(settle.noteSynchronizedUpdateEnded(at: at(40)), "\(cause)")
+            XCTAssertEqual(settle.deadline, deadline, "\(cause)")
+            XCTAssertEqual(settle.expire(at: at(150))?.ending, .quiet, "\(cause)")
+        }
+        var idle = GhosttyRedrawSettle()
+        XCTAssertFalse(idle.noteSynchronizedUpdateEnded(at: at(0)))
+        XCTAssertFalse(idle.isHolding)
+    }
+
+    /// A hold the client size sent started waits for tmux's size before an update's end counts: until then the
+    /// program draws at the old size, and its updates (a spinner's) aren't the reprint. Once tmux's size re-arms the
+    /// hold and the reprint's output comes, its update's end ends the hold.
+    func testAHoldFromTheSendIgnoresUpdatesUntilTmuxsSizeArrives() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0), awaitsTmuxSize: true)
+        settle.noteOutput(at: at(30))
+        XCTAssertFalse(settle.noteSynchronizedUpdateEnded(at: at(31)), "a frame at the old size")
+        XCTAssertTrue(settle.rearm(at: at(80)))
+        settle.noteOutput(at: at(240))
+        XCTAssertTrue(settle.noteSynchronizedUpdateEnded(at: at(300)))
+        XCTAssertEqual(settle.expire(at: at(350))?.ending, .synced)
+    }
+
+    /// A new size or a re-arm after an update ended means another reprint is coming: the ending waits for it.
+    func testANewResizeForgetsAnUpdateThatEnded() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0))
+        settle.noteOutput(at: at(20))
+        settle.noteSynchronizedUpdateEnded(at: at(30))
+        settle.begin(.resize, at: at(40), awaitsTmuxSize: true)
+        XCTAssertEqual(settle.deadline, at(160), "quiet from the resize, not the update's end")
+        settle.noteOutput(at: at(60))
+        XCTAssertFalse(settle.noteSynchronizedUpdateEnded(at: at(70)), "tmux's new size hasn't come")
+        settle.rearm(at: at(100))
+        XCTAssertEqual(settle.deadline, at(700))
+        settle.noteOutput(at: at(200))
+        XCTAssertTrue(settle.noteSynchronizedUpdateEnded(at: at(210)))
+        XCTAssertEqual(settle.expire(at: at(260))?.ending, .synced)
+
+        var rearmed = GhosttyRedrawSettle()
+        rearmed.begin(.clear, at: at(0))
+        rearmed.noteOutput(at: at(20))
+        rearmed.noteSynchronizedUpdateEnded(at: at(30))
+        rearmed.rearm(at: at(40))
+        XCTAssertEqual(rearmed.deadline, at(640), "armed again")
+    }
+
+    /// An update's end can't carry a hold past its caps.
+    func testAnUpdateEndingNearTheCapEndsAtTheCap() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.clear, at: at(0))
+        for ms in stride(from: 20, through: 2980, by: 40) { settle.noteOutput(at: at(ms)) }
+        settle.noteSynchronizedUpdateEnded(at: at(2990))
+        XCTAssertEqual(settle.deadline, at(0) + GhosttyRedrawSettle.burstCap)
+        XCTAssertEqual(settle.expire(at: at(3000))?.ending, .cap)
+    }
 }
