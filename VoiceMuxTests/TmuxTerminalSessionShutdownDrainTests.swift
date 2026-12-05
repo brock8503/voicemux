@@ -669,6 +669,22 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// A drag's start lets the kept place go: a clear during the user's scroll holds nothing, and so can't put the
+    /// last rest back over where the user scrolled to. The scroll's rest keeps the next place.
+    func testADragStartDropsTheKeptPlaceSoAClearHoldsNothing() async throws {
+        let (fixture, managed, _) = try await scrolledUpFixture()
+        defer { fixture.window.isHidden = true }
+        // What a drag's start does (`GhosttyPaneScrollContainerView.scrollViewWillBeginDragging`).
+        managed.releaseHeldAnchor()
+        XCTAssertNil(managed.scrolledAnchor, "the drag kept the last rest's place")
+        managed.scrollToPosition(row: managed.scrollState.maxRow - 90, cellOffset: 0)
+        let now = ContinuousClock.now
+        XCTAssertEqual(fixture.surface.renderer.noteCleared(scannedAt: now, now: now), .scrolledUp)
+        XCTAssertFalse(managed.isHoldingRedraw, "a clear during the drag held a frame")
+
+        await fixture.session.shutdown()
+    }
+
     /// A pane with 200 lines, scrolled to rest 60 rows above its bottom, and the rows it shows there.
     private func scrolledUpFixture() async throws -> (NativeFixture, GhosttyManagedSurface, [String]) {
         let settings = VoiceMuxLogSettings.shared

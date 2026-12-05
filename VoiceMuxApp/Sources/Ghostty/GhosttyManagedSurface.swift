@@ -823,11 +823,14 @@ final class GhosttyManagedSurface {
     }
 
     /// The user took over the viewport (a scroll, the scroll to bottom button): a held place no longer applies, and
-    /// a cleared place isn't put back; the frame held for either gives way at once.
+    /// a cleared place isn't put back; the frame held for either gives way at once. The kept place goes too, so a
+    /// clear during the scroll holds nothing and can't put the last rest back over it: the scroll's rest keeps the
+    /// next one (`noteScrollRested`).
     func releaseHeldAnchor() {
         let keptPlace = clearedPlace != nil || placingPlace != nil
         clearedPlace = nil
         placingPlace = nil
+        scrolledAnchor = nil
         releaseHeldAnchor(reason: "user")
         guard keptPlace, redrawSettle.isHolding, let summary = redrawSettle.noteInput(at: .now) else { return }
         finishRedrawSettle(summary)
