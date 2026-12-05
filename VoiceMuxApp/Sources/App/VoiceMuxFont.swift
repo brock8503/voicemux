@@ -163,6 +163,9 @@ final class VoiceMuxFontScale: @unchecked Sendable {
 extension Section where Parent == Text, Footer == EmptyView, Content: View {
     /// A section titled in VoiceMux's face; `Section("Title")` would draw its header in the system font.
     init(voiceMuxHeader title: String, @ViewBuilder content: () -> Content) {
-        self.init(content: content, header: { Text(title).font(VoiceMuxFont.footnote) })
+        self.init(content: content, header: {
+            // The theme's secondary text, not the system's grey: that reads at 3.3:1 on a light theme's page.
+            Text(title).font(VoiceMuxFont.footnote).foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+        })
     }
 }

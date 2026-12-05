@@ -2632,6 +2632,7 @@ private struct TerminalSettingsView: View {
             } header: {
                 Text("Font")
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             } footer: {
                 if fontImportFailed {
                     Text("That file isn't a font VoiceMux can use.")
@@ -2664,6 +2665,7 @@ private struct TerminalSettingsView: View {
             } header: {
                 Text("Windows & Panes")
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             } footer: {
                 Text(
                     "tmux windows with more than one pane show one pane at a time. "
@@ -2671,6 +2673,7 @@ private struct TerminalSettingsView: View {
                         + "the zoom until you end a tmux session."
                 )
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .homeListRowSurface()
 
@@ -2681,12 +2684,14 @@ private struct TerminalSettingsView: View {
             } header: {
                 Text("Typing")
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             } footer: {
                 Text(
                     "On a slow connection, show what you type at the command line before the server echoes it. "
                         + "Characters not yet confirmed are underlined."
                 )
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .homeListRowSurface()
 
@@ -2697,9 +2702,11 @@ private struct TerminalSettingsView: View {
             } header: {
                 Text("Screen")
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             } footer: {
                 Text("While VoiceMux is open, the screen doesn't dim or lock. This uses more battery.")
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .homeListRowSurface()
 
@@ -2784,12 +2791,14 @@ private struct TerminalSettingsView: View {
             } header: {
                 Text("Security")
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             } footer: {
                 Text(
                     "For servers that only support ssh-rsa (SHA-1). Enabling takes effect "
                         + "immediately; disabling takes effect after restarting VoiceMux."
                 )
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .homeListRowSurface()
 
@@ -2818,12 +2827,14 @@ private struct TerminalSettingsView: View {
             } header: {
                 Text("Diagnostics")
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             } footer: {
                 Text(
                     "Export Logs saves the recent logs, from this launch and those before it, to share. They name "
                         + "servers and sessions, but never hold terminal text, typing, passwords, keys or tokens."
                 )
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .homeListRowSurface()
 
@@ -3071,12 +3082,14 @@ private struct TerminalToolbarKeysSettingsView: View {
             } header: {
                 Text("Keys")
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             } footer: {
                 Text(
                     "The toolbar shows as many keys as fit; swipe it for the rest. Touch and hold the first key "
                         + "on show to open Shortcuts."
                 )
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .homeListRowSurface()
 
@@ -3356,10 +3369,12 @@ struct ConnectionSetupView: View {
                 } header: {
                     Text("Server")
                         .font(VoiceMuxFont.footnote)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 } footer: {
                     if let serverSectionFooter {
                         Text(serverSectionFooter)
                             .font(VoiceMuxFont.footnote)
+                            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                             .accessibilityIdentifier("connection.server.footer")
                     }
                 }
@@ -3388,6 +3403,7 @@ struct ConnectionSetupView: View {
                 } header: {
                     Text("Authentication")
                         .font(VoiceMuxFont.footnote)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 }
                 .connectionSetupListRowSurface()
             }
@@ -3402,6 +3418,7 @@ struct ConnectionSetupView: View {
                     if isAdvancedShown {
                         Text("Leave the path empty to find it automatically.")
                             .font(VoiceMuxFont.footnote)
+                            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     }
                 }
                 .connectionSetupListRowSurface()
@@ -3411,9 +3428,11 @@ struct ConnectionSetupView: View {
                 } header: {
                     Text("Session")
                         .font(VoiceMuxFont.footnote)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 } footer: {
                     Text(sessionSectionFooter)
                         .font(VoiceMuxFont.footnote)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 }
                 .connectionSetupListRowSurface()
             }

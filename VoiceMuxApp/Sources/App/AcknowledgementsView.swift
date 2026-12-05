@@ -42,6 +42,7 @@ struct AcknowledgementsView: View {
             } footer: {
                 Text("This app is built on open source software. Thank you to everyone who made it.")
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .homeListRowSurface()
         }

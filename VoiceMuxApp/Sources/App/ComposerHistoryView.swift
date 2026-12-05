@@ -21,6 +21,7 @@ struct ComposerHistoryView: View {
             } footer: {
                 Text(Self.footnote)
                     .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .homeListRowSurface()
 
