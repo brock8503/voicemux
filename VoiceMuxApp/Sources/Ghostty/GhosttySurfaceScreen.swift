@@ -646,6 +646,11 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     TerminalBottomOverscan.points = inset
                 }
             }
+            // Exactly the height offered, however small. The terminal is padded by the bars and the toolbar row and
+            // reaches out to the screen's edges past them, so with the keyboard up and a tall composer it would
+            // otherwise claim its paddings as a floor, and the bottom chrome, placed under it, would be pushed
+            // down under the keyboard. The terminal keeps its own frame and runs on behind the chrome.
+            .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
             // Over the top of the bottom chrome, not the terminal's bottom edge, so the button rides up with the
             // keyboard and with a taller compose bar.
             .overlay(alignment: .bottom) {

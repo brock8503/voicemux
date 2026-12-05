@@ -1171,6 +1171,208 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attachScreenshot(named: "composer-multiline-keyboard-stable")
     }
 
+    /// A tall composer (two attachments, a draft of about ten lines) stands on the keyboard: its bottom on the
+    /// keyboard's top, its send row in view, the draft scrolling inside it once it can grow no more.
+    func testATallComposerStaysAboveTheKeyboard() {
+        XCUIDevice.shared.orientation = .portrait
+        launchSeededSimulatorTerminal()
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 5))
+        hideKeyboardIfPresent()
+        app.buttons["terminal.composer.toggle"].tap()
+        let field = app.textViews["terminal.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 3))
+        field.typeText("several")
+        pasteSolidPicture(.red, into: field)
+        pasteSolidPicture(.blue, into: field)
+        let chips = app.buttons.matching(NSPredicate(format: "label == %@", "Preview Pasted image"))
+        XCTAssertTrue(waitForCount(of: chips, toBe: 2, timeout: 10))
+        field.typeText(String(repeating: " scroll anchor bugs when the composer is up", count: 8))
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+
+        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 3))
+        attachScreenshot(named: "tall-composer-keyboard-up")
+        assertComposerStands(on: app.keyboards.firstMatch.frame.minY, below: "the keyboard")
+    }
+
+    /// The spelling row rides on top of the keyboard, so a tall composer stands on the row: tapping a misspelled
+    /// word lifts the whole composer by the row's height, its send row still in view.
+    func testATallComposerStaysAboveTheSpellingRow() {
+        XCUIDevice.shared.orientation = .portrait
+        launchSeededSimulatorTerminal()
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 5))
+        hideKeyboardIfPresent()
+        app.buttons["terminal.composer.toggle"].tap()
+        let field = app.textViews["terminal.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 3))
+        field.typeText("teh several")
+        pasteSolidPicture(.red, into: field)
+        pasteSolidPicture(.blue, into: field)
+        let chips = app.buttons.matching(NSPredicate(format: "label == %@", "Preview Pasted image"))
+        XCTAssertTrue(waitForCount(of: chips, toBe: 2, timeout: 10))
+        field.typeText(String(repeating: " scroll anchor bugs when the composer is up", count: 4))
+        let flagged = app.descendants(matching: .any)["terminal.composer.spelling.flagged"]
+        XCTAssertTrue(flagged.waitForValue("teh", timeout: 3), "underlined \(flagged.value ?? "")")
+
+        // The draft's first line, a few lines up: the middle of teh's second character.
+        let characterWidth = field.frame.width / 46
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+            .withOffset(CGVector(dx: 4 + characterWidth * 1.5, dy: 13)).tap()
+        let firstGuess = app.buttons["terminal.composer.spelling.guess.0"]
+        XCTAssertTrue(firstGuess.waitForExistence(timeout: 3), "tapping the word offered nothing")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+
+        let bar = app.descendants(matching: .any)["terminal.composer.spelling"].firstMatch
+        XCTAssertTrue(bar.exists, "no spelling row")
+        let rowTop = bar.frame.minY
+        attachScreenshot(named: "tall-composer-spelling-row")
+        assertComposerStands(on: rowTop, below: "the spelling row")
+
+        // Typing closes the row, and the composer drops back onto the keyboard.
+        field.typeText("x")
+        XCTAssertTrue(firstGuess.waitForNonExistence(timeout: 3), "typing left the row up")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        assertComposerStands(on: app.keyboards.firstMatch.frame.minY, below: "the keyboard")
+    }
+
+    /// Turned to landscape with the keyboard up, the toolbar stands on the keyboard: none of it is left where it
+    /// was for portrait, under the keys.
+    func testTheToolbarStaysAboveTheKeyboardAfterTurningToLandscape() {
+        launchPortraitWithTheKeyboardUp()
+        turnToLandscape()
+        let keyboard = app.keyboards.firstMatch
+        let toggle = app.buttons["terminal.keyboard"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 3))
+        attachScreenshot(named: "landscape-toolbar-keyboard-up")
+        XCTAssertLessThanOrEqual(
+            toggle.frame.maxY, keyboard.frame.minY + 0.5,
+            "the toolbar is under the keyboard: toolbar=\(toggle.frame) keyboard=\(keyboard.frame) screen=\(app.frame)"
+        )
+        XCTAssertTrue(toggle.isHittable, "the toolbar can't be tapped: \(toggle.frame)")
+    }
+
+    /// An open composer turned to landscape with the keyboard up moves onto the keyboard's new top.
+    func testAnOpenComposerStaysAboveTheKeyboardAfterTurningToLandscape() {
+        launchPortraitWithTheKeyboardUp()
+        let field = openComposerAndType("several scroll anchor bugs")
+        XCTAssertTrue(field.exists)
+        turnToLandscape()
+        attachScreenshot(named: "landscape-composer-keyboard-up")
+        assertComposerStands(
+            on: app.keyboards.firstMatch.frame.minY, below: "the keyboard", checksTop: false,
+            slack: Self.landscapeKeyboardInsetShortfall
+        )
+        XCTAssertTrue(app.buttons["terminal.composer.send"].isHittable, "send can't be tapped in landscape")
+    }
+
+    /// In landscape the spelling row rides on the keyboard there too, and the composer stands on the row.
+    func testTheComposerStaysAboveTheSpellingRowInLandscape() {
+        launchPortraitWithTheKeyboardUp()
+        let field = openComposerAndType("teh several")
+        turnToLandscape()
+        let flagged = app.descendants(matching: .any)["terminal.composer.spelling.flagged"]
+        XCTAssertTrue(flagged.waitForValue("teh", timeout: 3), "underlined \(flagged.value ?? "")")
+        // The field is twice as wide in landscape, so its characters are counted at the portrait width's size.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+            .withOffset(CGVector(dx: 4 + Self.composerCharacterWidth * 1.5, dy: 13)).tap()
+        let firstGuess = app.buttons["terminal.composer.spelling.guess.0"]
+        XCTAssertTrue(firstGuess.waitForExistence(timeout: 3), "tapping the word offered nothing")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let bar = app.descendants(matching: .any)["terminal.composer.spelling"].firstMatch
+        XCTAssertTrue(bar.exists, "no spelling row")
+        attachScreenshot(named: "landscape-composer-spelling-row")
+        // Gate bug #8: on iOS 18.6 SwiftUI's keyboard safe area falls 9 pt short of the keyboard and its row in
+        // landscape, putting the send row 3 pt into the row; on 26.3 it stands clear.
+        let shortfall = XCTExpectedFailure.Options()
+        shortfall.isStrict = false
+        XCTExpectFailure("#8: the landscape keyboard inset falls short of the spelling row on iOS 18", options: shortfall) {
+            assertComposerStands(
+                on: bar.frame.minY, below: "the spelling row", checksTop: false,
+                slack: Self.landscapeKeyboardInsetShortfall
+            )
+        }
+    }
+
+    /// In landscape SwiftUI's keyboard safe area is 4 pt shorter than the keyboard's frame (160 pt of a 164 pt
+    /// keyboard on an iPhone 17), so the chrome's 2 pt bottom margin is all that sits over the keys' top edge; the
+    /// composer's controls stay clear of it.
+    private static let landscapeKeyboardInsetShortfall: CGFloat = 3
+
+    /// One character of the composer's monospaced font at its default size: a portrait field 364 pt wide holds 46.
+    private static let composerCharacterWidth: CGFloat = 364.0 / 46
+
+    private func launchPortraitWithTheKeyboardUp() {
+        XCUIDevice.shared.orientation = .portrait
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        launchSeededSimulatorTerminal()
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 5))
+        if !waitForSoftwareKeyboardOnScreen(timeout: 2) {
+            let toggle = app.buttons["terminal.keyboard"]
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            toggle.tap()
+        }
+        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 8), "the software keyboard didn't come up")
+    }
+
+    private func openComposerAndType(_ text: String) -> XCUIElement {
+        app.buttons["terminal.composer.toggle"].tap()
+        let field = app.textViews["terminal.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 3))
+        field.typeText(text)
+        return field
+    }
+
+    /// Turns the phone with the keyboard up and waits for the keyboard and the layout to settle.
+    private func turnToLandscape() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let window = app.windows.firstMatch
+        let deadline = Date().addingTimeInterval(5)
+        while window.frame.width <= window.frame.height, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        XCTAssertGreaterThan(
+            window.frame.width, window.frame.height,
+            "the app didn't turn: window=\(window.frame) app=\(app.frame) keyboard=\(app.keyboards.firstMatch.frame) "
+                + "orientation=\(XCUIDevice.shared.orientation.rawValue)"
+        )
+        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5), "the keyboard went away on turning")
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+    }
+
+    /// The composer's bottom is on `top` (within a point, plus the composer's own margin below it), its send
+    /// row and + above it, and its draft above the send row.
+    private func assertComposerStands(
+        on top: CGFloat, below name: String, checksTop: Bool = true, slack: CGFloat = 1,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let field = app.textViews["terminal.composer.field"]
+        let send = app.buttons["terminal.composer.send"]
+        let attach = app.buttons["terminal.composer.attachments"]
+        let bounds = app.otherElements["terminal.composer.bounds"]
+        XCTAssertTrue(bounds.waitForExistence(timeout: 3), file: file, line: line)
+        let frames = "top=\(top) keyboard=\(app.keyboards.firstMatch.frame) composer=\(bounds.frame) "
+            + "field=\(field.frame) send=\(send.frame) attach=\(attach.frame) screen=\(app.frame)"
+        XCTAssertLessThanOrEqual(send.frame.maxY, top + 0.5, "the send button is under \(name): \(frames)", file: file, line: line)
+        XCTAssertLessThanOrEqual(attach.frame.maxY, top + 0.5, "the + is under \(name): \(frames)", file: file, line: line)
+        XCTAssertLessThanOrEqual(bounds.frame.maxY, top + slack, "the composer runs under \(name): \(frames)", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(
+            bounds.frame.maxY, top - 24, "the composer floats far above \(name): \(frames)", file: file, line: line
+        )
+        if checksTop {
+            XCTAssertGreaterThan(
+                bounds.frame.minY, app.frame.minY + 60, "the composer grew past the top: \(frames)", file: file, line: line
+            )
+        }
+        XCTAssertLessThanOrEqual(
+            field.frame.maxY, send.frame.minY + 0.5, "the draft runs over the send row: \(frames)", file: file, line: line
+        )
+    }
+
     func testComposerAttachmentMenuOpensWithKeyboardUpAndKeepsIt() {
         launchSeededSimulatorTerminal()
         XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 5))
