@@ -619,6 +619,72 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertEqual(after.rows, before.rows, "the reconnected pane isn't at the rows it showed (\(before), \(after))")
     }
 
+    /// A reconnect while scrolled up, with a spinner redrawing 12 times a second and the pane paused, recaptured and
+    /// redrawn after it (`VOICEMUX_UI_TEST_TMUX_DISTURB_AFTER_RECONNECT`): the last screen stays until the restored
+    /// place is settled (its rows still for the stable window, `anchor.stable`, or its hold over, `anchor.released`),
+    /// so the user never sees the place being put back; after it the pane shows the rows it showed before, put back
+    /// at most three times, and nothing moves the viewport while no frame covers it.
+    @MainActor
+    func testReconnectWhileScrolledUpDoesNotJump() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "16"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PRINT_DURING_DROP"] = "25"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DISTURB_AFTER_RECONNECT"] = "1"
+        // Shows `terminal.reconnect.kept` while the last screen is kept.
+        app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_POSITION"] = "1"
+        launch(redraw: "spinner_fps=12", scrollback: 600)
+        terminal.swipeDown(velocity: .slow)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let before = try readRows()
+        XCTAssertGreaterThan(before.rowsAboveBottom, 0, "the swipe didn't scroll the pane up: \(before)")
+        let mark = try eventMark()
+
+        let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
+        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        let kept = element("terminal.reconnect.kept")
+        XCTAssertTrue(kept.waitForExistence(timeout: 30), "no last screen was kept")
+        XCTAssertTrue(kept.waitForNonExistence(timeout: 30), "the last screen was kept for good")
+        let gone = try readRows()
+        XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
+        let released = try waitForEvent("anchor.released", since: mark, timeout: 10)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        let after = try readRows()
+        attachScreenshot("after-reconnect")
+        let events = try readEvents(since: mark)
+        // `anchor.awaiting`: the last screen waits for the restored place, and goes only once it settles, after it.
+        let awaiting = events.firstIndex { $0.name == "anchor.awaiting" }
+        let settle = awaiting.flatMap { index in
+            events[index...].first { $0.name == "anchor.stable" || $0.name == "anchor.released" }
+        }
+        record("ReconnectScrolledUpDoesNotJump", ([
+            ("awaited", awaiting != nil),
+            ("settled_by", settle?.name ?? "none"),
+            ("settled_reapplied", settle?["reapplied"] ?? "none"),
+            ("settled_after_ms", settle?["after_ms"] ?? "none"),
+            ("anchor_reapplied_total", released["reapplied"] ?? "none"),
+            ("anchor_searches", released["searches"] ?? "none"),
+            ("anchor_released_reason", released["reason"] ?? "none"),
+            ("anchor_changes", released["changes"] ?? "none"),
+            ("anchor_reapplied_lines", events.count("anchor.reapplied")),
+            ("viewport_sets_after_kept", after.offsetSets - gone.offsetSets),
+            ("unheld_sets_after_kept", after.unheldOffsetSets - gone.unheldOffsetSets),
+            ("top_before", before.rows.first ?? ""),
+            ("top_after", after.rows.first ?? ""),
+        ] as Metrics))
+        XCTAssertNotNil(awaiting, "the last screen didn't wait for the restored place: \(events.map(\.name))")
+        XCTAssertNotNil(settle, "the restored place never settled: \(events.map(\.name))")
+        XCTAssertGreaterThanOrEqual(
+            after.offsetSets, gone.offsetSets, "the pane's surface changed after the last screen went (\(gone), \(after))"
+        )
+        XCTAssertEqual(
+            after.unheldOffsetSets - gone.unheldOffsetSets, 0,
+            "the viewport moved with nothing over it after the last screen went (\(gone), \(after))"
+        )
+        XCTAssertLessThanOrEqual(
+            Int(released["reapplied"] ?? "") ?? .max, 3, "the held place was put back too often: \(released.fields)"
+        )
+        XCTAssertEqual(after.rows, before.rows, "the reconnected pane isn't at the rows it showed (\(before), \(after))")
+    }
+
     /// A reprint inside one synchronized update (DEC mode 2026) 3 s long, after turning to landscape: the block
     /// or the hold should cover it.
     @MainActor
