@@ -1528,6 +1528,25 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(app.otherElements["agent.drawer"].exists, "the drawer stayed up")
     }
 
+    /// With no agent set up, the voice screen says so with a button to the agent's settings, as the drawer does.
+    func testVoiceScreenWithNoAgentOffersTheAgentSettings() {
+        app.launchEnvironment.merge(Self.seededServerEnvironment, uniquingKeysWith: { _, new in new })
+        app.launch()
+        let orb = app.buttons["agent.ask-bar.voice"]
+        XCTAssertTrue(orb.waitForExistence(timeout: 5))
+        orb.tap()
+
+        let open = app.buttons["agent.voice.setup.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 5), "the voice screen has no way to set the agent up")
+        XCTAssertEqual(open.label, "Agent Settings")
+        XCTAssertTrue(open.isHittable)
+        open.tap()
+        let agentID = app.textFields["agent.settings.agent-id"]
+        XCTAssertTrue(agentID.waitForExistence(timeout: 5), "Settings didn't open at the agent's section")
+        XCTAssertTrue(agentID.isHittable, "the agent's section is off screen")
+        XCTAssertFalse(app.otherElements["agent.voice"].exists, "the voice screen stayed up")
+    }
+
     /// With an agent set up, the drawer has no set-up hint.
     func testDrawerWithAnAgentHasNoSetUpHint() {
         launchWithAgentScript("live-on-start", opensTerminal: false)

@@ -23,6 +23,8 @@ struct AgentVoiceView: View {
     @Environment(TerminalLocationBridge.self) private var locationBridge: TerminalLocationBridge?
     /// How visible this copy of the terminal's location row is, against the terminal's own above the sheet.
     @Environment(AgentDrawerEdge.self) private var sheetEdge: AgentDrawerEdge?
+    /// Set while no agent is set up (`RootView`): the screen then offers the agent's settings.
+    @Environment(\.agentSetUp) private var setUp
     @Environment(\.agentDrawerDocking) private var docking
     /// The terminal's menu, open over this screen from a part of the top row; nil while closed.
     @State private var menuLevel: TerminalNavigationMenuLevel?
@@ -221,6 +223,14 @@ struct AgentVoiceView: View {
                     .lineLimit(6)
                     .minimumScaleFactor(0.8)
                     .accessibilityIdentifier("agent.voice.caption")
+            }
+            // With no agent set up the caption says so; the way to set one up goes under it, as in the drawer.
+            if let setUp {
+                Button("Agent Settings") { setUp.open() }
+                    .font(VoiceMuxFont.font(.callout, weight: .semibold))
+                    .tint(VoiceMuxAccent.fill)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("agent.voice.setup.open")
             }
             if let heard = captions.heardLine {
                 Text("You: \u{201C}\(heard)\u{201D}")
