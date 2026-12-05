@@ -835,6 +835,59 @@ final class AgentUITests: AgentUITestCase {
         }
     }
 
+    /// While the terminal's menu is open over the voice screen a soft shade dims the screen behind it, so the
+    /// glass menu reads over the glowing orb; a tap on the shade closes the menu, the shade goes with it, and the
+    /// voice screen stays.
+    func testTheMenuOverTheVoiceScreenDimsItAndATapOnTheShadeClosesIt() {
+        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
+        startVoiceMode()
+        let voice = app.otherElements["agent.voice"]
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"].firstMatch
+        XCTAssertTrue(app.buttons["agent.voice.navigation"].waitForExistence(timeout: 3))
+        // The glow around the orb, left of centre, clear of the menu at the top trailing corner.
+        let probe = CGRect(x: voice.frame.minX + 24, y: voice.frame.midY - 20, width: 80, height: 40)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        let before = luminance(of: probe)
+
+        app.buttons["agent.voice.navigation"].tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 3), "the menu didn't open")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        let dimmed = luminance(of: probe)
+        XCTAssertLessThan(dimmed, before * 0.8, "no shade behind the menu: \(before) then \(dimmed)")
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "voice-menu-shade"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.75)).tap()
+        XCTAssertTrue(menu.waitForNonExistence(timeout: 3), "a tap on the shade didn't close the menu")
+        XCTAssertTrue(voice.exists, "a tap on the shade took the voice screen down")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        XCTAssertEqual(luminance(of: probe), before, accuracy: before * 0.1, "the shade stayed after the menu closed")
+    }
+
+    /// The mean luminance of `rect` of the screen, in points, from 0 (black) to 1 (white).
+    private func luminance(of rect: CGRect) -> Double {
+        let image = XCUIScreen.main.screenshot().image
+        guard let cgImage = image.cgImage else { return -1 }
+        let scale = CGFloat(cgImage.width) / image.size.width
+        let crop = CGRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale, height: rect.height * scale)
+            .integral
+        guard let region = cgImage.cropping(to: crop) else { return -1 }
+        let width = region.width, height = region.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        guard let context = CGContext(
+            data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return -1 }
+        context.draw(region, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var total = 0.0
+        for offset in stride(from: 0, to: pixels.count, by: 4) {
+            total += 0.2126 * Double(pixels[offset]) + 0.7152 * Double(pixels[offset + 1]) + 0.0722 * Double(pixels[offset + 2])
+        }
+        return total / Double(width * height) / 255
+    }
+
     /// At the voice screen's height the sheet's own row opens the menu over the voice screen; at the drawer's, the
     /// terminal's row above it opens the menu above the drawer. Neither docks the agent or ends the conversation.
     func testTheLocationRowOpensTheMenuInPlaceAtEachHeight() {

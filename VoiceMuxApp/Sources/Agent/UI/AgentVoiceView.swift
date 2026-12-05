@@ -137,15 +137,28 @@ struct AgentVoiceView: View {
     }
 
     private func closeMenu() {
-        menuLevel = nil
-        menuSource = nil
+        withAnimation(.snappy(duration: 0.2)) {
+            menuLevel = nil
+            menuSource = nil
+        }
     }
 
-    /// The terminal's menu, below the top row, with a tap anywhere else closing it.
-    @ViewBuilder private var navigationMenu: some View {
-        if let level = menuLevel, let menu = locationBridge?.menu {
-            GeometryReader { proxy in
-                ZStack(alignment: .topTrailing) {
+    /// How dark the shade behind the open menu is: enough that the glass menu reads over the glowing orb.
+    static let menuShadeOpacity = 0.38
+
+    /// The terminal's menu, below the top row, over a soft shade that fades in and out with it; a tap anywhere
+    /// else closes it.
+    private var navigationMenu: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .topTrailing) {
+                if let level = menuLevel, let menu = locationBridge?.menu {
+                    // Over the whole sheet, the top row too, but it takes no touches: the row's parts still move
+                    // the menu.
+                    Color.black.opacity(Self.menuShadeOpacity)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
                     // Below the top row, so a tap on another of its parts moves the menu there instead.
                     Color.black.opacity(0.001)
                         .contentShape(Rectangle())
