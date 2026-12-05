@@ -160,12 +160,16 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         dismissMenu()
 
         openSettingsFromTerminal()
+        // On iOS 18 the stepper is never hittable and folds its texts into its label, so it's sought on screen and
+        // its text found by label, wherever it is exposed.
         let stepper = app.steppers["settings.shellHistoryLimit"]
-        for _ in 0..<10 where !stepper.isHittable { settingsForm.swipeUp() }
+        for _ in 0..<10 where !(stepper.exists && settingsForm.frame.contains(stepper.frame)) {
+            settingsForm.swipeUp()
+        }
         XCTAssertTrue(stepper.waitForExistence(timeout: 2), "Settings has no Shell History stepper")
-        XCTAssertTrue(app.staticTexts["Last 50 commands"].exists, "the stepper doesn't show the last 50")
+        XCTAssertTrue(shows("Last 50 commands").exists, "the stepper doesn't show the last 50")
         stepper.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.staticTexts["Last 40 commands"].waitForExistence(timeout: 3), "the stepper didn't go to 40")
+        XCTAssertTrue(shows("Last 40 commands").waitForExistence(timeout: 3), "the stepper didn't go to 40")
         screenshot("shell-history-limit-setting")
         app.buttons["terminal.settings.done"].tap()
 
@@ -197,6 +201,11 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         app.staticTexts.matching(
             NSPredicate(format: "label BEGINSWITH 'zsh · ' AND label ENDSWITH %@", " · last \(limit)")
         ).firstMatch
+    }
+
+    /// An element whose label holds `text`: a text of its own on iOS 26, part of its control's label on iOS 18.
+    private func shows(_ text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
     /// Settings over the terminal, from the navigation menu's Servers level.
