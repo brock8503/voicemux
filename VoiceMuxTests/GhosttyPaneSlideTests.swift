@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 @testable import VoiceMux
@@ -299,5 +300,39 @@ final class GhosttyPaneSlideTests: XCTestCase {
         XCTAssertEqual(rest(1990), 1997)
         // Above the bottom, rows as without a slide.
         XCTAssertEqual(rest(103), 100)
+    }
+
+    // MARK: Following the keyboard
+
+    /// A slide set while the keyboard moves takes what is left of its move, on its curve.
+    func testASlideFollowsTheRestOfTheKeyboardsMove() throws {
+        let move = GhosttyKeyboardAnimation(beganAt: 100, duration: 0.5, curve: 7)
+        let timing = try XCTUnwrap(GhosttySlideTiming(keyboard: move, now: 100.2))
+        XCTAssertEqual(timing.duration, 0.3, accuracy: 1e-9)
+        XCTAssertTrue(timing.options.contains(UIView.AnimationOptions(rawValue: 7 << 16)))
+        XCTAssertFalse(timing.options.contains(.beginFromCurrentState))
+        XCTAssertTrue(timing.options.contains(.allowUserInteraction))
+
+        let eased = try XCTUnwrap(GhosttySlideTiming(
+            keyboard: GhosttyKeyboardAnimation(beganAt: 100, duration: 0.25, curve: 2), now: 100
+        ))
+        XCTAssertTrue(eased.options.contains(.curveEaseOut))
+    }
+
+    /// Once the keyboard has stopped, or all but stopped, the slide is set at once.
+    func testASlideAfterTheKeyboardsMoveIsNotAnimated() {
+        let move = GhosttyKeyboardAnimation(beganAt: 100, duration: 0.5, curve: 7)
+        XCTAssertNil(GhosttySlideTiming(keyboard: move, now: 100.5))
+        XCTAssertNil(GhosttySlideTiming(keyboard: move, now: 100.5 - GhosttySlideTiming.minimumDuration / 2))
+        XCTAssertNil(GhosttySlideTiming(keyboard: move, now: 99))
+        XCTAssertNil(GhosttySlideTiming(keyboard: GhosttyKeyboardAnimation(beganAt: 100, duration: 0, curve: 7), now: 100))
+    }
+
+    /// A curve that isn't one gives no curve bits, the default ease.
+    func testANegativeCurveIsTheDefault() throws {
+        let timing = try XCTUnwrap(GhosttySlideTiming(
+            keyboard: GhosttyKeyboardAnimation(beganAt: 0, duration: 0.25, curve: -1), now: 0
+        ))
+        XCTAssertEqual(timing.options, [.allowUserInteraction])
     }
 }

@@ -202,6 +202,28 @@ enum GhosttyPaneScrollGeometry {
     }
 }
 
+/// How a slide follows the keyboard's move (`GhosttyKeyboardAnimation`): for what is left of it, on its curve. Nil
+/// once the move is over or too nearly over to animate.
+struct GhosttySlideTiming: Equatable {
+    var duration: TimeInterval
+    var options: UIView.AnimationOptions
+
+    /// Below this a move is as good as done; the slide is set at once.
+    static let minimumDuration: TimeInterval = 1.0 / 120
+
+    init?(keyboard: GhosttyKeyboardAnimation, now: TimeInterval) {
+        guard keyboard.isRunning(at: now) else { return nil }
+        let remaining = keyboard.beganAt + keyboard.duration - now
+        guard remaining >= Self.minimumDuration else { return nil }
+        duration = remaining
+        // The keyboard's own curve (7) has no case of its own; its raw value in the curve's bits is how UIKit takes
+        // it, which is how the keyboard's own animation runs.
+        let curveBits = UInt(max(keyboard.curve, 0)) << 16
+        // Not from the current state: the places are put back to where they were shown before it starts.
+        options = [UIView.AnimationOptions(rawValue: curveBits), .allowUserInteraction]
+    }
+}
+
 /// A pane's slide (`GhosttyPaneScrollGeometry.slide`) as frames come and go.
 ///
 /// - It grows only while the cursor is in the rows the cover hides when nothing slides, so a screen that fills the
@@ -483,7 +505,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         coverVisibleHeight = visibleHeight
         coverHiddenTop = hiddenTop
         guard !isActiveViewportScrollInteraction, updateSlide() else { return }
-        UIView.performWithoutAnimation { synchronizeFromSurface() }
+        synchronizeSlide()
     }
 
     /// The surface the container shows, if any.
@@ -572,6 +594,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         }
 
         guard surface?.scrollRoute == .viewport else { return }
+        cancelSlideAnimation()
         surface?.releaseHeldAnchor()
         isUserViewportScrolling = true
         endViewportScrollSignpost()
@@ -695,7 +718,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private func synchronizeRedrawSettle() {
         guard let frame = surface?.redrawSettleFrame else {
             if surface?.redrawSettleEndsWithCut == true {
-                redrawSettleImageView.layer.removeAllAnimations()
+                // Only the crossfade: a slide moving the picture with the keyboard goes on.
+                redrawSettleImageView.layer.removeAnimation(forKey: "opacity")
                 redrawSettleImageView.alpha = 0
                 redrawSettleImageView.isHidden = true
                 redrawSettleImageView.image = nil
@@ -715,7 +739,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             }
             return
         }
-        redrawSettleImageView.layer.removeAllAnimations()
+        redrawSettleImageView.layer.removeAnimation(forKey: "opacity")
         redrawSettleImageView.image = UIImage(cgImage: frame, scale: displayScale, orientation: .up)
         redrawSettleImageView.alpha = 1
         redrawSettleImageView.isHidden = false
@@ -915,7 +939,76 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         guard data != lastFrameRowsData else { return }
         lastFrameRowsData = data
         guard !isActiveViewportScrollInteraction, updateSlide() else { return }
+        synchronizeSlide()
+    }
+
+    /// Shows a new slide. While the keyboard is still moving, the pane moves with it: the scroll view's offset, the
+    /// surface and the pictures that stand in for it go to their new places on the keyboard's curve, for what is left
+    /// of its move, rather than jumping there. Everything else is set at once, as is all of it when the keyboard isn't
+    /// moving.
+    private func synchronizeSlide() {
+        let before = SlidePlaces(of: self)
         UIView.performWithoutAnimation { synchronizeFromSurface() }
+        let now = CACurrentMediaTime()
+        guard let move = GhosttyKeyboardFrameTracker.shared.runningAnimation(at: now),
+              let timing = GhosttySlideTiming(keyboard: move, now: now)
+        else { return }
+        let after = SlidePlaces(of: self)
+        guard after != before else { return }
+        withProgrammaticScrollSynchronization {
+            // Back to where they were shown; the offset's pin sets the surface for the new slide, so it and the
+            // pictures are put back after it.
+            UIView.performWithoutAnimation { before.apply(to: self) }
+            // Then to the new places in an animation. The offset's pin moves the surface and the pictures with it.
+            // The caller may be in a pass with animations turned off, so they are on for this one.
+            let animationsWereEnabled = UIView.areAnimationsEnabled
+            UIView.setAnimationsEnabled(true)
+            UIView.animate(withDuration: timing.duration, delay: 0, options: timing.options) {
+                after.apply(to: self)
+            }
+            UIView.setAnimationsEnabled(animationsWereEnabled)
+        }
+        VoiceMuxLog.debug(.terminal, "pane.slideAnimated", [
+            "duration_ms": Int((timing.duration * 1000).rounded()),
+            "curve": move.curve,
+            "distance": Int((after.offset.y - before.offset.y).rounded()),
+        ])
+    }
+
+    /// Ends a slide moving with the keyboard at its end places, so a drag or the surface's own move starts from
+    /// where the rows really are rather than from a picture of them on the way.
+    private func cancelSlideAnimation() {
+        let layers = [
+            scrollView.layer, surface?.view.layer, redrawSettleImageView.layer, rendererRecoveryImageView.layer,
+        ]
+        for layer in layers.compactMap({ $0 }) {
+            layer.removeAnimation(forKey: "bounds")
+            layer.removeAnimation(forKey: "position")
+        }
+    }
+
+    /// Where a slide puts the scroll view's offset, the surface and the pictures that stand in for it.
+    private struct SlidePlaces: Equatable {
+        var offset: CGPoint
+        var surface: CGRect?
+        var held: CGRect
+        var recovery: CGRect
+
+        @MainActor
+        init(of container: GhosttyPaneScrollContainerView) {
+            offset = container.scrollView.contentOffset
+            surface = container.surface?.view.frame
+            held = container.redrawSettleImageView.frame
+            recovery = container.rendererRecoveryImageView.frame
+        }
+
+        @MainActor
+        func apply(to container: GhosttyPaneScrollContainerView) {
+            container.scrollView.contentOffset = offset
+            if let surface { container.surface?.view.frame = surface }
+            container.redrawSettleImageView.frame = held
+            container.rendererRecoveryImageView.frame = recovery
+        }
     }
 
     /// The rows of the frame on screen, in points; nil before the first frame or when they can't be read, which
@@ -975,6 +1068,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// Ends the user's drag or deceleration where it is, before the surface moves on its own (to the bottom).
     /// Ending it reports the scroll's offset once more, and the surface must not take that as a scroll back.
     private func stopViewportScroll() {
+        cancelSlideAnimation()
         withProgrammaticScrollSynchronization {
             if scrollView.isTracking || scrollView.isDragging {
                 // Turning the pan off and on cancels it, as for a scroll view whose touch was taken away.

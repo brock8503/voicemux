@@ -1274,11 +1274,23 @@ extension RedrawSmoothnessUITests {
             )
         }
 
+        /// The slide moved with the keyboard, on its curve, the way `sign` says (up: +1, down: -1), rather than jumping.
+        func assertMovedWithTheKeyboard(_ name: String, _ events: [Event], sign: Int) {
+            guard let moved = events.last("pane.slideAnimated") else {
+                return XCTFail("\(name): the slide didn't move with the keyboard: \(events.map(\.name))")
+            }
+            XCTAssertGreaterThan((Int(moved["distance"] ?? "") ?? 0) * sign, 0, "\(name): moved the wrong way: \(moved)")
+            XCTAssertGreaterThan(Int(moved["duration_ms"] ?? "") ?? 0, 0, "\(name): \(moved)")
+        }
+
         let keyboardUp = try step("keyboard_up") { showKeyboard() }
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.exists, "the keyboard went")
         assertSlid("keyboard_up", keyboardUp, above: coverTop(keyboard.frame.minY, toolbarKey.frame.minY))
-        assertBack("keyboard_down", try step("keyboard_down") { hideKeyboard() }.document)
+        assertMovedWithTheKeyboard("keyboard_up", keyboardUp.events, sign: 1)
+        let keyboardDown = try step("keyboard_down") { hideKeyboard() }
+        assertBack("keyboard_down", keyboardDown.document)
+        assertMovedWithTheKeyboard("keyboard_down", keyboardDown.events, sign: -1)
 
         let field = app.textViews["terminal.composer.field"]
         let composer = try step("composer_open") {
@@ -1289,6 +1301,8 @@ extension RedrawSmoothnessUITests {
         }
         XCTAssertFalse(app.keyboards.firstMatch.exists, "the composer brought the keyboard up")
         assertSlid("composer_open", composer, above: coverTop(field.frame.minY))
+        // No keyboard moved, so nothing to move with.
+        XCTAssertEqual(composer.events.count("pane.slideAnimated"), 0, "the composer's slide animated with no keyboard")
         assertBack("composer_close", try step("composer_close") {
             closeComposer()
             XCTAssertTrue(field.waitForNonExistence(timeout: 5), "the composer didn't close")

@@ -30,7 +30,8 @@ struct VoiceMuxApp: App {
         VoiceMuxLaunchHeader.current.log()
         VoiceMuxMetricKitSubscriber.shared.start()
         VoiceMuxSystemConditionLog.shared.start()
-        // From launch, so a terminal screen can read back where the keyboard is after a time it didn't listen.
+        // From launch, so a terminal screen can read back where the keyboard is after a time it didn't listen, and
+        // a pane's slide can follow a keyboard move that began before the pane heard of it.
         _ = GhosttyKeyboardFrameTracker.shared
         NotificationCenter.default.addObserver(
             forName: UIApplication.willTerminateNotification, object: nil, queue: nil
