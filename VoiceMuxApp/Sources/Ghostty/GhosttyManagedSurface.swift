@@ -91,6 +91,17 @@ final class GhosttyManagedSurface {
 
     static let heldAnchorQuiet = GhosttyHeldAnchorPolicy.quiet
     static let heldAnchorLimit = GhosttyHeldAnchorPolicy.limit
+
+    /// Where the user's scroll last came to rest above the bottom, with its top rows: the place a full clear of the
+    /// pane (Claude Code clears and reprints its history) puts back once the reprint is in. Kept from the rest, read
+    /// again at most every `scrolledAnchorRefresh` while output streams (`terminalDidChange`), and dropped at the
+    /// bottom. Reading it never moves the viewport.
+    private(set) var scrolledAnchor: GhosttyKeptScrollAnchor?
+    /// When `scrolledAnchor` was last read.
+    private var scrolledAnchorReadAt: ContinuousClock.Instant?
+    /// A read of `scrolledAnchor` waits for the next main turn, out of the terminal change that asked for it.
+    private var isScrolledAnchorRefreshScheduled = false
+    static let scrolledAnchorRefresh: Duration = .seconds(2)
     var onScrollStateChange: (() -> Void)?
     /// For the pane viewport: the viewport is about to go to the bottom, so a scroll the user still has in
     /// flight has to stop first instead of carrying it back up.
@@ -261,6 +272,7 @@ final class GhosttyManagedSurface {
         let sentInput = sentInputSinceTerminalChange
         sentInputSinceTerminalChange = false
         refreshInteractionState()
+        noteOutputForScrolledAnchor()
         if followHeldAnchor(sentInput: sentInput) { return }
         guard !sentInput, scrollRoute == .viewport,
               case .rowsAboveBottom = GhosttyKeptScrollPosition(before),
@@ -269,9 +281,11 @@ final class GhosttyManagedSurface {
         restore(GhosttyKeptScrollPosition(before))
     }
 
-    /// Input went to the pane: its next change follows what was typed, and a held frame gives way at once.
+    /// Input went to the pane: its next change follows what was typed, and a held frame gives way at once. Typing
+    /// takes the pane to its bottom, so the scrolled place goes.
     private func noteSentInput() {
         sentInputSinceTerminalChange = true
+        scrolledAnchor = nil
         guard redrawSettle.isHolding, let summary = redrawSettle.noteInput(at: .now) else { return }
         finishRedrawSettle(summary)
     }
@@ -710,6 +724,48 @@ final class GhosttyManagedSurface {
         }
     }
 
+    // MARK: Scrolled place
+
+    /// The user's scroll came to rest: above the bottom its place is kept (`scrolledAnchor`), at the bottom none is.
+    func noteScrollRested() {
+        readScrolledAnchor()
+    }
+
+    /// Reads the place the viewport shows now, or none at the bottom or when the pane's scrolling doesn't move it.
+    private func readScrolledAnchor() {
+        scrolledAnchorReadAt = .now
+        guard scrollRoute == .viewport, case .rowsAboveBottom = GhosttyKeptScrollPosition(scrollState) else {
+            scrolledAnchor = nil
+            return
+        }
+        let rows = controlSurface.readViewportRows().map { Array($0.prefix(GhosttyKeptScrollAnchor.rowCount)) } ?? []
+        scrolledAnchor = GhosttyKeptScrollAnchor(
+            position: GhosttyKeptScrollPosition(scrollState), topRows: rows.map(Self.trimmingTrailingSpaces)
+        )
+    }
+
+    /// The terminal changed with a place kept: at most every `scrolledAnchorRefresh`, it is read again on the next
+    /// main turn, so its count of rows above the bottom follows the history. Only a time is compared here.
+    private func noteOutputForScrolledAnchor() {
+        guard scrolledAnchor != nil, !isScrolledAnchorRefreshScheduled,
+              let readAt = scrolledAnchorReadAt, ContinuousClock.now - readAt >= Self.scrolledAnchorRefresh
+        else { return }
+        isScrolledAnchorRefreshScheduled = true
+        DispatchQueue.main.async { [weak self] in self?.refreshScrolledAnchor() }
+    }
+
+    /// Reads the kept place again, while nothing else has the viewport: no frame held over a redraw, no held place
+    /// following its rows. A viewport output left at the bottom keeps the place as it was: only a clear does that
+    /// with nobody scrolling, and the place is what the clear puts back. The user's rest, the scroll to bottom
+    /// button or typing drop it.
+    private func refreshScrolledAnchor() {
+        isScrolledAnchorRefreshScheduled = false
+        guard scrolledAnchor != nil, !redrawSettle.isHolding, heldAnchor == nil,
+              case .rowsAboveBottom = GhosttyKeptScrollPosition(scrollState)
+        else { return }
+        readScrolledAnchor()
+    }
+
     /// The user took over the viewport (a scroll, the scroll to bottom button): a held place no longer applies.
     func releaseHeldAnchor() {
         releaseHeldAnchor(reason: "user")
@@ -844,6 +900,7 @@ final class GhosttyManagedSurface {
     /// Returns a pane whose scrolling moves its own viewport to its newest row.
     func scrollViewportToBottom() {
         releaseHeldAnchor()
+        scrolledAnchor = nil
         refreshInteractionState()
         guard scrollRoute == .viewport else { return }
         // A scroll still in flight stops first, where it is, so its last offset can't move the viewport back up.

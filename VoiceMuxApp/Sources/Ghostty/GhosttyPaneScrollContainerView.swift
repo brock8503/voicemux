@@ -964,6 +964,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         isUserViewportScrolling = false
         endViewportScrollSignpost()
         synchronizeFromSurface()
+        // Where the scroll rests is the place a full clear of the pane puts back.
+        surface?.noteScrollRested()
     }
 
     private func endViewportScrollSignpost() {

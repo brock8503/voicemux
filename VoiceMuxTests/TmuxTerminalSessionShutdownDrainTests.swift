@@ -468,6 +468,46 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    // MARK: A scrolled-up place across a full clear
+
+    /// Where a scroll comes to rest above the bottom is kept as the pane's place, with its top rows, and dropped
+    /// when one rests at the bottom. While output streams it is read again at most every 2 s, so its count of rows
+    /// above the bottom follows the history.
+    func testARestedScrollKeepsThePlaceAndOutputRefreshesIt() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let managed = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        let controller = try XCTUnwrap(fixture.session.controller)
+
+        managed.noteScrollRested()
+        XCTAssertNil(managed.scrolledAnchor, "a scroll at the bottom kept a place")
+        managed.scrollToPosition(row: managed.scrollState.maxRow - 60, cellOffset: 0)
+        XCTAssertNil(managed.scrolledAnchor, "a scroll that hasn't come to rest kept a place")
+        managed.noteScrollRested()
+        let anchor = try XCTUnwrap(managed.scrolledAnchor)
+        XCTAssertEqual(anchor.position, .rowsAboveBottom(60, cellOffset: 0))
+        XCTAssertEqual(anchor.topRows, Array(try XCTUnwrap(managed.readViewportRowsForTesting()).prefix(3)))
+        XCTAssertTrue(anchor.isFindable, "\(anchor.topRows)")
+
+        controller.pump(Data((1...5).map { "%output %0 more \($0)\\015\\012\n" }.joined().utf8))
+        for _ in 0..<3 { await drain(controller) }
+        try await waitUntil { managed.scrollState.rowsAboveBottom == 65 }
+        XCTAssertEqual(managed.scrolledAnchor, anchor, "output refreshed the place within 2 s")
+        try await Task.sleep(for: .milliseconds(2100))
+        controller.pump(Data(#"%output %0 one more\015\012"#.utf8 + Data("\n".utf8)))
+        for _ in 0..<3 { await drain(controller) }
+        try await waitUntil { managed.scrolledAnchor?.position == .rowsAboveBottom(66, cellOffset: 0) }
+        XCTAssertEqual(managed.scrolledAnchor?.topRows, anchor.topRows, "the refresh moved the viewport")
+
+        managed.scrollToPosition(row: managed.scrollState.maxRow, cellOffset: 0)
+        managed.noteScrollRested()
+        XCTAssertNil(managed.scrolledAnchor, "a rest at the bottom kept the place")
+
+        await fixture.session.shutdown()
+    }
+
     /// Claude Code wraps every frame in a synchronized update, its spinner's too, and keeps drawing at the old size
     /// before tmux's new size arrives and while it waits to reprint. Those updates' ends don't end a resize hold;
     /// the end of the update its reprint's clear is in does (`synced`).
