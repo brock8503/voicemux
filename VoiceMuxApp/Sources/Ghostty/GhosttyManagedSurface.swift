@@ -134,8 +134,9 @@ final class GhosttyManagedSurface {
     private(set) var redrawSettleFrame: CGImage?
     /// The held frame was taken or let go.
     var onRedrawSettleChange: (() -> Void)?
-    /// Whether the held frame last let go is cut away rather than crossfaded: a held place's search placed the
-    /// viewport, and a crossfade would show two positions over each other.
+    /// Whether the held frame last let go is cut away rather than crossfaded (`GhosttyRedrawSettle.Summary.cutsAway`):
+    /// a held place's search placed the viewport, or input ended a search's hold, and a crossfade would show two
+    /// positions over each other.
     private(set) var redrawSettleEndsWithCut = false
     /// A hold ended, for its log.
     var onRedrawSettled: ((GhosttyRedrawSettle.Summary) -> Void)?
@@ -464,7 +465,7 @@ final class GhosttyManagedSurface {
         awaitsResizeChange = false
         redrawSettleTimer?.cancel()
         redrawSettleTimer = nil
-        redrawSettleEndsWithCut = summary.ending == .placed
+        redrawSettleEndsWithCut = summary.cutsAway
         redrawSettleFrame = nil
         onRedrawSettleChange?()
         onRedrawSettled?(summary)
@@ -811,7 +812,14 @@ final class GhosttyManagedSurface {
     }
 
     /// Holds the frame the pane shows over its terminal while a held place's search moves the viewport to look,
-    /// so the looks stay behind it (`uncoverAnchorSearch` lets it go). Input lets it go at once.
+    /// so the looks stay behind it (`uncoverAnchorSearch` lets it go). Input lets it go at once, cut away.
+    ///
+    /// The frame is the one the layer shows as the search starts. If the renderer presented the change's own
+    /// position before main handled the change, that frame is the wrong position, shown for the search and
+    /// `placeDelay`, about 50 ms. Taking it earlier doesn't help: `terminalDidChange` runs in one main turn with no
+    /// presentation between its start and this read, the renderer's frames reach the layer on main, and keeping each
+    /// presented frame would read an IOSurface every frame. A row read in GhosttyKit that doesn't move the viewport
+    /// would remove the cover altogether.
     private func coverAnchorSearch() {
         guard view.window != nil else { return }
         beginRedrawSettle(.anchorSearch, isSceneActive: isVisible) { currentFrame() }

@@ -703,6 +703,7 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         // What a drag's start does (`GhosttyPaneScrollContainerView.scrollViewWillBeginDragging`).
         managed.releaseHeldAnchor()
         XCTAssertFalse(managed.isHoldingRedraw, "the scroll left the frame up")
+        XCTAssertTrue(managed.redrawSettleEndsWithCut, "the search's frame was crossfaded into the scroll")
         controller.pump(Data(Self.lines(1...200).utf8))
         for _ in 0..<3 { await drain(controller) }
         try await Task.sleep(for: .milliseconds(300))

@@ -53,6 +53,11 @@ struct GhosttyRedrawSettle {
         var firstOutput: Duration? = nil
         /// When the hold began, which a later resize during it doesn't move.
         let start: ContinuousClock.Instant
+
+        /// Whether the frame is cut away rather than crossfaded: a held place's search set the position under it, or
+        /// input ended a search's hold, where the frame may show another position than the live terminal (a look's
+        /// frame, the place before a move, a cleared place still to be put back), and a crossfade would show both.
+        var cutsAway: Bool { ending == .placed || (cause == .anchorSearch && ending == .input) }
     }
 
     static let quietWindow: Duration = .milliseconds(120)

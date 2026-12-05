@@ -227,6 +227,32 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertEqual(settle.expire(at: at(530))?.ending, .quiet)
     }
 
+    /// A search's frame is cut away however its hold ends: placed, or input while the search's position, or a
+    /// cleared place still to be drawn, is under it, where a crossfade would show the two positions over each other.
+    /// Other holds crossfade, input or not.
+    func testAnAnchorSearchsFrameIsCutAwayEvenWhenInputEndsIt() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.anchorSearch, at: at(0))
+        XCTAssertNil(settle.placed(moved: true, at: at(5)))
+        let input = settle.noteInput(at: at(20))
+        XCTAssertEqual(input?.ending, .input)
+        XCTAssertEqual(input?.cutsAway, true, "input while placed-pending crossfaded")
+
+        settle.begin(.anchorSearch, at: at(100))
+        settle.awaitPlace(by: at(1600))
+        XCTAssertEqual(settle.noteInput(at: at(300))?.cutsAway, true, "input while a place was awaited crossfaded")
+
+        settle.begin(.anchorSearch, at: at(400))
+        XCTAssertEqual(settle.placed(moved: false, at: at(402))?.cutsAway, true)
+
+        for cause in [GhosttyRedrawSettle.Cause.resize, .clear, .paneSwitch] {
+            settle.begin(cause, at: at(500))
+            XCTAssertEqual(settle.noteInput(at: at(510))?.cutsAway, false, "\(cause) cut away at input")
+        }
+        settle.begin(.paneSwitch, at: at(600))
+        XCTAssertEqual(settle.expire(at: at(720))?.cutsAway, false)
+    }
+
     // MARK: Waiting for the reprint
 
     /// An armed hold waits `firstOutputWait` for the reprint and ends with `noOutput` when none comes.
