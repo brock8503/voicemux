@@ -1390,9 +1390,14 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         harness.controller.pump(Data("%output %0 \\033[?2026hA\n".utf8))
         harness.controller.pump(Data("%output %0 B\\033[?2026l\n".utf8))
         harness.controller.pump(Data("%output %0 \\033[?2026hC\\033[?2026l\n".utf8))
-        try await waitUntil("the output didn't reach the pane") { wakes.count == 3 }
+        await drain(harness.controller)
+        // The three changes reach the pane in one or two wakes (`TmuxPaneChangeCoalescer`); a timeout would add one.
+        try await waitUntil("the output didn't reach the pane") { wakes.count >= 1 }
+        try await Task.sleep(for: .milliseconds(100))
+        let wakesFromOutput = wakes.count
+        XCTAssertLessThanOrEqual(wakesFromOutput, 3)
         try await Task.sleep(for: .milliseconds(500))
-        XCTAssertEqual(wakes.count, 3)
+        XCTAssertEqual(wakes.count, wakesFromOutput)
     }
 
     /// Each hold restarts the timeout, so a program that draws every frame inside a hold, faster than the timeout,

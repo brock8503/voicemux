@@ -292,6 +292,10 @@ final class TmuxSessionController: @unchecked Sendable {
     /// and when that hold times out.
     private var renderHolds: [TmuxPaneID: RenderHold] = [:]
     private var renderHoldTimer: DispatchSourceTimer?
+    /// The active pane's changes reach main at most once a display frame.
+    private lazy var paneChangeCoalescer = TmuxPaneChangeCoalescer(queue: queue) { [callbacks] paneID in
+        callbacks.onActivePaneChanged(paneID)
+    }
     private let renderHoldTimeout: DispatchTimeInterval
 
     /// The "Predict typing" setting, applied to each client as it is created.
@@ -492,6 +496,7 @@ final class TmuxSessionController: @unchecked Sendable {
             topology = nil
             clientSize = nil
             endRenderHoldTracking()
+            paneChangeCoalescer.stop()
             _ = stopPredictionExpiry()
             roundTripStarts.removeAll()
             retainedPaneIDs.removeAll()
@@ -797,7 +802,7 @@ final class TmuxSessionController: @unchecked Sendable {
         guard redrawPane(paneID) else { return }
 
         if activePaneID(in: topology) == paneID {
-            DispatchQueue.main.async { self.callbacks.onActivePaneChanged(paneID) }
+            paneChangeCoalescer.paneChanged(paneID)
         }
     }
 

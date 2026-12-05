@@ -540,10 +540,9 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         fixture.session.controller.pump(Data(replies.utf8))
         for _ in 0..<3 { await drain(fixture.session.controller) }
         let managed = try XCTUnwrap(fixture.surface.renderer.managedSurface)
-        try await waitUntil {
-            managed.refreshInteractionState()
-            return managed.scrollState.total != before.total
-        }
+        // Waits for the pane's own change to arrive (coalesced to a frame, `TmuxPaneChangeCoalescer`) rather than
+        // reading the state first, which would leave that change nothing to restore.
+        try await waitUntil { managed.scrollState.total != before.total }
     }
 
     private func fillScrollback(_ fixture: NativeFixture, lines: Int) async throws {

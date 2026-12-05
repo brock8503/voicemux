@@ -479,6 +479,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
     private func synchronizeFromSurface() {
         guard let surface else { return }
+        GhosttyScrollSyncCounter.shared.note()
         synchronizeRoute()
 
         let viewportHeight = max(bounds.height, 1)
