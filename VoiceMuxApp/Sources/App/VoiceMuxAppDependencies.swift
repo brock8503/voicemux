@@ -93,6 +93,16 @@ struct VoiceMuxAppDependencies: Sendable {
         _ profileRepository: any ConnectionProfileRepository,
         _ credentialStore: any SSHCredentialStore
     ) async throws -> Bool
+    private let shellHistoryReader: ShellHistoryReader
+
+    /// Reads a shell's history file on a server.
+    typealias ShellHistoryReader = @Sendable (
+        _ target: SessionTarget,
+        _ trustedHostStore: TrustedHostStore,
+        _ sshRootService: VoiceMuxSSHRootService,
+        _ shell: ShellHistoryShell,
+        _ limit: Int
+    ) async throws -> ShellHistory
 
     init(
         profileRepository: any ConnectionProfileRepository,
@@ -145,6 +155,7 @@ struct VoiceMuxAppDependencies: Sendable {
             _ profileRepository: any ConnectionProfileRepository,
             _ credentialStore: any SSHCredentialStore
         ) async throws -> Bool = VoiceMuxAppDependencies.liveDebugConnectionSeeder,
+        shellHistoryReader: @escaping ShellHistoryReader = VoiceMuxAppDependencies.liveShellHistoryReader,
         tmuxConfigCache: any TmuxConfigCacheStore = InMemoryTmuxConfigCacheStore(),
         defaultZoomMultipaneWindows: Bool = false,
         agentCredentialStore: any AgentCredentialStore,
@@ -191,6 +202,7 @@ struct VoiceMuxAppDependencies: Sendable {
         self.tmuxSessionDiscoverer = tmuxSessionDiscoverer
         self.sshAccessVerifier = sshAccessVerifier
         self.debugConnectionSeeder = debugConnectionSeeder
+        self.shellHistoryReader = shellHistoryReader
         self.tmuxConfigCache = tmuxConfigCache
         self.defaultZoomMultipaneWindows = defaultZoomMultipaneWindows
         self.agentCredentialStore = agentCredentialStore
@@ -353,6 +365,11 @@ struct VoiceMuxAppDependencies: Sendable {
     /// requiring tmux or any other multiplexer there.
     func verifySSHAccess(for target: SessionTarget) async throws {
         try await sshAccessVerifier(target, trustedHostStore, sshRootService)
+    }
+
+    /// The last `limit` commands of `shell`'s history on the target's server, newest first.
+    func readShellHistory(for target: SessionTarget, shell: ShellHistoryShell, limit: Int) async throws -> ShellHistory {
+        try await shellHistoryReader(target, trustedHostStore, sshRootService, shell, limit)
     }
 
     func closeIdleSSHConnections(forServerID serverID: SavedServer.ID) {
@@ -567,6 +584,22 @@ struct VoiceMuxAppDependencies: Sendable {
             guard result.exitStatus == 0 else {
                 throw SSHAccessVerificationError.commandFailed(status: result.exitStatus)
             }
+        }
+    }
+
+    private static func liveShellHistoryReader(
+        target: SessionTarget,
+        trustedHostStore: TrustedHostStore,
+        sshRootService: VoiceMuxSSHRootService,
+        shell: ShellHistoryShell,
+        limit: Int
+    ) async throws -> ShellHistory {
+        try await withClaimedSSHRoot(
+            for: target,
+            trustedHostStore: trustedHostStore,
+            sshRootService: sshRootService
+        ) { claimedRoot, _, trace in
+            try await ShellHistory.read(shell: shell, limit: limit, using: claimedRoot, trace: trace)
         }
     }
 
@@ -819,6 +852,7 @@ struct VoiceMuxAppDependencies: Sendable {
                     )
                 }
             },
+            shellHistoryReader: uiTestingShellHistoryReader(),
             tmuxConfigCache: InMemoryTmuxConfigCacheStore(),
             defaultZoomMultipaneWindows: defaultZoomMultipaneWindows,
             agentCredentialStore: scriptedAgent?.store ?? InMemoryAgentCredentialStore(),
@@ -828,6 +862,21 @@ struct VoiceMuxAppDependencies: Sendable {
             },
             agentMicrophonePermission: uiTestingMicrophonePermission() ?? LiveAgentMicrophonePermission()
         )
+    }
+
+    /// The simulated server's shell history: `VOICEMUX_UI_TEST_SHELL_HISTORY`, its commands oldest first and
+    /// separated by U+001E (none when unset), read after `VOICEMUX_UI_TEST_SHELL_HISTORY_DELAY_MS`, as a slow
+    /// server would answer.
+    private static func uiTestingShellHistoryReader() -> ShellHistoryReader {
+        let environment = VoiceMuxProcessEnvironment.current
+        let commands = environment["VOICEMUX_UI_TEST_SHELL_HISTORY"].map {
+            $0.split(separator: "\u{1e}", omittingEmptySubsequences: true).map(String.init)
+        } ?? []
+        let delay = environment["VOICEMUX_UI_TEST_SHELL_HISTORY_DELAY_MS"].flatMap(Int.init) ?? 0
+        return { _, _, _, shell, limit in
+            if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
+            return ShellHistory(shell: shell, entries: ShellHistory.recent(commands, limit: limit))
+        }
     }
 
     /// With a scripted agent, the microphone is granted unless `VOICEMUX_UI_TEST_MIC_PERMISSION=denied`, so UI
