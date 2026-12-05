@@ -60,12 +60,23 @@ final class TmuxControlModeFuzzTests: TmuxControllerTestCase {
         try await assertSurvives("%begin 907 907 0\n\(long)\(Self.marker)\n%end 907 907 0\n", within: .seconds(20))
     }
 
-    /// The parser holds at most 1 MB of a line or a block; past that it may give up on the session, cleanly.
+    /// The parser holds at most 1 MB of a line or a block. tmux never sends an output line that long (it splits a
+    /// pane's output into lines of a few KB), but if a server does, the line is dropped and the pane recaptured: the
+    /// session stays up. An unasked-for block that long may still end it, cleanly.
     func testAMegabyte() async throws {
         let megabyte = String(repeating: "a", count: 1_048_576)
-        try await assertSurvives("%output %0 \(megabyte)\(Self.marker)\n", within: .seconds(20), ending: nil)
+        try await assertSurvives("%output %0 \(megabyte)\(Self.marker)\n", within: .seconds(20))
         try await assertSurvives("%begin 908 908 0\n\(megabyte)\(Self.marker)\n%end 908 908 0\n",
                                  within: .seconds(20), ending: nil)
+    }
+
+    /// The dropped line's bytes never reach the pane, so its screen is fetched again from tmux.
+    func testAMegabyteOutputLineRecapturesItsPane() async throws {
+        let harness = try await readyController(listWindowsBody: Self.onePane, expectedPaneCount: 1)
+        harness.controller.pump(Data("%output %0 \(String(repeating: "a", count: 1_048_576))\n".utf8))
+        await drain(harness.controller)
+        let sent = harness.recorder.takeStrings().joined()
+        XCTAssertTrue(sent.contains("capture-pane") && sent.contains("%0"), "no recapture of %0: \(sent)")
     }
 
     /// Control mode puts everything in a notification or a block, so a line that doesn't start with % (text, a
