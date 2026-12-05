@@ -28,6 +28,7 @@ final class ComposerHistoryStoreTests: XCTestCase {
         XCTAssertEqual(store.entries.map(\.outcome), [.pending])
 
         XCTAssertEqual(makeStore().entries.map(\.text), ["git status"], "it wasn't on disk before the send")
+        XCTAssertEqual(store.entries.map(\.outcome), [.pending], "this launch's own entry stays pending")
 
         store.setOutcome(.failed, for: id)
         let reloaded = makeStore().entries
@@ -35,6 +36,12 @@ final class ComposerHistoryStoreTests: XCTestCase {
         XCTAssertEqual(reloaded[0].outcome, .failed)
         XCTAssertEqual(reloaded[0].target, .terminal(label: "main: api"))
         XCTAssertEqual(reloaded[0].date, Date(timeIntervalSince1970: 1_796_400_000))
+    }
+
+    /// A send still pending when the app stopped never finished, so it reads as failed next launch.
+    func testAPendingEntryFromAnEarlierLaunchReadsAsFailed() {
+        _ = makeStore().recordBeforeSend("interrupted", target: .agent)
+        XCTAssertEqual(makeStore().entries.map(\.outcome), [.failed])
     }
 
     func testEmptyMessagesAndSavingOffKeepNothing() {

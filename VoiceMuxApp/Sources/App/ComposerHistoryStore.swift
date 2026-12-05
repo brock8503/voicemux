@@ -77,7 +77,12 @@ struct ComposerHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         fileURL = directory.appendingPathComponent("history.json")
         self.defaults = defaults
         self.now = now
-        entries = Self.load(from: fileURL)
+        // A send still pending when the app last stopped never finished in that launch.
+        entries = Self.load(from: fileURL).map { entry in
+            var entry = entry
+            if entry.outcome == .pending { entry.outcome = .failed }
+            return entry
+        }
     }
 
     /// Whether new messages are kept; on unless turned off in Settings. Turning it off keeps what is there.

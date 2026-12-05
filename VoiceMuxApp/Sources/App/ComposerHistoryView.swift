@@ -109,13 +109,17 @@ struct ComposerHistoryView: View {
     }
 
     private func badge(_ outcome: ComposerHistoryOutcome) -> some View {
-        let isSent = outcome == .sent
+        let color: Color = switch outcome {
+        case .sent: .green
+        case .pending: .secondary
+        case .failed, .rejected: .red
+        }
         return Text(Self.outcomeLabel(outcome))
             .font(VoiceMuxFont.font(.caption2, weight: .semibold))
             .padding(.horizontal, 6)
             .padding(.vertical, 1)
-            .background(Capsule().fill((isSent ? Color.green : Color.red).opacity(0.22)))
-            .foregroundStyle(isSent ? Color.green : Color.red)
+            .background(Capsule().fill(color.opacity(0.22)))
+            .foregroundStyle(color)
     }
 
     static func outcomeLabel(_ outcome: ComposerHistoryOutcome) -> String {

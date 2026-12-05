@@ -71,6 +71,11 @@ private struct VoiceMuxRootContentView: View {
                 handleTailscaleSSHCheckEvent(event)
             }
         }
+        // Up here, so Settings opened from Home or from a terminal can put a message into the composer.
+        .environment(\.composerHistoryInsert, ComposerHistoryInsertAction { [composer = model.composer] text in
+            composer.draft = composer.draft.isEmpty ? text : composer.draft + " " + text
+            composer.open()
+        })
 #if DEBUG || VOICEMUX_LIVE_UI_TESTING
         .overlay(alignment: .topLeading) {
             if AgentDebugProbeModel.isActive {
@@ -966,10 +971,6 @@ private struct VoiceMuxWorkspaceShell: View {
             Task { await model.showAgentActivity(activity) }
         })
         .environment(\.logExportSessions, { [model] in model.logExportSessionLines() })
-        .environment(\.composerHistoryInsert, ComposerHistoryInsertAction { [composer = model.composer] text in
-            composer.draft = composer.draft.isEmpty ? text : composer.draft + " " + text
-            composer.open()
-        })
         // Offers starting voice to the dock, the drawer and the Ask bar.
         .agentVoiceMode(audio: model.agentAudio, docking: agentDrawerDocking)
         // Outside the agent's sheet, so the drawer and the voice screen see the calls too.

@@ -36,8 +36,18 @@ final class ComposerHistoryUITests: AgentUITestCase {
         XCTAssertEqual(entry.value as? String, "Sent")
         XCTAssertTrue(entry.label.contains("Agent"), "no target: \(entry.label)")
 
-        entry.tap()
         let toast = app.staticTexts["composer-history.toast"]
+        // A long press offers what the mock shows.
+        entry.press(forDuration: 1.2)
+        for title in ["Copy", "Insert into Composer", "Share", "Delete"] {
+            XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 3), "no \(title) in the menu")
+        }
+        app.buttons["Copy"].tap()
+        XCTAssertTrue(app.buttons["Insert into Composer"].waitForNonExistence(timeout: 3), "the menu stayed")
+        XCTAssertTrue(toast.waitForNonExistence(timeout: 5))
+
+        // A tap copies, as the menu's Copy does, and says so.
+        entry.tap()
         XCTAssertTrue(toast.waitForExistence(timeout: 3))
         XCTAssertEqual(toast.label, "Copied")
     }
