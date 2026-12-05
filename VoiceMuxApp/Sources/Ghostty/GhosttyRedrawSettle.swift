@@ -4,20 +4,28 @@ import Foundation
 ///
 /// A resize, or a pane switch that resizes, makes full-screen programs (Claude Code, say) clear and reprint
 /// their screen, and every frame of that would show. The pane holds its last good frame over the terminal
-/// instead, and lets it go once output has been quiet for `quietWindow`, after `cap` at most, or as soon as
-/// the user types. Ordinary output never starts a hold. Time is passed in, so the owner schedules the
-/// `deadline` and tests drive it.
+/// instead, and lets it go once output has been quiet for `quietWindow`, or as soon as the user types.
+///
+/// A `resize` or `clear` hold is armed until its first output: it waits up to `firstOutputWait` for the program
+/// to begin its reprint (tmux's takes a round trip), and counts quiet only from the output that follows. It ends
+/// at `cap` once output has slowed, or after `burstCap` whatever output does. A `paneSwitch` or `anchorSearch`
+/// hold counts quiet from its start and ends after `shortCap` at most. Ordinary output never starts a hold.
+/// Time is passed in, so the owner schedules the `deadline` and tests drive it.
 struct GhosttyRedrawSettle {
     enum Cause: String, Equatable {
         case resize
         case paneSwitch = "pane_switch"
         /// A reconnect's held place looking for its rows, which moves the viewport (`GhosttyManagedSurface`).
         case anchorSearch = "anchor_search"
+        /// A clear of the screen, whose reprint is still to come.
+        case clear
     }
 
     enum Ending: String, Equatable {
         case quiet
         case cap
+        /// An armed hold's `firstOutputWait` passed with no output: the reprint never came.
+        case noOutput = "no_output"
         case input
         /// The app left the foreground, where a suspended app couldn't run the cap.
         case inactive
@@ -37,7 +45,17 @@ struct GhosttyRedrawSettle {
     }
 
     static let quietWindow: Duration = .milliseconds(120)
-    static let cap: Duration = .milliseconds(500)
+    /// How long an armed hold waits for its first output, counted from its start or its last resize.
+    static let firstOutputWait: Duration = .milliseconds(600)
+    /// When a `resize` or `clear` hold ends if output has slowed.
+    static let cap: Duration = .milliseconds(2000)
+    /// When a `resize` or `clear` hold ends whatever output does.
+    static let burstCap: Duration = .milliseconds(3000)
+    /// After `cap`, output has slowed when fewer than `burstOutputs` came in the last `burstWindow`.
+    static let burstWindow: Duration = .milliseconds(200)
+    static let burstOutputs = 3
+    /// When a `paneSwitch` or `anchorSearch` hold ends at the latest.
+    static let shortCap: Duration = .milliseconds(500)
     /// How long after a search's move the frame stays, so the renderer has drawn the final position under it: a
     /// few frames at 60 Hz.
     static let placeDelay: Duration = .milliseconds(50)
@@ -47,6 +65,8 @@ struct GhosttyRedrawSettle {
     /// The resize or output the quiet window counts from.
     private var lastActivity: ContinuousClock.Instant?
     private var outputs = 0
+    /// The last `burstOutputs` outputs, oldest first.
+    private var recentOutputs: [ContinuousClock.Instant] = []
     private var firstOutput: Duration?
     /// When a held place's search set its final position: the hold ends `placeDelay` after it, whatever output does.
     private var placedAt: ContinuousClock.Instant?
@@ -56,12 +76,29 @@ struct GhosttyRedrawSettle {
     /// What the current hold is for; nil when none is held.
     var holdCause: Cause? { start == nil ? nil : cause }
 
-    /// When the hold ends if nothing more happens: `placeDelay` after a search's final position was set, or a quiet
-    /// window after the last resize or output, or the cap.
+    /// Whether the hold waits for the reprint (`resize` and `clear`) rather than counting quiet from its start.
+    private var waitsForReprint: Bool { cause == .resize || cause == .clear }
+
+    /// Whether a hold that waits for the reprint has seen none of it yet.
+    private var isArmed: Bool { start != nil && waitsForReprint && outputs == 0 }
+
+    /// When the hold ends if nothing more happens: `placeDelay` after a search's final position was set; for an
+    /// armed hold, `firstOutputWait` after its start or last resize; otherwise a quiet window after the last
+    /// resize or output. All of them bounded by the cause's cap, which after `cap` waits for a burst to slow.
     var deadline: ContinuousClock.Instant? {
         guard let start, let lastActivity else { return nil }
-        if let placedAt { return min(placedAt + Self.placeDelay, start + Self.cap) }
-        return min(lastActivity + Self.quietWindow, start + Self.cap)
+        guard waitsForReprint else {
+            if let placedAt { return min(placedAt + Self.placeDelay, start + Self.shortCap) }
+            return min(lastActivity + Self.quietWindow, start + Self.shortCap)
+        }
+        if isArmed { return min(lastActivity + Self.firstOutputWait, start + Self.cap) }
+        var end = min(lastActivity + Self.quietWindow, start + Self.burstCap)
+        if recentOutputs.count == Self.burstOutputs, let oldest = recentOutputs.first {
+            end = min(end, max(start + Self.cap, oldest + Self.burstWindow))
+        } else {
+            end = min(end, start + Self.cap)
+        }
+        return end
     }
 
     /// Holds from a resize or a pane switch. True when this starts a hold, so its frame should be taken; a
@@ -75,6 +112,7 @@ struct GhosttyRedrawSettle {
         start = now
         self.cause = cause
         outputs = 0
+        recentOutputs = []
         firstOutput = nil
         placedAt = nil
         return true
@@ -95,6 +133,8 @@ struct GhosttyRedrawSettle {
         guard let start else { return }
         if outputs == 0 { firstOutput = now - start }
         outputs += 1
+        recentOutputs.append(now)
+        if recentOutputs.count > Self.burstOutputs { recentOutputs.removeFirst() }
         lastActivity = now
     }
 
@@ -112,7 +152,11 @@ struct GhosttyRedrawSettle {
     mutating func expire(at now: ContinuousClock.Instant) -> Summary? {
         guard let start, let deadline, now >= deadline else { return nil }
         if placedAt != nil { return end(.placed, at: now) }
-        return end(now >= start + Self.cap ? .cap : .quiet, at: now)
+        guard waitsForReprint else { return end(now >= start + Self.shortCap ? .cap : .quiet, at: now) }
+        if now >= start + Self.burstCap { return end(.cap, at: now) }
+        if isArmed { return end(now >= start + Self.cap ? .cap : .noOutput, at: now) }
+        if let lastActivity, now >= lastActivity + Self.quietWindow { return end(.quiet, at: now) }
+        return end(.cap, at: now)
     }
 
     private mutating func end(_ ending: Ending, at now: ContinuousClock.Instant) -> Summary? {
@@ -122,6 +166,7 @@ struct GhosttyRedrawSettle {
         )
         self.start = nil
         lastActivity = nil
+        recentOutputs = []
         placedAt = nil
         return summary
     }

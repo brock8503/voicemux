@@ -35,7 +35,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         var settle = GhosttyRedrawSettle()
         settle.begin(.paneSwitch, at: at(0))
         for ms in stride(from: 50, through: 450, by: 50) { settle.noteOutput(at: at(ms)) }
-        XCTAssertEqual(settle.deadline, at(0) + GhosttyRedrawSettle.cap)
+        XCTAssertEqual(settle.deadline, at(0) + GhosttyRedrawSettle.shortCap)
         XCTAssertNil(settle.expire(at: at(499)))
         XCTAssertEqual(settle.expire(at: at(500))?.ending, .cap)
     }
@@ -49,7 +49,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         settle.noteOutput(at: at(170))
         XCTAssertEqual(settle.expire(at: at(400))?.firstOutput, .milliseconds(150))
 
-        settle.begin(.resize, at: at(1000))
+        settle.begin(.paneSwitch, at: at(1000))
         let quiet = settle.expire(at: at(1200))
         XCTAssertEqual(quiet?.outputs, 0)
         XCTAssertNil(quiet?.firstOutput)
@@ -75,9 +75,9 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertEqual(summary?.cause, .paneSwitch)
         XCTAssertEqual(summary?.duration, .milliseconds(220))
 
-        settle.begin(.resize, at: at(300))
+        settle.begin(.paneSwitch, at: at(300))
         for ms in stride(from: 350, through: 900, by: 50) { _ = settle.begin(.resize, at: at(ms)) }
-        XCTAssertEqual(settle.deadline, at(300) + GhosttyRedrawSettle.cap)
+        XCTAssertEqual(settle.deadline, at(300) + GhosttyRedrawSettle.shortCap)
     }
 
     /// Going to the background ends a hold at once: a suspended app can't run the cap's timer, so a hold left up
@@ -176,6 +176,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         var settle = GhosttyRedrawSettle()
         settle.begin(.resize, at: at(0))
         settle.begin(.anchorSearch, at: at(10))
+        settle.noteOutput(at: at(10))
         XCTAssertEqual(settle.holdCause, .resize)
         XCTAssertNil(settle.placed(moved: false, at: at(12)))
         XCTAssertNil(settle.placed(moved: true, at: at(12)))
@@ -184,5 +185,97 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         settle.begin(.anchorSearch, at: at(200))
         XCTAssertNil(settle.placed(moved: true, at: at(205)))
         XCTAssertEqual(settle.noteInput(at: at(210))?.ending, .input)
+    }
+
+    // MARK: Waiting for the reprint
+
+    /// An armed hold waits `firstOutputWait` for the reprint and ends with `noOutput` when none comes.
+    func testAnArmedHoldEndsWithNoOutputAfterTheFirstOutputWait() {
+        for cause in [GhosttyRedrawSettle.Cause.resize, .clear] {
+            var settle = GhosttyRedrawSettle()
+            settle.begin(cause, at: at(0))
+            XCTAssertEqual(settle.deadline, at(600))
+            XCTAssertNil(settle.expire(at: at(599)), "quiet doesn't count before any output")
+            XCTAssertEqual(settle.expire(at: at(600)), .init(
+                cause: cause, ending: .noOutput, duration: .milliseconds(600), outputs: 0, firstOutput: nil
+            ))
+            XCTAssertEqual(GhosttyRedrawSettle.Ending.noOutput.rawValue, "no_output")
+        }
+    }
+
+    /// Output ends the armed wait; the quiet window counts from it.
+    func testQuietCountsFromTheFirstOutputOnceOneArrives() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0))
+        settle.noteOutput(at: at(400))
+        XCTAssertEqual(settle.deadline, at(520))
+        XCTAssertNil(settle.expire(at: at(519)))
+        XCTAssertEqual(settle.expire(at: at(520))?.ending, .quiet)
+    }
+
+    /// Output that goes on past `cap` keeps the hold until `burstCap`.
+    func testABurstPastTheCapEndsAtTheBurstCap() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.clear, at: at(0))
+        for ms in stride(from: 50, through: 2950, by: 50) {
+            settle.noteOutput(at: at(ms))
+            XCTAssertNil(settle.expire(at: at(ms)), "still bursting at \(ms) ms")
+        }
+        XCTAssertEqual(settle.deadline, at(3000))
+        XCTAssertEqual(settle.expire(at: at(3000))?.ending, .cap)
+    }
+
+    /// Past `cap`, output slowing to under three in 200 ms ends the hold.
+    func testABurstThatSlowsPastTheCapEndsThen() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0))
+        for ms in stride(from: 50, through: 2100, by: 50) { settle.noteOutput(at: at(ms)) }
+        XCTAssertNil(settle.expire(at: at(2100)))
+        settle.noteOutput(at: at(2150))
+        settle.noteOutput(at: at(2200))
+        XCTAssertEqual(settle.deadline, at(2300))
+        XCTAssertNil(settle.expire(at: at(2299)))
+        XCTAssertEqual(settle.expire(at: at(2300))?.ending, .cap)
+    }
+
+    /// Output that had already slowed at `cap` ends the hold there, not at `burstCap`.
+    func testSlowOutputEndsAtTheCap() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0))
+        for ms in [1000, 1500, 1900, 1950] { settle.noteOutput(at: at(ms)) }
+        XCTAssertEqual(settle.deadline, at(2000))
+        XCTAssertEqual(settle.expire(at: at(2000))?.ending, .cap)
+    }
+
+    /// A resize in an armed hold restarts the first-output wait but not the hold's start.
+    func testAResizeWhileArmedRestartsTheWaitNotTheStart() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0))
+        XCTAssertFalse(settle.begin(.resize, at: at(300)))
+        XCTAssertEqual(settle.deadline, at(900))
+        XCTAssertNil(settle.expire(at: at(600)))
+        let summary = settle.expire(at: at(900))
+        XCTAssertEqual(summary?.ending, .noOutput)
+        XCTAssertEqual(summary?.duration, .milliseconds(900))
+
+        settle.begin(.resize, at: at(2000))
+        for ms in stride(from: 2300, through: 3500, by: 300) { _ = settle.begin(.resize, at: at(ms)) }
+        XCTAssertEqual(settle.deadline, at(2000) + GhosttyRedrawSettle.cap, "the cap still bounds the whole hold")
+    }
+
+    /// Pane switches and anchor searches keep the short cap and count quiet from their start.
+    func testPaneSwitchAndAnchorSearchAreNotArmed() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0))
+        XCTAssertEqual(settle.deadline, at(120))
+        XCTAssertEqual(settle.expire(at: at(120))?.ending, .quiet)
+
+        settle.begin(.anchorSearch, at: at(1000))
+        XCTAssertEqual(settle.expire(at: at(1120))?.ending, .quiet)
+
+        settle.begin(.paneSwitch, at: at(2000))
+        for ms in stride(from: 2050, through: 2700, by: 50) { settle.noteOutput(at: at(ms)) }
+        XCTAssertEqual(settle.deadline, at(2500), "no burst cap past 500 ms")
+        XCTAssertEqual(settle.expire(at: at(2500))?.ending, .cap)
     }
 }
