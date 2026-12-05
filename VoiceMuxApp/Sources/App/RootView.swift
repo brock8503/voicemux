@@ -3011,6 +3011,32 @@ private struct TerminalSettingsView: View {
 
             #if DEBUG
             AgentDeveloperSection()
+
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Tall screen: \(settings.tallScreenFactor, format: .number.precision(.fractionLength(1)))x")
+                        .monospacedDigit()
+                    Slider(
+                        value: tallScreenFactorBinding,
+                        in: TmuxClientSizePolicy.factorRange,
+                        step: 0.5
+                    )
+                    .tint(VoiceMuxAccent.fill)
+                    .accessibilityIdentifier("settings.debug.tall-screen-factor")
+                }
+            } header: {
+                Text("Developer: Terminal")
+                    .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            } footer: {
+                Text(
+                    "How many times taller than the screen tmux's screen is; 1 is the screen's own size. "
+                        + "Takes effect only with VOICEMUX_TALL_SCREEN=1 until the tall screen ships."
+                )
+                .font(VoiceMuxFont.footnote)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            }
+            .homeListRowSurface()
             #endif
 
             Section {
@@ -3269,6 +3295,18 @@ private struct TerminalSettingsView: View {
             set: { value in setDeviceOnly { $0.shellHistoryLimit = value } }
         )
     }
+
+    #if DEBUG
+    private var tallScreenFactorBinding: Binding<Double> {
+        Binding(
+            get: { settings.tallScreenFactor },
+            set: { value in
+                guard value != settings.tallScreenFactor else { return }
+                setDeviceOnly { $0.tallScreenFactor = value }
+            }
+        )
+    }
+    #endif
 
     private var predictsTypingBinding: Binding<Bool> {
         Binding(
