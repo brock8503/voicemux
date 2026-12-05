@@ -2,32 +2,80 @@ import ImageIO
 import SwiftUI
 import UIKit
 
-/// The attachments of a draft, one at a time. Swiping or tapping a thumbnail moves between them, an image can be
-/// marked up in place, and the one in view can be taken out of the draft, whether it is one of several or the
-/// only one.
+/// The attachments of a draft, one at a time, in the preview drawer: Share on the left, the one in view's name
+/// over where it is among them and its size, and Done on the right. Swiping or tapping a page dot moves between
+/// them; under the one in view, Markup (a picture) and Remove. Markup takes the drawer to full height.
 struct GhosttyAttachmentPreviewSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedAttachmentID: UUID?
     @State private var markupRequest: GhosttyAttachmentMarkupRequest?
     @State private var markupFailureMessage: String?
+    @State private var detent: PresentationDetent = .medium
+    @State private var isSharing = false
     @Binding var attachments: [GhosttyPendingAttachment]
+    let theme: TerminalTheme
     let onRemove: (GhosttyPendingAttachment.ID) -> Void
 
     init(
         attachments: Binding<[GhosttyPendingAttachment]>,
         initiallySelectedAttachmentID: GhosttyPendingAttachment.ID,
+        theme: TerminalTheme,
         onRemove: @escaping (GhosttyPendingAttachment.ID) -> Void
     ) {
         _attachments = attachments
         _selectedAttachmentID = State(initialValue: initiallySelectedAttachmentID)
+        self.theme = theme
         self.onRemove = onRemove
     }
 
     var body: some View {
-        NavigationStack {
-            stage
-                .navigationBarTitleDisplayMode(.inline)
-                .containerBackground(.clear, for: .navigation)
+        Group {
+            if let request = markupRequest {
+                NavigationStack {
+                    GhosttyAttachmentImageMarkupEditor(
+                        imageURL: request.imageURL,
+                        preview: request.preview,
+                        onCancel: {
+                            markupRequest = nil
+                        },
+                        onDone: { result in
+                            saveMarkup(result, request: request)
+                        }
+                    )
+                    .navigationBarTitleDisplayMode(.inline)
+                    .containerBackground(.clear, for: .navigation)
+                }
+            } else {
+                TerminalPreviewDrawer(
+                    title: selectedAttachment?.title ?? "Attachment",
+                    subtitle: selectedAttachment.map(subtitle(for:)),
+                    titleIdentifier: "terminal.attachments.preview.title",
+                    leading: {
+                        if let selectedAttachment, !Self.shareItems(for: selectedAttachment).isEmpty {
+                            Button {
+                                isSharing = true
+                            } label: {
+                                Image(systemName: "square.and.arrow.up").terminalPreviewDrawerButton()
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Share")
+                            .accessibilityIdentifier("terminal.attachments.preview.share")
+                        }
+                    },
+                    trailing: {
+                        Button {
+                            Haptic.tap()
+                            dismiss()
+                        } label: {
+                            Image(systemName: "checkmark").terminalPreviewDrawerButton()
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Done")
+                        .accessibilityIdentifier("terminal.attachments.preview.close")
+                    },
+                    content: { previewStage }
+                )
+            }
         }
         .onAppear {
             ensureSelectedAttachment()
@@ -39,6 +87,10 @@ struct GhosttyAttachmentPreviewSheet: View {
                 ensureSelectedAttachment()
             }
         }
+        // Markup needs the room.
+        .onChange(of: markupRequest != nil) { _, isMarkingUp in
+            if isMarkingUp { detent = .large }
+        }
         .alert(
             "Markup Unavailable",
             isPresented: markupFailureAlertBinding,
@@ -49,60 +101,92 @@ struct GhosttyAttachmentPreviewSheet: View {
                 Text(markupFailureMessage ?? "Markup could not be opened.")
             }
         )
+        .sheet(isPresented: $isSharing) {
+            GhosttyTerminalImageShareSheet(items: selectedAttachment.map(Self.shareItems(for:)) ?? [])
+                .presentationDetents([.medium, .large])
+                .ignoresSafeArea()
+        }
+        .terminalPreviewDrawerPresentation(theme, detent: $detent)
     }
 
-    /// Markup takes the preview's place between the same bars: the thumbnail band and the bottom bar keep their
-    /// space while their contents go, so the picture does not move, and the drawing palette floats over that space.
-    @ViewBuilder
-    private var stage: some View {
-        if let request = markupRequest {
-            GhosttyAttachmentImageMarkupEditor(
-                imageURL: request.imageURL,
-                preview: request.preview,
-                onCancel: {
-                    markupRequest = nil
-                },
-                onDone: { result in
-                    saveMarkup(result, request: request)
-                }
-            )
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                Color.clear.frame(height: GhosttyAttachmentPreviewStyle.thumbnailBandHeight)
-            }
-            .toolbar {
-                emptyBottomBar
-            }
-        } else {
+    /// The one in view, then the dots that move between them and what can be done to it.
+    private var previewStage: some View {
+        VStack(spacing: 10) {
             pager
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    // The band is kept for a single attachment too, so the picture does not move when the
-                    // thumbnails come and go.
-                    ZStack {
-                        if attachments.count > 1 {
-                            thumbnailRail
-                        }
+            if attachments.count > 1 {
+                pageDots
+            }
+            if let selectedAttachment {
+                HStack(spacing: 10) {
+                    if selectedAttachment.supportsImageMarkup {
+                        markupButton(for: selectedAttachment)
                     }
-                    .frame(height: GhosttyAttachmentPreviewStyle.thumbnailBandHeight)
+                    removeButton(for: selectedAttachment)
                 }
-                .navigationTitle(navigationTitle)
-                .toolbar {
-                    previewToolbar
-                }
+                .padding(.bottom, 14)
+            }
         }
     }
 
-    @ToolbarContentBuilder
-    private var emptyBottomBar: some ToolbarContent {
-        if #available(iOS 26.0, *) {
-            ToolbarItem(placement: .bottomBar) {
-                Color.clear.frame(width: 1, height: 1)
-            }
-            .sharedBackgroundVisibility(.hidden)
-        } else {
-            ToolbarItem(placement: .bottomBar) {
-                Color.clear.frame(width: 1, height: 1)
+    /// "Attachment 2 of 3 · 1.2 MB": where the one in view is among them, and its size when known.
+    private func subtitle(for attachment: GhosttyPendingAttachment) -> String {
+        Self.subtitle(
+            position: (attachments.firstIndex { $0.id == attachment.id } ?? 0) + 1,
+            count: attachments.count,
+            byteCount: Self.byteCount(of: attachment)
+        )
+    }
+
+    static func subtitle(position: Int, count: Int, byteCount: Int64?) -> String {
+        let place = "Attachment \(position) of \(count)"
+        guard let byteCount else { return place }
+        return place + " \u{00B7} " + ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file)
+    }
+
+    static func byteCount(of attachment: GhosttyPendingAttachment) -> Int64? {
+        switch attachment.previewPayload {
+        case .imageData(let data): Int64(data.count)
+        case .securityScopedFile(let file): file.fileSize
+        case .file(let url): (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
+        case .link, .text, nil: nil
+        }
+    }
+
+    /// What Share hands on: a picture as a picture (so Save Image is offered), a file or link as itself, text as
+    /// text. A file kept only by a bookmark has nothing to hand on.
+    static func shareItems(for attachment: GhosttyPendingAttachment) -> [Any] {
+        switch attachment.previewPayload {
+        case .imageData(let data): UIImage(data: data).map { [$0] } ?? []
+        case .file(let url), .link(let url): [url]
+        case .text(let text): [text]
+        case .securityScopedFile, nil: []
+        }
+    }
+
+    private var pageDots: some View {
+        HStack(spacing: 8) {
+            ForEach(attachments) { attachment in
+                let isInView = isSelected(attachment)
+                Button {
+                    guard !isInView else { return }
+                    Haptic.selection()
+                    withAnimation(.snappy) {
+                        selectedAttachmentID = attachment.id
+                    }
+                } label: {
+                    Circle()
+                        .fill(isInView ? GhosttySheetPalette.primary : GhosttySheetPalette.secondary.opacity(0.5))
+                        .frame(width: 7, height: 7)
+                        .padding(4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(attachment.title)
+                .accessibilityAddTraits(isInView ? .isSelected : [])
+                .accessibilityIdentifier("terminal.attachments.preview.thumbnail")
             }
         }
+        .accessibilityIdentifier("terminal.attachments.preview.strip")
     }
 
     /// Opens on the selected attachment, also when it comes back after markup: a paging scroll view bound to the
@@ -118,49 +202,18 @@ struct GhosttyAttachmentPreviewSheet: View {
         .accessibilityIdentifier("terminal.attachments.preview.pager")
     }
 
-    @ToolbarContentBuilder
-    private var previewToolbar: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) {
-            closeButton
-        }
-
-        if let selectedAttachment {
-            ToolbarItemGroup(placement: .bottomBar) {
-                if selectedAttachment.supportsImageMarkup {
-                    markupButton(for: selectedAttachment)
-                }
-                Spacer()
-                removeButton(for: selectedAttachment)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var closeButton: some View {
-        if #available(iOS 26.0, *) {
-            Button(role: .close) {
-                Haptic.tap()
-                dismiss()
-            }
-            .accessibilityIdentifier("terminal.attachments.preview.close")
-        } else {
-            Button {
-                Haptic.tap()
-                dismiss()
-            } label: {
-                Label("Close", systemImage: "xmark")
-            }
-            .accessibilityIdentifier("terminal.attachments.preview.close")
-        }
-    }
-
     private func markupButton(for attachment: GhosttyPendingAttachment) -> some View {
         Button {
             Haptic.chromeControlPress()
             beginMarkup(attachment)
         } label: {
             Label("Markup", systemImage: "pencil.tip.crop.circle")
+                .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
+                .padding(.horizontal, 16)
+                .frame(height: 36)
+                .background(.quaternary, in: Capsule())
         }
+        .buttonStyle(.plain)
         .accessibilityIdentifier("terminal.attachments.preview.markup-selected")
     }
 
@@ -169,60 +222,15 @@ struct GhosttyAttachmentPreviewSheet: View {
             remove(attachment)
         } label: {
             Label("Remove", systemImage: "trash")
-        }
-        .accessibilityLabel("Remove \(attachment.title)")
-        .accessibilityIdentifier("terminal.attachments.preview.remove")
-    }
-
-    private var thumbnailRail: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                HStack(spacing: 4) {
-                    ForEach(attachments) { attachment in
-                        thumbnailRailItem(attachment)
-                            .id(attachment.id)
-                    }
-                }
-                .padding(.horizontal, 12)
-            }
-            .scrollIndicators(.hidden)
-            .defaultScrollAnchor(.center, for: .alignment)
-            // It opens on the selected attachment, then follows the selection.
-            .onChange(of: selectedAttachmentID, initial: true) { previous, id in
-                guard let id else { return }
-                withAnimation(previous == id ? nil : .snappy) {
-                    proxy.scrollTo(id, anchor: .center)
-                }
-            }
-        }
-        .accessibilityIdentifier("terminal.attachments.preview.strip")
-    }
-
-    private func thumbnailRailItem(_ attachment: GhosttyPendingAttachment) -> some View {
-        let isInView = isSelected(attachment)
-
-        return Button {
-            guard !isInView else { return }
-            Haptic.selection()
-            withAnimation(.snappy) {
-                selectedAttachmentID = attachment.id
-            }
-        } label: {
-            GhosttyAttachmentPreviewThumbnail(attachment: attachment)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .opacity(isInView ? 1 : 0.55)
-                .padding(4)
-                .overlay {
-                    if isInView {
-                        RoundedRectangle(cornerRadius: 13, style: .continuous)
-                            .strokeBorder(GhosttySheetPalette.primary, lineWidth: 2)
-                    }
-                }
+                .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
+                .foregroundStyle(.red)
+                .padding(.horizontal, 16)
+                .frame(height: 36)
+                .background(Color.red.opacity(0.15), in: Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(attachment.title)
-        .accessibilityAddTraits(isInView ? .isSelected : [])
-        .accessibilityIdentifier("terminal.attachments.preview.thumbnail")
+        .accessibilityLabel("Remove \(attachment.title)")
+        .accessibilityIdentifier("terminal.attachments.preview.remove")
     }
 
     private func remove(_ attachment: GhosttyPendingAttachment) {
@@ -386,12 +394,6 @@ struct GhosttyAttachmentPreviewSheet: View {
         return attachments.first(where: \.isPreviewable) ?? attachments.first
     }
 
-    /// A picture needs no title; a file is known by its name.
-    private var navigationTitle: String {
-        guard let selectedAttachment, selectedAttachment.kind == .file else { return "" }
-        return selectedAttachment.title
-    }
-
     private func isSelected(_ attachment: GhosttyPendingAttachment) -> Bool {
         selectedAttachment?.id == attachment.id
     }
@@ -531,24 +533,4 @@ private struct GhosttyAttachmentMarkupRequest {
     let imageURL: URL
     let preview: UIImage?
     let sourceFilename: String
-}
-
-private struct GhosttyAttachmentPreviewThumbnail: View {
-    let attachment: GhosttyPendingAttachment
-
-    var body: some View {
-        Group {
-            if case .imageData(let data) = attachment.previewPayload {
-                GhosttyAttachmentPreviewSquare(imageData: data, side: 48)
-                    .equatable()
-            } else {
-                Image(systemName: attachment.systemName)
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(GhosttySheetPalette.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(GhosttyAttachmentPreviewStyle.controlFill)
-            }
-        }
-        .frame(width: 48, height: 48)
-    }
 }

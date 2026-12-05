@@ -1290,6 +1290,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let markup = app.buttons["terminal.attachments.preview.markup-selected"]
         XCTAssertTrue(markup.waitForExistence(timeout: 5))
         XCTAssertEqual(solidPictureInView(), .blue, "Opening the second chip shows the second picture.")
+        attachScreenshot(named: "attachment-drawer")
 
         let pager = app.descendants(matching: .any)["terminal.attachments.preview.pager"].firstMatch
         pager.swipeRight()
@@ -1367,7 +1368,13 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     private func solidPictureInView() -> SolidPicture? {
         let screenshot = XCUIScreen.main.screenshot().image
         guard let image = screenshot.cgImage else { return nil }
-        let center = CGRect(x: image.width / 2, y: image.height / 2, width: 1, height: 1)
+        // The middle of the picture: the pager's, as the drawer may sit at half height.
+        let pager = app.descendants(matching: .any)["terminal.attachments.preview.pager"].firstMatch
+        let middle = pager.exists && !pager.frame.isEmpty
+            ? CGPoint(x: pager.frame.midX, y: pager.frame.midY)
+            : CGPoint(x: screenshot.size.width / 2, y: screenshot.size.height / 2)
+        let scale = CGFloat(image.width) / screenshot.size.width
+        let center = CGRect(x: Int(middle.x * scale), y: Int(middle.y * scale), width: 1, height: 1)
         guard let pixel = image.cropping(to: center) else { return nil }
         var rgba = [UInt8](repeating: 0, count: 4)
         let drawn = rgba.withUnsafeMutableBytes { buffer in

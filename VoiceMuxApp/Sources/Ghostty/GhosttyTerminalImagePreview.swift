@@ -117,7 +117,7 @@ private struct GhosttyTerminalImageZoomView: UIViewRepresentable {
 }
 
 /// The system share sheet.
-private struct GhosttyTerminalImageShareSheet: UIViewControllerRepresentable {
+struct GhosttyTerminalImageShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {

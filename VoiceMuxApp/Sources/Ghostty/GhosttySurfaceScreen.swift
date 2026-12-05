@@ -991,12 +991,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 GhosttyAttachmentPreviewSheet(
                     attachments: composerAttachmentsBinding,
                     initiallySelectedAttachmentID: request.attachmentID,
+                    theme: presentation.terminalTheme,
                     onRemove: removePendingAttachment
                 )
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-                .voicemuxSheetPresentationBackground()
-                .ghosttyTerminalChromePresentation(presentation.terminalTheme)
             }
             .sheet(item: terminalImagePreviewBinding) { image in
                 GhosttyTerminalImagePreview(image: image, theme: presentation.terminalTheme)

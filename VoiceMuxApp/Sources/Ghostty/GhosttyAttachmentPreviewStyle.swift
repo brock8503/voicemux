@@ -20,8 +20,6 @@ enum GhosttyAttachmentPreviewStyle {
     static let contentPadding = EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10)
     /// Around a file, text or link page. A picture page has none: it runs edge to edge.
     static let pagePadding = EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)
-    /// The band under the page that holds the thumbnails: 48 pt thumbnails, their selection ring, and room.
-    static let thumbnailBandHeight: CGFloat = 68
 }
 
 /// A preview picture filling a square `side` points across, decoded at that size: a chip or a thumbnail shows a small
