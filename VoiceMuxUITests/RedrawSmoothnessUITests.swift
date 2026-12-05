@@ -1419,6 +1419,44 @@ extension RedrawSmoothnessUITests {
         }
     }
 
+    /// The tall screen (`VOICEMUX_TALL_SCREEN=1` until the scroll document takes it): tmux is sent 2.5 times the rows
+    /// the screen shows, rounded up, and once the server's `%layout-change` gives the pane those rows, its surface
+    /// is that tall (plus the overscan rows), with no mismatch.
+    @MainActor
+    func testTheTallScreenSendsTmuxTwoAndAHalfTimesTheShownRows() throws {
+        app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "1"
+        launch(redraw: "")
+        let launched = try readEvents()
+        XCTAssertEqual(launched.first?.number, 1, "the log events probe dropped the launch's first events")
+        let policy = try XCTUnwrap(launched.last("clientSize.policy"), "no client size policy was logged")
+        let shown = try XCTUnwrap(policy["visible_rows"].flatMap(Int.init), "the policy has no shown rows")
+        let columns = try XCTUnwrap(policy["cols"].flatMap(Int.init), "the policy has no columns")
+        let tall = Int((2.5 * Double(shown)).rounded(.up))
+        XCTAssertGreaterThan(shown, 0)
+        XCTAssertEqual(policy["factor"], "2.5")
+        XCTAssertEqual(policy["tall"], "true")
+        XCTAssertEqual(policy["rows"], "\(tall)")
+
+        let sent = try XCTUnwrap(launched.last("clientSize.sent"), "no client size was sent")
+        XCTAssertEqual(sent["rows"], "\(tall)", "refresh-client -C didn't ask for 2.5 x \(shown) rows")
+        XCTAssertEqual(sent["cols"], "\(columns)")
+
+        let deadline = Date().addingTimeInterval(15)
+        var resized = launched.filter { $0.name == "pane.resized" }.last
+        while Date() < deadline, resized?["tmux_cells"] != "\(columns)x\(tall)" {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            resized = try readEvents().last("pane.resized")
+        }
+        attachScreenshot("tall-screen")
+        let pane = try XCTUnwrap(resized, "the pane was never resized")
+        XCTAssertEqual(pane["tmux_cells"], "\(columns)x\(tall)", "the layout change didn't give the pane the tall rows")
+        XCTAssertEqual(pane["mismatch"], "false", "the surface isn't tmux's size: \(pane.fields)")
+        XCTAssertEqual(pane["tall"], "true")
+        XCTAssertEqual(pane["factor"], "2.5")
+        let overscan = try XCTUnwrap(pane["overscan_rows"].flatMap(Int.init))
+        XCTAssertEqual(pane["surface_cells"], "\(columns)x\(tall + overscan)")
+    }
+
     /// Drags `sheet` by its top edge down to `y`, a fraction of the screen's height.
     @MainActor
     private func dragSheetDown(_ sheet: XCUIElement, toY y: CGFloat) {

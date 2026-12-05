@@ -616,6 +616,8 @@ final class TmuxTerminalSession: ObservableObject {
             "tmux_cells": "\(geometry.tmuxColumns)x\(geometry.tmuxRows)",
             "overscan_rows": geometry.overscanRows,
             "mismatch": mismatch,
+            "tall": clientSizePolicy?.isTall ?? false,
+            "factor": clientSizePolicy?.factor ?? 1,
         ])
     }
 

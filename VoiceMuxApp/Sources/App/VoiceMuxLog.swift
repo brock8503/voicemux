@@ -226,6 +226,7 @@ final class VoiceMuxLogTestTap: @unchecked Sendable {
         "anchor.restored", "anchor.reapplied", "anchor.found", "anchor.released", "anchor.skipped",
         "anchor.awaiting", "anchor.stable",
         "pane.slid",
+        "clientSize.policy",
     ]
     /// How many lines are kept; the oldest go first.
     static let limit = 150
