@@ -1,0 +1,529 @@
+import XCTest
+
+/// The redraw-smoothness measurements: each scenario runs the simulated tmux server in one of its redraw modes
+/// (`VOICEMUX_UI_TEST_TMUX_REDRAW`), drives the app through it, and records what the app's own instruments saw.
+///
+/// The instruments are DEBUG probes on the terminal: `terminal.log.events` (the log events the redraws count,
+/// numbered), `terminal.pane.rows` (the focused pane's scroll state and top rows), `terminal.pane.document` (its
+/// scroll view's geometry). `terminal.redraw.settle`, the held frame itself, is there while one is held; the rows
+/// probe says so too, so one read samples both.
+///
+/// The baseline tests record each scenario's numbers, attached as text with screenshots, as the "before" for the
+/// phases that change the redraws. They assert only that the scenario ran and the instruments could be read; the
+/// targets are asserted by the tests those phases add.
+final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
+    override func tearDownWithError() throws {
+        XCUIDevice.shared.orientation = .portrait
+        try super.tearDownWithError()
+    }
+
+    // MARK: Baselines
+
+    /// Ink's reprint after a resize: the keyboard coming up resizes the pane, and every line is cleared and
+    /// printed again over 1.5 s.
+    @MainActor
+    func testBaselineReprintOnResize() throws {
+        launch(redraw: "reprint_on_resize", scrollback: 600)
+        let mark = try eventMark()
+        let shown = Date()
+        showKeyboard()
+        let samples = sampleScreens(for: 4)
+        let events = try readEvents(since: mark)
+        record("ReprintOnResize", ([
+            ("clientSize_sent", events.count("clientSize.sent")),
+            ("pane_resized", events.count("pane.resized")),
+        ] as Metrics) + settledMetrics(events) + sampleMetrics(samples, from: shown))
+    }
+
+    /// Ink's full clear (`ESC[3J`) while the user reads further up: the rows they were reading should stay put.
+    @MainActor
+    func testBaselineFullClearWhileScrolledUp() throws {
+        launch(redraw: "clear_3j_after=16", scrollback: 600)
+        terminal.swipeDown(velocity: .slow)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let before = try readRows()
+        XCTAssertGreaterThan(before.rowsAboveBottom, 0, "the swipe didn't scroll the pane up: \(before)")
+        attachScreenshot("before-clear")
+
+        let position = try waitForEvent("redraw.position", timeout: 30)
+        let after = try readRows()
+        attachScreenshot("after-clear")
+        record("FullClearWhileScrolledUp", ([
+            ("found", position["found"] ?? "?"),
+            ("rows_moved", position["moved"] ?? "?"),
+            ("regained", position["regained"] ?? "?"),
+            ("after_ms", position["after_ms"] ?? "?"),
+            ("rows_above_bottom_before", before.rowsAboveBottom),
+            ("rows_above_bottom_after", after.rowsAboveBottom),
+            ("top_before", before.rows.first ?? ""),
+            ("top_after", after.rows.first ?? ""),
+        ] as Metrics))
+    }
+
+    /// The keyboard up and down and the composer open and closed: none of these should resize tmux's client.
+    @MainActor
+    func testBaselineKeyboardAndComposer() throws {
+        launch(redraw: "")
+        var metrics: [(String, Any)] = []
+        func step(_ name: String, _ action: () -> Void) throws {
+            let mark = try eventMark()
+            action()
+            RunLoop.current.run(until: Date().addingTimeInterval(2))
+            let events = try readEvents(since: mark)
+            metrics.append(("\(name)_clientSize_sent", events.count("clientSize.sent")))
+            metrics.append(("\(name)_pane_resized", events.count("pane.resized")))
+            metrics.append(("\(name)_redraw_settled", events.count("redraw.settled")))
+            attachScreenshot(name)
+        }
+        try step("keyboard_up") { showKeyboard() }
+        try step("keyboard_down") { hideKeyboard() }
+        try step("composer_open") {
+            let toggle = app.buttons["terminal.composer.toggle"]
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            toggle.tap()
+            XCTAssertTrue(app.textViews["terminal.composer.field"].waitForExistence(timeout: 5))
+        }
+        try step("composer_close") { closeComposer() }
+        record("KeyboardAndComposer", metrics)
+    }
+
+    /// The phone turned to landscape and back: one client size each way, and no frame cut at the right edge.
+    @MainActor
+    func testBaselineRotation() throws {
+        launch(redraw: "reprint_on_resize", scrollback: 600)
+        var metrics: [(String, Any)] = []
+        for (name, orientation) in [("landscape", UIDeviceOrientation.landscapeLeft), ("portrait", .portrait)] {
+            let mark = try eventMark()
+            let turned = Date()
+            XCUIDevice.shared.orientation = orientation
+            let samples = sampleScreens(for: 4)
+            let events = try readEvents(since: mark)
+            let document = try readDocument()
+            attachScreenshot(name)
+            metrics.append(("\(name)_clientSize_sent", events.count("clientSize.sent")))
+            metrics.append(("\(name)_pane_resized", events.count("pane.resized")))
+            metrics += settledMetrics(events).map { ("\(name)_\($0.0)", $0.1) }
+            metrics += sampleMetrics(samples, from: turned).map { ("\(name)_\($0.0)", $0.1) }
+            metrics.append(("\(name)_surface_wider_than_pane", (document["surfaceWidth"] ?? 0) > (document["width"] ?? 0) + 1))
+        }
+        record("Rotation", metrics)
+    }
+
+    /// Showing both panes of a zoomed window, zooming back in, and switching to the other pane: the arriving pane
+    /// should show no screen between its old one and its settled one.
+    @MainActor
+    func testBaselineZoomAndPaneSwitch() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
+        launch(redraw: "reprint_on_resize", scrollback: 300, panes: [0, 1])
+        var metrics: [(String, Any)] = []
+        func step(_ name: String, _ action: () -> Void) throws {
+            let mark = try eventMark()
+            let started = Date()
+            action()
+            let samples = sampleScreens(for: 4)
+            let events = try readEvents(since: mark)
+            let document = try readDocument()
+            attachScreenshot(name)
+            metrics.append(("\(name)_clientSize_sent", events.count("clientSize.sent")))
+            metrics.append(("\(name)_pane_resized", events.count("pane.resized")))
+            metrics.append(("\(name)_pane_width", document["width"] ?? 0))
+            metrics += settledMetrics(events).map { ("\(name)_\($0.0)", $0.1) }
+            metrics += sampleMetrics(samples, from: started).map { ("\(name)_\($0.0)", $0.1) }
+        }
+        try step("zoom_out") { terminal.pinch(withScale: 0.4, velocity: -2) }
+        try step("zoom_in") { terminal.pinch(withScale: 3, velocity: 4) }
+        try step("pane_switch") { goToPane(at: 1) }
+        record("ZoomAndPaneSwitch", metrics)
+    }
+
+    /// A reconnect while scrolled up, with a spinner redrawing 12 times a second: the restored place should hold
+    /// with few reapplications and no visible jump.
+    @MainActor
+    func testBaselineReconnectWithSpinner() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "16"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PRINT_DURING_DROP"] = "25"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DISTURB_AFTER_RECONNECT"] = "1"
+        launch(redraw: "spinner_fps=12", scrollback: 600)
+        terminal.swipeDown(velocity: .slow)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let before = try readRows()
+        XCTAssertGreaterThan(before.rowsAboveBottom, 0, "the swipe didn't scroll the pane up: \(before)")
+        let mark = try eventMark()
+
+        let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
+        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
+        let back = Date()
+        let samples = sampleScreens(for: 8)
+        let after = try readRows()
+        attachScreenshot("after-reconnect")
+        let events = try readEvents(since: mark)
+        let restored = events.last("anchor.restored")
+        let released = events.last("anchor.released")
+        record("ReconnectWithSpinner", ([
+            ("anchor_reapplied_lines", events.count("anchor.reapplied")),
+            ("anchor_reapplied_total", released?["reapplied"] ?? "none"),
+            ("anchor_released_reason", released?["reason"] ?? "none"),
+            ("history_rows", restored?["history_rows"] ?? "none"),
+            ("anchor_found", restored?["found"] ?? "none"),
+            ("top_before", before.rows.first ?? ""),
+            ("top_after", after.rows.first ?? ""),
+        ] as Metrics) + sampleMetrics(samples, from: back))
+    }
+
+    /// A reprint inside one synchronized update (DEC mode 2026) 3 s long: the block or the hold should cover it.
+    @MainActor
+    func testBaselineSyncBlock() throws {
+        launch(redraw: "reprint_on_resize,sync_block=3000", scrollback: 600)
+        let mark = try eventMark()
+        let shown = Date()
+        showKeyboard()
+        let samples = sampleScreens(for: 6)
+        let events = try readEvents(since: mark)
+        record("SyncBlock", ([("clientSize_sent", events.count("clientSize.sent"))] as Metrics)
+            + settledMetrics(events) + sampleMetrics(samples, from: shown))
+    }
+
+    /// A spinner that never stops after a resize's reprint: the hold can only end at its cap, and the screen it
+    /// lets go to should be whole.
+    @MainActor
+    func testBaselineSpinnerAfterReprint() throws {
+        launch(redraw: "reprint_on_resize,spinner_fps=12", scrollback: 600)
+        let mark = try eventMark()
+        let shown = Date()
+        showKeyboard()
+        let samples = sampleScreens(for: 4)
+        let events = try readEvents(since: mark)
+        attachScreenshot("after-reprint")
+        record("SpinnerAfterReprint", ([("clientSize_sent", events.count("clientSize.sent"))] as Metrics)
+            + settledMetrics(events) + sampleMetrics(samples, from: shown))
+    }
+
+    /// A live region taller than the screen, erased and drawn again four times a second: its rows should match
+    /// tmux's after each redraw, with none doubled.
+    @MainActor
+    func testBaselineStraddlingLiveRegion() throws {
+        launch(redraw: "straddle_live=34", scrollback: 100)
+        let samples = sampleScreens(for: 4)
+        let rows = try readRows()
+        attachScreenshot("live-region")
+        let tops = samples.compactMap(\.top)
+        record("StraddlingLiveRegion", ([
+            ("top_rows", rows.rows.joined(separator: " / ")),
+            ("doubled_top_rows", rows.rows.count - Set(rows.rows).count),
+            ("distinct_tops_sampled", Set(tops).count),
+            ("samples", samples.count),
+        ] as Metrics))
+    }
+
+    /// A full-screen program (vim) on the alternate screen: its last row should end above the toolbar's keys.
+    @MainActor
+    func testBaselineAlternateScreen() throws {
+        launch(redraw: "alternate_after=12", scrollback: 100)
+        let mark = try eventMark()
+        let deadline = Date().addingTimeInterval(20)
+        var rows = try readRows()
+        while Date() < deadline, !(rows.rows.first ?? "").contains("alternate") {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            rows = try readRows()
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let events = try readEvents(since: mark)
+        let bottom = app.descendants(matching: .any)["terminal.surface.bottom"].firstMatch
+        let key = app.buttons["terminal.toolbar-key.0"]
+        attachScreenshot("alternate-screen")
+        record("AlternateScreen", ([
+            ("on_alternate", (rows.rows.first ?? "").contains("alternate")),
+            ("top_row", rows.rows.first ?? ""),
+            ("surface_bottom_y", bottom.exists ? bottom.frame.maxY : -1),
+            ("toolbar_key_top_y", key.exists ? key.frame.minY : -1),
+            ("clientSize_sent", events.count("clientSize.sent")),
+            ("pane_resized", events.count("pane.resized")),
+        ] as Metrics) + settledMetrics(events))
+    }
+
+    /// A second client wider than the phone holds the windows at its width: the pane should be scaled to fit,
+    /// never cut at the right edge.
+    @MainActor
+    func testBaselineWiderSecondClient() throws {
+        launch(redraw: "wide_client_after=12", scrollback: 100)
+        let mark = try eventMark()
+        let before = try readDocument()
+        let resized = try waitForEvent("pane.resized", since: mark, timeout: 25)
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        let after = try readDocument()
+        let events = try readEvents(since: mark)
+        attachScreenshot("wide-client")
+        record("WiderSecondClient", ([
+            ("tmux_cells", resized["tmux_cells"] ?? "?"),
+            ("surface_cells", resized["surface_cells"] ?? "?"),
+            ("mismatch", resized["mismatch"] ?? "?"),
+            ("pane_resized", events.count("pane.resized")),
+            ("surface_width_before", before["surfaceWidth"] ?? 0),
+            ("surface_width_after", after["surfaceWidth"] ?? 0),
+            ("pane_width", after["width"] ?? 0),
+            ("surface_wider_than_pane", (after["surfaceWidth"] ?? 0) > (after["width"] ?? 0) + 1),
+        ] as Metrics) + settledMetrics(events))
+    }
+
+    /// A large reprint after a resize, 20,000 lines (about 400 KB): the main thread's share is for Instruments;
+    /// this records how long the app takes to take it all and settle. The plan's 1 MB (lines of 50 characters)
+    /// ends the simulated session: its first print arrives as a single `%output` line of that size.
+    @MainActor
+    func testBaselineLargeReprint() throws {
+        launch(redraw: "reprint_on_resize", scrollback: 20_000, settle: 12)
+        // The first print of the 20,000 lines has to finish before the app answers taps quickly again: its
+        // history stops growing (at the terminal's scrollback limit, short of the 20,000).
+        var history = try readRows()
+        let deadline = Date().addingTimeInterval(60)
+        var steady = 0
+        while Date() < deadline, steady < 3 {
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            let next = try readRows()
+            steady = next.maxRow == history.maxRow ? steady + 1 : 0
+            history = next
+        }
+        let mark = try eventMark()
+        let shown = Date()
+        showKeyboard(timeout: 30)
+        let samples = sampleScreens(for: 8)
+        let events = try readEvents(since: mark)
+        let after = try readRows()
+        attachScreenshot("after-large-reprint")
+        record("LargeReprint", ([
+            ("history_rows_before", history.maxRow),
+            ("history_rows_after", after.maxRow),
+            ("clientSize_sent", events.count("clientSize.sent")),
+        ] as Metrics) + settledMetrics(events) + sampleMetrics(samples, from: shown))
+    }
+
+    // MARK: Launch
+
+    /// A scenario's numbers, by name.
+    typealias Metrics = [(String, Any)]
+
+    private var terminal: XCUIElement { app.otherElements["terminal.screen"].firstMatch }
+
+    /// Opens the seeded session on the simulated server with `redraw`'s modes (any list, even empty, makes the
+    /// server follow the app's size), each pane printing `scrollback` lines, and waits `settle` seconds for them.
+    @MainActor
+    private func launch(redraw: String, scrollback: Int = 0, panes: [Int] = [0], settle: TimeInterval = 4) {
+        let paneList = panes.map(String.init).joined(separator: ",")
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":["# + paneList + #"]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = redraw
+        if scrollback > 0 { app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "\(scrollback)" }
+        launchSeededSimulatorTerminal()
+        hideKeyboard()
+        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        RunLoop.current.run(until: Date().addingTimeInterval(settle))
+        XCTAssertTrue(element("terminal.log.events").waitForExistence(timeout: 5), "no log events probe")
+        XCTAssertTrue(element("terminal.pane.rows").exists, "no pane rows probe")
+        XCTAssertTrue(element("terminal.pane.document").exists, "no pane document probe")
+    }
+
+    @MainActor
+    private func showKeyboard(timeout: TimeInterval = 8) {
+        guard !app.keyboards.firstMatch.exists else { return }
+        let keyboard = app.buttons["terminal.keyboard"]
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        keyboard.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: timeout), "the keyboard didn't come up")
+    }
+
+    @MainActor
+    private func hideKeyboard() {
+        guard app.keyboards.firstMatch.exists else { return }
+        let keyboard = app.buttons["terminal.keyboard"]
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        keyboard.tap()
+        _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 5)
+    }
+
+    /// Goes to the window's pane at `index` (in the menu's order) through the navigation menu.
+    @MainActor
+    private func goToPane(at index: Int) {
+        app.buttons["terminal.navigation"].tap()
+        let window = app.buttons["terminal.navigation.window.window-0"]
+        XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
+        window.tap()
+        let pane = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND identifier ENDSWITH '.connect'"
+        )).element(boundBy: index)
+        XCTAssertTrue(pane.waitForExistence(timeout: 3), "no pane \(index) in the menu")
+        pane.tap()
+    }
+
+    // MARK: Instruments
+
+    private func element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any)[identifier].firstMatch
+    }
+
+    /// One line of `terminal.log.events`: its number, its event and its fields.
+    struct Event {
+        let number: Int
+        let name: String
+        let fields: [String: String]
+
+        subscript(_ key: String) -> String? { fields[key] }
+    }
+
+    /// The log events the probe keeps, after the one numbered `since`.
+    @MainActor
+    private func readEvents(since mark: Int = 0) throws -> [Event] {
+        let probe = element("terminal.log.events")
+        XCTAssertTrue(probe.waitForExistence(timeout: 5), "no log events probe")
+        let text = try XCTUnwrap(probe.value as? String, "the log events probe has no value")
+        return text.split(separator: "\n").compactMap { line -> Event? in
+            let words = line.split(separator: " ").map(String.init)
+            guard words.count >= 2, let number = Int(words[0]), number > mark else { return nil }
+            var fields: [String: String] = [:]
+            for word in words.dropFirst(2) {
+                let pair = word.split(separator: "=", maxSplits: 1).map(String.init)
+                if pair.count == 2 { fields[pair[0]] = pair[1] }
+            }
+            return Event(number: number, name: words[1], fields: fields)
+        }
+    }
+
+    /// The newest log event's number, to read what comes after it.
+    @MainActor
+    private func eventMark() throws -> Int {
+        try readEvents().last?.number ?? 0
+    }
+
+    /// Waits for the first `name` event after `since`, and returns it.
+    @MainActor
+    private func waitForEvent(_ name: String, since mark: Int = 0, timeout: TimeInterval) throws -> Event {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if let event = try readEvents(since: mark).first(where: { $0.name == name }) { return event }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        return try XCTUnwrap(nil as Event?, "no \(name) within \(timeout) s")
+    }
+
+    /// `terminal.pane.rows`: the focused pane's scroll state, whether a frame is held over it, and its top three
+    /// rows.
+    struct Rows: CustomStringConvertible {
+        let offset: Int
+        let maxRow: Int
+        let length: Int
+        let isHeld: Bool
+        let rows: [String]
+
+        var rowsAboveBottom: Int { max(0, maxRow - offset) }
+        var description: String { "\(offset)/\(maxRow)/\(length)\(isHeld ? " held" : "") \(rows)" }
+
+        /// `text` as the probe gives it; nil when it isn't the probe's form.
+        init?(_ text: String) {
+            let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            let head = (lines.first ?? "").split(separator: " ")
+            let state = (head.first ?? "").split(separator: "/").compactMap { Int($0) }
+            guard state.count == 3 else { return nil }
+            offset = state[0]
+            maxRow = state[1]
+            length = state[2]
+            isHeld = head.contains("held=1")
+            rows = Array(lines.dropFirst())
+        }
+    }
+
+    @MainActor
+    private func readRows() throws -> Rows {
+        let text = try XCTUnwrap(element("terminal.pane.rows").value as? String, "the pane rows probe has no value")
+        return try XCTUnwrap(Rows(text), "the pane rows probe's value: \(text)")
+    }
+
+    /// `terminal.pane.document`: the focused pane's scroll view geometry, in points.
+    @MainActor
+    private func readDocument() throws -> [String: Double] {
+        let text = try XCTUnwrap(element("terminal.pane.document").value as? String, "no pane document value")
+        var values: [String: Double] = [:]
+        for pair in text.split(separator: ";") {
+            let parts = pair.split(separator: "=", maxSplits: 1)
+            if parts.count == 2, let value = Double(parts[1]) { values[String(parts[0])] = value }
+        }
+        XCTAssertNotNil(values["contentHeight"], "the pane document probe: \(text)")
+        return values
+    }
+
+    /// What the screen showed at one moment: whether a frame was held over the pane, and the pane's top row.
+    struct Sample {
+        let at: Date
+        let isHeld: Bool
+        let top: String?
+    }
+
+    /// Reads the held frame and the top row as often as the accessibility tree allows, for `seconds`.
+    @MainActor
+    private func sampleScreens(for seconds: TimeInterval) -> [Sample] {
+        let probe = element("terminal.pane.rows")
+        let deadline = Date().addingTimeInterval(seconds)
+        var samples: [Sample] = []
+        while Date() < deadline {
+            guard let rows = (probe.value as? String).flatMap(Rows.init) else { continue }
+            samples.append(Sample(at: Date(), isHeld: rows.isHeld, top: rows.rows.first))
+        }
+        return samples
+    }
+
+    /// From samples taken after `start`: how long a frame was seen held, and how many different top rows showed
+    /// while none was, which counts the screens a redraw passed through (a sampled estimate; the terminal's rows,
+    /// not its frames).
+    private func sampleMetrics(_ samples: [Sample], from start: Date) -> [(String, Any)] {
+        let held = samples.filter(\.isHeld)
+        let heldMs = held.last.map { Int($0.at.timeIntervalSince(held.first?.at ?? $0.at) * 1000) } ?? 0
+        let firstHeldMs = held.first.map { Int($0.at.timeIntervalSince(start) * 1000) } ?? -1
+        let visibleTops = samples.filter { !$0.isHeld }.compactMap(\.top)
+        var changes = 0
+        for (previous, next) in zip(visibleTops, visibleTops.dropFirst()) where previous != next { changes += 1 }
+        return [
+            ("samples", samples.count),
+            ("held_samples", held.count),
+            ("held_seen_ms", heldMs),
+            ("held_first_seen_ms", firstHeldMs),
+            ("visible_top_changes", changes),
+            ("visible_distinct_tops", Set(visibleTops).count),
+        ]
+    }
+
+    /// The `redraw.settled` events: how many, and the last one's fields.
+    private func settledMetrics(_ events: [Event]) -> [(String, Any)] {
+        let settled = events.filter { $0.name == "redraw.settled" }
+        guard let last = settled.last else { return [("redraw_settled", 0)] }
+        return [
+            ("redraw_settled", settled.count),
+            ("settled_cause", last["cause"] ?? "?"),
+            ("settled_ended", settled.map { $0["ended"] ?? "?" }.joined(separator: "+")),
+            ("settled_duration_ms", settled.map { $0["duration_ms"] ?? "?" }.joined(separator: "+")),
+            ("settled_outputs", settled.map { $0["outputs"] ?? "?" }.joined(separator: "+")),
+            ("settled_first_output_ms", settled.map { $0["first_output_ms"] ?? "?" }.joined(separator: "+")),
+        ]
+    }
+
+    // MARK: Recording
+
+    /// Attaches the scenario's numbers, one `key=value` a line, and prints them on one `BASELINE` line.
+    private func record(_ scenario: String, _ metrics: [(String, Any)]) {
+        let pairs = metrics.map { "\($0.0)=\(String(describing: $0.1).replacingOccurrences(of: " ", with: "_"))" }
+        print("BASELINE \(scenario) " + pairs.joined(separator: " "))
+        let attachment = XCTAttachment(string: pairs.joined(separator: "\n"))
+        attachment.name = "baseline-\(scenario)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func attachScreenshot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
+
+private extension Array where Element == RedrawSmoothnessUITests.Event {
+    func count(_ name: String) -> Int { filter { $0.name == name }.count }
+    func last(_ name: String) -> Element? { last { $0.name == name } }
+}
