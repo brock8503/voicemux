@@ -290,6 +290,7 @@ final class TmuxTerminalSession: ObservableObject {
         livePaneIDs.remove(paneID)
         pendingTerminalsByPaneID.removeValue(forKey: paneID)
         presentationFailures.removeValue(forKey: paneID)
+        synchronizedUpdateEndedAt.removeValue(forKey: paneID)
         presentationDidChange()
         guard let surface = surfacesByPaneID[paneID] else { return }
         closeRetainedSurface(surface)
@@ -486,7 +487,8 @@ final class TmuxTerminalSession: ObservableObject {
                         guard summary.cause == .resize, let sent = self?.clientSizeSentAt else { return nil }
                         return Int((summary.start - sent) / .milliseconds(1))
                     }()
-                    // From the synchronized update's end, as its last byte was fed, to a `synced` hold's release.
+                    // From the synchronized update's end, as its last byte was fed, to a `synced` hold's release: the
+                    // held frame is let go then and crossfades into the live screen, so the fade comes after this.
                     let fromSyncEnd: Int? = {
                         guard let ended = self?.synchronizedUpdateEndedAt.removeValue(forKey: paneID),
                               summary.ending == .synced
