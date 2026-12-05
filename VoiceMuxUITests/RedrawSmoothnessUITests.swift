@@ -730,6 +730,113 @@ extension RedrawSmoothnessUITests {
         }
     }
 
+    /// With the pane's cursor on its last row, the keyboard comes up over it: the pane's surface slides up by whole
+    /// rows, in the same frame as the screen takes the keyboard's end frame, until the cursor's row ends above the
+    /// keyboard and its toolbar. The composer, a shorter cover, slides it too. Each slide goes again with its cover,
+    /// and none of it sends tmux a client size or changes the pane's text. The agent's bar, when it is there, covers
+    /// the terminal's foot with nothing else up, so the pane rests slid above it.
+    @MainActor
+    func testCursorStaysAboveTheKeyboard() throws {
+        launch(redraw: "reprint_on_resize", scrollback: 100)
+        let rows = try readRows()
+        let resting = try readDocument()
+        let cell = try XCTUnwrap(resting["cellHeight"], "the pane document probe has no row height")
+        XCTAssertGreaterThan(cell, 0)
+        XCTAssertGreaterThan(resting["cursorBottom"] ?? -1, 0, "the pane's frame shows no cursor: \(resting)")
+
+        /// The cursor row's bottom on the screen: the pane's top, the surface's place in it, the row in the surface.
+        func cursorBottom(_ document: [String: Double]) -> Double {
+            let paneTop: Double = document["screenY"] ?? 0
+            let surfaceTop: Double = (document["surfaceY"] ?? 0) - (document["offsetY"] ?? 0)
+            let row: Double = document["cursorBottom"] ?? 0
+            return paneTop + surfaceTop + row
+        }
+        let toolbarKey = app.buttons["terminal.toolbar-key.0"]
+        XCTAssertTrue(toolbarKey.waitForExistence(timeout: 5), "no toolbar key")
+        let restingSlide = resting["slide"] ?? -1
+        XCTAssertLessThan(
+            toolbarKey.frame.minY - (cursorBottom(resting) + restingSlide), cell + 8,
+            "the cursor isn't on the pane's last row, just above the toolbar: \(resting)"
+        )
+        let dock = element("agent.dock")
+        /// The top of what covers the terminal: `tops`, and the agent's bar when it is there.
+        func coverTop(_ tops: Double...) -> Double {
+            (tops + (dock.exists ? [Double(dock.frame.minY)] : [])).min() ?? 0
+        }
+        if dock.exists {
+            XCTAssertGreaterThan(restingSlide, 0, "the pane didn't slide above the agent's bar: \(resting)")
+        } else {
+            XCTAssertEqual(restingSlide, 0, "the pane slid with only the toolbar over it: \(resting)")
+        }
+        XCTAssertLessThanOrEqual(
+            cursorBottom(resting), coverTop(toolbarKey.frame.minY) + 0.5,
+            "the cursor's row ends under the toolbar or the agent's bar: \(resting)"
+        )
+
+        func step(_ name: String, _ action: () -> Void) throws -> (document: [String: Double], events: [Event]) {
+            let mark = try eventMark()
+            action()
+            RunLoop.current.run(until: Date().addingTimeInterval(2))
+            let events = try readEvents(since: mark)
+            let document = try readDocument()
+            attachScreenshot(name)
+            XCTAssertEqual(events.count("clientSize.sent"), 0, "\(name) sent tmux a client size")
+            XCTAssertEqual(events.count("pane.resized"), 0, "\(name) resized the pane")
+            let after = try readRows()
+            XCTAssertEqual(after.rows, rows.rows, "\(name) changed the pane's text: \(after), before \(rows)")
+            XCTAssertEqual(after.maxRow, rows.maxRow, "\(name) changed the pane's history: \(after), before \(rows)")
+            return (document, events)
+        }
+        /// The surface moved up by more whole rows than at rest, no more than its cover's, and the cursor's row ends
+        /// above `top`. The first slide came within a frame of the cover's change.
+        func assertSlid(_ name: String, _ result: (document: [String: Double], events: [Event]), above top: Double) {
+            let document = result.document
+            let slide = document["slide"] ?? 0
+            XCTAssertGreaterThan(slide, restingSlide, "\(name): the pane didn't slide: \(document)")
+            // The probe prints a tenth of a point, so a row's height is off by up to 0.05 pt in it.
+            XCTAssertEqual(slide / cell, (slide / cell).rounded(), accuracy: 0.1, "\(name): not whole rows: \(document)")
+            XCTAssertLessThan(slide, (document["cover"] ?? 0) + cell, "\(name): slid past the cover: \(document)")
+            XCTAssertEqual(
+                (document["offsetY"] ?? 0) - (document["surfaceY"] ?? 0), slide, accuracy: 0.5,
+                "\(name): the surface's origin didn't move by the slide: \(document)"
+            )
+            XCTAssertLessThanOrEqual(
+                cursorBottom(document), top + 0.5, "\(name): the cursor's row ends under the cover: \(document)"
+            )
+            let slid = result.events.filter { $0.name == "pane.slid" }
+            XCTAssertFalse(slid.isEmpty, "\(name): no pane.slid event")
+            let late = Int(slid.first?["since_cover_ms"] ?? "") ?? .max
+            XCTAssertLessThanOrEqual(late, 17, "\(name): the pane slid \(late) ms after the cover changed")
+        }
+        func assertBack(_ name: String, _ document: [String: Double]) {
+            XCTAssertEqual(document["slide"] ?? -1, restingSlide, accuracy: 0.5, "\(name): the slide stayed: \(document)")
+            XCTAssertEqual(
+                (document["offsetY"] ?? 0) - (document["surfaceY"] ?? 0), restingSlide, accuracy: 0.5,
+                "\(name): the surface stayed lifted: \(document)"
+            )
+        }
+
+        let keyboardUp = try step("keyboard_up") { showKeyboard() }
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.exists, "the keyboard went")
+        assertSlid("keyboard_up", keyboardUp, above: coverTop(keyboard.frame.minY, toolbarKey.frame.minY))
+        assertBack("keyboard_down", try step("keyboard_down") { hideKeyboard() }.document)
+
+        let field = app.textViews["terminal.composer.field"]
+        let composer = try step("composer_open") {
+            let toggle = app.buttons["terminal.composer.toggle"]
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            toggle.tap()
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+        }
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "the composer brought the keyboard up")
+        assertSlid("composer_open", composer, above: coverTop(field.frame.minY))
+        assertBack("composer_close", try step("composer_close") {
+            closeComposer()
+            XCTAssertTrue(field.waitForNonExistence(timeout: 5), "the composer didn't close")
+        }.document)
+    }
+
     /// Drags `sheet` by its top edge down to `y`, a fraction of the screen's height.
     @MainActor
     private func dragSheetDown(_ sheet: XCUIElement, toY y: CGFloat) {

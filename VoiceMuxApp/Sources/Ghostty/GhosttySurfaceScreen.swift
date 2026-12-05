@@ -627,6 +627,10 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 .onChange(of: terminalBottomInset, initial: true) { _, inset in
                     TerminalBottomOverscan.points = inset
                 }
+                // What covers the terminal above the toolbar row, for the panes' slide.
+                .onChange(of: max(0, terminalCover.coverHeight - terminalBottomInset), initial: true) { _, cover in
+                    TerminalBottomCover.points = cover
+                }
             }
             // Over the top of the bottom chrome, not the terminal's bottom edge, so the button rides up with the
             // keyboard and with a taller compose bar.

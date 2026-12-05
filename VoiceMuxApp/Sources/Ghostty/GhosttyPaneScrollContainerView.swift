@@ -63,12 +63,82 @@ enum GhosttyPaneScrollGeometry {
     /// Where a scroll comes to rest: on the whole row nearest the one it was heading for, so with the grid's shift
     /// (`TerminalTopOverscan.gridShift`) a row boundary meets the screen's bottom edge and no row is cut there.
     /// Within half a row of the bottom it rests at the bottom, which needn't be a whole number of rows down.
-    static func restingContentOffsetY(target: CGFloat, cellHeight: CGFloat, maxContentOffsetY: CGFloat) -> CGFloat {
+    ///
+    /// `slide` is the room below the bottom that a slid pane scrolls through (`GhosttyPaneSlide`): there the rows
+    /// are counted up from the bottom, so what is left of the slide is whole rows too.
+    static func restingContentOffsetY(
+        target: CGFloat,
+        cellHeight: CGFloat,
+        maxContentOffsetY: CGFloat,
+        slide: CGFloat = 0
+    ) -> CGFloat {
         let maxOffset = max(maxContentOffsetY, 0)
         guard cellHeight.isFinite, cellHeight > 0, target.isFinite else { return target }
-        let clamped = min(max(target, 0), maxOffset)
+        let slideTop = maxOffset + (slide.isFinite ? max(slide, 0) : 0)
+        let clamped = min(max(target, 0), slideTop)
+        if slideTop > maxOffset {
+            if slideTop - clamped < cellHeight / 2 { return slideTop }
+            if clamped > maxOffset {
+                return min(maxOffset + ((clamped - maxOffset) / cellHeight).rounded() * cellHeight, slideTop)
+            }
+        }
         if maxOffset - clamped < cellHeight / 2 { return maxOffset }
         return min((clamped / cellHeight).rounded() * cellHeight, maxOffset)
+    }
+
+    /// How far a pane's surface slides up so the cursor and what is drawn below it stay above `cover`, the part of
+    /// the pane's `visibleHeight` covered at its foot (the keyboard, the composer, the agent's bar): enough whole
+    /// rows that the lower of `cursorBottom` and `contentBottom` and one row under it end above the cover. Never
+    /// negative and never more than the cover rounded up to whole rows: enough to lift the pane's last row clear of
+    /// the cover, which is all a cursor on that row needs since no row of the pane is under it. All in points down
+    /// from the pane's top edge; nil means no cursor shown, or nothing drawn. Whole rows keep the grid's shift
+    /// (`TerminalTopOverscan.gridShift`).
+    static func slide(
+        contentBottom: CGFloat?,
+        cursorBottom: CGFloat?,
+        cover: CGFloat,
+        visibleHeight: CGFloat,
+        cellHeight: CGFloat
+    ) -> CGFloat {
+        guard cellHeight.isFinite, cellHeight > 0, cover.isFinite, cover > 0, visibleHeight.isFinite else { return 0 }
+        guard let bottom = [contentBottom, cursorBottom].compactMap({ $0 }).filter(\.isFinite).max() else { return 0 }
+        let needed = bottom + cellHeight - (visibleHeight - cover)
+        let rows = (needed / cellHeight - slideRowTolerance).rounded(.up)
+        return max(0, min(rows, coverRows(cover, cellHeight: cellHeight))) * cellHeight
+    }
+
+    /// How far a slid surface sits above the scroll view's visible top at `contentOffsetY`. The slide is room past
+    /// the content's bottom (`maxContentOffsetY`): there the surface stays on the bottom rows and rises with the
+    /// offset, so the slid rows scroll like any others; above it, in the history, it doesn't.
+    static func surfaceLift(contentOffsetY: CGFloat, maxContentOffsetY: CGFloat, slide: CGFloat) -> CGFloat {
+        guard contentOffsetY.isFinite, maxContentOffsetY.isFinite, slide.isFinite else { return 0 }
+        return min(max(contentOffsetY - max(maxContentOffsetY, 0), 0), max(slide, 0))
+    }
+
+    /// The cover in whole rows, rounded up.
+    static func coverRows(_ cover: CGFloat, cellHeight: CGFloat) -> CGFloat {
+        (cover / cellHeight - slideRowTolerance).rounded(.up)
+    }
+
+    /// A row's height in points is a whole number of pixels, rarely an exact float: this much of a row is noise.
+    static let slideRowTolerance: CGFloat = 0.001
+
+    /// The part of a pane the cover hides, for its slide: a pane at `paneFrame` in a viewport whose terminal ends at
+    /// `terminalBottom` (the toolbar row's top), with `cover` points over the terminal above that edge. The pane's
+    /// visible height runs from its top edge to the terminal's bottom edge, or its own if that is higher; a bottom
+    /// pane's rows drawn under the toolbar (`TerminalBottomOverscan`) don't count, so with only the toolbar there
+    /// nothing slides. A pane that ends above the cover isn't covered at all.
+    static func paneCover(
+        paneFrame: CGRect,
+        terminalBottom: CGFloat,
+        cover: CGFloat
+    ) -> (cover: CGFloat, visibleHeight: CGFloat) {
+        guard paneFrame.minY.isFinite, paneFrame.maxY.isFinite, terminalBottom.isFinite, cover.isFinite
+        else { return (0, 0) }
+        let visibleBottom = min(paneFrame.maxY, terminalBottom)
+        let visibleHeight = max(0, visibleBottom - paneFrame.minY)
+        let covered = visibleBottom - (terminalBottom - max(cover, 0))
+        return (min(max(covered, 0), visibleHeight), visibleHeight)
     }
 
     static func position(
@@ -95,6 +165,51 @@ enum GhosttyPaneScrollGeometry {
     }
 }
 
+/// A pane's slide (`GhosttyPaneScrollGeometry.slide`) as frames come and go. It grows only while the cursor is in
+/// the rows the cover hides when nothing slides, so a screen that fills the pane with its cursor parked higher up
+/// keeps its top rows. It shrinks only when the cover does (the keyboard going down) or when what is drawn needs
+/// no slide at all with the cursor shown (the pane cleared): a frame that draws less for a moment, as Ink's when it
+/// erases its footer to draw it again, leaves it where it is.
+struct GhosttyPaneSlide: Equatable {
+    /// Points the surface sits above its place, whole rows.
+    private(set) var offset: CGFloat = 0
+
+    /// Takes the latest frame's `rows` (in points; nil when there is no frame that shows the pane's bottom, as
+    /// while it is scrolled up) and the cover over the pane's foot. True when the slide changed.
+    @discardableResult
+    mutating func update(rows: GhosttyFrameRows?, cover: CGFloat, visibleHeight: CGFloat, cellHeight: CGFloat) -> Bool {
+        let previous = offset
+        offset = next(rows: rows, cover: cover, visibleHeight: visibleHeight, cellHeight: cellHeight)
+        return offset != previous
+    }
+
+    /// The user scrolled the slid rows partly back down and left them at `slide`: what they left stands, in whole
+    /// rows, until the cursor needs more.
+    mutating func rest(at slide: CGFloat, cellHeight: CGFloat) {
+        guard slide.isFinite, cellHeight.isFinite, cellHeight > 0 else { return }
+        offset = min(offset, (max(slide, 0) / cellHeight).rounded() * cellHeight)
+    }
+
+    private func next(rows: GhosttyFrameRows?, cover: CGFloat, visibleHeight: CGFloat, cellHeight: CGFloat) -> CGFloat {
+        guard cellHeight.isFinite, cellHeight > 0, cover.isFinite, cover > 0, visibleHeight.isFinite else { return 0 }
+        let capped = min(offset, GhosttyPaneScrollGeometry.coverRows(cover, cellHeight: cellHeight) * cellHeight)
+        guard let rows, let cursorBottom = rows.cursorBottom, cursorBottom.isFinite else { return capped }
+        let target = GhosttyPaneScrollGeometry.slide(
+            contentBottom: rows.contentBottom,
+            cursorBottom: cursorBottom,
+            cover: cover,
+            visibleHeight: visibleHeight,
+            cellHeight: cellHeight
+        )
+        if target > capped {
+            let cursorUnderCover = cursorBottom + cellHeight - (visibleHeight - cover)
+                > cellHeight * GhosttyPaneScrollGeometry.slideRowTolerance
+            return cursorUnderCover ? target : capped
+        }
+        return target == 0 ? 0 : capped
+    }
+}
+
 @MainActor
 final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     private let scrollView = UIScrollView()
@@ -115,6 +230,21 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private static let signposter = OSSignposter(subsystem: "io.github.brock8503.voicemux", category: .pointsOfInterest)
     private var viewportScrollSignpost: OSSignpostIntervalState?
     private var lastSentViewportScrollPosition: GhosttyPaneScrollPosition?
+
+    /// The part of the pane the keyboard, the composer or the agent's bar covers at its foot, and the pane's visible
+    /// height that it covers the bottom of (`GhosttyPaneScrollGeometry.paneCover`), set by the viewport.
+    private(set) var coverHeight: CGFloat = 0
+    private var coverVisibleHeight: CGFloat = 0
+    /// How far the surface sits above its place to keep the cursor above the cover. At the bottom the scroll view
+    /// rests that far past its content (a bottom inset of the same height), so scrolling up first brings the slid
+    /// rows back down, and scrolled up into history the surface is where the user put it.
+    private var slide = GhosttyPaneSlide()
+    /// The renderer's layer, watched for each frame it publishes (its `contents`) to read the frame's rows
+    /// (`GhosttyFrameRows`) in the same main-thread step that shows the frame.
+    private weak var observedRendererLayer: CALayer?
+    private var rendererFrameObservation: NSKeyValueObservation?
+    private var lastFrameRowsData: Data?
+    private static var hasLoggedFrameRowsFailure = false
     private var submitRouteForwardedMouseScroll: ((UUID, GhosttySurfaceMouseScrollEvent) -> GhosttyMouseInputSubmissionOutcome)?
     private var submitRouteForwardedMousePosition: ((UUID, CGPoint, GhosttySurfaceKeyEvent.Mods) -> GhosttyMouseInputSubmissionOutcome)?
 
@@ -192,6 +322,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             self.surface?.onRedrawSettleChange = nil
             resetViewportScrollInteractionState()
             self.surface = surface
+            slide = GhosttyPaneSlide()
 
             if surface.view.superview !== contentView {
                 surface.view.removeFromSuperview()
@@ -219,6 +350,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         surface.view.isHidden = false
         surface.view.alpha = 1
         surface.view.layer.opacity = 1
+        observeRendererFrames()
         synchronizeRendererRecovery()
         synchronizeRedrawSettle()
 
@@ -245,8 +377,19 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             redrawSettleImageView.frame = bounds
             physicsScrollView.synchronizeVirtualContent()
             recenterPhysicsScrollIfIdle()
+            observeRendererFrames()
             synchronizeFromSurface()
         }
+    }
+
+    /// The viewport's cover over this pane (`GhosttyPaneScrollGeometry.paneCover`). A change slides the surface at
+    /// once, in the same layout pass, from the rows of the frame already on screen.
+    func updateCover(height: CGFloat, visibleHeight: CGFloat) {
+        guard height != coverHeight || visibleHeight != coverVisibleHeight else { return }
+        coverHeight = height
+        coverVisibleHeight = visibleHeight
+        guard !isActiveViewportScrollInteraction, updateSlide() else { return }
+        UIView.performWithoutAnimation { synchronizeFromSurface() }
     }
 
     /// The surface the container shows, if any.
@@ -271,10 +414,15 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     var testingDocumentDescription: String {
         let frame = surface?.view.frame ?? .zero
         func points(_ value: CGFloat) -> String { String(format: "%.1f", value) }
+        let rows = currentFrameRows()
         return "contentHeight=\(points(scrollView.contentSize.height));offsetY=\(points(scrollView.contentOffset.y));"
             + "surfaceX=\(points(frame.minX));surfaceY=\(points(frame.minY));"
             + "surfaceWidth=\(points(frame.width));surfaceHeight=\(points(frame.height));"
-            + "width=\(points(bounds.width));height=\(points(bounds.height))"
+            + "width=\(points(bounds.width));height=\(points(bounds.height));"
+            + "slide=\(points(slide.offset));cover=\(points(coverHeight));"
+            + "cursorBottom=\(points(rows?.cursorBottom ?? -1));contentBottom=\(points(rows?.contentBottom ?? -1));"
+            + "cellHeight=\(points(surface.map(cellHeight(for:)) ?? 0));"
+            + "screenY=\(points(convert(bounds.origin, to: nil).y))"
     }
 #endif
 
@@ -286,6 +434,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         surface.onRendererRecoveryChange = nil
         surface.onRedrawSettleChange = nil
         self.surface = nil
+        observeRendererFrames()
         synchronizeRedrawSettle()
         submitRouteForwardedMouseScroll = nil
         submitRouteForwardedMousePosition = nil
@@ -341,13 +490,19 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         targetContentOffset: UnsafeMutablePointer<CGPoint>
     ) {
         guard scrollView === self.scrollView, let surface, surface.scrollRoute == .viewport else { return }
-        let maxOffset = scrollView.contentSize.height - scrollView.bounds.height
-            + scrollView.adjustedContentInset.bottom
-        targetContentOffset.pointee.y = GhosttyPaneScrollGeometry.restingContentOffsetY(
+        let maxOffset = max(0, scrollView.contentSize.height - scrollView.bounds.height)
+        let cellHeight = cellHeight(for: surface)
+        let target = GhosttyPaneScrollGeometry.restingContentOffsetY(
             target: targetContentOffset.pointee.y,
-            cellHeight: cellHeight(for: surface),
-            maxContentOffsetY: maxOffset
+            cellHeight: cellHeight,
+            maxContentOffsetY: maxOffset,
+            slide: scrollView.contentInset.bottom
         )
+        targetContentOffset.pointee.y = target
+        // Left resting part of the way down the slid rows: that much of the slide stands.
+        if target > maxOffset {
+            slide.rest(at: target - maxOffset, cellHeight: cellHeight)
+        }
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -473,6 +628,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     static let redrawSettleCrossfade: TimeInterval = 0.12
 
     private func synchronizeRendererRecovery() {
+        // A recovered renderer publishes on a new layer.
+        observeRendererFrames()
         guard let surface else {
             rendererRecoveryImageView.image = nil
             rendererRecoveryImageView.isHidden = true
@@ -532,13 +689,21 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             return
         }
 
+        updateSlide()
         withProgrammaticScrollSynchronization {
             synchronizeContentSize(contentSize)
-            let offsetY = GhosttyPaneScrollGeometry.contentOffsetY(
+            if scrollView.contentInset.bottom != slide.offset {
+                scrollView.contentInset.bottom = slide.offset
+            }
+            var offsetY = GhosttyPaneScrollGeometry.contentOffsetY(
                 for: surface.scrollState,
                 cellHeight: cellHeight,
                 maxContentOffsetY: maxOffsetY
             )
+            // At the bottom the scroll view rests past its content by the slide, which lifts the surface.
+            if Self.isAtBottom(surface.scrollState) {
+                offsetY = maxOffsetY + slide.offset
+            }
             applyProgrammaticContentOffset(CGPoint(x: 0, y: offsetY))
             lastSentViewportScrollPosition = GhosttyPaneScrollGeometry.position(for: surface.scrollState)
             pinSurfaceToVisibleBounds()
@@ -556,7 +721,14 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         surface: GhosttyManagedSurface,
         viewportSize: CGSize
     ) {
-        let origin = CGPoint(x: scrollView.contentOffset.x, y: scrollView.contentOffset.y)
+        // In the slide's room past the content's bottom the surface rises with the offset. Hit testing follows the
+        // surface's frame.
+        let lift = GhosttyPaneScrollGeometry.surfaceLift(
+            contentOffsetY: scrollView.contentOffset.y,
+            maxContentOffsetY: scrollView.contentSize.height - viewportSize.height,
+            slide: slide.offset
+        )
+        let origin = CGPoint(x: scrollView.contentOffset.x, y: scrollView.contentOffset.y - lift)
         let frame = CGRect(origin: origin, size: viewportSize)
         guard surface.view.frame != frame else { return }
         surface.view.frame = frame
@@ -579,6 +751,88 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         isApplyingProgrammaticUpdate = true
         body()
         isApplyingProgrammaticUpdate = wasApplying
+    }
+
+    private static func isAtBottom(_ state: GhosttySurfaceScrollState) -> Bool {
+        state.offset >= state.maxRow
+    }
+
+    // MARK: Slide
+
+    /// Takes the cover and the latest frame's rows into the slide; true when it changed. While the pane is scrolled
+    /// up its frames show history, so only the cover counts then.
+    @discardableResult
+    private func updateSlide() -> Bool {
+        guard let surface else { return false }
+        observeRendererFrames()
+        let rows = Self.isAtBottom(surface.scrollState) ? currentFrameRows() : nil
+        let previous = slide.offset
+        let cellHeight = cellHeight(for: surface)
+        guard slide.update(rows: rows, cover: coverHeight, visibleHeight: coverVisibleHeight, cellHeight: cellHeight)
+        else { return false }
+        VoiceMuxLog.debug(.terminal, "pane.slid", [
+            "rows": cellHeight > 0 ? Int((slide.offset / cellHeight).rounded()) : 0,
+            "previous_rows": cellHeight > 0 ? Int((previous / cellHeight).rounded()) : 0,
+            "cover": Int(coverHeight.rounded()),
+            "cursor_bottom": rows?.cursorBottom.map { Int($0.rounded()) } ?? -1,
+            "since_cover_ms": Int(((CACurrentMediaTime() - TerminalBottomCover.changedAt) * 1000).rounded()),
+        ])
+        return true
+    }
+
+    /// Watches the renderer's layer that the surface shows now, if it isn't already.
+    private func observeRendererFrames() {
+        let layer = surface.flatMap { GhosttyIOSurfaceFrame.rendererLayer(in: $0.view.layer) }
+        guard layer !== observedRendererLayer || (layer != nil) != (rendererFrameObservation != nil) else { return }
+        rendererFrameObservation = nil
+        observedRendererLayer = layer
+        lastFrameRowsData = nil
+        guard let layer else { return }
+        let owner = GhosttyPaneFrameObserverReference(self)
+        // Ghostty sets a frame's rows and then its contents on main, so this runs in that step and the slide
+        // moves with the frame. Any other thread hops.
+        rendererFrameObservation = layer.observe(\.contents, options: []) { _, _ in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { owner.container?.rendererDidPublishFrame() }
+            } else {
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { owner.container?.rendererDidPublishFrame() }
+                }
+            }
+        }
+    }
+
+    /// A new frame is on screen. Most frames leave its rows as they were, and change nothing here.
+    private func rendererDidPublishFrame() {
+        guard let layer = observedRendererLayer else { return }
+        let data = layer.value(forKey: GhosttyFrameRows.layerKey) as? Data
+        guard data != lastFrameRowsData else { return }
+        lastFrameRowsData = data
+        guard !isActiveViewportScrollInteraction, updateSlide() else { return }
+        UIView.performWithoutAnimation { synchronizeFromSurface() }
+    }
+
+    /// The rows of the frame on screen, in points; nil before the first frame or when they can't be read, which
+    /// leaves the slide as it is.
+    private func currentFrameRows() -> GhosttyFrameRows? {
+        guard let layer = observedRendererLayer, layer.contents != nil else { return nil }
+        let value = layer.value(forKey: GhosttyFrameRows.layerKey)
+        guard let data = value as? Data else {
+            Self.logFrameRowsFailure(reason: value == nil ? "missing" : "notData", error: nil)
+            return nil
+        }
+        do {
+            return try GhosttyFrameRows(data).points(scale: displayScale)
+        } catch {
+            Self.logFrameRowsFailure(reason: "undecodable", error: error)
+            return nil
+        }
+    }
+
+    private static func logFrameRowsFailure(reason: String, error: (any Error)?) {
+        guard !hasLoggedFrameRowsFailure else { return }
+        hasLoggedFrameRowsFailure = true
+        VoiceMuxLog.error(.terminal, "frameRows.unreadable", ["reason": reason], error: error)
     }
 
     private func cellHeight(for surface: GhosttyManagedSurface) -> CGFloat {
@@ -826,4 +1080,13 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         physicsReportedOffsetY = nil
     }
 
+}
+
+/// The container a renderer layer's observation reports to, held weakly so the observation never keeps it.
+private final class GhosttyPaneFrameObserverReference: @unchecked Sendable {
+    weak var container: GhosttyPaneScrollContainerView?
+
+    init(_ container: GhosttyPaneScrollContainerView) {
+        self.container = container
+    }
 }

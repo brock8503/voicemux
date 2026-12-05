@@ -222,6 +222,7 @@ final class VoiceMuxLogTestTap: @unchecked Sendable {
     static let events: Set<String> = [
         "clientSize.sent", "pane.resized", "redraw.settled", "redraw.position", "redraw.holdFailed",
         "anchor.restored", "anchor.reapplied", "anchor.found", "anchor.released", "anchor.skipped",
+        "pane.slid",
     ]
     /// How many lines are kept; the oldest go first.
     static let limit = 150

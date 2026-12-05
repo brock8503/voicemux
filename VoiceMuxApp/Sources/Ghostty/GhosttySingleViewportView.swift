@@ -311,6 +311,10 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             self, selector: #selector(bottomOverscanDidChange),
             name: TerminalTopOverscan.didChange, object: nil
         )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(bottomCoverDidChange),
+            name: TerminalBottomCover.didChange, object: nil
+        )
         panRecognizer.delegate = self
         surfaceTapRecognizer.require(toFail: selectionLongPressRecognizer)
         surfaceTapRecognizer.require(toFail: arrowRegripRecognizer)
@@ -547,6 +551,24 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         setNeedsLayout()
     }
 
+    /// The panes slide as soon as the cover changes, in the same main-thread turn as the screen takes the keyboard's
+    /// end frame, rather than at the next layout pass. Their frames don't change with the cover.
+    @objc private func bottomCoverDidChange() {
+        UIView.performWithoutAnimation {
+            for container in containersBySurfaceID.values {
+                updateCover(of: container, frame: container.frame)
+            }
+        }
+    }
+
+    /// Each pane slides by what covers its own rows; the container clips, so a slid pane hides only its own top rows.
+    private func updateCover(of container: GhosttyPaneScrollContainerView, frame: CGRect) {
+        let cover = GhosttyPaneScrollGeometry.paneCover(
+            paneFrame: frame, terminalBottom: bounds.maxY, cover: TerminalBottomCover.points
+        )
+        container.updateCover(height: cover.cover, visibleHeight: cover.visibleHeight)
+    }
+
     private func layoutVisibleSurfaces() {
         let startedAt = GhosttyRuntimeTrace.perfEnabled
             ? GhosttyRuntimeTrace.nowNanos()
@@ -601,8 +623,12 @@ private final class GhosttyCompositeViewportContainerView: UIView,
                     targetFrame.origin.y -= above
                     targetFrame.size.height += above
                 }
-                guard container.frame != targetFrame else { continue }
+                guard container.frame != targetFrame else {
+                    updateCover(of: container, frame: targetFrame)
+                    continue
+                }
                 container.frame = targetFrame
+                updateCover(of: container, frame: targetFrame)
                 container.layoutIfNeeded()
                 changed = true
             }
