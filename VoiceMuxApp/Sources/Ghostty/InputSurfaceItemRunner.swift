@@ -52,6 +52,8 @@ struct InputSurfaceItemRunner {
     /// A modifier key arms or lets go of its modifier; any other key goes to the terminal.
     @discardableResult
     func runKey(_ key: TerminalToolbarKey) -> Bool {
+        // The toolbar shows shell history as its menu; as a key it does nothing.
+        if key == .history { return false }
         if let modifier = key.modifier {
             guard toggleModifier(modifier) else {
                 Self.logRunFailure(kind: "key", name: key.rawValue, reason: "modifierRefused")

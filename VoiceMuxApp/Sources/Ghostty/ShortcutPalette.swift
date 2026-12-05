@@ -13,8 +13,13 @@ struct ShortcutPalette: View {
     var runAlias: (TmuxAlias) -> Bool = { _ in false }
     /// Shows what one of the server's aliases sends.
     var showAliasDetail: (TmuxAlias) -> Void = { _ in }
+    /// The focused pane's shell history, a tab after the others, and where a picked command goes. Nil without a
+    /// tmux session.
+    var shellHistory: (source: ShellHistorySource, onPick: (String) -> Void)? = nil
 
     @State private var pendingDelete: Shortcut?
+    /// Whether the shell history tab is shown, in place of the selected one.
+    @State private var showsShellHistory = false
     /// The tmux collection shown, when one is: kept here rather than in the store, as it belongs to a server.
     @State private var tmuxSelection: String?
 
@@ -63,8 +68,11 @@ struct ShortcutPalette: View {
     }
 
     private var isFavoritesEmpty: Bool {
-        selectedTab == .store(.favorites) && selectedShortcuts.isEmpty && selectedAliases.isEmpty
+        !isShowingShellHistory && selectedTab == .store(.favorites) && selectedShortcuts.isEmpty
+            && selectedAliases.isEmpty
     }
+
+    private var isShowingShellHistory: Bool { showsShellHistory && shellHistory != nil }
 
     private var selectedTab: ShortcutPaletteTab {
         let tabs = source.tabs
@@ -83,18 +91,25 @@ struct ShortcutPalette: View {
                             ShortcutPaletteTabButton(
                                 tab: storeTab,
                                 snapshot: store.snapshot,
-                                isSelected: selectedTab == tab
+                                isSelected: !isShowingShellHistory && selectedTab == tab
                             ) {
                                 tmuxSelection = nil
+                                showsShellHistory = false
                                 store.update { $0.setLastSelectedTab(storeTab) }
                             }
                         case .tmux(let id):
                             if let collection = source.collection(id) {
-                                TmuxCollectionTabButton(collection: collection, isSelected: selectedTab == tab) {
+                                TmuxCollectionTabButton(
+                                    collection: collection, isSelected: !isShowingShellHistory && selectedTab == tab
+                                ) {
                                     tmuxSelection = id
+                                    showsShellHistory = false
                                 }
                             }
                         }
+                    }
+                    if shellHistory != nil {
+                        ShellHistoryTabButton(isSelected: isShowingShellHistory) { showsShellHistory = true }
                     }
                 }
                 .padding(4)
@@ -120,7 +135,14 @@ struct ShortcutPalette: View {
 
     @ViewBuilder
     private var paletteContent: some View {
-        if isFavoritesEmpty {
+        if isShowingShellHistory, let shellHistory {
+            ShellHistoryPaletteList(
+                cache: shellHistory.source.cache,
+                pane: shellHistory.source.focusedPane(),
+                serverName: shellHistory.source.serverName,
+                pick: shellHistory.onPick
+            )
+        } else if isFavoritesEmpty {
             EmptyFavoritesView(addShortcut: onAddShortcut)
         } else {
             ShortcutGridView(
@@ -340,6 +362,97 @@ private struct TmuxCollectionTabButton: View {
         }
         .accessibilityLabel("\(collection.title), tmux")
         .accessibilityIdentifier("terminal.shortcuts.tab.tmux.\(collection.id)")
+    }
+}
+
+/// The shell history tab: a clock, as the toolbar's history key has.
+private struct ShellHistoryTabButton: View {
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "clock")
+                .font(.system(size: 14, weight: .semibold))
+        }
+        .buttonStyle(.plain)
+        .frame(width: 38, height: 34)
+        .contentShape(Capsule())
+        .foregroundStyle(isSelected ? Color.primary.opacity(0.88) : Color.secondary.opacity(0.78))
+        .background(isSelected ? ShortcutPaletteStyle.embeddedFill : Color.clear, in: Capsule())
+        .overlay {
+            if isSelected {
+                Capsule()
+                    .stroke(ShortcutPaletteStyle.embeddedStroke, lineWidth: 1)
+            }
+        }
+        .accessibilityLabel(TerminalToolbarKey.history.settingsTitle)
+        .accessibilityIdentifier("terminal.shortcuts.tab.history")
+    }
+}
+
+/// The focused pane's recent commands, newest first under the shell and server: a tap puts one at the prompt, or
+/// in the composer when it's open, without Enter. It shows what `ShellHistoryCache` holds, as the history key's
+/// menu does.
+private struct ShellHistoryPaletteList: View {
+    @ObservedObject var cache: ShellHistoryCache
+    let pane: TmuxPaneID?
+    let serverName: String
+    let pick: (String) -> Void
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .task(id: pane) {
+                if let pane { cache.prefetch(pane) }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch pane.map(cache.state(for:)) ?? .unavailable(.notAShell) {
+        case .loaded(let history) where !history.entries.isEmpty:
+            VStack(alignment: .leading, spacing: 6) {
+                Text(ShellHistory.header(shell: history.shell, serverName: serverName, limit: cache.historyLimit))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.secondary.opacity(0.78))
+                    .padding(.horizontal, 4)
+                ScrollView {
+                    LazyVStack(spacing: 4) {
+                        ForEach(Array(history.entries.enumerated()), id: \.offset) { index, command in
+                            Button {
+                                pick(command)
+                            } label: {
+                                Text(ShellHistoryMenuButton.menuTitle(command))
+                                    .font(GhosttyShortcutTypography.shortcutCommandCompact)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 34)
+                            }
+                            .buttonStyle(ShortcutTileButtonStyle())
+                            .accessibilityIdentifier("terminal.shortcuts.history.entry.\(index)")
+                        }
+                    }
+                }
+            }
+        case .loaded:
+            note(ShellHistoryMenuButton.emptyTitle)
+        case .loading:
+            note(ShellHistoryMenuButton.loadingTitle)
+        case .unavailable(.notAShell):
+            note(ShellHistoryMenuButton.notAShellTitle)
+        case .unavailable(.failed):
+            note(ShellHistoryMenuButton.failedTitle)
+        }
+    }
+
+    private func note(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 13))
+            .foregroundStyle(Color.secondary.opacity(0.78))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityIdentifier("terminal.shortcuts.history.note")
     }
 }
 

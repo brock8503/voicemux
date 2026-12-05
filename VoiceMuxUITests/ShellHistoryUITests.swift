@@ -1,0 +1,175 @@
+import XCTest
+
+/// The toolbar's shell history key opens a menu of the focused pane's recent commands, as the alias menus open
+/// theirs. A pick puts the command at the prompt without Enter. With the composer open, its row's history key
+/// puts a pick in the draft; the shortcut palette's History tab lists the same commands. The
+/// simulated server's pane runs zsh, and its history comes from `VOICEMUX_UI_TEST_SHELL_HISTORY`.
+final class ShellHistoryUITests: VoiceMuxUITestCase {
+    private static let commands = ["ls -la", "make test", "git status --short"]
+
+    /// Shell history first, so it's on the first page whatever the width.
+    private func launch(historyDelayMs: Int = 0, toolbarKeys: String = "history,escape") {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TOOLBAR_KEYS"] = toolbarKeys
+        app.launchEnvironment["VOICEMUX_UI_TEST_SHELL_HISTORY"] = Self.commands.joined(separator: "\u{1e}")
+        app.launchEnvironment["VOICEMUX_UI_TEST_SHELL_HISTORY_DELAY_MS"] = String(historyDelayMs)
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_INPUT_PROBE"] = "1"
+        // Without tmux options the simulated server leaves the session's commands unanswered, and the pane's
+        // shell is asked of tmux with one.
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = "{}"
+        launchSeededSimulatorTerminal()
+        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitForExistence(timeout: 10))
+    }
+
+    private var historyKey: XCUIElement { app.buttons["terminal.toolbar-key.0"] }
+
+    /// A command in an open history menu, by its title: the menu is UIKit's, whose rows carry no identifiers.
+    private func entry(_ newestFirst: Int) -> XCUIElement {
+        app.buttons[Self.commands.reversed()[newestFirst]]
+    }
+
+    private var receivedInput: XCUIElement {
+        app.descendants(matching: .any)["simulated-tmux.received-input"].firstMatch
+    }
+
+    private func screenshot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    /// The menu opens with the commands already read, newest nearest the key, under the shell and server.
+    func testTheMenuListsThePanesCommandsNewestNearestTheKey() {
+        launch()
+        XCTAssertEqual(historyKey.label, "Shell History")
+        let newest = entry(0)
+        // Read ahead when the key appeared; a first open may still beat it, as a slow server's would.
+        for _ in 0..<3 where !newest.exists {
+            historyKey.tap()
+            if newest.waitForExistence(timeout: 3) { break }
+            dismissMenu()
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+        }
+        XCTAssertTrue(newest.exists, "the menu has no commands")
+        XCTAssertEqual(newest.label, "git status --short")
+        XCTAssertEqual(entry(2).label, "ls -la")
+        let header = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'zsh · ' AND label ENDSWITH ' · last 50'")).firstMatch
+        XCTAssertTrue(header.exists, "no shell and server header")
+        XCTAssertGreaterThan(newest.frame.minY, entry(2).frame.minY, "the newest isn't nearest the key")
+        XCTAssertEqual(historyKey.value as? String, "Open", "the chevron didn't turn while the menu is open")
+        screenshot("shell-history-menu")
+        dismissMenu()
+        let closed = NSPredicate { _, _ in (self.historyKey.value as? String ?? "") != "Open" }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: closed, object: nil)], timeout: 3), .completed,
+            "the chevron didn't turn back when the menu closed"
+        )
+        screenshot("shell-history-closed")
+    }
+
+    /// A slow server, though quicker than the cache's 10 s limit: the first open shows that the history is
+    /// loading, and a later one shows the commands.
+    func testAFirstOpenBeforeTheReadEndsSaysItsLoading() {
+        launch(historyDelayMs: 7_000)
+        historyKey.tap()
+        let note = app.buttons["Loading history…"]
+        XCTAssertTrue(note.waitForExistence(timeout: 3), "the menu didn't say it's loading")
+        screenshot("shell-history-loading")
+        dismissMenu()
+
+        var opened = false
+        let deadline = Date().addingTimeInterval(25)
+        while !opened, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(2))
+            historyKey.tap()
+            opened = entry(0).waitForExistence(timeout: 2)
+            if !opened { dismissMenu() }
+        }
+        XCTAssertTrue(opened, "a later open never listed the commands")
+        XCTAssertEqual(entry(0).label, "git status --short")
+    }
+
+    /// Picked with the composer closed, the command is typed at the prompt, and nothing runs it.
+    func testAPickTypesTheCommandWithoutEnter() {
+        launch()
+        openMenuWithCommands()
+        entry(1).tap()
+
+        XCTAssertTrue(receivedInput.waitForExistence(timeout: 5), "tmux received nothing")
+        let typed = expectation(for: NSPredicate(format: "value == %@", "make test"), evaluatedWith: receivedInput)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [typed], timeout: 5), .completed,
+            "tmux received \(String(describing: receivedInput.value)), not the command alone"
+        )
+    }
+
+    /// With the composer open the toolbar gives way to it; its row's history key (there by default) puts a pick
+    /// in the draft, and nothing goes to the pane.
+    func testAPickFromTheComposerRowGoesIntoTheDraft() {
+        launch()
+        let toggle = app.buttons["terminal.composer.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.tap()
+        let field = app.textViews["terminal.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the composer didn't open")
+        let rowKey = app.buttons["terminal.composer.item.0"]
+        XCTAssertTrue(rowKey.waitForExistence(timeout: 5), "the composer row has no history key")
+        XCTAssertEqual(rowKey.label, "Shell History")
+
+        let newest = app.buttons["git status --short"]
+        openUntil(newest, by: rowKey)
+        screenshot("shell-history-composer-row")
+        newest.tap()
+
+        let drafted = expectation(for: NSPredicate(format: "value == %@", "git status --short"), evaluatedWith: field)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [drafted], timeout: 5), .completed, "the draft is \(String(describing: field.value))"
+        )
+        XCTAssertFalse((receivedInput.value as? String ?? "").contains("git"), "the pick went to the pane")
+    }
+
+    /// The shortcut palette's History tab lists the pane's commands newest first; a tap types one at the prompt.
+    func testThePalettesHistoryTabPicksACommand() {
+        launch(toolbarKeys: "escape,history")
+        let escape = app.buttons["terminal.toolbar-key.0"]
+        escape.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
+        let tab = app.buttons["terminal.shortcuts.tab.history"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 5), "the palette has no History tab")
+        tab.tap()
+
+        let newest = app.buttons["terminal.shortcuts.history.entry.0"]
+        XCTAssertTrue(newest.waitForExistence(timeout: 15), "the History tab lists no commands")
+        XCTAssertEqual(newest.label, "git status --short")
+        screenshot("shell-history-palette")
+        app.buttons["terminal.shortcuts.history.entry.2"].tap()
+
+        XCTAssertTrue(receivedInput.waitForExistence(timeout: 5), "tmux received nothing")
+        let typed = expectation(for: NSPredicate(format: "value == %@", "ls -la"), evaluatedWith: receivedInput)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [typed], timeout: 5), .completed,
+            "tmux received \(String(describing: receivedInput.value)), not the command alone"
+        )
+    }
+
+    // MARK: Helpers
+
+    /// Opens `menu` until `entry` is in it: the history is read ahead, and a first open may beat the read.
+    private func openUntil(_ entry: XCUIElement, by menu: XCUIElement) {
+        let deadline = Date().addingTimeInterval(30)
+        while Date() < deadline {
+            menu.tap()
+            if entry.waitForExistence(timeout: 3) { return }
+            dismissMenu()
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+        }
+        XCTFail("the menu never listed the commands")
+    }
+
+    private func openMenuWithCommands() {
+        openUntil(entry(0), by: historyKey)
+    }
+
+    private func dismissMenu() {
+        app.otherElements["terminal.screen"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+    }
+}

@@ -1806,7 +1806,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             settingsForm.swipeUp()
         }
         XCTAssertTrue(toolbarKeys.waitForExistence(timeout: 2))
-        XCTAssertEqual(toolbarKeys.value as? String, "Control, Escape, Tab, Shift-Tab, Shift, Alt")
+        XCTAssertEqual(toolbarKeys.value as? String, "Control, Escape, Alt, Shift, Tab, Shell History")
         attachScreenshot(named: "settings-toolbar-keys-row-default")
         toolbarKeys.tap()
 
@@ -1816,7 +1816,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let third = app.buttons["settings.toolbar-keys.slot.2"]
         XCTAssertEqual(first.value as? String, "Control")
         XCTAssertEqual(second.value as? String, "Escape")
-        XCTAssertEqual(third.value as? String, "Tab")
+        XCTAssertEqual(third.value as? String, "Alt")
         attachScreenshot(named: "settings-toolbar-keys-default")
 
         first.tap()
@@ -1856,7 +1856,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         XCTAssertEqual(first.value as? String, "Control")
         XCTAssertEqual(second.value as? String, "Escape")
-        XCTAssertEqual(third.value as? String, "Tab")
+        XCTAssertEqual(third.value as? String, "Alt")
         XCTAssertFalse(reset.exists)
         attachScreenshot(named: "settings-toolbar-keys-reset")
     }
@@ -2234,8 +2234,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
-    /// The bytes the second key page sends, read raw in the pane: a swipe that starts on a key sends nothing, and
-    /// Shift-Tab, Alt, Shift and Alt+Return send what a terminal sends for them.
+    /// The bytes the default toolbar's keys send, read raw in the pane: a swipe that starts on a key sends nothing,
+    /// Alt, Alt+Return and Shift send what a terminal sends for them, and a hold on the first key opens Shortcuts
+    /// and sends nothing. (Shift-Tab left the default for shell history; on an iPhone 17 the six keys fit a page.)
     func testLiveToolbarKeyPagesSendTheirBytesWhenConfigured() throws {
         let sessionName = try generatedLiveLatencySessionName("key-pages")
         defer {
@@ -2271,25 +2272,22 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         expectBytes("SWIPE_SENDS_NOTHING", "b\"\"") {
             swipeToolbarKeys(from: keys[1], toLeft: true)
-            XCTAssertTrue(waitUntilOnShownPage(keys[3]))
-        }
-        expectBytes("SHIFT_TAB", "b\"\\x1b[Z\"") {
-            keys[3].tap()
+            XCTAssertTrue(waitUntilOnShownPage(keys[0]))
         }
         expectBytes("ALT_B", "b\"\\x1bb\"") {
-            keys[5].tap()
+            keys[2].tap()
             app.typeText("b")
         }
         expectBytes("SHIFT_A", "b\"A\"") {
-            keys[4].tap()
+            keys[3].tap()
             app.typeText("a")
         }
         expectBytes("ALT_RETURN", "b\"\\x1b\\r\"") {
-            keys[5].tap()
+            keys[2].tap()
             app.typeText("\n")
         }
         expectBytes("HOLD_SENDS_NOTHING", "b\"\"") {
-            keys[3].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
+            keys[0].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
             XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitForExistence(timeout: 2))
             app.otherElements["terminal.screen"]
                 .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))

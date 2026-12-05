@@ -206,6 +206,19 @@ final class TmuxScreenModel: ObservableObject {
         }
     }
 
+    /// The program in the foreground of `paneID`: its shell while it's at the prompt. The pane's app, as the
+    /// titles query last read it, when that names a shell; else tmux is asked, since a server's
+    /// `@voicemux-app-format` can make the app something other than the program.
+    func paneCurrentCommand(_ paneID: TmuxPaneID) async throws -> String {
+        if let app = terminalScreenAdapter.paneApps[paneID], ShellHistoryShell(paneCurrentCommand: app) != nil {
+            return app
+        }
+        guard let controller = session?.controller else {
+            throw TmuxSessionController.PaneCurrentDirectoryError.paneUnavailable
+        }
+        return try await controller.paneCurrentCommand(for: paneID)
+    }
+
     /// The current directory of the pane `surfaceID` shows, which tmux is asked for when a preview loads.
     func paneCurrentDirectory(from surfaceID: UUID) -> @Sendable () async throws -> String {
         guard let controller = session?.controller,
@@ -506,7 +519,8 @@ final class TmuxScreenModel: ObservableObject {
         focusedPaneID.flatMap { terminalScreenAdapter.paneApps[$0] }
     }
 
-    private var focusedPaneID: TmuxPaneID? {
+    /// The pane the session's active window is on.
+    var focusedPaneID: TmuxPaneID? {
         guard let topology = session?.topology,
               let windowID = topology.activeWindowID
         else { return nil }

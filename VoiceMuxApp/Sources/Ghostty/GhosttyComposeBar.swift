@@ -46,6 +46,8 @@ struct GhosttyComposeBarOptions {
     /// Runs a row item, or an entry of a row menu: an insert alias into this composer's draft, anything else to
     /// the pane.
     var onRunRowItem: ((InputSurfaceItem) -> Void)?
+    /// The shell history key's menu, when the row has the key: its source, and where a picked command goes.
+    var shellHistory: (source: ShellHistorySource, onPick: (String) -> Void)?
 
     static var terminal: GhosttyComposeBarOptions { GhosttyComposeBarOptions() }
 
@@ -786,7 +788,19 @@ struct GhosttyComposeBar: View {
                     )
                     let identifier = options.identifier(".item.\(index)")
                     let hint = GhosttyKeyboardChromeSizing.toolbarItemAccessibilityHint(item)
-                    if case .menu(let menu) = item.action {
+                    if case .key(.history) = item.action, let shellHistory = options.shellHistory {
+                        ShellHistoryMenuButton(
+                            item: item,
+                            cache: shellHistory.source.cache,
+                            pane: shellHistory.source.focusedPane(),
+                            serverName: shellHistory.source.serverName,
+                            accessibilityIdentifier: identifier,
+                            accessibilityHint: hint,
+                            width: width,
+                            isEnabled: allowsInput,
+                            onPick: shellHistory.onPick
+                        )
+                    } else if case .menu(let menu) = item.action {
                         InputSurfaceMenuButton(
                             item: item,
                             menu: menu,

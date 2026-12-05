@@ -1330,6 +1330,7 @@ private struct ActiveTerminalSessionView: View {
             isTerminalCovered: isAppSheetPresented || previewSession.isPresented,
             shortcutStore: shortcutStore,
             attachmentTransferServiceFactory: entry.attachmentTransferServiceFactory,
+            shellHistory: entry.shellHistory,
             onPreviewSelection: previewSelectionHandler,
             onReconnect: onReconnect,
             onCloseSession: onCloseSession,

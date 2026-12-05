@@ -81,6 +81,12 @@ final class TmuxVoiceMuxConfigListTests: XCTestCase {
         XCTAssertFalse(config.definesAny(.composer))
     }
 
+    func testShellHistoryIsTheHistKey() {
+        let config = TmuxVoiceMuxConfig.parse(["@voicemux-toolbar-default": "esc hist"])
+        XCTAssertEqual(config.problems, [])
+        XCTAssertEqual(config.toolbars["default"], [.key(.escape, label: nil), .key(.history, label: nil)])
+    }
+
     func testUnknownReferenceDropped() {
         let config = TmuxVoiceMuxConfig.parse(["@voicemux-composer-claude": "@ultra esc"])
         XCTAssertEqual(codes(config), ["@voicemux-composer-claude unknown-reference"])

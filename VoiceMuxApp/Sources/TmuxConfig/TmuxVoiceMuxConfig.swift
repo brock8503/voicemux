@@ -148,6 +148,7 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
         "ctrl": .control, "shift": .shift, "alt": .alt, "esc": .escape, "tab": .tab, "shift-tab": .shiftTab,
         "enter": .enter, "bs": .backspace, "del": .delete, "up": .arrowUp, "down": .arrowDown,
         "left": .arrowLeft, "right": .arrowRight, "home": .home, "end": .end, "pgup": .pageUp, "pgdn": .pageDown,
+        "hist": .history,
     ]
 
     /// Whether the server sets any `@voicemux-toolbar-*` (or `-composer-*`) option, which replaces the

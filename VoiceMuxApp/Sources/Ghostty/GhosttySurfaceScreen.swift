@@ -159,6 +159,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     /// The new screen of a reconnect that kept the last screen has drawn its panes.
     private let onReconnectedScreenDrawn: () -> Void
     private let attachmentTransferServiceFactory: @Sendable () -> any GhosttyAttachmentTransferService
+    private let shellHistory: ShellHistorySource?
     private let onPreviewSelection: ((UUID, TerminalPreviewCandidate) -> Void)?
     private static var maxAttachmentPhotoSelectionCount: Int { 10 }
     private static var tmuxPrefixFlushDelay: Duration { .milliseconds(750) }
@@ -172,6 +173,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         isTerminalCovered: Bool = false,
         shortcutStore: ShortcutStore,
         attachmentTransferServiceFactory: @escaping @Sendable () -> any GhosttyAttachmentTransferService,
+        shellHistory: ShellHistorySource? = nil,
         onPreviewSelection: ((UUID, TerminalPreviewCandidate) -> Void)? = nil,
         onReconnect: @escaping () -> Void,
         onCloseSession: @escaping () -> Void,
@@ -192,6 +194,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         self.isTerminalCovered = isTerminalCovered
         self.shortcutStore = shortcutStore
         self.attachmentTransferServiceFactory = attachmentTransferServiceFactory
+        self.shellHistory = shellHistory
         self.onPreviewSelection = onPreviewSelection
         self.onReconnect = onReconnect
         self.onCloseSession = onCloseSession
@@ -1266,8 +1269,22 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             onToggleKeyboard: toggleKeyboardChrome,
             onShowShortcuts: showShortcutPalette,
             onRunItem: runInputSurfaceItem,
-            composerContent: { selectedComposerBar() }
+            composerContent: { selectedComposerBar() },
+            shellHistory: shellHistory.map { source in (source, { pickShellHistoryCommand($0, source: source) }) }
         )
+    }
+
+    /// Puts a command picked from the shell history menu at the prompt, or in the composer when it's open, without
+    /// Enter, as an alias would; the pane's history is read again, since the command will likely run.
+    private func pickShellHistoryCommand(_ command: String, source: ShellHistorySource) {
+        let action: TmuxAliasAction = switch ShellHistoryInsertion.target(
+            for: command, isComposerOpen: isActiveComposerPresented
+        ) {
+        case .composer(let text): .insert(text)
+        case .pane(let text): .send([.text(text)])
+        }
+        runAlias(TmuxAlias(name: "shell-history", label: "History", symbol: nil, hint: nil, action: action, sourceText: ""))
+        if let pane = source.focusedPane() { source.cache.refresh(pane) }
     }
 
     /// Whether a sheet, drawer or panel is over the terminal's bottom chrome (the agent's dock, the toolbar keys
@@ -1365,6 +1382,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         var options = GhosttyComposeBarOptions.terminal
         options.rowItems = presentation.composerItems
         options.onRunRowItem = { item in runInputSurfaceItem(item) }
+        options.shellHistory = shellHistory.map { source in (source, { pickShellHistoryCommand($0, source: source) }) }
         return options
     }
 
@@ -1944,6 +1962,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     showAliasDetail: { alias in
                         isShortcutPalettePresented = false
                         presentAfterDockingAgent { aliasDetailRequest = TmuxAliasDetailRequest(alias: alias) }
+                    },
+                    shellHistory: shellHistory.map { source in
+                        (source, { pickShellHistoryCommand($0, source: source) })
                     }
                 )
                 .padding(.horizontal, 18)

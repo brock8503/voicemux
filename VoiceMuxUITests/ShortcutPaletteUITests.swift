@@ -173,9 +173,9 @@ final class ShortcutPaletteUITests: XCTestCase {
         app.buttons["Key, Esc"].tap()
         let tabOption = app.buttons.matching(
             NSPredicate(
-                format: "label == %@ AND identifier != %@",
+                format: "label == %@ AND NOT (identifier BEGINSWITH %@)",
                 "Tab",
-                "terminal.toolbar-key.2"
+                "terminal.toolbar-key."
             )
         ).firstMatch
         XCTAssertTrue(tabOption.waitForExistence(timeout: 2))

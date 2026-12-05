@@ -169,11 +169,34 @@ final class TerminalSettingsTests: XCTestCase {
         XCTAssertEqual(keys.compactSummary, "esc · esc · pgdn")
     }
 
-    func testDefaultToolbarHasSixKeys() {
-        XCTAssertEqual(TerminalToolbarKeys.default.values, [.control, .escape, .tab, .shiftTab, .shift, .alt])
-        XCTAssertEqual(TerminalToolbarKeys.default.compactSummary, "ctrl · esc · tab +3")
-        XCTAssertEqual(TerminalToolbarKeys.default.summary, "Control, Escape, Tab, Shift-Tab, Shift, Alt")
+    func testDefaultToolbarHasShellHistoryAfterTab() {
+        XCTAssertEqual(TerminalToolbarKeys.default.values, [.control, .escape, .alt, .shift, .tab, .history])
+        XCTAssertEqual(TerminalToolbarKeys.default.compactSummary, "ctrl · esc · alt +3")
+        XCTAssertEqual(
+            TerminalToolbarKeys.default.summary, "Control, Escape, Alt, Shift, Tab, Shell History"
+        )
         XCTAssertEqual(TerminalToolbarKeys.default.modifiers, [.control, .shift, .option])
+    }
+
+    /// Shell history opens its menu: it arms nothing and sends no key of its own.
+    func testShellHistoryIsAKeyThatSendsNothing() {
+        XCTAssertNil(TerminalToolbarKey.history.modifier)
+        XCTAssertNil(TerminalToolbarKey.history.shortcutKey)
+        XCTAssertEqual(TerminalToolbarKey.history.toolbarTitle, "hist")
+        XCTAssertTrue(TerminalToolbarKey.sendingKeys.contains(.history), "Settings lists it with the keys")
+    }
+
+    /// Settings saved with the toolbar as it came take the new default, with shell history and without Shift-Tab;
+    /// a toolbar the user changed stays theirs.
+    func testTheUnchangedOldDefaultGainsShellHistory() throws {
+        let unchanged = Data(#"{"keys":["control","escape","tab","shiftTab","shift","alt"]}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(TerminalToolbarKeys.self, from: unchanged), .default)
+
+        let changed = Data(#"{"keys":["control","escape","tab","shift","alt"]}"#.utf8)
+        XCTAssertEqual(
+            try JSONDecoder().decode(TerminalToolbarKeys.self, from: changed).values,
+            [.control, .escape, .tab, .shift, .alt]
+        )
     }
 
     func testToolbarKeysAddRemoveAndMoveButKeepOne() {
@@ -198,7 +221,7 @@ final class TerminalSettingsTests: XCTestCase {
 
         let keys = try JSONDecoder().decode(TerminalToolbarKeys.self, from: data)
 
-        XCTAssertEqual(keys.values, [.escape, .control, .home, .shiftTab, .shift, .alt])
+        XCTAssertEqual(keys.values, [.escape, .control, .home, .shift, .tab, .history])
     }
 
     func testToolbarKeyPagesBecomeOneListAndSkipAPageWithAnUnknownKey() throws {

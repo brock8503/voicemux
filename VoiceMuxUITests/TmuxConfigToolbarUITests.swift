@@ -82,11 +82,12 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         XCTAssertEqual(field.value as? String, "git commit -m ")
     }
 
-    /// With no tmux config the toolbar is the built-in one, as before: Control, Escape and Tab first, by their
+    /// With no tmux config the toolbar is the built-in one: Control, Escape and Alt first, by their
     /// names, Control still arming.
     func testNoTmuxConfigKeepsTheBuiltInToolbar() {
         launchWithTmuxOptions([:])
-        XCTAssertEqual((0..<3).map { key($0).label }, ["Control", "Escape", "Tab"])
+        XCTAssertEqual((0..<3).map { key($0).label }, ["Control", "Escape", "Alt"])
+        saveScreenshot(named: "default-toolbar")
         key(0).tap()
         XCTAssertEqual(key(0).value as? String, "Armed")
         key(0).tap()

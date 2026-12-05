@@ -23,13 +23,25 @@ final class GhosttyPhoneChromeLayoutTests: XCTestCase {
     private let measure: (String) -> CGFloat = { CGFloat($0.count) * 7 }
 
     func testBuiltInKeysKeepTheirFixedWidth() {
-        for key in TerminalToolbarKey.allCases {
+        for key in TerminalToolbarKey.allCases where key != .history {
             let builtIn = item(.key(key), label: key.toolbarTitle, origin: .builtIn)
             XCTAssertEqual(
                 GhosttyKeyboardChromeSizing.toolbarItemWidth(builtIn, keyWidth: 44, measure: { _ in 500 }), 44,
                 key.rawValue
             )
         }
+    }
+
+    /// Shell history is a menu: its label and its chevron, as wide as they need.
+    func testShellHistoryHasRoomForItsChevron() {
+        let history = item(.key(.history), label: TerminalToolbarKey.history.toolbarTitle, origin: .builtIn)
+        let width = GhosttyKeyboardChromeSizing.toolbarItemWidth(history, keyWidth: 44, measure: measure)
+        XCTAssertEqual(
+            width,
+            4 * 7 + GhosttyKeyboardChromeSizing.toolbarMenuChevronWidth
+                + GhosttyKeyboardChromeSizing.toolbarLabelPadding * 2
+        )
+        XCTAssertGreaterThan(width, 44)
     }
 
     func testTextLabelGrowsToFitUpToSixteenCharacters() {

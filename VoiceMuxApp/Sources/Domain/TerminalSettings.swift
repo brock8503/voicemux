@@ -217,6 +217,8 @@ enum TerminalToolbarKey: String, CaseIterable, Codable, Sendable {
     case end
     case pageUp
     case pageDown
+    /// Opens the focused pane's shell history as a menu, in the alias menus' style; sends nothing itself.
+    case history
 
     /// Control, Shift and Alt, which apply to the next key instead of sending anything.
     static let modifierKeys = allCases.filter { $0.modifier != nil }
@@ -259,6 +261,8 @@ enum TerminalToolbarKey: String, CaseIterable, Codable, Sendable {
             "Page Up"
         case .pageDown:
             "Page Down"
+        case .history:
+            "Shell History"
         }
     }
 
@@ -298,6 +302,8 @@ enum TerminalToolbarKey: String, CaseIterable, Codable, Sendable {
             "pgup"
         case .pageDown:
             "pgdn"
+        case .history:
+            "hist"
         }
     }
 
@@ -318,7 +324,7 @@ enum TerminalToolbarKey: String, CaseIterable, Codable, Sendable {
     /// The key this sends, or nil for a modifier.
     var shortcutKey: ShortcutKey? {
         switch self {
-        case .control, .shift, .alt:
+        case .control, .shift, .alt, .history:
             nil
         case .shiftTab:
             .tab
@@ -335,7 +341,10 @@ enum TerminalToolbarKey: String, CaseIterable, Codable, Sendable {
 
 /// The toolbar's keys in order. The toolbar shows as many as fit at a time and pages through the rest. Never empty.
 struct TerminalToolbarKeys: Equatable, Codable, Sendable {
-    static let `default` = Self([.control, .escape, .tab, .shiftTab, .shift, .alt])
+    static let `default` = Self([.control, .escape, .alt, .shift, .tab, .history])
+    /// The default before shell history joined it, in Shift-Tab's place: settings saved with it unchanged take the
+    /// new one. Shift-Tab can still be added.
+    private static let defaultBeforeHistory: [TerminalToolbarKey] = [.control, .escape, .tab, .shiftTab, .shift, .alt]
 
     /// How many keys the settings' summary row names before it counts the rest.
     static let compactSummaryCount = 3
@@ -408,7 +417,7 @@ struct TerminalToolbarKeys: Equatable, Codable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         if container.contains(.keys) {
             let keys = try container.decode([DecodedKey].self, forKey: .keys).compactMap(\.key)
-            self.init(keys)
+            self.init(keys == Self.defaultBeforeHistory ? Self.default.values : keys)
         } else if container.contains(.pages) {
             let pages = try container.decode([DecodedPage].self, forKey: .pages).compactMap(\.keys)
             self.init(pages.flatMap { $0 })

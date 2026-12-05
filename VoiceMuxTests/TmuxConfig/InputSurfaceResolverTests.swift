@@ -137,10 +137,12 @@ final class InputSurfaceResolverTests: XCTestCase {
         XCTAssertEqual(ids(items).prefix(4), ["alias.compact.0", "alias.compact.1", "key.escape.2", "key.escape.3"])
     }
 
-    func testComposerMayBeEmpty() {
+    /// A composer row nobody set holds shell history; one the server sets to nothing for the app stays empty.
+    func testComposerHoldsShellHistoryUnlessTheServerEmptiesIt() {
         XCTAssertEqual(
-            InputSurfaceResolver.items(kind: .composer, profile: "claude", config: nil, settings: settings(), shortcuts: []),
-            []
+            InputSurfaceResolver.items(kind: .composer, profile: "claude", config: nil, settings: settings(), shortcuts: [])
+                .map(\.action),
+            [.key(.history)]
         )
         let config = TmuxVoiceMuxConfig.parse(["@voicemux-composer-claude": ""])
         XCTAssertEqual(
@@ -223,7 +225,7 @@ final class InputSurfaceResolverTests: XCTestCase {
         XCTAssertEqual(
             ids(InputSurfaceResolver.items(kind: .toolbar, profile: "zsh", config: nil, settings: device, shortcuts: [])),
             TerminalToolbarKeys.default.values.enumerated().map { "key.\($0.element.rawValue).\($0.offset)" }
-                + ["key.tab.6"]
+                + ["key.tab.\(TerminalToolbarKeys.default.count)"]
         )
     }
 

@@ -205,6 +205,7 @@ struct ActiveTerminalScreenEntry: Identifiable {
     let reconnectCarryover: GhosttyReconnectCarryover
     let attachmentTransferServiceFactory: @Sendable () -> any GhosttyAttachmentTransferService
     let terminalPreviewClientFactory: @Sendable () -> TerminalPreviewClient?
+    let shellHistory: ShellHistorySource?
 
     init(
         session: ActiveTerminalSession,
@@ -214,8 +215,10 @@ struct ActiveTerminalScreenEntry: Identifiable {
         runtime: TerminalRuntime,
         reconnectCarryover: GhosttyReconnectCarryover,
         attachmentTransferServiceFactory: @escaping @Sendable () -> any GhosttyAttachmentTransferService,
-        terminalPreviewClientFactory: @escaping @Sendable () -> TerminalPreviewClient?
+        terminalPreviewClientFactory: @escaping @Sendable () -> TerminalPreviewClient?,
+        shellHistory: ShellHistorySource? = nil
     ) {
+        self.shellHistory = shellHistory
         self.id = session.id
         self.instanceID = session.instanceID
         self.runtimeAttemptKey = TerminalRuntimeAttemptKey(session: session)
@@ -801,9 +804,44 @@ final class VoiceMuxRootModel: ObservableObject {
                 },
                 terminalPreviewClientFactory: { [dependencies, serverTarget] in
                     dependencies.makeTerminalPreviewClient(for: serverTarget)
-                }
+                },
+                shellHistory: shellHistorySource(for: session, runtime: runtime)
             )
         }
+    }
+
+    /// Each session's shell history, read ahead for the toolbar's history menu; kept across reconnects, whose
+    /// tmux server and panes are the same.
+    private var shellHistoryCaches: [SavedWorkspace.ID: ShellHistoryCache] = [:]
+
+    private func shellHistorySource(for session: ActiveTerminalSession, runtime: TerminalRuntime) -> ShellHistorySource {
+        let id = session.id
+        let target = runtime.target
+        let cache = shellHistoryCaches[id] ?? {
+            let cache = ShellHistoryCache(
+                paneCurrentCommand: { [weak self] pane in
+                    guard let self,
+                          let session = self.activeSessions.first(where: { $0.id == id }),
+                          case .tmux(let model)? = self.terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]
+                    else { throw TmuxSessionController.PaneCurrentDirectoryError.paneUnavailable }
+                    return try await model.paneCurrentCommand(pane)
+                },
+                read: { [dependencies] shell, limit in
+                    try await dependencies.readShellHistory(for: target, shell: shell, limit: limit)
+                }
+            )
+            shellHistoryCaches[id] = cache
+            return cache
+        }()
+        return ShellHistorySource(
+            cache: cache,
+            serverName: target.server.displayName,
+            focusedPane: {
+                switch runtime {
+                case .tmux(let model): model.focusedPaneID
+                }
+            }
+        )
     }
 
     /// Each session's last screen and held input across reconnects, which replace its screen.

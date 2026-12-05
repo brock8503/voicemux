@@ -41,7 +41,8 @@ struct InputSurfaceItem: Identifiable, Equatable {
 ///    the profile nor `default`), otherwise this device's own base list.
 /// 3. This device's additions for the profile, then those for every profile (`"*"`).
 /// 4. The toolbar is never empty: with nothing from the steps above, it shows the built-in default. The
-///    composer row may be empty.
+///    composer row, with nothing from them and no composer list on the server, holds shell history; with a
+///    server list that gives the app nothing, it is empty.
 enum InputSurfaceResolver {
     static let everyProfile = "*"
     static let defaultProfile = "default"
@@ -83,6 +84,10 @@ enum InputSurfaceResolver {
 
         if kind == .toolbar, entries.isEmpty {
             entries = TerminalToolbarKeys.default.values.map { Entry(action: .key($0), label: nil, origin: .builtIn) }
+        }
+        // A composer row nobody set holds shell history, so a past command can go into the draft.
+        if kind == .composer, entries.isEmpty, config?.definesAny(.composer) != true {
+            entries = [Entry(action: .key(.history), label: nil, origin: .builtIn)]
         }
         return entries.enumerated().map { index, entry in entry.item(at: index) }
     }

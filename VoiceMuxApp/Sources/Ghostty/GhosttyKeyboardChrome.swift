@@ -129,6 +129,10 @@ enum GhosttyKeyboardChromeSizing {
         keyWidth: CGFloat,
         measure: (String) -> CGFloat
     ) -> CGFloat {
+        if case .key(.history) = item.action {
+            let width = measure(item.label) + toolbarMenuChevronWidth
+            return max(keyWidth, ceil(width) + toolbarLabelPadding * 2)
+        }
         if case .key(let key) = item.action, item.label == key.toolbarTitle { return keyWidth }
         let widest = measure(String(repeating: "0", count: toolbarLabelMaxCharacters))
         var labelWidth = min(measure(item.label), widest)
@@ -146,6 +150,9 @@ enum GhosttyKeyboardChromeSizing {
     static func toolbarItemAccessibilityHint(_ item: InputSurfaceItem) -> String {
         switch item.action {
         case .key(let key):
+            if key == .history {
+                return "Lists this pane's recent shell commands, to put one at the prompt without running it."
+            }
             if key.modifier != nil {
                 return "Arms \(key.settingsTitle) for the next terminal input."
             }
@@ -330,6 +337,8 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     let onRunItem: (InputSurfaceItem) -> Bool
     let composerContent: () -> ComposerContent
     var allowsTerminalKeys = true
+    /// The shell history key's menu: its source, and where a picked command goes. Nil without a tmux session.
+    var shellHistory: (source: ShellHistorySource, onPick: (String) -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Set once the first-time glide has played, or once a swipe has found the other pages without it.
@@ -520,7 +529,21 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             ForEach(Array(page.values.enumerated()), id: \.offset) { slot, entry in
                 let item = entry.item
                 let isArmed = isArmed(item)
-                if case .menu(let menu) = item.action {
+                if case .key(.history) = item.action, let shellHistory {
+                    ShellHistoryMenuButton(
+                        item: item,
+                        cache: shellHistory.source.cache,
+                        pane: shellHistory.source.focusedPane(),
+                        serverName: shellHistory.source.serverName,
+                        accessibilityIdentifier: "terminal.toolbar-key.\(page.start + slot)",
+                        accessibilityHint: GhosttyKeyboardChromeSizing.toolbarItemAccessibilityHint(item),
+                        width: entry.width,
+                        touchInsets: insets[slot],
+                        isEnabled: areTerminalKeysUsable,
+                        onShowShortcuts: slot == 0 ? onShowShortcuts : nil,
+                        onPick: shellHistory.onPick
+                    )
+                } else if case .menu(let menu) = item.action {
                     InputSurfaceMenuButton(
                         item: item,
                         menu: menu,
