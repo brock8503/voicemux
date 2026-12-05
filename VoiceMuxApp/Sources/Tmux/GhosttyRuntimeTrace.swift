@@ -117,16 +117,22 @@ enum GhosttyRuntimeTrace {
         return result
     }
 
+    /// A per-event latency line (each SSH read, each write), for a developer's VOICEMUX_TRACE_LATENCY=1 only.
+    /// Detailed Logging keeps only milestones (`latencyMilestone`), so here `message` is not evaluated unless the
+    /// verbose launch mode is on: these lines run per chunk of terminal output.
     static func latency(_ message: @autoclosure () -> String) {
+        guard verboseLatencyEnabled else { return }
+        NSLog("VoiceMux latency t=%llu %@", nowNanos(), message())
+    }
+
+    /// A latency milestone (a probe sent or seen): VOICEMUX_TRACE_LATENCY in either mode logs it, and Detailed
+    /// Logging records it.
+    static func latencyMilestone(_ message: @autoclosure () -> String) {
         let isDetailed = VoiceMuxLog.isDetailed
         guard latencyEnabled || isDetailed else { return }
         let resolvedMessage = message()
-        // Detailed Logging keeps only the milestones, as the minimal launch mode does.
-        let isMinimal = isMinimalLatencyMessage(resolvedMessage)
-        if latencyEnabled, verboseLatencyEnabled || isMinimal {
-            NSLog("VoiceMux latency t=%llu %@", nowNanos(), resolvedMessage)
-        }
-        if isDetailed, isMinimal { VoiceMuxLog.trace(.terminal, "latency \(resolvedMessage)") }
+        if latencyEnabled { NSLog("VoiceMux latency t=%llu %@", nowNanos(), resolvedMessage) }
+        if isDetailed { VoiceMuxLog.trace(.terminal, "latency \(resolvedMessage)") }
     }
 
     static func tmuxViewport(_ message: @autoclosure () -> String) {
@@ -260,7 +266,7 @@ enum GhosttyRuntimeTrace {
         guard latencyEnabled else { return }
         let timestamp = submittedAt ?? nowNanos()
         latencyProbeStore.register(marker: marker, label: label, submittedAt: timestamp)
-        latency("probe_register label=\(label) marker=\(marker)")
+        latencyMilestone("probe_register label=\(label) marker=\(marker)")
     }
 
     static func registerLatencyMarkers(in text: String, label: String, submittedAt: UInt64? = nil) {
@@ -278,7 +284,7 @@ enum GhosttyRuntimeTrace {
         let now = nowNanos()
         let hits = latencyProbeStore.recordHits(in: data)
         for hit in hits {
-            latency(
+            latencyMilestone(
                 "probe_hit label=\(hit.label) marker=\(hit.marker) hit=\(hit.hitCount) source=\(source) bytes=\(data.count) offset=\(hit.offset) delta_ms=\(elapsedMilliseconds(from: hit.submittedAt, to: now)) preview=\(tracePreview(data, limit: 160))"
             )
             flowEventIfActive(
@@ -318,11 +324,6 @@ enum GhosttyRuntimeTrace {
                 return String(format: "\\x%02X", byte)
             }
             .joined()
-    }
-
-    private static func isMinimalLatencyMessage(_ message: String) -> Bool {
-        message.hasPrefix("probe_") ||
-            message.hasPrefix("debugLatencyProbe")
     }
 
     static let flowTraceEnabled = perfEnabled || latencyEnabled ||

@@ -79,7 +79,7 @@ final class GhosttyTerminalDebugLatencyProbeController {
                 label: "debug-input",
                 submittedAt: submittedAt
             )
-            GhosttyRuntimeTrace.latency(
+            GhosttyRuntimeTrace.latencyMilestone(
                 "debugLatencyProbe.input submit marker=\(marker) bytes=\(text.lengthOfBytes(using: .utf8))"
             )
             let result = sendInput(text)
@@ -101,7 +101,7 @@ final class GhosttyTerminalDebugLatencyProbeController {
                 label: "debug-key-echo",
                 submittedAt: submittedAt
             )
-            GhosttyRuntimeTrace.latency(
+            GhosttyRuntimeTrace.latencyMilestone(
                 "debugLatencyProbe.keyEcho submit marker=\(marker) characters=\(text.count) bytes=\(text.lengthOfBytes(using: .utf8))"
             )
             let result = sendInput(text)
@@ -114,21 +114,21 @@ final class GhosttyTerminalDebugLatencyProbeController {
             }
 
         case .splitRight:
-            GhosttyRuntimeTrace.latency("debugLatencyProbe.splitRight submit")
+            GhosttyRuntimeTrace.latencyMilestone("debugLatencyProbe.splitRight submit")
             if !split(GHOSTTY_SPLIT_DIRECTION_RIGHT).isQueued {
                 probe.markRejected()
             }
             statusMessage = nil
 
         case .splitDown:
-            GhosttyRuntimeTrace.latency("debugLatencyProbe.splitDown submit")
+            GhosttyRuntimeTrace.latencyMilestone("debugLatencyProbe.splitDown submit")
             if !split(GHOSTTY_SPLIT_DIRECTION_DOWN).isQueued {
                 probe.markRejected()
             }
             statusMessage = nil
 
         case .newWindow:
-            GhosttyRuntimeTrace.latency("debugLatencyProbe.newWindow submit")
+            GhosttyRuntimeTrace.latencyMilestone("debugLatencyProbe.newWindow submit")
             if !newWindow().isQueued {
                 probe.markRejected()
             }

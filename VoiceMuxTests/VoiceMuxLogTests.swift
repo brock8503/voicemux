@@ -210,6 +210,30 @@ final class VoiceMuxLogTests: XCTestCase {
         XCTAssertEqual(recorder.lines, ["composer.burst passes=3 max_ms=10.000 mean_ms=5.000 reason=idle"])
     }
 
+    /// A per-chunk latency line costs nothing with Detailed Logging on and no latency launch variable: its message is
+    /// never built. A milestone is still built and recorded.
+    func testDetailedLoggingBuildsOnlyLatencyMilestones() {
+        let settings = VoiceMuxLogSettings.shared
+        let wasDetailed = settings.isDetailed
+        settings.setDetailed(true)
+        defer { settings.setDetailed(wasDetailed) }
+        XCTAssertFalse(GhosttyRuntimeTrace.latencyEnabled, "run without VOICEMUX_TRACE_LATENCY")
+
+        var built: [String] = []
+        func message(_ text: String) -> String {
+            built.append(text)
+            return text
+        }
+        GhosttyRuntimeTrace.latency(message("ssh.channelRead bytes=1"))
+        XCTAssertEqual(built, [])
+
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+        GhosttyRuntimeTrace.latencyMilestone(message("debugLatencyProbe.splitRight submit"))
+        XCTAssertEqual(built, ["debugLatencyProbe.splitRight submit"])
+        XCTAssertTrue(written(store).contains("latency debugLatencyProbe.splitRight submit"))
+    }
+
     /// Without a developer's launch variable, a trace counts terminal bytes rather than showing them.
     func testTracePreviewsCountBytesInsteadOfShowingThem() {
         XCTAssertEqual(GhosttyRuntimeTrace.tracePreview(Data("secret output".utf8)), "[13 bytes]")
