@@ -28,6 +28,23 @@ final class AgentSheetLocationRowUITests: AgentUITestCase {
         swipeTheDrawerUpAndExpectTheRow()
     }
 
+    /// The row sits clear of the sheet's grabber, about 12 pt below it, as the terminal's row sits below the
+    /// status bar. The system grabber is 5 pt tall, 5 pt below the sheet's top.
+    func testTheRowSitsClearOfTheGrabber() {
+        launchWithAgentScript("live-on-start")
+        openAgentDrawer()
+        swipeTheDrawerUpAndExpectTheRow()
+        let sheet = app.otherElements["agent.voice"]
+        let row = app.buttons["agent.voice.navigation.title"]
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "sheet-row-gap"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        let gap = row.frame.minY - (sheet.frame.minY + 10)
+        XCTAssertEqual(gap, 12, accuracy: 2, "the row is \(gap) pt below the grabber; sheet \(sheet.frame), row \(row.frame)")
+    }
+
     private func swipeTheDrawerUpAndExpectTheRow(voiceTimeout: TimeInterval = 4) {
         let drawer = app.descendants(matching: .any)["agent.drawer"].firstMatch
         drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 6))

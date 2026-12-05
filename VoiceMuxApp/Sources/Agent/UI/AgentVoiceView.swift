@@ -59,7 +59,8 @@ struct AgentVoiceView: View {
             controls
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, isShort ? 4 : 12)
+        .padding(.top, topBarTop)
+        .padding(.bottom, isShort ? 4 : 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             // A soft glow of the accent behind the orb.
@@ -150,14 +151,14 @@ struct AgentVoiceView: View {
                         .contentShape(Rectangle())
                         .onTapGesture { closeMenu() }
                         .accessibilityHidden(true)
-                        .padding(.top, Self.menuTop)
+                        .padding(.top, menuTop)
                     menu.view(
                         Binding(get: { level }, set: { menuLevel = $0 }),
-                        proxy.size.height - Self.menuTop - 8,
+                        proxy.size.height - menuTop - 8,
                         menuSource == .menu,
                         { closeMenu() }
                     )
-                    .padding(.top, Self.menuTop)
+                    .padding(.top, menuTop)
                     .padding(.trailing, 12)
                     .transition(.scale(scale: 0.85, anchor: .topTrailing).combined(with: .opacity))
                 }
@@ -165,8 +166,12 @@ struct AgentVoiceView: View {
         }
     }
 
+    /// The top row's distance from the sheet's top: 12 pt clear of the grabber's foot (5 pt down, 5 pt tall), as
+    /// the terminal's own row sits below the status bar. A landscape phone keeps it tight, for height.
+    private var topBarTop: CGFloat { isShort ? 4 : 22 }
+
     /// Below the top row, as the terminal's menu sits below its own.
-    static let menuTop: CGFloat = 68
+    private var menuTop: CGFloat { topBarTop + 56 }
 
     /// A pause's "Tap to resume", which brings back what a call or the headphones' going paused.
     @ViewBuilder
