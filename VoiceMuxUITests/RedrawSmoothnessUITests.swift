@@ -19,16 +19,17 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
 
     // MARK: Baselines
 
-    /// Ink's reprint after a resize: the keyboard coming up resizes the pane, and every line is cleared and
-    /// printed again over 1.5 s.
+    /// Ink's reprint after a resize: turning the phone to landscape resizes the pane, and every line is cleared
+    /// and printed again over 1.5 s.
     @MainActor
     func testBaselineReprintOnResize() throws {
         launch(redraw: "reprint_on_resize", scrollback: 600)
         let mark = try eventMark()
         let shown = Date()
-        showKeyboard()
+        XCUIDevice.shared.orientation = .landscapeLeft
         let samples = sampleScreens(for: 4)
-        let events = try readEvents(since: mark)
+        let events = try readEventsAfterResize(since: mark)
+        XCUIDevice.shared.orientation = .portrait
         record("ReprintOnResize", ([
             ("clientSize_sent", events.count("clientSize.sent")),
             ("pane_resized", events.count("pane.resized")),
@@ -237,30 +238,33 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertEqual(after.rows, before.rows, "the reconnected pane isn't at the rows it showed (\(before), \(after))")
     }
 
-    /// A reprint inside one synchronized update (DEC mode 2026) 3 s long: the block or the hold should cover it.
+    /// A reprint inside one synchronized update (DEC mode 2026) 3 s long, after turning to landscape: the block
+    /// or the hold should cover it.
     @MainActor
     func testBaselineSyncBlock() throws {
         launch(redraw: "reprint_on_resize,sync_block=3000", scrollback: 600)
         let mark = try eventMark()
         let shown = Date()
-        showKeyboard()
+        XCUIDevice.shared.orientation = .landscapeLeft
         let samples = sampleScreens(for: 6)
-        let events = try readEvents(since: mark)
+        let events = try readEventsAfterResize(since: mark)
+        XCUIDevice.shared.orientation = .portrait
         record("SyncBlock", ([("clientSize_sent", events.count("clientSize.sent"))] as Metrics)
             + settledMetrics(events) + sampleMetrics(samples, from: shown))
     }
 
-    /// A spinner that never stops after a resize's reprint: the hold can only end at its cap, and the screen it
-    /// lets go to should be whole.
+    /// A spinner that never stops after a resize's reprint (turning to landscape): the hold can only end at its
+    /// cap, and the screen it lets go to should be whole.
     @MainActor
     func testBaselineSpinnerAfterReprint() throws {
         launch(redraw: "reprint_on_resize,spinner_fps=12", scrollback: 600)
         let mark = try eventMark()
         let shown = Date()
-        showKeyboard()
+        XCUIDevice.shared.orientation = .landscapeLeft
         let samples = sampleScreens(for: 4)
-        let events = try readEvents(since: mark)
+        let events = try readEventsAfterResize(since: mark)
         attachScreenshot("after-reprint")
+        XCUIDevice.shared.orientation = .portrait
         record("SpinnerAfterReprint", ([("clientSize_sent", events.count("clientSize.sent"))] as Metrics)
             + settledMetrics(events) + sampleMetrics(samples, from: shown))
     }
@@ -353,11 +357,12 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertGreaterThanOrEqual(steady, 3, "the first print's history never stopped growing: \(history)")
         let mark = try eventMark()
         let shown = Date()
-        showKeyboard(timeout: 30)
+        XCUIDevice.shared.orientation = .landscapeLeft
         let samples = sampleScreens(for: 8)
-        let events = try readEvents(since: mark)
+        let events = try readEventsAfterResize(since: mark, timeout: 30)
         let after = try readRows()
         attachScreenshot("after-large-reprint")
+        XCUIDevice.shared.orientation = .portrait
         record("LargeReprint", ([
             ("history_rows_before", history.maxRow),
             ("history_rows_after", after.maxRow),
@@ -504,6 +509,14 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         }
     }
 
+    /// The log events after `since`, once a `pane.resized` is among them: a rotation resizes the pane later than
+    /// the keyboard did.
+    @MainActor
+    private func readEventsAfterResize(since mark: Int, timeout: TimeInterval = 15) throws -> [Event] {
+        _ = try waitForEvent("pane.resized", since: mark, timeout: timeout)
+        return try readEvents(since: mark)
+    }
+
     /// The newest log event's number, to read what comes after it.
     @MainActor
     private func eventMark() throws -> Int {
@@ -641,6 +654,87 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+}
+
+// MARK: Targets
+
+extension RedrawSmoothnessUITests {
+    /// The keyboard, the composer and the agent's bar cover the terminal's foot rather than shrink it: none of
+    /// them sends tmux a client size, so the simulated Ink never reprints and the pane's text stays as it was.
+    @MainActor
+    func testKeyboardAndComposerNeverResizeTmux() throws {
+        // A scripted agent, so its bar can come and go: it goes while the voice screen is up.
+        app.launchEnvironment["VOICEMUX_UI_TEST_AGENT_SCRIPT"] = "live-on-start"
+        app.launchEnvironment["VOICEMUX_UI_TEST_DOCKED_LAUNCH"] = "1"
+        launch(redraw: "reprint_on_resize", scrollback: 100)
+        // The launch sends tmux one client size, once the screen settles, and no other.
+        let launched = try readEvents()
+        XCTAssertEqual(launched.first?.number, 1, "the log events probe dropped the launch's first events")
+        XCTAssertEqual(launched.count("clientSize.sent"), 1, "the launch sent tmux more than one client size")
+        let rows = try readRows()
+        func step(_ name: String, _ action: () -> Void) throws {
+            let mark = try eventMark()
+            action()
+            RunLoop.current.run(until: Date().addingTimeInterval(2))
+            let events = try readEvents(since: mark)
+            attachScreenshot(name)
+            XCTAssertEqual(events.count("clientSize.sent"), 0, "\(name) sent tmux a client size")
+            XCTAssertEqual(events.count("pane.resized"), 0, "\(name) resized the pane")
+            let after = try readRows()
+            XCTAssertEqual(after.rows, rows.rows, "\(name) changed the pane's text: \(after), before \(rows)")
+            XCTAssertEqual(after.maxRow, rows.maxRow, "\(name) changed the pane's history: \(after), before \(rows)")
+        }
+        try step("keyboard_up") { showKeyboard() }
+        try step("keyboard_down") { hideKeyboard() }
+        let field = app.textViews["terminal.composer.field"]
+        try step("composer_open") {
+            let toggle = app.buttons["terminal.composer.toggle"]
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            toggle.tap()
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+        }
+        try step("composer_two_lines") {
+            field.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the composer took no keyboard")
+            field.typeText("first line\nsecond line")
+            XCTAssertEqual(field.value as? String, "first line\nsecond line")
+        }
+        try step("composer_close") {
+            closeComposer()
+            XCTAssertTrue(field.waitForNonExistence(timeout: 5), "the composer didn't close")
+        }
+
+        let dock = app.buttons["agent.dock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 5), "no agent bar")
+        try step("dock_live") {
+            dock.tap()
+            let placeholder = element("agent.dock.placeholder")
+            XCTAssertTrue(placeholder.waitForNonExistence(timeout: 5), "the conversation didn't start in the bar")
+        }
+        let voice = app.otherElements["agent.voice"]
+        try step("dock_hidden") {
+            let orb = app.buttons["agent.dock.voice"]
+            XCTAssertTrue(orb.waitForExistence(timeout: 5))
+            orb.tap()
+            XCTAssertTrue(voice.waitForExistence(timeout: 5), "no voice screen")
+            XCTAssertTrue(dock.waitForNonExistence(timeout: 5), "the agent's bar stayed under the voice screen")
+        }
+        try step("dock_shown") {
+            dragSheetDown(voice, toY: 0.6)
+            let drawer = element("agent.drawer")
+            XCTAssertTrue(drawer.waitForExistence(timeout: 4), "swiping the voice screen down showed no drawer")
+            dragSheetDown(drawer, toY: 0.98)
+            XCTAssertTrue(drawer.waitForNonExistence(timeout: 4), "swiping the drawer down kept it")
+            XCTAssertTrue(dock.waitForExistence(timeout: 5), "the agent's bar didn't come back")
+        }
+    }
+
+    /// Drags `sheet` by its top edge down to `y`, a fraction of the screen's height.
+    @MainActor
+    private func dragSheetDown(_ sheet: XCUIElement, toY y: CGFloat) {
+        let top = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 6))
+        top.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)))
     }
 }
 

@@ -116,6 +116,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var topChromeHeight: CGFloat = 0
     @State private var bottomChromeSettleFallback = GhosttyBottomChromeSettleFallback()
     @State private var softwareKeyboardOverlapHeight: CGFloat = 0
+    /// The home indicator's inset, read where the keyboard's is ignored (`HomeIndicatorInsetReader`); nil until
+    /// it is first read.
+    @State private var homeIndicatorInset: CGFloat?
     @State private var lastSoftwareKeyboardOverlapHeight: CGFloat = 0
     @State private var terminalViewportCoordinator = GhosttyTerminalViewportCoordinator()
     @State private var terminalCoverPhase = GhosttyTerminalCoverPhase.visible
@@ -258,12 +261,22 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             let chrome = GhosttyPhoneChromeLayout(
                 screenSize: screenProxy.size
             )
-            let bottomChromeFallbackHeight = GhosttyKeyboardChromeSizing.baselineHeight
-                + 4
-                + chrome.bottomPadding
+            // The terminal is laid out above the toolbar row alone, so tmux's rows never change as the keyboard,
+            // the composer or the agent's bar come and go: they cover the terminal's foot instead.
+            let toolbarChromeHeight = GhosttyTerminalCoverModel.toolbarChromeHeight(chrome)
             let bottomChromeHeight = bottomChromeReservation.layoutHeight(
-                fallback: bottomChromeFallbackHeight
+                fallback: toolbarChromeHeight
             )
+            // The key window's inset stands in only until the reader's first value, which it matches.
+            let homeIndicatorHeight = homeIndicatorInset ?? Self.windowSafeAreaBottom
+            let terminalCover = GhosttyTerminalCoverModel(
+                softwareKeyboardOverlapHeight: softwareKeyboardOverlapHeight,
+                bottomChromeHeight: bottomChromeHeight,
+                homeIndicatorHeight: homeIndicatorHeight
+            )
+            // From the terminal's bottom edge to the screen's: the toolbar row and the home indicator's inset,
+            // which no keyboard changes.
+            let terminalBottomInset = toolbarChromeHeight + homeIndicatorHeight
             let screenProjection = model.terminalScreenPresentationProjection
             let readiness = screenProjection.readiness
             let interactionProjection = screenProjection.interaction
@@ -293,6 +306,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         keyboardMode: inputCoordinator.keyboardMode,
                         renderedKeyboardMode: renderedKeyboardMode,
                         bottomChromeHeight: bottomChromeHeight,
+                        coverHeight: terminalCover.coverHeight,
                         softwareKeyboardOverlapHeight: softwareKeyboardOverlapHeight,
                         lastSoftwareKeyboardOverlapHeight: lastSoftwareKeyboardOverlapHeight,
                         selectionSheet: selectionSheet,
@@ -491,6 +505,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                                 text: reconnectCarryover.heldInput.text,
                                 underline: presentation.terminalTheme.paletteColor(3)
                             )
+                            // Above what covers the terminal's foot, where it can be read.
+                            .padding(.bottom, max(0, terminalCover.coverHeight - terminalBottomInset))
                         }
                     }
                     .overlay {
@@ -585,6 +601,11 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     cellHeight: screenProjection.viewport.cellMetrics?.pointHeight ?? 0
                 ))
                 .ignoresSafeArea(.container, edges: .top)
+                // The terminal's bottom edge is the toolbar row's top wherever the keyboard is, and whatever is over
+                // the row: the keyboard, the composer and the agent's bar cover the terminal rather than shrink it,
+                // so tmux's client size stays put as they come and go.
+                .padding(.bottom, terminalBottomInset)
+                .ignoresSafeArea(.all, edges: .bottom)
                 .onChange(
                     of: TerminalTopOverscan.points(
                         safeAreaTop: screenProxy.safeAreaInsets.top, topChromeHeight: topChromeHeight,
@@ -600,15 +621,15 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 ) { _, bottom in
                     TerminalTopOverscan.screenBottom = bottom
                 }
-                // Bottom panes draw on under the toolbar, down to the screen's edge. Measured without the
-                // keyboard: rows under it can't be seen, and resizing every pane as a keyboard comes and goes,
-                // a sheet's included, pulls the keyboard back to the terminal.
-                .onChange(of: bottomChromeHeight, initial: true) { _, chrome in
-                    TerminalBottomOverscan.points = chrome + Self.windowSafeAreaBottom
+                // Bottom panes draw on under the toolbar, down to the screen's edge. The toolbar row alone: rows
+                // under the keyboard or the composer can't be seen, and resizing every pane as they come and go, a
+                // sheet's keyboard included, pulls the keyboard back to the terminal.
+                .onChange(of: terminalBottomInset, initial: true) { _, inset in
+                    TerminalBottomOverscan.points = inset
                 }
             }
-            // Over the terminal's bottom edge, which is the top of the toolbar, so the button rides up with
-            // the keyboard and with a taller compose bar.
+            // Over the top of the bottom chrome, not the terminal's bottom edge, so the button rides up with the
+            // keyboard and with a taller compose bar.
             .overlay(alignment: .bottom) {
                 GhosttyScrollToBottomButtonView(isVisible: isScrollToBottomButtonVisible) {
                     scrollToBottomTracker.scrollToBottom()
@@ -688,12 +709,17 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     .overlay(alignment: .bottom) {
                         VStack(spacing: 0) {
                             // The agent's bar sits above the toolbar keys, inside the measured chrome, so the
-                            // terminal gives up its height and the keyboard carries it up with the keys.
+                            // keyboard carries it up with the keys. It covers the terminal, which keeps its size.
                             AgentDockSlot()
                             keyboardChrome(.bottom, isCompact: chrome.isCompact)
+#if DEBUG
+                                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
+                                    checkToolbarRowHeight(height)
+                                }
+#endif
                         }
                         .padding(.horizontal, chrome.surfaceHorizontalPadding)
-                        .padding(.top, 4)
+                        .padding(.top, GhosttyTerminalCoverModel.toolbarTopPadding)
                         .padding(.bottom, chrome.bottomPadding)
                         // Hidden under any sheet or panel over the terminal, yet still laid out, so the terminal
                         // keeps its size; a glass sheet would show it through otherwise.
@@ -727,6 +753,21 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     }
                     // Under the toolbar's controls, so a touch none of them takes reaches the terminal.
                     .background(TerminalBottomOverscanTouchForwarder().allowsHitTesting(!isBottomChromeCovered))
+            }
+            // Outside the bottom chrome's inset, so it reads the screen's own bottom inset.
+            .background {
+                HomeIndicatorInsetReader { inset in
+                    guard homeIndicatorInset != inset else { return }
+                    homeIndicatorInset = inset
+#if DEBUG
+                    // The reader stands for the window's own inset, which no keyboard changes; a keyboard's
+                    // height in it would move the terminal's bottom edge with the keyboard after all.
+                    let window = Self.windowSafeAreaBottom
+                    if abs(window - inset) > 0.5 {
+                        VoiceMuxLog.error(.terminal, "homeIndicator.mismatch", ["read": inset, "window": window])
+                    }
+#endif
+                }
             }
             .modifier(GhosttyAgentHighlightLayers(
                 outlines: AgentOutline.outlines(for: shownAgentHighlights, regions: shownAgentHighlightRegions),
@@ -2222,6 +2263,17 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         return consumesDraft || sendTerminalKeyEvent(event)
     }
 
+#if DEBUG
+    /// The terminal's bottom inset takes the toolbar row to be `GhosttyKeyboardChromeSizing.baselineHeight` tall
+    /// (`GhosttyTerminalCoverModel.toolbarChromeHeight`); a row of another height would leave the terminal short of
+    /// the toolbar or under it. The composer stands in the row's place, so only the row itself is checked.
+    private func checkToolbarRowHeight(_ height: CGFloat) {
+        let expected = GhosttyKeyboardChromeSizing.baselineHeight
+        guard !isActiveComposerPresented, height > 0, abs(height - expected) > 0.5 else { return }
+        VoiceMuxLog.error(.terminal, "toolbar.heightMismatch", ["measured": height, "expected": expected])
+    }
+#endif
+
     /// The window's own bottom inset, the home indicator's, which a keyboard never changes.
     @MainActor private static var windowSafeAreaBottom: CGFloat {
         UIApplication.shared.connectedScenes
@@ -3339,6 +3391,23 @@ private struct GhosttyKeyboardContinuityAccessibilityMarker: View {
 }
 #endif
 
+/// Reports the bottom safe-area inset with the keyboard's left out: the home indicator's. It follows a rotation,
+/// and unlike the key window's inset it is there on the first layout and updates the screen when it changes.
+private struct HomeIndicatorInsetReader: View {
+    let onChange: (CGFloat) -> Void
+
+    var body: some View {
+        GeometryReader { proxy in
+            Color.clear.onChange(of: proxy.safeAreaInsets.bottom, initial: true) { _, inset in
+                onChange(inset)
+            }
+        }
+        .ignoresSafeArea(.keyboard)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct GhosttyRenderedBottomChromeHeightPreferenceKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
 
@@ -3397,6 +3466,8 @@ struct GhosttyTerminalViewportTraceLayoutContext: Equatable {
     let keyboardMode: GhosttyKeyboardChromeMode
     let renderedKeyboardMode: GhosttyKeyboardChromeMode
     let bottomChromeHeight: CGFloat
+    /// What covers the terminal's foot, up from the screen's bottom edge (`GhosttyTerminalCoverModel`).
+    let coverHeight: CGFloat
     let softwareKeyboardOverlapHeight: CGFloat
     let lastSoftwareKeyboardOverlapHeight: CGFloat
     let selectionSheetKind: String
@@ -3411,6 +3482,7 @@ struct GhosttyTerminalViewportTraceLayoutContext: Equatable {
         keyboardMode: GhosttyKeyboardChromeMode,
         renderedKeyboardMode: GhosttyKeyboardChromeMode,
         bottomChromeHeight: CGFloat,
+        coverHeight: CGFloat,
         softwareKeyboardOverlapHeight: CGFloat,
         lastSoftwareKeyboardOverlapHeight: CGFloat,
         selectionSheet: GhosttySurfaceSelectionSheet?,
@@ -3424,6 +3496,7 @@ struct GhosttyTerminalViewportTraceLayoutContext: Equatable {
         self.keyboardMode = keyboardMode
         self.renderedKeyboardMode = renderedKeyboardMode
         self.bottomChromeHeight = bottomChromeHeight
+        self.coverHeight = coverHeight
         self.softwareKeyboardOverlapHeight = softwareKeyboardOverlapHeight
         self.lastSoftwareKeyboardOverlapHeight = lastSoftwareKeyboardOverlapHeight
         self.selectionSheetKind = selectionSheet.traceLabel
@@ -3441,6 +3514,7 @@ struct GhosttyTerminalViewportTraceLayoutContext: Equatable {
             "keyboardMode": keyboardMode.traceLabel,
             "renderedMode": renderedKeyboardMode.traceLabel,
             "bottomChrome": bottomChromeHeight.traceLabel,
+            "cover": coverHeight.traceLabel,
             "keyboardOverlap": softwareKeyboardOverlapHeight.traceLabel,
             "lastKeyboardOverlap": lastSoftwareKeyboardOverlapHeight.traceLabel,
             "sheet": selectionSheetKind,

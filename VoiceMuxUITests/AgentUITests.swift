@@ -126,7 +126,8 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(dock.isHittable)
         XCTAssertLessThanOrEqual(dock.frame.maxY, toolbarKey.frame.minY, "dock \(dock.frame) toolbar \(toolbarKey.frame)")
         XCTAssertGreaterThanOrEqual(dock.frame.minY, terminal.frame.minY)
-        XCTAssertLessThanOrEqual(terminal.frame.maxY, dock.frame.minY + 1, "the terminal ends where the dock begins")
+        // The dock covers the terminal's foot rather than shrink it, so tmux's rows don't change as it comes and goes.
+        XCTAssertGreaterThan(terminal.frame.maxY, dock.frame.minY, "the terminal ends above the dock")
     }
 
     /// The simulated server has one session, so leaving for Home and coming back stands in for a switch:

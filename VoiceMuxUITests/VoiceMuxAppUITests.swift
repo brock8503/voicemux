@@ -946,7 +946,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         guard let hiddenOpenContinuity = waitForKeyboardContinuity(owner: "none") else {
             return
         }
-        XCTAssertNotEqual(hiddenOpenContinuity.effectiveViewport, hiddenContinuity.effectiveViewport)
+        // The composer covers the terminal's foot rather than shrink it, so tmux's rows don't change.
+        XCTAssertEqual(hiddenOpenContinuity.effectiveViewport, hiddenContinuity.effectiveViewport)
         XCTAssertNotEqual(hiddenOpenContinuity.bottomChrome, hiddenContinuity.bottomChrome)
 
         closeComposer()
@@ -978,10 +979,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
         XCTAssertEqual(composerContinuity.willHideCount, initialContinuity.willHideCount)
         XCTAssertEqual(keyboard.frame, initialKeyboardFrame)
-        XCTAssertNotEqual(
+        XCTAssertEqual(
             composerContinuity.effectiveViewport,
             initialContinuity.effectiveViewport,
-            "Opening the composer must reserve its full height from the terminal viewport "
+            "Opening the composer must cover the terminal viewport, not resize it, "
                 + "from live=\(initialContinuity.liveViewport), effective=\(initialContinuity.effectiveViewport) "
                 + "to live=\(composerContinuity.liveViewport), effective=\(composerContinuity.effectiveViewport); "
                 + "bottomChrome \(initialContinuity.bottomChrome) → \(composerContinuity.bottomChrome), "
@@ -992,7 +993,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attachScreenshot(named: "composer-toggle-dock-open")
 
         // The grabber hides the keyboard before it closes, so the composer closes with the keyboard down and
-        // the terminal gets its full viewport back.
+        // the terminal's viewport is as it was.
         closeComposer()
         XCTAssertFalse(composerField.waitForExistence(timeout: 1))
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "keyboard stays hidden after composer close", stableFor: 0.75))
