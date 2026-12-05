@@ -45,6 +45,10 @@ targets:
       - path: VoiceMuxApp/Resources/AgentScripts
         type: folder
         buildPhase: resources
+      # What the TestFlight job generates before it archives, such as Changelog.json; empty otherwise.
+      - path: VoiceMuxApp/Resources/Generated
+        type: folder
+        buildPhase: resources
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: VoiceMux

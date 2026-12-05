@@ -1,0 +1,3 @@
+# Files the TestFlight job writes before it archives (tools/generate-changelog). Never committed.
+*
+!.gitignore

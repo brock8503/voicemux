@@ -17,7 +17,8 @@ on:
         value: ${{ jobs.upload.outputs.build_number }}
 
 permissions:
-  contents: read
+  # Write, to push the testflight/<build_number> tag that records each build's notes.
+  contents: write
 
 concurrency:
   group: testflight
@@ -45,6 +46,9 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
+          # The whole history and its testflight/* tags, for the changelog.
+          fetch-depth: 0
+          fetch-tags: true
 
       # Minutes since 2026, so every upload's number is higher than the last, whichever workflow made it.
       - name: Choose build number
@@ -92,6 +96,18 @@ jobs:
           CONFIGURATION=Release \
           GHOSTTYKIT_XCFRAMEWORK="${GITHUB_WORKSPACE}/../ghostty-remux-upstream-rebuild/macos/GhosttyKit.xcframework" \
             scripts/verify_ghosttykit_release_mode.sh
+
+      # Into the folder of generated resources, which the app bundles as it is. Not committed.
+      - name: Generate changelog
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          set -euo pipefail
+          tools/generate-changelog/generate-changelog \
+            --build-number "${{ steps.build-number.outputs.build_number }}" \
+            --output VoiceMuxApp/Resources/Generated/Changelog.json \
+            --notes-output "${RUNNER_TEMP}/testflight-notes.txt"
 
       - name: Generate project
         shell: bash
@@ -155,3 +171,18 @@ jobs:
         if: always()
         shell: bash
         run: /bin/rm -f "${RUNNER_TEMP}"/AuthKey_*.p8
+
+      # Only after the upload, so a tag is a build testers can install. The next build's changelog lists the
+      # commits after it.
+      - name: Tag the build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          build_number="${{ steps.build-number.outputs.build_number }}"
+          tag="testflight/${build_number}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${tag}" -F "${RUNNER_TEMP}/testflight-notes.txt" HEAD
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/${tag}"

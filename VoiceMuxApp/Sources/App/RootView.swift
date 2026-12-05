@@ -2917,6 +2917,10 @@ private struct TerminalSettingsView: View {
             .homeListRowSurface()
 
             Section(voiceMuxHeader: "About") {
+                NavigationLink("What's New") {
+                    ChangelogView()
+                }
+                .accessibilityIdentifier("settings.changelog")
                 NavigationLink("Acknowledgements") {
                     AcknowledgementsView()
                 }

@@ -147,6 +147,12 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python3 tools/voicemux-log-summary/test_voicemux_log_summary.py
 
+      - name: Test changelog generator
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 tools/generate-changelog/test_generate_changelog.py
+
       - name: Test agent coverage gate
         shell: bash
         run: scripts/test_agent_coverage.sh
