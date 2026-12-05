@@ -838,6 +838,12 @@ final class VoiceMuxRootModel: ObservableObject {
             shellHistoryCaches[id] = cache
             return cache
         }()
+        // The pane's prompt hook, or Enter sent to it, reads its history again.
+        switch runtime {
+        case .tmux(let model):
+            model.onShellHistoryBump = { [weak cache] pane, value in cache?.historyBumped(pane, value: value) }
+            model.onEnterSent = { [weak cache] pane in cache?.enterSent(pane) }
+        }
         return ShellHistorySource(
             cache: cache,
             serverName: target.server.displayName,

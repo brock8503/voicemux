@@ -1,8 +1,14 @@
 import Foundation
 
-/// Each pane's shell history, read ahead so the toolbar's history menu builds at once: a SwiftUI menu doesn't
-/// change while it's open, so whatever it shows must already be here when it opens. A pane is read when it gains
-/// focus and when the toolbar shows, once at a time, and again once what was read is `freshFor` old.
+/// Each pane's shell history, read ahead so the toolbar's history menu builds at once. A pane is read when it gains
+/// focus and when the toolbar shows, once at a time, and again once what was read is `freshFor` old. A pane whose
+/// shell runs the plugin's prompt hook (`voicemux shell-hook`) is read again each time the hook bumps the pane's
+/// `@voicemux-hist`, so its timer slows to `hookedFreshFor`; any pane is read again just after Enter is sent to it,
+/// and as its menu opens, which takes in what the read finds while it's open.
+///
+/// The history key shows only for a pane with commands to list (`showsKey(for:)`): not while the first read is
+/// under way, nor for a pane running a program, nor one whose history can't be read or is empty. Once a pane has
+/// shown commands, a later read that fails keeps them, so the key doesn't come and go.
 ///
 /// Commands are never logged; only the shell, how many were read and a failure's error are.
 @MainActor
@@ -21,6 +27,10 @@ final class ShellHistoryCache: ObservableObject {
     }
 
     static let freshFor: TimeInterval = 30
+    /// How long a history stays fresh for a pane whose shell bumps `@voicemux-hist` itself.
+    static let hookedFreshFor: TimeInterval = 300
+    /// How long after Enter a pane is read again: time for its shell to write the command.
+    static let afterEnter: Duration = .milliseconds(500)
 
     /// Gave up on: the pane's shell, or its history, not read in this long.
     struct TimedOut: Error {}
@@ -45,9 +55,21 @@ final class ShellHistoryCache: ObservableObject {
     private let now: () -> Date
     private let paneCurrentCommand: (TmuxPaneID) async throws -> String
     private let read: (ShellHistoryShell, Int) async throws -> ShellHistory
-    @Published private var states: [TmuxPaneID: State] = [:]
+    @Published private var states: [TmuxPaneID: State] = [:] {
+        didSet {
+            for pane in Set(states.keys).union(oldValue.keys) where states[pane] != oldValue[pane] {
+                versions[pane, default: 0] += 1
+            }
+        }
+    }
     private var readAt: [TmuxPaneID: Date] = [:]
     private var reading: Set<TmuxPaneID> = []
+    /// Panes asked to read again while a read was under way: read again once it ends.
+    private var readAgain: Set<TmuxPaneID> = []
+    /// Panes whose shell has bumped `@voicemux-hist`.
+    @Published private(set) var hookedPanes: Set<TmuxPaneID> = []
+    private var versions: [TmuxPaneID: Int] = [:]
+    private var delayedRefreshes: [TmuxPaneID: Task<Void, Never>] = [:]
 
     init(
         limit: Int = ShellHistory.defaultLimit,
@@ -67,13 +89,77 @@ final class ShellHistoryCache: ObservableObject {
         states[pane] ?? .loading
     }
 
+    /// Goes up each time what `pane` shows changes, so an open menu knows to rebuild.
+    func version(for pane: TmuxPaneID) -> Int {
+        versions[pane] ?? 0
+    }
+
+    /// Whether the history key shows for `pane`: only when it has commands to list.
+    func showsKey(for pane: TmuxPaneID?) -> Bool {
+        guard let pane, case .loaded(let history) = states[pane] else { return false }
+        return !history.entries.isEmpty
+    }
+
+    /// `items` as the toolbar or composer row shows them for `pane`: without the history key while it has no
+    /// commands to list, so the keys after it close up.
+    func shownItems(_ items: [InputSurfaceItem], pane: TmuxPaneID?) -> [InputSurfaceItem] {
+        guard !showsKey(for: pane) else { return items }
+        return items.filter { !Self.isHistoryKey($0) }
+    }
+
+    nonisolated static func isHistoryKey(_ item: InputSurfaceItem) -> Bool {
+        if case .key(.history) = item.action { true } else { false }
+    }
+
+    /// Whether `pane`'s shell runs the plugin's prompt hook.
+    func hasHook(_ pane: TmuxPaneID) -> Bool {
+        hookedPanes.contains(pane)
+    }
+
     /// How long until `pane` is worth reading again: a loaded history once it's stale, anything else soon, as the
     /// pane may come back to its prompt or the server answer.
     func nextPrefetch(_ pane: TmuxPaneID) -> Duration {
         switch states[pane] {
-        case .loaded: .seconds(Self.freshFor)
+        case .loaded: .seconds(freshFor(pane))
         case .unavailable: .seconds(Self.retryAfter)
         case .loading, nil: .seconds(1)
+        }
+    }
+
+    private func freshFor(_ pane: TmuxPaneID) -> TimeInterval {
+        hookedPanes.contains(pane) ? Self.hookedFreshFor : Self.freshFor
+    }
+
+    /// Keeps `pane`'s history current while a toolbar that can show its key is on screen, whether the key shows
+    /// or not: reads it ahead, and again once stale or missing. Ends when the calling task is cancelled.
+    func follow(_ pane: TmuxPaneID?) async {
+        guard let pane else { return }
+        while !Task.isCancelled {
+            prefetch(pane)
+            try? await Task.sleep(for: nextPrefetch(pane))
+        }
+    }
+
+    /// The pane's `@voicemux-hist` as tmux reports it. Any value but an empty one means its shell ran a command
+    /// (or showed a prompt), so the pane is read again.
+    func historyBumped(_ pane: TmuxPaneID, value: String) {
+        guard !value.isEmpty else { return }
+        if hookedPanes.insert(pane).inserted {
+            VoiceMuxLog.info(.terminal, "shellHistory.hooked", ["pane": pane.rawValue])
+        }
+        refresh(pane)
+    }
+
+    /// Enter was sent to `pane`: it's read again shortly, once its shell has had time to write the command. Enter
+    /// sent again before then puts the read off again.
+    func enterSent(_ pane: TmuxPaneID, after delay: Duration = ShellHistoryCache.afterEnter) {
+        guard case .loaded = states[pane] else { return }
+        delayedRefreshes[pane]?.cancel()
+        delayedRefreshes[pane] = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            self.delayedRefreshes[pane] = nil
+            self.refresh(pane)
         }
     }
 
@@ -81,19 +167,32 @@ final class ShellHistoryCache: ObservableObject {
 
     /// Reads `pane`'s history unless what's here is fresh or a read is under way.
     func prefetch(_ pane: TmuxPaneID) {
-        if case .loaded = states[pane], let readAt = readAt[pane], now().timeIntervalSince(readAt) < Self.freshFor {
+        guard !reading.contains(pane) else { return }
+        if case .loaded = states[pane], let readAt = readAt[pane], now().timeIntervalSince(readAt) < freshFor(pane) {
             return
         }
         refresh(pane)
     }
 
-    /// Reads `pane`'s history again, fresh or not, unless a read is under way. What's here shows until it ends.
+    /// Reads `pane`'s history again, fresh or not; asked while a read is under way, once more after it, since the
+    /// history may have changed since that read began. What's here shows until it ends.
     func refresh(_ pane: TmuxPaneID) {
-        guard reading.insert(pane).inserted else { return }
-        Task { [weak self] in
-            guard let self, await load(pane) == .readAtAnotherLimit else { return }
-            refresh(pane)
+        guard reading.insert(pane).inserted else {
+            readAgain.insert(pane)
+            return
         }
+        Task { [weak self] in
+            guard let self else { return }
+            let outcome = await load(pane)
+            if outcome == .readAtAnotherLimit || readAgain.remove(pane) != nil { refresh(pane) }
+        }
+    }
+
+    /// What a failed read leaves: the commands shown already, if any, so the key and menu stay; else `failed`.
+    private func failed(_ pane: TmuxPaneID) {
+        readAt[pane] = nil
+        if case .loaded(let history) = states[pane], !history.entries.isEmpty { return }
+        states[pane] = .unavailable(.failed)
     }
 
     private enum LoadOutcome {
@@ -110,7 +209,7 @@ final class ShellHistoryCache: ObservableObject {
             command = try await withTimeout { try await self.paneCurrentCommand(pane) }
         } catch {
             VoiceMuxLog.error(.terminal, "shellHistory.shellLookupFailed", error: error)
-            states[pane] = .unavailable(.failed)
+            failed(pane)
             return .done
         }
         guard let shell = ShellHistoryShell(paneCurrentCommand: command) else {
@@ -120,8 +219,10 @@ final class ShellHistoryCache: ObservableObject {
             return .done
         }
         let limit = historyLimit
+        let started = ContinuousClock.now
         do {
             let history = try await withTimeout { try await self.read(shell, limit) }
+            let elapsed = ContinuousClock.now - started
             guard limit == historyLimit else {
                 VoiceMuxLog.info(.terminal, "shellHistory.readAtAnotherLimit", [
                     "pane": pane.rawValue, "limit": limit, "now": historyLimit,
@@ -130,14 +231,14 @@ final class ShellHistoryCache: ObservableObject {
             }
             VoiceMuxLog.info(.terminal, "shellHistory.cached", [
                 "pane": pane.rawValue, "shell": shell.rawValue, "entries": history.entries.count,
+                "ms": Int(elapsed / .milliseconds(1)), "hooked": hookedPanes.contains(pane),
             ])
             states[pane] = .loaded(history)
             readAt[pane] = now()
         } catch {
             VoiceMuxLog.error(.terminal, "shellHistory.cacheReadFailed", ["shell": shell.rawValue], error: error)
             guard limit == historyLimit else { return .readAtAnotherLimit }
-            states[pane] = .unavailable(.failed)
-            readAt[pane] = nil
+            failed(pane)
         }
         return .done
     }

@@ -223,3 +223,168 @@ final class ShellHistoryCacheTests: XCTestCase {
         XCTAssertTrue(condition())
     }
 }
+
+/// Instant history: a pane's prompt hook bumping `@voicemux-hist`, Enter sent to it and opening its menu each read
+/// it again; the history key shows only with commands to list.
+extension ShellHistoryCacheTests {
+    private func loaded(_ commands: [String], _ shell: ShellHistoryShell = .zsh) -> ShellHistoryCache.State {
+        .loaded(ShellHistory(shell: shell, entries: commands))
+    }
+
+    func testABumpReadsThePaneAgainAndSlowsItsTimer() async throws {
+        let reader = Reader(commands: ["ls"])
+        let cache = reader.cache()
+        cache.prefetch(pane)
+        try await waitUntil { cache.state(for: self.pane) == self.loaded(["ls"]) }
+        XCTAssertFalse(cache.hasHook(pane))
+        XCTAssertEqual(cache.nextPrefetch(pane), .seconds(ShellHistoryCache.freshFor))
+
+        reader.commands.append("make test")
+        cache.historyBumped(pane, value: "4242-1")
+
+        try await waitUntil { cache.state(for: self.pane) == self.loaded(["make test", "ls"]) }
+        XCTAssertEqual(reader.reads.count, 2)
+        XCTAssertTrue(cache.hasHook(pane))
+        XCTAssertFalse(cache.hasHook(other))
+        XCTAssertEqual(cache.nextPrefetch(pane), .seconds(ShellHistoryCache.hookedFreshFor))
+    }
+
+    /// tmux reports every pane's value as the subscription starts: an empty one is a shell without the hook.
+    func testAnEmptyValueIsNoHookAndNoRead() async throws {
+        let reader = Reader(commands: ["ls"])
+        let cache = reader.cache()
+        cache.historyBumped(pane, value: "")
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(reader.reads, [])
+        XCTAssertFalse(cache.hasHook(pane))
+    }
+
+    /// A bump while a read is under way may have come after the read looked: the pane is read once more after it.
+    func testABumpDuringAReadReadsOnceMoreAfterIt() async throws {
+        let reader = Reader(commands: ["ls"])
+        reader.delay = .milliseconds(100)
+        let cache = reader.cache()
+        cache.refresh(pane)
+        try await reader.waitForReads(1)
+        reader.commands.append("make test")
+        cache.historyBumped(pane, value: "1-1")
+        cache.historyBumped(pane, value: "1-2")
+
+        try await waitUntil { cache.state(for: self.pane) == self.loaded(["make test", "ls"]) }
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(reader.reads.count, 2, "the bumps during the read make one more")
+    }
+
+    func testEnterReadsTheShellPaneAgainShortlyAfter() async throws {
+        let reader = Reader(commands: ["ls"])
+        let cache = reader.cache()
+        cache.prefetch(pane)
+        try await waitUntil { cache.state(for: self.pane) == self.loaded(["ls"]) }
+
+        reader.commands.append("make test")
+        cache.enterSent(pane, after: .milliseconds(80))
+        cache.enterSent(pane, after: .milliseconds(80))
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(reader.reads.count, 1, "not before the delay")
+        try await waitUntil { cache.state(for: self.pane) == self.loaded(["make test", "ls"]) }
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(reader.reads.count, 2, "Enter twice in a row reads once")
+    }
+
+    /// Enter in a pane not known to be at a shell prompt, such as one running vim, reads nothing.
+    func testEnterInAPaneThatIsNotAShellReadsNothing() async throws {
+        let reader = Reader(commands: ["ls"])
+        reader.shells = [pane: "vim"]
+        let cache = reader.cache()
+        cache.prefetch(pane)
+        try await waitUntil { cache.state(for: self.pane) == .unavailable(.notAShell) }
+        cache.enterSent(pane, after: .milliseconds(10))
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(reader.reads, [])
+    }
+
+    /// An open menu rebuilds in place when its pane's version goes up: when a read finds something new, and only
+    /// then.
+    func testTheVersionGoesUpOnlyWhenWhatThePaneShowsChanges() async throws {
+        let reader = Reader(commands: ["ls"])
+        let cache = reader.cache()
+        cache.refresh(pane)
+        try await waitUntil { cache.state(for: self.pane) == self.loaded(["ls"]) }
+        let first = cache.version(for: pane)
+        XCTAssertGreaterThan(first, 0)
+
+        cache.refresh(pane)
+        try await reader.waitForReads(2)
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(cache.version(for: pane), first, "the same history leaves the open menu alone")
+
+        reader.commands.append("make test")
+        cache.refresh(pane)
+        try await waitUntil { cache.state(for: self.pane) == self.loaded(["make test", "ls"]) }
+        XCTAssertGreaterThan(cache.version(for: pane), first)
+        XCTAssertEqual(cache.version(for: other), 0)
+    }
+
+    func testTheKeyShowsOnlyForAPaneWithCommands() async throws {
+        let items = [
+            InputSurfaceItem(id: "esc", label: "esc", symbol: nil, origin: .builtIn, action: .key(.escape)),
+            InputSurfaceItem(id: "hist", label: "hist", symbol: nil, origin: .builtIn, action: .key(.history)),
+            InputSurfaceItem(id: "tab", label: "tab", symbol: nil, origin: .builtIn, action: .key(.tab)),
+        ]
+        let reader = Reader(commands: [])
+        reader.shells = [pane: "zsh", other: "vim"]
+        let cache = reader.cache()
+        func shown(_ pane: TmuxPaneID?) -> [String] { cache.shownItems(items, pane: pane).map(\.label) }
+
+        XCTAssertEqual(shown(pane), ["esc", "tab"], "hidden while the first read is under way")
+        XCTAssertEqual(shown(nil), ["esc", "tab"])
+        cache.prefetch(pane)
+        cache.prefetch(other)
+        try await waitUntil { cache.state(for: self.pane) != .loading && cache.state(for: self.other) != .loading }
+        XCTAssertEqual(shown(pane), ["esc", "tab"], "hidden with no history")
+        XCTAssertEqual(shown(other), ["esc", "tab"], "hidden in a pane running a program")
+
+        reader.commands = ["ls"]
+        cache.refresh(pane)
+        try await waitUntil { cache.showsKey(for: self.pane) }
+        XCTAssertEqual(shown(pane), ["esc", "hist", "tab"])
+        XCTAssertEqual(shown(other), ["esc", "tab"], "each pane its own")
+
+        let fresh = reader.cache()
+        reader.fails = true
+        fresh.prefetch(pane)
+        try await waitUntil { fresh.state(for: self.pane) == .unavailable(.failed) }
+        XCTAssertFalse(fresh.showsKey(for: pane), "hidden when the history can't be read")
+    }
+
+    /// Once a pane has shown its commands, a read that fails keeps them, so the key doesn't flicker away.
+    func testAFailedRefreshKeepsTheCommandsShown() async throws {
+        let reader = Reader(commands: ["ls"])
+        let cache = reader.cache()
+        cache.prefetch(pane)
+        try await waitUntil { cache.showsKey(for: self.pane) }
+
+        reader.fails = true
+        cache.refresh(pane)
+        try await reader.waitForReads(2)
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(cache.state(for: pane), loaded(["ls"]))
+        XCTAssertTrue(cache.showsKey(for: pane))
+    }
+
+    /// Each read logs how long it took; never a command.
+    func testEachReadLogsItsDurationAndNoCommands() async throws {
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+        let reader = Reader(commands: ["echo secret-command"])
+        let cache = reader.cache()
+        cache.prefetch(pane)
+        try await waitUntil { cache.showsKey(for: self.pane) }
+        store.flush()
+        let log = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+        let cached = log.split(separator: "\n").filter { $0.contains("shellHistory.cached") }
+        XCTAssertEqual(cached.count, 1, log)
+        XCTAssertTrue(cached[0].contains(" ms="), String(cached[0]))
+        XCTAssertFalse(log.contains("secret-command"))
+    }
+}

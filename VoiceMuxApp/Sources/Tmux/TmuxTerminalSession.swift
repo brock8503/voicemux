@@ -18,6 +18,8 @@ final class TmuxTerminalSession: ObservableObject {
     private(set) var controller: TmuxSessionController!
     /// A tmux subscription's new value, by name: the config monitor's push in place of its poll.
     var onSubscriptionChanged: ((String, String) -> Void)?
+    /// Enter went to a pane.
+    var onEnterSent: ((TmuxPaneID) -> Void)?
     private let link: TmuxSessionLink
     private let baseSurfaceConfig: () -> ghostty_terminal_surface_config_s
     private let paneViewTheme: () -> TerminalTheme
@@ -153,6 +155,9 @@ final class TmuxTerminalSession: ObservableObject {
             },
             onSubscriptionChanged: { name, value in
                 MainActor.assumeIsolated { relay.target?.onSubscriptionChanged?(name, value) }
+            },
+            onEnterSent: { paneID in
+                MainActor.assumeIsolated { relay.target?.onEnterSent?(paneID) }
             }
         ), zoomOwner: zoomOwner, kittyImageSource: kittyImageSource)
         self.controller = controller

@@ -29,4 +29,24 @@ final class TmuxSessionControllerSubscriptionTests: TmuxControllerTestCase {
         try await waitUntil("the subscription change never reached the callback") { received.all == ["voicemux-rev=x : y"] }
         await shutDown(harness.controller)
     }
+
+    /// Input with Enter tells the session which pane it went to, so that pane's shell history is read again;
+    /// input without it doesn't.
+    func testEnterSentToAPaneIsReported() async throws {
+        let received = Received()
+        var callbacks = TmuxSessionController.Callbacks()
+        callbacks.onEnterSent = { received.append("enter", "\($0.rawValue)") }
+        let harness = try await readyController(
+            listWindowsBody: Self.threePaneZoomedWindow,
+            expectedPaneCount: 3,
+            callbacks: callbacks
+        )
+
+        XCTAssertTrue(harness.controller.sendInput(paneID: 1, Data("ls".utf8)))
+        XCTAssertTrue(harness.controller.sendInput(paneID: 2, Data("make test\r".utf8)))
+        await drain(harness.controller)
+
+        try await waitUntil("Enter was never reported") { received.all == ["enter=2"] }
+        await shutDown(harness.controller)
+    }
 }

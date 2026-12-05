@@ -16,6 +16,27 @@ enum ShellHistoryShell: String, CaseIterable, Sendable {
         self = shell
     }
 
+    /// Where TPM puts the tmux plugin's command.
+    static let pluginCommand = "~/.tmux/plugins/tmux-voicemux-plugin/bin/voicemux"
+
+    /// The line for the shell's startup file that turns on instant history: the plugin's prompt hook, which bumps
+    /// the pane's `@voicemux-hist` as each command ends.
+    var hookLine: String {
+        switch self {
+        case .zsh, .bash: "eval \"$(\(Self.pluginCommand) shell-hook \(rawValue))\""
+        case .fish: "\(Self.pluginCommand) shell-hook fish | source"
+        }
+    }
+
+    /// The startup file `hookLine` goes in.
+    var startupFile: String {
+        switch self {
+        case .zsh: "~/.zshrc"
+        case .bash: "~/.bashrc"
+        case .fish: "~/.config/fish/config.fish"
+        }
+    }
+
     /// Prints the end of the shell's history file, or nothing when there is none. Run by `sh`, since the login
     /// shell the server runs commands with may be fish. The variables are the ones the shells use when set in
     /// the environment; a HISTFILE set only in an interactive shell's startup file isn't seen here, so the usual

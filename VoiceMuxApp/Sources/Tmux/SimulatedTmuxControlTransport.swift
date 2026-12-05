@@ -22,6 +22,8 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     private var reprinting: Set<UInt64> = []
     /// Counts the windows' size changes; a reprint stops when a newer one starts its own.
     private var resizeGeneration = 0
+    /// The first pane's shell has been set to run a command and bump `@voicemux-hist` (`historyBump`).
+    private var historyBumpScheduled = false
 
     init(server: SimulatedTmuxServer) {
         self.server = server
@@ -250,6 +252,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
             let answer = server.answer(String(line))
             continuation.yield(Data(answer.utf8))
             if server.resizes != resizes { redrawAfterResize() }
+            if line.contains("refresh-client -B '\(TmuxShellHistoryMonitor.subscriptionName):") { scheduleHistoryBump() }
         }
     }
 
@@ -257,6 +260,35 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         finished = true
         continuation.finish()
     }
+
+    /// Once the client follows `@voicemux-hist`: after `historyBump`'s delay the first pane's shell, as with the
+    /// plugin's prompt hook, runs its command, which joins the simulated history, and bumps the option.
+    private func scheduleHistoryBump() {
+        guard let bump = server.historyBump, !historyBumpScheduled,
+              let window = server.windows.first, let pane = window.panes.first
+        else { return }
+        historyBumpScheduled = true
+        Task {
+            try? await Task.sleep(for: bump.after)
+            guard !self.finished else { return }
+            SimulatedShellHistoryLog.shared.append(bump.command)
+            self.yield(
+                "%subscription-changed \(TmuxShellHistoryMonitor.subscriptionName) $42 @\(window.id) \(window.index) "
+                    + "%\(pane) : %\(pane) 4242-1\n"
+            )
+        }
+    }
+}
+
+/// Commands the simulated server's shells ran after the attach (`SimulatedTmuxServer.historyBump`), which the UI
+/// tests' history reader lists after the ones it was given.
+final class SimulatedShellHistoryLog: @unchecked Sendable {
+    static let shared = SimulatedShellHistoryLog()
+    private let lock = NSLock()
+    private var commands: [String] = []
+
+    func append(_ command: String) { lock.withLock { commands.append(command) } }
+    var all: [String] { lock.withLock { commands } }
 }
 
 /// The windows and panes of one tmux session, and what tmux answers each control-mode command with.
@@ -347,6 +379,17 @@ struct SimulatedTmuxServer: Sendable {
     var isHistoryShort = false
     /// The server's global user options, by name, which `show-options -g` lists: its `@voicemux-*` tmux config.
     var options: [String: String] = [:]
+    /// What runs in each pane, by pane id, for one not at its shell's prompt (`VOICEMUX_UI_TEST_TMUX_PANE_COMMANDS`,
+    /// a JSON object such as `{"4":"vim"}`); any other pane runs zsh.
+    var paneCommands: [UInt64: String] = [:]
+
+    func paneCommand(of pane: UInt64) -> String {
+        paneCommands[pane] ?? "zsh"
+    }
+
+    /// A command the first pane's shell runs this long after the client follows `@voicemux-hist`, bumping it as
+    /// the plugin's prompt hook does (`VOICEMUX_UI_TEST_SHELL_HISTORY_BUMP`, `<ms>:<command>`).
+    var historyBump: (after: Duration, command: String)?
     /// The window on screen, by id.
     private(set) var activeWindow: UInt64
     private var activePanes: [UInt64: UInt64] = [:]
@@ -382,6 +425,17 @@ struct SimulatedTmuxServer: Sendable {
         lineWidth = environment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"].flatMap(Int.init)
         wrappedPath = environment["VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH"]
         wrapsPathItself = environment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"] == "1"
+        if let commands = environment["VOICEMUX_UI_TEST_TMUX_PANE_COMMANDS"].flatMap({
+            try? JSONDecoder().decode([String: String].self, from: Data($0.utf8))
+        }) {
+            paneCommands = Dictionary(uniqueKeysWithValues: commands.compactMap { key, value in
+                UInt64(key).map { ($0, value) }
+            })
+        }
+        if let bump = environment["VOICEMUX_UI_TEST_SHELL_HISTORY_BUMP"], let colon = bump.firstIndex(of: ":"),
+           let milliseconds = Int(bump[..<colon]) {
+            historyBump = (.milliseconds(milliseconds), String(bump[bump.index(after: colon)...]))
+        }
         // The redraw modes measure the app against a server that takes its size, so any list, even an empty
         // one, turns that on.
         if let list = environment["VOICEMUX_UI_TEST_TMUX_REDRAW"] {
@@ -464,6 +518,8 @@ struct SimulatedTmuxServer: Sendable {
             return ("", windows.map { "@\($0.id) \(isZoomed($0) ? 1 : 0) \n" }.joined())
         case "list-windows" where command.contains("#{window_index}"):
             return ("", windows.map { "@\($0.id) \($0.index)\n" }.joined())
+        case "display-message" where command.contains("-t %") && command.contains("#{pane_current_command}"):
+            return ("", target(words, "%").map { paneCommand(of: $0) + "\n" } ?? "")
         case "display-message" where command.contains("-t %") && command.contains("#{pane_width}"):
             // A recapture's state of the one pane, in list-panes' format, as tmux prints it. Without it the client
             // keeps the pane's old history under the recaptured one.
@@ -472,12 +528,13 @@ struct SimulatedTmuxServer: Sendable {
             else { return ("", "") }
             return ("", paneRecord(pane, in: window))
         case "list-panes" where command.contains("#{pane_title}"):
-            // The navigation menu's titles query: each pane at a shell prompt, with no agent.
-            return ("", windows.flatMap(\.panes).map { "%\($0)\t\tzsh\tzsh\n" }.joined())
+            // The navigation menu's titles query: each pane at a shell prompt, or running its `paneCommands` program,
+            // with no agent.
+            return ("", windows.flatMap(\.panes).map { "%\($0)\t\t\(paneCommand(of: $0))\t\(paneCommand(of: $0))\n" }.joined())
         case "list-panes" where command.contains("-F '#{pane_id};#{pane_current_command};#{pane_current_path}'"):
             // GhosttyKit's metadata refresh for a window's panes: each at a shell prompt in the home folder.
             let shown = target(words, "@").map { id in windows.filter { $0.id == id } } ?? windows
-            return ("", shown.flatMap(\.panes).map { "%\($0);zsh;/home/demo\n" }.joined())
+            return ("", shown.flatMap(\.panes).map { "%\($0);\(paneCommand(of: $0));/home/demo\n" }.joined())
         case "refresh-client" where words.contains("-C"):
             return (resizeClient(words), "")
         case "capture-pane" where hasPrinted && scrollbackLines > 0:

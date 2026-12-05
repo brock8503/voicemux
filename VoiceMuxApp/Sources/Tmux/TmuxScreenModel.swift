@@ -53,6 +53,11 @@ final class TmuxScreenModel: ObservableObject {
     private var configMonitor: TmuxConfigMonitor?
     /// Follows each pane's app by subscription, for the toolbar's profile.
     let paneAppMonitor = TmuxPaneAppMonitor(run: { _ in "" })
+    let shellHistoryMonitor = TmuxShellHistoryMonitor(run: { _ in "" })
+    /// A pane's `@voicemux-hist` changed (empty when its shell has no hook), or Enter went to it: the session's
+    /// shell history reads it again.
+    var onShellHistoryBump: ((TmuxPaneID, String) -> Void)?
+    var onEnterSent: ((TmuxPaneID) -> Void)?
     private let subscriptionRouter = TmuxSubscriptionRouter()
     private var appLifecyclePhase: GhosttyAppLifecyclePhase = .active
     /// Called when the focused pane's app changes, by a focus move or the pane's own command, so the toolbar redraws.
@@ -171,6 +176,15 @@ final class TmuxScreenModel: ObservableObject {
         subscriptionRouter.register(TmuxPaneAppMonitor.subscriptionName) { [weak self] value in
             self?.paneAppMonitor.subscriptionChanged(name: TmuxPaneAppMonitor.subscriptionName, value: value)
         }
+        shellHistoryMonitor.run = { [weak session] command in
+            guard let controller = session?.controller else { throw CancellationError() }
+            return try await controller.run(command)
+        }
+        shellHistoryMonitor.onBump = { [weak self] pane, value in self?.onShellHistoryBump?(pane, value) }
+        subscriptionRouter.register(TmuxShellHistoryMonitor.subscriptionName) { [weak self] value in
+            self?.shellHistoryMonitor.subscriptionChanged(name: TmuxShellHistoryMonitor.subscriptionName, value: value)
+        }
+        session.onEnterSent = { [weak self] pane in self?.onEnterSent?(pane) }
         session.onSubscriptionChanged = { [weak self] name, value in
             self?.subscriptionRouter.route(name: name, value: value)
         }
@@ -507,6 +521,7 @@ final class TmuxScreenModel: ObservableObject {
             stopConfigMonitor()
         }
         paneAppMonitor.isAttached = state == .ready
+        shellHistoryMonitor.isAttached = state == .ready
         if case .detached = state,
            let reason = pendingForegroundInactiveReason {
             pendingForegroundInactiveReason = nil
@@ -576,6 +591,7 @@ final class TmuxScreenModel: ObservableObject {
 
     private func stopConfigMonitor() {
         paneAppMonitor.isAttached = false
+        shellHistoryMonitor.isAttached = false
         configMonitor?.stop()
         configMonitor = nil
     }

@@ -875,7 +875,9 @@ struct VoiceMuxAppDependencies: Sendable {
         let delay = environment["VOICEMUX_UI_TEST_SHELL_HISTORY_DELAY_MS"].flatMap(Int.init) ?? 0
         return { _, _, _, shell, limit in
             if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
-            return ShellHistory(shell: shell, entries: ShellHistory.recent(commands, limit: limit))
+            // With what the simulated server's shells have run since, newest last.
+            let all = commands + SimulatedShellHistoryLog.shared.all
+            return ShellHistory(shell: shell, entries: ShellHistory.recent(all, limit: limit))
         }
     }
 

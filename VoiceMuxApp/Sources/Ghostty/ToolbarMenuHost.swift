@@ -20,6 +20,10 @@ struct ToolbarMenuKey: View {
     var onShowShortcuts: (() -> Void)?
     /// The menu as it opens.
     let elements: @MainActor () -> [UIMenuElement]
+    /// What the menu shows, as a number that goes up when it changes: an open menu is rebuilt in place then.
+    var contentVersion = 0
+    /// The menu is opening.
+    var onOpen: (() -> Void)?
 
     @State private var isOpen = false
 
@@ -52,7 +56,11 @@ struct ToolbarMenuKey: View {
                 accessibilityValue: isOpen ? Self.openValue : nil,
                 accessibilityIdentifier: accessibilityIdentifier,
                 onShowShortcuts: onShowShortcuts,
-                onOpenChange: { isOpen = $0 }
+                contentVersion: contentVersion,
+                onOpenChange: { open in
+                    isOpen = open
+                    if open { onOpen?() }
+                }
             )
         }
         .opacity(isEnabled ? 1 : 0.42)
@@ -60,7 +68,8 @@ struct ToolbarMenuKey: View {
 }
 
 /// A clear UIKit button over a toolbar key's label that opens its menu, built as it opens, and says when it opens
-/// and closes.
+/// and closes. While it is open, a new `contentVersion` rebuilds it in place (`updateVisibleMenu`), so what was
+/// read while it opened shows without closing it.
 struct ToolbarMenuHost: UIViewRepresentable {
     let elements: @MainActor () -> [UIMenuElement]
     let isEnabled: Bool
@@ -69,6 +78,7 @@ struct ToolbarMenuHost: UIViewRepresentable {
     let accessibilityValue: String?
     let accessibilityIdentifier: String
     let onShowShortcuts: (() -> Void)?
+    var contentVersion = 0
     let onOpenChange: (Bool) -> Void
 
     func makeUIView(context: Context) -> MenuButton {
@@ -81,11 +91,21 @@ struct ToolbarMenuHost: UIViewRepresentable {
     func updateUIView(_ button: MenuButton, context: Context) {
         button.onOpenChange = onOpenChange
         let elements = elements
+        let version = contentVersion
         button.menu = UIMenu(children: [
-            UIDeferredMenuElement.uncached { completion in
-                MainActor.assumeIsolated { completion(elements()) }
+            UIDeferredMenuElement.uncached { [weak button] completion in
+                MainActor.assumeIsolated {
+                    button?.shownVersion = version
+                    completion(elements())
+                }
             },
         ])
+        if button.isMenuOpen, button.shownVersion != version {
+            button.shownVersion = version
+            button.contextMenuInteraction?.updateVisibleMenu { visible in
+                visible.replacingChildren(elements())
+            }
+        }
         button.isEnabled = isEnabled
         button.accessibilityLabel = accessibilityLabel
         button.accessibilityHint = accessibilityHint
@@ -101,6 +121,10 @@ struct ToolbarMenuHost: UIViewRepresentable {
 
     final class MenuButton: UIButton {
         var onOpenChange: ((Bool) -> Void)?
+        /// Whether its menu is on screen.
+        private(set) var isMenuOpen = false
+        /// The `contentVersion` the menu on screen was built from.
+        var shownVersion = 0
 
         override func contextMenuInteraction(
             _ interaction: UIContextMenuInteraction,
@@ -108,6 +132,7 @@ struct ToolbarMenuHost: UIViewRepresentable {
             animator: (any UIContextMenuInteractionAnimating)?
         ) {
             super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
+            isMenuOpen = true
             onOpenChange?(true)
         }
 
@@ -117,6 +142,7 @@ struct ToolbarMenuHost: UIViewRepresentable {
             animator: (any UIContextMenuInteractionAnimating)?
         ) {
             super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+            isMenuOpen = false
             onOpenChange?(false)
         }
     }

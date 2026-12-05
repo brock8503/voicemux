@@ -2,13 +2,20 @@ import XCTest
 
 /// The toolbar's shell history key opens a menu of the focused pane's recent commands, as the alias menus open
 /// theirs. A pick puts the command at the prompt without Enter. With the composer open, its row's history key
-/// puts a pick in the draft; the shortcut palette's History tab lists the same commands. The
-/// simulated server's pane runs zsh, and its history comes from `VOICEMUX_UI_TEST_SHELL_HISTORY`.
+/// puts a pick in the draft; the shortcut palette's History tab lists the same commands. The key shows only once
+/// the pane has commands to list. The simulated server's pane runs zsh, and its history comes from
+/// `VOICEMUX_UI_TEST_SHELL_HISTORY`; `VOICEMUX_UI_TEST_SHELL_HISTORY_BUMP` has its shell run one more command and
+/// bump `@voicemux-hist`, as the plugin's prompt hook does.
 final class ShellHistoryUITests: VoiceMuxUITestCase {
     private static let commands = ["ls -la", "make test", "git status --short"]
 
     /// Shell history first, so it's on the first page whatever the width.
-    private func launch(historyDelayMs: Int = 0, toolbarKeys: String = "history,escape") {
+    private func launch(
+        historyDelayMs: Int = 0,
+        toolbarKeys: String = "history,escape",
+        environment: [String: String] = [:],
+        waitsForTheKey: Bool = true
+    ) {
         app.launchEnvironment["VOICEMUX_UI_TEST_TOOLBAR_KEYS"] = toolbarKeys
         app.launchEnvironment["VOICEMUX_UI_TEST_SHELL_HISTORY"] = Self.commands.joined(separator: "\u{1e}")
         app.launchEnvironment["VOICEMUX_UI_TEST_SHELL_HISTORY_DELAY_MS"] = String(historyDelayMs)
@@ -16,11 +23,20 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         // Without tmux options the simulated server leaves the session's commands unanswered, and the pane's
         // shell is asked of tmux with one.
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = "{}"
+        for (name, value) in environment { app.launchEnvironment[name] = value }
         launchSeededSimulatorTerminal()
         XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitForExistence(timeout: 10))
+        if waitsForTheKey {
+            XCTAssertTrue(historyKey.waitForExistence(timeout: 15), "the history key never showed")
+        }
     }
 
-    private var historyKey: XCUIElement { app.buttons["terminal.toolbar-key.0"] }
+    /// The toolbar's history key, wherever it sits: the keys close up while it's hidden.
+    private var historyKey: XCUIElement {
+        app.buttons.matching(
+            NSPredicate(format: "label == 'Shell History' AND identifier BEGINSWITH 'terminal.toolbar-key.'")
+        ).firstMatch
+    }
 
     /// A command in an open history menu, by its title: the menu is UIKit's, whose rows carry no identifiers.
     private func entry(_ newestFirst: Int) -> XCUIElement {
@@ -67,26 +83,88 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         screenshot("shell-history-closed")
     }
 
-    /// A slow server, though quicker than the cache's 10 s limit: the first open shows that the history is
-    /// loading, and a later one shows the commands.
-    func testAFirstOpenBeforeTheReadEndsSaysItsLoading() {
-        launch(historyDelayMs: 7_000)
-        historyKey.tap()
-        let note = app.buttons["Loading history…"]
-        XCTAssertTrue(note.waitForExistence(timeout: 3), "the menu didn't say it's loading")
-        screenshot("shell-history-loading")
-        dismissMenu()
+    /// A slow server, though quicker than the cache's 10 s limit: the key waits for the first read, the keys after
+    /// it closing up meanwhile, and the palette's History tab says the history is loading.
+    func testTheKeyWaitsForTheFirstReadAndThePaletteSaysItsLoading() {
+        launch(historyDelayMs: 9_000, waitsForTheKey: false)
+        let first = app.buttons["terminal.toolbar-key.0"]
+        XCTAssertEqual(first.label, "Escape", "the keys didn't close up while the history key waits")
+        XCTAssertFalse(historyKey.exists, "the key showed before there was anything to list")
+        screenshot("shell-history-key-waiting")
 
-        var opened = false
-        let deadline = Date().addingTimeInterval(25)
-        while !opened, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(2))
-            historyKey.tap()
-            opened = entry(0).waitForExistence(timeout: 2)
-            if !opened { dismissMenu() }
-        }
-        XCTAssertTrue(opened, "a later open never listed the commands")
+        first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
+        let tab = app.buttons["terminal.shortcuts.tab.history"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 5), "the palette has no History tab")
+        tab.tap()
+        let note = app.staticTexts["terminal.shortcuts.history.note"]
+        XCTAssertTrue(note.waitForExistence(timeout: 3), "the tab didn't say it's loading")
+        XCTAssertEqual(note.label, "Loading history…")
+        screenshot("shell-history-palette-loading")
+        XCTAssertTrue(app.buttons["terminal.shortcuts.history.entry.0"].waitForExistence(timeout: 15))
+        app.otherElements["terminal.screen"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+
+        XCTAssertTrue(historyKey.waitForExistence(timeout: 10), "the key never showed once the history came")
+        XCTAssertEqual(historyKey.identifier, "terminal.toolbar-key.0")
+        openMenuWithCommands()
         XCTAssertEqual(entry(0).label, "git status --short")
+    }
+
+    /// With the menu open, the pane's shell runs a command and its prompt hook bumps `@voicemux-hist`: the open
+    /// menu lists it in place, nearest the key, and no longer offers to set the hook up.
+    func testACommandRunWhileTheMenuIsOpenAppearsInIt() {
+        launch(environment: ["VOICEMUX_UI_TEST_SHELL_HISTORY_BUMP": "12000:docker compose up"])
+        openMenuWithCommands()
+        XCTAssertTrue(app.buttons["Set up instant history…"].exists, "a pane without the hook isn't offered it")
+        screenshot("shell-history-before-bump")
+
+        let added = app.buttons["docker compose up"]
+        XCTAssertTrue(added.waitForExistence(timeout: 25), "the open menu never listed the new command")
+        XCTAssertEqual(historyKey.value as? String, "Open", "the menu closed")
+        XCTAssertGreaterThan(added.frame.minY, entry(0).frame.minY, "the new command isn't nearest the key")
+        XCTAssertFalse(app.buttons["Set up instant history…"].exists, "a pane with the hook is still offered it")
+        screenshot("shell-history-after-bump")
+    }
+
+    /// A pane without the hook ends its menu with "Set up instant history…", which shows the shell's one line
+    /// and Copy.
+    func testSetUpInstantHistoryShowsTheShellsLine() {
+        launch()
+        openMenuWithCommands()
+        let setUp = app.buttons["Set up instant history…"]
+        XCTAssertTrue(setUp.exists)
+        setUp.tap()
+        let line = app.buttons.matching(NSPredicate(format: "label CONTAINS 'shell-hook zsh'")).firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 3), "the zsh line isn't shown")
+        XCTAssertTrue(line.label.contains("eval"), line.label)
+        XCTAssertTrue(app.buttons["Copy"].exists, "no Copy")
+        screenshot("shell-history-set-up")
+        app.buttons["Copy"].tap()
+    }
+
+    /// A pane running a program has no history key; the shell pane next to it, with history, has one.
+    func testAPaneRunningAProgramHasNoHistoryKey() {
+        launch(
+            environment: [
+                "VOICEMUX_UI_TEST_TMUX_WINDOWS":
+                    #"[{"id":0,"index":0,"name":"shell","panes":[0]},{"id":1,"index":1,"name":"editor","panes":[1]}]"#,
+                "VOICEMUX_UI_TEST_TMUX_PANE_COMMANDS": #"{"1":"vim"}"#,
+            ]
+        )
+        screenshot("shell-history-shell-pane")
+
+        app.buttons["terminal.navigation"].tap()
+        let editor = app.buttons["terminal.navigation.window.editor.connect"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 3))
+        editor.tap()
+        let title = app.buttons["terminal.navigation.title"]
+        let moved = NSPredicate { _, _ in title.label.hasSuffix("editor") }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: moved, object: nil)], timeout: 5), .completed,
+            title.label
+        )
+        XCTAssertTrue(historyKey.waitForNonExistence(timeout: 10), "a pane running vim shows the history key")
+        XCTAssertEqual(app.buttons["terminal.toolbar-key.0"].label, "Escape", "the keys didn't close up")
+        screenshot("shell-history-program-pane")
     }
 
     /// Picked with the composer closed, the command is typed at the prompt, and nothing runs it.
@@ -132,7 +210,8 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
     func testThePalettesHistoryTabPicksACommand() {
         launch(toolbarKeys: "escape,history")
         let escape = app.buttons["terminal.toolbar-key.0"]
-        escape.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
+        // Near its leading edge: its touch area runs on over the history key's, which a press there would open.
+        escape.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).press(forDuration: 1.2)
         let tab = app.buttons["terminal.shortcuts.tab.history"]
         XCTAssertTrue(tab.waitForExistence(timeout: 5), "the palette has no History tab")
         tab.tap()

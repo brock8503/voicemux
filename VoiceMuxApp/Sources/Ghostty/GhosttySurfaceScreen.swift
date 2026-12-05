@@ -105,6 +105,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var terminalInputController = GhosttyTerminalInputController()
     /// The toolbar key page on show, kept while the keyboard or composer come and go.
     @State private var toolbarKeyPage = 0
+    /// Goes up as the shell history cache changes, so the history key shows or hides with it.
+    @State private var shellHistoryRevision = 0
     @State private var keyboardResponderHandoff = GhosttyKeyboardResponderHandoff()
     @State private var selectionSheet: GhosttySurfaceSelectionSheet?
     @State private var isNavigationMenuPresented = false
@@ -654,6 +656,19 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             }
             .onChange(of: model.focusedInputSurfaceID, initial: true) { _, _ in
                 trackFocusedSurfaceScroll()
+            }
+            // The history key comes and goes with what the focused pane's history holds; the keys after it close up.
+            .onReceive(shellHistory?.cache.objectWillChange.eraseToAnyPublisher()
+                ?? Empty<Void, Never>().eraseToAnyPublisher()) { _ in
+                // Sent before the change; counted on the next turn, once it has landed.
+                DispatchQueue.main.async {
+                    withAnimation(.easeInOut(duration: 0.2)) { shellHistoryRevision += 1 }
+                }
+            }
+            // While a toolbar or the composer row can show the history key, the focused pane's history is kept
+            // read, whether the key shows yet or not.
+            .task(id: followedShellHistoryPane) {
+                await shellHistory?.cache.follow(followedShellHistoryPane)
             }
             .onChange(of: screenProjection.viewport) { _, _ in
                 trackFocusedSurfaceScroll()
@@ -1246,7 +1261,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             isInteractionLocked: composer.isSubmitting,
             isCompact: isCompact,
             armedModifiers: terminalInputController.armedModifiers,
-            toolbarItems: presentation.toolbarItems,
+            toolbarItems: shownItems(presentation.toolbarItems),
             toolbarKeyPage: $toolbarKeyPage,
             isOnScreen: isSelected && !isTerminalCovered,
             topLevelNoun: model.topLevelNoun,
@@ -1267,6 +1282,21 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             composerContent: { selectedComposerBar() },
             shellHistory: shellHistory.map { source in (source, { pickShellHistoryCommand($0, source: source) }) }
         )
+    }
+
+    /// The toolbar's or composer row's items with the history key only when the focused pane has commands to list.
+    private func shownItems(_ items: [InputSurfaceItem]) -> [InputSurfaceItem] {
+        _ = shellHistoryRevision
+        guard let shellHistory else { return items }
+        return shellHistory.cache.shownItems(items, pane: shellHistory.focusedPane())
+    }
+
+    /// The pane whose history is kept read: the focused one, while the toolbar or composer row lists the key.
+    private var followedShellHistoryPane: TmuxPaneID? {
+        guard let shellHistory,
+              (presentation.toolbarItems + presentation.composerItems).contains(where: ShellHistoryCache.isHistoryKey)
+        else { return nil }
+        return shellHistory.focusedPane()
     }
 
     /// Puts a command picked from the shell history menu at the prompt, or in the composer when it's open, without
@@ -1375,7 +1405,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     /// The terminal's compose bar, with the composer row for the focused pane's app.
     private var terminalComposeBarOptions: GhosttyComposeBarOptions {
         var options = GhosttyComposeBarOptions.terminal
-        options.rowItems = presentation.composerItems
+        options.rowItems = shownItems(presentation.composerItems)
         options.onRunRowItem = { item in runInputSurfaceItem(item) }
         options.shellHistory = shellHistory.map { source in (source, { pickShellHistoryCommand($0, source: source) }) }
         return options

@@ -235,6 +235,8 @@ final class TmuxSessionController: @unchecked Sendable {
         var onRequestFailed: @Sendable (Request) -> Void = { _ in }
         /// A format this client subscribed to with `refresh-client -B` has a new value: its name and value.
         var onSubscriptionChanged: @Sendable (String, String) -> Void = { _, _ in }
+        /// Input with a carriage return, Enter, went to a pane: its shell may have run a command.
+        var onEnterSent: @Sendable (TmuxPaneID) -> Void = { _ in }
     }
 
     /// Pointer values cross actor boundaries only as opaque native identities.
@@ -1217,6 +1219,7 @@ final class TmuxSessionController: @unchecked Sendable {
 
     func sendInput(paneID: TmuxPaneID, _ bytes: Data) -> Bool {
         guard !bytes.isEmpty else { return true }
+        noteEnter(in: bytes, paneID: paneID)
         queue.async { [self, bytes] in
             guard let client, outboundSink != nil, !shuttingDown else {
                 DispatchQueue.main.async { self.callbacks.onRequestFailed(.sendInput) }
@@ -1257,6 +1260,13 @@ final class TmuxSessionController: @unchecked Sendable {
         return true
     }
 
+    /// Tells the session that Enter went to `paneID`, so its shell history is read again. Never the bytes.
+    private func noteEnter(in bytes: Data, paneID: TmuxPaneID) {
+        guard bytes.contains(0x0D) else { return }
+        let callbacks = callbacks
+        DispatchQueue.main.async { callbacks.onEnterSent(paneID) }
+    }
+
     /// Sends one terminal payload and completes only when tmux answers for
     /// that exact send-keys command (or the session can no longer do so).
     func sendTrackedInput(
@@ -1265,6 +1275,7 @@ final class TmuxSessionController: @unchecked Sendable {
         completion: @escaping @Sendable (Bool) -> Void
     ) -> Bool {
         guard !bytes.isEmpty else { return false }
+        noteEnter(in: bytes, paneID: paneID)
         queue.async { [self, bytes] in
             admitTrackedInputOnWriter(completion: completion, timedFor: paneID) { client, token in
                 bytes.withUnsafeBytes { buffer in

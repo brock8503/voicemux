@@ -12,9 +12,10 @@ struct ShellHistorySource {
 
 /// The toolbar's shell history key, "hist ▾", a `ToolbarMenuKey` as the alias menus are, its chevron turning up
 /// while the menu is open. Its menu is the focused pane's last commands under a "bash · devbox · last 50" header,
-/// oldest at the top so the newest sits nearest the key. The menu is built as it opens from what the cache holds;
-/// the cache reads the pane ahead, when the key appears, when the focused pane changes, as the menu opens, and
-/// again while the key shows, once what it read is stale or didn't come.
+/// oldest at the top so the newest sits nearest the key. The menu is built as it opens from what the cache holds,
+/// at once; opening it reads the pane again, and what that read finds replaces the open menu in place. The toolbar
+/// keeps the pane read ahead (`ShellHistoryCache.follow`), so the key shows only once there are commands to list.
+/// A pane whose shell has no prompt hook ends the menu with "Set up instant history…", the line that adds it.
 struct ShellHistoryMenuButton: View {
     let item: InputSurfaceItem
     @ObservedObject var cache: ShellHistoryCache
@@ -52,21 +53,18 @@ struct ShellHistoryMenuButton: View {
             accessibilityHint: accessibilityHint,
             accessibilityIdentifier: accessibilityIdentifier,
             onShowShortcuts: onShowShortcuts,
-            elements: { menuElements() }
+            elements: { menuElements() },
+            contentVersion: pane.map(cache.version(for:)) ?? 0,
+            onOpen: { if let pane { cache.refresh(pane) } }
         )
-        // While the key shows, its pane's history is kept current, so the menu has it when it opens.
-        .task(id: pane) {
-            guard let pane else { return }
-            while !Task.isCancelled {
-                cache.prefetch(pane)
-                try? await Task.sleep(for: cache.nextPrefetch(pane))
-            }
-        }
     }
 
-    /// The menu as it opens: the commands under the header, or one line saying why there are none.
+    static let setUpTitle = "Set up instant history…"
+    static let copyTitle = "Copy"
+
+    /// The menu as it opens, and as a read while it's open finds more: the commands under the header, or one line
+    /// saying why there are none.
     private func menuElements() -> [UIMenuElement] {
-        if let pane { cache.prefetch(pane) }
         switch pane.map(cache.state(for:)) ?? .unavailable(.notAShell) {
         case .loading:
             return [Self.note(Self.loadingTitle)]
@@ -83,8 +81,23 @@ struct ShellHistoryMenuButton: View {
                 UIAction(title: Self.menuTitle(command)) { _ in pick(command) }
             }
             let header = ShellHistory.header(shell: history.shell, serverName: serverName, limit: cache.historyLimit)
-            return [UIMenu(title: header, options: .displayInline, children: commands)]
+            let list = UIMenu(title: header, options: .displayInline, children: commands)
+            guard let pane, !cache.hasHook(pane) else { return [list] }
+            return [list, Self.setUpMenu(history.shell)]
         }
+    }
+
+    /// The line that turns on instant history for `shell`, where it goes, and Copy.
+    static func setUpMenu(_ shell: ShellHistoryShell) -> UIMenu {
+        let line = shell.hookLine
+        let copy = UIAction(title: copyTitle, image: UIImage(systemName: "doc.on.doc")) { _ in
+            UIPasteboard.general.string = line
+        }
+        copy.accessibilityIdentifier = "terminal.shell-history.setup.copy"
+        let lineItem = UIAction(title: line, subtitle: "Add to \(shell.startupFile)", attributes: .disabled) { _ in }
+        lineItem.accessibilityIdentifier = "terminal.shell-history.setup.line"
+        let inline = UIMenu(options: .displayInline, children: [lineItem, copy])
+        return UIMenu(title: setUpTitle, image: UIImage(systemName: "bolt"), children: [inline])
     }
 
     private static func note(_ title: String) -> UIAction {
