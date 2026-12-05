@@ -280,6 +280,54 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         record("RotationHold", metrics)
     }
 
+    // MARK: Synchronized output
+
+    /// A reprint inside one synchronized update (DEC mode 2026) 3 s long, after a rotation: the fork holds the pane's
+    /// drawing until `TmuxSessionController.defaultRenderHoldTimeout` (2.5 s) and then ends that hold, and the pane
+    /// holds its frame over the rest of the update (`pane.renderHoldTimedOut`). No screen between the one before the
+    /// rotation and the reprint's last shows: the pane's top row, sampled while no frame was held, goes straight
+    /// from the one to the other.
+    @MainActor
+    func testALongSyncBlockShowsNoIntermediateScreen() throws {
+        launch(redraw: "reprint_on_resize,sync_block=3000", scrollback: 600)
+        let before = try readRows()
+        let mark = try eventMark()
+        let turned = Date()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let samples = [Sample(at: turned, isHeld: before.isHeld, top: before.rows.first)] + sampleScreens(for: 6)
+        let events = try readEvents(since: mark)
+        attachScreenshot("landscape")
+        let timedOut = events.last("pane.renderHoldTimedOut")
+        let screens = Self.screens(samples)
+        let intermediate = max(0, screens.count - 2)
+        record("LongSyncBlock", ([
+            ("timed_out_held", timedOut?["held"] ?? "none"),
+            ("timed_out_reason", timedOut?["reason"] ?? "none"),
+            ("intermediate_screens", intermediate),
+            ("screens", screens.compactMap(Self.lineNumber).map(String.init).joined(separator: ",")),
+            ("tops", samples.map { $0.isHeld ? "H" : $0.top.flatMap(Self.lineNumber).map(String.init) ?? "?" }
+                .joined(separator: ",")),
+            ("events", events.map(\.name).joined(separator: ",")),
+        ] as Metrics) + settledMetrics(events) + sampleMetrics(samples, from: turned))
+
+        // Sampling misses a short gap, so the log says it too: the hold outlasted the update, ending once the
+        // reprint's output had stopped, not at a cap while it still streamed.
+        let held = try XCTUnwrap(timedOut?["held"], "the render hold didn't time out: \(events.map(\.name))")
+        XCTAssertEqual(held, "true", "the timeout held no frame: \(timedOut?.fields ?? [:])")
+        let settled = try XCTUnwrap(events.last("redraw.settled"), "no hold settled: \(events.map(\.name))")
+        XCTAssertEqual(settled["ended"], "quiet", "the hold ended before the update did: \(settled.fields)")
+        XCTAssertTrue(samples.contains(where: \.isHeld), "no held frame was sampled")
+        XCTAssertEqual(intermediate, 0, "screens of the reprint showed: \(screens)")
+        XCTAssertFalse(samples.last?.isHeld ?? true, "the frame was still held 6 s after the rotation")
+    }
+
+    /// The pane's top rows sampled while no frame was held, each run of the same row once: the screen before a
+    /// redraw, any screens it passed through, and its last.
+    private static func screens(_ samples: [Sample]) -> [String] {
+        let visible = samples.filter { !$0.isHeld }.compactMap(\.top)
+        return zip(visible.indices, visible).filter { $0.0 == 0 || visible[$0.0 - 1] != $0.1 }.map(\.1)
+    }
+
     /// Showing both panes of a zoomed window, zooming back in, and switching to the other pane while zoomed: the
     /// arriving pane should show no screen between its old one and its settled one. Zoom goes through the
     /// navigation menu's Zoom and Unzoom, a control that works on the simulator, where a pinch doesn't zoom in.

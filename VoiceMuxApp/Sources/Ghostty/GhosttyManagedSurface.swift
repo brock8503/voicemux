@@ -344,6 +344,17 @@ final class GhosttyManagedSurface {
         if !wasHolding, redrawSettle.isHolding { awaitsResizeChange = true }
     }
 
+    /// The fork's render hold over the pane timed out, and what it kept back draws from now: a hold that waits for
+    /// the reprint waits for the rest of the program's update (`GhosttyRedrawSettle.renderHoldTimedOut`). False when
+    /// no hold here could.
+    @discardableResult
+    func extendRedrawSettleForRenderHoldTimeout() -> Bool {
+        guard redrawSettle.renderHoldTimedOut(at: .now) else { return false }
+        awaitsResizeChange = false
+        scheduleRedrawSettle()
+        return true
+    }
+
     /// The app left the foreground: a held frame gives way now, as the suspended app couldn't run the cap.
     func endRedrawSettleForInactiveScene() {
         guard let summary = redrawSettle.endForInactiveScene(at: .now) else { return }

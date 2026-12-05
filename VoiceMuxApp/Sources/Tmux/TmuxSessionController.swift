@@ -219,6 +219,9 @@ final class TmuxSessionController: @unchecked Sendable {
         /// A pane's output cleared its screen and history (`TmuxClearScanner`), found at the instant given, before
         /// that output is fed.
         var onPaneCleared: @Sendable (TmuxPaneID, ContinuousClock.Instant) -> Void = { _, _ in }
+        /// A pane's synchronized output ran past `renderHoldTimeout` and is ended at the instant given, before the
+        /// pane's renderer is woken to draw what it kept back.
+        var onPaneRenderHoldTimedOut: @Sendable (TmuxPaneID, ContinuousClock.Instant) -> Void = { _, _ in }
         var onActivePaneChanged: @Sendable (TmuxPaneID) -> Void = { _ in }
         var onPaneSurfaceFailed: @Sendable (TmuxPaneID, TerminalSurfaceHandle?) -> Void = { _, _ in }
         var onRequestFailed: @Sendable (Request) -> Void = { _ in }
@@ -330,9 +333,10 @@ final class TmuxSessionController: @unchecked Sendable {
         let deadline: DispatchTime
     }
 
-    /// A program that never ends its synchronized output would freeze its pane; Ghostty's own process runtime ends a
-    /// hold after one second.
-    static let defaultRenderHoldTimeout: DispatchTimeInterval = .seconds(1)
+    /// A program that never ends its synchronized output would freeze its pane. Ghostty's own process runtime ends a
+    /// hold after one second; Ink's reprint of a long history over tmux can take longer, and a hold cut off shows
+    /// the rest of it being drawn, so the pane holds its frame over that rest (`onPaneRenderHoldTimedOut`).
+    static let defaultRenderHoldTimeout: DispatchTimeInterval = .milliseconds(2500)
 
     /// History rows captured for each pane when it attaches (tmux keeps 2,000 by default; users raise it).
     static let historyLineLimit = 5_000
@@ -975,6 +979,9 @@ final class TmuxSessionController: @unchecked Sendable {
         let expired = renderHolds.filter { $0.value.deadline <= now }.map(\.key)
         for paneID in expired {
             renderHolds.removeValue(forKey: paneID)
+            // Main hears of it before the renderer is woken, so it takes the pane's frame before the half-drawn update.
+            let endedAt = ContinuousClock.now
+            DispatchQueue.main.async { self.callbacks.onPaneRenderHoldTimedOut(paneID, endedAt) }
             guard ghostty_tmux_client_end_render_hold(client, paneID.rawValue) == GHOSTTY_TMUX_RESULT_OK else {
                 continue
             }

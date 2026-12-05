@@ -775,6 +775,9 @@ final class TerminalPaneRenderer {
         case held
         /// A hold already covers the pane, and goes on as it was.
         case holding
+        /// A hold already covered the pane, and now waits for the rest of the program's update
+        /// (`noteRenderHoldTimedOut`).
+        case extended
         /// The pane isn't on screen, as `noteTmuxSize` has it, or the frame couldn't be read.
         case offScreen = "off_screen"
         /// The pane is scrolled up: its held place, not a frame, keeps what the user reads.
@@ -791,11 +794,38 @@ final class TerminalPaneRenderer {
     func noteCleared(scannedAt: ContinuousClock.Instant, now: ContinuousClock.Instant = .now) -> ClearOutcome {
         guard let managedSurface else { return .offScreen }
         if managedSurface.isHoldingRedraw { return .holding }
+        return holdFrameOverReprint(managedSurface, foundAt: scannedAt, now: now)
+    }
+
+    /// The fork ended the pane's render hold at `endedAt`, on the controller's queue, because the program's
+    /// synchronized update ran past `TmuxSessionController.defaultRenderHoldTimeout`; the pane's renderer is woken
+    /// after this was sent, and would draw the half-done update. A hold already over the pane waits for the update's
+    /// rest (`extended`); with none, a pane on screen and at its bottom holds the frame it shows, the one from before
+    /// the update, as for a clear and under the same guards, since a frame taken late may be the half-done update.
+    @discardableResult
+    func noteRenderHoldTimedOut(endedAt: ContinuousClock.Instant, now: ContinuousClock.Instant = .now) -> ClearOutcome {
+        guard let managedSurface else { return .offScreen }
+        if managedSurface.isHoldingRedraw {
+            return managedSurface.extendRedrawSettleForRenderHoldTimeout() ? .extended : .holding
+        }
+        let outcome = holdFrameOverReprint(managedSurface, foundAt: endedAt, now: now)
+        // A hold the timeout started counts its caps from it already; they don't move again.
+        if outcome == .held { managedSurface.extendRedrawSettleForRenderHoldTimeout() }
+        return outcome
+    }
+
+    /// Holds the frame the pane shows as a `clear` hold, for a redraw found on the controller's queue at `foundAt`
+    /// and heard of on main at `now`, when the pane is on screen, at its bottom, and heard of it in time.
+    private func holdFrameOverReprint(
+        _ managedSurface: GhosttyManagedSurface,
+        foundAt: ContinuousClock.Instant,
+        now: ContinuousClock.Instant
+    ) -> ClearOutcome {
         guard lifecycle == .active, view.window != nil, hasPublishedFrame, rendererIsAvailable, sceneActive else {
             return .offScreen
         }
         guard GhosttyKeptScrollPosition(managedSurface.scrollState) == .bottom else { return .scrolledUp }
-        guard GhosttyRedrawSettle.isClearHopOnTime(scannedAt: scannedAt, at: now) else { return .late }
+        guard GhosttyRedrawSettle.isClearHopOnTime(scannedAt: foundAt, at: now) else { return .late }
         managedSurface.beginRedrawSettle(.clear, isSceneActive: sceneActive) { managedSurface.currentFrame() }
         return managedSurface.isHoldingRedraw ? .held : .offScreen
     }

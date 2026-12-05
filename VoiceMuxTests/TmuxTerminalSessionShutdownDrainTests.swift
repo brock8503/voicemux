@@ -424,6 +424,42 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// A program's synchronized update that runs past the render hold's timeout is ended then, and what it kept back
+    /// would draw at once, half a screen. A pane on screen and at its bottom holds the frame it shows over the rest
+    /// of the update, as for a clear, if main hears of the timeout before the renderer can draw that: in time
+    /// (`clearHopLimit`), or the frame may already be the half screen. A hold already up waits for the rest of the
+    /// update, once.
+    func testARenderHoldTimeoutHoldsTheFrameOverTheRestOfTheUpdate() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 100)
+        let renderer = fixture.surface.renderer
+        let managed = try XCTUnwrap(renderer.managedSurface)
+
+        let endedAt = ContinuousClock.now
+        XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: endedAt, now: endedAt + .milliseconds(13)), .late)
+        XCTAssertNil(managed.redrawHoldCause, "a late timeout held a frame")
+        XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: endedAt, now: endedAt + .milliseconds(12)), .held)
+        XCTAssertEqual(managed.redrawHoldCause, .clear)
+        XCTAssertNotNil(managed.redrawSettleFrame, "the frame on screen is held")
+        try await waitUntil { !managed.isHoldingRedraw }
+
+        let sentAt = ContinuousClock.now
+        fixture.session.noteClientSizeSent(.init(cols: 90, rows: 44), at: sentAt)
+        XCTAssertEqual(managed.redrawHoldCause, .resize)
+        XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: .now), .extended)
+        XCTAssertEqual(managed.redrawHoldCause, .resize, "the hold keeps its cause")
+        XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: .now), .holding, "the caps moved twice")
+        try await waitUntil { !managed.isHoldingRedraw }
+
+        managed.scrollToPosition(row: managed.scrollState.maxRow - 30, cellOffset: 0)
+        XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: .now), .scrolledUp)
+        XCTAssertNil(managed.redrawHoldCause, "a pane scrolled up held a frame")
+
+        await fixture.session.shutdown()
+    }
+
     /// A client size sent holds the focused pane's frame from the send, not from tmux's layout change a round trip
     /// later, which re-arms that hold to wait for the reprint, the pane's own resize not counting as output:
     /// `redraw.settled` logs the hold's start as 0 ms from the send, and the one output after the resize. The same

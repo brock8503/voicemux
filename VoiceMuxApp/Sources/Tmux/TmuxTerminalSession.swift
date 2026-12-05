@@ -127,6 +127,9 @@ final class TmuxTerminalSession: ObservableObject {
             onPaneCleared: { paneID, scannedAt in
                 MainActor.assumeIsolated { relay.target?.handlePaneCleared(paneID, scannedAt: scannedAt) }
             },
+            onPaneRenderHoldTimedOut: { paneID, endedAt in
+                MainActor.assumeIsolated { relay.target?.handlePaneRenderHoldTimedOut(paneID, endedAt: endedAt) }
+            },
             onActivePaneChanged: { paneID in
                 MainActor.assumeIsolated { relay.target?.handleActivePaneChanged(paneID) }
             },
@@ -323,6 +326,20 @@ final class TmuxTerminalSession: ObservableObject {
             "held": outcome == .held,
             "reason": outcome.rawValue,
             "late_ms": String(format: "%.1f", (now - scannedAt) / .milliseconds(1)),
+        ])
+    }
+
+    /// The pane's synchronized output ran past the controller's timeout, which ended it: a pane on screen holds its
+    /// frame over the rest of the update, as for a clear. The log gives how late the timeout reached main.
+    private func handlePaneRenderHoldTimedOut(_ paneID: TmuxPaneID, endedAt: ContinuousClock.Instant) {
+        guard !isShutDown, let surface = surfacesByPaneID[paneID] else { return }
+        let now = ContinuousClock.now
+        let outcome = surface.renderer.noteRenderHoldTimedOut(endedAt: endedAt, now: now)
+        VoiceMuxLog.debug(.terminal, "pane.renderHoldTimedOut", [
+            "pane": "\(paneID)",
+            "held": outcome == .held || outcome == .extended,
+            "reason": outcome.rawValue,
+            "late_ms": String(format: "%.1f", (now - endedAt) / .milliseconds(1)),
         ])
     }
 

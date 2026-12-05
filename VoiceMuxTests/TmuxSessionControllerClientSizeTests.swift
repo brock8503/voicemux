@@ -1377,6 +1377,42 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         XCTAssertEqual(wakes.count, 3)
     }
 
+    /// Ink's longest reprints fit in the timeout: a program's synchronized output is cut off after 2.5 s.
+    func testTheRenderHoldTimeoutIsTwoAndAHalfSeconds() {
+        XCTAssertEqual(TmuxSessionController.defaultRenderHoldTimeout, .milliseconds(2500))
+    }
+
+    /// A hold that times out reaches main, with the instant it was ended, before the pane is woken to draw what the
+    /// hold kept back, so the pane can hold its frame over the rest of the update. It is reported once; a reset the
+    /// output sends after the timeout ends nothing more.
+    func testARenderHoldThatTimesOutIsReportedBeforeItsWake() async throws {
+        let wakes = PaneWakeCounter()
+        let timeouts = RenderHoldTimeoutRecorder()
+        var callbacks = wakes.callbacks
+        callbacks.onPaneRenderHoldTimedOut = { paneID, endedAt in
+            MainActor.assumeIsolated { timeouts.append(paneID, endedAt: endedAt, wakes: wakes.count) }
+        }
+        let harness = try await readyController(
+            listWindowsBody: Self.onePaneWindow,
+            expectedPaneCount: 1,
+            callbacks: callbacks,
+            renderHoldTimeout: .milliseconds(200)
+        )
+
+        let fed = ContinuousClock.now
+        harness.controller.pump(Data("%output %0 \\033[?2026hframe\n".utf8))
+        try await waitUntil("the held output didn't reach the pane") { wakes.count == 1 }
+        try await waitUntil("the hold didn't time out") { wakes.count == 2 }
+        XCTAssertEqual(timeouts.panes, [0])
+        XCTAssertEqual(timeouts.wakesBefore, [1], "the timeout reached main after the pane's wake")
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(timeouts.endedAt.first) - fed, .milliseconds(200))
+
+        harness.controller.pump(Data("%output %0 rest\\033[?2026l\n".utf8))
+        try await waitUntil("the output didn't reach the pane") { wakes.count == 3 }
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(timeouts.panes, [0])
+    }
+
     /// A hold the output ends, later or within the same output, leaves nothing to time out.
     func testARenderHoldTheOutputEndsWakesNothingMore() async throws {
         let wakes = PaneWakeCounter()
@@ -1419,7 +1455,7 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         try await Task.sleep(for: .milliseconds(100))
         // One wake per frame, none from a timeout while the frames came.
         XCTAssertEqual(wakes.count, 7)
-        try await waitUntil("the last hold didn't time out", timeout: .seconds(3)) { wakes.count == 8 }
+        try await waitUntil("the last hold didn't time out", timeout: .seconds(4)) { wakes.count == 8 }
     }
 
     /// A hold pending when the session shuts down is dropped with it.
@@ -1574,6 +1610,20 @@ private final class PaneWakeCounter {
             }
         }
         return callbacks
+    }
+}
+
+@MainActor
+private final class RenderHoldTimeoutRecorder {
+    private(set) var panes: [TmuxPaneID] = []
+    private(set) var endedAt: [ContinuousClock.Instant] = []
+    /// The pane's wakes counted when each timeout reached main.
+    private(set) var wakesBefore: [Int] = []
+
+    func append(_ paneID: TmuxPaneID, endedAt instant: ContinuousClock.Instant, wakes: Int) {
+        panes.append(paneID)
+        endedAt.append(instant)
+        wakesBefore.append(wakes)
     }
 }
 

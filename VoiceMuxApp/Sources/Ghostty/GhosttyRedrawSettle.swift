@@ -10,6 +10,9 @@ import Foundation
 /// to begin its reprint (tmux's takes a round trip), and counts quiet only from the output that follows. It ends
 /// at `cap` once output has slowed, or after `burstCap` whatever output does. A `paneSwitch` or `anchorSearch`
 /// hold counts quiet from its start and ends after `shortCap` at most. Ordinary output never starts a hold.
+///
+/// A program's synchronized update (DEC mode 2026) that the fork's render hold cut off at its timeout goes on behind
+/// the frame: the hold re-arms and counts its caps again from the timeout, once (`renderHoldTimedOut`).
 /// Time is passed in, so the owner schedules the `deadline` and tests drive it.
 struct GhosttyRedrawSettle {
     enum Cause: String, Equatable {
@@ -69,6 +72,10 @@ struct GhosttyRedrawSettle {
     static let placeDelay: Duration = .milliseconds(50)
 
     private var start: ContinuousClock.Instant?
+    /// What a `resize` or `clear` hold's caps count from: its start, or the render hold's timeout that moved them.
+    private var capsFrom: ContinuousClock.Instant?
+    /// Whether a render hold's timeout has moved this hold's caps, which it does once.
+    private var capsMoved = false
     private var cause: Cause = .resize
     /// The resize or output the quiet window counts from.
     private var lastActivity: ContinuousClock.Instant?
@@ -94,17 +101,17 @@ struct GhosttyRedrawSettle {
     /// armed hold, `firstOutputWait` after its start or last resize; otherwise a quiet window after the last
     /// resize or output. All of them bounded by the cause's cap, which after `cap` waits for a burst to slow.
     var deadline: ContinuousClock.Instant? {
-        guard let start, let lastActivity else { return nil }
+        guard let start, let lastActivity, let capsFrom else { return nil }
         guard waitsForReprint else {
             if let placedAt { return min(placedAt + Self.placeDelay, start + Self.shortCap) }
             return min(lastActivity + Self.quietWindow, start + Self.shortCap)
         }
-        if isArmed { return min(lastActivity + Self.firstOutputWait, start + Self.cap) }
-        var end = min(lastActivity + Self.quietWindow, start + Self.burstCap)
+        if isArmed { return min(lastActivity + Self.firstOutputWait, capsFrom + Self.cap) }
+        var end = min(lastActivity + Self.quietWindow, capsFrom + Self.burstCap)
         if recentOutputs.count == Self.burstOutputs, let oldest = recentOutputs.first {
-            end = min(end, max(start + Self.cap, oldest + Self.burstWindow))
+            end = min(end, max(capsFrom + Self.cap, oldest + Self.burstWindow))
         } else {
-            end = min(end, start + Self.cap)
+            end = min(end, capsFrom + Self.cap)
         }
         return end
     }
@@ -124,6 +131,8 @@ struct GhosttyRedrawSettle {
         lastActivity = now
         guard start == nil else { return false }
         start = now
+        capsFrom = now
+        capsMoved = false
         self.cause = cause
         outputs = 0
         recentOutputs = []
@@ -147,6 +156,23 @@ struct GhosttyRedrawSettle {
         return true
     }
 
+    /// The fork's render hold over the pane timed out at `now`, while this hold covers it: the program's
+    /// synchronized update is still being drawn, and what the render hold kept back draws from now. A hold that waits
+    /// for the reprint goes back to armed for the rest of the update, and its caps count from now, so the update's
+    /// rest stays behind the frame however long the hold has run. The caps move once a hold, so a program that keeps
+    /// leaving its updates open can't hold the frame for long. The hold keeps its start and cause. False, and nothing
+    /// changes, for a hold that doesn't wait for the reprint, one whose caps already moved, or none.
+    @discardableResult
+    mutating func renderHoldTimedOut(at now: ContinuousClock.Instant) -> Bool {
+        guard start != nil, waitsForReprint, !capsMoved else { return false }
+        capsMoved = true
+        capsFrom = now
+        lastActivity = now
+        outputs = 0
+        recentOutputs = []
+        return true
+    }
+
     /// A held place's search ended, on a hold it began (`anchorSearch`; any other hold goes on as it would). When it
     /// moved the viewport the hold ends `placeDelay` from now, once the final position has been drawn under it;
     /// when it didn't, the screen already shows the place, and the hold ends now. Either way the frame is cut away.
@@ -160,7 +186,7 @@ struct GhosttyRedrawSettle {
     /// The pane's terminal changed. Only a hold counts it; ordinary output never starts one.
     mutating func noteOutput(at now: ContinuousClock.Instant) {
         guard let start else { return }
-        if outputs == 0 { firstOutput = now - start }
+        if firstOutput == nil { firstOutput = now - start }
         outputs += 1
         recentOutputs.append(now)
         if recentOutputs.count > Self.burstOutputs { recentOutputs.removeFirst() }
@@ -179,11 +205,11 @@ struct GhosttyRedrawSettle {
 
     /// Ends the hold once its deadline has passed.
     mutating func expire(at now: ContinuousClock.Instant) -> Summary? {
-        guard let start, let deadline, now >= deadline else { return nil }
+        guard let start, let capsFrom, let deadline, now >= deadline else { return nil }
         if placedAt != nil { return end(.placed, at: now) }
         guard waitsForReprint else { return end(now >= start + Self.shortCap ? .cap : .quiet, at: now) }
-        if now >= start + Self.burstCap { return end(.cap, at: now) }
-        if isArmed { return end(now >= start + Self.cap ? .cap : .noOutput, at: now) }
+        if now >= capsFrom + Self.burstCap { return end(.cap, at: now) }
+        if isArmed { return end(now >= capsFrom + Self.cap ? .cap : .noOutput, at: now) }
         if let lastActivity, now >= lastActivity + Self.quietWindow { return end(.quiet, at: now) }
         return end(.cap, at: now)
     }
@@ -195,6 +221,7 @@ struct GhosttyRedrawSettle {
             start: start
         )
         self.start = nil
+        capsFrom = nil
         lastActivity = nil
         recentOutputs = []
         placedAt = nil
