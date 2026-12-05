@@ -187,14 +187,16 @@ func makeTestTerminalScreenModel(
     sessionInstanceID: UUID,
     transportFactory: @escaping TmuxScreenModel.TransportFactory,
     onRuntimeStateChange: @escaping (TerminalRuntimeStateUpdate) -> Void,
-    initialClientSize: TmuxSessionController.ClientSize?
+    initialClientSize: TmuxSessionController.ClientSize?,
+    kittyImageSource: TmuxSessionController?
 ) -> TmuxScreenModel {
     TmuxScreenModel(
         target: target,
         sessionInstanceID: sessionInstanceID,
         transportFactory: transportFactory,
         onRuntimeStateChange: onRuntimeStateChange,
-        initialClientSize: initialClientSize ?? .rootModelTestViewport
+        initialClientSize: initialClientSize ?? .rootModelTestViewport,
+        kittyImageSource: kittyImageSource
     )
 }
 

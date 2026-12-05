@@ -448,7 +448,8 @@ final class VoiceMuxRootModel: ObservableObject {
         UUID,
         @escaping TmuxScreenModel.TransportFactory,
         @escaping (TerminalRuntimeStateUpdate) -> Void,
-        TmuxSessionController.ClientSize?
+        TmuxSessionController.ClientSize?,
+        TmuxSessionController?
     ) -> TmuxScreenModel
 
     enum SetupMode: Equatable {
@@ -2759,14 +2760,16 @@ final class VoiceMuxRootModel: ObservableObject {
         sessionInstanceID: UUID,
         transportFactory: @escaping TmuxScreenModel.TransportFactory,
         onRuntimeStateChange: @escaping (TerminalRuntimeStateUpdate) -> Void,
-        initialClientSize: TmuxSessionController.ClientSize?
+        initialClientSize: TmuxSessionController.ClientSize?,
+        kittyImageSource: TmuxSessionController?
     ) -> TmuxScreenModel {
         TmuxScreenModel(
             target: target,
             sessionInstanceID: sessionInstanceID,
             transportFactory: transportFactory,
             onRuntimeStateChange: onRuntimeStateChange,
-            initialClientSize: initialClientSize
+            initialClientSize: initialClientSize,
+            kittyImageSource: kittyImageSource
         )
     }
 
@@ -2786,8 +2789,11 @@ final class VoiceMuxRootModel: ObservableObject {
             // Carry the previous attempt's viewport into the replacement so
             // it attaches already sized (captures land at this width).
             var carriedClientSize: TmuxSessionController.ClientSize?
+            // tmux keeps no kitty image data, so the new client takes the images the previous one was sent.
+            var kittyImageSource: TmuxSessionController?
             if case .tmux(let previousModel)? = previous {
                 carriedClientSize = previousModel.carriedClientSize
+                kittyImageSource = previousModel.session?.controller
             }
             let transportFactory: TmuxScreenModel.TransportFactory = { [preparedTransportCoordinator] target in
                 preparedTransportCoordinator.claimOrCreateTransport(for: target)
@@ -2797,7 +2803,8 @@ final class VoiceMuxRootModel: ObservableObject {
                 session.instanceID,
                 transportFactory,
                 onRuntimeStateChange,
-                carriedClientSize
+                carriedClientSize,
+                kittyImageSource
             ))
         }
         terminalRuntimes[key] = runtime

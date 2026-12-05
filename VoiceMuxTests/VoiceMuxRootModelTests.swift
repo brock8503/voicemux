@@ -3446,6 +3446,32 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
     }
 
+    /// tmux keeps no kitty image data, so a reconnect's new model must start from the old controller's uploads.
+    func testReconnectHandsThePreviousControllerToTheNewModelForItsKittyImages() async throws {
+        let server = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
+        let workspace = SavedWorkspace(serverID: server.id, sessionName: "base")
+        let modelFactory = RecordingTerminalScreenModelFactory()
+        let harness = makeRootModelHarness(
+            servers: [server],
+            workspaces: [workspace],
+            terminalScreenModelFactory: modelFactory.factory
+        )
+        try await harness.credentialHelper.savePassword("secret", for: server.id)
+
+        await harness.model.load()
+        await harness.model.connect(to: workspace.id)
+        let oldSession = try XCTUnwrap(harness.model.activeSessions.first)
+        let oldModel = harness.model.terminalRuntime(for: oldSession).tmuxModel
+        let oldController = try XCTUnwrap(oldModel.session?.controller)
+        await waitForConnecting(oldModel)
+
+        harness.model.reconnectActiveSession(workspace.id, source: .manualButton)
+
+        XCTAssertEqual(modelFactory.kittyImageSources.count, 2)
+        XCTAssertNil(modelFactory.kittyImageSources.first ?? nil, "a first connect has no images to take")
+        XCTAssertTrue((modelFactory.kittyImageSources.last ?? nil) === oldController)
+    }
+
     func testRepeatedConnectToSameWorkspaceStopsOldAttemptModel() async throws {
         let server = SavedServer(
             displayName: "Build Host",
@@ -5233,15 +5259,19 @@ private final class RecordingTerminalScreenModelFactory: @unchecked Sendable {
     private(set) var createdModels: [TerminalRuntimeAttemptKey: TmuxScreenModel] = [:]
     private(set) var createdTargets: [SessionTarget] = []
     private(set) var recordedUpdates: [TerminalRuntimeStateUpdate] = []
+    /// The controller each created model was told to take kitty images from, in creation order.
+    private(set) var kittyImageSources: [TmuxSessionController?] = []
 
     var factory: VoiceMuxRootModel.TerminalScreenModelFactory {
-        { target, sessionInstanceID, transportFactory, onRuntimeStateChange, initialClientSize in
-            self.makeModel(
+        { target, sessionInstanceID, transportFactory, onRuntimeStateChange, initialClientSize, kittyImageSource in
+            self.kittyImageSources.append(kittyImageSource)
+            return self.makeModel(
                 target: target,
                 sessionInstanceID: sessionInstanceID,
                 transportFactory: transportFactory,
                 onRuntimeStateChange: onRuntimeStateChange,
-                initialClientSize: initialClientSize
+                initialClientSize: initialClientSize,
+                kittyImageSource: kittyImageSource
             )
         }
     }
@@ -5255,7 +5285,8 @@ private final class RecordingTerminalScreenModelFactory: @unchecked Sendable {
         sessionInstanceID: UUID,
         transportFactory: @escaping TmuxScreenModel.TransportFactory,
         onRuntimeStateChange: @escaping (TerminalRuntimeStateUpdate) -> Void,
-        initialClientSize: TmuxSessionController.ClientSize?
+        initialClientSize: TmuxSessionController.ClientSize?,
+        kittyImageSource: TmuxSessionController? = nil
     ) -> TmuxScreenModel {
         let key = TerminalRuntimeAttemptKey(
             workspaceID: target.workspace.id,
@@ -5269,7 +5300,8 @@ private final class RecordingTerminalScreenModelFactory: @unchecked Sendable {
                 self.recordedUpdates.append(update)
                 onRuntimeStateChange(update)
             },
-            initialClientSize: initialClientSize ?? .rootModelTestViewport
+            initialClientSize: initialClientSize ?? .rootModelTestViewport,
+            kittyImageSource: kittyImageSource
         )
         createdKeys.append(key)
         createdModels[key] = model

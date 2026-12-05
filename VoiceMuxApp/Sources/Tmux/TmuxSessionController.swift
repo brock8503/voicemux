@@ -271,6 +271,9 @@ final class TmuxSessionController: @unchecked Sendable {
     private var zoomsInFlight: [TmuxWindowID: ZoomInFlight] = [:]
     private var didQueryZoomMarks = false
     private var client: ghostty_tmux_client_t?
+    /// The controller a reconnect replaces. tmux keeps no passthrough data, so the kitty images its panes were sent
+    /// are taken from its client as this one starts, for this client's panes to send again as they hydrate.
+    private weak var kittyImageSource: TmuxSessionController?
     private var state: SessionState = .detached(nil)
     private var topology: TopologySnapshot?
     private var clientSize: ClientSize?
@@ -312,10 +315,12 @@ final class TmuxSessionController: @unchecked Sendable {
     init(
         callbacks: Callbacks,
         zoomOwner: TmuxZoomOwner? = nil,
+        kittyImageSource: TmuxSessionController? = nil,
         queue: DispatchQueue = DispatchQueue(label: "voicemux.tmux.session.writer"),
         renderHoldTimeout: DispatchTimeInterval = TmuxSessionController.defaultRenderHoldTimeout
     ) {
         self.callbacks = callbacks
+        self.kittyImageSource = kittyImageSource
         self.zoomOwner = zoomOwner
         zoomCommands = TmuxZoomCommands(owner: zoomOwner)
         self.queue = queue
@@ -401,9 +406,31 @@ final class TmuxSessionController: @unchecked Sendable {
                 return
             }
             client = created
+            takeKittyImages(into: created)
             applyPrediction(to: created)
             publishState(.attaching)
             completion(.success(()))
+        }
+    }
+
+    /// Takes the replaced controller's kitty uploads before any pane of `created` hydrates. The replaced client
+    /// is touched only on its own writer queue; a client already freed has nothing to give.
+    private func takeKittyImages(into created: ghostty_tmux_client_t) {
+        preconditionOnWriterQueue()
+        guard let source = kittyImageSource else { return }
+        kittyImageSource = nil
+        var images: UInt64 = 0
+        var bytes: UInt64 = 0
+        let carry = { () -> ghostty_tmux_result_e? in
+            guard let from = source.client else { return nil }
+            return ghostty_tmux_client_carry_kitty_images(created, from, &images, &bytes)
+        }
+        let result = source.queue === queue ? carry() : source.queue.sync(execute: carry)
+        guard let result else { return }
+        if result == GHOSTTY_TMUX_RESULT_OK {
+            VoiceMuxLog.info(.reconnect, "kittyImages.carried", ["images": images, "bytes": bytes])
+        } else {
+            VoiceMuxLog.warning(.reconnect, "kittyImages.carryFailed", ["result": result.rawValue])
         }
     }
 

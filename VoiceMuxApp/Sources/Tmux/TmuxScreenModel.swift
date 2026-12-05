@@ -65,7 +65,8 @@ final class TmuxScreenModel: ObservableObject {
         sessionInstanceID: UUID,
         transportFactory: @escaping TransportFactory,
         onRuntimeStateChange: @escaping (TerminalRuntimeStateUpdate) -> Void,
-        initialClientSize: TmuxSessionController.ClientSize? = nil
+        initialClientSize: TmuxSessionController.ClientSize? = nil,
+        kittyImageSource: TmuxSessionController? = nil
     ) {
         self.target = target
         self.sessionInstanceID = sessionInstanceID
@@ -100,7 +101,8 @@ final class TmuxScreenModel: ObservableObject {
                 self?.currentTerminalSettings.theme ?? target.terminalSettings.theme
             },
             tmuxPath: target.server.tmuxExecutablePath,
-            zoomOwner: TmuxZoomOwner(serverID: target.server.id)
+            zoomOwner: TmuxZoomOwner(serverID: target.server.id),
+            kittyImageSource: kittyImageSource
         )
         self.session = session
         terminalScreenAdapter.activate(

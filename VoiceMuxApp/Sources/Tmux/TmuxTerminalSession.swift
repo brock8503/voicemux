@@ -95,6 +95,7 @@ final class TmuxTerminalSession: ObservableObject {
         paneViewTheme: @escaping () -> TerminalTheme,
         tmuxPath: String? = nil,
         zoomOwner: TmuxZoomOwner? = nil,
+        kittyImageSource: TmuxSessionController? = nil,
         createPaneSurface: @escaping PaneSurfaceCreator = TmuxPaneSurface.create
     ) {
         self.app = app
@@ -128,7 +129,7 @@ final class TmuxTerminalSession: ObservableObject {
             onRequestFailed: { request in
                 MainActor.assumeIsolated { relay.target?.handleRequestFailed(request) }
             }
-        ), zoomOwner: zoomOwner)
+        ), zoomOwner: zoomOwner, kittyImageSource: kittyImageSource)
         self.controller = controller
         self.link = TmuxSessionLink(controller: controller, transport: transport)
         relay.target = self

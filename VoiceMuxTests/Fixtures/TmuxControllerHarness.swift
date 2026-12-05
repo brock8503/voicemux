@@ -32,6 +32,7 @@ class TmuxControllerTestCase: XCTestCase {
         callbacks: TmuxSessionController.Callbacks = .init(),
         zoomOwner: TmuxZoomOwner? = nil,
         zoomMarks: String = "",
+        kittyImageSource: TmuxSessionController? = nil,
         renderHoldTimeout: DispatchTimeInterval = TmuxSessionController.defaultRenderHoldTimeout
     ) async throws -> ReadyControllerHarness {
         let harness = try await hydratingController(
@@ -39,6 +40,7 @@ class TmuxControllerTestCase: XCTestCase {
             expectedPaneCount: expectedPaneCount,
             callbacks: callbacks,
             zoomOwner: zoomOwner,
+            kittyImageSource: kittyImageSource,
             renderHoldTimeout: renderHoldTimeout
         )
         let hydration = harness.hydrationCommands.enumerated()
@@ -65,6 +67,7 @@ class TmuxControllerTestCase: XCTestCase {
         expectedPaneCount: Int,
         callbacks: TmuxSessionController.Callbacks = .init(),
         zoomOwner: TmuxZoomOwner? = nil,
+        kittyImageSource: TmuxSessionController? = nil,
         renderHoldTimeout: DispatchTimeInterval = TmuxSessionController.defaultRenderHoldTimeout
     ) async throws -> HydratingControllerHarness {
         let runtime = try GhosttyKitRuntime()
@@ -72,6 +75,7 @@ class TmuxControllerTestCase: XCTestCase {
         let controller = TmuxSessionController(
             callbacks: callbacks,
             zoomOwner: zoomOwner,
+            kittyImageSource: kittyImageSource,
             renderHoldTimeout: renderHoldTimeout
         )
         addTeardownBlock {
