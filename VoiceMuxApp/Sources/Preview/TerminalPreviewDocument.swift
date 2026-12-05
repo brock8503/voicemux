@@ -112,15 +112,24 @@ enum TerminalPreviewPage {
     struct Style: Equatable {
         let backgroundHex: UInt32
         let foregroundHex: UInt32
-        /// The line numbers' colour.
+        /// The line numbers' colour: the theme's secondary text, light enough to read.
         let dimHex: UInt32
         let fontSize: Double
 
         init(theme: TerminalTheme, fontSize: Double) {
             backgroundHex = theme.terminalBackgroundHex
             foregroundHex = theme.terminalForegroundHex
-            dimHex = theme.paletteHex(8)
+            dimHex = Self.secondaryHex(foreground: foregroundHex, background: backgroundHex)
             self.fontSize = fontSize
+        }
+
+        static func secondaryHex(foreground: UInt32, background: UInt32) -> UInt32 {
+            func color(_ hex: UInt32) -> GhosttyTerminalColors.Color {
+                .init(red: UInt8((hex >> 16) & 0xFF), green: UInt8((hex >> 8) & 0xFF), blue: UInt8(hex & 0xFF))
+            }
+            let secondary = GhosttyTerminalColors(foreground: color(foreground), background: color(background), palette: [])
+                .secondaryText
+            return UInt32(secondary.red) << 16 | UInt32(secondary.green) << 8 | UInt32(secondary.blue)
         }
     }
 

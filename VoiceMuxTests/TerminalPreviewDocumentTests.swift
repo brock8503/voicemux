@@ -96,6 +96,23 @@ final class TerminalPreviewDocumentTests: XCTestCase {
         XCTAssertFalse(page.contains("class=cut"))
     }
 
+    /// Line numbers are the theme's secondary text: readable against the background, quieter than the text.
+    func testLineNumbersAreTheThemesSecondaryText() {
+        for theme in [TerminalTheme.dracula, .voicemuxDark, .voicemuxLight] {
+            let style = TerminalPreviewPage.Style(theme: theme, fontSize: 12)
+            func color(_ hex: UInt32) -> GhosttyTerminalColors.Color {
+                .init(red: UInt8((hex >> 16) & 0xFF), green: UInt8((hex >> 8) & 0xFF), blue: UInt8(hex & 0xFF))
+            }
+            let dim = color(style.dimHex), background = color(style.backgroundHex)
+            XCTAssertGreaterThanOrEqual(GhosttyTerminalColors.contrast(dim, background), 4.5, "\(theme)")
+            XCTAssertLessThan(
+                GhosttyTerminalColors.contrast(dim, background),
+                GhosttyTerminalColors.contrast(color(style.foregroundHex), background),
+                "\(theme)"
+            )
+        }
+    }
+
     /// The text is the terminal's size: the server's setting, else the device's rule, as the terminal on
     /// screen; Ghostty's built-in 12 only where that rule leaves it.
     @MainActor
