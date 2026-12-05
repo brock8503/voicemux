@@ -3935,6 +3935,27 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
     }
 
+    /// A pane whose kitty picture never arrived (tmux paused it during the upload and the recapture brought back
+    /// only the placeholder cells) says so where the picture would be, instead of showing blank space.
+    @MainActor
+    func testAPictureThatNeverArrivedIsMarked() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE"] = "23"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        let mark = elementWithIdentifier("terminal.missingImage")
+        XCTAssertTrue(mark.waitForExistence(timeout: 10), "no mark where the picture should be")
+        XCTAssertEqual(mark.label, "Picture not received · run again")
+        // In the placeholders' cells, the three rows under the prompt at the pane's left: not the whole pane, nor
+        // the rows drawn above the grid.
+        let screen = app.otherElements["terminal.screen"].firstMatch
+        XCTAssertGreaterThan(mark.frame.minY, screen.frame.minY, "\(mark.frame) in \(screen.frame)")
+        XCTAssertLessThan(mark.frame.maxY, screen.frame.minY + screen.frame.height * 0.25, "\(mark.frame) in \(screen.frame)")
+        XCTAssertLessThan(mark.frame.maxX, screen.frame.midX, "\(mark.frame) in \(screen.frame)")
+        attach(app.screenshot(), named: "picture-not-received")
+    }
+
     /// A hold on a path selects all of it, over every row it wraps onto, with only Preview and Copy to choose.
     @MainActor
     func testAHoldOnAWrappedPathSelectsItWholeWithPreviewAndCopy() throws {

@@ -402,6 +402,25 @@ final class GhosttyKitControlSurface {
     }
 
     /// Copies the Kitty image placed under the point, in the view's points; nil on a miss.
+    /// The boxes of cells holding the placeholders of kitty pictures that aren't stored (tmux kept the
+    /// placeholders but the upload was lost), at most `limit` of them, in the view's rows (past the top overscan);
+    /// nil when the surface can't say.
+    func missingImages(limit: Int = 8) -> [GhosttyMissingImage]? {
+        guard !invalidated else { return nil }
+        var boxes = [ghostty_terminal_missing_image_s](repeating: ghostty_terminal_missing_image_s(), count: limit)
+        var count = 0
+        let result = ghostty_terminal_surface_missing_images(handle, &boxes, boxes.count, &count)
+        guard result == GHOSTTY_TERMINAL_SURFACE_RESULT_OK else { return nil }
+        return boxes.prefix(min(count, limit)).map {
+            GhosttyMissingImage(
+                imageID: $0.image_id,
+                row: Int($0.row) + Int(topOverscanRows),
+                columns: Int($0.col)..<Int($0.col + $0.cols),
+                rowCount: Int($0.rows)
+            )
+        }
+    }
+
     func image(at point: CGPoint) -> GhosttyTerminalImage? {
         guard !invalidated else { return nil }
 
@@ -545,6 +564,9 @@ final class GhosttyKitControlSurface {
     }
 
     /// One cell, in points.
+    /// A cell's size in the view's points, once the surface has one.
+    var viewportCellSize: CGSize? { cellSize }
+
     private var cellSize: CGSize? {
         let size = currentSize()
         guard size.cell_width_px > 0, size.cell_height_px > 0 else { return nil }
@@ -609,8 +631,14 @@ final class GhosttyKitControlSurface {
     /// Rows Ghostty draws above the tmux grid, under the top bars: history when there is any, blank otherwise.
     func setTopOverscanRows(_ rows: UInt16) -> Bool {
         guard !invalidated else { return false }
-        return report(ghostty_terminal_surface_set_top_overscan_rows(handle, rows))
+        guard report(ghostty_terminal_surface_set_top_overscan_rows(handle, rows)) else { return false }
+        topOverscanRows = rows
+        return true
     }
+
+    /// The rows drawn above the tmux grid, as last set: the view's row 0 is the first of them, while GhosttyKit's
+    /// viewport rows start at the grid.
+    private(set) var topOverscanRows: UInt16 = 0
 
     @discardableResult
     func setFocused(_ focused: Bool) -> Bool {

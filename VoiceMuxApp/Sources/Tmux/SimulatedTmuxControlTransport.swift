@@ -373,6 +373,9 @@ struct SimulatedTmuxServer: Sendable {
     /// the first indented two columns, and no wrap flag on any. Off, the path is printed whole and the
     /// terminal wraps it.
     var wrapsPathItself = false
+    /// A kitty picture's id whose placeholder cells the first pane prints with no upload before them, as a pane
+    /// recaptured after tmux paused it shows (`VOICEMUX_UI_TEST_TMUX_LOST_PICTURE`).
+    var lostPictureID: UInt8?
 
     /// What `disturbsAfterReconnect` sends, each after the delay before it: a pause of every pane, then each
     /// pane's last two lines erased and printed again, three times. The panes end as they were.
@@ -446,6 +449,7 @@ struct SimulatedTmuxServer: Sendable {
         lineWidth = environment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"].flatMap(Int.init)
         wrappedPath = environment["VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH"]
         wrapsPathItself = environment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"] == "1"
+        lostPictureID = environment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE"].flatMap(UInt8.init)
         if let commands = environment["VOICEMUX_UI_TEST_TMUX_PANE_COMMANDS"].flatMap({
             try? JSONDecoder().decode([String: String].self, from: Data($0.utf8))
         }) {
@@ -488,6 +492,11 @@ struct SimulatedTmuxServer: Sendable {
     var scrollbackOutput: String {
         if let wrappedPath, let pane = windows.first?.panes.first {
             return "%output %\(pane) " + wrappedPathOutput(wrappedPath) + "\n"
+        }
+        if let lostPictureID, let pane = windows.first?.panes.first {
+            // Three rows of twelve placeholders in the picture's colour, under a prompt line.
+            let row = "\\033[38;5;\(lostPictureID)m" + String(repeating: "\u{10EEEE}", count: 12) + "\\033[39m\\015\\012"
+            return "%output %\(pane) $ kitty-img photo.png\\015\\012" + String(repeating: row, count: 3) + "$ \n"
         }
         guard scrollbackLines > 0 else { return "" }
         return windows.flatMap(\.panes).map { pane in

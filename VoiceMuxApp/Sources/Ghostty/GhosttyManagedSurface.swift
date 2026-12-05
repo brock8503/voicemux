@@ -179,6 +179,49 @@ final class GhosttyManagedSurface {
 
     func applyTerminalTheme(_ theme: TerminalTheme) {
         view.applyTerminalTheme(theme)
+        let hex = TerminalPreviewPage.Style.secondaryHex(
+            foreground: theme.terminalForegroundHex, background: theme.terminalBackgroundHex
+        )
+        missingImageMarks.color = UIColor(
+            red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255, alpha: 1
+        )
+    }
+
+    // MARK: Pictures that never arrived
+
+    private lazy var missingImageMarks = GhosttyMissingImageMarks(host: view)
+    private var isMissingImageCheckScheduled = false
+    private var missingImageIDs: [UInt32] = []
+
+    /// Looks again, shortly after the screen or the scroll changed (coalesced, so a flood of output reads once),
+    /// for kitty placeholders on screen whose picture isn't stored, and marks them.
+    private func scheduleMissingImageCheck() {
+        guard !isMissingImageCheckScheduled else { return }
+        isMissingImageCheckScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self else { return }
+            isMissingImageCheckScheduled = false
+            checkMissingImages()
+        }
+    }
+
+    private func checkMissingImages() {
+        guard rendererIsAvailable, let cellSize = controlSurface.viewportCellSize,
+              let images = controlSurface.missingImages()
+        else {
+            missingImageMarks.show([])
+            return
+        }
+        let ids = images.map(\.imageID)
+        if ids != missingImageIDs {
+            missingImageIDs = ids
+            VoiceMuxLog.info(.terminal, "kittyImages.missing", [
+                "count": images.count,
+                "boxes": images.map { "r\($0.row)+\($0.rowCount) c\($0.columns.lowerBound)+\($0.columns.count)" }.joined(separator: ","),
+            ])
+        }
+        missingImageMarks.show(GhosttyMissingImageMarks.frames(of: images, cellSize: cellSize))
     }
 
     @discardableResult
@@ -294,6 +337,7 @@ final class GhosttyManagedSurface {
             }
             scheduleRedrawSettle()
         }
+        scheduleMissingImageCheck()
         let before = scrollState
         let sentInput = sentInputSinceTerminalChange
         sentInputSinceTerminalChange = false
@@ -507,6 +551,7 @@ final class GhosttyManagedSurface {
         if changed {
             onScrollStateChange?()
             onScrollPositionChange?()
+            scheduleMissingImageCheck()
         }
         onLocalSelectionGeometryChange?()
     }
