@@ -740,15 +740,16 @@ final class TerminalPaneRenderer {
 
     /// tmux's size for the pane, given before the surface takes it. A change makes full-screen programs
     /// (Claude Code, say) clear and reprint, so a pane on screen holds the frame it shows over that redraw,
-    /// and a hold already over it (from a pane switch, or from the client size sent) waits for that redraw too.
-    /// A hold starts here for a size the app didn't send (another client's, or a split pane's layout change), and
-    /// for panes other than the focused one. Overscan rows under the bars are the app's alone and never start one.
+    /// and a hold already over it waits for that redraw too: one from the client size sent goes back to waiting
+    /// for the reprint's first output, which only now can start. A hold starts here for a size the app didn't send
+    /// (another client's, or a split pane's layout change), and for panes other than the focused one. Overscan rows
+    /// under the bars are the app's alone and never start one.
     func noteTmuxSize(columns: UInt32, rows: UInt32) {
         let previous = tmuxSize
         tmuxSize = (columns, rows)
         guard let previous, previous != (columns, rows), let managedSurface else { return }
         guard managedSurface.isHoldingRedraw || isOnScreenForRedrawHold else { return }
-        managedSurface.beginRedrawSettle(.resize, isSceneActive: sceneActive) { managedSurface.currentFrame() }
+        managedSurface.beginRedrawSettleForTmuxSize(isSceneActive: sceneActive) { managedSurface.currentFrame() }
     }
 
     /// The app sent tmux a new client size at `sentAt`. The focused pane holds the frame it shows from then, rather

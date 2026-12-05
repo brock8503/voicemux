@@ -132,6 +132,21 @@ struct GhosttyRedrawSettle {
         return true
     }
 
+    /// tmux's new size reached the pane during a hold that waits for the reprint: the hold goes back to armed, with
+    /// no output seen, and waits `firstOutputWait` from now for the reprint, which the program starts only once it
+    /// has the size. Output before it (a frame of the old screen, or the pane's own resize) isn't the reprint. The
+    /// hold keeps its start, so its caps still count from there. False, and nothing changes, for a hold that
+    /// doesn't wait for the reprint (`paneSwitch`, `anchorSearch`) or when none is held.
+    @discardableResult
+    mutating func rearm(at now: ContinuousClock.Instant) -> Bool {
+        guard start != nil, waitsForReprint else { return false }
+        lastActivity = now
+        outputs = 0
+        recentOutputs = []
+        firstOutput = nil
+        return true
+    }
+
     /// A held place's search ended, on a hold it began (`anchorSearch`; any other hold goes on as it would). When it
     /// moved the viewport the hold ends `placeDelay` from now, once the final position has been drawn under it;
     /// when it didn't, the screen already shows the place, and the hold ends now. Either way the frame is cut away.

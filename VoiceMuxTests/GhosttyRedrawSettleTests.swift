@@ -295,6 +295,77 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         ))
     }
 
+    // MARK: Re-arming at tmux's size
+
+    /// tmux's size reaching a hold that has seen output puts it back to armed: what came before isn't the reprint,
+    /// so it waits `firstOutputWait` from the re-arm for the first output, then quiet from that output. Its start,
+    /// and so its duration and time to first output, stay where the hold began.
+    func testARearmReturnsAReceivingHoldToArmedAndKeepsItsStart() {
+        for cause in [GhosttyRedrawSettle.Cause.resize, .clear] {
+            var settle = GhosttyRedrawSettle()
+            settle.begin(cause, at: at(0))
+            settle.noteOutput(at: at(30))
+            XCTAssertEqual(settle.deadline, at(150))
+            XCTAssertTrue(settle.rearm(at: at(40)))
+            XCTAssertEqual(settle.deadline, at(640), "armed: the first-output wait from the re-arm")
+            XCTAssertNil(settle.expire(at: at(160)), "quiet doesn't count before the reprint's first output")
+            settle.noteOutput(at: at(190))
+            XCTAssertEqual(settle.deadline, at(310))
+            XCTAssertEqual(settle.expire(at: at(310)), .init(
+                cause: cause, ending: .quiet, duration: .milliseconds(310), outputs: 1,
+                firstOutput: .milliseconds(190), start: at(0)
+            ))
+        }
+    }
+
+    /// A re-arm with no reprint after it ends with `noOutput` once the wait from the re-arm passes.
+    func testARearmWithNoReprintEndsWithNoOutput() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0))
+        settle.noteOutput(at: at(30))
+        settle.rearm(at: at(40))
+        XCTAssertNil(settle.expire(at: at(639)))
+        XCTAssertEqual(settle.expire(at: at(640)), .init(
+            cause: .resize, ending: .noOutput, duration: .milliseconds(640), outputs: 0, firstOutput: nil,
+            start: at(0)
+        ))
+    }
+
+    /// A re-arm can't carry a hold past its caps, which count from its start: armed, it ends at `cap`; with the
+    /// reprint streaming after it, at `burstCap` at the latest.
+    func testARearmKeepsTheCapsFromTheStart() {
+        var armed = GhosttyRedrawSettle()
+        armed.begin(.resize, at: at(0))
+        armed.noteOutput(at: at(100))
+        armed.rearm(at: at(1900))
+        XCTAssertEqual(armed.deadline, at(0) + GhosttyRedrawSettle.cap)
+        XCTAssertEqual(armed.expire(at: at(2000))?.ending, .cap)
+
+        var streaming = GhosttyRedrawSettle()
+        streaming.begin(.resize, at: at(0))
+        streaming.rearm(at: at(2500))
+        for ms in stride(from: 2550, through: 2950, by: 50) { streaming.noteOutput(at: at(ms)) }
+        XCTAssertEqual(streaming.deadline, at(0) + GhosttyRedrawSettle.burstCap)
+        XCTAssertEqual(streaming.expire(at: at(3000))?.ending, .cap)
+    }
+
+    /// A pane switch's hold and a held place's search count quiet from their start, so tmux's size doesn't re-arm
+    /// them; nor does it start a hold.
+    func testARearmLeavesHoldsThatDontWaitForTheReprint() {
+        for cause in [GhosttyRedrawSettle.Cause.paneSwitch, .anchorSearch] {
+            var settle = GhosttyRedrawSettle()
+            settle.begin(cause, at: at(0))
+            settle.noteOutput(at: at(30))
+            let deadline = settle.deadline
+            XCTAssertFalse(settle.rearm(at: at(40)), "\(cause)")
+            XCTAssertEqual(settle.deadline, deadline, "\(cause)")
+            XCTAssertEqual(settle.expire(at: at(150))?.outputs, 1, "\(cause)")
+        }
+        var idle = GhosttyRedrawSettle()
+        XCTAssertFalse(idle.rearm(at: at(0)))
+        XCTAssertFalse(idle.isHolding)
+    }
+
     /// A clear's hop to main holds the frame only while the frame on screen is surely from before the clear.
     func testAClearHopIsOnTimeUpToTheLimit() {
         XCTAssertEqual(GhosttyRedrawSettle.clearHopLimit, .milliseconds(12))

@@ -110,6 +110,8 @@ final class GhosttyManagedSurface {
     var onRedrawSettled: ((GhosttyRedrawSettle.Summary) -> Void)?
     private var redrawSettle = GhosttyRedrawSettle()
     private var redrawSettleTimer: DispatchWorkItem?
+    /// The hold's next terminal change is the pane taking tmux's new size (`beginRedrawSettleForTmuxSize`).
+    private var awaitsResizeChange = false
     /// For Instruments: each redraw hold, from its frame taken to its release, next to Ghostty's frame signposts.
     private static let signposter = OSSignposter(subsystem: "io.github.brock8503.voicemux", category: .pointsOfInterest)
     private var redrawHoldSignpost: OSSignpostIntervalState?
@@ -247,7 +249,12 @@ final class GhosttyManagedSurface {
     /// last change, or a scroll, which updates the state as it happens, leaves the new position alone.
     func terminalDidChange() {
         if redrawSettle.isHolding {
-            redrawSettle.noteOutput(at: .now)
+            // The pane's own resize isn't the reprint (`beginRedrawSettleForTmuxSize`).
+            if awaitsResizeChange {
+                awaitsResizeChange = false
+            } else {
+                redrawSettle.noteOutput(at: .now)
+            }
             scheduleRedrawSettle()
         }
         let before = scrollState
@@ -307,6 +314,7 @@ final class GhosttyManagedSurface {
         guard isSceneActive else { return }
         if !redrawSettle.isHolding {
             guard let frame = frame() else { return }
+            awaitsResizeChange = false
             redrawSettleFrame = frame
             onRedrawSettleChange?()
             redrawHoldSignpost = Self.signposter.beginInterval(
@@ -315,6 +323,25 @@ final class GhosttyManagedSurface {
         }
         redrawSettle.begin(cause, at: now, isSceneActive: isSceneActive)
         scheduleRedrawSettle()
+    }
+
+    /// tmux's new size for the pane, before the surface's terminal takes it. A hold that waits for the reprint
+    /// (one the client size sent started, say) goes back to waiting for it (`GhosttyRedrawSettle.rearm`); any other
+    /// hold goes on as a resize during it would; with none held, a `resize` hold starts with `frame`.
+    ///
+    /// The terminal takes the size on the controller's queue, which reports it as a change of the pane after the
+    /// topology that brought the size here. That change is the pane's own resize, not the program's reprint, so
+    /// the next change a hold here sees isn't counted as output.
+    func beginRedrawSettleForTmuxSize(isSceneActive: Bool = true, frame: () -> CGImage?) {
+        guard isSceneActive else { return }
+        if redrawSettle.isHolding, redrawSettle.rearm(at: .now) {
+            awaitsResizeChange = true
+            scheduleRedrawSettle()
+            return
+        }
+        let wasHolding = redrawSettle.isHolding
+        beginRedrawSettle(.resize, isSceneActive: isSceneActive, frame: frame)
+        if !wasHolding, redrawSettle.isHolding { awaitsResizeChange = true }
     }
 
     /// The app left the foreground: a held frame gives way now, as the suspended app couldn't run the cap.
@@ -349,6 +376,7 @@ final class GhosttyManagedSurface {
     }
 
     private func finishRedrawSettle(_ summary: GhosttyRedrawSettle.Summary) {
+        awaitsResizeChange = false
         redrawSettleTimer?.cancel()
         redrawSettleTimer = nil
         redrawSettleEndsWithCut = summary.ending == .placed

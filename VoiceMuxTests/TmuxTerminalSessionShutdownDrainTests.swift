@@ -425,7 +425,8 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
     }
 
     /// A client size sent holds the focused pane's frame from the send, not from tmux's layout change a round trip
-    /// later, which only extends that hold: `redraw.settled` logs the hold's start as 0 ms from the send. The same
+    /// later, which re-arms that hold to wait for the reprint, the pane's own resize not counting as output:
+    /// `redraw.settled` logs the hold's start as 0 ms from the send, and the one output after the resize. The same
     /// size sent again (a claim of the active viewport) holds nothing. A pane that isn't focused starts no hold at
     /// the send, but still holds from its own layout change.
     func testAClientSizeSentHoldsTheFocusedPaneFromTheSend() async throws {
@@ -433,6 +434,8 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         defer { fixture.window.isHidden = true }
         fixture.session.handleStateForTesting(.ready)
         try await fillScrollback(fixture, lines: 20)
+        // The output's last change reaches main up to a display frame later; it would count as the reprint's.
+        try await Task.sleep(for: .milliseconds(100))
         let renderer = fixture.surface.renderer
         let managed = try XCTUnwrap(renderer.managedSurface)
         let store = VoiceMuxLogger.shared.store
@@ -444,6 +447,9 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         XCTAssertNotNil(managed.redrawSettleFrame, "the frame on screen is held")
         renderer.noteTmuxSize(columns: 90, rows: 44)
         XCTAssertEqual(managed.redrawHoldCause, .resize, "the layout change ended the hold")
+        // The pane taking the size is its own change, not the reprint's; the reprint's first output follows.
+        managed.terminalDidChange()
+        managed.terminalDidChange()
         try await waitUntil { !managed.isHoldingRedraw }
 
         store.flush()
@@ -453,6 +459,7 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         XCTAssertEqual(settled.count, 1, "the layout change started a second hold: \(settled)")
         XCTAssertTrue(settled.first?.contains("cause=resize") == true, "\(settled)")
         XCTAssertTrue(settled.first?.contains("from_send_ms=0") == true, "the hold didn't start at the send: \(settled)")
+        XCTAssertTrue(settled.first?.contains("outputs=1 ") == true, "the pane's own resize counted as output: \(settled)")
 
         fixture.session.noteClientSizeSent(.init(cols: 90, rows: 44))
         XCTAssertNil(managed.redrawHoldCause, "a claim at the size tmux has held a frame")

@@ -234,8 +234,10 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// The log says when the hold started: `redraw.settled`'s `from_send_ms` counts from the client size sent to
     /// the hold's start, 0 when the send started it. The hold ended with output (`quiet`, or `cap`), not for want
     /// of it. Once it has gone, the surface is no wider than the pane: the reprint is at the new width, so nothing
-    /// is cut at the right edge. The tops seen while no frame was held are recorded, not asserted: the pane's own
-    /// resize counts as the hold's first output, so its quiet window can run out before the reprint starts.
+    /// is cut at the right edge. And no screen of the reprint showed: the pane's top row, sampled while no frame was
+    /// held, changed at most once, from the screen before the rotation to the reprint's last. The pane's own resize
+    /// at the layout change isn't counted as output, so the hold waits for the reprint rather than going quiet
+    /// before it starts.
     @MainActor
     func testRotationHoldsTheOldFrameUntilTheReprint() throws {
         launch(redraw: "reprint_on_resize", scrollback: 600)
@@ -269,6 +271,9 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             )
             XCTAssertLessThanOrEqual(fromSend, 0, "\(name): the hold started after the client size was sent")
             XCTAssertTrue(samples.contains(where: \.isHeld), "\(name): no held frame was sampled")
+            let visible = samples.filter { !$0.isHeld }.compactMap(\.top)
+            let changes = zip(visible, visible.dropFirst()).filter { $0.0 != $0.1 }.count
+            XCTAssertLessThanOrEqual(changes, 1, "\(name): screens of the reprint showed: \(settled.fields)")
             let surfaceWidth = try XCTUnwrap(document["surfaceWidth"]), width = try XCTUnwrap(document["width"])
             XCTAssertLessThanOrEqual(surfaceWidth, width + 1, "\(name): the surface is cut at the right edge: \(document)")
         }
