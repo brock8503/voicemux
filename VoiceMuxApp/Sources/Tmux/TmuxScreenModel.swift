@@ -59,6 +59,12 @@ final class TmuxScreenModel: ObservableObject {
     private var lastViewportScale: CGFloat?
 
     private let initialClientSize: TmuxSessionController.ClientSize?
+    private let clientSizeScheduler: TmuxClientSizeDebouncer.Scheduler
+    private lazy var clientSizeDebouncer = TmuxClientSizeDebouncer(scheduler: clientSizeScheduler) { [weak self] size, claim in
+        self?.sendClientSize(size, claimActiveViewport: claim)
+    }
+    /// Called each time a client size actually goes to tmux, after the debounce.
+    var onClientSizeSent: ((TmuxSessionController.ClientSize) -> Void)?
 
     init(
         target: SessionTarget,
@@ -66,8 +72,10 @@ final class TmuxScreenModel: ObservableObject {
         transportFactory: @escaping TransportFactory,
         onRuntimeStateChange: @escaping (TerminalRuntimeStateUpdate) -> Void,
         initialClientSize: TmuxSessionController.ClientSize? = nil,
-        kittyImageSource: TmuxSessionController? = nil
+        kittyImageSource: TmuxSessionController? = nil,
+        clientSizeScheduler: TmuxClientSizeDebouncer.Scheduler = .main
     ) {
+        self.clientSizeScheduler = clientSizeScheduler
         self.target = target
         self.sessionInstanceID = sessionInstanceID
         self.onRuntimeStateChange = onRuntimeStateChange
@@ -176,6 +184,7 @@ final class TmuxScreenModel: ObservableObject {
         )
         lastSubmittedClientSize = initialSize
         if viewportIsStable { lastStableClientSize = initialSize }
+        clientSizeDebouncer.seed(initialSize)
         report(currentRuntimeState(for: session?.state ?? .attaching, connecting: true))
         session?.connect(viewport: viewport)
     }
@@ -217,7 +226,9 @@ final class TmuxScreenModel: ObservableObject {
 
     /// The single host authority for this control connection's client grid.
     /// Record before queueing so repeated pane layouts cannot enqueue duplicate
-    /// controller work while the first submission is still pending.
+    /// controller work while the first submission is still pending. A changed
+    /// size waits for the screen to settle (`TmuxClientSizeDebouncer`); a claim
+    /// of the active viewport goes at once.
     @discardableResult
     func submitClientSizeIfChanged(
         _ size: TmuxSessionController.ClientSize,
@@ -230,12 +241,19 @@ final class TmuxScreenModel: ObservableObject {
             lastSubmittedClientSize = size
             if viewportIsStable { lastStableClientSize = size }
         }
+        clientSizeDebouncer.request(size, claimActiveViewport: claimActiveViewport)
+        return true
+    }
+
+    /// The one place a client size goes to tmux.
+    private func sendClientSize(_ size: TmuxSessionController.ClientSize, claimActiveViewport: Bool) {
+        guard !stopped, let controller = session?.controller else { return }
         controller.setClientSize(
             cols: size.cols,
             rows: size.rows,
             claimActiveViewport: claimActiveViewport
         )
-        return true
+        onClientSizeSent?(size)
     }
 
     private func setViewportStability(_ stable: Bool) {
@@ -332,6 +350,7 @@ final class TmuxScreenModel: ObservableObject {
     func stop(_ reason: TerminalRuntimeStopReason = .sessionEnded) async {
         guard !stopped else { return }
         stopped = true
+        clientSizeDebouncer.stop()
         stateObservation = nil
         transportFailureObservation = nil
         presentationObservation = nil
@@ -352,6 +371,7 @@ final class TmuxScreenModel: ObservableObject {
             $0.visibleFrame != nil && surfaceLookup.managedSurface(for: $0.id) != nil
         }) else { return nil }
         stopped = true
+        clientSizeDebouncer.stop()
         stateObservation = nil
         transportFailureObservation = nil
         presentationObservation = nil

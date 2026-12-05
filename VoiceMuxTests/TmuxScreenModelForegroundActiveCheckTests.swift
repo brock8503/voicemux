@@ -113,6 +113,45 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         await model.stop()
     }
 
+    /// Sizes reported while the screen settles reach tmux once, the last of them, after the quiet; a claim goes
+    /// at once.
+    func testChangedSizesReachTmuxOnceTheScreenSettles() async throws {
+        let transport = ForegroundInactiveTransport(isActive: true)
+        let clock = ManualClientSizeClock()
+        let model = TmuxScreenModel(
+            target: makeTarget(),
+            sessionInstanceID: UUID(),
+            transportFactory: { _ in transport },
+            onRuntimeStateChange: { _ in },
+            initialClientSize: Self.initialClientSize,
+            clientSizeScheduler: clock.scheduler
+        )
+        defer {
+            Task { @MainActor in
+                await model.stop()
+            }
+        }
+        var sent: [TmuxSessionController.ClientSize] = []
+        model.onClientSizeSent = { sent.append($0) }
+        try await waitUntil("transport did not start") {
+            await transport.didStart()
+        }
+
+        let landscape = TmuxSessionController.ClientSize(cols: 106, rows: 17)
+        XCTAssertTrue(model.submitClientSizeIfChanged(.init(cols: 70, rows: 25)))
+        XCTAssertTrue(model.submitClientSizeIfChanged(.init(cols: 90, rows: 20)))
+        XCTAssertTrue(model.submitClientSizeIfChanged(landscape))
+        XCTAssertEqual(model.carriedClientSize, landscape)
+        XCTAssertTrue(sent.isEmpty)
+
+        clock.advance(by: 1)
+        XCTAssertEqual(sent, [landscape])
+
+        XCTAssertTrue(model.submitClientSizeIfChanged(landscape, claimActiveViewport: true))
+        XCTAssertEqual(sent, [landscape, landscape])
+        await model.stop()
+    }
+
     /// A runtime that has not attached yet (a retry still connecting) is not disconnected: returning to the
     /// foreground reports nothing for it.
     func testForegroundBeforeTheFirstConnectionReportsNoDisconnect() async throws {
