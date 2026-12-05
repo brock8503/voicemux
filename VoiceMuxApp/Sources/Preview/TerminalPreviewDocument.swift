@@ -125,8 +125,20 @@ enum TerminalPreviewPage {
     }
 
     static let fontFamily = "VoiceMuxTerminal"
-    /// The pages' text size, in points, as mock B draws it.
-    static let defaultFontSize: Double = 12
+    /// Ghostty's built-in font size off macOS, which an iPad terminal with no size set keeps.
+    static let ghosttyDefaultFontSize: Double = 12
+
+    /// The terminal's own text size for its server's effective settings, by the rule the terminal on screen
+    /// uses: the size set, else the device's (a phone's follows Dynamic Type).
+    @MainActor
+    static func fontSize(for settings: TerminalSettings) -> Double {
+        fontSize(terminalFontSize: GhosttyTerminalAppearancePolicy.currentDeviceFontSize(settings: settings))
+    }
+
+    /// `terminalFontSize` is nil only where Ghostty keeps its built-in size.
+    static func fontSize(terminalFontSize: Float32?) -> Double {
+        terminalFontSize.map(Double.init) ?? ghosttyDefaultFontSize
+    }
 
     /// The terminal's face, embedded so the page needs no file access for it. Read once.
     static let fontFace: String = {

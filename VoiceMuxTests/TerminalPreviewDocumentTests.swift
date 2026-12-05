@@ -96,6 +96,21 @@ final class TerminalPreviewDocumentTests: XCTestCase {
         XCTAssertFalse(page.contains("class=cut"))
     }
 
+    /// The text is the terminal's size: the server's setting, else the device's rule, as the terminal on
+    /// screen; Ghostty's built-in 12 only where that rule leaves it.
+    @MainActor
+    func testFontSizeFollowsTheTerminalsRule() {
+        var settings = TerminalSettings.default
+        settings.fontSize = 15
+        XCTAssertEqual(TerminalPreviewPage.fontSize(for: settings), 15)
+        settings.fontSize = nil
+        XCTAssertEqual(
+            TerminalPreviewPage.fontSize(for: settings),
+            Double(GhosttyTerminalAppearancePolicy.currentDeviceFontSize(settings: settings) ?? 12)
+        )
+        XCTAssertEqual(TerminalPreviewPage.fontSize(terminalFontSize: nil), 12)
+    }
+
     func testTruncatedTextSaysSo() {
         let page = TerminalPreviewPage.text(
             TerminalPreviewText(text: "a\nb\n", isTruncated: true),
