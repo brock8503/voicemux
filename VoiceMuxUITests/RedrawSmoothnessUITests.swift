@@ -791,36 +791,6 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         ] as Metrics) + settledMetrics(events))
     }
 
-    /// A second client wider than the phone holds the window at its width: the pane is fitted to the screen's
-    /// width, never cut at the right edge, and with the keyboard up its cursor's row still sits above the toolbar,
-    /// the slide taken in the pane's own, unscaled rows (smoothness plan Task 5.3).
-    @MainActor
-    func testAWiderSecondClientsPaneIsFittedAndItsCursorStaysAboveTheKeyboard() throws {
-        launch(redraw: "wide_client_after=2,reprint_on_resize", scrollback: 100)
-        let scaled = try waitForEvent("pane.scaled", timeout: 25)
-        XCTAssertLessThan(Double(scaled["scale"] ?? "1") ?? 1, 1, "the pane wasn't scaled: \(scaled)")
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        let fitted = try readDocument()
-        let screenWidth = Double(app.windows.firstMatch.frame.width)
-        XCTAssertLessThan(fitted["fit"] ?? 1, 1, "\(fitted)")
-        XCTAssertLessThanOrEqual(
-            fitted["screenWidth"] ?? .infinity, screenWidth + 1, "the pane runs past the screen's right edge: \(fitted)"
-        )
-        attachScreenshot("wide-client-fitted")
-
-        showKeyboard()
-        RunLoop.current.run(until: Date().addingTimeInterval(2))
-        let up = try readDocument()
-        let toolbarKey = app.buttons["terminal.toolbar-key.0"]
-        XCTAssertTrue(toolbarKey.waitForExistence(timeout: 5))
-        XCTAssertGreaterThan(up["cursorScreenBottom"] ?? -1, 0, "the fitted pane shows no cursor: \(up)")
-        XCTAssertLessThanOrEqual(
-            up["cursorScreenBottom"] ?? .infinity, Double(toolbarKey.frame.minY) + 0.5,
-            "the fitted pane's cursor is under the keyboard's toolbar: \(up)"
-        )
-        attachScreenshot("wide-client-keyboard")
-    }
-
     /// A large reprint after a resize, 20,000 lines (about 400 KB): the main thread's share is for Instruments;
     /// this records how long the app takes to take it all and settle. The plan's 1 MB (lines of 50 characters)
     /// ends the simulated session: its first print arrives as a single `%output` line of that size.

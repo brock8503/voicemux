@@ -377,7 +377,7 @@ struct AgentHighlightViewportAnchors: View {
             gridShift: TerminalTopOverscan.gridShift(
                 cellHeight: CGFloat(cell.pixelHeight) / CGFloat(cell.contentScale), scale: CGFloat(cell.contentScale)
             )
-        )?.fitted
+        )
     }
 
     /// A pane with no visible frame (closed, or hidden behind a zoomed one) offers none. A frame is cut to the
