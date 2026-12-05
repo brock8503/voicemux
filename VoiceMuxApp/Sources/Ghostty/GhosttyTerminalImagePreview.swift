@@ -20,6 +20,8 @@ struct GhosttyTerminalImagePreviewPresentation: Equatable {
 struct GhosttyTerminalImagePreview: View {
     let image: GhosttyTerminalImage
     let theme: TerminalTheme
+    /// Where the picture was printed, "session › window › pane"; nil when unknown.
+    var location: TerminalLocationTitle? = nil
     @State private var isSharing = false
     @State private var detent: PresentationDetent = .medium
 
@@ -28,14 +30,18 @@ struct GhosttyTerminalImagePreview: View {
         [UIImage(cgImage: image.cgImage)]
     }
 
-    static func subtitle(for image: GhosttyTerminalImage) -> String {
-        "\(image.width) \u{00D7} \(image.height)"
+    /// "640 × 480 · init › voicemux › bash": its size, and where it was printed.
+    static func subtitle(for image: GhosttyTerminalImage, location: TerminalLocationTitle? = nil) -> String {
+        let size = "\(image.width) \u{00D7} \(image.height)"
+        guard let location else { return size }
+        let parts = [location.session, location.window, location.pane].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? size : size + " \u{00B7} " + parts.joined(separator: " \u{203A} ")
     }
 
     var body: some View {
         TerminalPreviewDrawer(
             title: "Image",
-            subtitle: Self.subtitle(for: image),
+            subtitle: Self.subtitle(for: image, location: location),
             titleIdentifier: "terminal.imagePreview.title",
             leading: {
                 Button {

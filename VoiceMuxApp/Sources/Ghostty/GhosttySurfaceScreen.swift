@@ -996,7 +996,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 )
             }
             .sheet(item: terminalImagePreviewBinding) { image in
-                GhosttyTerminalImagePreview(image: image, theme: presentation.terminalTheme)
+                GhosttyTerminalImagePreview(image: image, theme: presentation.terminalTheme, location: navigationLocation)
             }
             .fullScreenCover(isPresented: $isAttachmentCameraPresented) {
                 GhosttyAttachmentCameraPicker(onFinish: handleAttachmentCameraCapture)

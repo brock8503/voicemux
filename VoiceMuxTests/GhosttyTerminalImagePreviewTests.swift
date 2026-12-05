@@ -31,6 +31,19 @@ final class GhosttyTerminalImagePreviewTests: XCTestCase {
         XCTAssertEqual(GhosttyTerminalImagePreview.subtitle(for: try makeImage()), "1 \u{00D7} 1")
     }
 
+    func testTheSubtitleSaysWhereThePictureWasPrinted() throws {
+        let location = TerminalLocationTitle(session: "init", window: "voicemux", pane: "bash")
+        XCTAssertEqual(
+            GhosttyTerminalImagePreview.subtitle(for: try makeImage(), location: location),
+            "1 \u{00D7} 1 \u{00B7} init \u{203A} voicemux \u{203A} bash"
+        )
+        let sessionOnly = TerminalLocationTitle(session: "init", window: nil, pane: nil)
+        XCTAssertEqual(
+            GhosttyTerminalImagePreview.subtitle(for: try makeImage(), location: sessionOnly),
+            "1 \u{00D7} 1 \u{00B7} init"
+        )
+    }
+
     func testTheAppCanAskToSaveImagesToThePhotoLibrary() {
         let usage = Bundle.main.object(forInfoDictionaryKey: "NSPhotoLibraryAddUsageDescription") as? String
         XCTAssertEqual(usage, "VoiceMux saves images from the terminal to your photo library.")
