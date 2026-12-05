@@ -56,6 +56,50 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertNil(quiet?.firstOutput)
     }
 
+    // MARK: Awaiting tmux's layout (plan Task 5.2)
+
+    /// A hold from a client size the app sent waits for tmux's layout at that size: until it reaches the pane, the
+    /// surface is still the old size, cropped in the new view, so neither the first-output wait nor quiet output
+    /// (frames at the old size) lets the frame go. Once the size arrives it waits for the reprint as any resize does.
+    func testAHoldFromASizeSentOutlastsTheOutputWaitUntilTheLayoutArrives() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0), awaitsLayout: true)
+        XCTAssertEqual(settle.deadline, at(0) + GhosttyRedrawSettle.cap)
+        XCTAssertNil(settle.expire(at: at(700)), "the first-output wait ended a hold still awaiting tmux's layout")
+        settle.noteOutput(at: at(750))
+        XCTAssertNil(settle.expire(at: at(950)), "old-size output going quiet ended the hold")
+
+        settle.rearm(at: at(1000))
+        XCTAssertEqual(settle.deadline, at(1000) + GhosttyRedrawSettle.firstOutputWait)
+        settle.noteOutput(at: at(1100))
+        XCTAssertEqual(settle.expire(at: at(1220))?.ending, .quiet)
+    }
+
+    /// A layout that never comes (another client holds the window's size) ends the hold at the cap, named for it.
+    func testALayoutThatNeverComesEndsAtTheCap() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0), awaitsLayout: true)
+        for ms in stride(from: 100, through: 1900, by: 300) { settle.noteOutput(at: at(ms)) }
+        XCTAssertNil(settle.expire(at: at(1999)))
+        XCTAssertEqual(settle.expire(at: at(2000))?.ending, .awaitingLayout)
+    }
+
+    /// A size sent during a hold makes it await that size's layout too; typing still ends it at once.
+    func testASizeSentDuringAHoldAwaitsItsLayoutAndInputStillEndsIt() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0))
+        XCTAssertFalse(settle.begin(.resize, at: at(100), awaitsLayout: true))
+        XCTAssertNil(settle.expire(at: at(800)))
+        XCTAssertEqual(settle.noteInput(at: at(900))?.ending, .input)
+    }
+
+    /// A hold for tmux's size alone (another client's, a split's) doesn't await a layout: it's already here.
+    func testAHoldForTmuxsOwnSizeEndsWithoutOutputAsBefore() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0))
+        XCTAssertEqual(settle.expire(at: at(600))?.ending, .noOutput)
+    }
+
     func testInputEndsTheHoldAtOnce() {
         var settle = GhosttyRedrawSettle()
         settle.begin(.resize, at: at(0))

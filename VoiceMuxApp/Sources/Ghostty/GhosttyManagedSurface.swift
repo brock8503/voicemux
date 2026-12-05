@@ -362,6 +362,7 @@ final class GhosttyManagedSurface {
         _ cause: GhosttyRedrawSettle.Cause,
         isSceneActive: Bool = true,
         at now: ContinuousClock.Instant = .now,
+        awaitsLayout: Bool = false,
         frame: () -> CGImage?
     ) {
         guard isSceneActive else { return }
@@ -374,7 +375,7 @@ final class GhosttyManagedSurface {
                 "Redraw hold", id: Self.signposter.makeSignpostID(), "cause=\(cause.rawValue, privacy: .public)"
             )
         }
-        redrawSettle.begin(cause, at: now, isSceneActive: isSceneActive)
+        redrawSettle.begin(cause, at: now, isSceneActive: isSceneActive, awaitsLayout: awaitsLayout)
         scheduleRedrawSettle()
     }
 

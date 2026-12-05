@@ -42,6 +42,8 @@ struct GhosttyRedrawSettle {
         /// The program's synchronized update ended with the reprint drawn (`noteSynchronizedUpdateEnded`). The
         /// frame crossfades as at `quiet`: the reprint ends where the frame was, so no two positions show.
         case synced
+        /// The hold reached `cap` still awaiting tmux's layout at the size the app sent (`begin(awaitsLayout:)`).
+        case awaitingLayout = "awaiting_layout"
     }
 
     struct Summary: Equatable {
@@ -113,6 +115,9 @@ struct GhosttyRedrawSettle {
     /// (a spinner, say, before tmux's size arrives or while the program waits to reprint), and its updates' ends
     /// aren't the reprint's.
     private var sawClear = false
+    /// Whether the hold waits for tmux's layout at a client size the app sent, which `rearm` brings: until then the
+    /// surface is still tmux's old size, which the new view crops, so only input or `cap` ends the hold.
+    private var awaitsLayout = false
 
     var isHolding: Bool { start != nil }
 
@@ -153,6 +158,7 @@ struct GhosttyRedrawSettle {
             if let placedAt { return min(placedAt + Self.placeDelay, start + Self.shortCap) }
             return min(lastActivity + Self.quietWindow, start + Self.shortCap)
         }
+        if awaitsLayout { return capsFrom + Self.cap }
         if isArmed { return min(lastActivity + Self.firstOutputWait, capsFrom + Self.cap) }
         let synced = syncedAt.map { $0 + Self.placeDelay }
         // Caps a render hold's timeout moved end at `cap` from it: the frame has already been up for the timeout.
@@ -178,15 +184,19 @@ struct GhosttyRedrawSettle {
     /// Holds from a resize or a pane switch. True when this starts a hold, so its frame should be taken; a
     /// resize during a hold keeps the frame and start it has, and waits for quiet again, and for another reprint.
     /// Nothing holds while the app isn't active: nobody sees the redraw, and a suspended app couldn't end the hold
-    /// at its cap. A resize waits for its reprint's clear (`noteClear`); a clear is one.
+    /// at its cap. A resize waits for its reprint's clear (`noteClear`); a clear is one. A resize from a client size
+    /// the app sent `awaitsLayout`: the hold, new or already up, also waits for tmux's layout at that size (`rearm`).
     @discardableResult
-    mutating func begin(_ cause: Cause, at now: ContinuousClock.Instant, isSceneActive: Bool = true) -> Bool {
+    mutating func begin(
+        _ cause: Cause, at now: ContinuousClock.Instant, isSceneActive: Bool = true, awaitsLayout: Bool = false
+    ) -> Bool {
         guard isSceneActive else { return false }
         lastActivity = now
         if cause == .resize || cause == .clear {
             syncedAt = nil
             sawClear = cause == .clear
         }
+        defer { if awaitsLayout, cause == .resize, start != nil, waitsForReprint { self.awaitsLayout = true } }
         guard start == nil else { return false }
         start = now
         capsFrom = now
@@ -215,6 +225,7 @@ struct GhosttyRedrawSettle {
         firstOutput = nil
         syncedAt = nil
         sawClear = false
+        awaitsLayout = false
         return true
     }
 
@@ -320,6 +331,7 @@ struct GhosttyRedrawSettle {
         if placedAt != nil { return end(.placed, at: now) }
         guard waitsForReprint else { return end(now >= start + Self.shortCap ? .cap : .quiet, at: now) }
         if capsMoved, let freezeLimit, now >= freezeLimit { return end(.cap, at: now) }
+        if awaitsLayout { return end(.awaitingLayout, at: now) }
         if now >= capsFrom + Self.burstCap { return end(.cap, at: now) }
         if isArmed { return end(now >= capsFrom + Self.cap ? .cap : .noOutput, at: now) }
         if let syncedAt, now >= syncedAt + Self.placeDelay { return end(.synced, at: now) }
@@ -342,6 +354,7 @@ struct GhosttyRedrawSettle {
         placeBy = nil
         syncedAt = nil
         sawClear = false
+        awaitsLayout = false
         return summary
     }
 }

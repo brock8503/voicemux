@@ -757,10 +757,11 @@ final class TerminalPaneRenderer {
     /// The app sent tmux a new client size at `sentAt`. The focused pane holds the frame it shows from then, rather
     /// than from tmux's layout change a round trip later (`noteTmuxSize`, which then only extends the hold): the
     /// surface keeps tmux's old size until that change, so its frame is still the old size's whole picture, which
-    /// the reprint then replaces. Other panes hold from their own layout change.
+    /// the reprint then replaces. Other panes hold from their own layout change. Until that change the surface is
+    /// the old size, which the new view crops, so the hold lasts until it comes (`awaitsLayout`), to its cap at most.
     func noteClientSizeSent(at sentAt: ContinuousClock.Instant = .now) {
         guard focused, let managedSurface, managedSurface.isHoldingRedraw || isOnScreenForRedrawHold else { return }
-        managedSurface.beginRedrawSettle(.resize, isSceneActive: sceneActive, at: sentAt) {
+        managedSurface.beginRedrawSettle(.resize, isSceneActive: sceneActive, at: sentAt, awaitsLayout: true) {
             managedSurface.currentFrame()
         }
     }
