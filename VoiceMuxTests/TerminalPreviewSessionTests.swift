@@ -217,6 +217,30 @@ final class TerminalPreviewSessionTests: XCTestCase {
     }
 
     /// Text shows as itself in the terminal's font, whatever Quick Look makes of it.
+    /// A web address shows in the drawer's web view: nothing is resolved or downloaded from the server.
+    func testAWebAddressOpensWithoutTheServer() async throws {
+        let client = filePreviewClient { _ in
+            XCTFail("a web address downloads nothing")
+            throw CancellationError()
+        }
+        let session = TerminalPreviewSession(client: client, serverDisplayName: "Server", canPreview: { _ in true })
+        let match = try XCTUnwrap(
+            TerminalWebLink.match(at: .init(row: 0, column: 2), rows: ["https://example.com/a?b=1"], columns: 40)
+        )
+        session.open(TerminalPreviewCandidate(web: match), resolvingPathWith: {
+            XCTFail("a web address resolves no path")
+            return ""
+        })
+        try await waitUntil("the address did not open") {
+            if case .ready(_, .web(match)) = session.state { return true }
+            return false
+        }
+        XCTAssertEqual(session.currentCandidate?.filename, "example.com")
+        XCTAssertNil(session.currentDirectory)
+        guard case .ready(_, let resource) = session.state else { return XCTFail("ready") }
+        XCTAssertEqual(resource.shareURL, match.url)
+    }
+
     func testTextFileShowsAsText() async throws {
         let tempRoot = try makeTempRoot()
         defer { try? FileManager.default.removeItem(at: tempRoot) }

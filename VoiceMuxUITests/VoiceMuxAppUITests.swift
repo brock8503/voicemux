@@ -3711,15 +3711,30 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(title.label.contains(Self.wrappedPathFolder), title.label)
     }
 
+    /// A tap on a web address the program wrapped opens it in the drawer, under an address bar showing all of it.
+    @MainActor
+    func testATapOnAWrappedAddressOpensItInTheDrawer() throws {
+        let address = "https://example.com/voicemux/docs/guides/previews/opening-a-printed-address?tab=drawer&step=2"
+        let terminal = try launchWithAWrappedPath(wrapsItself: true, text: address)
+        terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
+        let bar = elementWithIdentifier("terminal.preview.urlBar")
+        XCTAssertTrue(bar.waitForExistence(timeout: 5), "no web view opened")
+        XCTAssertEqual(bar.label, address)
+        XCTAssertTrue(elementWithIdentifier("terminal.preview.openInSafari").exists)
+        XCTAssertTrue(elementWithIdentifier("terminal.preview.share").exists)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        attach(app.screenshot(), named: "address-in-the-drawer")
+    }
+
     private static let wrappedPathFolder = "/home/demo/projects/voicemux/VoiceMuxApp/Sources/Preview/Components/Sheets/Drawer"
     private static let wrappedPathName = "TerminalPreviewWrappedPathFixture.swift"
 
     /// Opens a pane full of copies of a 121-character path, each wrapped across three rows at the phone's width.
     @MainActor
-    private func launchWithAWrappedPath(wrapsItself: Bool) throws -> XCUIElement {
+    private func launchWithAWrappedPath(wrapsItself: Bool, text: String? = nil) throws -> XCUIElement {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH"] = Self.wrappedPathFolder + "/" + Self.wrappedPathName
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH"] = text ?? Self.wrappedPathFolder + "/" + Self.wrappedPathName
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"] = wrapsItself ? "1" : "0"
         app.launchEnvironment["VOICEMUX_UI_TEST_PREVIEW_STUBS"] = "1"
         launchSeededSimulatorTerminal()

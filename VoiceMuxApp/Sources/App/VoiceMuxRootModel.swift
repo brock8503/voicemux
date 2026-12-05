@@ -122,8 +122,9 @@ enum TerminalRuntime {
         from surfaceID: UUID
     ) -> TerminalPreviewSession.PathResolver {
         switch candidate.target {
-        case .localhost:
-            // Live targets carry their destination; the session never invokes this resolver for them.
+        case .localhost, .web:
+            // Live targets and web addresses carry their destination; the session never invokes this resolver
+            // for them.
             return { "" }
         case .file(.absolute(let remotePath)):
             return { remotePath }

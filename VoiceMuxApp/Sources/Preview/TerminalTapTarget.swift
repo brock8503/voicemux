@@ -41,6 +41,14 @@ struct TerminalTapTarget: Equatable {
         return match
     }
 
+    /// What opens it: the preview, or the address in the drawer's web view.
+    var candidate: TerminalPreviewCandidate {
+        switch kind {
+        case .preview(let candidate): candidate
+        case .web(let match): TerminalPreviewCandidate(web: match)
+        }
+    }
+
     /// The target of the word Ghostty found from `start` to `end` (a link's text when it matched one, with the
     /// destination a program gave it as `explicitTarget`). `rows` are the screen's rows, top first; `columns`
     /// its width. Nil when the word is neither a path nor an address.
@@ -152,6 +160,7 @@ extension TerminalPreviewCandidate {
         switch target {
         case .file(let path): path.value
         case .localhost(let target): target.url.absoluteString
+        case .web(let match): match.printed
         }
     }
 }

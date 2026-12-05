@@ -13,10 +13,13 @@ enum TerminalPreviewResource: Equatable, Sendable {
     case image(TerminalPreviewFileResource)
     case staticHTML(TerminalPreviewStaticHTMLResource)
     case liveWeb(TerminalPreviewLiveWebResource)
+    /// A web address, loaded straight from the web.
+    case web(TerminalWebLink.Match)
 
     var shareURL: URL? {
         switch self {
         case .file(let resource), .text(let resource, _), .image(let resource): resource.url
+        case .web(let match): match.url
         case .staticHTML, .liveWeb: nil
         }
     }
@@ -41,7 +44,7 @@ enum TerminalPreviewResource: Equatable, Sendable {
 
     func close() {
         switch self {
-        case .file, .text, .image:
+        case .file, .text, .image, .web:
             break
         case .staticHTML(let resource):
             resource.close()

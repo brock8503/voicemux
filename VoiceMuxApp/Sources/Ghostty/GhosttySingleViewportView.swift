@@ -954,9 +954,9 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             actions.append(UIAction(title: "Preview", image: UIImage(systemName: "eye")) { [weak self] _ in
                 self?.openTarget(candidate, surfaceID: surfaceID)
             })
-        case .web(let match):
-            actions.append(UIAction(title: "Open", image: UIImage(systemName: "safari")) { _ in
-                Task { @MainActor in _ = await UIApplication.shared.open(match.url) }
+        case .web:
+            actions.append(UIAction(title: "Open", image: UIImage(systemName: "safari")) { [weak self] _ in
+                self?.openTarget(target.candidate, surfaceID: surfaceID)
             })
         }
         actions.append(UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { _ in
@@ -1010,7 +1010,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         let image = surface.image(at: localPoint)
         // Only looked up when it could open: the row text is read from the renderer's state.
         let preview = image == nil && !mouseCaptured && shouldShowKeyboard && onPreviewSelection != nil
-            ? surface.tapTarget(at: localPoint)?.previewCandidate : nil
+            ? surface.tapTarget(at: localPoint).flatMap { opensOnTap($0) ? $0.candidate : nil } : nil
         for action in GhosttySurfaceTapGesture.actions(
             forLocalPoint: localPoint,
             mouseCaptured: mouseCaptured,
@@ -1037,9 +1037,11 @@ private final class GhosttyCompositeViewportContainerView: UIView,
 
     // MARK: Paths and addresses
 
-    /// Whether a tap opens `target`. The one place that decides which targets the opening gesture opens.
+    /// Whether a tap opens `target`. The one place that decides which targets the opening gesture opens: paths
+    /// and addresses alike.
     private func opensOnTap(_ target: TerminalTapTarget) -> Bool {
-        target.previewCandidate != nil
+        _ = target
+        return true
     }
 
     /// Opens what a tap was on.

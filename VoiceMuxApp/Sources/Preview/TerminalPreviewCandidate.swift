@@ -95,6 +95,8 @@ struct TerminalPreviewCandidate: Equatable, Sendable {
     enum Target: Equatable, Sendable {
         case file(TerminalPreviewPath)
         case localhost(TerminalPreviewLocalhostTarget)
+        /// A web address, which the drawer opens itself: no server is involved.
+        case web(TerminalWebLink.Match)
     }
 
     let target: Target
@@ -109,6 +111,16 @@ struct TerminalPreviewCandidate: Equatable, Sendable {
     var localhostTarget: TerminalPreviewLocalhostTarget? {
         guard case .localhost(let target) = target else { return nil }
         return target
+    }
+
+    /// A web address the terminal printed.
+    init(web match: TerminalWebLink.Match) {
+        target = .web(match)
+    }
+
+    var webLink: TerminalWebLink.Match? {
+        guard case .web(let match) = target else { return nil }
+        return match
     }
 
     init?(
@@ -159,6 +171,8 @@ struct TerminalPreviewCandidate: Equatable, Sendable {
             return component.isEmpty ? path.value : component
         case .localhost(let target):
             return target.displayName
+        case .web(let match):
+            return match.url.host ?? match.printed
         }
     }
 }

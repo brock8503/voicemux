@@ -9,13 +9,16 @@ struct TerminalPreviewView: View {
     let fontSize: Double
     @State private var detent: PresentationDetent = .medium
 
+    @StateObject private var webState = TerminalPreviewWebState()
+    @Environment(\.openURL) private var openURL
+
     var body: some View {
         TerminalPreviewDrawer(
-            title: session.currentCandidate?.filename ?? "Preview",
-            subtitle: session.currentDirectory,
+            title: title,
+            subtitle: subtitle,
             titleIdentifier: "terminal.preview.title",
             leading: {
-                if case .ready(_, let resource) = session.state, let shareURL = resource.shareURL {
+                if let shareURL {
                     ShareLink(item: shareURL) {
                         Image(systemName: "square.and.arrow.up").terminalPreviewDrawerButton()
                     }
@@ -24,12 +27,23 @@ struct TerminalPreviewView: View {
                 }
             },
             trailing: {
-                Button(action: refreshPreview) {
-                    Image(systemName: "arrow.clockwise").terminalPreviewDrawerButton()
+                if let webLink {
+                    Button {
+                        openURL(webState.url ?? webLink.url)
+                    } label: {
+                        Image(systemName: "safari").terminalPreviewDrawerButton()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open in Safari")
+                    .accessibilityIdentifier("terminal.preview.openInSafari")
+                } else {
+                    Button(action: refreshPreview) {
+                        Image(systemName: "arrow.clockwise").terminalPreviewDrawerButton()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Refresh")
+                    .accessibilityIdentifier("terminal.preview.refresh")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Refresh")
-                .accessibilityIdentifier("terminal.preview.refresh")
             },
             content: {
                 content
@@ -38,6 +52,28 @@ struct TerminalPreviewView: View {
             }
         )
         .terminalPreviewDrawerPresentation(terminalTheme, detent: $detent)
+    }
+
+    /// The web address on show, if the drawer shows one.
+    private var webLink: TerminalWebLink.Match? {
+        session.currentCandidate?.webLink
+    }
+
+    /// A page's own title once it has one, else the file's name or the address's host.
+    private var title: String {
+        if webLink != nil, let pageTitle = webState.title, !pageTitle.isEmpty { return pageTitle }
+        return session.currentCandidate?.filename ?? "Preview"
+    }
+
+    private var subtitle: String? {
+        if let webLink { return (webState.url ?? webLink.url).host }
+        return session.currentDirectory
+    }
+
+    private var shareURL: URL? {
+        guard case .ready(_, let resource) = session.state else { return nil }
+        if webLink != nil { return webState.url ?? resource.shareURL }
+        return resource.shareURL
     }
 
     private var pageStyle: TerminalPreviewPage.Style {
@@ -72,6 +108,8 @@ struct TerminalPreviewView: View {
                         resource: liveWeb,
                         reloadGeneration: webReloadGeneration
                     )
+                case .web(let match):
+                    TerminalPreviewWebView(match: match, state: webState)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -104,7 +142,7 @@ struct TerminalPreviewView: View {
             switch resource {
             case .file, .text, .image:
                 session.restart()
-            case .staticHTML, .liveWeb:
+            case .staticHTML, .liveWeb, .web:
                 webReloadGeneration &+= 1
             }
         case .idle, .loading, .failed:

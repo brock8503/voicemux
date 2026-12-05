@@ -115,6 +115,8 @@ final class TerminalPreviewSession: ObservableObject {
                 switch candidate.target {
                 case .localhost(let target):
                     resource = try await client.openLiveWeb(target)
+                case .web(let match):
+                    resource = .web(match)
                 case .file:
                     let remotePath = try await resolver()
                     resolvedRemotePath = remotePath
