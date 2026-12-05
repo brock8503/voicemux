@@ -377,10 +377,47 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertFalse(samples.last?.isHeld ?? true, "the frame was still held 6 s after the rotation")
     }
 
+    /// A rotation under Claude Code: every frame, its spinner's included, is a synchronized update, and the reprint
+    /// (cleared and printed again inside one, 1.5 s long) waits a moment after tmux's new size, while the spinner
+    /// goes on drawing at the old size. Those spinner updates aren't the reprint, so the hold over the rotation
+    /// waits for the update with the reprint's clear in it, and ends soon after that one (`ended=synced`). No screen
+    /// between the one before the rotation and the reprint's last shows.
+    @MainActor
+    func testARotationUnderASynchronizedSpinnerHoldsUntilTheReprintsUpdateEnds() throws {
+        launch(redraw: "reprint_on_resize,sync_block=1500,spinner_fps=12,spinner_sync", scrollback: 600)
+        let before = try readRows()
+        let mark = try eventMark()
+        let turned = Date()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let samples = [Sample(at: turned, isHeld: before.isHeld, top: before.rows.first)] + sampleScreens(for: 5)
+        let settled = try waitForEvent("redraw.settled", since: mark, timeout: 10)
+        let events = try readEvents(since: mark)
+        attachScreenshot("landscape")
+        let screens = Self.screens(samples)
+        let intermediate = max(0, screens.count - 2)
+        record("RotationUnderSynchronizedSpinner", ([
+            ("intermediate_screens", intermediate),
+            ("screens", screens.map { Self.lineNumber($0).map(String.init) ?? "?" }.joined(separator: ",")),
+            ("from_sync_end_ms", settled["from_sync_end_ms"] ?? "none"),
+            ("tops", samples.map { $0.isHeld ? "H" : $0.top.flatMap(Self.lineNumber).map(String.init) ?? "?" }
+                .joined(separator: ",")),
+            ("events", events.map(\.name).joined(separator: ",")),
+        ] as Metrics) + settledMetrics(events) + sampleMetrics(samples, from: turned))
+
+        XCTAssertEqual(settled["cause"], "resize", "\(settled.fields)")
+        XCTAssertEqual(settled["ended"], "synced", "the hold didn't end with the reprint's update: \(settled.fields)")
+        // The reprint's update alone is 1.5 s long.
+        XCTAssertGreaterThanOrEqual(
+            Int(settled["duration_ms"] ?? "") ?? 0, 1500, "the hold ended before the reprint: \(settled.fields)"
+        )
+        XCTAssertTrue(samples.contains(where: \.isHeld), "no held frame was sampled")
+        XCTAssertEqual(intermediate, 0, "screens of the reprint showed: \(screens)")
+    }
+
     /// The pane's top rows sampled while no frame was held, each run of the same row once: the screen before a
-    /// redraw, any screens it passed through, and its last.
+    /// redraw, any screens it passed through (a blank one, just cleared, among them), and its last.
     private static func screens(_ samples: [Sample]) -> [String] {
-        let visible = samples.filter { !$0.isHeld }.compactMap(\.top)
+        let visible = samples.filter { !$0.isHeld }.map { $0.top ?? "" }
         return zip(visible.indices, visible).filter { $0.0 == 0 || visible[$0.0 - 1] != $0.1 }.map(\.1)
     }
 

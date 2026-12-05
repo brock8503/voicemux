@@ -769,6 +769,9 @@ extension SimulatedTmuxServer {
         /// `spinner_fps=<n>`: the busy pane draws a spinner on its cursor's row this many times a second, a footer
         /// that never goes quiet.
         var spinnerFPS: Int?
+        /// `spinner_sync`: each spinner frame goes inside its own synchronized update (DEC mode 2026), as Claude Code
+        /// (Ink) draws every frame, including those at the old size while it waits to reprint after a resize.
+        var spinnerSync = false
         /// `alternate_after=<s>`: the busy pane switches to its alternate screen and fills it, as a full-screen
         /// program like vim does, and `list-panes` reports it there.
         var alternateAfter: Duration?
@@ -800,6 +803,7 @@ extension SimulatedTmuxServer {
                 case "straddle_live": straddleRows = value.map { Int($0) }
                 case "sync_block": syncBlock = value.map { .milliseconds($0) }
                 case "spinner_fps": spinnerFPS = value.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
+                case "spinner_sync": spinnerSync = true
                 case "alternate_after": alternateAfter = value.map { .seconds($0) }
                 case "wide_client_after": wideClientAfter = value.map { .seconds($0) }
                 default: break
@@ -881,7 +885,9 @@ extension SimulatedTmuxServer {
     /// The busy pane's spinner at its `tick`th frame, drawn over its cursor's row without moving down.
     func spinnerFrame(_ tick: Int) -> String {
         let frame = Self.spinnerFrames[tick % Self.spinnerFrames.count]
-        return "%output %\(busyPane) \\015\\033[2K\(frame) Working \(tick)\n"
+        let text = "\\015\\033[2K\(frame) Working \(tick)"
+        guard redraw.spinnerSync else { return "%output %\(busyPane) \(text)\n" }
+        return "%output %\(busyPane) \(Self.beginSynchronizedUpdate)\(text)\(Self.endSynchronizedUpdate)\n"
     }
 
     /// The busy pane's straddling live region at its `number`th frame: from the second on, up `straddleRows - 1`

@@ -93,9 +93,11 @@ struct GhosttyRedrawSettle {
     private var placedAt: ContinuousClock.Instant?
     /// When the program's synchronized update ended with the reprint: the hold ends `placeDelay` after it.
     private var syncedAt: ContinuousClock.Instant?
-    /// A `resize` hold the client size sent started, before tmux's size reached the pane: the program still draws
-    /// at the old size, so its updates' ends aren't the reprint's.
-    private var awaitsTmuxSize = false
+    /// Whether the reprint's clear has reached the hold: a `clear` hold starts with it, and a `resize` hold gets it
+    /// from the clear the program's reprint begins with (`noteClear`). Until then the program draws at the old size
+    /// (a spinner, say, before tmux's size arrives or while the program waits to reprint), and its updates' ends
+    /// aren't the reprint's.
+    private var sawClear = false
 
     var isHolding: Bool { start != nil }
 
@@ -137,22 +139,16 @@ struct GhosttyRedrawSettle {
     /// Holds from a resize or a pane switch. True when this starts a hold, so its frame should be taken; a
     /// resize during a hold keeps the frame and start it has, and waits for quiet again, and for another reprint.
     /// Nothing holds while the app isn't active: nobody sees the redraw, and a suspended app couldn't end the hold
-    /// at its cap. `awaitsTmuxSize` is for a client size sent, which tmux's size then reaches (`rearm`).
+    /// at its cap. A resize waits for its reprint's clear (`noteClear`); a clear is one.
     @discardableResult
-    mutating func begin(
-        _ cause: Cause,
-        at now: ContinuousClock.Instant,
-        isSceneActive: Bool = true,
-        awaitsTmuxSize: Bool = false
-    ) -> Bool {
+    mutating func begin(_ cause: Cause, at now: ContinuousClock.Instant, isSceneActive: Bool = true) -> Bool {
         guard isSceneActive else { return false }
         lastActivity = now
         if cause == .resize || cause == .clear {
             syncedAt = nil
-            if awaitsTmuxSize { self.awaitsTmuxSize = true }
+            sawClear = cause == .clear
         }
         guard start == nil else { return false }
-        self.awaitsTmuxSize = awaitsTmuxSize
         start = now
         capsFrom = now
         capsMoved = false
@@ -177,20 +173,30 @@ struct GhosttyRedrawSettle {
         recentOutputs = []
         firstOutput = nil
         syncedAt = nil
-        awaitsTmuxSize = false
+        sawClear = false
         return true
+    }
+
+    /// The pane's output cleared its screen and history during a hold that waits for the reprint: the program's
+    /// reprint begins (Ink's, and Claude Code's, start with that clear), so the end of the update it is drawn in is
+    /// the reprint's end (`noteSynchronizedUpdateEnded`). An update that already ended doesn't count for it.
+    mutating func noteClear() {
+        guard start != nil, waitsForReprint else { return }
+        sawClear = true
+        syncedAt = nil
     }
 
     /// The program ended a synchronized update (DEC mode 2026) in the pane's output. When the update drew the reprint
     /// a hold waits for, the reprint is whole: if the clear was inside the update, its end is the reprint's; if not,
     /// an update that ends after output reached the hold comes after the reprint anyway. The hold then ends
     /// `placeDelay` from now, once the renderer has drawn the update's last frame, whatever output follows. True when
-    /// it does. False, and nothing changes, before any output reached the hold (an update from before the clear),
-    /// before tmux's size reached a hold the client size sent started, for a hold that doesn't wait for the
-    /// reprint, or for none.
+    /// it does. False, and nothing changes, before the reprint's clear reached the hold (a resize's frames at the old
+    /// size, before tmux's size or while the program waits to reprint), before any output reached it (an update from
+    /// before the clear), for a hold that doesn't wait for the reprint, or for none. A resize whose reprint has no
+    /// clear ends at quiet or the cap instead.
     @discardableResult
     mutating func noteSynchronizedUpdateEnded(at now: ContinuousClock.Instant) -> Bool {
-        guard start != nil, waitsForReprint, outputs > 0, !awaitsTmuxSize, syncedAt == nil else { return false }
+        guard start != nil, waitsForReprint, sawClear, outputs > 0, syncedAt == nil else { return false }
         syncedAt = now
         return true
     }
@@ -267,7 +273,7 @@ struct GhosttyRedrawSettle {
         recentOutputs = []
         placedAt = nil
         syncedAt = nil
-        awaitsTmuxSize = false
+        sawClear = false
         return summary
     }
 }

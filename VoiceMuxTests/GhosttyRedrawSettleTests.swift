@@ -455,6 +455,8 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         for cause in [GhosttyRedrawSettle.Cause.resize, .clear] {
             var settle = GhosttyRedrawSettle()
             settle.begin(cause, at: at(0))
+            // A resize's reprint begins with its clear; a clear hold starts with one.
+            if cause == .resize { settle.noteClear() }
             for ms in stride(from: 20, through: 1500, by: 50) { settle.noteOutput(at: at(ms)) }
             XCTAssertTrue(settle.noteSynchronizedUpdateEnded(at: at(1520)), "\(cause)")
             XCTAssertEqual(settle.deadline, at(1520) + GhosttyRedrawSettle.placeDelay, "\(cause)")
@@ -495,35 +497,46 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertFalse(idle.isHolding)
     }
 
-    /// A hold the client size sent started waits for tmux's size before an update's end counts: until then the
-    /// program draws at the old size, and its updates (a spinner's) aren't the reprint. Once tmux's size re-arms the
-    /// hold and the reprint's output comes, its update's end ends the hold.
-    func testAHoldFromTheSendIgnoresUpdatesUntilTmuxsSizeArrives() {
+    /// A resize hold waits for its reprint's clear before an update's end counts. Until then the program draws at
+    /// the old size, wrapping each frame (a spinner's) in an update of its own: before tmux's size arrives, and
+    /// after it while the program waits to reprint. Once the clear came and the reprint's output with it, the end of
+    /// its update ends the hold.
+    func testAResizeHoldWaitsForItsReprintsClearBeforeAnUpdatesEnd() {
         var settle = GhosttyRedrawSettle()
-        settle.begin(.resize, at: at(0), awaitsTmuxSize: true)
+        settle.begin(.resize, at: at(0))
         settle.noteOutput(at: at(30))
-        XCTAssertFalse(settle.noteSynchronizedUpdateEnded(at: at(31)), "a frame at the old size")
+        XCTAssertFalse(settle.noteSynchronizedUpdateEnded(at: at(31)), "a frame before tmux's size")
         XCTAssertTrue(settle.rearm(at: at(80)))
+        settle.noteOutput(at: at(120))
+        XCTAssertFalse(settle.noteSynchronizedUpdateEnded(at: at(121)), "a frame while the program waits to reprint")
+        XCTAssertEqual(settle.deadline, at(240), "the frame only counted as output")
+        settle.noteClear()
         settle.noteOutput(at: at(240))
         XCTAssertTrue(settle.noteSynchronizedUpdateEnded(at: at(300)))
         XCTAssertEqual(settle.expire(at: at(350))?.ending, .synced)
     }
 
-    /// A new size or a re-arm after an update ended means another reprint is coming: the ending waits for it.
-    func testANewResizeForgetsAnUpdateThatEnded() {
+    /// The clear's mark goes with a re-arm (tmux's new size: the reprint is still to come) and with a new resize,
+    /// as does an update that already ended; a clear hold starts with it. A clear during a pane switch's hold marks
+    /// nothing.
+    func testARearmOrANewResizeForgetsTheClear() {
         var settle = GhosttyRedrawSettle()
-        settle.begin(.resize, at: at(0))
+        settle.begin(.clear, at: at(0))
         settle.noteOutput(at: at(20))
-        settle.noteSynchronizedUpdateEnded(at: at(30))
-        settle.begin(.resize, at: at(40), awaitsTmuxSize: true)
-        XCTAssertEqual(settle.deadline, at(160), "quiet from the resize, not the update's end")
+        settle.rearm(at: at(40))
         settle.noteOutput(at: at(60))
-        XCTAssertFalse(settle.noteSynchronizedUpdateEnded(at: at(70)), "tmux's new size hasn't come")
-        settle.rearm(at: at(100))
-        XCTAssertEqual(settle.deadline, at(700))
-        settle.noteOutput(at: at(200))
-        XCTAssertTrue(settle.noteSynchronizedUpdateEnded(at: at(210)))
-        XCTAssertEqual(settle.expire(at: at(260))?.ending, .synced)
+        XCTAssertFalse(settle.noteSynchronizedUpdateEnded(at: at(70)), "the re-arm forgot the clear")
+        settle.noteClear()
+        settle.noteOutput(at: at(90))
+        XCTAssertTrue(settle.noteSynchronizedUpdateEnded(at: at(100)))
+        settle.begin(.resize, at: at(120))
+        XCTAssertEqual(settle.deadline, at(240), "quiet from the resize, not the update's end")
+        settle.noteOutput(at: at(130))
+        XCTAssertFalse(settle.noteSynchronizedUpdateEnded(at: at(140)), "the new resize forgot the clear")
+        settle.noteClear()
+        settle.noteOutput(at: at(160))
+        XCTAssertTrue(settle.noteSynchronizedUpdateEnded(at: at(170)))
+        XCTAssertEqual(settle.expire(at: at(220))?.ending, .synced)
 
         var rearmed = GhosttyRedrawSettle()
         rearmed.begin(.clear, at: at(0))
@@ -531,6 +544,12 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         rearmed.noteSynchronizedUpdateEnded(at: at(30))
         rearmed.rearm(at: at(40))
         XCTAssertEqual(rearmed.deadline, at(640), "armed again")
+
+        var switched = GhosttyRedrawSettle()
+        switched.begin(.paneSwitch, at: at(0))
+        switched.noteClear()
+        switched.noteOutput(at: at(20))
+        XCTAssertFalse(switched.noteSynchronizedUpdateEnded(at: at(30)))
     }
 
     /// An update's end can't carry a hold past its caps.

@@ -236,6 +236,14 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertEqual(tmux.spinnerFrame(11), "%output %0 \\015\\033[2K⠙ Working 11\n")
     }
 
+    /// `spinner_sync` draws each spinner frame inside its own synchronized update, as Claude Code does.
+    func testASynchronizedSpinnerWrapsEachFrame() {
+        let tmux = redrawingServer("spinner_fps=12,spinner_sync")
+        XCTAssertTrue(tmux.redraw.spinnerSync)
+        XCTAssertEqual(tmux.spinnerFrame(0), "%output %0 \\033[?2026h\\015\\033[2K⠋ Working 0\\033[?2026l\n")
+        XCTAssertFalse(redrawingServer("spinner_fps=12").redraw.spinnerSync)
+    }
+
     func testAStraddlingRegionErasesUpOneRowFewerThanItHas() {
         let tmux = redrawingServer("straddle_live=34")
         let first = tmux.straddleFrame(0)

@@ -468,6 +468,55 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// Claude Code wraps every frame in a synchronized update, its spinner's too, and keeps drawing at the old size
+    /// before tmux's new size arrives and while it waits to reprint. Those updates' ends don't end a resize hold;
+    /// the end of the update its reprint's clear is in does (`synced`).
+    func testAResizeHoldWaitsPastTheSpinnersUpdatesForTheReprintsClear() async throws {
+        let settings = VoiceMuxLogSettings.shared
+        let wasDetailed = settings.isDetailed
+        settings.setDetailed(true)
+        defer { settings.setDetailed(wasDetailed) }
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 20)
+        try await Task.sleep(for: .milliseconds(100))
+        let renderer = fixture.surface.renderer
+        let managed = try XCTUnwrap(renderer.managedSurface)
+        let controller = try XCTUnwrap(fixture.session.controller)
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+        func spin(_ frames: Int) async throws {
+            for frame in 0..<frames {
+                let line: String = #"%output %0 \033[?2026h\015\033[2Kspin "# + "\(frame)" + #"\033[?2026l"# + "\n"
+                controller.pump(Data(line.utf8))
+                try await Task.sleep(for: .milliseconds(40))
+            }
+        }
+
+        fixture.session.noteClientSizeSent(.init(cols: 90, rows: 44))
+        XCTAssertEqual(managed.redrawHoldCause, .resize)
+        try await spin(5)
+        XCTAssertTrue(managed.isHoldingRedraw, "a spinner's update before tmux's size ended the hold")
+        renderer.noteTmuxSize(columns: 90, rows: 44)
+        try await spin(5)
+        XCTAssertTrue(managed.isHoldingRedraw, "a spinner's update while the program waits to reprint ended the hold")
+
+        controller.pump(Data(#"%output %0 \033[?2026h\033[2J\033[3J\033[Hline 1\015\012"#.utf8 + Data("\n".utf8)))
+        try await Task.sleep(for: .milliseconds(40))
+        controller.pump(Data(#"%output %0 line 2\015\012\033[?2026l"#.utf8 + Data("\n".utf8)))
+        try await waitUntil { !managed.isHoldingRedraw }
+
+        store.flush()
+        let lines = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+            .split(separator: "\n").map(String.init)
+        let settled = lines.filter { $0.contains(" redraw.settled ") }
+        XCTAssertEqual(settled.count, 1, "\(settled)")
+        XCTAssertTrue(settled.first?.contains("cause=resize ended=synced") == true, "\(settled)")
+
+        await fixture.session.shutdown()
+    }
+
     /// A program's synchronized update that runs past the render hold's timeout is ended then, and what it kept back
     /// would draw at once, half a screen. A pane on screen and at its bottom holds the frame it shows over the rest
     /// of the update, as for a clear, if main hears of the timeout before the renderer can draw that: in time

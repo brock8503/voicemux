@@ -758,7 +758,7 @@ final class TerminalPaneRenderer {
     /// the reprint then replaces. Other panes hold from their own layout change.
     func noteClientSizeSent(at sentAt: ContinuousClock.Instant = .now) {
         guard focused, let managedSurface, managedSurface.isHoldingRedraw || isOnScreenForRedrawHold else { return }
-        managedSurface.beginRedrawSettle(.resize, isSceneActive: sceneActive, at: sentAt, awaitsTmuxSize: true) {
+        managedSurface.beginRedrawSettle(.resize, isSceneActive: sceneActive, at: sentAt) {
             managedSurface.currentFrame()
         }
     }
@@ -780,7 +780,7 @@ final class TerminalPaneRenderer {
     enum ClearOutcome: String, Equatable {
         /// The frame on screen is held over the reprint.
         case held
-        /// A hold already covers the pane, and goes on as it was.
+        /// A hold already covers the pane, and goes on as it was; a clear marks its reprint begun.
         case holding
         /// A hold already covered the pane, and now waits for the rest of the program's update
         /// (`noteRenderHoldTimedOut`).
@@ -800,7 +800,11 @@ final class TerminalPaneRenderer {
     @discardableResult
     func noteCleared(scannedAt: ContinuousClock.Instant, now: ContinuousClock.Instant = .now) -> ClearOutcome {
         guard let managedSurface else { return .offScreen }
-        if managedSurface.isHoldingRedraw { return .holding }
+        if managedSurface.isHoldingRedraw {
+            // A resize's reprint begins with this clear: the end of its update is the reprint's.
+            managedSurface.noteRedrawClear()
+            return .holding
+        }
         return holdFrameOverReprint(managedSurface, foundAt: scannedAt, now: now)
     }
 
