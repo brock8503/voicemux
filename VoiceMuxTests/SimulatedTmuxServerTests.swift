@@ -264,21 +264,30 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertEqual(tmux.rows, 20)
     }
 
+    /// Off the main actor, so the host app's launch can't delay the body. XCTest can still take a second or two
+    /// after the body before the test ends, while the main thread is busy; that wait is outside the deadline.
     func testTheTransportReprintsAfterTheClientResizesWhileTheSpinnerTurns() async throws {
-        var tmux = redrawingServer("reprint_on_resize,spinner_fps=20", reprintMilliseconds: 100)
+        var tmux = redrawingServer("reprint_on_resize,spinner_fps=200", reprintMilliseconds: 10)
+        // Every wait a tenth or less of the default, so the whole exchange takes tens of milliseconds.
+        tmux.redraw.redrawDelay = .milliseconds(15)
+        tmux.redraw.reprintFrame = .milliseconds(5)
         _ = tmux.answer("kill-window -t @0")
         let transport = SimulatedTmuxControlTransport(server: tmux)
         try await transport.start(initialViewport: nil)
         try await transport.send(Data("refresh-client -C 100x30\n".utf8))
+        // Closing the transport ends its stream, so the loop below ends even if the output stops.
+        let timeout = Task {
+            try await Task.sleep(for: .seconds(15))
+            await transport.close(disposition: .invalidated)
+        }
         let clear = "%output %4 \\033[2J\\033[3J\\033[H"
         var received = ""
-        let deadline = ContinuousClock.now + .seconds(5)
         for try await data in transport.receivedBytes {
             received += String(decoding: data, as: UTF8.self)
             // The spinner turns again once the reprint is done.
             if let reprint = received.range(of: clear), received[reprint.upperBound...].contains(" Working ") { break }
-            if ContinuousClock.now > deadline { break }
         }
+        timeout.cancel()
         await transport.close(disposition: .invalidated)
         XCTAssertTrue(received.contains("%layout-change @1 "), received)
         let reprint = try XCTUnwrap(received.range(of: clear), received)

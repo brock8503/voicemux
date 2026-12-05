@@ -129,9 +129,9 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     private func startLiveRedraws() {
         panesHavePrinted = true
         let redraw = server.redraw
-        if redraw.clearAfter != nil { repeatEvery(SimulatedTmuxServer.streamInterval, .stream) }
+        if redraw.clearAfter != nil { repeatEvery(redraw.streamInterval, .stream) }
         if let fps = redraw.spinnerFPS { repeatEvery(.seconds(1) / fps, .spinner) }
-        if redraw.straddleRows != nil { repeatEvery(SimulatedTmuxServer.straddleInterval, .straddle) }
+        if redraw.straddleRows != nil { repeatEvery(redraw.straddleInterval, .straddle) }
     }
 
     /// A redraw that repeats.
@@ -165,7 +165,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         let generation = resizeGeneration
         guard panesHavePrinted else { return }
         Task {
-            try? await Task.sleep(for: SimulatedTmuxServer.redrawDelay)
+            try? await Task.sleep(for: self.server.redraw.redrawDelay)
             guard generation == self.resizeGeneration else { return }
             // Worked out now, so the lines streamed meanwhile are in it.
             var redraws = self.server.redrawAfterResize()
@@ -688,6 +688,14 @@ extension SimulatedTmuxServer {
         var wideClientAfter: Duration?
         /// `VOICEMUX_UI_TEST_TMUX_REPRINT_MS`: how long a reprint takes, from its clear to its last line.
         var reprintPacing: Duration = .milliseconds(1500)
+        /// How long after a resize a pane's program redraws, as Ink waits before it reprints.
+        var redrawDelay: Duration = .milliseconds(150)
+        /// How often a paced reprint sends its next part.
+        var reprintFrame: Duration = .milliseconds(50)
+        /// How often the busy pane streams a line while `clearAfter` is set.
+        var streamInterval: Duration = .milliseconds(100)
+        /// How often the straddling live region is erased and drawn again.
+        var straddleInterval: Duration = .milliseconds(250)
 
         init() {}
 
@@ -712,14 +720,6 @@ extension SimulatedTmuxServer {
         }
     }
 
-    /// How long after a resize a pane's program redraws, as Ink waits before it reprints.
-    static let redrawDelay: Duration = .milliseconds(150)
-    /// How often a paced reprint sends its next part.
-    static let reprintFrame: Duration = .milliseconds(50)
-    /// How often the busy pane streams a line while `clearAfter` is set.
-    static let streamInterval: Duration = .milliseconds(100)
-    /// How often the straddling live region is erased and drawn again.
-    static let straddleInterval: Duration = .milliseconds(250)
     /// The width of the wider second client (`Redraw.wideClientAfter`).
     static let wideClientColumns = 120
 
@@ -743,7 +743,7 @@ extension SimulatedTmuxServer {
         scrollbackLines + streamedLines[pane, default: 0]
     }
 
-    /// What the panes send after the windows change size, each after the delay before it: `redrawDelay` later,
+    /// What the panes send after the windows change size, each after the delay before it: `Redraw.redrawDelay` later,
     /// a pane on its alternate screen fills it again at the new size, and with `reprintsOnResize` every other
     /// pane reprints.
     func redrawAfterResize() -> [(Duration, String)] {
@@ -752,7 +752,7 @@ extension SimulatedTmuxServer {
         var redraws = reprint(of: redraw.reprintsOnResize ? panes.filter { !alternatePanes.contains($0) } : [])
         guard !full.isEmpty || !redraws.isEmpty else { return [] }
         if redraws.isEmpty { redraws = [(.zero, "")] }
-        redraws[0] = (Self.redrawDelay, full.joined() + redraws[0].1)
+        redraws[0] = (redraw.redrawDelay, full.joined() + redraws[0].1)
         return redraws
     }
 
@@ -762,7 +762,7 @@ extension SimulatedTmuxServer {
     func reprint(of panes: [UInt64]) -> [(Duration, String)] {
         guard !panes.isEmpty else { return [] }
         let span = redraw.syncBlock ?? redraw.reprintPacing
-        let parts = max(1, Int(span / Self.reprintFrame))
+        let parts = max(1, Int(span / redraw.reprintFrame))
         let interval = span / parts
         let pieces = panes.map { pane in
             [Self.fullClear] + (1..<lineCount(of: pane) + 1).map { line($0, of: pane) + "\\015\\012" }
