@@ -992,9 +992,9 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         let managed = try XCTUnwrap(renderer.managedSurface)
 
         let endedAt = ContinuousClock.now
-        XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: endedAt, now: endedAt + .milliseconds(13)), .late)
+        XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: endedAt, blockBegan: endedAt - .milliseconds(2500), now: endedAt + .milliseconds(13)), .late)
         XCTAssertNil(managed.redrawHoldCause, "a late timeout held a frame")
-        XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: endedAt, now: endedAt + .milliseconds(12)), .held)
+        XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: endedAt, blockBegan: endedAt - .milliseconds(2500), now: endedAt + .milliseconds(12)), .held)
         XCTAssertEqual(managed.redrawHoldCause, .clear)
         XCTAssertNotNil(managed.redrawSettleFrame, "the frame on screen is held")
         try await waitUntil { !managed.isHoldingRedraw }
@@ -1002,13 +1002,29 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         let sentAt = ContinuousClock.now
         fixture.session.noteClientSizeSent(.init(cols: 90, rows: 44), at: sentAt)
         XCTAssertEqual(managed.redrawHoldCause, .resize)
-        XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: .now), .extended)
+        XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: .now, blockBegan: .now - .milliseconds(2500)), .extended)
         XCTAssertEqual(managed.redrawHoldCause, .resize, "the hold keeps its cause")
-        XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: .now), .holding, "the caps moved twice")
+        XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: .now, blockBegan: .now - .milliseconds(2500)), .holding, "the caps moved twice")
+        try await waitUntil { !managed.isHoldingRedraw }
+
+        // The block's freeze is capped at 3 s in all: a timeout heard of after that holds nothing, and ends a hold
+        // already up.
+        let late = ContinuousClock.now
+        XCTAssertEqual(
+            renderer.noteRenderHoldTimedOut(endedAt: late, blockBegan: late - .milliseconds(2500), now: late + .milliseconds(501)),
+            .tooLate
+        )
+        XCTAssertNil(managed.redrawHoldCause, "a timeout past the 3 s freeze cap held a frame")
+        fixture.session.noteClientSizeSent(.init(cols: 91, rows: 44), at: .now)
+        XCTAssertEqual(managed.redrawHoldCause, .resize)
+        XCTAssertEqual(
+            renderer.noteRenderHoldTimedOut(endedAt: late, blockBegan: late - .milliseconds(2500), now: late + .milliseconds(501)),
+            .tooLate
+        )
         try await waitUntil { !managed.isHoldingRedraw }
 
         managed.scrollToPosition(row: managed.scrollState.maxRow - 30, cellOffset: 0)
-        XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: .now), .scrolledUp)
+        XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: .now, blockBegan: .now - .milliseconds(2500)), .scrolledUp)
         XCTAssertNil(managed.redrawHoldCause, "a pane scrolled up held a frame")
 
         await fixture.session.shutdown()

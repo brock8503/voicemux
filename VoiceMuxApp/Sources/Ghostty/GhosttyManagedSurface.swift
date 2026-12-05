@@ -421,8 +421,8 @@ final class GhosttyManagedSurface {
     /// the reprint waits for the rest of the program's update (`GhosttyRedrawSettle.renderHoldTimedOut`). False when
     /// no hold here could.
     @discardableResult
-    func extendRedrawSettleForRenderHoldTimeout() -> Bool {
-        guard redrawSettle.renderHoldTimedOut(at: .now) else { return false }
+    func extendRedrawSettleForRenderHoldTimeout(blockBegan: ContinuousClock.Instant) -> Bool {
+        guard redrawSettle.renderHoldTimedOut(at: .now, blockBegan: blockBegan) else { return false }
         awaitsResizeChange = false
         scheduleRedrawSettle()
         return true

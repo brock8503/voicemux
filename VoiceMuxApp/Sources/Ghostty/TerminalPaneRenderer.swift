@@ -792,6 +792,9 @@ final class TerminalPaneRenderer {
         /// The pane is scrolled up with no place kept (`GhosttyManagedSurface.scrolledAnchor`), or for a render hold's
         /// timeout: no frame is held.
         case scrolledUp = "scrolled_up"
+        /// The render hold's timeout reached main after the block's `totalFreezeCap`: no hold is started or
+        /// extended, and one already up ends at once.
+        case tooLate = "too_late"
         /// The clear reached main too late (`GhosttyRedrawSettle.clearHopLimit`): the frame on screen may already
         /// be the cleared one.
         case late
@@ -825,14 +828,23 @@ final class TerminalPaneRenderer {
     /// rest (`extended`); with none, a pane on screen and at its bottom holds the frame it shows, the one from before
     /// the update, as for a clear and under the same guards, since a frame taken late may be the half-done update.
     @discardableResult
-    func noteRenderHoldTimedOut(endedAt: ContinuousClock.Instant, now: ContinuousClock.Instant = .now) -> ClearOutcome {
+    func noteRenderHoldTimedOut(
+        endedAt: ContinuousClock.Instant,
+        blockBegan: ContinuousClock.Instant,
+        now: ContinuousClock.Instant = .now
+    ) -> ClearOutcome {
         guard let managedSurface else { return .offScreen }
+        // The block's freeze, the render hold's and this hold's together, is `totalFreezeCap`; past it, nothing starts
+        // or extends, and a hold already up ends at once (its caps move to a deadline already past).
+        let isTooLate = now - blockBegan >= GhosttyRedrawSettle.totalFreezeCap
         if managedSurface.isHoldingRedraw {
-            return managedSurface.extendRedrawSettleForRenderHoldTimeout() ? .extended : .holding
+            let extended = managedSurface.extendRedrawSettleForRenderHoldTimeout(blockBegan: blockBegan)
+            return isTooLate ? .tooLate : extended ? .extended : .holding
         }
+        if isTooLate { return .tooLate }
         let outcome = holdFrameOverReprint(managedSurface, foundAt: endedAt, now: now)
         // A hold the timeout started counts its caps from it already; they don't move again.
-        if outcome == .held { managedSurface.extendRedrawSettleForRenderHoldTimeout() }
+        if outcome == .held { managedSurface.extendRedrawSettleForRenderHoldTimeout(blockBegan: blockBegan) }
         return outcome
     }
 

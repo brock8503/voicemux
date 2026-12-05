@@ -132,8 +132,10 @@ final class TmuxTerminalSession: ObservableObject {
             onPanePaused: { paneID in
                 MainActor.assumeIsolated { relay.target?.handlePanePaused(paneID) }
             },
-            onPaneRenderHoldTimedOut: { paneID, endedAt in
-                MainActor.assumeIsolated { relay.target?.handlePaneRenderHoldTimedOut(paneID, endedAt: endedAt) }
+            onPaneRenderHoldTimedOut: { paneID, endedAt, blockBegan in
+                MainActor.assumeIsolated {
+                    relay.target?.handlePaneRenderHoldTimedOut(paneID, endedAt: endedAt, blockBegan: blockBegan)
+                }
             },
             onPaneRenderHoldEnded: { paneID, endedAt in
                 MainActor.assumeIsolated { relay.target?.handlePaneRenderHoldEnded(paneID, endedAt: endedAt) }
@@ -346,15 +348,20 @@ final class TmuxTerminalSession: ObservableObject {
 
     /// The pane's synchronized output ran past the controller's timeout, which ended it: a pane on screen holds its
     /// frame over the rest of the update, as for a clear. The log gives how late the timeout reached main.
-    private func handlePaneRenderHoldTimedOut(_ paneID: TmuxPaneID, endedAt: ContinuousClock.Instant) {
+    private func handlePaneRenderHoldTimedOut(
+        _ paneID: TmuxPaneID,
+        endedAt: ContinuousClock.Instant,
+        blockBegan: ContinuousClock.Instant
+    ) {
         guard !isShutDown, let surface = surfacesByPaneID[paneID] else { return }
         let now = ContinuousClock.now
-        let outcome = surface.renderer.noteRenderHoldTimedOut(endedAt: endedAt, now: now)
+        let outcome = surface.renderer.noteRenderHoldTimedOut(endedAt: endedAt, blockBegan: blockBegan, now: now)
         VoiceMuxLog.debug(.terminal, "pane.renderHoldTimedOut", [
             "pane": "\(paneID)",
             "held": outcome == .held || outcome == .extended,
             "reason": outcome.rawValue,
             "late_ms": String(format: "%.1f", (now - endedAt) / .milliseconds(1)),
+            "block_ms": String(format: "%.1f", (now - blockBegan) / .milliseconds(1)),
         ])
     }
 

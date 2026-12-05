@@ -413,14 +413,15 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
 
     // MARK: Synchronized output
 
-    /// A reprint inside one synchronized update (DEC mode 2026) 3 s long, after a rotation: the fork holds the pane's
+    /// A reprint inside one synchronized update (DEC mode 2026) 2.6 s long, after a rotation: the fork holds the pane's
     /// drawing until `TmuxSessionController.defaultRenderHoldTimeout` (2.5 s) and then ends that hold, and the pane
     /// holds its frame over the rest of the update (`pane.renderHoldTimedOut`). No screen between the one before the
     /// rotation and the reprint's last shows: the pane's top row, sampled while no frame was held, goes straight
-    /// from the one to the other.
+    /// from the one to the other. The block is 2.6 s: past the render hold's 2.5 s, and inside the 3 s the block may
+    /// freeze the pane in all (`GhosttyRedrawSettle.totalFreezeCap`), so the hold ends at quiet, not at that cap.
     @MainActor
     func testALongSyncBlockShowsNoIntermediateScreen() throws {
-        launch(redraw: "reprint_on_resize,sync_block=3000", scrollback: 600)
+        launch(redraw: "reprint_on_resize,sync_block=2600", scrollback: 600)
         let before = try readRows()
         let mark = try eventMark()
         let turned = Date()

@@ -1389,8 +1389,8 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         let wakes = PaneWakeCounter()
         let timeouts = RenderHoldTimeoutRecorder()
         var callbacks = wakes.callbacks
-        callbacks.onPaneRenderHoldTimedOut = { paneID, endedAt in
-            MainActor.assumeIsolated { timeouts.append(paneID, endedAt: endedAt, wakes: wakes.count) }
+        callbacks.onPaneRenderHoldTimedOut = { paneID, endedAt, blockBegan in
+            MainActor.assumeIsolated { timeouts.append(paneID, endedAt: endedAt, blockBegan: blockBegan, wakes: wakes.count) }
         }
         let harness = try await readyController(
             listWindowsBody: Self.onePaneWindow,
@@ -1406,6 +1406,12 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         XCTAssertEqual(timeouts.panes, [0])
         XCTAssertEqual(timeouts.wakesBefore, [1], "the timeout reached main after the pane's wake")
         XCTAssertGreaterThanOrEqual(try XCTUnwrap(timeouts.endedAt.first) - fed, .milliseconds(200))
+        // The block's begin comes with it: when the controller first saw the hold, 200 ms (the timeout) before.
+        let began = try XCTUnwrap(timeouts.blockBegan.first)
+        XCTAssertGreaterThanOrEqual(began, fed)
+        let held = try XCTUnwrap(timeouts.endedAt.first) - began
+        XCTAssertGreaterThanOrEqual(held, .milliseconds(195))
+        XCTAssertLessThan(held, .milliseconds(400))
 
         harness.controller.pump(Data("%output %0 rest\\033[?2026l\n".utf8))
         try await waitUntil("the output didn't reach the pane") { wakes.count == 3 }
@@ -1685,12 +1691,17 @@ private final class RenderHoldEndRecorder {
 private final class RenderHoldTimeoutRecorder {
     private(set) var panes: [TmuxPaneID] = []
     private(set) var endedAt: [ContinuousClock.Instant] = []
+    private(set) var blockBegan: [ContinuousClock.Instant] = []
     /// The pane's wakes counted when each timeout reached main.
     private(set) var wakesBefore: [Int] = []
 
-    func append(_ paneID: TmuxPaneID, endedAt instant: ContinuousClock.Instant, wakes: Int) {
+    func append(
+        _ paneID: TmuxPaneID, endedAt instant: ContinuousClock.Instant, blockBegan began: ContinuousClock.Instant,
+        wakes: Int
+    ) {
         panes.append(paneID)
         endedAt.append(instant)
+        blockBegan.append(began)
         wakesBefore.append(wakes)
     }
 }

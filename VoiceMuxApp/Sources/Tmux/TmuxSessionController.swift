@@ -222,9 +222,11 @@ final class TmuxSessionController: @unchecked Sendable {
         /// tmux paused a pane (`%pause`), found before that output is fed: the client recaptures it, which can rewrite
         /// its history in place.
         var onPanePaused: @Sendable (TmuxPaneID) -> Void = { _ in }
-        /// A pane's synchronized output ran past `renderHoldTimeout` and is ended at the instant given, before the
-        /// pane's renderer is woken to draw what it kept back.
-        var onPaneRenderHoldTimedOut: @Sendable (TmuxPaneID, ContinuousClock.Instant) -> Void = { _, _ in }
+        /// A pane's synchronized output ran past `renderHoldTimeout` and is ended at the first instant given, before
+        /// the pane's renderer is woken to draw what it kept back. The second is when the block began, as the
+        /// controller first saw it held: the pane's total freeze counts from there.
+        var onPaneRenderHoldTimedOut: @Sendable (TmuxPaneID, ContinuousClock.Instant, ContinuousClock.Instant) -> Void =
+            { _, _, _ in }
         /// A pane's output ended a synchronized update it began (not the timeout), at the instant given, as that
         /// output was fed; sent after that output's change.
         var onPaneRenderHoldEnded: @Sendable (TmuxPaneID, ContinuousClock.Instant) -> Void = { _, _ in }
@@ -340,6 +342,7 @@ final class TmuxSessionController: @unchecked Sendable {
 
     private struct RenderHold {
         let generation: UInt64
+        let began: ContinuousClock.Instant
         let deadline: DispatchTime
     }
 
@@ -974,7 +977,7 @@ final class TmuxSessionController: @unchecked Sendable {
             return ended
         }
         guard renderHolds[paneID]?.generation != generation else { return ended }
-        renderHolds[paneID] = RenderHold(generation: generation, deadline: .now() + renderHoldTimeout)
+        renderHolds[paneID] = RenderHold(generation: generation, began: .now, deadline: .now() + renderHoldTimeout)
         if renderHoldTimer == nil { scheduleRenderHoldTimer() }
         return ended
     }
@@ -1003,13 +1006,13 @@ final class TmuxSessionController: @unchecked Sendable {
         let now = DispatchTime.now()
         let expired = renderHolds.filter { $0.value.deadline <= now }.map(\.key)
         for paneID in expired {
-            renderHolds.removeValue(forKey: paneID)
+            guard let blockBegan = renderHolds.removeValue(forKey: paneID)?.began else { continue }
             let endedAt = ContinuousClock.now
             guard ghostty_tmux_client_end_render_hold(client, paneID.rawValue) == GHOSTTY_TMUX_RESULT_OK else {
                 continue
             }
             // Main hears of it before the renderer is woken, so it takes the pane's frame before the half-drawn update.
-            DispatchQueue.main.async { self.callbacks.onPaneRenderHoldTimedOut(paneID, endedAt) }
+            DispatchQueue.main.async { self.callbacks.onPaneRenderHoldTimedOut(paneID, endedAt, blockBegan) }
             paneTerminalChanged(paneID)
         }
         scheduleRenderHoldTimer()

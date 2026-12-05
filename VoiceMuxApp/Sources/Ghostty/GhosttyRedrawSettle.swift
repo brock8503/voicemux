@@ -15,7 +15,8 @@ import Foundation
 /// when the update ends: a hold that waits for the reprint ends soon after (`noteSynchronizedUpdateEnded`), so
 /// output faster than the quiet window (a spinner) doesn't keep it to the cap. An update the fork's render hold cut
 /// off at its timeout goes on behind the frame: the hold re-arms and counts its caps again from the timeout, once
-/// (`renderHoldTimedOut`).
+/// (`renderHoldTimedOut`), and the freeze the block caused, the render hold's and this hold's together, ends at
+/// `totalFreezeCap` from the block's start at the latest.
 /// Time is passed in, so the owner schedules the `deadline` and tests drive it.
 struct GhosttyRedrawSettle {
     enum Cause: String, Equatable {
@@ -70,6 +71,10 @@ struct GhosttyRedrawSettle {
     /// After `cap`, output has slowed when fewer than `burstOutputs` came in the last `burstWindow`.
     static let burstWindow: Duration = .milliseconds(200)
     static let burstOutputs = 3
+    /// The most a program's synchronized update can freeze a pane in all: the fork's render hold from when the block
+    /// opened, and the hold over the rest of it after the render hold's timeout. A hold whose caps a timeout moved
+    /// ends by then, on every path (armed, quiet, synced, cap).
+    static let totalFreezeCap: Duration = .seconds(3)
     /// When a `paneSwitch` or `anchorSearch` hold ends at the latest.
     static let shortCap: Duration = .milliseconds(500)
     /// How late a clear's hop to main may be and still hold the frame (`TerminalPaneRenderer.noteCleared`). The layer
@@ -87,6 +92,8 @@ struct GhosttyRedrawSettle {
     private var capsFrom: ContinuousClock.Instant?
     /// Whether a render hold's timeout has moved this hold's caps, which it does once.
     private var capsMoved = false
+    /// When a hold whose caps moved ends at the latest: `totalFreezeCap` after its block opened.
+    private var freezeLimit: ContinuousClock.Instant?
     private var cause: Cause = .resize
     /// The resize or output the quiet window counts from.
     private var lastActivity: ContinuousClock.Instant?
@@ -122,6 +129,12 @@ struct GhosttyRedrawSettle {
     /// armed hold, `firstOutputWait` after its start or last resize; otherwise a quiet window after the last
     /// resize or output. All of them bounded by the cause's cap, which after `cap` waits for a burst to slow.
     var deadline: ContinuousClock.Instant? {
+        guard let uncapped = uncappedDeadline else { return nil }
+        guard capsMoved, let freezeLimit else { return uncapped }
+        return min(uncapped, freezeLimit)
+    }
+
+    private var uncappedDeadline: ContinuousClock.Instant? {
         guard let start, let lastActivity, let capsFrom else { return nil }
         guard waitsForReprint else {
             if let placeBy { return placedAt.map { $0 + Self.placeDelay } ?? placeBy }
@@ -166,6 +179,7 @@ struct GhosttyRedrawSettle {
         start = now
         capsFrom = now
         capsMoved = false
+        freezeLimit = nil
         self.cause = cause
         outputs = 0
         recentOutputs = []
@@ -220,13 +234,16 @@ struct GhosttyRedrawSettle {
     /// synchronized update is still being drawn, and what the render hold kept back draws from now. A hold that waits
     /// for the reprint goes back to armed for the rest of the update, and its caps count from now, so the update's
     /// rest stays behind the frame however long the hold has run. It then ends at `cap` from now at the latest,
-    /// with no `burstCap`: the frame has already been up for the render hold's timeout. The caps move once a hold, so a program that keeps
+    /// with no `burstCap`: the frame has already been up for the render hold's timeout. All of it is bounded by
+    /// `totalFreezeCap` from `blockBegan`, when the block opened: a timeout heard of after that leaves a deadline
+    /// already past, so the hold ends at once. The caps move once a hold, so a program that keeps
     /// leaving its updates open can't hold the frame for long. The hold keeps its start and cause. False, and nothing
     /// changes, for a hold that doesn't wait for the reprint, one whose caps already moved, or none.
     @discardableResult
-    mutating func renderHoldTimedOut(at now: ContinuousClock.Instant) -> Bool {
+    mutating func renderHoldTimedOut(at now: ContinuousClock.Instant, blockBegan: ContinuousClock.Instant) -> Bool {
         guard start != nil, waitsForReprint, !capsMoved else { return false }
         capsMoved = true
+        freezeLimit = blockBegan + Self.totalFreezeCap
         capsFrom = now
         lastActivity = now
         outputs = 0
@@ -290,6 +307,7 @@ struct GhosttyRedrawSettle {
         guard let start, let capsFrom, let deadline, now >= deadline else { return nil }
         if placedAt != nil { return end(.placed, at: now) }
         guard waitsForReprint else { return end(now >= start + Self.shortCap ? .cap : .quiet, at: now) }
+        if capsMoved, let freezeLimit, now >= freezeLimit { return end(.cap, at: now) }
         if now >= capsFrom + Self.burstCap { return end(.cap, at: now) }
         if isArmed { return end(now >= capsFrom + Self.cap ? .cap : .noOutput, at: now) }
         if let syncedAt, now >= syncedAt + Self.placeDelay { return end(.synced, at: now) }
@@ -305,6 +323,7 @@ struct GhosttyRedrawSettle {
         )
         self.start = nil
         capsFrom = nil
+        freezeLimit = nil
         lastActivity = nil
         recentOutputs = []
         placedAt = nil
