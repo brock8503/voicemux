@@ -101,6 +101,25 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         waitForSource("predictsTyping", "Default")
     }
 
+    /// Settings opened from Home shows the config of the server whose session was last on screen. One server
+    /// with options has no picker; the picker between servers is covered by the root model's unit tests.
+    func testSettingsFromHomeShowsTheLastShownServersConfig() {
+        launchWithTmuxOptions(["@voicemux-theme": "latte"])
+        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitForExistence(timeout: 10), "the session didn't open")
+        goHomeThroughMenu()
+
+        let settings = app.buttons["library.settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 5), "no Settings on Home")
+        settings.tap()
+        let header = element("settings.tmux.header")
+        XCTAssertTrue(header.waitForExistence(timeout: 5), "no tmux config header from Home")
+        XCTAssertEqual(header.label, "Config from: UI Test Server (tmux)")
+        XCTAssertFalse(element("settings.tmux.server").exists, "a picker with one server")
+        waitForSource("theme", "tmux")
+        XCTAssertTrue(app.buttons["Latte"].isSelected, "the theme shown is the server's")
+        saveScreenshot(named: "settings-from-home-last-shown-server")
+    }
+
     /// A server that sets nothing for VoiceMux leaves Settings as it was: no tmux header, no problems row and
     /// no source lines.
     func testServerWithoutOptionsShowsNoTmuxRows() {

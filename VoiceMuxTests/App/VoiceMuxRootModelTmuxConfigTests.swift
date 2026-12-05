@@ -783,6 +783,107 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         try fixture.receive(["@voicemux-font": "JetBrains Mono"], on: fixture.workspaceA)
         XCTAssertFalse(fixture.model.tmuxValueIsMissing(of: .font, serverID: serverID))
     }
+
+    /// Settings opened from the library shows the config of the server whose session was last on screen.
+    func testLastShownServerFollowsTheSessionShownAndSurvivesTheLibrary() async throws {
+        let fixture = try await makeFixture()
+        XCTAssertNil(fixture.model.lastShownServerID)
+
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        XCTAssertEqual(fixture.model.lastShownServerID, fixture.serverA.id)
+        await fixture.model.connect(to: fixture.workspaceB.id)
+        XCTAssertEqual(fixture.model.lastShownServerID, fixture.serverB.id)
+        fixture.model.showActiveSession(fixture.workspaceA.id)
+        XCTAssertEqual(fixture.model.lastShownServerID, fixture.serverA.id)
+
+        await fixture.model.showLibrary()
+        XCTAssertNil(fixture.model.settingsServerID)
+        XCTAssertEqual(fixture.model.lastShownServerID, fixture.serverA.id)
+    }
+
+    func testLastShownServerDropsAServerThatOptsOut() async throws {
+        let fixture = try await makeFixture()
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        await fixture.model.showLibrary()
+
+        var optedOut = fixture.serverA
+        optedOut.usesTmuxConfig = false
+        try await fixture.harness.profileRepository.saveServer(optedOut)
+        await fixture.model.showLibrary()
+
+        XCTAssertNil(fixture.model.lastShownServerID)
+    }
+
+    func testLastShownServerDropsADeletedServer() async throws {
+        let fixture = try await makeFixture()
+        await fixture.model.connect(to: fixture.workspaceB.id)
+        await fixture.model.showLibrary()
+
+        await fixture.model.deleteServer(fixture.serverB.id)
+
+        XCTAssertNil(fixture.model.lastShownServerID)
+    }
+
+    /// Settings can show the servers whose tmux config applies and sets something, in library order; it shows
+    /// the server on screen, else the one last shown, else the first.
+    func testSettingsInspectsTheServerOnScreenElseTheLastShown() async throws {
+        let fixture = try await makeFixture()
+        XCTAssertEqual(fixture.model.tmuxInspectableServers, [])
+        XCTAssertNil(fixture.model.defaultTmuxInspectedServerID)
+
+        try await openBothWithThemes(fixture)
+        XCTAssertEqual(fixture.model.tmuxInspectableServers.map(\.id), [fixture.serverA.id, fixture.serverB.id])
+        XCTAssertEqual(fixture.model.defaultTmuxInspectedServerID, fixture.serverB.id)
+        await fixture.model.showLibrary()
+        XCTAssertEqual(fixture.model.defaultTmuxInspectedServerID, fixture.serverB.id)
+
+        fixture.model.showActiveSession(fixture.workspaceA.id)
+        XCTAssertEqual(fixture.model.defaultTmuxInspectedServerID, fixture.serverA.id)
+        await fixture.model.showLibrary()
+        XCTAssertEqual(fixture.model.defaultTmuxInspectedServerID, fixture.serverA.id)
+    }
+
+    /// A server without `@voicemux` options, on screen or last shown, gives way to the first that has some.
+    func testSettingsInspectsTheFirstServerWithOptionsOtherwise() async throws {
+        let fixture = try await makeFixture()
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        try fixture.receive(["@voicemux-theme": "mocha"], on: fixture.workspaceA)
+        await fixture.model.connect(to: fixture.workspaceB.id)
+        try fixture.receive([:], on: fixture.workspaceB)
+
+        XCTAssertEqual(fixture.model.tmuxInspectableServers.map(\.id), [fixture.serverA.id])
+        XCTAssertEqual(fixture.model.defaultTmuxInspectedServerID, fixture.serverA.id)
+        await fixture.model.showLibrary()
+        XCTAssertEqual(fixture.model.lastShownServerID, fixture.serverB.id)
+        XCTAssertEqual(fixture.model.defaultTmuxInspectedServerID, fixture.serverA.id)
+
+        var optedOut = fixture.serverA
+        optedOut.usesTmuxConfig = false
+        try await fixture.harness.profileRepository.saveServer(optedOut)
+        await fixture.model.showLibrary()
+        XCTAssertEqual(fixture.model.tmuxInspectableServers, [])
+        XCTAssertNil(fixture.model.defaultTmuxInspectedServerID)
+    }
+
+    /// An edit in Settings compares with the inspected server's values, not the ones on screen: setting a value
+    /// the inspected server already shows changes nothing.
+    func testOverrideComparesWithTheInspectedServer() async throws {
+        let fixture = try await makeFixture()
+        try await openBothWithThemes(fixture)
+        try fixture.receive(["@voicemux-theme": "latte", "@voicemux-font-size": "16"], on: fixture.workspaceB)
+        XCTAssertEqual(fixture.model.onScreenTerminalSettings.fontSize, 16)
+
+        await fixture.model.setTerminalSettingOverride(serverID: fixture.serverA.id) { $0.fontSize = nil }
+        XCTAssertEqual(fixture.model.terminalSettings.overriddenKeys, [])
+
+        await fixture.model.setTerminalSettingOverride(serverID: fixture.serverA.id) { $0.fontSize = 18 }
+        XCTAssertEqual(fixture.model.terminalSettings.overriddenKeys, [.fontSize])
+        XCTAssertEqual(fixture.session(fixture.workspaceB)?.target.terminalSettings.fontSize, 18)
+
+        await fixture.model.pinTerminalSetting(.theme, serverID: fixture.serverA.id) { $0.theme = .voicemuxDark }
+        XCTAssertEqual(fixture.model.terminalSettings.overriddenKeys, [.fontSize, .theme])
+        XCTAssertEqual(fixture.session(fixture.workspaceB)?.target.terminalSettings.theme, .voicemuxDark)
+    }
 }
 
 /// Keeps the target each screen model was made with.

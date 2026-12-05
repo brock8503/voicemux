@@ -579,6 +579,7 @@ final class VoiceMuxRootModel: ObservableObject {
             reconcileRuntimeSelection()
             refreshAgentContext()
             followOnScreenTerminalSettings()
+            rememberShownServer()
             if case .terminal(let id) = state, oldValue != state {
                 offerHeldInputIfSelected(id)
             }
@@ -627,8 +628,13 @@ final class VoiceMuxRootModel: ObservableObject {
     /// Each server's words file being read, by the path it was asked for.
     private var wordsFileLoads: [UUID: (path: String, task: Task<Void, Never>)] = [:]
     @Published private(set) var activeSessions: [ActiveTerminalSession] = [] {
-        didSet { refreshAgentContext() }
+        didSet {
+            refreshAgentContext()
+            rememberShownServer()
+        }
     }
+    /// The server of the session last on screen, in memory only; `lastShownServerID` reads it.
+    private var lastShownServerRecord: SavedServer.ID?
     @Published private(set) var isSetupActionInProgress = false
     @Published private(set) var sessionDiscoveries: [SavedServer.ID: ServerSessionDiscovery] = [:]
 
@@ -2399,7 +2405,13 @@ final class VoiceMuxRootModel: ObservableObject {
 
     /// Edits the settings on screen and pins what the edit changed on this device, so it wins on every server.
     func setTerminalSettingOverride(_ mutation: (inout TerminalSettings) -> Void) async {
-        let before = onScreenTerminalSettings
+        await setTerminalSettingOverride(serverID: settingsServerID, mutation)
+    }
+
+    /// Edits the settings of `serverID`'s sessions, as Settings shows them, and pins what the edit changed on this
+    /// device, so it wins on every server.
+    func setTerminalSettingOverride(serverID: UUID?, _ mutation: (inout TerminalSettings) -> Void) async {
+        let before = effectiveTerminalSettings(serverID: serverID)
         var after = before
         mutation(&after)
         let changed = after.differingKeys(from: before)
@@ -2415,7 +2427,16 @@ final class VoiceMuxRootModel: ObservableObject {
     /// Sets `key` on screen and pins it on this device even when the value is the one already in effect: picking
     /// the server's own value keeps it when the server's tmux config changes.
     func pinTerminalSetting(_ key: TerminalSettingKey, _ mutation: (inout TerminalSettings) -> Void) async {
-        var after = onScreenTerminalSettings
+        await pinTerminalSetting(key, serverID: settingsServerID, mutation)
+    }
+
+    /// Sets `key` as it is on `serverID`'s sessions and pins it on this device, as `pinTerminalSetting(_:_:)`.
+    func pinTerminalSetting(
+        _ key: TerminalSettingKey,
+        serverID: UUID?,
+        _ mutation: (inout TerminalSettings) -> Void
+    ) async {
+        var after = effectiveTerminalSettings(serverID: serverID)
         mutation(&after)
         var updated = terminalSettings
         updated.setValue(of: key, from: after)
@@ -2452,6 +2473,32 @@ final class VoiceMuxRootModel: ObservableObject {
     /// The settings of what is on screen: the shown session's, or the library's.
     var onScreenTerminalSettings: TerminalSettings {
         effectiveTerminalSettings(serverID: settingsServerID)
+    }
+
+    /// The server of the session last on screen, which stays after going back to the library; nil once that
+    /// server is deleted or stops using its tmux config.
+    var lastShownServerID: UUID? {
+        guard let id = lastShownServerRecord, library.server(id: id)?.usesTmuxConfig == true else { return nil }
+        return id
+    }
+
+    /// The servers whose tmux config Settings can show, in library order: each that uses its config and whose
+    /// config, live or cached, sets something for VoiceMux.
+    var tmuxInspectableServers: [SavedServer] {
+        library.servers.filter { $0.usesTmuxConfig && tmuxConfigs[$0.id]?.hasOptions == true }
+    }
+
+    /// The server whose tmux config Settings shows when it opens: the session on screen's, else the one last
+    /// shown, else the first it can show; nil when it can show none.
+    var defaultTmuxInspectedServerID: UUID? {
+        let inspectable = tmuxInspectableServers.map(\.id)
+        let preferred = [settingsServerID, lastShownServerID].compactMap { $0 }
+        return preferred.first(where: inspectable.contains) ?? inspectable.first
+    }
+
+    private func rememberShownServer() {
+        guard let id = settingsServerID, id != lastShownServerRecord else { return }
+        lastShownServerRecord = id
     }
 
     /// What is wrong with the server's tmux options: the ones refused when they were read, and the ones this

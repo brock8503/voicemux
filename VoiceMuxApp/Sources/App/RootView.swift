@@ -2595,11 +2595,14 @@ private func serverSummary(
     return parts.joined(separator: " · ")
 }
 
-/// The settings of what is on screen: over a session, each setting its server's tmux config can set says where its
-/// value comes from, and an edit becomes this iPhone's override. In the library, this iPhone's settings.
+/// The settings as a server's sessions see them: each setting its tmux config can set says where its value comes
+/// from, and an edit becomes this iPhone's override. The server is the session on screen's, else the one last on
+/// screen, and the header can pick another whose config sets something; with none, this iPhone's settings.
 private struct TerminalSettingsView: View {
     @ObservedObject private var model: VoiceMuxRootModel
     private let shortcutStore: ShortcutStore
+    /// The server picked in the header for this visit; nil until one is, when the model's choice applies.
+    @State private var pickedServerID: UUID?
     /// The settings shown, which follow the model's but change at once as they are edited, before the save.
     @State private var settings: TerminalSettings
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -2631,17 +2634,50 @@ private struct TerminalSettingsView: View {
         self.model = model
         self.shortcutStore = shortcutStore
         self.opensAtAgent = opensAtAgent
-        _settings = State(initialValue: model.onScreenTerminalSettings)
+        _settings = State(initialValue: model.effectiveTerminalSettings(serverID: model.defaultTmuxInspectedServerID))
     }
 
-    /// The server of the session on screen, while its tmux config applies and sets something for VoiceMux. A
-    /// server with no `@voicemux-*` options leaves Settings as it is on every other server.
+    /// The servers the header can pick from: each whose tmux config applies and sets something for VoiceMux.
+    private var tmuxServers: [SavedServer] {
+        model.tmuxInspectableServers
+    }
+
+    /// The server whose tmux config the screen shows: the one picked, else the model's choice. A server with no
+    /// `@voicemux-*` options leaves Settings as it is on every other server.
     private var tmuxServer: SavedServer? {
-        guard let server = model.settingsServerID.flatMap({ model.library.server(id: $0) }),
-              server.usesTmuxConfig,
-              model.tmuxConfigs[server.id]?.hasOptions == true
-        else { return nil }
-        return server
+        let servers = tmuxServers
+        if let picked = servers.first(where: { $0.id == pickedServerID }) { return picked }
+        return model.defaultTmuxInspectedServerID.flatMap { id in servers.first { $0.id == id } }
+    }
+
+    /// The settings of the inspected server's sessions, or this iPhone's with none.
+    private var inspectedTerminalSettings: TerminalSettings {
+        model.effectiveTerminalSettings(serverID: tmuxServer?.id)
+    }
+
+    /// The header: a menu of the servers when there is more than one, else the server's name.
+    @ViewBuilder
+    private func tmuxServerHeader(_ server: SavedServer) -> some View {
+        if tmuxServers.count > 1 {
+            VoiceMuxMenuPicker(
+                title: "Config from",
+                selection: Binding(get: { server.id }, set: { pickedServerID = $0 }),
+                valueTitle: Self.tmuxServerTitle(server)
+            ) {
+                ForEach(tmuxServers) { option in
+                    Text(Self.tmuxServerTitle(option)).tag(option.id)
+                }
+            }
+            .tint(.secondary)
+            .accessibilityIdentifier("settings.tmux.server")
+        } else {
+            Text("Config from: \(Self.tmuxServerTitle(server))")
+                .accessibilityIdentifier("settings.tmux.header")
+        }
+    }
+
+    private static func tmuxServerTitle(_ server: SavedServer) -> String {
+        "\(server.displayName) (tmux)"
     }
 
     /// Where `key`'s value comes from, with `Use tmux value` when this iPhone overrides the server's; it goes
@@ -2669,8 +2705,7 @@ private struct TerminalSettingsView: View {
             let config = model.tmuxConfigs[server.id]
             let problems = model.tmuxConfigProblems(serverID: server.id)
             Section {
-                Text("Config from: \(server.displayName) (tmux)")
-                    .accessibilityIdentifier("settings.tmux.header")
+                tmuxServerHeader(server)
                 if config?.isNewerSchema == true {
                     Text(TmuxConfigProblemsView.newerSchemaMessage)
                         .font(VoiceMuxFont.footnote)
@@ -3032,11 +3067,15 @@ private struct TerminalSettingsView: View {
             Button("OK", role: .cancel) {}
         }
         .onAppear {
-            settings = model.onScreenTerminalSettings
+            settings = inspectedTerminalSettings
             PresentationLog.screen("settings")
         }
         .onDisappear { PresentationLog.closed("settings") }
-        .onChange(of: model.onScreenTerminalSettings) { previousSettings, updatedSettings in
+        // Another server picked: its values replace the ones shown.
+        .onChange(of: tmuxServer?.id) {
+            settings = inspectedTerminalSettings
+        }
+        .onChange(of: inspectedTerminalSettings) { previousSettings, updatedSettings in
             // An edit still saving keeps what it shows. Which keys are pinned isn't shown, and an edit doesn't
             // change them here, so they don't count.
             guard Self.shown(settings) == Self.shown(previousSettings) else { return }
@@ -3087,12 +3126,13 @@ private struct TerminalSettingsView: View {
     /// pinned even when it is the server's own, so it stays when the server's changes.
     private func set(_ key: TerminalSettingKey, _ mutation: @escaping (inout TerminalSettings) -> Void) {
         mutation(&settings)
-        let pins = model.tmuxValueDescription(of: key, serverID: tmuxServer?.id) != nil
+        let serverID = tmuxServer?.id
+        let pins = model.tmuxValueDescription(of: key, serverID: serverID) != nil
         Task {
             if pins {
-                await model.pinTerminalSetting(key, mutation)
+                await model.pinTerminalSetting(key, serverID: serverID, mutation)
             } else {
-                await model.setTerminalSettingOverride(mutation)
+                await model.setTerminalSettingOverride(serverID: serverID, mutation)
             }
         }
     }
@@ -3130,7 +3170,7 @@ private struct TerminalSettingsView: View {
                     settings.importedFonts.removeAll { $0.fileName == font.fileName }
                     settings.importedFonts.append(font)
                 }
-                await model.pinTerminalSetting(.font) { $0.font = font }
+                await model.pinTerminalSetting(.font, serverID: tmuxServer?.id) { $0.font = font }
             }
         } catch {
             fontImportFailed = true
@@ -3222,7 +3262,7 @@ private struct TerminalSettingsView: View {
         )
     }
 
-    /// Whether the server on screen sets its own toolbar, which this iPhone's toolbar keys then don't apply to.
+    /// Whether the inspected server sets its own toolbar, which this iPhone's toolbar keys then don't apply to.
     private var tmuxSetsToolbar: Bool {
         tmuxServer.flatMap { model.tmuxConfigs[$0.id] }?.definesAny(.toolbar) == true
     }
@@ -3248,7 +3288,7 @@ private struct TerminalSettingsView: View {
 /// this iPhone adds after them.
 private struct TerminalInputSurfaceSettingsView: View {
     @Binding var settings: TerminalSettings
-    /// The tmux config of the server on screen, while it applies.
+    /// The tmux config of the server Settings shows, while it applies.
     let config: TmuxVoiceMuxConfig?
     @ObservedObject var shortcutStore: ShortcutStore
     @State private var kind: TmuxInputSurfaceKind = .toolbar

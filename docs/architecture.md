@@ -184,6 +184,13 @@ resolves a server's settings, and nil (the library) has no tmux layer.
 `onScreenTerminalSettings` follows the session on screen; the window's theme,
 the app's font and size, and the haptics follow it.
 
+Settings shows one server's settings and tmux sources, from Home too: the
+session on screen's server, else the one last on screen (`lastShownServerID`,
+in memory), else the first in the library, among the servers whose config
+applies and sets something (`tmuxInspectableServers`,
+`defaultTmuxInspectedServerID`). With two or more, its header is a picker,
+for that visit only. Edits there are still this device's overrides.
+
 The last options read from each server are cached in
 `tmux-config/<server-id>.json` (`TmuxConfigCacheStore`). The cache is applied
 when the library loads and before a session opens, so the session starts with
