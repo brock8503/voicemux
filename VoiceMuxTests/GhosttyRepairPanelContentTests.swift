@@ -21,7 +21,7 @@ final class GhosttyRepairPanelContentTests: XCTestCase {
         let content = panel(TerminalDisconnectReason(kind: .serverUnreachable, message: "connect failed", isOffline: true))
         XCTAssertEqual(content.title, "No Network")
         XCTAssertEqual(content.message, "VoiceMux reconnects when the network is back.")
-        XCTAssertEqual(titles(content).first, "Retry")
+        XCTAssertEqual(titles(content), ["Retry"], "Edit Server doesn't bring the network back")
 
         let online = panel(TerminalDisconnectReason(kind: .serverUnreachable, message: "connect failed"))
         XCTAssertEqual(online.title, "Server Unreachable")
@@ -251,5 +251,24 @@ final class GhosttyRepairPanelContentTests: XCTestCase {
             startupOutputPreview: nil,
             messages: messages
         )
+    }
+
+    /// Every state names its kind with a glyph beside the title, and offers one primary action.
+    func testEachStateHasAGlyphAndOnePrimaryAction() {
+        let cases: [(TerminalDisconnectReason, String)] = [
+            (TerminalDisconnectReason(kind: .authentication, message: "x"), "lock.trianglebadge.exclamationmark"),
+            (TerminalDisconnectReason(kind: .serverUnreachable, message: "x"), "network.slash"),
+            (TerminalDisconnectReason(kind: .serverUnreachable, message: "x", isOffline: true), "wifi.slash"),
+            (TerminalDisconnectReason(kind: .backendUnavailable(.tmux), message: "x"), "terminal"),
+            (TerminalDisconnectReason(kind: .sessionEnded, message: "x"), "stop.circle"),
+            (TerminalDisconnectReason(kind: .verificationExpired, message: "x"), "clock.badge.exclamationmark"),
+            (TerminalDisconnectReason(kind: .transportIO, message: "x"), "bolt.horizontal.circle"),
+        ]
+        for (reason, glyph) in cases {
+            let content = panel(reason)
+            XCTAssertEqual(content.systemImage, glyph, "\(reason.kind)")
+            XCTAssertEqual(content.actions.filter(\.isPrimary).count, 1, "\(reason.kind)")
+        }
+        XCTAssertEqual(panel(nil).systemImage, "bolt.horizontal.circle")
     }
 }

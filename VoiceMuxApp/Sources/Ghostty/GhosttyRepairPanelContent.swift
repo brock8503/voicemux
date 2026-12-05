@@ -22,6 +22,8 @@ struct GhosttyRepairPanelContent: Equatable {
     }
 
     let title: String
+    /// The glyph beside the title, naming the kind of problem at a glance.
+    let systemImage: String
     let message: String
     /// The server's own words.
     let detail: String?
@@ -39,11 +41,13 @@ struct GhosttyRepairPanelContent: Equatable {
             switch challenge.kind {
             case .unknown:
                 title = "Verify Server"
+                systemImage = "checkmark.shield"
                 message = canTrust
                     ? "First connection to \(challenge.displayHost). Trust it only if this fingerprint matches the server."
                     : Self.unreadableKeyMessage(host: challenge.displayHost)
             case .changed:
                 title = "Host Key Changed"
+                systemImage = "exclamationmark.shield"
                 message = canTrust
                     ? "\(challenge.displayHost) has a different key than last time. Trust it only if you expected this."
                     : Self.unreadableKeyMessage(host: challenge.displayHost)
@@ -62,6 +66,7 @@ struct GhosttyRepairPanelContent: Equatable {
         switch reason?.kind {
         case .authentication:
             title = "Authentication Failed"
+            systemImage = "lock.trianglebadge.exclamationmark"
             message = "Check the saved credentials for \(serverName)."
             actions = [Action(
                 kind: .updateCredentials,
@@ -72,22 +77,28 @@ struct GhosttyRepairPanelContent: Equatable {
             )]
         case .verificationExpired:
             title = "Verification Expired"
+            systemImage = "clock.badge.exclamationmark"
             message = "Tailscale verification wasn't completed in time."
             actions = [Self.retry("verificationExpired")]
         case .serverUnreachable where reason?.isOffline == true:
             title = "No Network"
+            systemImage = "wifi.slash"
             message = "VoiceMux reconnects when the network is back."
-            actions = [Self.retry("unreachable"), Self.editServer("unreachable")]
+            // The server's settings aren't the problem, so Edit Server isn't offered.
+            actions = [Self.retry("unreachable")]
         case .serverUnreachable:
             title = "Server Unreachable"
+            systemImage = "network.slash"
             message = "Check the address, port, network, or VPN."
             actions = [Self.retry("unreachable"), Self.editServer("unreachable")]
         case .backendUnavailable(let backend):
             title = "\(backend.displayName) Unavailable"
+            systemImage = "terminal"
             message = reason?.message ?? ""
             actions = [Self.retry(backend.rawValue), Self.editServer(backend.rawValue)]
         case .sessionEnded:
             title = "Session Ended"
+            systemImage = "stop.circle"
             message = "\(sessionName) is no longer running on \(serverName)."
             actions = [
                 Action(
@@ -106,20 +117,24 @@ struct GhosttyRepairPanelContent: Equatable {
             ]
         case .remoteExit:
             title = "Disconnected"
+            systemImage = "bolt.horizontal.circle"
             message = reason?.message ?? ""
             actions = [Self.reconnect]
         case .transportIO:
             title = "Disconnected"
+            systemImage = "bolt.horizontal.circle"
             message = "The connection was lost."
             actions = [Self.reconnect]
         case .hostKey:
             // Without a challenge: the key couldn't be read, or its trust changed while connecting. Reconnecting
             // asks again when there's a key to review.
             title = "Disconnected"
+            systemImage = "bolt.horizontal.circle"
             message = "VoiceMux couldn't verify this server's key."
             actions = [Self.reconnect]
         case .profile, .runtime, .userClosed, .unknown, nil:
             title = "Disconnected"
+            systemImage = "bolt.horizontal.circle"
             message = "Something went wrong with this session."
             actions = [Self.reconnect]
         }

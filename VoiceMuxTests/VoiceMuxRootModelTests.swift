@@ -2,6 +2,8 @@ import CryptoKit
 import GhosttyKit
 import Combine
 import NIOConcurrencyHelpers
+import NIOCore
+@preconcurrency import Citadel
 import SwiftUI
 import UIKit
 import XCTest
@@ -185,6 +187,42 @@ final class VoiceMuxRootModelTests: XCTestCase {
             harness.model.discoveryNotices(for: server.id).backendProblems[.tmux],
             .notAtPath("/opt/tools/tmux")
         )
+    }
+
+    /// A server that couldn't be checked says why: nothing answered, the phone was offline, or the credentials
+    /// were turned down; the server page offers the fix for each.
+    func testAFailedCheckNamesItsCause() async throws {
+        let cases: [(@Sendable () -> any Error, Bool, ServerCheckFailure)] = [
+            ({ ChannelError.connectTimeout(.seconds(10)) }, true, .unreachable),
+            ({ ChannelError.connectTimeout(.seconds(10)) }, false, .offline),
+            ({ SSHClientError.allAuthenticationOptionsFailed }, true, .authentication),
+            ({ URLError(.badServerResponse) }, true, .other),
+        ]
+        for (error, isUsable, expected) in cases {
+            let pair = makePasswordBackedServer()
+            let harness = makeRootModelHarness(
+                servers: [pair.server],
+                identities: [pair.identity],
+                networkPath: TestNetworkPath(isUsable: isUsable),
+                tmuxSessionDiscoverer: { _, _, _ in throw error() }
+            )
+            try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
+            let store = VoiceMuxLogger.shared.store
+            store.clear()
+            await harness.model.load()
+
+            let didFail = await waitUntil {
+                harness.model.sessionDiscovery(for: pair.server.id).tmux.phase == .failed
+            }
+            XCTAssertTrue(didFail, "\(expected)")
+            let notices = harness.model.discoveryNotices(for: pair.server.id)
+            XCTAssertTrue(notices.checkFailed, "\(expected)")
+            XCTAssertEqual(notices.checkFailure, expected)
+            store.flush()
+            let log = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+            XCTAssertTrue(log.contains("discovery.failed"), log)
+            XCTAssertTrue(log.contains("cause=\(expected)"), log)
+        }
     }
 
     func testInteractiveConnectionCancelsDiscoveryForItsServer() async throws {

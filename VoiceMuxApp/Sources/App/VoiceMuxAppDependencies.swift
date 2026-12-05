@@ -657,6 +657,8 @@ struct VoiceMuxAppDependencies: Sendable {
         let losesCredentialAfterDiscovery = VoiceMuxProcessEnvironment.current[
             "VOICEMUX_UI_TEST_CREDENTIAL_LOST_AFTER_DISCOVERY"
         ] == "1"
+        let serverFailure = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_SERVER_FAILURE"]
+            .flatMap(UITestServerFailure.init(rawValue:))
         let credentialStore = InMemorySSHCredentialStore()
         let scriptedAgent = uiTestingScriptedAgent()
         // A test that changes windows and panes has a simulated server that answers what it is asked.
@@ -671,6 +673,11 @@ struct VoiceMuxAppDependencies: Sendable {
                     settings.zoomMultipaneWindowsByDefault = simulatedTmux.map(\.zoomsMultipaneWindows)
                         ?? deviceDefaultZoomMultipaneWindows
                     if let toolbarKeys = uiTestingToolbarKeys() { settings.toolbarKeys = toolbarKeys }
+                    // A test or screenshot that needs a theme other than the default names it.
+                    if let theme = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_THEME"]
+                        .flatMap(TerminalTheme.init(rawValue:)) {
+                        settings.theme = theme
+                    }
                     return settings
                 }()
             ),
@@ -684,6 +691,18 @@ struct VoiceMuxAppDependencies: Sendable {
                 }
             ),
             transportFactory: { target, _, _ in
+                if let serverFailure { return serverFailure.transport() }
+                if simulatesMissingTmux {
+                    // The launch script finds nothing to run, as the discovery did.
+                    let marker = "\(RemoteProgramCommand.notFoundMarker): tmux"
+                    return FailingTmuxControlTransport(error: SSHTmuxControlTransportError.remoteExit(
+                        127,
+                        diagnostics: SSHTmuxStartupDiagnostics(
+                            stdoutByteCount: 0, stderrByteCount: marker.utf8.count, extendedDataByteCount: 0,
+                            stderrPreview: marker, extendedDataPreview: nil, startupOutputPreview: nil, messages: marker
+                        )
+                    ))
+                }
                 // Each session attaches to its own copy of the simulated server, named as it was opened.
                 if var simulatedTmux {
                     simulatedTmux.sessionName = target.workspace.sessionName
@@ -708,6 +727,12 @@ struct VoiceMuxAppDependencies: Sendable {
                 }
                 if simulatesMissingTmux {
                     throw RemoteProgramFailure.notFound
+                }
+                if let error = serverFailure?.discoveryError {
+                    throw error
+                }
+                if serverFailure == .noSessions {
+                    return uiTestingTmuxListing(sessionNames: [])
                 }
                 if losesCredentialAfterDiscovery {
                     try await credentialStore.deleteCredential(identityID: target.sshAuth.identityID)
@@ -804,6 +829,50 @@ struct VoiceMuxAppDependencies: Sendable {
 
     /// More sessions the simulated server's tmux lists after the seeded one, from the comma-separated
     /// `VOICEMUX_UI_TEST_EXTRA_TMUX_SESSIONS`, so a test can switch between two. Each attaches like the seeded one.
+    /// A server that fails as `VOICEMUX_UI_TEST_SERVER_FAILURE` names, for the tests and screenshots of each
+    /// error state: discovery and every session fail as the real server would.
+    private enum UITestServerFailure: String {
+        /// Nothing answers at the address.
+        case unreachable
+        /// The server turns the saved credentials down.
+        case authentication
+        /// The server lists the session, but it has ended by the time it is opened.
+        case sessionEnded
+        /// tmux runs on the server with no sessions at all.
+        case noSessions
+
+        var discoveryError: (any Error)? {
+            switch self {
+            case .unreachable: ChannelError.connectTimeout(.seconds(10))
+            case .authentication: SSHClientError.allAuthenticationOptionsFailed
+            case .sessionEnded, .noSessions: nil
+            }
+        }
+
+        func transport() -> any TmuxControlTransport {
+            if let discoveryError {
+                return FailingTmuxControlTransport(error: discoveryError)
+            }
+            // tmux refuses the attach before the session ever shows, as for a session that has gone.
+            return DeterministicTmuxControlTransport(chunks: [Data("can't find session: gone\n".utf8)])
+        }
+    }
+
+    /// A transport whose start fails with `error`, as connecting to a server that fails does.
+    private actor FailingTmuxControlTransport: TmuxControlTransport {
+        nonisolated let receivedBytes: AsyncThrowingStream<Data, Error>
+        private let error: any Error
+
+        init(error: any Error) {
+            self.error = error
+            receivedBytes = AsyncThrowingStream { $0.finish() }
+        }
+
+        func start(initialViewport: TmuxControlViewport?) async throws { throw error }
+        func send(_ data: Data) async throws { throw error }
+        func close(disposition: TmuxControlTransportCloseDisposition) async {}
+    }
+
     private static func uiTestingExtraTmuxSessionNames() -> [String] {
         (VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_EXTRA_TMUX_SESSIONS"] ?? "")
             .split(separator: ",")

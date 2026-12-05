@@ -243,6 +243,8 @@ struct SessionDiscoveryState: Equatable {
     let problem: BackendProblem?
     /// Where the last refresh found the backend's program, when it listed its sessions.
     let executablePath: String?
+    /// Why the last refresh failed, when it wasn't the backend's program or the host key.
+    var failure: ServerCheckFailure? = nil
 
     var sessions: [DiscoveredSession] {
         lastSuccessfulSessions ?? []
@@ -278,14 +280,16 @@ struct SessionDiscoveryState: Equatable {
 
     func failingRefresh(
         hostKeyChallenge: SSHHostKeyTrustChallenge? = nil,
-        problem: BackendProblem? = nil
+        problem: BackendProblem? = nil,
+        failure: ServerCheckFailure = .other
     ) -> Self {
         Self(
             phase: .failed,
             lastSuccessfulSessions: lastSuccessfulSessions,
             hostKeyChallenge: hostKeyChallenge,
             problem: problem,
-            executablePath: nil
+            executablePath: nil,
+            failure: hostKeyChallenge == nil && problem == nil ? failure : nil
         )
     }
 
@@ -315,8 +319,34 @@ struct SessionDiscoveryState: Equatable {
             lastSuccessfulSessions: lastSuccessfulSessions,
             hostKeyChallenge: hostKeyChallenge,
             problem: problem,
-            executablePath: executablePath
+            executablePath: executablePath,
+            failure: failure
         )
+    }
+}
+
+/// Why a server's sessions couldn't be listed, for a reason that isn't tmux's or the host key's.
+enum ServerCheckFailure: Equatable, Sendable {
+    /// Nothing answered at the server's address.
+    case unreachable
+    /// Nothing answered, and the phone has no usable network.
+    case offline
+    /// The server turned the saved credentials down.
+    case authentication
+    /// The connection failed some other way.
+    case other
+
+    init(_ error: any Error) {
+        switch GhosttyTerminalDisconnectReasonClassifier.transportStartFailure(error).kind {
+        case .serverUnreachable: self = .unreachable
+        case .authentication: self = .authentication
+        default: self = .other
+        }
+    }
+
+    /// Unreachable reads as offline when the phone has no usable network.
+    func markingOffline(isNetworkUsable: Bool) -> Self {
+        self == .unreachable && !isNetworkUsable ? .offline : self
     }
 }
 
@@ -373,7 +403,8 @@ struct ServerSessionDiscovery: Equatable {
         return ServerDiscoveryNotices(
             hostKey: nil,
             checkFailed: checkFailed,
-            backendProblems: backendProblems
+            backendProblems: backendProblems,
+            checkFailure: checkFailed ? tmux.failure ?? .other : nil
         )
     }
 }
@@ -391,6 +422,8 @@ struct ServerDiscoveryNotices: Equatable {
     /// signing in failed, or the connection dropped.
     let checkFailed: Bool
     let backendProblems: [SessionBackend: BackendProblem]
+    /// Why the server couldn't be checked, when `checkFailed`.
+    var checkFailure: ServerCheckFailure? = nil
 
     /// Nothing that can run was found for either backend, on Automatic or at the path set.
     var isNeitherBackendInstalled: Bool {
@@ -2644,8 +2677,9 @@ final class VoiceMuxRootModel: ObservableObject {
             sshAuth = try await resolveSSHAuth(for: server)
         } catch {
             guard isCurrentSessionRefresh(server, refreshID: refreshID) else { return }
+            let isNetworkUsable = networkPathObserver.isUsable
             sessionDiscoveries[server.id] = sessionDiscovery(for: server.id).mapping {
-                Self.applying(.failure(error), to: $0, backend: nil, configuredPath: nil)
+                Self.applying(.failure(error), to: $0, backend: nil, configuredPath: nil, isNetworkUsable: isNetworkUsable)
             }
             return
         }
@@ -2669,12 +2703,21 @@ final class VoiceMuxRootModel: ObservableObject {
             }
             for await (backend, result) in group {
                 guard isCurrentSessionRefresh(server, refreshID: refreshID) else { continue }
+                if case .failure(let error) = result, Self.isDiscoveryFailure(error) {
+                    VoiceMuxLog.error(.ssh, "discovery.failed", [
+                        "server": server.displayName, "backend": backend.rawValue,
+                        "cause": error is RemoteProgramFailure
+                            ? "program"
+                            : "\(ServerCheckFailure(error).markingOffline(isNetworkUsable: networkPathObserver.isUsable))",
+                    ], error: error)
+                }
                 var discovery = sessionDiscovery(for: server.id)
                 discovery[backend] = Self.applying(
                     result,
                     to: discovery[backend],
                     backend: backend,
-                    configuredPath: server.executablePath(for: backend)
+                    configuredPath: server.executablePath(for: backend),
+                    isNetworkUsable: networkPathObserver.isUsable
                 )
                 sessionDiscoveries[server.id] = discovery
             }
@@ -2688,7 +2731,8 @@ final class VoiceMuxRootModel: ObservableObject {
         _ result: Result<SessionListing, Error>,
         to state: SessionDiscoveryState,
         backend: SessionBackend?,
-        configuredPath: String?
+        configuredPath: String?,
+        isNetworkUsable: Bool
     ) -> SessionDiscoveryState {
         switch result {
         case .success(let listing):
@@ -2705,9 +2749,17 @@ final class VoiceMuxRootModel: ObservableObject {
             return state.failingRefresh(hostKeyChallenge: challenge)
         case .failure(let error):
             return state.failingRefresh(
-                problem: backend == nil ? nil : BackendProblem(discoveryError: error, path: configuredPath)
+                problem: backend == nil ? nil : BackendProblem(discoveryError: error, path: configuredPath),
+                failure: ServerCheckFailure(error).markingOffline(isNetworkUsable: isNetworkUsable)
             )
         }
+    }
+
+    /// A cancelled check, a locked device's key and a host key to review stop a discovery without failing it.
+    private static func isDiscoveryFailure(_ error: any Error) -> Bool {
+        if error is CancellationError || error is TrustedHostStoreError { return false }
+        if case .unavailableWhileLocked? = error as? SecureEnclaveSSHError { return false }
+        return true
     }
 
     private static func normalizedSessions(_ sessions: [DiscoveredSession]) -> [DiscoveredSession] {

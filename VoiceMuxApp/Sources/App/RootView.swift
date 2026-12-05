@@ -1833,6 +1833,48 @@ private struct ServerDetailView: View {
     @State private var isReviewingHostKey = false
     @State private var showsAllWorkspaces = false
 
+    /// Why the server couldn't be checked, in a line, with what fixes it: new credentials when they were turned
+    /// down, another try otherwise.
+    @ViewBuilder
+    private func checkFailedRow(_ failure: ServerCheckFailure) -> some View {
+        switch failure {
+        case .authentication:
+            ServerStateRow(
+                systemImage: "lock.trianglebadge.exclamationmark",
+                message: "The server turned down the saved credentials.",
+                messageIdentifier: "library.server.check-failed",
+                actionTitle: "Update Credentials",
+                actionIdentifier: "library.server.update-credentials"
+            ) {
+                onEditServer(server.id)
+            }
+        case .offline:
+            ServerStateRow(
+                systemImage: "wifi.slash",
+                message: "No network, so this server can't be checked.",
+                messageIdentifier: "library.server.check-failed",
+                actionTitle: "Try Again",
+                actionIdentifier: "library.server.retry"
+            ) { Task { await onRefreshSessions(server.id) } }
+        case .unreachable:
+            ServerStateRow(
+                systemImage: "network.slash",
+                message: "Couldn't reach the server. Check the address, port, network, or VPN.",
+                messageIdentifier: "library.server.check-failed",
+                actionTitle: "Try Again",
+                actionIdentifier: "library.server.retry"
+            ) { Task { await onRefreshSessions(server.id) } }
+        case .other:
+            ServerStateRow(
+                systemImage: "exclamationmark.triangle",
+                message: "Couldn't check this server, so its other sessions aren't listed.",
+                messageIdentifier: "library.server.check-failed",
+                actionTitle: "Try Again",
+                actionIdentifier: "library.server.retry"
+            ) { Task { await onRefreshSessions(server.id) } }
+        }
+    }
+
     var body: some View {
         List {
             if let challenge = notices.hostKey {
@@ -1844,21 +1886,25 @@ private struct ServerDetailView: View {
 
             Section(voiceMuxHeader: "Sessions") {
                 if notices.isNeitherBackendInstalled {
-                    Text("VoiceMux couldn't find tmux on this server.")
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("library.server.no-backend")
-                    Button("Set Paths") {
+                    ServerStateRow(
+                        systemImage: "terminal",
+                        message: "VoiceMux couldn't find tmux on this server.",
+                        messageIdentifier: "library.server.no-backend",
+                        actionTitle: "Set Paths",
+                        actionIdentifier: "library.server.set-paths"
+                    ) {
                         onEditServer(server.id)
                     }
-                    .accessibilityIdentifier("library.server.set-paths")
-                } else if workspaces.isEmpty && availableSessions.isEmpty {
-                    Button {
+                } else if workspaces.isEmpty && availableSessions.isEmpty && discovery.tmux.phase == .loaded {
+                    ServerStateRow(
+                        systemImage: "tray",
+                        message: "No sessions on this server yet.",
+                        messageIdentifier: "library.server.no-sessions",
+                        actionTitle: "New Session",
+                        actionIdentifier: "library.server.new-session.empty"
+                    ) {
                         onAddWorkspace(server.id)
-                    } label: {
-                        Label("New Session", systemImage: "plus")
-                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .accessibilityIdentifier("library.server.new-session.empty")
                 }
 
                 ForEach(visibleWorkspaces) { workspace in
@@ -1922,11 +1968,8 @@ private struct ServerDetailView: View {
                             .foregroundStyle(.secondary)
                     }
                     .accessibilityIdentifier("library.server.available.loading")
-                } else if notices.checkFailed {
-                    Text("Couldn't check \(server.displayName), so its other sessions aren't listed. Pull down to try again.")
-                        .font(VoiceMuxFont.subheadline)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("library.server.check-failed")
+                } else if let failure = notices.checkFailure {
+                    checkFailedRow(failure)
                 }
 
                 if availableSessions.count > Self.maximumInlineAvailableSessionCount {
@@ -2229,6 +2272,41 @@ private extension SessionBackend {
         switch self {
         case .tmux: "rectangle.split.3x1"
         }
+    }
+}
+
+/// What a server page says when it has nothing to list, or couldn't list: a glyph, one line, and the one action
+/// that fixes it.
+private struct ServerStateRow: View {
+    let systemImage: String
+    let message: String
+    let messageIdentifier: String
+    let actionTitle: String
+    let actionIdentifier: String
+    let action: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: systemImage)
+                    .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text(message)
+                    .font(VoiceMuxFont.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(messageIdentifier)
+            }
+            Button(actionTitle, action: action)
+                .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
+                .buttonStyle(.borderless)
+                .frame(minHeight: 44, alignment: .leading)
+                .accessibilityIdentifier(actionIdentifier)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("library.server.state")
     }
 }
 

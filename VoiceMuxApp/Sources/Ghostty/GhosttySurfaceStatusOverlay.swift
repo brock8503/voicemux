@@ -136,11 +136,18 @@ struct GhosttySurfaceStatusOverlay: View {
     private func repairPanel(_ content: GhosttyRepairPanelContent) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(content.title)
-                    .font(VoiceMuxFont.font(.title3, weight: .semibold))
-                    .foregroundStyle(GhosttySheetPalette.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: content.systemImage)
+                        .font(VoiceMuxFont.font(.title3, weight: .semibold))
+                        .foregroundStyle(GhosttySheetPalette.secondary)
+                        .accessibilityHidden(true)
+                        .accessibilityIdentifier("terminal.status.glyph")
+                    Text(content.title)
+                        .font(VoiceMuxFont.font(.title3, weight: .semibold))
+                        .foregroundStyle(GhosttySheetPalette.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
 
                 Text(content.message)
                     .font(VoiceMuxFont.fixed(13, weight: .medium))
