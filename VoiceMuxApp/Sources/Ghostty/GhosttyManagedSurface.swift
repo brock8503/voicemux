@@ -114,7 +114,8 @@ final class GhosttyManagedSurface {
         var placingSince: ContinuousClock.Instant?
     }
 
-    /// The place the `clear` hold over the pane puts back when it ends (`beginRedrawSettleKeepingPlace`).
+    /// The place the `clear` hold over the pane, or a `resize` hold that saw a clear, puts back when it ends
+    /// (`beginRedrawSettleKeepingPlace`, `noteRedrawClear`).
     private var clearedPlace: ClearedPlace?
     /// The place being put back under the frame, its rows maybe still to come (`placeAfterClear`).
     private var placingPlace: ClearedPlace?
@@ -367,9 +368,18 @@ final class GhosttyManagedSurface {
         scheduleRedrawSettle()
     }
 
-    /// The pane's output cleared its screen during a hold: its reprint begins (`GhosttyRedrawSettle.noteClear`).
+    /// The pane's output cleared its screen during a hold: its reprint begins (`GhosttyRedrawSettle.noteClear`). A
+    /// resize's hold over a pane scrolled up to a kept place puts that place back once it ends, as a clear's own hold
+    /// does (`beginRedrawSettleKeepingPlace`): the clear wipes the history, and the reprint, wrapped at the new width,
+    /// is searched for the place's rows under the frame (`placeAfterClear`). A held place's searches stop.
     func noteRedrawClear() {
         redrawSettle.noteClear()
+        guard redrawSettle.holdCause == .resize, clearedPlace == nil, placingPlace == nil,
+              let anchor = scrolledAnchor, scrollRoute == .viewport,
+              case .rowsAboveBottom = GhosttyKeptScrollPosition(scrollState)
+        else { return }
+        releaseHeldAnchor(reason: "cleared")
+        clearedPlace = ClearedPlace(anchor: anchor, clearedAt: .now)
     }
 
     /// The program ended a synchronized update in the pane's output: a hold over its reprint ends soon after
@@ -452,7 +462,7 @@ final class GhosttyManagedSurface {
         let isUsers = summary.ending == .input || summary.ending == .inactive
         if let place = clearedPlace {
             clearedPlace = nil
-            if summary.cause == .clear, !isUsers {
+            if summary.cause == .clear || summary.cause == .resize, !isUsers {
                 placeAfterClear(place, after: summary)
                 return
             }

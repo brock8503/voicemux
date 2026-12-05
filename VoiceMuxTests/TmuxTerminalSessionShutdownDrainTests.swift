@@ -757,6 +757,65 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// A full clear that comes during a resize's hold, while scrolled up (the program's reprint at the new size),
+    /// puts the kept place back once the hold ends, as a clear's own hold does, instead of leaving the pane at the
+    /// bottom of the reprint. The reprint breaks its lines elsewhere, as at another width; the place is found by its
+    /// rows' text, under the frame.
+    func testAFullClearDuringAResizeHoldKeepsTheScrolledPlace() async throws {
+        let (fixture, managed, before) = try await scrolledUpFixture()
+        defer { fixture.window.isHidden = true }
+        let controller = try XCTUnwrap(fixture.session.controller)
+        let anchor = try XCTUnwrap(managed.scrolledAnchor)
+        let moves = ViewportMoves(managed)
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+
+        fixture.session.noteClientSizeSent(.init(cols: 90, rows: 44))
+        XCTAssertEqual(managed.redrawHoldCause, .resize)
+        controller.pump(Data(#"%output %0 \033[2J\033[3J\033[H"#.utf8 + Data("\n".utf8)))
+        await drain(controller)
+        XCTAssertEqual(managed.redrawHoldCause, .resize, "the clear started a hold of its own")
+        let narrow = (1...200).map { "%output %0 lin\\015\\012e \($0)\\015\\012\n" }.joined()
+        controller.pump(Data(narrow.utf8))
+        for _ in 0..<3 { await drain(controller) }
+        try await waitUntil { !managed.isHoldingRedraw }
+
+        let after = try XCTUnwrap(managed.readViewportRowsForTesting())
+        XCTAssertNotEqual(after.prefix(3), before.prefix(3), "the reprint wasn't at another width")
+        XCTAssertTrue(GhosttyHeldAnchorPolicy.isShowing(anchor, in: after), "\(anchor.topRows) not at the top of \(after)")
+        XCTAssertEqual(moves.unheld, 0, "the viewport moved with no frame held")
+        XCTAssertTrue(managed.redrawSettleEndsWithCut, "the frame was crossfaded")
+        let lines = logLines(store)
+        let place = lines.first { $0.contains(" redraw.place ") } ?? "no redraw.place"
+        XCTAssertTrue(place.contains(" found=true"), place)
+        let settled = lines.filter { $0.contains(" redraw.settled ") }
+        XCTAssertTrue(settled.first?.contains("cause=resize") == true, "\(settled)")
+        XCTAssertTrue(settled.last?.contains("cause=anchor_search ended=placed") == true, "\(settled)")
+
+        await fixture.session.shutdown()
+    }
+
+    /// A resize's hold that sees no clear (a program that redraws only its screen) leaves a scrolled-up pane to the
+    /// usual handling: no place is put back.
+    func testAResizeHoldWithoutAClearPutsNoPlaceBack() async throws {
+        let (fixture, managed, _) = try await scrolledUpFixture()
+        defer { fixture.window.isHidden = true }
+        let controller = try XCTUnwrap(fixture.session.controller)
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+
+        fixture.session.noteClientSizeSent(.init(cols: 90, rows: 44))
+        XCTAssertEqual(managed.redrawHoldCause, .resize)
+        controller.pump(Data(Self.lines(201...205).utf8))
+        for _ in 0..<3 { await drain(controller) }
+        try await waitUntil { !managed.isHoldingRedraw }
+
+        XCTAssertNil(logLines(store).first { $0.contains(" redraw.place ") })
+        XCTAssertFalse(managed.redrawSettleEndsWithCut)
+
+        await fixture.session.shutdown()
+    }
+
     /// A pane with 200 lines, scrolled to rest 60 rows above its bottom, and the rows it shows there.
     private func scrolledUpFixture() async throws -> (NativeFixture, GhosttyManagedSurface, [String]) {
         let settings = VoiceMuxLogSettings.shared
