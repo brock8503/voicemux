@@ -127,6 +127,8 @@ final class GhosttyManagedSurface {
     #if DEBUG
     /// For the redraw tests: where the top row the user was reading went across a full clear.
     private var redrawPosition = GhosttyRedrawPositionProbe()
+    /// The probe's rows are read on the next main turn, not inside the scroll state's change.
+    private var isRedrawPositionCaptureScheduled = false
     #endif
 
     init(
@@ -625,14 +627,18 @@ final class GhosttyManagedSurface {
     }
 
     /// Follows the scroll state for `redrawPosition` (UI tests only, so nothing else reads rows on a scroll):
-    /// keeps the top rows while scrolled up, and once a full clear has been reprinted logs where they went.
+    /// keeps the top rows while scrolled up, and once a full clear has been reprinted logs where they went. It
+    /// only compares states here; every read of the rows happens on a later main turn, so the change that set the
+    /// state (`refreshInteractionState`, a scroll) does no more work and nothing reads the terminal inside it.
     private func noteRedrawPosition(from old: GhosttySurfaceScrollState) {
         guard GhosttySurfaceScreenPerfProbe.isEnabled, old != scrollState else { return }
         switch redrawPosition.observe(from: old, to: scrollState, at: .now) {
         case .none:
             break
         case .capture:
-            redrawPosition.capture(readViewportRowsForTesting() ?? [], offset: scrollState.offset)
+            guard !isRedrawPositionCaptureScheduled else { return }
+            isRedrawPositionCaptureScheduled = true
+            DispatchQueue.main.async { [weak self] in self?.captureRedrawPosition() }
         case .cleared(let clear):
             DispatchQueue.main.asyncAfter(deadline: .now() + GhosttyRedrawPositionProbe.cap) {
                 [weak self] in
@@ -642,6 +648,14 @@ final class GhosttyManagedSurface {
             // After the change that regained the rows has been handled, as the user would see it.
             DispatchQueue.main.async { [weak self] in self?.measureRedrawPosition(clear, regained: true) }
         }
+    }
+
+    /// Keeps the top rows the pane shows now, unless a clear started since the capture was asked for (its rows
+    /// are gone) or the pane went back to its bottom.
+    private func captureRedrawPosition() {
+        isRedrawPositionCaptureScheduled = false
+        guard redrawPosition.clear == nil, scrollState.rowsAboveBottom > 0 else { return }
+        redrawPosition.capture(readViewportRowsForTesting() ?? [], offset: scrollState.offset)
     }
 
     private func measureRedrawPosition(_ clear: Int, regained: Bool) {
