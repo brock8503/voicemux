@@ -10,12 +10,11 @@ struct ShellHistorySource {
     let focusedPane: @MainActor () -> TmuxPaneID?
 }
 
-/// The toolbar's shell history key, "hist ▾", in the alias menus' style (`InputSurfaceMenuButton`), its chevron
-/// turning up while the menu is open. Its menu is the focused pane's last commands under a "bash · devbox · last
-/// 50" header, oldest at the top so the newest sits nearest the key. The menu is UIKit's, which says when it opens
-/// and closes (SwiftUI's doesn't), and is built as it opens from what the cache holds; the cache reads the pane
-/// ahead, when the key appears, when the focused pane changes, as the menu opens, and again while the key shows,
-/// once what it read is stale or didn't come.
+/// The toolbar's shell history key, "hist ▾", a `ToolbarMenuKey` as the alias menus are, its chevron turning up
+/// while the menu is open. Its menu is the focused pane's last commands under a "bash · devbox · last 50" header,
+/// oldest at the top so the newest sits nearest the key. The menu is built as it opens from what the cache holds;
+/// the cache reads the pane ahead, when the key appears, when the focused pane changes, as the menu opens, and
+/// again while the key shows, once what it read is stale or didn't come.
 struct ShellHistoryMenuButton: View {
     let item: InputSurfaceItem
     @ObservedObject var cache: ShellHistoryCache
@@ -35,45 +34,26 @@ struct ShellHistoryMenuButton: View {
     /// Puts the picked command where it goes, without Enter.
     let onPick: (String) -> Void
 
-    @State private var isOpen = false
-
     static let loadingTitle = "Loading history…"
     static let notAShellTitle = "No shell at this pane's prompt"
     static let failedTitle = "Couldn't read the history"
     static let emptyTitle = "No history yet"
-    /// VoiceOver's value for the key while its menu is open.
-    static let openValue = "Open"
 
     var body: some View {
-        HStack(spacing: GhosttyKeyboardChromeSizing.toolbarMenuChevronSpacing) {
-            Text(item.label)
-                .font(VoiceMuxFont.fixed(fontSize, weight: .semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Image(systemName: "chevron.down")
-                .font(.system(size: 9, weight: .semibold))
-                .rotationEffect(.degrees(isOpen ? 180 : 0))
-                .animation(.easeInOut(duration: 0.18), value: isOpen)
-        }
-        .foregroundStyle(GhosttyPhoneChromePalette.chromeForeground)
-        .frame(width: width, height: height)
-        .padding(.vertical, verticalTouchPadding)
-        .padding(.leading, touchInsets.leading)
-        .padding(.trailing, touchInsets.trailing)
-        .accessibilityHidden(true)
-        .overlay {
-            ShellHistoryMenuHost(
-                elements: { menuElements() },
-                isEnabled: isEnabled,
-                accessibilityLabel: TerminalToolbarKey.history.settingsTitle,
-                accessibilityHint: accessibilityHint,
-                accessibilityValue: isOpen ? Self.openValue : nil,
-                accessibilityIdentifier: accessibilityIdentifier,
-                onShowShortcuts: onShowShortcuts,
-                onOpenChange: { isOpen = $0 }
-            )
-        }
-        .opacity(isEnabled ? 1 : 0.42)
+        ToolbarMenuKey(
+            title: item.label,
+            fontSize: fontSize,
+            width: width,
+            height: height,
+            touchInsets: touchInsets,
+            verticalTouchPadding: verticalTouchPadding,
+            isEnabled: isEnabled,
+            accessibilityLabel: TerminalToolbarKey.history.settingsTitle,
+            accessibilityHint: accessibilityHint,
+            accessibilityIdentifier: accessibilityIdentifier,
+            onShowShortcuts: onShowShortcuts,
+            elements: { menuElements() }
+        )
         // While the key shows, its pane's history is kept current, so the menu has it when it opens.
         .task(id: pane) {
             guard let pane else { return }
@@ -115,68 +95,5 @@ struct ShellHistoryMenuButton: View {
     static func menuTitle(_ command: String) -> String {
         guard let newline = command.firstIndex(of: "\n") else { return command }
         return String(command[..<newline]) + " …"
-    }
-}
-
-/// A clear UIKit button over the key's label that opens its menu, built as it opens, and says when it opens and
-/// closes.
-private struct ShellHistoryMenuHost: UIViewRepresentable {
-    let elements: @MainActor () -> [UIMenuElement]
-    let isEnabled: Bool
-    let accessibilityLabel: String
-    let accessibilityHint: String
-    let accessibilityValue: String?
-    let accessibilityIdentifier: String
-    let onShowShortcuts: (() -> Void)?
-    let onOpenChange: (Bool) -> Void
-
-    func makeUIView(context: Context) -> MenuButton {
-        let button = MenuButton(type: .custom)
-        button.showsMenuAsPrimaryAction = true
-        button.preferredMenuElementOrder = .fixed
-        return button
-    }
-
-    func updateUIView(_ button: MenuButton, context: Context) {
-        button.onOpenChange = onOpenChange
-        let elements = elements
-        button.menu = UIMenu(children: [
-            UIDeferredMenuElement.uncached { completion in
-                MainActor.assumeIsolated { completion(elements()) }
-            },
-        ])
-        button.isEnabled = isEnabled
-        button.accessibilityLabel = accessibilityLabel
-        button.accessibilityHint = accessibilityHint
-        button.accessibilityValue = accessibilityValue
-        button.accessibilityIdentifier = accessibilityIdentifier
-        button.accessibilityCustomActions = onShowShortcuts.map { show in
-            [UIAccessibilityCustomAction(name: "Open Shortcuts") { _ in
-                show()
-                return true
-            }]
-        }
-    }
-
-    final class MenuButton: UIButton {
-        var onOpenChange: ((Bool) -> Void)?
-
-        override func contextMenuInteraction(
-            _ interaction: UIContextMenuInteraction,
-            willDisplayMenuFor configuration: UIContextMenuConfiguration,
-            animator: (any UIContextMenuInteractionAnimating)?
-        ) {
-            super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
-            onOpenChange?(true)
-        }
-
-        override func contextMenuInteraction(
-            _ interaction: UIContextMenuInteraction,
-            willEndFor configuration: UIContextMenuConfiguration,
-            animator: (any UIContextMenuInteractionAnimating)?
-        ) {
-            super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
-            onOpenChange?(false)
-        }
     }
 }
