@@ -593,6 +593,9 @@ struct GhosttyCompositeViewportLayout: Equatable {
     let origin: CGPoint
     let canvasSize: CGSize
     let cellSize: CGSize
+    /// How much the panes shrink so the canvas fits the viewport's width, when tmux's window is wider than this
+    /// client (another, wider client owns its size); 1 otherwise. Panes keep their size and draw at this scale.
+    let fitScale: CGFloat
 
     /// `gridShift` moves the canvas down, under a row, so a row boundary meets the screen's bottom edge
     /// (`TerminalTopOverscan.gridShift`).
@@ -623,6 +626,37 @@ struct GhosttyCompositeViewportLayout: Equatable {
         let unsnappedOriginX = max((bounds.width - canvasSize.width) / 2, 0)
         let shift = gridShift.isFinite ? max(0, gridShift) : 0
         origin = CGPoint(x: (unsnappedOriginX * scale).rounded() / scale, y: (shift * scale).rounded() / scale)
+        // Half a point of slack, so rounding never scales a grid that fits.
+        fitScale = canvasSize.width > bounds.width + 0.5 && bounds.width > 0 ? bounds.width / canvasSize.width : 1
+    }
+
+    private init(origin: CGPoint, canvasSize: CGSize, cellSize: CGSize) {
+        self.origin = origin
+        self.canvasSize = canvasSize
+        self.cellSize = cellSize
+        fitScale = 1
+    }
+
+    /// The layout as the panes show on screen, at `fitScale`: the same origin, the canvas and cells scaled. What
+    /// draws over the panes (their lines, outline, handles and the agent's highlights) is placed from it.
+    var fitted: GhosttyCompositeViewportLayout {
+        guard fitScale != 1 else { return self }
+        return GhosttyCompositeViewportLayout(
+            origin: origin,
+            canvasSize: CGSize(width: canvasSize.width * fitScale, height: canvasSize.height * fitScale),
+            cellSize: CGSize(width: cellSize.width * fitScale, height: cellSize.height * fitScale)
+        )
+    }
+
+    /// Where `frame`, in this layout's points, shows at `fitScale`: scaled about the canvas's origin.
+    func fittedFrame(_ frame: CGRect) -> CGRect {
+        guard fitScale != 1 else { return frame }
+        return CGRect(
+            x: origin.x + (frame.minX - origin.x) * fitScale,
+            y: origin.y + (frame.minY - origin.y) * fitScale,
+            width: frame.width * fitScale,
+            height: frame.height * fitScale
+        )
     }
 
     func frame(for gridRect: GhosttyTerminalGridRect) -> CGRect {

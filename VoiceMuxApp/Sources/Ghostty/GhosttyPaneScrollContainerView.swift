@@ -910,7 +910,17 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             + "window=\(points(scrollWindowHeight));"
             + "travel=\(points(surface.flatMap { gridTravel(for: $0) } ?? 0));"
             + "gridRest=\(points(surface.flatMap { grid in grid.gridScroll.restRows.map { CGFloat($0) * cellHeight(for: grid) } } ?? -1));"
-            + "slideRest=\(points(surface.flatMap { pane in pane.gridScroll.slideRestRows.map { CGFloat($0) * cellHeight(for: pane) } } ?? -1))"
+            + "slideRest=\(points(surface.flatMap { pane in pane.gridScroll.slideRestRows.map { CGFloat($0) * cellHeight(for: pane) } } ?? -1));"
+            + "fit=\(String(format: "%.3f", transform.a));"
+            + "screenWidth=\(points(convert(bounds, to: nil).width));"
+            + "cursorScreenBottom=\(points(cursorScreenBottom(rows?.cursorBottom)))"
+    }
+
+    /// For UI tests: the cursor row's bottom on the screen, through any scale the pane is fitted at; -1 with no cursor.
+    private func cursorScreenBottom(_ cursorBottom: CGFloat?) -> CGFloat {
+        guard let cursorBottom, cursorBottom >= 0, let surface else { return -1 }
+        let inPane = surface.view.frame.minY - scrollView.contentOffset.y + cursorBottom
+        return convert(CGPoint(x: 0, y: inPane), to: nil).y
     }
 
     /// For the scroll soak (`GhosttyScrollFrameProbe`): the picture this frame, read from the viewport rows of the
