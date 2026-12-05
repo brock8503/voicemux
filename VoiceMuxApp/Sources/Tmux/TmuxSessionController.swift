@@ -279,6 +279,8 @@ final class TmuxSessionController: @unchecked Sendable {
     private var clientSize: ClientSize?
     private var retainedPaneIDs: Set<TmuxPaneID> = []
     private var surfacesByPaneID: [TmuxPaneID: TerminalSurfaceHandle] = [:]
+    /// Each pane's broken passthroughs as last logged, so each new break logs once.
+    private var loggedPassthroughBreaks: [TmuxPaneID: UInt32] = [:]
     private var requestsByToken: [UInt64: OutstandingRequest] = [:]
     private var deferredNavigationIntent: NavigationIntent?
     private var successfulMutationRequiredAfterRevision: UInt64?
@@ -648,6 +650,7 @@ final class TmuxSessionController: @unchecked Sendable {
             activeWindowID: accumulator.windows.first(where: \.active)?.id
         )
         let previousPaneIDs = Set(topology?.panes.map(\.id) ?? [])
+        let previousActivePaneID = activePaneID(in: topology)
         let nextPaneIDs = Set(snapshot.panes.map(\.id))
         let removed = previousPaneIDs.subtracting(nextPaneIDs).sorted()
         topology = snapshot
@@ -655,7 +658,11 @@ final class TmuxSessionController: @unchecked Sendable {
         clearSatisfiedMutationBarrier()
         clearSatisfiedViewportClaim()
 
+        if previousActivePaneID != nil, let active = activePaneID(in: snapshot), active != previousActivePaneID {
+            logPassthroughs(of: active, at: "switch")
+        }
         for paneID in removed {
+            loggedPassthroughBreaks.removeValue(forKey: paneID)
             retainedPaneIDs.remove(paneID)
             surfacesByPaneID.removeValue(forKey: paneID)
             renderHolds.removeValue(forKey: paneID)
@@ -704,6 +711,7 @@ final class TmuxSessionController: @unchecked Sendable {
         guard let client else { return }
         let paneID = TmuxPaneID(change.pane_id)
         trackRenderHold(of: paneID, held: change.render_hold, generation: change.render_hold_generation)
+        logPassthroughBreak(of: paneID, client: client)
 
         if retainedPaneIDs.insert(paneID).inserted {
             var terminal: ghostty_terminal_t?
@@ -717,12 +725,72 @@ final class TmuxSessionController: @unchecked Sendable {
                 DispatchQueue.main.async { self.callbacks.onPaneSurfaceFailed(paneID, nil) }
                 return
             }
+            logPassthroughs(of: paneID, at: "hydrated")
             let handoff = RetainedPaneTerminal(paneID: paneID, handle: terminal)
             DispatchQueue.main.async { self.callbacks.onPaneTerminal(handoff) }
             return
         }
 
         paneTerminalChanged(paneID)
+    }
+
+    private func passthroughStats(
+        of paneID: TmuxPaneID,
+        client: ghostty_tmux_client_t
+    ) -> ghostty_tmux_pane_passthrough_stats_s? {
+        var stats = ghostty_tmux_pane_passthrough_stats_s()
+        guard ghostty_tmux_client_pane_passthrough_stats(client, paneID.rawValue, &stats) == GHOSTTY_TMUX_RESULT_OK
+        else { return nil }
+        return stats
+    }
+
+    /// The pane's passthrough counts (a kitty image upload is one), at debug, when it hydrates or is switched to.
+    private func logPassthroughs(of paneID: TmuxPaneID, at moment: String) {
+        preconditionOnWriterQueue()
+        guard let client, let stats = passthroughStats(of: paneID, client: client) else { return }
+        VoiceMuxLog.debug(.tmux, "passthrough", [
+            "pane": paneID.rawValue, "at": moment, "begins": stats.begins, "ends": stats.ends,
+            "breaks": stats.foreign_escapes, "recaptures_inside": stats.recaptures_inside,
+        ])
+    }
+
+    /// A passthrough broken by another escape sequence can show its data, such as an image's base64, as text.
+    /// Each new break logs a warning with the bytes around the first one, their text masked (see
+    /// `passthroughBreakShape`).
+    private func logPassthroughBreak(of paneID: TmuxPaneID, client: ghostty_tmux_client_t) {
+        guard let stats = passthroughStats(of: paneID, client: client),
+              stats.foreign_escapes > loggedPassthroughBreaks[paneID, default: 0]
+        else { return }
+        loggedPassthroughBreaks[paneID] = stats.foreign_escapes
+        let first = withUnsafeBytes(of: stats.first_break) { Array($0.prefix(Int(stats.first_break_len))) }
+        VoiceMuxLog.warning(.tmux, "passthrough.broken", [
+            "pane": paneID.rawValue, "breaks": stats.foreign_escapes, "begins": stats.begins, "ends": stats.ends,
+            "first": Self.passthroughBreakShape(first),
+        ])
+    }
+
+    /// The bytes around a passthrough's break with their content masked: escapes and control bytes are written out
+    /// and the two bytes after each escape (which name the sequence) kept, but other text becomes `*`, so terminal
+    /// content can't reach the log.
+    static func passthroughBreakShape(_ bytes: [UInt8]) -> String {
+        var shape = ""
+        var keep = 0
+        for byte in bytes {
+            if byte == 0x1b {
+                shape += "\\e"
+                keep = 2
+            } else if byte < 0x20 || byte == 0x7f {
+                shape += "\\x" + String(byte, radix: 16, uppercase: true).leftPadded(to: 2)
+                keep = 0
+            } else if keep > 0, byte < 0x80 {
+                shape.unicodeScalars.append(UnicodeScalar(byte))
+                keep -= 1
+            } else {
+                shape += "*"
+                keep = 0
+            }
+        }
+        return shape
     }
 
     private func paneTerminalChanged(_ paneID: TmuxPaneID) {
@@ -2459,5 +2527,11 @@ private struct TopologyAccumulator {
 
     private static func uint32(_ value: Int) -> UInt32 {
         UInt32(clamping: value)
+    }
+}
+
+private extension String {
+    func leftPadded(to width: Int) -> String {
+        String(repeating: "0", count: max(0, width - count)) + self
     }
 }
