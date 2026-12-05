@@ -268,7 +268,7 @@ struct AgentApprovalCardView: View {
 
     @Environment(\.voicemuxAppTheme) private var environmentTheme
     @ScaledMetric(relativeTo: .footnote) private var buttonHeight: CGFloat = 30
-    private var theme: TerminalTheme { environmentTheme ?? .ghosttyDefault }
+    private var theme: TerminalTheme { environmentTheme ?? TerminalSettings.default.theme }
 
     var body: some View {
         if let content = store.content(for: record.id), let state = store.state(for: record) {

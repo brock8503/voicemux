@@ -266,7 +266,7 @@ private struct AgentOutlineView: View {
     @State private var scale: CGFloat = 1
     @State private var opacity: Double = 1
 
-    private var theme: TerminalTheme { environmentTheme ?? .ghosttyDefault }
+    private var theme: TerminalTheme { environmentTheme ?? TerminalSettings.default.theme }
     private var highlight: AgentHighlight { outline.highlight }
     private var isApproval: Bool { highlight.style == .approval }
     private var ink: Color { isApproval ? theme.paletteColor(3) : AgentAccent.fill.color(for: theme) }

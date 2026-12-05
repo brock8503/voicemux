@@ -336,6 +336,14 @@ final class TerminalSettingsTests: XCTestCase {
         XCTAssertEqual(TerminalTheme.voicemuxLight.pickerTitle, "Latte")
     }
 
+    /// A fresh install is Dracula, and the picker names Ghostty's built-in scheme for what it is.
+    func testAFreshInstallIsDraculaAndThePickerNamesEachTheme() {
+        XCTAssertEqual(TerminalSettings.default.theme, .dracula)
+        XCTAssertEqual(TerminalTheme.allCases.map(\.pickerTitle), ["Ghostty", "Mocha", "Latte", "Dracula"])
+        XCTAssertEqual(TerminalTheme.ghosttyDefault.displayName, "Ghostty Default Style Dark")
+        XCTAssertEqual(TerminalTheme.ghosttyDefault.rawValue, "ghosttyDefault", "saved settings would stop decoding")
+    }
+
     func testExplicitFontSizeOverridesDevicePolicy() {
         let settings = TerminalSettings(fontSize: 14, theme: .ghosttyDefault)
 

@@ -18,7 +18,7 @@ struct AgentVoiceView: View {
     @ObservedObject var activity = AgentActivityTracker()
 
     @Environment(\.voicemuxAppTheme) private var theme
-    private var shownTheme: TerminalTheme { theme ?? .ghosttyDefault }
+    private var shownTheme: TerminalTheme { theme ?? TerminalSettings.default.theme }
     /// The selected terminal screen's location and menu; no location on Home.
     @Environment(TerminalLocationBridge.self) private var locationBridge: TerminalLocationBridge?
     /// How visible this copy of the terminal's location row is, against the terminal's own above the sheet.

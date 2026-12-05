@@ -16,7 +16,7 @@ struct AgentToolCardView: View {
     private var isClipped: Bool { fullHeight > limitedHeight + 0.5 }
 
     private var model: AgentToolCardModel { AgentToolCardModel(record, action: actions.last { $0.id == record.id }) }
-    private var theme: TerminalTheme { environmentTheme ?? .ghosttyDefault }
+    private var theme: TerminalTheme { environmentTheme ?? TerminalSettings.default.theme }
 
     var body: some View {
         let model = model

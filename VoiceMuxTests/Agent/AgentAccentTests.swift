@@ -23,7 +23,7 @@ final class AgentAccentTests: XCTestCase {
     }
 
     func testWithoutAThemeTheAppAccentIsUsed() {
-        XCTAssertEqual(AgentAccent.uiColor(.fill, theme: nil), VoiceMuxAccent.uiColor(for: .ghosttyDefault))
+        XCTAssertEqual(AgentAccent.uiColor(.fill, theme: nil), VoiceMuxAccent.uiColor(for: TerminalSettings.default.theme))
         XCTAssertEqual(AgentAccent.uiColor(.onFill, theme: nil), UIColor.white)
     }
 }

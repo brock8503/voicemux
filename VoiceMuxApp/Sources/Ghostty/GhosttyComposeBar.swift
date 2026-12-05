@@ -387,7 +387,7 @@ struct GhosttyComposeBar: View {
             // Held input typed while offline: the warning style the agent's approval card uses.
             if composer.isHeldInput {
                 let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-                let warning = (appTheme ?? .ghosttyDefault).paletteColor(3)
+                let warning = (appTheme ?? TerminalSettings.default.theme).paletteColor(3)
                 shape.fill(warning.opacity(0.08))
                     .overlay(shape.strokeBorder(warning, lineWidth: 1.5))
                     .allowsHitTesting(false)

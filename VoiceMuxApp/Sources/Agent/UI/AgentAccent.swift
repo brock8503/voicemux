@@ -16,7 +16,7 @@ enum AgentAccent {
 
     static func uiColor(_ role: AgentAccentStyle.Role, theme: TerminalTheme?) -> UIColor {
         guard let theme else {
-            return role == .fill ? VoiceMuxAccent.uiColor(for: .ghosttyDefault) : .white
+            return role == .fill ? VoiceMuxAccent.uiColor(for: TerminalSettings.default.theme) : .white
         }
         switch role {
         case .fill: return theme.paletteUIColor(paletteIndex)

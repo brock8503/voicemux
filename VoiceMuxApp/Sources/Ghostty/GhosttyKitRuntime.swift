@@ -209,7 +209,7 @@ final class GhosttyKitSurfaceView: UIView {
     }
 
     private func configure() {
-        applyTerminalTheme(.ghosttyDefault)
+        applyTerminalTheme(TerminalSettings.default.theme)
         clipsToBounds = true
         isOpaque = true
         contentScaleFactor = max(UIScreen.main.scale, 1)

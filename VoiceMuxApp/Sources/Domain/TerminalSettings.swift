@@ -21,8 +21,10 @@ enum TerminalTheme: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
+        // Ghostty's built-in scheme, as the theme catalogues name it. The raw value stays `ghosttyDefault`, so
+        // saved settings still decode.
         case .ghosttyDefault:
-            "Ghostty Default"
+            "Ghostty Default Style Dark"
         case .voicemuxDark:
             "Catppuccin Mocha"
         case .voicemuxLight:
@@ -35,7 +37,7 @@ enum TerminalTheme: String, CaseIterable, Codable, Identifiable, Sendable {
     var pickerTitle: String {
         switch self {
         case .ghosttyDefault:
-            "Default"
+            "Ghostty"
         case .voicemuxDark:
             "Mocha"
         case .voicemuxLight:

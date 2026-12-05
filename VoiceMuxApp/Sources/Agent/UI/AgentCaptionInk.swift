@@ -34,7 +34,7 @@ enum AgentCaptionInk {
 
     /// `tone` on `surface`, at `minimumContrast` or better.
     static func uiColor(_ tone: Tone, on surface: Surface, theme: TerminalTheme?) -> UIColor {
-        let theme = theme ?? .ghosttyDefault
+        let theme = theme ?? TerminalSettings.default.theme
         let background = surfaceColor(surface, theme: theme)
         return legible(rawColor(tone, over: background, theme: theme), on: background, toward: foreground(theme))
     }
@@ -43,7 +43,7 @@ enum AgentCaptionInk {
     /// theme's background colour, moved toward black or white, whichever stands out more on the fill, until it
     /// reaches `minimumContrast`.
     static func inkOnPalette(_ index: Int, theme: TerminalTheme?) -> UIColor {
-        let theme = theme ?? .ghosttyDefault
+        let theme = theme ?? TerminalSettings.default.theme
         let fill = theme.paletteUIColor(index)
         let toward: UIColor = contrastRatio(.black, fill) >= contrastRatio(.white, fill) ? .black : .white
         return legible(theme.terminalBackgroundUIColor, on: fill, toward: toward)
