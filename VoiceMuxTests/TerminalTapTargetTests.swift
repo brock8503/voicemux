@@ -34,6 +34,21 @@ final class TerminalTapTargetTests: XCTestCase {
         }
     }
 
+    /// The highlight covers each row's part, not the indent before the rows a program wrapped it onto.
+    func testEachRowsPartLeavesOutTheIndent() {
+        let segments = resolve("cker.swift", (2, 2), (2, 11), inkRows)?.segments
+        XCTAssertEqual(segments, [
+            TerminalTapTarget.Segment(row: 0, columns: 4...19),
+            TerminalTapTarget.Segment(row: 1, columns: 2...19),
+            TerminalTapTarget.Segment(row: 2, columns: 2...11),
+        ])
+        // A row off: the parts are in the selection's rows, the indents read from the text's.
+        XCTAssertEqual(resolve("ces/Preview/MenuPi", (2, 2), (2, 19), inkRows)?.segments.map(\.columns), [4...19, 2...19, 2...11])
+        XCTAssertEqual(resolve("docs/setup.md", (1, 0), (1, 12), ["$ ls", "docs/setup.md"])?.segments, [
+            TerminalTapTarget.Segment(row: 1, columns: 0...12),
+        ])
+    }
+
     /// The span is in the rows the selection named, even when the text sits a row off them.
     func testTheSpanStaysInTheSelectionsRows() {
         let target = resolve("ces/Preview/MenuPi", (2, 2), (2, 19), inkRows)

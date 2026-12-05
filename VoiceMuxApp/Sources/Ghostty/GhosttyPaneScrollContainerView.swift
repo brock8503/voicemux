@@ -801,6 +801,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         }
     }
 
+    /// Whether the pane is still coasting from a fling: a touch now catches it rather than tapping.
+    var isCoasting: Bool { physicsScrollView.isDecelerating }
+
     /// True exactly once for the tap produced by a fling-catch touch;
     /// consuming keeps an immediate deliberate follow-up tap clickable.
     func consumeMomentumCatchTap(at now: TimeInterval = CACurrentMediaTime()) -> Bool {

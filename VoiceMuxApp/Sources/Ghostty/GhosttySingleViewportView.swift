@@ -116,12 +116,14 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
         view.reclaimsSurfaces = reclaimsSurfaces
         view.backgroundColor = terminalTheme.terminalBackgroundUIColor
         view.updateSeparatorColor(terminalTheme.terminalCompositeSeparatorUIColor)
+        view.updateLinkColor(terminalTheme.terminalLinkUIColor)
         return view
     }
 
     func updateUIView(_ view: GhosttyCompositeViewportContainerView, context: Context) {
         view.backgroundColor = terminalTheme.terminalBackgroundUIColor
         view.updateSeparatorColor(terminalTheme.terminalCompositeSeparatorUIColor)
+        view.updateLinkColor(terminalTheme.terminalLinkUIColor)
         view.onImageTap = onImageTap
         view.update(
             projection: projection,
@@ -273,6 +275,25 @@ private final class GhosttyCompositeViewportContainerView: UIView,
 
     private lazy var selectionEditMenuInteraction = UIEditMenuInteraction(delegate: self)
 
+    /// Lights up a path or address under a finger as it touches down, with a tick, so a tap visibly opens it.
+    private lazy var pressObserver: GhosttySurfacePressObserver = {
+        let recognizer = GhosttySurfacePressObserver()
+        recognizer.delegate = self
+        recognizer.onBegan = { [weak self] in self?.pressBegan(at: $0) }
+        recognizer.onMoved = { [weak self] in self?.pressMoved(to: $0) }
+        recognizer.onEnded = { [weak self] in self?.endPressHighlight() }
+        return recognizer
+    }()
+    private var pressStart: CGPoint?
+    private let pressHighlightLayer: CAShapeLayer = {
+        let layer = CAShapeLayer()
+        layer.zPosition = 1_000
+        layer.opacity = 0
+        return layer
+    }()
+    private let pressFeedback = UIImpactFeedbackGenerator(style: .light)
+    private var linkColor = UIColor.systemCyan
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         // Bottom panes run past the bounds, under the toolbar (`TerminalBottomOverscan`), and top panes above
@@ -296,6 +317,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         addGestureRecognizer(selectionLongPressRecognizer)
         addGestureRecognizer(arrowRegripRecognizer)
         addGestureRecognizer(surfaceTapRecognizer)
+        addGestureRecognizer(pressObserver)
+        layer.addSublayer(pressHighlightLayer)
         addInteraction(selectionEditMenuInteraction)
         addSubview(resizeHandlesView)
         resizeHandlesView.onResize = { [weak self] paneID, axis, cells in
@@ -343,6 +366,10 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             ? startSelectionHandle
             : endSelectionHandle
         return handle.hitTest(convert(point, to: handle), with: event)
+    }
+
+    func updateLinkColor(_ linkColor: UIColor) {
+        self.linkColor = linkColor
     }
 
     func updateSeparatorColor(_ separatorColor: UIColor) {
@@ -924,9 +951,61 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             case .openImage(let image):
                 onImageTap?(surfaceID, image)
             case .openPreview(let candidate):
-                onPreviewSelection?(surfaceID, candidate)
+                openTarget(candidate, surfaceID: surfaceID)
             }
         }
+    }
+
+    // MARK: Paths and addresses
+
+    /// Whether a tap opens `target`. The one place that decides which targets the opening gesture opens.
+    private func opensOnTap(_ target: TerminalTapTarget) -> Bool {
+        target.previewCandidate != nil
+    }
+
+    /// Opens what a tap was on.
+    private func openTarget(_ candidate: TerminalPreviewCandidate, surfaceID: UUID) {
+        onPreviewSelection?(surfaceID, candidate)
+    }
+
+    /// A finger touched down: a path or address under it lights up, with a light tick, when a tap would open it.
+    private func pressBegan(at point: CGPoint) {
+        endPressHighlight()
+        guard !selectionSnapshot.isActive, onPreviewSelection != nil,
+              let (surfaceID, surface, container) = visibleSurface(at: point),
+              !projection.isOverview || projection.focusedSurfaceID == surfaceID,
+              !isMouseCaptured(surfaceID), !container.isCoasting
+        else { return }
+        let localPoint = convert(point, to: surface.view)
+        guard surface.image(at: localPoint) == nil,
+              let target = surface.tapTarget(at: localPoint), opensOnTap(target)
+        else { return }
+        let frames = surface.frames(of: target).map { surface.view.convert($0, to: self) }
+        guard !frames.isEmpty else { return }
+        pressStart = point
+        let path = UIBezierPath()
+        for frame in frames {
+            path.append(UIBezierPath(roundedRect: frame.insetBy(dx: -1, dy: 0), cornerRadius: 3))
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pressHighlightLayer.path = path.cgPath
+        pressHighlightLayer.fillColor = linkColor.withAlphaComponent(0.3).cgColor
+        pressHighlightLayer.opacity = 1
+        CATransaction.commit()
+        pressFeedback.impactOccurred()
+    }
+
+    /// A finger that moves off where it touched down is dragging or scrolling, not tapping.
+    private func pressMoved(to point: CGPoint) {
+        guard let pressStart, hypot(point.x - pressStart.x, point.y - pressStart.y) > 10 else { return }
+        endPressHighlight()
+    }
+
+    private func endPressHighlight() {
+        pressStart = nil
+        guard pressHighlightLayer.opacity > 0 else { return }
+        pressHighlightLayer.opacity = 0
     }
 
     @objc

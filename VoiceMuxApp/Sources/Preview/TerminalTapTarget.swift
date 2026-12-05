@@ -17,11 +17,19 @@ struct TerminalTapTarget: Equatable {
         let end: Cell
     }
 
+    /// The cells of one row a target takes, inclusive, in the selection's rows.
+    struct Segment: Equatable {
+        let row: Int
+        let columns: ClosedRange<Int>
+    }
+
     let kind: Kind
     /// The path or address as one line, for copying.
     let text: String
     /// Nil when the selection gave no cells.
     let span: Span?
+    /// The cells it takes on each of its rows, without the indent a program gave the rows it wrapped onto.
+    var segments: [Segment] = []
 
     var previewCandidate: TerminalPreviewCandidate? {
         guard case .preview(let candidate) = kind else { return nil }
@@ -37,6 +45,43 @@ struct TerminalTapTarget: Equatable {
     /// destination a program gave it as `explicitTarget`). `rows` are the screen's rows, top first; `columns`
     /// its width. Nil when the word is neither a path nor an address.
     static func resolve(
+        word: String,
+        explicitTarget: String? = nil,
+        from start: Cell?,
+        to end: Cell?,
+        rows: [String]?,
+        columns: Int
+    ) -> TerminalTapTarget? {
+        guard var target = resolveText(
+            word: word, explicitTarget: explicitTarget, from: start, to: end, rows: rows, columns: columns
+        ) else { return nil }
+        if target.segments.isEmpty, let span = target.span {
+            target.segments = segments(of: span, grid: nil, shift: 0, columns: columns)
+        }
+        return target
+    }
+
+    /// Each row's part of `span`: from its start on the first row, from where the text starts on the others (past
+    /// the indent a program gives the rows it wraps onto, as Ink does), to the row's end or, on the last row, the
+    /// span's end. Row `r` of the span is row `r + shift` of `grid`, the screen's text, when that is known.
+    static func segments(of span: Span, grid: [[Character?]]?, shift: Int, columns: Int) -> [Segment] {
+        guard span.start.row < span.end.row else {
+            return [Segment(row: span.start.row, columns: span.start.column...max(span.start.column, span.end.column))]
+        }
+        let lastColumn = max(columns - 1, span.start.column)
+        return (span.start.row...span.end.row).map { row in
+            var first = span.start.column
+            if row != span.start.row {
+                first = grid.flatMap { grid in
+                    grid.indices.contains(row + shift) ? grid[row + shift].firstIndex { $0 != " " } : nil
+                } ?? 0
+            }
+            let last = row == span.end.row ? span.end.column : lastColumn
+            return Segment(row: row, columns: min(first, last)...last)
+        }
+    }
+
+    private static func resolveText(
         word: String,
         explicitTarget: String? = nil,
         from start: Cell?,
@@ -73,20 +118,24 @@ struct TerminalTapTarget: Equatable {
                 if let located = TerminalWebLink.located(at: first, grid: grid) {
                     let local = TerminalPreviewLocalhostTarget(selection: located.match.printed) == nil
                         ? nil : TerminalPreviewCandidate(selection: located.match.printed)
+                    let span = Span(start: shifted(located.start, by: -shift), end: shifted(located.end, by: -shift))
                     return TerminalTapTarget(
                         kind: local.map(Kind.preview) ?? .web(located.match),
                         text: located.match.printed,
-                        span: Span(start: shifted(located.start, by: -shift), end: shifted(located.end, by: -shift))
+                        span: span,
+                        segments: segments(of: span, grid: grid, shift: shift, columns: columns)
                     )
                 }
                 // A path, with the rows a program wrapped it onto.
                 if let joined = TerminalPreviewTapTarget.hardWrappedSpan(word, from: first, to: last, grid: grid),
                    joined.text != word,
                    let candidate = TerminalPreviewTapTarget.candidate(for: joined.text) {
+                    let span = Span(start: shifted(joined.start, by: -shift), end: shifted(joined.end, by: -shift))
                     return TerminalTapTarget(
                         kind: .preview(candidate),
                         text: candidate.selectionText,
-                        span: Span(start: shifted(joined.start, by: -shift), end: shifted(joined.end, by: -shift))
+                        span: span,
+                        segments: segments(of: span, grid: grid, shift: shift, columns: columns)
                     )
                 }
             }

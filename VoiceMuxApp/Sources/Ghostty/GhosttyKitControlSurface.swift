@@ -518,6 +518,17 @@ final class GhosttyKitControlSurface {
         return GhosttyTerminalCell(row: UInt64(row), column: UInt16(column))
     }
 
+    /// The frame of `columns` of viewport row `row`, in points: the inverse of `viewportCell(of:)`.
+    func viewportFrame(row: Int, columns: ClosedRange<Int>) -> CGRect? {
+        guard let size = cellSize else { return nil }
+        return CGRect(
+            x: CGFloat(columns.lowerBound) * size.width,
+            y: CGFloat(row) * size.height,
+            width: CGFloat(columns.count) * size.width,
+            height: size.height
+        )
+    }
+
     /// The middle of a cell of the viewport.
     private func point(ofViewportCell cell: GhosttyTerminalCell) -> CGPoint? {
         guard let size = cellSize else { return nil }

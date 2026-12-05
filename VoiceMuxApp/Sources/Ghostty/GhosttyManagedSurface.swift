@@ -420,6 +420,11 @@ final class GhosttyManagedSurface {
         )
     }
 
+    /// The frames of the cells `target` takes, a frame for each row, in the view's points.
+    func frames(of target: TerminalTapTarget) -> [CGRect] {
+        target.segments.compactMap { controlSurface.viewportFrame(row: $0.row, columns: $0.columns) }
+    }
+
     private func previewTapCell(of frame: CGRect) -> TerminalPreviewTapTarget.Cell? {
         controlSurface.viewportCell(of: frame).map {
             TerminalPreviewTapTarget.Cell(row: Int(clamping: $0.row), column: Int($0.column))
