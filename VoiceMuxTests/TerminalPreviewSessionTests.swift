@@ -288,6 +288,59 @@ final class TerminalPreviewSessionTests: XCTestCase {
         XCTAssertEqual(asks.value, 1)
     }
 
+    /// A preview that fails to load is logged at error with what was tapped and the error's type and code, never
+    /// its path or description, which can name it.
+    func testAFailedPreviewIsLoggedWithItsKindAndErrorAlone() async throws {
+        let sink = TestLogSink()
+        let client = filePreviewClient { _ in throw PreviewTestError.failed }
+        let session = TerminalPreviewSession(
+            client: client,
+            serverDisplayName: "Server",
+            canPreview: { _ in true },
+            logger: sink.logger
+        )
+
+        open(path: "/home/dev/secret-plans.txt", in: session)
+        try await waitUntil("the preview did not fail") {
+            if case .failed = session.state { return true }
+            return false
+        }
+
+        let lines = sink.lines("preview.loadFailed")
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertTrue(sink.contains("error", "terminal", "preview.loadFailed"))
+        XCTAssertTrue(lines[0].contains("kind=file"), lines[0])
+        XCTAssertTrue(lines[0].contains("error_type=PreviewTestError"), lines[0])
+        XCTAssertTrue(lines[0].contains("error_code=0"), lines[0])
+        XCTAssertFalse(lines[0].contains("secret-plans"), lines[0])
+    }
+
+    /// The server's home that can't be found is logged at error, with the error's type and code alone.
+    func testAHomeThatCantBeFoundIsLoggedAtError() async throws {
+        let sink = TestLogSink()
+        let tempRoot = try makeTempRoot()
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+        let client = TerminalPreviewClient(
+            loadFile: { path in try Self.makeResource(path: path, in: tempRoot) },
+            openStaticHTML: { _ in throw PreviewTestError.failed },
+            homeDirectory: { throw PreviewTestError.failed }
+        )
+        let session = TerminalPreviewSession(
+            client: client,
+            serverDisplayName: "Server",
+            canPreview: { _ in true },
+            logger: sink.logger
+        )
+
+        open(path: "/home/dev/src/app/main.swift", in: session)
+        try await waitUntil("the home lookup was not logged", timeout: .seconds(5)) {
+            !sink.lines("preview.homeDirectoryFailed").isEmpty
+        }
+        let line = try XCTUnwrap(sink.lines("preview.homeDirectoryFailed").first)
+        XCTAssertTrue(sink.contains("error", "terminal", "preview.homeDirectoryFailed"))
+        XCTAssertTrue(line.contains("error_type=PreviewTestError"), line)
+    }
+
     /// A `~/` path opens in the server's home, never in the pane's current directory.
     func testAHomePathOpensInTheServersHome() async throws {
         let tempRoot = try makeTempRoot()
@@ -438,5 +491,30 @@ private func waitUntil(
             return
         }
         try await Task.sleep(for: .milliseconds(10))
+    }
+}
+
+final class TerminalPreviewWebLoadFailureTests: XCTestCase {
+    /// A page that fails to load is logged at error with the error's domain and code; never the address, which its
+    /// description and user info carry. A load cancelled by the next one isn't logged.
+    func testAFailedPageIsLoggedAtErrorWithItsDomainAndCodeAlone() {
+        let sink = TestLogSink()
+        let failure = NSError(
+            domain: NSURLErrorDomain,
+            code: NSURLErrorCannotFindHost,
+            userInfo: [NSURLErrorFailingURLStringErrorKey: "https://private.example/token"]
+        )
+
+        TerminalPreviewWebLoadFailure.log(failure, logger: sink.logger)
+        TerminalPreviewWebLoadFailure.log(
+            NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled),
+            logger: sink.logger
+        )
+
+        let lines = sink.lines("preview.webLoadFailed")
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertTrue(sink.contains("error", "terminal", "preview.webLoadFailed"))
+        XCTAssertTrue(lines[0].hasSuffix("error_domain=\(NSURLErrorDomain) error_code=\(NSURLErrorCannotFindHost)"), lines[0])
+        XCTAssertFalse(lines[0].contains("private.example"), lines[0])
     }
 }

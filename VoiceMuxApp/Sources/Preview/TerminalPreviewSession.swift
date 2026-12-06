@@ -17,6 +17,7 @@ final class TerminalPreviewSession: ObservableObject {
     private let client: TerminalPreviewClient?
     let serverDisplayName: String
     private let canPreview: @MainActor @Sendable (URL) -> Bool
+    private let logger: VoiceMuxLogger
     private var requestGeneration: UInt = 0
     private var task: Task<Void, Never>?
     private var pathResolver: PathResolver?
@@ -30,11 +31,13 @@ final class TerminalPreviewSession: ObservableObject {
         serverDisplayName: String,
         canPreview: @escaping @MainActor @Sendable (URL) -> Bool = {
             QLPreviewController.canPreview($0 as NSURL)
-        }
+        },
+        logger: VoiceMuxLogger = .shared
     ) {
         self.client = client
         self.serverDisplayName = serverDisplayName
         self.canPreview = canPreview
+        self.logger = logger
     }
 
     deinit {
@@ -86,14 +89,15 @@ final class TerminalPreviewSession: ObservableObject {
     /// Asks the server for its home directory, once; without it, folders show in full.
     private func lookUpHomeDirectory(client: TerminalPreviewClient) {
         guard homeDirectory == nil, homeDirectoryLookup == nil else { return }
-        homeDirectoryLookup = Task { [weak self] in
+        homeDirectoryLookup = Task { [weak self, logger] in
             do {
                 let home = try await client.homeDirectory()
                 self?.homeDirectory = home
             } catch is CancellationError {
                 self?.homeDirectoryLookup = nil
             } catch {
-                VoiceMuxLog.warning(.terminal, "preview.homeDirectoryFailed", error: error)
+                // The error's type and code alone: its description can carry the server's reply, a path.
+                logger.log(.error, .terminal, "preview.homeDirectoryFailed", pairs: Self.errorFields(error))
             }
         }
     }
@@ -199,8 +203,28 @@ final class TerminalPreviewSession: ObservableObject {
                 state = .ready(candidate, resource)
             }
         case .failure(let error):
+            logger.log(
+                .error,
+                .terminal,
+                "preview.loadFailed",
+                pairs: [("kind", Self.kind(of: candidate))] + Self.errorFields(error)
+            )
             state = .failed(candidate, TerminalPreviewFailureMessage.text(for: error))
         }
+    }
+
+    /// What was tapped, without its path or address.
+    private static func kind(of candidate: TerminalPreviewCandidate) -> String {
+        switch candidate.target {
+        case .file: "file"
+        case .localhost: "localhost"
+        case .web: "web"
+        }
+    }
+
+    /// An error's type and code, which name no path, address or file content, as its description can.
+    private nonisolated static func errorFields(_ error: any Error) -> [(String, String)] {
+        [("error_type", "\(type(of: error))"), ("error_code", "\((error as NSError).code)")]
     }
 
     private var readyResource: TerminalPreviewResource? {

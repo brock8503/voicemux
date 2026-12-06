@@ -164,11 +164,19 @@ private struct TerminalPreviewWebPage: UIViewRepresentable {
             logFailure(error)
         }
 
-        /// Only the error's domain and code: its description can name the address, which is never logged.
         private func logFailure(_ error: any Error) {
-            let error = error as NSError
-            guard !(error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled) else { return }
-            VoiceMuxLog.warning(.terminal, "preview.webLoadFailed", ["error_domain": error.domain, "error_code": error.code])
+            TerminalPreviewWebLoadFailure.log(error)
         }
+    }
+}
+
+/// A page the drawer couldn't load. It is logged at error: the user sees the drawer fail, as with a file that
+/// won't load (`preview.loadFailed`). Only the error's domain and code: its description and user info can name the
+/// address, which is never logged. A load cancelled by the next one isn't a failure.
+enum TerminalPreviewWebLoadFailure {
+    static func log(_ error: any Error, logger: VoiceMuxLogger = .shared) {
+        let error = error as NSError
+        guard !(error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled) else { return }
+        logger.log(.error, .terminal, "preview.webLoadFailed", ["error_domain": error.domain, "error_code": error.code])
     }
 }
