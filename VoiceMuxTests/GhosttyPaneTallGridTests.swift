@@ -719,20 +719,28 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         var failures: [String] = []
         var checked = 0
         let grid = GhosttyPaneGridScroll()
-        for cell in [CGFloat(53) / 3, 20.333, 17, 40.0 / 3, 25] {
-            for view in [CGFloat(300), 559.333, 883.333, 884.1, 1000] {
-                for len in [UInt64(1), 12, 33, 50, 51] {
-                    for history in [UInt64(0), 1, 2, 33, 143, 600] {
+        // Typed in full: Xcode 26.4.1's type checker gives up on these mixed literals.
+        let cells: [CGFloat] = [53.0 / 3, 20.333, 17, 40.0 / 3, 25]
+        let views: [CGFloat] = [300, 559.333, 883.333, 884.1, 1000]
+        let lens: [UInt64] = [1, 12, 33, 50, 51]
+        let histories: [UInt64] = [0, 1, 2, 33, 143, 600]
+        for cell in cells {
+            for view in views {
+                for len in lens {
+                    for history in histories {
                         // The document and Ghostty's position for an offset depend on the history and the rows, not
                         // on where the viewport is.
                         let bottom = GhosttySurfaceScrollState(total: len + history, offset: history, len: len, cellOffset: 0)
                         let document = GhosttyPaneScrollGeometry.documentHeight(
                             viewportHeight: view, cellHeight: cell, state: bottom, gridTravel: nil
                         )
-                        let before = Before.documentHeight(viewportHeight: view, cellHeight: cell, state: bottom)
+                        let before: CGFloat = Before.documentHeight(viewportHeight: view, cellHeight: cell, state: bottom)
                         if document != before { failures.append("document \(document), before \(before)") }
-                        let maxOffset = max(0, before - view)
-                        for contentOffsetY in stride(from: -cell, through: maxOffset + 3 * cell, by: cell / 4) {
+                        let maxOffset: CGFloat = max(0, before - view)
+                        let lowest: CGFloat = -cell
+                        let highest: CGFloat = maxOffset + 3 * cell
+                        let step: CGFloat = cell / 4
+                        for contentOffsetY in stride(from: lowest, through: highest, by: step) {
                             let position = GhosttyPaneScrollGeometry.position(
                                 forContentOffsetY: contentOffsetY, cellHeight: cell, state: bottom,
                                 maxContentOffsetY: maxOffset, gridTravel: 0
