@@ -235,6 +235,27 @@ final class ShellHistoryCacheTests: XCTestCase {
         try await waitUntil { reader.lookups == 2 }
     }
 
+    /// Prefetches held back are counted by who asked, so the next read's log names what kept asking, and the
+    /// count starts over with that read.
+    func testHeldBackPrefetchesAreCountedByWhoAsked() async throws {
+        let reader = Reader(commands: ["ls"])
+        reader.shells = [pane: "claude"]
+        var clock = Date(timeIntervalSince1970: 1_000)
+        let cache = reader.cache(now: { clock })
+        cache.prefetch(pane)
+        try await waitUntil { cache.state(for: self.pane) == .unavailable(.notAShell) }
+
+        for _ in 0..<3 { cache.prefetch(pane, caller: .followStart) }
+        cache.prefetch(pane, caller: .palette)
+        XCTAssertEqual(cache.suppressed[pane], [.followStart: 3, .palette: 1])
+        XCTAssertNil(cache.suppressed[other])
+
+        clock += ShellHistoryCache.notAShellFor
+        cache.prefetch(pane, caller: .followTimer)
+        try await waitUntil { reader.lookups == 2 }
+        XCTAssertNil(cache.suppressed[pane], "the count didn't start over with the read")
+    }
+
     /// An app change in a pane never read leaves it to its first prefetch.
     func testAnAppChangeInAPaneNeverReadAsksNothing() async throws {
         let reader = Reader(commands: ["ls"])

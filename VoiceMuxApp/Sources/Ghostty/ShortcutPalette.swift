@@ -404,7 +404,7 @@ private struct ShellHistoryPaletteList: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .task(id: pane) {
-                if let pane { cache.prefetch(pane) }
+                if let pane { cache.prefetch(pane, caller: .palette) }
             }
     }
 

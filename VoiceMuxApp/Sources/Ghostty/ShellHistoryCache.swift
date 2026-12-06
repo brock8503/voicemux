@@ -143,8 +143,10 @@ final class ShellHistoryCache: ObservableObject {
     /// or not: reads it ahead, and again once stale or missing. Ends when the calling task is cancelled.
     func follow(_ pane: TmuxPaneID?) async {
         guard let pane else { return }
+        var caller = PrefetchCaller.followStart
         while !Task.isCancelled {
-            prefetch(pane)
+            prefetch(pane, caller: caller)
+            caller = .followTimer
             try? await Task.sleep(for: nextPrefetch(pane))
         }
     }
@@ -177,19 +179,38 @@ final class ShellHistoryCache: ObservableObject {
     /// Reads `pane`'s history unless what's here is fresh or a read is under way. A pane found running a program
     /// isn't asked again until `notAShellFor` has passed, nor one whose read failed until `retryAfter` has, so a
     /// view that asks each time it's rebuilt (as often as every frame) can't keep tmux asked back to back.
-    func prefetch(_ pane: TmuxPaneID) {
+    func prefetch(_ pane: TmuxPaneID, caller: PrefetchCaller = .other) {
         guard !reading.contains(pane) else { return }
         switch states[pane] {
         case .loaded:
             if let readAt = readAt[pane], now().timeIntervalSince(readAt) < freshFor(pane) { return }
         case .unavailable(let why):
             let wait = why == .notAShell ? Self.notAShellFor : Self.retryAfter
-            if let askedAt = askedAt[pane], now().timeIntervalSince(askedAt) < wait { return }
+            if let askedAt = askedAt[pane], now().timeIntervalSince(askedAt) < wait {
+                suppressed[pane, default: [:]][caller, default: 0] += 1
+                return
+            }
         case .loading, nil:
             break
         }
         refresh(pane)
     }
+
+    /// Who asked for a prefetch, so a log of the ones held back names what keeps asking.
+    enum PrefetchCaller: String, Comparable {
+        /// The toolbar's `follow` as it starts: asked again each time its view's task restarts.
+        case followStart = "follow_start"
+        /// `follow`'s own timer.
+        case followTimer = "follow_timer"
+        /// The shortcut palette's History tab as it shows.
+        case palette
+        case other
+
+        static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+    }
+
+    /// Prefetches held back since each pane's last read, by who asked; logged (debug) as the next read starts.
+    private(set) var suppressed: [TmuxPaneID: [PrefetchCaller: Int]] = [:]
 
     /// The app in `pane` changed (a program started or ended): what was found there may no longer hold, so it's
     /// asked again now. A pane never read is left to its first prefetch.
@@ -229,6 +250,12 @@ final class ShellHistoryCache: ObservableObject {
         defer {
             reading.remove(pane)
             askedAt[pane] = now()
+        }
+        if let held = suppressed.removeValue(forKey: pane) {
+            VoiceMuxLog.debug(.terminal, "shellHistory.prefetchSuppressed", [
+                "pane": pane.rawValue, "count": held.values.reduce(0, +),
+                "callers": held.sorted { $0.key < $1.key }.map { "\($0.key.rawValue):\($0.value)" }.joined(separator: ","),
+            ])
         }
         VoiceMuxLog.info(.terminal, "shellHistory.reading", ["pane": pane.rawValue])
         let command: String
