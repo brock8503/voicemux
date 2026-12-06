@@ -615,7 +615,11 @@ final class GhosttyManagedSurface {
             explicitTarget: explicitTarget,
             from: selection.start.flatMap(previewTapCell(of:)),
             to: selection.end.flatMap(previewTapCell(of:)),
-            rows: explicitTarget == nil ? controlSurface.readViewportRows() : nil,
+            rows: explicitTarget == nil
+                ? controlSurface.readViewportRows().map {
+                    TerminalTapTarget.viewRows($0, topOverscanRows: Int(controlSurface.topOverscanRows))
+                }
+                : nil,
             columns: Int(controlSurface.viewportSize.columns)
         )
     }

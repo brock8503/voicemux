@@ -69,6 +69,13 @@ struct TerminalTapTarget: Equatable {
         return target
     }
 
+    /// The screen's text rows, `gridRows` from GhosttyKit, in the rows a selection's cells name: those count from
+    /// the view's top, where the rows drawn above the tmux grid (`topOverscanRows`, under the top bars) come first,
+    /// while GhosttyKit's text starts at the grid. The rows above stand blank here.
+    static func viewRows(_ gridRows: [String], topOverscanRows: Int) -> [String] {
+        Array(repeating: "", count: max(0, topOverscanRows)) + gridRows
+    }
+
     /// Each row's part of `span`: from its start on the first row, from where the text starts on the others (past
     /// the indent a program gives the rows it wraps onto, as Ink does), to the row's end or, on the last row, the
     /// span's end. Row `r` of the span is row `r + shift` of `grid`, the screen's text, when that is known.
@@ -134,10 +141,11 @@ struct TerminalTapTarget: Equatable {
                         segments: segments(of: span, grid: grid, shift: shift, columns: columns)
                     )
                 }
-                // A path, with the rows a program wrapped it onto.
+                // A path, with the rows a program wrapped it onto. A word that's only part of what the rows join
+                // is never opened alone: what it opens is the whole, or nothing.
                 if let joined = TerminalPreviewTapTarget.hardWrappedSpan(word, from: first, to: last, grid: grid),
-                   joined.text != word,
-                   let candidate = TerminalPreviewTapTarget.candidate(for: joined.text) {
+                   joined.text != word {
+                    guard let candidate = TerminalPreviewTapTarget.candidate(for: joined.text) else { return nil }
                     let span = Span(start: shifted(joined.start, by: -shift), end: shifted(joined.end, by: -shift))
                     return TerminalTapTarget(
                         kind: .preview(candidate),

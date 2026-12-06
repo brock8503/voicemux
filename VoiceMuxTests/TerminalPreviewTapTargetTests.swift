@@ -119,5 +119,54 @@ final class TerminalPreviewTapTargetTests: XCTestCase {
         let rows = ["日本 docs/a/b/c/d/e", "/f.md"]
         XCTAssertEqual(wrapped("docs/a/b/c/d/e", (0, 5), (0, 19), rows), "docs/a/b/c/d/e/f.md")
     }
-}
 
+    // MARK: A shell command wrapped at a phone's width
+
+    /// The command of cut 15, as bash echoed it in a 37-column pane and a capture printed it back: a row each, cut at
+    /// the pane's edge. The view draws 8 rows of history above them, under the top bars, so a selection's cells
+    /// count those first.
+    private static let commandRows = [
+        "bash-5.3$ clear; for f in 1-trust-bou",
+        "ndaries 2-ssh-connect 3-voice-agent; ",
+        "do echo $f; kitty-img -w 36 -H 12 /Us",
+        "ers/kylemcfarland/Development/scratch",
+        "/voicemux-security/$f-600.png; done",
+        "1-trust-boundaries",
+    ]
+    private static let overscan = 8
+
+    /// What a tap on `word`, in grid row `row` from `columns`, opens among `rows` 37 columns wide.
+    private func tap(_ word: String, row: Int, _ columns: ClosedRange<Int>, rows: [String] = commandRows) -> TerminalTapTarget? {
+        TerminalTapTarget.resolve(
+            word: word,
+            from: Cell(row: row + Self.overscan, column: columns.lowerBound),
+            to: Cell(row: row + Self.overscan, column: columns.upperBound),
+            rows: TerminalTapTarget.viewRows(rows, topOverscanRows: Self.overscan),
+            columns: 37
+        )
+    }
+
+    /// The same command naming one file opens all of it from any of its rows, with nothing added or dropped at the
+    /// cuts, and the highlight on its own cells, below the history drawn above the grid.
+    func testEachRowOfTheCommandsPathOpensTheWholePath() {
+        let rows = Self.commandRows.map { $0.replacingOccurrences(of: "$f-600.png", with: "a-600.png ") }
+        let path = "/Users/kylemcfarland/Development/scratch/voicemux-security/a-600.png"
+        XCTAssertEqual(tap("/Us", row: 2, 34...36, rows: rows)?.previewCandidate?.remotePath, path)
+        XCTAssertEqual(
+            tap("ers/kylemcfarland/Development/scratch", row: 3, 0...36, rows: rows)?.previewCandidate?.remotePath, path
+        )
+        let last = tap("/voicemux-security/a-600.png", row: 4, 0...27, rows: rows)
+        XCTAssertEqual(last?.previewCandidate?.remotePath, path)
+        XCTAssertEqual(last?.segments, [
+            TerminalTapTarget.Segment(row: 2 + Self.overscan, columns: 34...36),
+            TerminalTapTarget.Segment(row: 3 + Self.overscan, columns: 0...36),
+            TerminalTapTarget.Segment(row: 4 + Self.overscan, columns: 0...27),
+        ])
+    }
+
+    /// Rows that aren't the same wrapped line are never mixed in: a path that ends short of the edge stays itself.
+    func testAPathEndingShortOfTheEdgeJoinsNothing() {
+        let rows = ["cat /etc/hosts", "ers/kylemcfarland/Development/scratch"]
+        XCTAssertEqual(tap("/etc/hosts", row: 0, 4...13, rows: rows)?.previewCandidate?.remotePath, "/etc/hosts")
+    }
+}
