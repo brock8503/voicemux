@@ -109,4 +109,17 @@ final class GhosttyTerminalImagePreviewTests: XCTestCase {
         XCTAssertTrue(view.isFadingBottom)
         XCTAssertTrue(view.isFitted, "It still zooms from here.")
     }
+
+    /// Before iOS 26 the sheet keeps its height under the keyboard, which covers its lower part: that part is not
+    /// room. On iOS 26 the sheet stops at the keyboard's top, and no keyboard covers nothing.
+    func testTheKeyboardsCoverOfTheDrawerIsNotRoom() {
+        let drawer = CGRect(x: 0, y: 426, width: 402, height: 402)
+        let keyboard = CGRect(x: 0, y: 583, width: 402, height: 291)
+        XCTAssertEqual(GhosttyTerminalImagePreviewLayout.keyboardCover(drawer: drawer, keyboard: keyboard), 245)
+        let above = CGRect(x: 0, y: 426, width: 402, height: 157)
+        XCTAssertEqual(GhosttyTerminalImagePreviewLayout.keyboardCover(drawer: above, keyboard: keyboard), 0)
+        XCTAssertEqual(GhosttyTerminalImagePreviewLayout.keyboardCover(drawer: drawer, keyboard: nil), 0)
+        let offScreen = CGRect(x: 0, y: 874, width: 402, height: 291)
+        XCTAssertEqual(GhosttyTerminalImagePreviewLayout.keyboardCover(drawer: drawer, keyboard: offScreen), 0)
+    }
 }

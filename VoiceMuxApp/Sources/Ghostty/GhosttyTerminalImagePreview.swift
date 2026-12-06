@@ -36,6 +36,13 @@ struct GhosttyTerminalImagePreviewLayout: Equatable {
         fit = isSquished ? Self.fit(picture, in: area) : .whole
     }
 
+    /// How much of the drawer the keyboard covers from below. On iOS 26 the sheet stops at the keyboard's top, so
+    /// none; before it the sheet keeps its height and the keyboard covers its lower part.
+    static func keyboardCover(drawer: CGRect, keyboard: CGRect?) -> CGFloat {
+        guard let keyboard, !keyboard.isEmpty, !drawer.isEmpty else { return 0 }
+        return min(max(0, drawer.maxY - keyboard.minY), drawer.height).rounded(.up)
+    }
+
     /// At the room's width, a picture taller than the room fits by width; one that fits whole stays whole.
     static func fit(_ picture: CGSize, in room: CGSize) -> Fit {
         guard picture.width > 0, picture.height > 0, room.width > 0 else { return .whole }
@@ -53,10 +60,21 @@ struct GhosttyTerminalImagePreview: View {
     var location: TerminalLocationTitle? = nil
     @State private var isSharing = false
     @State private var detent: PresentationDetent = .medium
-    @State private var area: CGSize = .zero
+    @State private var drawerFrame: CGRect = .zero
+    /// The keyboard's frame in screen coordinates, from its last notification: it may already be up as the
+    /// preview opens, so it starts from the app-wide tracker's.
+    @State private var keyboardFrame: CGRect? = GhosttyKeyboardFrameTracker.shared.lastFrameEnd
 
+    private var keyboardCover: CGFloat {
+        GhosttyTerminalImagePreviewLayout.keyboardCover(drawer: drawerFrame, keyboard: keyboardFrame)
+    }
+
+    /// The drawer's room above the keyboard.
     private var layout: GhosttyTerminalImagePreviewLayout {
-        GhosttyTerminalImagePreviewLayout(area: area, picture: CGSize(width: image.width, height: image.height))
+        GhosttyTerminalImagePreviewLayout(
+            area: CGSize(width: drawerFrame.width, height: drawerFrame.height - keyboardCover),
+            picture: CGSize(width: image.width, height: image.height)
+        )
     }
 
     /// A `UIImage`, not PNG bytes, so the share sheet offers Save Image.
@@ -113,12 +131,21 @@ struct GhosttyTerminalImagePreview: View {
                             .padding(.bottom, 12)
                     }
                 }
+                .padding(.bottom, keyboardCover)
             }
         )
         // The whole drawer's room, not the picture's, so the room the hint gives back can't flip it back.
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { area = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { drawerFrame = $0 }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) {
+            keyboardFrame = ($0.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardFrame = nil
+        }
         .onChange(of: layout.isSquished) { _, isSquished in
-            VoiceMuxLog.info(.ui, "imagePreview.squished", ["on": isSquished, "fit": "\(layout.fit)"])
+            VoiceMuxLog.info(.ui, "imagePreview.squished", [
+                "on": isSquished, "fit": "\(layout.fit)", "keyboardCover": keyboardCover,
+            ])
         }
         // A container, so the buttons keep their own identifiers.
         .accessibilityElement(children: .contain)

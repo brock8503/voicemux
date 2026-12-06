@@ -4416,6 +4416,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             picture.frame.width, preview.frame.width * 0.9,
             "The picture spans the drawer: \(picture.frame) in \(preview.frame)"
         )
+        XCTAssertLessThan(picture.frame.minY + 40, keyboardTop, "The picture's top is above the keyboard.")
         XCTAssertGreaterThan(picture.frame.maxY, keyboardTop, "The rest of the picture is below, to scroll to.")
         XCTAssertFalse(app.staticTexts["Pinch or double tap to zoom"].exists, "The hint gives its room to the picture.")
 
