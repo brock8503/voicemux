@@ -49,15 +49,19 @@ final class TmuxClientAnnouncer {
     private var announcing: Task<Void, Never>?
     private let build: Build
     private let now: () -> Date
+    /// How a leave waits out its limit; tests see it cancelled.
+    private let sleep: @Sendable (Duration) async throws -> Void
 
     init(
         build: Build,
         run: @escaping @MainActor (String) async throws -> String,
-        now: @escaping () -> Date = Date.init
+        now: @escaping () -> Date = Date.init,
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.build = build
         self.run = run
         self.now = now
+        self.sleep = sleep
     }
 
     /// The option key for a client: tmux names a control client by its tty (`/dev/pts/3`) or `client-<pid>`; any
@@ -118,14 +122,21 @@ final class TmuxClientAnnouncer {
     }
 
     /// A clean stop: unsets this client's option, waiting at most `limit` for tmux, which may never answer once the
-    /// link is going.
+    /// link is going. A link already down (the session no longer attached) gets nothing: it can't take the unset,
+    /// and the plugin's reader prunes the entry.
     func leave(limit: Duration = .seconds(1)) async {
         announcing?.cancel()
         announcing = nil
+        let wasAttached = isAttached
         isAttached = false
         guard let option = announcedOption else { return }
         announcedOption = nil
+        guard wasAttached else {
+            VoiceMuxLog.info(.tmux, "clientAnnouncer.leaveSkipped", ["reason": "detached"])
+            return
+        }
         let run = run
+        let sleep = sleep
         let outcome: LeaveOutcome = await withCheckedContinuation { continuation in
             let once = ResumeOnce(continuation)
             Task { @MainActor in
@@ -136,8 +147,12 @@ final class TmuxClientAnnouncer {
                     once.resume(.failed(error))
                 }
             }
-            Task { @MainActor in
-                try? await Task.sleep(for: limit)
+            once.timeout = Task { @MainActor in
+                do {
+                    try await sleep(limit)
+                } catch {
+                    return
+                }
                 once.resume(.timedOut)
             }
         }
@@ -152,10 +167,14 @@ final class TmuxClientAnnouncer {
 
     @MainActor private final class ResumeOnce {
         private var continuation: CheckedContinuation<LeaveOutcome, Never>?
+        /// The limit's timer, cancelled once the leave has its outcome.
+        var timeout: Task<Void, Never>?
         init(_ continuation: CheckedContinuation<LeaveOutcome, Never>) { self.continuation = continuation }
         func resume(_ outcome: LeaveOutcome) {
             continuation?.resume(returning: outcome)
             continuation = nil
+            timeout?.cancel()
+            timeout = nil
         }
     }
 }

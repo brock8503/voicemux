@@ -104,6 +104,65 @@ final class TmuxClientAnnouncerTests: XCTestCase {
         XCTAssertLessThan(ContinuousClock.now - started, .seconds(2))
     }
 
+    /// A link already down (the session no longer attached) can't take the unset: the stop sends nothing and
+    /// doesn't wait, and the plugin's reader prunes the entry.
+    func testALeaveOnALinkAlreadyDownSendsNothingAndDoesntWait() async throws {
+        var hangs = false
+        let store = SimulatedTmuxServerStore()
+        let phone = Client(name: "/dev/pts/1", store: store)
+        let announcer = TmuxClientAnnouncer(build: build, run: { command in
+            if hangs { try await Task.sleep(for: .seconds(30)) }
+            return try await phone.run(command)
+        }, now: { self.connectedAt })
+        announcer.isAttached = true
+        try await waitUntil { store.allServerOptions.count == 1 }
+        let sent = phone.commands.count
+
+        hangs = true
+        announcer.isAttached = false
+        let started = ContinuousClock.now
+        await announcer.leave(limit: .seconds(1))
+
+        XCTAssertLessThan(ContinuousClock.now - started, .milliseconds(500), "the stop waited on a link that's down")
+        XCTAssertEqual(phone.commands.count, sent, "an unset went to a link that's down")
+    }
+
+    /// Once tmux answers, the leave's timeout is cancelled rather than left to run out.
+    func testALeaveTmuxAnswersCancelsItsTimeout() async throws {
+        let store = SimulatedTmuxServerStore()
+        let phone = Client(name: "/dev/pts/1", store: store)
+        let timeouts = TimeoutRecorder()
+        let announcer = TmuxClientAnnouncer(
+            build: build,
+            run: phone.run,
+            now: { self.connectedAt },
+            sleep: { duration in
+                do {
+                    try await Task.sleep(for: duration)
+                } catch {
+                    await timeouts.noteCancelled()
+                    throw error
+                }
+            }
+        )
+        announcer.isAttached = true
+        try await waitUntil { store.allServerOptions.count == 1 }
+
+        await announcer.leave(limit: .seconds(30))
+
+        XCTAssertTrue(store.allServerOptions.isEmpty)
+        for _ in 0..<400 where !(await timeouts.cancelled) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let cancelled = await timeouts.cancelled
+        XCTAssertTrue(cancelled, "the leave's timeout ran on after tmux answered")
+    }
+
+    private actor TimeoutRecorder {
+        private(set) var cancelled = false
+        func noteCancelled() { cancelled = true }
+    }
+
     /// One simulated control client: its commands go to a simulated server that shares `store` with the others.
     @MainActor private final class Client {
         private var server: SimulatedTmuxServer
