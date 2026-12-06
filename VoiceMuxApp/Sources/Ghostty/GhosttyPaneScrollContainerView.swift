@@ -320,7 +320,8 @@ struct GhosttySlideTiming: Equatable {
 ///   screen; let go at the followed bottom, it only grows, as there a frame can be Ink's footer dip.
 /// - Rows pushed into the history while the user rests in the grid move the rest up with the rows they read.
 /// - Under a held redraw frame (`freeze`) the travel and the rest stay as they are, since they place the held
-///   picture; a reset and rows pushed into the history wait for the hold's end (`thaw`).
+///   picture; a reset and rows pushed into the history wait for the hold's end (`thaw`). The user's scroll coming
+///   to rest under it (`userRest`) moves only the rest, and drops neither.
 struct GhosttyPaneGridScroll: Equatable {
     /// Rows the surface travels up within the document at the followed bottom.
     private(set) var travelRows: UInt64 = 0
@@ -370,6 +371,18 @@ struct GhosttyPaneGridScroll: Equatable {
         // A place set under a held frame (a clear's kept place put back) stands at its end.
         pendingReset = false
         pendingHistoryRows = 0
+        clampRest()
+        return self != previous
+    }
+
+    /// The user's scroll came to rest, as `rest` takes it. Under a held redraw frame the frame on screen is a
+    /// reprint's middle, and a scroll doesn't end the hold: only the place is kept, while the travel stays and a reset
+    /// or rows pushed into the history that came under the hold still apply at its end (`thaw`).
+    @discardableResult
+    mutating func userRest(atRows: UInt64?, targetRows: UInt64?) -> Bool {
+        guard isFrozen else { return rest(atRows: atRows, targetRows: targetRows) }
+        let previous = self
+        restRows = atRows
         clampRest()
         return self != previous
     }
@@ -1235,7 +1248,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             restRows = UInt64(max(0, ((offsetY - seam) / cellHeight).rounded()))
         }
         let target = isAtBottom ? gridTravelRows(for: surface) : nil
-        surface.updateGridScroll { $0.rest(atRows: restRows, targetRows: target) }
+        surface.updateGridScroll { $0.userRest(atRows: restRows, targetRows: target) }
     }
 
     // MARK: Slide

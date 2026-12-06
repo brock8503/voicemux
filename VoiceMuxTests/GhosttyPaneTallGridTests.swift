@@ -445,6 +445,43 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         XCTAssertTrue(idle.awaitsRows)
     }
 
+    /// A user's scroll that comes to rest under a held redraw frame (a scroll doesn't end the hold) keeps the reset
+    /// that came under it: Ink cleared and reprinted a shorter screen, the user flicked back to the followed bottom,
+    /// and the hold's end still follows the bottom with the next frame's smaller travel.
+    func testAUserRestUnderAHoldKeepsTheResetThatCameUnderIt() {
+        var grid = GhosttyPaneGridScroll()
+        grid.take(targetRows: 28)
+        grid.userRest(atRows: 5, targetRows: 28)
+        grid.freeze()
+        grid.reset()
+        XCTAssertTrue(grid.userRest(atRows: nil, targetRows: 40), "the flick back to the bottom wasn't kept")
+        XCTAssertNil(grid.restRows)
+        XCTAssertEqual(grid.travelRows, 28, "a frame mid-reprint changed the travel under the hold")
+        XCTAssertFalse(grid.thaw(), "the travel or the rest moved at the hold's end")
+        XCTAssertTrue(grid.awaitsRows, "the reset under the hold was dropped")
+        XCTAssertTrue(grid.take(targetRows: 12))
+        XCTAssertEqual(grid.travelRows, 12, "the shorter screen's travel wasn't taken")
+
+        // Rows pushed into the history under the hold still move a rest the user picked under it.
+        var pushed = GhosttyPaneGridScroll()
+        pushed.take(targetRows: 28)
+        pushed.userRest(atRows: 10, targetRows: 28)
+        pushed.freeze()
+        pushed.historyGrew(byRows: 3)
+        pushed.userRest(atRows: 12, targetRows: 3)
+        XCTAssertEqual(pushed.travelRows, 28)
+        XCTAssertTrue(pushed.thaw())
+        XCTAssertEqual(pushed.restRows, 9)
+
+        // With no hold, it is a rest.
+        var free = GhosttyPaneGridScroll()
+        free.take(targetRows: 28)
+        free.reset()
+        free.userRest(atRows: nil, targetRows: 12)
+        XCTAssertEqual(free.travelRows, 12)
+        XCTAssertFalse(free.awaitsRows)
+    }
+
     // MARK: Rows above the followed bottom
 
     /// A kept place counts its rows up from the followed bottom: a rest in the grid region is the travel's rows
