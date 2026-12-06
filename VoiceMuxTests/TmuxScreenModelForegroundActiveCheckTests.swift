@@ -658,8 +658,9 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         await model.stop()
     }
 
-    /// With the tall screen off (`VOICEMUX_TALL_SCREEN=0`), a pane on its alternate screen keeps today's size.
-    func testTheAlternateScreenChangesNothingWithTheTallScreenOff() async throws {
+    /// With the tall screen off (`VOICEMUX_TALL_SCREEN=0`), a pane on its alternate screen keeps today's size while
+    /// the keyboard is down. tmux is still asked, so the pane is shown from its top with no slide (2ef7167d).
+    func testTheAlternateScreenKeepsTodaysSizeWithTheTallScreenOff() async throws {
         let transport = ForegroundInactiveTransport(isActive: true)
         let clock = ManualClientSizeClock()
         let model = TmuxScreenModel(
@@ -683,8 +684,8 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         }
         let today = try XCTUnwrap(model.clientSizePolicy)
 
-        // The topology and the pane's route reach the model as they do from tmux and the surface: the flag's gate
-        // keeps both from the monitor, so tmux is asked nothing.
+        // The topology and the pane's route reach the model as they do from tmux and the surface: tmux is asked,
+        // and its answer marks the pane, whose size stays today's.
         var asked: [String] = []
         let monitor = model.alternateScreenMonitor
         monitor.run = { asked.append($0); return "%1 1\n" }
@@ -694,13 +695,14 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(150))
         clock.advance(by: 1)
 
-        XCTAssertEqual(asked, [], "the alternate screen query went to tmux with the tall screen off")
-        XCTAssertFalse(monitor.isShownPaneOnAlternateScreen)
-        XCTAssertEqual(sent, [])
+        XCTAssertFalse(asked.isEmpty, "tmux wasn't asked whether the pane is on its alternate screen")
+        XCTAssertTrue(monitor.isShownPaneOnAlternateScreen)
+        XCTAssertEqual(sent, [], "the alternate screen resized tmux at today's size with the keyboard down")
         let policy = try XCTUnwrap(model.clientSizePolicy)
         XCTAssertEqual(policy.rows, policy.visibleRows)
         XCTAssertEqual(policy.clientSize, today.clientSize)
-        XCTAssertFalse(policy.focusedPaneOnAlternateScreen)
+        XCTAssertTrue(policy.focusedPaneOnAlternateScreen)
+        XCTAssertFalse(policy.usesAltRows, "a full-screen program at today's size took its rows with the keyboard down")
         await model.stop()
     }
 
