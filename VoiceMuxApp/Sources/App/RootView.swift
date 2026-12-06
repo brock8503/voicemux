@@ -2611,6 +2611,8 @@ private struct TerminalSettingsView: View {
     @State private var fontImportFailed = false
     /// Settings' Detailed Logging, which records debug lines for 24 hours (`VoiceMuxLogSettings`).
     @State private var detailedLoggingUntil = VoiceMuxLogSettings.shared.detailedUntil
+    /// Settings' "Solid Backdrop Under Keyboard" experiment (`GhosttyKeyboardBackdropExperiment`).
+    @AppStorage(GhosttyKeyboardBackdropExperiment.defaultsKey) private var isKeyboardBackdropSolid = false
     @Environment(\.logExportSessions) private var logExportSessions
     /// The exported log file the share sheet offers, nil when it's closed.
     @State private var exportedLogs: ExportedLogs?
@@ -3073,6 +3075,12 @@ private struct TerminalSettingsView: View {
                 }
                 .tint(VoiceMuxAccent.fill)
                 .accessibilityIdentifier("settings.detailed-logging")
+                Toggle(isOn: keyboardBackdropBinding) {
+                    Text("Solid Backdrop Under Keyboard")
+                    Text("Experiment: covers the terminal behind the keyboard, to compare scrolling with it on and off.")
+                }
+                .tint(VoiceMuxAccent.fill)
+                .accessibilityIdentifier("settings.keyboard-solid-backdrop")
                 Button("Export Logs") { exportLogs() }
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("settings.export-logs")
@@ -3148,6 +3156,13 @@ private struct TerminalSettingsView: View {
                 detailedLoggingUntil = VoiceMuxLogSettings.shared.detailedUntil
                 VoiceMuxLog.info(.settings, "detailedLogging.changed", ["on": on])
             }
+        )
+    }
+
+    private var keyboardBackdropBinding: Binding<Bool> {
+        Binding(
+            get: { isKeyboardBackdropSolid },
+            set: { on in GhosttyKeyboardBackdropExperiment.set(on, in: .standard) }
         )
     }
 

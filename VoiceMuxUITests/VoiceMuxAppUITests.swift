@@ -4726,6 +4726,44 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attach(app.screenshot(), named: "keyboard-up-at-the-cursor")
     }
 
+    /// Settings' solid backdrop experiment covers the terminal under the keyboard, from the keyboard's top to the
+    /// screen's bottom edge, only while it is on and the keyboard is up.
+    @MainActor
+    func testTheSolidKeyboardBackdropCoversOnlyWithTheKeyboardUpAndTheExperimentOn() throws {
+        let cover = app.descendants(matching: .any)["terminal.keyboard-backdrop"].firstMatch
+        let keyboardButton = app.buttons["terminal.keyboard"]
+
+        // Off, as it starts: nothing with the keyboard up.
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        keyboardButton.tap()
+        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5), "the keyboard didn't come up")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertFalse(cover.exists, "covered with the experiment off")
+        app.terminate()
+
+        app.launchArguments += ["-\(GhosttyKeyboardBackdropExperimentKey.key)", "YES"]
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertFalse(cover.exists, "covered with the keyboard down")
+
+        keyboardButton.tap()
+        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5), "the keyboard didn't come up")
+        XCTAssertTrue(cover.waitForExistence(timeout: 3), "not covered with the keyboard up and the experiment on")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let keyboard = app.keyboards.firstMatch.frame
+        XCTAssertEqual(cover.frame.maxY, app.frame.maxY, accuracy: 1, "the cover doesn't reach the screen's bottom: \(cover.frame)")
+        // XCUITest's keyboard starts at its keys, a little below the keyboard's top edge.
+        let toolbar = app.buttons["terminal.toolbar-key.0"].frame
+        XCTAssertGreaterThanOrEqual(cover.frame.minY, toolbar.maxY - 1, "the cover is over the toolbar: \(cover.frame) toolbar \(toolbar)")
+        XCTAssertLessThanOrEqual(cover.frame.minY, keyboard.minY, "the cover starts below the keys: \(cover.frame) keyboard \(keyboard)")
+        attach(app.screenshot(), named: "keyboard-backdrop-on")
+
+        keyboardButton.tap()
+        XCTAssertTrue(cover.waitForNonExistence(timeout: 3), "still covered with the keyboard down")
+    }
+
     /// In a zoomed window, a pane sent to its bottom is still there after switching to the other pane and back,
     /// though each switch moves the zoom and resizes both panes.
     @MainActor
@@ -6809,4 +6847,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         app.swipeDown()
     }
+}
+
+/// `GhosttyKeyboardBackdropExperiment.defaultsKey`, which the UI tests can't import.
+private enum GhosttyKeyboardBackdropExperimentKey {
+    static let key = "terminal.keyboard.solidBackdrop"
 }

@@ -120,6 +120,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var topChromeHeight: CGFloat = 0
     @State private var bottomChromeSettleFallback = GhosttyBottomChromeSettleFallback()
     @State private var softwareKeyboardOverlapHeight: CGFloat = 0
+    /// Settings' experiment that covers the terminal under the keyboard (`GhosttyKeyboardBackdropExperiment`).
+    @AppStorage(GhosttyKeyboardBackdropExperiment.defaultsKey) private var isKeyboardBackdropSolid = false
     /// The home indicator's inset, read where the keyboard's is ignored (`HomeIndicatorInsetReader`); nil until
     /// it is first read.
     @State private var homeIndicatorInset: CGFloat?
@@ -718,6 +720,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         }
                     }
 #endif
+                    .background(alignment: .bottom) { keyboardBackdropCover() }
                     .offset(y: reach)
             }
             .overlay(alignment: .bottom) {
@@ -1347,6 +1350,24 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             || isShortcutsSettingsPresented || shortcutEditorRequest != nil
             || attachmentPreviewRequest != nil || isAttachmentCameraPresented
             || terminalImagePreview.image != nil
+    }
+
+    /// With the experiment on, the terminal under the keyboard is covered in its background colour, up from the
+    /// screen's bottom edge, so the keyboard has nothing moving behind it to blur. Only drawn: the terminal's frame,
+    /// its rows and its scroll stay as they are.
+    @ViewBuilder
+    private func keyboardBackdropCover() -> some View {
+        let height = GhosttyKeyboardBackdropExperiment.coverHeight(
+            isOn: isKeyboardBackdropSolid,
+            isSelected: isSelected,
+            keyboardOverlap: softwareKeyboardOverlapHeight
+        )
+        if height > 0 {
+            presentation.terminalTheme.terminalSurfaceBackground
+                .frame(height: height)
+                .allowsHitTesting(false)
+                .modifier(KeyboardBackdropCoverAccessibility())
+        }
     }
 
     /// The focused pane is scrolled up, and nothing covers the terminal or stands in for it: not the
@@ -3797,6 +3818,20 @@ private struct GhosttyAgentDockPlace: View {
                             .accessibilityHidden(true)
                     }
                 }
+        }
+    }
+}
+
+/// The keyboard backdrop cover is no element, except for UI tests, which find it by its identifier.
+private struct KeyboardBackdropCoverAccessibility: ViewModifier {
+    func body(content: Content) -> some View {
+        if GhosttyKeyboardBackdropExperiment.exposesCoverForUITests {
+            content
+                .accessibilityElement()
+                .accessibilityLabel("Keyboard backdrop")
+                .accessibilityIdentifier("terminal.keyboard-backdrop")
+        } else {
+            content.accessibilityHidden(true)
         }
     }
 }
