@@ -64,6 +64,23 @@ final class TmuxClientSizePolicyTests: XCTestCase {
         ).usesAltRows)
     }
 
+    /// A split window (more than one pane shown) gets the rows shown; a zoomed or single-pane one the tall rows. The
+    /// alternate screen's rows still apply in a split, as they are never more than the rows shown.
+    func testASplitWindowGetsTheRowsShown() {
+        let split = TmuxClientSizePolicy(visibleRows: 33, columns: 50, factor: 2.5, isSplit: true)
+        XCTAssertEqual(split.clientSize, Size(cols: 50, rows: 33))
+        XCTAssertFalse(split.isTall)
+        XCTAssertEqual(TmuxClientSizePolicy(visibleRows: 33, columns: 50, factor: 2.5, isSplit: false).rows, 83)
+        let vim = TmuxClientSizePolicy(
+            visibleRows: 33, columns: 50, factor: 2.5, altRows: 30, focusedPaneOnAlternateScreen: true, isSplit: true
+        )
+        XCTAssertEqual(vim.rows, 30)
+        let today = TmuxClientSizePolicy(
+            visibleRows: 33, columns: 50, factor: 1, altRows: 30, focusedPaneOnAlternateScreen: true, isSplit: true
+        )
+        XCTAssertEqual(today.rows, 33, "today's size changed in a split")
+    }
+
     /// The alternate screen's rows end above the toolbar's keys: whole rows from tmux's first row, the grid's shift
     /// below the terminal's top, down to the keys a padding below the terminal's bottom.
     func testAltRowsEndAboveTheToolbarsKeys() {

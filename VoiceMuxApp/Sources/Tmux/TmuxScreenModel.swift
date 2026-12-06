@@ -90,6 +90,16 @@ final class TmuxScreenModel: ObservableObject {
     private var lastViewportScale: CGFloat?
     /// Whether tmux's screen is taller than the one shown (`TmuxClientSizePolicy.tallScreenEnabled`); tests set it.
     var tallScreenEnabled = TmuxClientSizePolicy.tallScreenEnabled
+    /// Whether the shown window shows more than one pane (split, unzoomed), which keeps the screen's own rows; nil
+    /// until the first topology says. Unknown counts as split, so the attach (sent before tmux's topology comes) is
+    /// never tall for a split window; a single-pane or zoomed one then gets the tall rows once. A reconnect goes by
+    /// the old session's split instead (`carriedWindowIsSplit`).
+    private(set) var shownWindowIsSplit: Bool?
+    /// Whether the window was split for the size a reconnect carried (`carriedClientSize`), from the old session's
+    /// policy; the root sets it on the replacement model before its first measurement. Until the topology says, the
+    /// new session goes by it rather than going to the rows shown and back. A window split while the phone was away
+    /// gets the carried tall size at the connect, then the rows shown once.
+    var carriedWindowIsSplit: Bool?
     /// The size policy of the last measurement: the rows shown and the factor, and so the size sent.
     private(set) var clientSizePolicy: TmuxClientSizePolicy?
 
@@ -209,6 +219,9 @@ final class TmuxScreenModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] topology in
                 guard let self, self.tallScreenEnabled else { return }
+                // The split first, so a size the monitor resubmits for a change of screen has it too; when both
+                // change, the second resubmit asks for the same size, and the settling wait sends it once.
+                self.updateShownWindowSplit(topology)
                 self.alternateScreenMonitor.update(topology: topology)
             }
         // The top chrome moves tmux's first row with no new viewport size: a full-screen program's rows follow it.
@@ -359,7 +372,8 @@ final class TmuxScreenModel: ObservableObject {
                 enabled: tallScreenEnabled
             ),
             altRows: altRows,
-            focusedPaneOnAlternateScreen: tallScreenEnabled && alternateScreenMonitor.isShownPaneOnAlternateScreen
+            focusedPaneOnAlternateScreen: tallScreenEnabled && alternateScreenMonitor.isShownPaneOnAlternateScreen,
+            isSplit: shownWindowIsSplit ?? carriedWindowIsSplit ?? true
         )
         if policy != clientSizePolicy {
             clientSizePolicy = policy
@@ -372,9 +386,20 @@ final class TmuxScreenModel: ObservableObject {
                 "tall": policy.isTall,
                 "alt": policy.focusedPaneOnAlternateScreen ? 1 : 0,
                 "alt_rows": policy.altRows ?? 0,
+                "split": policy.isSplit ? 1 : 0,
             ])
         }
         return policy
+    }
+
+    /// The shown window in `topology` went to or left a split: its size goes again, through the settling wait.
+    /// A topology with no shown window (the publisher's first nil) leaves it unknown.
+    private func updateShownWindowSplit(_ topology: TmuxSessionController.TopologySnapshot?) {
+        guard let shown = TmuxAlternateScreenMonitor.shownPanes(in: topology) else { return }
+        let isSplit = shown.paneIDs.count > 1
+        guard isSplit != shownWindowIsSplit else { return }
+        shownWindowIsSplit = isSplit
+        resubmitClientSize()
     }
 
     /// The size for the last measured viewport again, as the policy now has it.

@@ -300,14 +300,17 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         XCTAssertEqual(closeDispositions, [.reusable])
     }
 
-    /// With the tall screen on, the attach asks tmux for 2.5 times the rows the screen shows.
-    func testTheTallScreenAttachesAtTheTallRows() async throws {
+    /// With the tall screen on, the attach asks tmux for the rows the screen shows, as the window may be split; once
+    /// the topology says it shows one pane, 2.5 times those rows go to tmux, once.
+    func testTheTallScreenAttachesAtTheRowsShownUntilTheTopologySaysOnePane() async throws {
         let transport = ForegroundInactiveTransport(isActive: true)
+        let clock = ManualClientSizeClock()
         let model = TmuxScreenModel(
             target: makeTarget(),
             sessionInstanceID: UUID(),
             transportFactory: { _ in transport },
-            onRuntimeStateChange: { _ in }
+            onRuntimeStateChange: { _ in },
+            clientSizeScheduler: clock.scheduler
         )
         defer {
             Task { @MainActor in
@@ -315,6 +318,8 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
             }
         }
         model.tallScreenEnabled = true
+        var sent: [TmuxSessionController.ClientSize] = []
+        model.onClientSizeSent = { sent.append($0) }
         model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 756), scale: 3)
 
         try await waitUntil("transport did not start after viewport report") {
@@ -325,9 +330,48 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         let policy = try XCTUnwrap(model.clientSizePolicy)
         XCTAssertEqual(policy.factor, 2.5)
         XCTAssertGreaterThan(policy.visibleRows, 0)
+        XCTAssertEqual(UInt32(viewport.rows), policy.visibleRows, "the attach was tall before the topology came")
+
+        try await settleSinglePane(model, clock)
         let tallRows = UInt32((2.5 * Double(policy.visibleRows)).rounded(.up))
-        XCTAssertEqual(UInt32(viewport.rows), tallRows)
+        XCTAssertEqual(sent, [.init(cols: UInt32(viewport.columns), rows: tallRows)])
         XCTAssertEqual(model.carriedClientSize, .init(cols: UInt32(viewport.columns), rows: tallRows))
+        await model.stop()
+    }
+
+    /// A reconnect whose old session's window had one pane keeps the tall size until the topology says, rather than
+    /// going to the rows shown and back.
+    func testAReconnectsCarriedTallSizeStaysUntilTheTopology() async throws {
+        let transport = ForegroundInactiveTransport(isActive: true)
+        let clock = ManualClientSizeClock()
+        let carried = TmuxSessionController.ClientSize(cols: 52, rows: 200)
+        let model = TmuxScreenModel(
+            target: makeTarget(),
+            sessionInstanceID: UUID(),
+            transportFactory: { _ in transport },
+            onRuntimeStateChange: { _ in },
+            initialClientSize: carried,
+            clientSizeScheduler: clock.scheduler
+        )
+        defer {
+            Task { @MainActor in
+                await model.stop()
+            }
+        }
+        model.tallScreenEnabled = true
+        model.carriedWindowIsSplit = false
+        var sent: [TmuxSessionController.ClientSize] = []
+        model.onClientSizeSent = { sent.append($0) }
+        model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 756), scale: 3)
+        try await waitUntil("transport did not start") {
+            await transport.didStart()
+        }
+        let policy = try XCTUnwrap(model.clientSizePolicy)
+        XCTAssertFalse(policy.isSplit, "the old session's single pane counted as a split")
+        XCTAssertTrue(policy.isTall)
+        clock.advance(by: 1)
+        try await settleSinglePane(model, clock)
+        XCTAssertEqual(sent, [policy.clientSize], "not one size: the tall rows")
         await model.stop()
     }
 
@@ -356,6 +400,8 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
             await transport.didStart()
         }
         let visible = try XCTUnwrap(model.clientSizePolicy).visibleRows
+        try await settleSinglePane(model, clock)
+        sent = []
 
         var settings = target.terminalSettings
         settings.tallScreenFactor = 3
@@ -429,13 +475,16 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         try await waitUntil("transport did not start") {
             await transport.didStart()
         }
+        try await settleSinglePane(model, clock)
+        sent = []
         let tall = try XCTUnwrap(model.clientSizePolicy)
+        XCTAssertTrue(tall.isTall)
         let altRows = try XCTUnwrap(tall.altRows)
         XCTAssertLessThanOrEqual(altRows, tall.visibleRows, "a full-screen program got rows below the toolbar")
 
         let monitor = model.alternateScreenMonitor
         monitor.run = { _ in "%1 1\n" }
-        try XCTUnwrap(model.session).handleTopology(Self.topology)
+        try XCTUnwrap(model.session).onPaneScrollRouteChange?(1, .altScreenCursor)
         try await waitUntil("the pane never went to its alternate screen") {
             await MainActor.run { model.clientSizePolicy?.focusedPaneOnAlternateScreen == true }
         }
@@ -491,7 +540,9 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         }
         clock.advance(by: 1)
         let before = try XCTUnwrap(model.clientSizePolicy?.altRows)
-        XCTAssertEqual(sent.last?.rows, before)
+        // The attach already had these rows (the rows shown, before the topology came), so none went again.
+        XCTAssertEqual(model.clientSizePolicy?.rows, before)
+        XCTAssertEqual(sent, [])
 
         // The grid moves down by up to a row as the chrome's bottom edge moves a pixel at a time. The viewport is a
         // hair over whole rows, so a shift of more than the toolbar's padding costs the program its last row.
@@ -506,6 +557,57 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         let changed = try XCTUnwrap(after, "the alternate screen's rows never followed the top chrome")
         clock.advance(by: 1)
         XCTAssertEqual(sent.last?.rows, changed)
+        await model.stop()
+    }
+
+    /// A window that shows two panes side by side gets the rows shown, sent once; zooming on a pane sends the tall
+    /// rows once, and unzooming the rows shown again.
+    func testASplitWindowGetsTheRowsShownAndAZoomedOneTheTallRows() async throws {
+        let transport = ForegroundInactiveTransport(isActive: true)
+        let clock = ManualClientSizeClock()
+        let model = TmuxScreenModel(
+            target: makeTarget(),
+            sessionInstanceID: UUID(),
+            transportFactory: { _ in transport },
+            onRuntimeStateChange: { _ in },
+            clientSizeScheduler: clock.scheduler
+        )
+        defer {
+            Task { @MainActor in
+                await model.stop()
+            }
+        }
+        model.tallScreenEnabled = true
+        model.alternateScreenMonitor.run = { _ in "%1 0\n%2 0\n" }
+        var sent: [TmuxSessionController.ClientSize] = []
+        model.onClientSizeSent = { sent.append($0) }
+        model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 756), scale: 3)
+        try await waitUntil("transport did not start") {
+            await transport.didStart()
+        }
+        let attached = try XCTUnwrap(model.clientSizePolicy)
+        XCTAssertFalse(attached.isTall, "the attach was tall before the topology came")
+        let shown = TmuxSessionController.ClientSize(cols: attached.columns, rows: attached.visibleRows)
+        let tall = TmuxClientSizePolicy(visibleRows: attached.visibleRows, columns: attached.columns, factor: 2.5)
+        let session = try XCTUnwrap(model.session)
+
+        // Split at the attach: it already has the rows shown, so nothing more goes.
+        let steps: [(zoomed: Bool, sent: [TmuxSessionController.ClientSize])] = [
+            (false, []),
+            (true, [tall.clientSize]),
+            (false, [tall.clientSize, shown]),
+        ]
+        for (zoomed, expected) in steps {
+            session.handleTopology(Self.split(zoomed: zoomed))
+            try await waitUntil("the split never reached the size policy") {
+                await MainActor.run { model.clientSizePolicy?.isSplit == !zoomed }
+            }
+            clock.advance(by: 1)
+            session.handleTopology(Self.split(zoomed: zoomed))
+            try await Task.sleep(for: .milliseconds(50))
+            clock.advance(by: 1)
+            XCTAssertEqual(sent, expected, "zoomed: \(zoomed)")
+        }
         await model.stop()
     }
 
@@ -563,6 +665,65 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         )],
         activeWindowID: 1
     )
+
+    /// A reconnect whose old window was split goes by that, not by the carried rows: here they are a row more than
+    /// the new rows shown (a rotation, a bigger font), which a comparison of rows would read as a tall size.
+    func testAReconnectFromASplitWindowStaysAtTheRowsShown() async throws {
+        let transport = ForegroundInactiveTransport(isActive: true)
+        let clock = ManualClientSizeClock()
+        let model = TmuxScreenModel(
+            target: makeTarget(),
+            sessionInstanceID: UUID(),
+            transportFactory: { _ in transport },
+            onRuntimeStateChange: { _ in },
+            initialClientSize: .init(cols: 52, rows: 43),
+            clientSizeScheduler: clock.scheduler
+        )
+        defer {
+            Task { @MainActor in
+                await model.stop()
+            }
+        }
+        model.tallScreenEnabled = true
+        model.carriedWindowIsSplit = true
+        var sent: [TmuxSessionController.ClientSize] = []
+        model.onClientSizeSent = { sent.append($0) }
+        model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 756), scale: 3)
+        try await waitUntil("transport did not start") {
+            await transport.didStart()
+        }
+        let policy = try XCTUnwrap(model.clientSizePolicy)
+        XCTAssertEqual(policy.visibleRows, 42, "the carried rows aren't the rows shown plus one")
+        XCTAssertTrue(policy.isSplit)
+        XCTAssertFalse(policy.isTall)
+        clock.advance(by: 1)
+        XCTAssertEqual(sent, [.init(cols: policy.columns, rows: policy.visibleRows)], "a tall size went to a split window")
+        await model.stop()
+    }
+
+    /// Gives the model the one-pane topology and lets the size it asks for go to tmux.
+    private func settleSinglePane(_ model: TmuxScreenModel, _ clock: ManualClientSizeClock) async throws {
+        try XCTUnwrap(model.session).handleTopology(Self.topology)
+        try await waitUntil("the topology never reached the size policy") {
+            await MainActor.run { model.clientSizePolicy?.isSplit == false }
+        }
+        clock.advance(by: 1)
+    }
+
+    /// One window of two panes side by side, zoomed on the first or not.
+    private static func split(zoomed: Bool) -> TmuxSessionController.TopologySnapshot {
+        TmuxSessionController.TopologySnapshot(
+            sessionName: "base",
+            windows: [.init(id: 1, name: "w", active: true, zoomed: zoomed, width: 47, height: 38, activePaneID: 1)],
+            panes: [1, 2].map {
+                .init(
+                    id: $0, windowID: 1, x: $0 == 1 ? 0 : 24, y: 0, width: zoomed ? 47 : 23, height: 38,
+                    currentCommand: "", currentPath: "", phase: .live
+                )
+            },
+            activeWindowID: 1
+        )
+    }
 
     private func waitUntil(
         _ failureMessage: String,

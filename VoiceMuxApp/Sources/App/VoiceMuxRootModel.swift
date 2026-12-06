@@ -3178,10 +3178,13 @@ final class VoiceMuxRootModel: ObservableObject {
             // Carry the previous attempt's viewport into the replacement so
             // it attaches already sized (captures land at this width).
             var carriedClientSize: TmuxSessionController.ClientSize?
+            // Whether that size was for a split window, so the replacement keeps it until tmux's topology comes.
+            var carriedWindowIsSplit: Bool?
             // tmux keeps no kitty image data, so the new client takes the images the previous one was sent.
             var kittyImageSource: TmuxSessionController?
             if case .tmux(let previousModel)? = previous {
                 carriedClientSize = previousModel.carriedClientSize
+                carriedWindowIsSplit = previousModel.clientSizePolicy?.isSplit
                 kittyImageSource = previousModel.session?.controller
             }
             let transportFactory: TmuxScreenModel.TransportFactory = { [preparedTransportCoordinator] target in
@@ -3195,6 +3198,7 @@ final class VoiceMuxRootModel: ObservableObject {
                 carriedClientSize,
                 kittyImageSource
             )
+            screen.carriedWindowIsSplit = carriedWindowIsSplit
             let serverID = session.target.server.id
             screen.onTmuxOptions = { [weak self] options in
                 self?.receiveTmuxOptions(options, serverID: serverID)

@@ -3,7 +3,8 @@ import Foundation
 /// The client size VoiceMux sends tmux: the screen's columns, and rows a `factor` taller than the rows it shows, so a
 /// program whose live region is taller than the screen (Claude Code's Ink) redraws it in place instead of clearing
 /// and reprinting it. On the alternate screen, a full-screen program gets the rows between the breadcrumbs and the
-/// toolbar's keys instead (`altRows`), since it draws exactly that many.
+/// toolbar's keys instead (`altRows`), since it draws exactly that many. A window that shows more than one pane
+/// (`isSplit`: split, unzoomed) gets the screen's own rows.
 struct TmuxClientSizePolicy: Equatable, Sendable {
     static let defaultFactor: Double = 2.5
     static let factorRange: ClosedRange<Double> = 1.0...4.0
@@ -27,19 +28,23 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
     /// The rows a full-screen program gets on the alternate screen.
     let altRows: UInt32?
     let focusedPaneOnAlternateScreen: Bool
+    /// The shown window shows more than one pane (split and unzoomed): the screen's own rows, not the tall ones.
+    let isSplit: Bool
 
     init(
         visibleRows: UInt32,
         columns: UInt32,
         factor: Double,
         altRows: UInt32? = nil,
-        focusedPaneOnAlternateScreen: Bool = false
+        focusedPaneOnAlternateScreen: Bool = false,
+        isSplit: Bool = false
     ) {
         self.visibleRows = visibleRows
         self.columns = columns
         self.factor = factor
         self.altRows = altRows
         self.focusedPaneOnAlternateScreen = focusedPaneOnAlternateScreen
+        self.isSplit = isSplit
     }
 
     /// The factor in use: the setting's, clamped to `factorRange`, when the tall screen is `enabled`; else 1.
@@ -52,7 +57,8 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
     var isTall: Bool { rows > visibleRows }
 
     /// Whether the alternate screen's rows are the ones sent: only with the tall screen in use (a factor over 1), so
-    /// at today's size (the flag off, or a factor of 1) a full-screen program gets today's rows.
+    /// at today's size (the flag off, or a factor of 1) a full-screen program gets today's rows. In a split they
+    /// still are, as they are never more than the rows shown.
     var usesAltRows: Bool {
         guard focusedPaneOnAlternateScreen, let altRows, altRows > 0, factor.isFinite else { return false }
         return factor > 1
@@ -60,6 +66,7 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
 
     var rows: UInt32 {
         if usesAltRows, let altRows { return altRows }
+        if isSplit { return visibleRows }
         let factor = factor.isFinite ? max(factor, 1) : 1
         // A hair under, so a product a rounding error past a whole row (1.1 x 10) isn't a row taller.
         let tall = (factor * Double(visibleRows) - 1e-9).rounded(.up)

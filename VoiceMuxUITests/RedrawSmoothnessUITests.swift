@@ -1751,6 +1751,45 @@ extension RedrawSmoothnessUITests {
         XCTAssertEqual(sentOut.map { $0["rows"] ?? "?" }, ["\(tallRows)"], "not one size back to the tall rows: \(sentOut.map(\.fields))")
     }
 
+    /// The split-pane guard: a window showing two panes side by side gets the rows the screen shows from the attach
+    /// on, never a tall size; zooming on a pane sends the tall rows once, and unzooming the rows shown once again.
+    @MainActor
+    func testASplitWindowGetsTheShownRows() throws {
+        app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "1"
+        launch(redraw: "", panes: [0, 1])
+        let launched = try readEvents()
+        XCTAssertEqual(launched.first?.number, 1, "the log events probe dropped the launch's first events")
+        let policy = try XCTUnwrap(launched.last("clientSize.policy"), "no client size policy was logged")
+        XCTAssertEqual(policy["split"], "1", "the split window's policy isn't split: \(policy.fields)")
+        let shown = try XCTUnwrap(policy["visible_rows"].flatMap(Int.init), "the policy has no shown rows")
+        let tall = Int((2.5 * Double(shown)).rounded(.up))
+        XCTAssertEqual(policy["rows"], "\(shown)", "the split window isn't sent the rows shown: \(policy.fields)")
+        // The window is split from the start: no size was ever tall, the attach's first of all.
+        let policies = launched.filter { $0.name == "clientSize.policy" }
+        XCTAssertEqual(policies.first?["split"], "1", "the first size was worked out as no split: \(policies.map(\.fields))")
+        XCTAssertEqual(policies.compactMap { $0["tall"] }, Array(repeating: "false", count: policies.count),
+                       "a tall size was worked out for the split window: \(policies.map(\.fields))")
+        let sent = launched.filter { $0.name == "clientSize.sent" }
+        XCTAssertFalse(sent.contains { $0["rows"] != "\(shown)" }, "a size other than the rows shown went: \(sent.map(\.fields))")
+        let resized = launched.filter { $0.name == "pane.resized" }
+        XCTAssertFalse(resized.contains { $0["tall"] == "true" }, "a pane was resized tall: \(resized.map(\.fields))")
+
+        /// Toggles the zoom on the first pane: the policy takes `split`, and `rows` go to tmux once.
+        func toggleZoom(split: String, rows: Int, _ name: String) throws {
+            let mark = try eventMark()
+            togglePaneZoom(at: 0)
+            let changed = try waitForEvent("clientSize.policy", since: mark, where: { $0["split"] == split }, timeout: 10)
+            XCTAssertEqual(changed["rows"], "\(rows)", "\(name): \(changed.fields)")
+            _ = try waitForEvent("clientSize.sent", since: changed.number, timeout: 10)
+            RunLoop.current.run(until: Date().addingTimeInterval(2))
+            attachScreenshot(name)
+            let sent = try readEvents(since: mark).filter { $0.name == "clientSize.sent" }
+            XCTAssertEqual(sent.map { $0["rows"] ?? "?" }, ["\(rows)"], "\(name): not one size: \(sent.map(\.fields))")
+        }
+        try toggleZoom(split: "0", rows: tall, "zoomed")
+        try toggleZoom(split: "1", rows: shown, "unzoomed")
+    }
+
     /// Launches with the tall screen on the simulated server that follows the client's size, `scrollback` lines in
     /// the pane, and waits for tmux's tall rows to reach the pane.
     @MainActor
