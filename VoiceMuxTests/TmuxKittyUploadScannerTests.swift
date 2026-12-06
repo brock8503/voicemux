@@ -150,4 +150,26 @@ final class TmuxKittyUploadScannerTests: XCTestCase {
             Data(#"\033\134\000\037 A"#.utf8) + Data([0x7F, 0xC3])
         )
     }
+
+    /// A pane is mid-upload from its passthrough's ESC to the last chunk's end: inside one, between chunks, and on a
+    /// line ending in the start's first bytes.
+    func testAPaneIsMidUploadFromAPassthroughsStartToItsLastChunk() {
+        var scanner = TmuxKittyUploadScanner()
+        let pane = TmuxPaneID(rawValue: 2)
+        let first = Self.passthrough("a=T,U=1,i=5,q=2,m=1", "AAAA")
+        let last = Self.passthrough("m=0", "BBBB")
+        XCTAssertFalse(scanner.isMidUpload(pane))
+        _ = scanner.scan(Data(Self.output(2, "text \(Self.esc)[31mred").utf8))
+        XCTAssertFalse(scanner.isMidUpload(pane), "plain output")
+        _ = scanner.scan(Data(Self.output(2, String(first.prefix(20))).utf8))
+        XCTAssertTrue(scanner.isMidUpload(pane), "inside a passthrough")
+        _ = scanner.scan(Data(Self.output(2, String(first.dropFirst(20))).utf8))
+        XCTAssertTrue(scanner.isMidUpload(pane), "between chunks")
+        XCTAssertFalse(scanner.isMidUpload(TmuxPaneID(rawValue: 3)), "another pane")
+        _ = scanner.scan(Data(Self.output(2, "\(Self.esc)P").utf8))
+        XCTAssertTrue(scanner.isMidUpload(pane), "a passthrough's start begun")
+        XCTAssertEqual(scanner.scan(Data(Self.output(2, String(last.dropFirst(2))).utf8)),
+                       [Self.upload(2, 5, [first, last])])
+        XCTAssertFalse(scanner.isMidUpload(pane), "the upload through")
+    }
 }

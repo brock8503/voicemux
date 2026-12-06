@@ -145,6 +145,37 @@ final class TmuxKittyImageRestoreTests: TmuxControllerTestCase {
         XCTAssertNil(line("client.failed", in: store), log(store))
     }
 
+    /// A restore asked for while the pane's own upload is half through waits for its end: fed between the halves,
+    /// both pictures were lost. The client then holds both, as a reconnect's carry shows.
+    func testAKeptPictureWaitsForThePanesOwnUploadToFinish() async throws {
+        let first = try await keptController()
+        first.controller.pump(Data(Self.uploadLine.utf8))
+        await drain(first.controller)
+        await shutDown(first.controller)
+
+        let relaunched = try await keptController()
+        let other = "\u{1b}Ptmux;\u{1b}\u{1b}_Ga=T,U=1,i=5,q=2,f=24,s=1,v=1;AA"
+        relaunched.controller.pump(Data("%output %0 \(TmuxKittyImageCarryTests.controlEscaped(other))\n".utf8))
+        await drain(relaunched.controller)
+        let store = clearedLog()
+        let unrestored = await restore([7], in: relaunched.controller)
+        XCTAssertEqual(unrestored, [])
+        XCTAssertNil(line("kittyImages.restoredFromDisk", in: store), "fed inside the pane's upload: \(log(store))")
+
+        let end = "AA\u{1b}\u{1b}\\\u{1b}\\"
+        relaunched.controller.pump(Data("%output %0 \(TmuxKittyImageCarryTests.controlEscaped(end))\n".utf8))
+        await drain(relaunched.controller)
+        XCTAssertNotNil(line("kittyImages.restoredFromDisk", in: store), log(store))
+        XCTAssertNil(line("client.failed", in: store), log(store))
+
+        let carryStore = clearedLog()
+        _ = try await hydratingController(
+            listWindowsBody: TmuxKittyImageCarryTests.window, expectedPaneCount: 1,
+            kittyImageSource: relaunched.controller
+        )
+        XCTAssertTrue(line("kittyImages.carried", in: carryStore)?.contains(" images=2 ") == true, log(carryStore))
+    }
+
     // MARK: Helpers
 
     private func keptController(

@@ -891,13 +891,19 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    /// Feeds the kept uploads waiting for a line's start outside a reply, if the stream is at one.
+    /// Feeds the kept uploads waiting for a line's start outside a reply, if the stream is at one. A pane whose own
+    /// upload is still arriving keeps its restores until that upload is through: fed in between its chunks, either
+    /// picture would be lost.
     private func feedPendingKittyRestores(to client: ghostty_tmux_client_t) -> ghostty_tmux_result_e {
         preconditionOnWriterQueue()
         guard !pendingKittyRestores.isEmpty, lineFraming.acceptsLine else { return GHOSTTY_TMUX_RESULT_OK }
         let restores = pendingKittyRestores
         pendingKittyRestores.removeAll()
         for (pane, uploads) in restores {
+            guard !kittyUploadScanner.isMidUpload(pane) else {
+                pendingKittyRestores.append((pane, uploads))
+                continue
+            }
             var lines = Data()
             let header = Data("%output %\(pane.rawValue) ".utf8)
             for upload in uploads {

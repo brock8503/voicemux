@@ -90,6 +90,18 @@ struct TmuxKittyUploadScanner {
         return events
     }
 
+    /// Whether `pane`'s output stopped inside a passthrough, or between an upload's chunks, or just after an ESC that
+    /// may start a passthrough: anything fed for the pane there would land inside it, and an upload put in between
+    /// the chunks of another loses both.
+    func isMidUpload(_ pane: TmuxPaneID) -> Bool {
+        guard let state = panes[pane] else { return false }
+        if state.passthrough != nil || state.upload != nil || !state.partialEscape.isEmpty { return true }
+        // The carry is the line's escaped end: a passthrough's start begun there, from its ESC (`\033`) on.
+        return (4..<Self.escapedStart.count).contains { length in
+            state.carry.count >= length && state.carry.suffix(length).elementsEqual(Self.escapedStart.prefix(length))
+        }
+    }
+
     /// Drops what is known of `pane`'s output, as when it closes.
     mutating func forget(_ pane: TmuxPaneID) {
         panes[pane] = nil
