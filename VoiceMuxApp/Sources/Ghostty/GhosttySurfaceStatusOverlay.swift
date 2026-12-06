@@ -6,6 +6,10 @@ struct GhosttySurfaceStatusOverlay: View {
     let sessionName: String
     /// The session's server, as VoiceMux names it.
     let serverName: String
+    /// How far the keyboard and the composer cover the terminal's foot (`GhosttyTerminalCoverModel.coverHeight`):
+    /// the repair panel sits above them, so it rides up with the keyboard and its buttons are never under the
+    /// composer, which would take their taps.
+    var bottomCover: CGFloat = 0
     let onReconnect: () -> Void
     let onCloseSession: () -> Void
     let onRestartSession: () -> Void
@@ -199,7 +203,7 @@ struct GhosttySurfaceStatusOverlay: View {
         .frame(maxWidth: 560, alignment: .leading)
         .ghosttyTerminalRepairPanelSurface()
         .padding(.horizontal, 18)
-        .padding(.bottom, 8)
+        .padding(.bottom, 8 + bottomCover)
         .transition(.move(edge: .bottom).combined(with: .opacity))
         .accessibilityIdentifier("terminal.status.failed")
     }

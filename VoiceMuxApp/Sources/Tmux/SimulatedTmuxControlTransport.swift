@@ -35,7 +35,8 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         started = true
         // Only a server set to drop its connection is reconnected to; any other is new each time, as when every
         // test starts its own.
-        let connection = server.dropAfter == nil ? (number: 1, hasPrinted: false) : Self.history.connect()
+        let isReconnectable = server.dropAfter != nil || server.abortAfter != nil
+        let connection = isReconnectable ? Self.history.connect() : (number: 1, hasPrinted: false)
         // A reconnect finds the panes holding what they printed before, and reads it with capture-pane.
         server.hasPrinted = connection.hasPrinted
         if connection.number > 1 {
@@ -77,6 +78,13 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
             Task {
                 try? await Task.sleep(for: dropAfter)
                 self.drop()
+            }
+        }
+        if connection.number == 1, let abortAfter = server.abortAfter {
+            Task {
+                try? await Task.sleep(for: abortAfter)
+                guard !self.finished else { return }
+                self.yield(Self.protocolViolation)
             }
         }
         scheduleTimedRedraws()
@@ -203,6 +211,9 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         finished = true
         continuation.finish(throwing: SimulatedDrop())
     }
+
+    /// A line no tmux sends: control mode puts everything in a notification or a block.
+    static let protocolViolation = "not control mode\n"
 
     private struct SimulatedDrop: LocalizedError {
         var errorDescription: String? { "The simulated connection dropped." }
@@ -334,6 +345,9 @@ struct SimulatedTmuxServer: Sendable {
     var zoomsMultipaneWindows = false
     /// How long the first connection lasts before it drops, as a network drop does; nil keeps it.
     var dropAfter: Duration?
+    /// How long the first connection lasts before the stream breaks the control protocol, which ends the session
+    /// with "Something went wrong" and no automatic reconnect; nil keeps it. A reconnect comes up as usual.
+    var abortAfter: Duration?
     /// Lines each pane prints while that connection is down, which a reconnect finds below the rest.
     var linesPrintedWhileAway = 0
     /// After a reconnect, panes are paused and recaptured and redraw their last lines.
@@ -445,6 +459,7 @@ struct SimulatedTmuxServer: Sendable {
         scrollbackLines = environment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"].flatMap(Int.init) ?? 0
         zoomsMultipaneWindows = environment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] == "1"
         dropAfter = environment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"].flatMap(Double.init).map { .seconds($0) }
+        abortAfter = environment["VOICEMUX_UI_TEST_TMUX_ABORT_AFTER"].flatMap(Double.init).map { .seconds($0) }
         linesPrintedWhileAway = environment["VOICEMUX_UI_TEST_TMUX_PRINT_DURING_DROP"].flatMap(Int.init) ?? 0
         disturbsAfterReconnect = environment["VOICEMUX_UI_TEST_TMUX_DISTURB_AFTER_RECONNECT"] == "1"
         historyComesLate = environment["VOICEMUX_UI_TEST_TMUX_LATE_HISTORY"] == "1"

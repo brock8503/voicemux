@@ -533,6 +533,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             loadingTitle: presentation.loadingTitle,
                             sessionName: presentation.sessionName,
                             serverName: presentation.serverName,
+                            bottomCover: terminalCover.coverHeight,
                             onReconnect: onReconnect,
                             onCloseSession: onCloseSession,
                             onRestartSession: onRestartSession,
