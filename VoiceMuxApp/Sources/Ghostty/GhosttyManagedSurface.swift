@@ -184,6 +184,8 @@ final class GhosttyManagedSurface {
     private(set) var viewportOffsetSetsForTesting = 0
     /// How many of those were made with no frame held over the pane: a user's scroll, or a move that reached the screen.
     private(set) var unheldViewportOffsetSetsForTesting = 0
+    /// Every move of Ghostty's viewport the app made, for the scroll soak's probe.
+    private(set) var viewportSetsForTesting = 0
     /// For the unit tests: called as this surface sets its terminal's viewport, before it does.
     var onViewportSetForTesting: (() -> Void)?
     #endif
@@ -1221,6 +1223,7 @@ final class GhosttyManagedSurface {
             if !redrawSettle.isHolding { unheldViewportOffsetSetsForTesting += 1 }
         }
         onViewportSetForTesting?()
+        viewportSetsForTesting += 1
         #endif
         return controlSurface.scrollToPosition(row: row, cellOffset: cellOffset)
     }

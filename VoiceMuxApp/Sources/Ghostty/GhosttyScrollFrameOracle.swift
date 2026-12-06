@@ -42,6 +42,10 @@ struct GhosttyScrollFrame: Equatable, Sendable {
     /// For the report: the tall grid's travel and the keyboard's slide, in points.
     var travel: Double = 0
     var slide: Double = 0
+    /// For the report: Ghostty's own viewport row (its live scroll state, which `fromTop`'s cached one follows a main
+    /// turn later), and how many times the app has moved Ghostty's viewport.
+    var liveOffset: UInt64?
+    var viewportSets = 0
 
     var isUserActive: Bool { touching || decelerating || userMoving }
 
@@ -52,6 +56,7 @@ struct GhosttyScrollFrame: Equatable, Sendable {
         return String(format: "t=%.3f ", time) + "\(region.rawValue) top=\(topLine.map(String.init) ?? "-") "
             + String(format: "from=%.2f ", fromTop) + "blank=\(blankRows)/\(visibleRows)"
             + (alternateTopRow.map { " alt=\($0)" } ?? "") + String(format: " travel=%.1f slide=%.1f", travel, slide)
+            + (liveOffset.map { " live=\($0)" } ?? "") + " sets=\(viewportSets)"
             + (flags.isEmpty ? "" : " " + flags)
     }
 }

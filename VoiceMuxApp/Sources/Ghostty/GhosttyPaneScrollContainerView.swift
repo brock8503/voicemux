@@ -869,6 +869,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             travel: Double(gridTravel(for: surface) ?? 0),
             slide: Double(slide.offset)
         )
+        frame.liveOffset = surface.controlSurface.interactionState().scrollState.offset
+        frame.viewportSets = surface.viewportSetsForTesting
         let layout = "\(Int(bounds.width))x\(Int(bounds.height))/\(state.len)"
         guard let rows = surface.readViewportRowsForTesting(), !rows.isEmpty else { return (frame, false, layout) }
         let first = min(max(Int(floor(top / cell)), 0), rows.count - 1)
