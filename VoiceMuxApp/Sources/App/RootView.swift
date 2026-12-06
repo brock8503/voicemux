@@ -2990,6 +2990,18 @@ private struct TerminalSettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("settings.shellHistoryLimit")
+
+                NavigationLink {
+                    ShellHistorySetUpView()
+                } label: {
+                    Label {
+                        Text(ShellHistorySetUpView.title)
+                    } icon: {
+                        Image(systemName: "bolt")
+                            .foregroundStyle(VoiceMuxAccent.fill)
+                    }
+                }
+                .accessibilityIdentifier("settings.shell-history.setup")
             } header: {
                 Text("Keyboard")
                     .font(VoiceMuxFont.footnote)

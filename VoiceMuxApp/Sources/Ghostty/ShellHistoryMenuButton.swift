@@ -15,7 +15,6 @@ struct ShellHistorySource {
 /// oldest at the top so the newest sits nearest the key. The menu is built as it opens from what the cache holds,
 /// at once; opening it reads the pane again, and what that read finds replaces the open menu in place. The toolbar
 /// keeps the pane read ahead (`ShellHistoryCache.follow`), so the key shows only once there are commands to list.
-/// A pane whose shell has no prompt hook ends the menu with "Set up instant history…", the line that adds it.
 struct ShellHistoryMenuButton: View {
     let item: InputSurfaceItem
     @ObservedObject var cache: ShellHistoryCache
@@ -65,8 +64,6 @@ struct ShellHistoryMenuButton: View {
     /// How many of the newest commands show at the top level; the older ones are under `olderTitle`.
     static let shownCommands = 10
     static let olderTitle = "Older"
-    static let setUpTitle = "Set up instant history…"
-    static let copyTitle = "Copy"
 
     /// The menu as it opens, and as a read while it's open finds more: the commands under the header, or one line
     /// saying why there are none.
@@ -98,23 +95,8 @@ struct ShellHistoryMenuButton: View {
                 ))
             }
             let header = ShellHistory.header(shell: history.shell, serverName: serverName, limit: cache.historyLimit)
-            let list = UIMenu(title: header, options: .displayInline, children: commands)
-            guard let pane, !cache.hasHook(pane) else { return [list] }
-            return [list, Self.setUpMenu(history.shell)]
+            return [UIMenu(title: header, options: .displayInline, children: commands)]
         }
-    }
-
-    /// The line that turns on instant history for `shell`, where it goes, and Copy.
-    static func setUpMenu(_ shell: ShellHistoryShell) -> UIMenu {
-        let line = shell.hookLine
-        let copy = UIAction(title: copyTitle, image: UIImage(systemName: "doc.on.doc")) { _ in
-            UIPasteboard.general.string = line
-        }
-        copy.accessibilityIdentifier = "terminal.shell-history.setup.copy"
-        let lineItem = UIAction(title: line, subtitle: "Add to \(shell.startupFile)", attributes: .disabled) { _ in }
-        lineItem.accessibilityIdentifier = "terminal.shell-history.setup.line"
-        let inline = UIMenu(options: .displayInline, children: [lineItem, copy])
-        return UIMenu(title: setUpTitle, image: UIImage(systemName: "bolt"), children: [inline])
     }
 
     private static func note(_ title: String) -> UIAction {

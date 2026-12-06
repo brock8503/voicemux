@@ -137,18 +137,16 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
     }
 
     /// With the menu open, the pane's shell runs a command and its prompt hook bumps `@voicemux-hist`: the open
-    /// menu lists it in place, nearest the key, and no longer offers to set the hook up.
+    /// menu lists it in place, nearest the key.
     func testACommandRunWhileTheMenuIsOpenAppearsInIt() {
         launch(environment: ["VOICEMUX_UI_TEST_SHELL_HISTORY_BUMP": "12000:docker compose up"])
         openMenuWithCommands()
-        XCTAssertTrue(app.buttons["Set up instant history…"].exists, "a pane without the hook isn't offered it")
         screenshot("shell-history-before-bump")
 
         let added = app.buttons["docker compose up"]
         XCTAssertTrue(added.waitForExistence(timeout: 25), "the open menu never listed the new command")
         XCTAssertEqual(historyKey.value as? String, "Open", "the menu closed")
         XCTAssertGreaterThan(added.frame.minY, entry(0).frame.minY, "the new command isn't nearest the key")
-        XCTAssertFalse(app.buttons["Set up instant history…"].exists, "a pane with the hook is still offered it")
         screenshot("shell-history-after-bump")
     }
 
@@ -165,20 +163,28 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         XCTAssertTrue(historyKey.exists)
     }
 
-    /// A pane without the hook ends its menu with "Set up instant history…", which shows the shell's one line
-    /// and Copy.
-    func testSetUpInstantHistoryShowsTheShellsLine() {
+    /// The menu lists only commands, even for a pane without the hook; Settings' Set Up Instant History, beside the
+    /// Shell History stepper, shows each shell's one line and Copy.
+    func testSetUpInstantHistoryIsInSettingsNotTheMenu() {
         launch()
         openMenuWithCommands()
-        let setUp = app.buttons["Set up instant history…"]
-        XCTAssertTrue(setUp.exists)
+        XCTAssertFalse(shows("instant history").exists, "the menu still offers to set up instant history")
+        dismissMenu()
+
+        openSettingsFromTerminal()
+        let setUp = app.buttons["settings.shell-history.setup"]
+        scrollSettings { setUp.exists && settingsForm.frame.contains(setUp.frame) }
+        XCTAssertTrue(setUp.waitForExistence(timeout: 2), "Settings has no Set Up Instant History")
         setUp.tap()
-        let line = app.buttons.matching(NSPredicate(format: "label CONTAINS 'shell-hook zsh'")).firstMatch
+        let line = app.descendants(matching: .any)["settings.shell-history.setup.zsh.line"]
         XCTAssertTrue(line.waitForExistence(timeout: 3), "the zsh line isn't shown")
-        XCTAssertTrue(line.label.contains("eval"), line.label)
-        XCTAssertTrue(app.buttons["Copy"].exists, "no Copy")
+        XCTAssertTrue(line.label.contains("shell-hook zsh"), line.label)
+        XCTAssertTrue(shows("Add to ~/.zshrc").exists, "the zsh line doesn't say where it goes")
+        let copy = app.buttons["settings.shell-history.setup.zsh.copy"]
+        XCTAssertTrue(copy.exists, "no Copy")
         screenshot("shell-history-set-up")
-        app.buttons["Copy"].tap()
+        copy.tap()
+        XCTAssertTrue(shows("Copied").waitForExistence(timeout: 2), "Copy didn't say it copied")
     }
 
     /// A pane running a program has no history key; the shell pane next to it, with history, has one.
