@@ -431,11 +431,11 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         }
         let tall = try XCTUnwrap(model.clientSizePolicy)
         let altRows = try XCTUnwrap(tall.altRows)
-        XCTAssertLessThan(altRows, tall.rows)
+        XCTAssertLessThanOrEqual(altRows, tall.visibleRows, "a full-screen program got rows below the toolbar")
 
         let monitor = model.alternateScreenMonitor
         monitor.run = { _ in "%1 1\n" }
-        monitor.update(topology: Self.topology)
+        try XCTUnwrap(model.session).handleTopology(Self.topology)
         try await waitUntil("the pane never went to its alternate screen") {
             await MainActor.run { model.clientSizePolicy?.focusedPaneOnAlternateScreen == true }
         }
@@ -525,6 +525,7 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
                 await model.stop()
             }
         }
+        model.tallScreenEnabled = false
         var sent: [TmuxSessionController.ClientSize] = []
         model.onClientSizeSent = { sent.append($0) }
         model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 756), scale: 3)
@@ -533,14 +534,19 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         }
         let today = try XCTUnwrap(model.clientSizePolicy)
 
+        // The topology and the pane's route reach the model as they do from tmux and the surface: the flag's gate
+        // keeps both from the monitor, so tmux is asked nothing.
+        var asked: [String] = []
         let monitor = model.alternateScreenMonitor
-        monitor.run = { _ in "%1 1\n" }
-        monitor.update(topology: Self.topology)
-        try await waitUntil("the monitor never saw the alternate screen") {
-            await MainActor.run { monitor.isShownPaneOnAlternateScreen }
-        }
+        monitor.run = { asked.append($0); return "%1 1\n" }
+        let session = try XCTUnwrap(model.session)
+        session.handleTopology(Self.topology)
+        session.onPaneScrollRouteChange?(1, .altScreenCursor)
+        try await Task.sleep(for: .milliseconds(150))
         clock.advance(by: 1)
 
+        XCTAssertEqual(asked, [], "the alternate screen query went to tmux with the tall screen off")
+        XCTAssertFalse(monitor.isShownPaneOnAlternateScreen)
         XCTAssertEqual(sent, [])
         let policy = try XCTUnwrap(model.clientSizePolicy)
         XCTAssertEqual(policy.rows, policy.visibleRows)
