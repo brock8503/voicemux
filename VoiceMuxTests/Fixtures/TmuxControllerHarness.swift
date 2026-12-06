@@ -36,6 +36,7 @@ class TmuxControllerTestCase: XCTestCase {
         zoomOwner: TmuxZoomOwner? = nil,
         zoomMarks: String = "",
         kittyImageSource: TmuxSessionController? = nil,
+        kittyImageKeeping: TmuxSessionController.KittyImageKeeping? = nil,
         serverIdentity: TmuxServerIdentity? = TmuxControllerTestCase.server,
         renderHoldTimeout: DispatchTimeInterval = TmuxSessionController.defaultRenderHoldTimeout,
         kittyDonorHoldLimit: DispatchTimeInterval = TmuxSessionController.defaultKittyDonorHoldLimit
@@ -46,6 +47,7 @@ class TmuxControllerTestCase: XCTestCase {
             callbacks: callbacks,
             zoomOwner: zoomOwner,
             kittyImageSource: kittyImageSource,
+            kittyImageKeeping: kittyImageKeeping,
             serverIdentity: serverIdentity,
             renderHoldTimeout: renderHoldTimeout,
             kittyDonorHoldLimit: kittyDonorHoldLimit
@@ -75,6 +77,7 @@ class TmuxControllerTestCase: XCTestCase {
         callbacks: TmuxSessionController.Callbacks = .init(),
         zoomOwner: TmuxZoomOwner? = nil,
         kittyImageSource: TmuxSessionController? = nil,
+        kittyImageKeeping: TmuxSessionController.KittyImageKeeping? = nil,
         serverIdentity: TmuxServerIdentity? = TmuxControllerTestCase.server,
         renderHoldTimeout: DispatchTimeInterval = TmuxSessionController.defaultRenderHoldTimeout,
         kittyDonorHoldLimit: DispatchTimeInterval = TmuxSessionController.defaultKittyDonorHoldLimit,
@@ -86,6 +89,7 @@ class TmuxControllerTestCase: XCTestCase {
             callbacks: callbacks,
             zoomOwner: zoomOwner,
             kittyImageSource: kittyImageSource,
+            kittyImageKeeping: kittyImageKeeping,
             renderHoldTimeout: renderHoldTimeout,
             kittyDonorHoldLimit: kittyDonorHoldLimit
         )

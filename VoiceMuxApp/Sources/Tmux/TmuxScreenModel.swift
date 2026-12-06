@@ -156,7 +156,10 @@ final class TmuxScreenModel: ObservableObject {
             },
             tmuxPath: target.server.tmuxExecutablePath,
             zoomOwner: TmuxZoomOwner(serverID: target.server.id),
-            kittyImageSource: kittyImageSource
+            kittyImageSource: kittyImageSource,
+            kittyImageKeeping: TmuxSessionController.KittyImageKeeping(
+                cache: .shared, serverID: target.server.id, host: "\(target.server.host):\(target.server.port)"
+            )
         )
         self.session = session
         // The focused pane holds its frame over the reprint from the send, not from tmux's layout change after it.

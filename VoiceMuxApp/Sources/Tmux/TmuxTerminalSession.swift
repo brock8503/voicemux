@@ -110,6 +110,7 @@ final class TmuxTerminalSession: ObservableObject {
         tmuxPath: String? = nil,
         zoomOwner: TmuxZoomOwner? = nil,
         kittyImageSource: TmuxSessionController? = nil,
+        kittyImageKeeping: TmuxSessionController.KittyImageKeeping? = nil,
         createPaneSurface: @escaping PaneSurfaceCreator = TmuxPaneSurface.create
     ) {
         self.app = app
@@ -163,7 +164,7 @@ final class TmuxTerminalSession: ObservableObject {
             onEnterSent: { paneID in
                 MainActor.assumeIsolated { relay.target?.onEnterSent?(paneID) }
             }
-        ), zoomOwner: zoomOwner, kittyImageSource: kittyImageSource)
+        ), zoomOwner: zoomOwner, kittyImageSource: kittyImageSource, kittyImageKeeping: kittyImageKeeping)
         self.controller = controller
         self.link = TmuxSessionLink(controller: controller, transport: transport)
         relay.target = self

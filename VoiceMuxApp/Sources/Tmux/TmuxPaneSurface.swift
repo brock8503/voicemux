@@ -76,6 +76,7 @@ final class TmuxPaneSurface: TerminalPaneInputSink {
     func screenSurface(id: UUID) -> GhosttyManagedSurface {
         let surface = renderer.screenSurface(id: id, inputSink: self)
         surface.logPaneID = paneID.rawValue
+        surface.restoreMissingImages = { [binding] ids, completion in binding.restoreKittyImages(ids, completion: completion) }
         return surface
     }
 
@@ -109,6 +110,10 @@ private final class RendererBinding: TerminalPaneRendererFence {
     init(controller: TmuxSessionController, paneID: TmuxPaneID) {
         self.controller = controller
         self.paneID = paneID
+    }
+
+    func restoreKittyImages(_ ids: Set<UInt32>, completion: @escaping @MainActor @Sendable (Set<UInt32>) -> Void) {
+        controller.restoreKittyImages(ids, pane: paneID, completion: completion)
     }
 
     func registerRenderer(

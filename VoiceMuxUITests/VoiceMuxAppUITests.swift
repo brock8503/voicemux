@@ -4046,6 +4046,39 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
     }
 
+    /// A relaunch: tmux keeps no upload and the app's memory is gone with it, so picture 23 comes back from the
+    /// phone's own copy, kept when it first arrived, and is never missing.
+    @MainActor
+    func testAPictureComesBackAfterARelaunch() throws {
+        app.launchEnvironment["VOICEMUX_DEBUG_SERVER_ID"] = "6F0E2B5C-3A1D-4E8B-9C7F-2D4A6B8E0F13"
+        app.launchEnvironment["VOICEMUX_UI_TEST_KITTY_CACHE"] = "reset"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PICTURE"] = "23"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        RunLoop.current.run(until: Date().addingTimeInterval(4))
+        XCTAssertEqual(missingPictureLogLines(), [], "the picture was missing before the relaunch")
+
+        app.terminate()
+        app.launchEnvironment["VOICEMUX_UI_TEST_KITTY_CACHE"] = nil
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PICTURE"] = nil
+        // The same placeholders come back with the pane, with no upload: tmux kept none.
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE"] = "23"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        let restored = NSPredicate { [unowned self] _, _ in !logLines(of: "kittyImages.restoredFromDisk").isEmpty }
+        let result = XCTWaiter.wait(for: [expectation(for: restored, evaluatedWith: nil)], timeout: 15)
+        XCTAssertEqual(result, .completed, "not restored: \(logLines(of: "kittyImages.restoreSkipped"))")
+        XCTAssertTrue(
+            logLines(of: "kittyImages.restoredFromDisk").first?.contains(" kittyImages.restoredFromDisk images=1 ") == true,
+            "\(logLines(of: "kittyImages.restoredFromDisk"))"
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        attach(app.screenshot(), named: "picture-after-relaunch")
+        XCTAssertEqual(missingPictureLogLines(), [], "the picture was missing after the relaunch")
+    }
+
     /// Picture 23 arrives in pane 0, `reconnect` loses the connection and gets it back, and then the new client
     /// says it took one upload, and no picture is ever missing.
     @MainActor

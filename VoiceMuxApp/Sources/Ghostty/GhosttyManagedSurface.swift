@@ -192,6 +192,9 @@ final class GhosttyManagedSurface {
 
     /// The tmux pane this surface shows, for its log lines (`TmuxPaneSurface` sets it).
     var logPaneID: UInt64?
+    /// Puts back pictures the pane shows placeholders for from the phone's own copy (`TmuxPaneSurface` sets it):
+    /// given the ids newly found missing, it calls back with those it has no copy of, which are then logged.
+    var restoreMissingImages: ((Set<UInt32>, @escaping @MainActor @Sendable (Set<UInt32>) -> Void) -> Void)?
     private var isMissingImageCheckScheduled = false
     /// The pictures the last check found missing, so each is logged once while it stays on screen.
     private var missingImageIDs: Set<UInt32> = []
@@ -212,14 +215,21 @@ final class GhosttyManagedSurface {
     private func checkMissingImages() {
         guard rendererIsAvailable, let images = controlSurface.missingImages() else { return }
         let ids = Set(images.map(\.imageID))
-        for id in ids.subtracting(missingImageIDs).sorted() {
+        let newlyMissing = ids.subtracting(missingImageIDs)
+        missingImageIDs = ids
+        guard !newlyMissing.isEmpty else { return }
+        guard let restoreMissingImages else { return logImagesNotReceived(newlyMissing) }
+        restoreMissingImages(newlyMissing) { [weak self] unrestored in self?.logImagesNotReceived(unrestored) }
+    }
+
+    private func logImagesNotReceived(_ ids: Set<UInt32>) {
+        for id in ids.sorted() {
             VoiceMuxLog.warning(.terminal, "kittyImage.notReceived", [
                 "reason": "placeholders_without_image",
                 "image": Int(id),
                 "pane": logPaneID.map(String.init) ?? "none",
             ])
         }
-        missingImageIDs = ids
     }
 
     @discardableResult

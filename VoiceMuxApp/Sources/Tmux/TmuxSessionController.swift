@@ -135,6 +135,15 @@ final class TmuxSessionController: @unchecked Sendable {
         case down
     }
 
+    /// Where a controller keeps its panes' kitty uploads on the phone: the cache, and the saved server they come
+    /// through. The tmux server and session come with the attach (`TmuxServerIdentity`); with none, nothing is kept.
+    struct KittyImageKeeping: Sendable {
+        let cache: KittyImageDiskCache
+        let serverID: UUID
+        /// The server's address, host and port: part of the cache's scope, hashed before it is written.
+        let host: String
+    }
+
     struct ClientSize: Sendable, Equatable {
         let cols: UInt32
         let rows: UInt32
@@ -335,6 +344,13 @@ final class TmuxSessionController: @unchecked Sendable {
     private var clearScanner = TmuxClearScanner()
     private var pauseScanner = TmuxPauseScanner()
     private var kittyUploadScanner = TmuxKittyUploadScanner()
+    private let kittyImageKeeping: KittyImageKeeping?
+    /// The kept uploads' scope for this attach, once its tmux server and session are known.
+    private var kittyCacheScope: KittyImageCacheScope?
+    /// Where the fed stream stands, so a kept upload goes in only between tmux's own lines.
+    private var lineFraming = TmuxControlLineFraming()
+    /// Kept uploads read back for panes that show them missing, waiting for a line's start outside a reply.
+    private var pendingKittyRestores: [(pane: TmuxPaneID, uploads: [KittySavedUpload])] = []
     private var requestsByToken: [UInt64: OutstandingRequest] = [:]
     private var deferredNavigationIntent: NavigationIntent?
     private var successfulMutationRequiredAfterRevision: UInt64?
@@ -392,6 +408,7 @@ final class TmuxSessionController: @unchecked Sendable {
         callbacks: Callbacks,
         zoomOwner: TmuxZoomOwner? = nil,
         kittyImageSource: TmuxSessionController? = nil,
+        kittyImageKeeping: KittyImageKeeping? = nil,
         queue: DispatchQueue = DispatchQueue(label: "voicemux.tmux.session.writer"),
         renderHoldTimeout: DispatchTimeInterval = TmuxSessionController.defaultRenderHoldTimeout,
         kittyDonorHoldLimit: DispatchTimeInterval = TmuxSessionController.defaultKittyDonorHoldLimit
@@ -399,6 +416,7 @@ final class TmuxSessionController: @unchecked Sendable {
         self.callbacks = callbacks
         kittyImageSource?.claimKittyDonor()
         kittyPredecessor = kittyImageSource
+        self.kittyImageKeeping = kittyImageKeeping
         self.kittyDonorHoldLimit = kittyDonorHoldLimit
         self.zoomOwner = zoomOwner
         zoomCommands = TmuxZoomCommands(owner: zoomOwner)
@@ -489,6 +507,11 @@ final class TmuxSessionController: @unchecked Sendable {
             client = created
             madeClient = true
             attachedServer = serverIdentity
+            if let kittyImageKeeping, let serverIdentity {
+                kittyCacheScope = KittyImageCacheScope(
+                    serverID: kittyImageKeeping.serverID, host: kittyImageKeeping.host, server: serverIdentity
+                )
+            }
             takeKittyImages(into: created)
             applyPrediction(to: created)
             publishState(.attaching)
@@ -736,14 +759,19 @@ final class TmuxSessionController: @unchecked Sendable {
                 DispatchQueue.main.async { for paneID in paused { self.callbacks.onPanePaused(paneID) } }
             }
             let kittyEvents = kittyUploadScanner.scan(data)
-            if !kittyEvents.isEmpty { callbacks.onKittyUploads(kittyEvents) }
-            let result = data.withUnsafeBytes { bytes in
+            if !kittyEvents.isEmpty {
+                keepKittyUploads(kittyEvents)
+                callbacks.onKittyUploads(kittyEvents)
+            }
+            lineFraming.scan(data)
+            var result = data.withUnsafeBytes { bytes in
                 ghostty_tmux_client_feed(
                     client,
                     bytes.bindMemory(to: UInt8.self).baseAddress,
                     bytes.count
                 )
             }
+            if result == GHOSTTY_TMUX_RESULT_OK { result = feedPendingKittyRestores(to: client) }
             if state == .attaching {
                 publishState(.syncing)
             }
@@ -756,6 +784,101 @@ final class TmuxSessionController: @unchecked Sendable {
                 return
             }
         }
+    }
+
+    // MARK: Kept kitty uploads
+
+    /// Keeps the uploads the panes' output finished on the phone, and forgets the ones their programs deleted.
+    private func keepKittyUploads(_ events: [TmuxKittyUploadScanner.Event]) {
+        preconditionOnWriterQueue()
+        guard let kittyImageKeeping, let kittyCacheScope else { return }
+        let cache = kittyImageKeeping.cache
+        for event in events {
+            switch event {
+            case .upload(let pane, let imageID, let passthroughs):
+                cache.store(passthroughs, imageID: imageID, pane: pane, scope: kittyCacheScope)
+            case .deleted(let pane, let imageID):
+                cache.drop(imageID: imageID, pane: pane, scope: kittyCacheScope)
+            case .deletedAll(let pane):
+                cache.dropPane(pane, scope: kittyCacheScope)
+            }
+        }
+    }
+
+    /// Puts back, from the phone's own copy, the kitty pictures `pane` shows placeholders for but has no upload of
+    /// (a relaunch, or a reconnect with nothing to carry): each is fed as tmux's own `%output` lines for the pane, at
+    /// a line's start outside a reply. Calls back on main with the ids it has no copy of.
+    func restoreKittyImages(
+        _ imageIDs: Set<UInt32>,
+        pane: TmuxPaneID,
+        completion: @escaping @MainActor @Sendable (Set<UInt32>) -> Void
+    ) {
+        queue.async { [self] in
+            func finish(_ unrestored: Set<UInt32>) {
+                DispatchQueue.main.async { MainActor.assumeIsolated { completion(unrestored) } }
+            }
+            guard client != nil, !shuttingDown else { return finish(imageIDs) }
+            guard let kittyImageKeeping, let kittyCacheScope else {
+                VoiceMuxLog.info(.terminal, "kittyImages.restoreSkipped", [
+                    "reason": kittyImageKeeping == nil ? "not_kept" : "server_unknown",
+                    "images": imageIDs.count, "pane": pane.rawValue,
+                ])
+                return finish(imageIDs)
+            }
+            var uploads: [KittySavedUpload] = []
+            var unrestored: Set<UInt32> = []
+            for imageID in imageIDs.sorted() {
+                if let upload = kittyImageKeeping.cache.savedUpload(imageID: imageID, pane: pane, scope: kittyCacheScope) {
+                    uploads.append(upload)
+                } else {
+                    unrestored.insert(imageID)
+                }
+            }
+            if uploads.isEmpty {
+                VoiceMuxLog.info(.terminal, "kittyImages.restoreSkipped", [
+                    "reason": "not_saved", "images": imageIDs.count, "pane": pane.rawValue,
+                ])
+            } else {
+                pendingKittyRestores.append((pane, uploads))
+                if let client {
+                    let result = feedPendingKittyRestores(to: client)
+                    if result != GHOSTTY_TMUX_RESULT_OK { handleClientFailure(result) }
+                }
+            }
+            finish(unrestored)
+        }
+    }
+
+    /// Feeds the kept uploads waiting for a line's start outside a reply, if the stream is at one.
+    private func feedPendingKittyRestores(to client: ghostty_tmux_client_t) -> ghostty_tmux_result_e {
+        preconditionOnWriterQueue()
+        guard !pendingKittyRestores.isEmpty, lineFraming.acceptsLine else { return GHOSTTY_TMUX_RESULT_OK }
+        let restores = pendingKittyRestores
+        pendingKittyRestores.removeAll()
+        for (pane, uploads) in restores {
+            var lines = Data()
+            let header = Data("%output %\(pane.rawValue) ".utf8)
+            for upload in uploads {
+                for payload in upload.payloads {
+                    lines.append(header)
+                    lines.append(payload)
+                    lines.append(UInt8(ascii: "\n"))
+                }
+            }
+            let result = lines.withUnsafeBytes { bytes in
+                ghostty_tmux_client_feed(client, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
+            }
+            guard result == GHOSTTY_TMUX_RESULT_OK else {
+                VoiceMuxLog.warning(.terminal, "kittyImages.restoreFailed", [
+                    "result": result.rawValue, "images": uploads.count, "pane": pane.rawValue,
+                ])
+                return result
+            }
+            VoiceMuxLog.info(.terminal, "kittyImages.restoredFromDisk", [
+                "images": uploads.count, "bytes": uploads.reduce(0) { $0 + $1.bytes }, "pane": pane.rawValue,
+            ])
+        }
+        return GHOSTTY_TMUX_RESULT_OK
     }
 
     @discardableResult
@@ -891,6 +1014,7 @@ final class TmuxSessionController: @unchecked Sendable {
             renderHolds.removeValue(forKey: paneID)
             renderHoldGenerations.removeValue(forKey: paneID)
             kittyUploadScanner.forget(paneID)
+            if let kittyImageKeeping, let kittyCacheScope { kittyImageKeeping.cache.dropPane(paneID, scope: kittyCacheScope) }
         }
         let didBecomeReady = state != .ready
         VoiceMuxLog.info(.tmux, "topology", [

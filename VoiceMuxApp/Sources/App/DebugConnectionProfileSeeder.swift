@@ -34,6 +34,8 @@ enum DebugConnectionProfileSeeder {
         static let credentialsFile = "VOICEMUX_DEBUG_CREDENTIALS_FILE"
         static let sessionName = "VOICEMUX_DEBUG_TMUX_SESSION"
         static let tmuxExecutablePath = "VOICEMUX_DEBUG_TMUX_EXECUTABLE_PATH"
+        /// The seeded server's id, so a relaunch seeds the same server (whose kept kitty uploads are its own).
+        static let serverID = "VOICEMUX_DEBUG_SERVER_ID"
     }
 
     /// A JSON file holding the credential, such as the live UI tests' SSH
@@ -95,7 +97,7 @@ enum DebugConnectionProfileSeeder {
 
         switch TmuxConnectionDraftValidator.validate(
             draft,
-            existingServerID: existingProfile?.0.id,
+            existingServerID: existingProfile?.0.id ?? environment[Key.serverID].flatMap(UUID.init(uuidString:)),
             existingWorkspaceID: existingProfile?.1.id
         ) {
         case .invalid(let validation):

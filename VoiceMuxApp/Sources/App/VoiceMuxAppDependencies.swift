@@ -759,6 +759,10 @@ struct VoiceMuxAppDependencies: Sendable {
         let scriptedAgent = uiTestingScriptedAgent()
         // A test that changes windows and panes has a simulated server that answers what it is asked.
         let simulatedTmux = SimulatedTmuxServer(environment: VoiceMuxProcessEnvironment.current)
+        // The kept kitty uploads outlive a launch; a test that relaunches starts with none.
+        if VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_KITTY_CACHE"] == "reset" {
+            KittyImageDiskCache.shared.dropAll()
+        }
         // A simulated server keeps every pane of a window on screen unless its test asks for the zoom.
         let defaultZoomMultipaneWindows = simulatedTmux.map(\.zoomsMultipaneWindows) ?? deviceDefaultZoomMultipaneWindows
 

@@ -228,6 +228,7 @@ final class VoiceMuxLogTestTap: @unchecked Sendable {
         "pane.slid", "pane.slideAnimated",
         "clientSize.policy",
         "kittyImage.notReceived", "kittyImages.carried", "kittyImages.carrySkipped",
+        "kittyImages.restoredFromDisk", "kittyImages.restoreSkipped",
     ]
     /// How many lines are kept; the oldest go first.
     static let limit = 150
