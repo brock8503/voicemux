@@ -83,7 +83,7 @@ struct ShellHistoryMenuButton: View {
             // few show under the header, and the rest under Older, so the menu opens on the newest with the header
             // in view rather than scrolled away from it (UIKit shows about a dozen rows before it scrolls).
             func action(_ command: String) -> UIAction {
-                UIAction(title: Self.menuTitle(command)) { _ in pick(command) }
+                Self.styled(UIAction(title: Self.menuTitle(command)) { _ in pick(command) })
             }
             var commands: [UIMenuElement] = history.entries.prefix(Self.shownCommands).map(action)
             if history.entries.count > Self.shownCommands {
@@ -97,6 +97,22 @@ struct ShellHistoryMenuButton: View {
             let header = ShellHistory.header(shell: history.shell, serverName: serverName, limit: cache.historyLimit)
             return [UIMenu(title: header, options: .displayInline, children: commands)]
         }
+    }
+
+    /// A command's row in the terminal's face at footnote size, so more of it fits on each of its two lines, cut in
+    /// the middle when it's longer, keeping its start and its end. UIKit's menus take no font, so the row's title is
+    /// given as attributed text through `attributedTitle`, when the action has it; without it the row keeps the
+    /// menu's own font.
+    static func styled(_ action: UIAction) -> UIAction {
+        guard action.responds(to: NSSelectorFromString("setAttributedTitle:")) else { return action }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingMiddle
+        let title = NSAttributedString(
+            string: action.title,
+            attributes: [.font: VoiceMuxFont.uiFont(.footnote), .paragraphStyle: paragraph]
+        )
+        action.setValue(title, forKey: "attributedTitle")
+        return action
     }
 
     private static func note(_ title: String) -> UIAction {
