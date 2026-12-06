@@ -40,8 +40,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     @MainActor
     func testBaselineFullClearWhileScrolledUp() throws {
         launch(redraw: "clear_3j_after=16", scrollback: 600)
-        terminal.swipeDown(velocity: .slow)
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        try scrollUpIntoHistory(atLeast: 1, maxSwipes: 4)
         let before = try readRows()
         XCTAssertGreaterThan(before.rowsAboveBottom, 0, "the swipe didn't scroll the pane up: \(before)")
         attachScreenshot("before-clear")
@@ -73,9 +72,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     @MainActor
     func testAFullClearKeepsTheScrolledPlace() throws {
         launch(redraw: "clear_3j_after=\(Self.scrolledClearAfter)", scrollback: 600, settle: 0)
-        terminal.swipeDown(velocity: .slow)
-        terminal.swipeDown(velocity: .slow)
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        try scrollUpIntoHistory(screens: 2, maxSwipes: 6)
         let before = try readRows()
         let mark = try eventMark()
         XCTAssertGreaterThanOrEqual(
@@ -136,6 +133,10 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     private static let scrolledClearAfter = 22
     /// The busy pane's bottom line then: 600 lines of scrollback, then a line every 100 ms.
     private static let scrolledClearBottomLine = 600 + 10 * scrolledClearAfter
+    /// When the scrolled-up reconnect tests' connection drops, in seconds after the attach: after the swipes that
+    /// reach the history, which take two with the tall screen on (the first stays in the tall grid's region), about
+    /// 4 s each here. At 16 s the drop came and went while the second swipe was still being read.
+    private static let scrolledDropAfter = 24
 
     /// Ink's full clear (`ESC[3J`) at the bottom, and its reprint over 1.5 s: the pane holds the frame it showed
     /// from the clear until the reprint is done, so no screen of the reprint shows.
@@ -546,12 +547,11 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// with few reapplications and no visible jump.
     @MainActor
     func testBaselineReconnectWithSpinner() throws {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "16"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "\(Self.scrolledDropAfter)"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PRINT_DURING_DROP"] = "25"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DISTURB_AFTER_RECONNECT"] = "1"
         launch(redraw: "spinner_fps=12", scrollback: 600)
-        terminal.swipeDown(velocity: .slow)
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        try scrollUpIntoHistory(atLeast: 1, maxSwipes: 4)
         let before = try readRows()
         XCTAssertGreaterThan(before.rowsAboveBottom, 0, "the swipe didn't scroll the pane up: \(before)")
         let mark = try eventMark()
@@ -584,10 +584,9 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// screen gives way, the rows are on screen and nothing needs moving.
     @MainActor
     func testReconnectWhileScrolledUpWithASpinnerShowsOnePosition() throws {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "16"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "\(Self.scrolledDropAfter)"
         launch(redraw: "spinner_fps=12", scrollback: 600)
-        terminal.swipeDown(velocity: .slow)
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        try scrollUpIntoHistory(atLeast: 1, maxSwipes: 4)
         let before = try readRows()
         XCTAssertGreaterThan(before.rowsAboveBottom, 0, "the swipe didn't scroll the pane up: \(before)")
         let mark = try eventMark()
@@ -632,14 +631,13 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// at most three times, and nothing moves the viewport while no frame covers it.
     @MainActor
     func testReconnectWhileScrolledUpDoesNotJump() throws {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "16"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "\(Self.scrolledDropAfter)"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PRINT_DURING_DROP"] = "25"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DISTURB_AFTER_RECONNECT"] = "1"
         // Shows `terminal.reconnect.kept` while the last screen is kept.
         app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_POSITION"] = "1"
         launch(redraw: "spinner_fps=12", scrollback: 600)
-        terminal.swipeDown(velocity: .slow)
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        try scrollUpIntoHistory(atLeast: 1, maxSwipes: 4)
         let before = try readRows()
         XCTAssertGreaterThan(before.rowsAboveBottom, 0, "the swipe didn't scroll the pane up: \(before)")
         let mark = try eventMark()
@@ -1023,6 +1021,25 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             offsetSets = head.first { $0.hasPrefix("sets=") }.flatMap { Int($0.dropFirst("sets=".count)) } ?? 0
             unheldOffsetSets = head.first { $0.hasPrefix("unheld=") }.flatMap { Int($0.dropFirst("unheld=".count)) } ?? 0
             rows = Array(lines.dropFirst())
+        }
+    }
+
+    /// Slow swipes down the terminal, a second apart, until the pane's history is scrolled at least `rows` rows up
+    /// (and `screens` times the pane's length) or `maxSwipes` are spent (the caller's assertion then fails with its own message). With the tall screen on,
+    /// the first rows of an upward drag scroll the tall grid's region of the document, not the history, by design,
+    /// so one swipe that used to reach the history may not; with it off, the swipes the test always made are enough.
+    @MainActor
+    private func scrollUpIntoHistory(atLeast rows: Int = 1, screens: Int = 0, maxSwipes: Int) throws {
+        for swipe in 1...maxSwipes {
+            terminal.swipeDown(velocity: .slow)
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            let now = try readRows()
+            let want = max(rows, screens * now.length)
+            let document = try readDocument()
+            print("scrollUpIntoHistory: swipe \(swipe): rowsAboveBottom=\(now.rowsAboveBottom) (want \(want))"
+                + " travel=\(document["travel"] ?? -1) gridRest=\(document["gridRest"] ?? -1)"
+                + " offsetY=\(document["offsetY"] ?? -1) \(now)")
+            if now.rowsAboveBottom >= want { return }
         }
     }
 
