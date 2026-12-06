@@ -11,6 +11,8 @@ protocol TmuxControlTransport: Sendable {
     func start(initialViewport: TmuxControlViewport?) async throws
     func send(_ data: Data) async throws
     func close(disposition: TmuxControlTransportCloseDisposition) async
+    /// After `start`: the tmux server and session the channel attached to, when the transport can tell.
+    func serverIdentity() async -> TmuxServerIdentity?
 }
 
 protocol TmuxControlTransportLivenessChecking: Sendable {
@@ -35,4 +37,5 @@ enum TmuxControlTransportCloseDisposition: Equatable, Sendable {
 
 extension TmuxControlTransport {
     func prepare() async {}
+    func serverIdentity() async -> TmuxServerIdentity? { nil }
 }

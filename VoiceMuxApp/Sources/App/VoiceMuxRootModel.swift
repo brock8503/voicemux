@@ -3180,12 +3180,17 @@ final class VoiceMuxRootModel: ObservableObject {
             var carriedClientSize: TmuxSessionController.ClientSize?
             // Whether that size was for a split window, so the replacement keeps it until tmux's topology comes.
             var carriedWindowIsSplit: Bool?
-            // tmux keeps no kitty image data, so the new client takes the images the previous one was sent.
+            // tmux keeps no kitty image data, so the new client takes the images the previous one was sent. The
+            // previous controller keeps its client for it past its own stop (`TmuxSessionController.takeKittyImages`).
             var kittyImageSource: TmuxSessionController?
             if case .tmux(let previousModel)? = previous {
                 carriedClientSize = previousModel.carriedClientSize
                 carriedWindowIsSplit = previousModel.clientSizePolicy?.isSplit
                 kittyImageSource = previousModel.session?.controller
+                if kittyImageSource == nil {
+                    // Stopped before it was replaced, so its client and the kitty uploads in it are gone.
+                    VoiceMuxLog.warning(.reconnect, "kittyImages.carrySkipped", ["reason": "no_source", "hops": 0])
+                }
             }
             let transportFactory: TmuxScreenModel.TransportFactory = { [preparedTransportCoordinator] target in
                 preparedTransportCoordinator.claimOrCreateTransport(for: target)

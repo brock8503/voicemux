@@ -375,6 +375,10 @@ actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenes
         )
     }
 
+    func serverIdentity() async -> TmuxServerIdentity? {
+        connection?.serverIdentity
+    }
+
     func send(_ data: Data) async throws {
         guard !data.isEmpty else { return }
         guard !isClosed else { throw SSHTmuxControlTransportError.closed }
@@ -571,13 +575,17 @@ private func traceControlByteChunk(
 private final class SSHTmuxControlConnection: @unchecked Sendable {
     private let execConnection: VoiceMuxSSHExecConnection
     private let viewportTraceState: SSHTmuxControlViewportTraceState
+    /// The tmux server and session the launch script found before tmux started.
+    let serverIdentity: TmuxServerIdentity?
 
     init(
         execConnection: VoiceMuxSSHExecConnection,
-        viewportTraceState: SSHTmuxControlViewportTraceState
+        viewportTraceState: SSHTmuxControlViewportTraceState,
+        serverIdentity: TmuxServerIdentity?
     ) {
         self.execConnection = execConnection
         self.viewportTraceState = viewportTraceState
+        self.serverIdentity = serverIdentity
     }
 
     var isControlChannelActive: Bool {
@@ -753,7 +761,8 @@ private enum SSHTmuxControlBootstrap {
 
         return SSHTmuxControlConnection(
             execConnection: execConnection,
-            viewportTraceState: viewportTraceState
+            viewportTraceState: viewportTraceState,
+            serverIdentity: router.serverIdentity
         )
     }
 

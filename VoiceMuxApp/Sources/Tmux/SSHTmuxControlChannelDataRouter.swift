@@ -135,11 +135,21 @@ final class SSHTmuxControlChannelDataRouter: @unchecked Sendable {
     /// can span chunks, so it is held back until the line ends.
     private var candidateLine: Data?
     private var startupDiagnostics = SSHTmuxStartupDiagnosticsAccumulator()
+    /// The end of the startup output, where the launch script prints the server's identity just before tmux starts.
+    private var startupTail = Data()
+    private var foundServerIdentity: TmuxServerIdentity?
+    private static let startupTailLimit = 1024
 
     var diagnostics: SSHTmuxStartupDiagnostics? {
         lock.withLock {
             startupDiagnostics.snapshot()
         }
+    }
+
+    /// The tmux server and session the launch script found, read once the protocol starts; nil before then, or when
+    /// it printed none.
+    var serverIdentity: TmuxServerIdentity? {
+        lock.withLock { foundServerIdentity }
     }
 
     func route(
@@ -189,7 +199,9 @@ final class SSHTmuxControlChannelDataRouter: @unchecked Sendable {
             if byte == UInt8(ascii: "\n") {
                 candidateLine = nil
                 if Self.isReplyGuard(line) {
-                    startupDiagnostics.recordStartupOutput(startupOutput)
+                    recordStartupOutput(startupOutput)
+                    foundServerIdentity = TmuxServerIdentity.parse(startupOutput: startupTail)
+                    startupTail = Data()
                     line.append(contentsOf: data[data.index(after: index)...])
                     return line
                 }
@@ -201,8 +213,16 @@ final class SSHTmuxControlChannelDataRouter: @unchecked Sendable {
                 candidateLine = line
             }
         }
-        startupDiagnostics.recordStartupOutput(startupOutput)
+        recordStartupOutput(startupOutput)
         return nil
+    }
+
+    private func recordStartupOutput(_ output: Data) {
+        startupDiagnostics.recordStartupOutput(output)
+        startupTail.append(output)
+        if startupTail.count > Self.startupTailLimit {
+            startupTail = Data(startupTail.suffix(Self.startupTailLimit))
+        }
     }
 
     /// Reads a line the way the native parser reads a reply guard:

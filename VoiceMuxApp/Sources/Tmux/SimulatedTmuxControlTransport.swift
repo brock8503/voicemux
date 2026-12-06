@@ -275,6 +275,11 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         }
     }
 
+    /// One server and session for every connection, as a reconnect to the same tmux finds.
+    func serverIdentity() async -> TmuxServerIdentity? {
+        SimulatedTmuxServer.identity
+    }
+
     func close(disposition: TmuxControlTransportCloseDisposition) async {
         finished = true
         continuation.finish()
@@ -401,6 +406,28 @@ struct SimulatedTmuxServer: Sendable {
     /// A kitty picture's id whose placeholder cells the first pane prints with no upload before them, as a pane
     /// recaptured after tmux paused it shows (`VOICEMUX_UI_TEST_TMUX_LOST_PICTURE`).
     var lostPictureID: UInt8?
+    /// The first connection also sends the picture's upload before its placeholders, as kitty-img does through
+    /// tmux's passthrough (`VOICEMUX_UI_TEST_TMUX_PICTURE`, the picture's id): tmux keeps none of it, so a
+    /// reconnect's capture brings back only the placeholders.
+    var uploadsPicture = false
+
+    /// The server's pid and session (`$42`, as `greeting` names it).
+    static let identity = TmuxServerIdentity(serverPID: 4242, sessionID: 42, sessionCreated: 1_765_000_000)
+
+    /// A 4 by 4 PNG, which `uploadsPicture` sends.
+    static let picturePNG = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEUlEQVR4nGP477AAjhiI4wAAELEd8eb41x8AAAAASUVORK5CYII="
+
+    /// The upload of picture `id`, a virtual placement 12 cells by 3, wrapped for tmux's passthrough and written as
+    /// tmux writes `%output`: control characters and backslashes in three-digit octal.
+    static func pictureUpload(id: UInt8) -> String {
+        let command = "\u{1b}_Ga=T,U=1,q=2,f=100,i=\(id),c=12,r=3;\(picturePNG)\u{1b}\\"
+        let wrapped = "\u{1b}Ptmux;" + command.replacingOccurrences(of: "\u{1b}", with: "\u{1b}\u{1b}") + "\u{1b}\\"
+        return wrapped.utf8.map { byte in
+            byte < 0x20 || byte == UInt8(ascii: "\\")
+                ? "\\" + String(repeating: "0", count: 3 - String(byte, radix: 8).count) + String(byte, radix: 8)
+                : String(UnicodeScalar(byte))
+        }.joined()
+    }
 
     /// What `disturbsAfterReconnect` sends, each after the delay before it: a pause of every pane, then each
     /// pane's last two lines erased and printed again, three times. The panes end as they were.
@@ -477,6 +504,10 @@ struct SimulatedTmuxServer: Sendable {
         wrapsPathItself = ["1", "bare"].contains(environment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"])
         wrapsPathBare = environment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"] == "bare"
         lostPictureID = environment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE"].flatMap(UInt8.init)
+        if let picture = environment["VOICEMUX_UI_TEST_TMUX_PICTURE"].flatMap(UInt8.init) {
+            lostPictureID = picture
+            uploadsPicture = true
+        }
         if let commands = environment["VOICEMUX_UI_TEST_TMUX_PANE_COMMANDS"].flatMap({
             try? JSONDecoder().decode([String: String].self, from: Data($0.utf8))
         }) {
@@ -526,7 +557,8 @@ struct SimulatedTmuxServer: Sendable {
             let row = "\\033[38;5;\(lostPictureID)m" + String(repeating: "\u{10EEEE}", count: 12) + "\\033[39m\\015\\012"
             let before = scrollbackLines > 0 ? (1...scrollbackLines).map { line($0, of: pane) + "\\015\\012" }.joined() : ""
             let after = scrollbackLines > 0 ? (1...12).map { "after \($0)\\015\\012" }.joined() : ""
-            return "%output %\(pane) " + before + "$ kitty-img photo.png\\015\\012" + String(repeating: row, count: 3)
+            let upload = uploadsPicture ? Self.pictureUpload(id: lostPictureID) : ""
+            return "%output %\(pane) " + before + "$ kitty-img photo.png\\015\\012" + upload + String(repeating: row, count: 3)
                 + after + "$ \n"
         }
         guard scrollbackLines > 0 else { return "" }

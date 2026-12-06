@@ -1,7 +1,9 @@
 /// The commands that run tmux on a server, through `RemoteProgramCommand`: the SSH login shell only parses
 /// the wrapper, so fish and csh need not understand POSIX syntax.
 enum SSHTmuxControlCommandBuilder {
-    /// `=` makes tmux match the name exactly; without it, tmux takes a session whose name starts with it.
+    /// `=` makes tmux match the name exactly; without it, tmux takes a session whose name starts with it. Before
+    /// attaching, the script prints the server's identity (`TmuxServerIdentity.format`), which the channel's router
+    /// reads from the output before tmux's protocol.
     static func controlSessionCommand(
         tmuxExecutable: String,
         sessionName: String,
@@ -21,6 +23,9 @@ enum SSHTmuxControlCommandBuilder {
                 "TERM=xterm-256color",
                 "export TERM",
                 #"session=$(printf %b "$2")"#,
+                // Which server and session this is, for a reconnect's kitty carry (`TmuxServerIdentity`): `=name:`
+                // names the session exactly; an absent one prints empty fields, which don't parse.
+                #""$resolved" display-message -p -t "=$session:" "\#(TmuxServerIdentity.format)" 2> /dev/null"#,
                 open,
             ]
         )

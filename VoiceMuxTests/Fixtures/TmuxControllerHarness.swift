@@ -7,6 +7,9 @@ import XCTest
 /// hydrated control-mode attach and inspect what it writes.
 @MainActor
 class TmuxControllerTestCase: XCTestCase {
+    /// The tmux server and session every harness controller attaches to, unless a test says otherwise.
+    static let server = TmuxServerIdentity(serverPID: 100, sessionID: 42, sessionCreated: 1_765_000_000)
+
     struct ReadyControllerHarness {
         let runtime: GhosttyKitRuntime
         let controller: TmuxSessionController
@@ -33,7 +36,9 @@ class TmuxControllerTestCase: XCTestCase {
         zoomOwner: TmuxZoomOwner? = nil,
         zoomMarks: String = "",
         kittyImageSource: TmuxSessionController? = nil,
-        renderHoldTimeout: DispatchTimeInterval = TmuxSessionController.defaultRenderHoldTimeout
+        serverIdentity: TmuxServerIdentity? = TmuxControllerTestCase.server,
+        renderHoldTimeout: DispatchTimeInterval = TmuxSessionController.defaultRenderHoldTimeout,
+        kittyDonorHoldLimit: DispatchTimeInterval = TmuxSessionController.defaultKittyDonorHoldLimit
     ) async throws -> ReadyControllerHarness {
         let harness = try await hydratingController(
             listWindowsBody: listWindowsBody,
@@ -41,7 +46,9 @@ class TmuxControllerTestCase: XCTestCase {
             callbacks: callbacks,
             zoomOwner: zoomOwner,
             kittyImageSource: kittyImageSource,
-            renderHoldTimeout: renderHoldTimeout
+            serverIdentity: serverIdentity,
+            renderHoldTimeout: renderHoldTimeout,
+            kittyDonorHoldLimit: kittyDonorHoldLimit
         )
         let hydration = harness.hydrationCommands.enumerated()
             .map { index, command in
@@ -68,7 +75,10 @@ class TmuxControllerTestCase: XCTestCase {
         callbacks: TmuxSessionController.Callbacks = .init(),
         zoomOwner: TmuxZoomOwner? = nil,
         kittyImageSource: TmuxSessionController? = nil,
-        renderHoldTimeout: DispatchTimeInterval = TmuxSessionController.defaultRenderHoldTimeout
+        serverIdentity: TmuxServerIdentity? = TmuxControllerTestCase.server,
+        renderHoldTimeout: DispatchTimeInterval = TmuxSessionController.defaultRenderHoldTimeout,
+        kittyDonorHoldLimit: DispatchTimeInterval = TmuxSessionController.defaultKittyDonorHoldLimit,
+        beforeStart: () async -> Void = {}
     ) async throws -> HydratingControllerHarness {
         let runtime = try GhosttyKitRuntime()
         let recorder = ControllerOutboundRecorder()
@@ -76,7 +86,8 @@ class TmuxControllerTestCase: XCTestCase {
             callbacks: callbacks,
             zoomOwner: zoomOwner,
             kittyImageSource: kittyImageSource,
-            renderHoldTimeout: renderHoldTimeout
+            renderHoldTimeout: renderHoldTimeout,
+            kittyDonorHoldLimit: kittyDonorHoldLimit
         )
         addTeardownBlock {
             await withCheckedContinuation { continuation in
@@ -85,8 +96,9 @@ class TmuxControllerTestCase: XCTestCase {
         }
         controller.setOutboundSink { recorder.append($0) }
         await drain(controller)
+        await beforeStart()
         try await withCheckedThrowingContinuation { continuation in
-            controller.start(initialSize: .init(cols: 83, rows: 44)) { result in
+            controller.start(initialSize: .init(cols: 83, rows: 44), serverIdentity: serverIdentity) { result in
                 continuation.resume(with: result)
             }
         }

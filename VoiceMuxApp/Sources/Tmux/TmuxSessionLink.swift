@@ -76,12 +76,14 @@ actor TmuxSessionLink {
 
         try await transport.start(initialViewport: viewport)
         guard !stopped else { throw LinkError.stopped }
+        let serverIdentity = await transport.serverIdentity()
         try await withCheckedThrowingContinuation { continuation in
             controller.start(
                 initialSize: TmuxSessionController.ClientSize(
                     cols: UInt32(viewport.columns),
                     rows: UInt32(viewport.rows)
-                )
+                ),
+                serverIdentity: serverIdentity
             ) { result in
                 continuation.resume(with: result)
             }

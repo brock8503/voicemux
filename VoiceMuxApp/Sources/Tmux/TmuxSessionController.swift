@@ -298,9 +298,29 @@ final class TmuxSessionController: @unchecked Sendable {
     private var zoomsInFlight: [TmuxWindowID: ZoomInFlight] = [:]
     private var didQueryZoomMarks = false
     private var client: ghostty_tmux_client_t?
+    /// The client, after `shutdown`, while a reconnect's controller may still take its kitty uploads
+    /// (`takeKittyImages`). Nothing else reads it: it is fed nothing and sends nothing.
+    private var clientKeptForSuccessor: ghostty_tmux_client_t?
+    /// Whether this controller ever made its client, so a successor tells one that never connected (whose own
+    /// predecessor still has the uploads) from one whose client is gone.
+    private var madeClient = false
+    /// The tmux server and session the transport attached to, which a successor's must match to take the uploads.
+    private var attachedServer: TmuxServerIdentity?
+    /// Frees a kept client the successor never came for (`kittyDonorHoldLimit`).
+    private var kittyDonorHoldTimer: DispatchSourceTimer?
+    private let kittyDonorHoldLimit: DispatchTimeInterval
+    /// Guards `kittyPredecessor`, `kittyDonorClaims` and `isHeldForSuccessor`, which a successor's init and its
+    /// writer queue reach as well as this controller's.
+    private let kittyDonorLock = NSLock()
     /// The controller a reconnect replaces. tmux keeps no passthrough data, so the kitty images its panes were sent
-    /// are taken from its client as this one starts, for this client's panes to send again as they hydrate.
-    private weak var kittyImageSource: TmuxSessionController?
+    /// are taken from its client as this one starts, for this client's panes to send again as they hydrate. Held
+    /// (with a claim on it) until then, so its client outlives its own shutdown; when it never made a client (a
+    /// reconnect replaced before it connected), the uploads are still its own predecessor's, which it holds in turn.
+    private var kittyPredecessor: TmuxSessionController?
+    /// Successors that may still take this controller's uploads.
+    private var kittyDonorClaims = 0
+    /// `shutdown` ran while claimed, so the client and the predecessor are kept until the last claim goes.
+    private var isHeldForSuccessor = false
     private var state: SessionState = .detached(nil)
     private var topology: TopologySnapshot?
     private var clientSize: ClientSize?
@@ -360,16 +380,22 @@ final class TmuxSessionController: @unchecked Sendable {
     /// the text (4 MB held 5,443 rows of 83 columns), so 6 MB keeps about 8,000 rows at 83 columns and 5,500 at 120:
     /// the captured history with room for what streams in after. 7 panes are at most 42 MB.
     static let maxScrollbackBytes = 6 * 1024 * 1024
+    /// The longest a replaced controller keeps its client for a successor that hasn't taken its kitty uploads: the
+    /// client holds its panes' terminals (each `maxScrollbackBytes` at most) and their uploads (32 MiB each at most).
+    static let defaultKittyDonorHoldLimit: DispatchTimeInterval = .seconds(600)
 
     init(
         callbacks: Callbacks,
         zoomOwner: TmuxZoomOwner? = nil,
         kittyImageSource: TmuxSessionController? = nil,
         queue: DispatchQueue = DispatchQueue(label: "voicemux.tmux.session.writer"),
-        renderHoldTimeout: DispatchTimeInterval = TmuxSessionController.defaultRenderHoldTimeout
+        renderHoldTimeout: DispatchTimeInterval = TmuxSessionController.defaultRenderHoldTimeout,
+        kittyDonorHoldLimit: DispatchTimeInterval = TmuxSessionController.defaultKittyDonorHoldLimit
     ) {
         self.callbacks = callbacks
-        self.kittyImageSource = kittyImageSource
+        kittyImageSource?.claimKittyDonor()
+        kittyPredecessor = kittyImageSource
+        self.kittyDonorHoldLimit = kittyDonorHoldLimit
         self.zoomOwner = zoomOwner
         zoomCommands = TmuxZoomCommands(owner: zoomOwner)
         self.queue = queue
@@ -378,6 +404,7 @@ final class TmuxSessionController: @unchecked Sendable {
 
     deinit {
         assert(client == nil, "TmuxSessionController deinit without shutdown()")
+        assert(clientKeptForSuccessor == nil, "TmuxSessionController deinit while kept for a successor")
     }
 
     func setOutboundSink(_ sink: @escaping @Sendable (Data) -> Void) {
@@ -416,10 +443,11 @@ final class TmuxSessionController: @unchecked Sendable {
     /// becomes the native initial grid and its sole startup refresh-client.
     func start(
         initialSize: ClientSize,
+        serverIdentity: TmuxServerIdentity? = nil,
         completion: @escaping @Sendable (Result<Void, StartError>) -> Void
     ) {
         queue.async { [self] in
-            guard client == nil, !shuttingDown else {
+            guard client == nil, !madeClient, !shuttingDown else {
                 completion(.failure(.alreadyStarted))
                 return
             }
@@ -455,6 +483,8 @@ final class TmuxSessionController: @unchecked Sendable {
                 return
             }
             client = created
+            madeClient = true
+            attachedServer = serverIdentity
             takeKittyImages(into: created)
             applyPrediction(to: created)
             publishState(.attaching)
@@ -462,25 +492,118 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    /// Takes the replaced controller's kitty uploads before any pane of `created` hydrates. The replaced client
-    /// is touched only on its own writer queue; a client already freed has nothing to give.
+    /// Takes the replaced controller's kitty uploads before any pane of `created` hydrates, from the first
+    /// controller back along the reconnects that made a client: one replaced before it connected passes its
+    /// predecessor's on. Only from a client of the same tmux server and session: another server's panes of the same
+    /// ids could show a different picture under the same number. Every way it takes none is logged.
     private func takeKittyImages(into created: ghostty_tmux_client_t) {
         preconditionOnWriterQueue()
-        guard let source = kittyImageSource else { return }
-        kittyImageSource = nil
-        var images: UInt64 = 0
-        var bytes: UInt64 = 0
-        let carry = { () -> ghostty_tmux_result_e? in
-            guard let from = source.client else { return nil }
-            return ghostty_tmux_client_carry_kitty_images(created, from, &images, &bytes)
+        guard var source = kittyDonorLock.withLock({ kittyPredecessor }) else { return }
+        defer { releaseKittyPredecessor() }
+        var hops = 0
+        while true {
+            let step = source.kittyDonorStep(carryingInto: created, attachedTo: attachedServer, from: queue)
+            switch step {
+            case .carried(let result, let images, let bytes):
+                if result == GHOSTTY_TMUX_RESULT_OK {
+                    VoiceMuxLog.info(.reconnect, "kittyImages.carried", ["images": images, "bytes": bytes, "hops": hops])
+                } else {
+                    VoiceMuxLog.warning(.reconnect, "kittyImages.carryFailed", ["result": result.rawValue, "hops": hops])
+                }
+                return
+            case .skipped(let reason):
+                VoiceMuxLog.warning(.reconnect, "kittyImages.carrySkipped", ["reason": reason, "hops": hops])
+                return
+            case .neverConnected(let predecessor):
+                guard let predecessor else {
+                    VoiceMuxLog.warning(.reconnect, "kittyImages.carrySkipped", ["reason": "no_client", "hops": hops])
+                    return
+                }
+                source = predecessor
+                hops += 1
+            }
         }
-        let result = source.queue === queue ? carry() : source.queue.sync(execute: carry)
-        guard let result else { return }
-        if result == GHOSTTY_TMUX_RESULT_OK {
-            VoiceMuxLog.info(.reconnect, "kittyImages.carried", ["images": images, "bytes": bytes])
-        } else {
-            VoiceMuxLog.warning(.reconnect, "kittyImages.carryFailed", ["result": result.rawValue])
+    }
+
+    private enum KittyDonorHold {
+        case none
+        case held
+        case alreadyHeld
+    }
+
+    enum KittyDonorStep {
+        case carried(ghostty_tmux_result_e, images: UInt64, bytes: UInt64)
+        case skipped(String)
+        /// This controller never made a client; its predecessor, if it has one, holds the uploads.
+        case neverConnected(TmuxSessionController?)
+    }
+
+    /// On this controller's writer queue (the caller's, `callerQueue`, waits): gives `target` this controller's
+    /// kitty uploads when its client, live or kept, is of the same server and session as `server`.
+    private func kittyDonorStep(
+        carryingInto target: ghostty_tmux_client_t,
+        attachedTo server: TmuxServerIdentity?,
+        from callerQueue: DispatchQueue
+    ) -> KittyDonorStep {
+        let step = { [self] () -> KittyDonorStep in
+            guard madeClient else {
+                return .neverConnected(kittyDonorLock.withLock { kittyPredecessor })
+            }
+            guard let from = client ?? clientKeptForSuccessor else { return .skipped("source_freed") }
+            guard let server, let attachedServer else { return .skipped("server_unknown") }
+            guard server == attachedServer else { return .skipped("server_changed") }
+            var images: UInt64 = 0
+            var bytes: UInt64 = 0
+            let result = ghostty_tmux_client_carry_kitty_images(target, from, &images, &bytes)
+            return .carried(result, images: images, bytes: bytes)
         }
+        return queue === callerQueue ? step() : queue.sync(execute: step)
+    }
+
+    /// A successor may take this controller's uploads: its client stays past `shutdown` until the successor lets go.
+    private func claimKittyDonor() {
+        kittyDonorLock.withLock { kittyDonorClaims += 1 }
+    }
+
+    /// A successor took the uploads, or ended without: the last one's going frees a client kept for them.
+    private func releaseKittyDonorClaim() {
+        let release = kittyDonorLock.withLock { () -> Bool in
+            kittyDonorClaims = max(0, kittyDonorClaims - 1)
+            return kittyDonorClaims == 0 && isHeldForSuccessor
+        }
+        if release {
+            queue.async { [self] in releaseClientKeptForSuccessor(expired: false) }
+        }
+    }
+
+    private func releaseKittyPredecessor() {
+        let predecessor = kittyDonorLock.withLock { () -> TmuxSessionController? in
+            defer { kittyPredecessor = nil }
+            return kittyPredecessor
+        }
+        predecessor?.releaseKittyDonorClaim()
+    }
+
+    /// Frees the client `shutdown` kept, and lets go of this controller's own predecessor. When `expired`, no
+    /// successor came for the uploads within `kittyDonorHoldLimit`.
+    private func releaseClientKeptForSuccessor(expired: Bool) {
+        preconditionOnWriterQueue()
+        let wasHeld = kittyDonorLock.withLock { () -> Bool in
+            defer { isHeldForSuccessor = false }
+            return isHeldForSuccessor
+        }
+        guard wasHeld else { return }
+        kittyDonorHoldTimer?.cancel()
+        kittyDonorHoldTimer = nil
+        if expired {
+            VoiceMuxLog.warning(.reconnect, "kittyImages.donorExpired", ["kept": clientKeptForSuccessor != nil])
+        }
+        if let kept = clientKeptForSuccessor {
+            let result = ghostty_tmux_client_free(kept)
+            assert(result == GHOSTTY_TMUX_RESULT_OK, "ghostty_tmux_client_free failed: \(result)")
+        }
+        clientKeptForSuccessor = nil
+        releaseKittyPredecessor()
     }
 
     func transportClosed(_ reason: DetachReason = .transportClosed) {
@@ -545,9 +668,29 @@ final class TmuxSessionController: @unchecked Sendable {
             retainedPaneIDs.removeAll()
             assert(surfacesByPaneID.isEmpty, "terminal surfaces must unregister before client free")
             surfacesByPaneID.removeAll()
-            if let client {
-                let result = ghostty_tmux_client_free(client)
-                assert(result == GHOSTTY_TMUX_RESULT_OK, "ghostty_tmux_client_free failed: \(result)")
+            // A reconnect's controller may still take this one's kitty uploads: the client waits for it, fed nothing.
+            let hold = kittyDonorLock.withLock { () -> KittyDonorHold in
+                if isHeldForSuccessor { return .alreadyHeld }
+                guard kittyDonorClaims > 0 else { return .none }
+                isHeldForSuccessor = true
+                return .held
+            }
+            switch hold {
+            case .alreadyHeld:
+                break
+            case .held:
+                clientKeptForSuccessor = client
+                let timer = DispatchSource.makeTimerSource(queue: queue)
+                timer.schedule(deadline: .now() + kittyDonorHoldLimit)
+                timer.setEventHandler { [weak self] in self?.releaseClientKeptForSuccessor(expired: true) }
+                timer.resume()
+                kittyDonorHoldTimer = timer
+            case .none:
+                if let client {
+                    let result = ghostty_tmux_client_free(client)
+                    assert(result == GHOSTTY_TMUX_RESULT_OK, "ghostty_tmux_client_free failed: \(result)")
+                }
+                releaseKittyPredecessor()
             }
             client = nil
             DispatchQueue.main.async(execute: completion)
@@ -555,6 +698,11 @@ final class TmuxSessionController: @unchecked Sendable {
     }
 
     #if DEBUG
+    /// For the unit tests: whether `shutdown` kept this controller's client for a successor's kitty carry.
+    var isKeepingClientForSuccessorForTesting: Bool {
+        queue.sync { clientKeptForSuccessor != nil }
+    }
+
     /// Rehydrates a live pane the way the control client does after a resize it can't follow.
     func refreshPaneForTesting(_ paneID: TmuxPaneID) {
         queue.async { [self] in

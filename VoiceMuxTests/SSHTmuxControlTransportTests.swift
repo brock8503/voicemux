@@ -1154,6 +1154,32 @@ final class SSHTmuxControlTransportTests: XCTestCase {
         )
     }
 
+    /// The launch script prints the server's identity just before tmux starts; a pty ends its lines in \r\n, and
+    /// the line can be split across chunks.
+    func testChannelDataRouterReadsTheServerIdentityBeforeTheProtocol() {
+        let router = SSHTmuxControlChannelDataRouter()
+        XCTAssertEqual(
+            router.route(type: .channel, data: Data("motd\r\n\r\nvoicemux-ready:1\r\nvoicemux-tmux-server 51".utf8)),
+            .startupOutput
+        )
+        XCTAssertNil(router.serverIdentity, "not before the protocol starts")
+        _ = router.route(type: .channel, data: Data("480 $3 1796577573\r\n%begin 1 1 0\n".utf8))
+        XCTAssertEqual(
+            router.serverIdentity,
+            TmuxServerIdentity(serverPID: 51_480, sessionID: 3, sessionCreated: 1_796_577_573)
+        )
+    }
+
+    /// No session by that name (or a tmux without the formats) prints the line with empty fields, which names nothing.
+    func testChannelDataRouterHasNoServerIdentityWhenTheScriptFoundNone() {
+        let router = SSHTmuxControlChannelDataRouter()
+        _ = router.route(type: .channel, data: Data("voicemux-ready:1\nvoicemux-tmux-server 51480  \n%begin 1 1 0\n".utf8))
+        XCTAssertNil(router.serverIdentity)
+        let none = SSHTmuxControlChannelDataRouter()
+        _ = none.route(type: .channel, data: Data("%begin 1 1 0\n".utf8))
+        XCTAssertNil(none.serverIdentity)
+    }
+
     func testChannelDataRouterFindsTheProtocolAcrossChunkBoundaries() {
         let router = SSHTmuxControlChannelDataRouter()
 
@@ -1409,6 +1435,18 @@ final class SSHTmuxControlTransportTests: XCTestCase {
 
         XCTAssertTrue(command.contains(#"exec "$resolved" -u -C attach-session -t "=$session"'"#))
         XCTAssertFalse(command.contains("new-session"))
+    }
+
+    /// Before attaching, the script prints which server and session it found, for the reconnect's kitty carry.
+    func testControlSessionCommandPrintsTheServersIdentityBeforeAttaching() throws {
+        let command = SSHTmuxControlCommandBuilder.controlSessionCommand(
+            tmuxExecutable: "tmux", sessionName: "base", opening: .attach, initialViewport: .default
+        )
+        let identity = try XCTUnwrap(command.range(
+            of: #""$resolved" display-message -p -t "=$session:" "voicemux-tmux-server #{pid} #{session_id} #{session_created}" 2> /dev/null; "#
+        ))
+        let attach = try XCTUnwrap(command.range(of: "attach-session"))
+        XCTAssertLessThan(identity.lowerBound, attach.lowerBound)
     }
 
     func testControlSessionCommandDelegatesStartupToPOSIXShell() {

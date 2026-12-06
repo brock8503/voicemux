@@ -4019,6 +4019,68 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(missingPictureMarks().count, 0, "a mark was drawn over the lost picture's cells")
     }
 
+    /// A picture that did arrive comes back after the connection drops and the session reconnects by itself: tmux
+    /// keeps none of it, so the new client takes the upload the old one kept, and the picture is never missing.
+    @MainActor
+    func testAPictureComesBackAfterTheConnectionDrops() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "10"
+        try reconnectWithAPicture {
+            let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
+            XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+            XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
+        }
+    }
+
+    /// The same after a broken session's Reconnect, which stops the old connection at once, a second before the new
+    /// client exists (the user's "full reconnect"): the old client waits for the new one to take the picture.
+    @MainActor
+    func testAPictureComesBackAfterAManualReconnect() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ABORT_AFTER"] = "10"
+        try reconnectWithAPicture {
+            let failed = app.descendants(matching: .any)["terminal.status.failed"].firstMatch
+            XCTAssertTrue(failed.waitForExistence(timeout: 30), "the session never broke")
+            let reconnect = app.buttons["Reconnect"]
+            XCTAssertTrue(reconnect.waitForExistence(timeout: 5), "no Reconnect")
+            reconnect.tap()
+            XCTAssertTrue(failed.waitForNonExistence(timeout: 30), "the session never reconnected")
+        }
+    }
+
+    /// Picture 23 arrives in pane 0, `reconnect` loses the connection and gets it back, and then the new client
+    /// says it took one upload, and no picture is ever missing.
+    @MainActor
+    private func reconnectWithAPicture(_ reconnect: () -> Void) throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PICTURE"] = "23"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        // The picture is printed two seconds into the first connection; the check for a missing one waits 0.3 s.
+        RunLoop.current.run(until: Date().addingTimeInterval(4))
+        attach(app.screenshot(), named: "picture-before")
+        XCTAssertEqual(missingPictureLogLines(), [], "the picture was missing before any reconnect")
+        reconnect()
+        let carried = NSPredicate { [unowned self] _, _ in !logLines(of: "kittyImages.carried").isEmpty }
+        let result = XCTWaiter.wait(for: [expectation(for: carried, evaluatedWith: nil)], timeout: 15)
+        XCTAssertEqual(result, .completed, "no carry: \(logLines(of: "kittyImages.carrySkipped"))")
+        XCTAssertTrue(
+            logLines(of: "kittyImages.carried").first?.contains(" kittyImages.carried images=1 ") == true,
+            "\(logLines(of: "kittyImages.carried"))"
+        )
+        // Long enough for the new screen's check for missing pictures, after its panes hydrate.
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        attach(app.screenshot(), named: "picture-after")
+        XCTAssertEqual(missingPictureLogLines(), [], "the picture was missing after the reconnect")
+        XCTAssertEqual(logLines(of: "kittyImages.carrySkipped"), [])
+    }
+
+    /// The `event` lines of `terminal.log.events`, oldest first.
+    private func logLines(of event: String) -> [String] {
+        let probe = app.descendants(matching: .any)["terminal.log.events"].firstMatch
+        guard probe.exists, let value = probe.value as? String else { return [] }
+        return value.split(separator: "\n").map(String.init).filter { $0.contains(" \(event) ") }
+    }
+
     /// The old mark's identifier, which nothing may carry now.
     private func missingPictureMarks() -> XCUIElementQuery {
         app.descendants(matching: .any).matching(identifier: "terminal.missingImage")
