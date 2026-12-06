@@ -3924,60 +3924,23 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     }
 
     /// A pane whose kitty picture never arrived (tmux paused it during the upload and the recapture brought back
-    /// only the placeholder cells) says so where the picture would be, instead of showing blank space.
+    /// only the placeholder cells) shows nothing over the blank cells, as with no picture, and logs it instead.
     @MainActor
-    func testAPictureThatNeverArrivedIsMarked() throws {
+    func testAPictureThatNeverArrivedIsLoggedNotShown() throws {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE"] = "23"
         launchSeededSimulatorTerminal()
         hideKeyboardIfPresent()
-        let mark = elementWithIdentifier("terminal.missingImage")
-        XCTAssertTrue(mark.waitForExistence(timeout: 10), "no mark where the picture should be")
-        XCTAssertEqual(mark.label, "Picture not received · run again")
-        // In the placeholders' cells, the three rows under the prompt at the pane's left: not the whole pane, nor
-        // the rows drawn above the grid.
-        let screen = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertGreaterThan(mark.frame.minY, screen.frame.minY, "\(mark.frame) in \(screen.frame)")
-        XCTAssertLessThan(mark.frame.maxY, screen.frame.minY + screen.frame.height * 0.25, "\(mark.frame) in \(screen.frame)")
-        XCTAssertLessThan(mark.frame.maxX, screen.frame.midX, "\(mark.frame) in \(screen.frame)")
+        XCTAssertTrue(waitForMissingPictureLogs(atLeast: 1), "the lost picture wasn't logged")
         attach(app.screenshot(), named: "picture-not-received")
+        XCTAssertEqual(missingPictureMarks().count, 0, "a mark was drawn over the lost picture's cells")
     }
 
-    /// A mark for a lost picture moves with the picture's cells as the terminal scrolls, instead of staying where
-    /// it was over the history that scrolls under it.
+    /// A connection lost under a pane with a picture tmux never kept: the reconnected pane logs the lost picture
+    /// again (cut 15's reconnect, now with no mark drawn), and still shows nothing over its cells.
     @MainActor
-    func testAMissingPictureMarkScrollsWithItsCells() throws {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE"] = "23"
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "40"
-        launchSeededSimulatorTerminal()
-        hideKeyboardIfPresent()
-        let mark = elementWithIdentifier("terminal.missingImage")
-        XCTAssertTrue(mark.waitForExistence(timeout: 10), "no mark where the picture should be")
-        let before = mark.frame
-        attach(app.screenshot(), named: "mark-before-scroll")
-
-        // Up the history by a slow drag held at its end, so it doesn't fling: the picture's cells go down by it.
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.25))
-        start.press(
-            forDuration: 0.05,
-            thenDragTo: start.withOffset(CGVector(dx: 0, dy: 90)),
-            withVelocity: .slow,
-            thenHoldForDuration: 0.5
-        )
-        let moved = NSPredicate { _, _ in mark.exists && mark.frame.minY > before.minY + 45 }
-        let result = XCTWaiter.wait(for: [expectation(for: moved, evaluatedWith: nil)], timeout: 3)
-        attach(app.screenshot(), named: "mark-after-scroll")
-        XCTAssertEqual(result, .completed, "the mark stayed at \(before.minY), now \(mark.frame)")
-        XCTAssertEqual(mark.frame.height, before.height, accuracy: 1, "the same picture's box")
-    }
-
-    /// A connection lost under a pane with a picture tmux never kept: the reconnected pane's placeholders are marked
-    /// again, as they were before the drop (cut 15: a transport loss left the blank space unmarked).
-    @MainActor
-    func testALostPictureIsMarkedAgainAfterTheConnectionDrops() throws {
+    func testALostPictureIsLoggedAgainAfterTheConnectionDrops() throws {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE"] = "23"
@@ -3985,17 +3948,46 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "10"
         launchSeededSimulatorTerminal()
         hideKeyboardIfPresent()
-        let mark = elementWithIdentifier("terminal.missingImage")
-        XCTAssertTrue(mark.waitForExistence(timeout: 10), "no mark before the drop")
+        XCTAssertTrue(waitForMissingPictureLogs(atLeast: 1), "the lost picture wasn't logged before the drop")
         let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
         XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
-        attach(app.screenshot(), named: "reconnecting")
+        let before = missingPictureLogLines().count
         XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
         let kept = app.descendants(matching: .any)["terminal.reconnect.kept"].firstMatch
         XCTAssertTrue(kept.waitForNonExistence(timeout: 30), "the last screen was kept for good")
-        XCTAssertTrue(mark.waitForExistence(timeout: 10), "the reconnected pane's lost picture isn't marked")
+        XCTAssertTrue(
+            waitForMissingPictureLogs(atLeast: before + 1),
+            "the reconnected pane's lost picture wasn't logged again"
+        )
         attach(app.screenshot(), named: "reconnected")
-        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "terminal.missingImage").count, 1)
+        XCTAssertEqual(missingPictureMarks().count, 0, "a mark was drawn over the lost picture's cells")
+    }
+
+    /// The old mark's identifier, which nothing may carry now.
+    private func missingPictureMarks() -> XCUIElementQuery {
+        app.descendants(matching: .any).matching(identifier: "terminal.missingImage")
+    }
+
+    /// The `kittyImage.notReceived` lines of `terminal.log.events`, oldest first.
+    private func missingPictureLogLines() -> [String] {
+        let probe = app.descendants(matching: .any)["terminal.log.events"].firstMatch
+        guard probe.exists, let value = probe.value as? String else { return [] }
+        return value.split(separator: "\n").map(String.init).filter { $0.contains(" kittyImage.notReceived ") }
+    }
+
+    /// Waits until at least `count` lost pictures are logged, each with only its reason, the picture's id and the
+    /// pane's id.
+    private func waitForMissingPictureLogs(atLeast count: Int, timeout: TimeInterval = 10) -> Bool {
+        let logged = NSPredicate { [unowned self] _, _ in missingPictureLogLines().count >= count }
+        guard XCTWaiter.wait(for: [expectation(for: logged, evaluatedWith: nil)], timeout: timeout) == .completed
+        else { return false }
+        for line in missingPictureLogLines() {
+            XCTAssertTrue(
+                line.hasSuffix(" kittyImage.notReceived reason=placeholders_without_image image=23 pane=0"),
+                "the log line: \(line)"
+            )
+        }
+        return true
     }
 
     /// The preview drawer's header buttons are the same 36 pt circles in every drawer, a file's and an address's, in a

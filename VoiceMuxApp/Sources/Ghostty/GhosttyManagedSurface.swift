@@ -186,30 +186,20 @@ final class GhosttyManagedSurface {
 
     func applyTerminalTheme(_ theme: TerminalTheme) {
         view.applyTerminalTheme(theme)
-        let hex = TerminalPreviewPage.Style.secondaryHex(
-            foreground: theme.terminalForegroundHex, background: theme.terminalBackgroundHex
-        )
-        missingImageMarks.color = UIColor(
-            red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-            blue: CGFloat(hex & 0xFF) / 255, alpha: 1
-        )
     }
 
     // MARK: Pictures that never arrived
 
-    private lazy var missingImageMarks = GhosttyMissingImageMarks(host: view)
+    /// The tmux pane this surface shows, for its log lines (`TmuxPaneSurface` sets it).
+    var logPaneID: UInt64?
     private var isMissingImageCheckScheduled = false
-    private var missingImageIDs: [UInt32] = []
+    /// The pictures the last check found missing, so each is logged once while it stays on screen.
+    private var missingImageIDs: Set<UInt32> = []
 
-    /// Looks again, after the screen or the scroll changed, for kitty placeholders on screen whose picture isn't
-    /// stored, and marks them. A mark on screen is checked at once, so it moves with its cells as they scroll and
-    /// goes as they are erased or overwritten, never left over the text that took their place. With none on
-    /// screen the check waits a little (coalesced, so a flood of output reads once).
+    /// Looks, a little after the pane's terminal changed (coalesced, so a flood of output reads once), for kitty
+    /// placeholders on screen whose picture isn't stored (tmux paused the pane during the upload), and logs each.
+    /// Nothing is drawn for them: the cells stay blank, as they would with no picture.
     private func scheduleMissingImageCheck() {
-        if missingImageMarks.isShowing {
-            checkMissingImages()
-            return
-        }
         guard !isMissingImageCheckScheduled else { return }
         isMissingImageCheckScheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
@@ -220,23 +210,16 @@ final class GhosttyManagedSurface {
     }
 
     private func checkMissingImages() {
-        guard rendererIsAvailable, let cellSize = controlSurface.viewportCellSize,
-              let images = controlSurface.missingImages()
-        else {
-            missingImageMarks.show([])
-            return
-        }
-        let ids = images.map(\.imageID)
-        if ids != missingImageIDs {
-            missingImageIDs = ids
-            VoiceMuxLog.info(.terminal, "kittyImages.missing", [
-                "count": images.count,
-                "boxes": images.map { "r\($0.row)+\($0.rowCount) c\($0.columns.lowerBound)+\($0.columns.count)" }.joined(separator: ","),
+        guard rendererIsAvailable, let images = controlSurface.missingImages() else { return }
+        let ids = Set(images.map(\.imageID))
+        for id in ids.subtracting(missingImageIDs).sorted() {
+            VoiceMuxLog.warning(.terminal, "kittyImage.notReceived", [
+                "reason": "placeholders_without_image",
+                "image": Int(id),
+                "pane": logPaneID.map(String.init) ?? "none",
             ])
         }
-        missingImageMarks.show(
-            GhosttyMissingImageMarks.frames(of: images, cellSize: cellSize, scrolledRows: scrollState.cellOffset)
-        )
+        missingImageIDs = ids
     }
 
     @discardableResult
@@ -321,7 +304,7 @@ final class GhosttyManagedSurface {
         refreshInteractionState()
         isFocused = false
         isVisible = false
-        // The marks were the old terminal's: look again at the new one.
+        // The pictures logged were the old terminal's: look again at the new one.
         missingImageIDs = []
         scheduleMissingImageCheck()
     }
@@ -338,8 +321,8 @@ final class GhosttyManagedSurface {
         rendererIsAvailable = isAvailable
         if isAvailable {
             rendererRecoverySnapshot = nil
-            // A check while the renderer was away found nothing to mark. A pane that came back quiet (a reconnect
-            // recaptures it before its first frame) sends no change after this to look again.
+            // A check while the renderer was away read nothing. A pane that came back quiet (a reconnect recaptures
+            // it before its first frame) sends no change after this to look again.
             scheduleMissingImageCheck()
         }
         onRendererRecoveryChange?()
@@ -587,7 +570,6 @@ final class GhosttyManagedSurface {
         if changed {
             onScrollStateChange?()
             onScrollPositionChange?()
-            scheduleMissingImageCheck()
         }
         onLocalSelectionGeometryChange?()
     }
@@ -729,7 +711,6 @@ final class GhosttyManagedSurface {
         onScrollStateChange?()
         onScrollPositionChange?()
         onLocalSelectionGeometryChange?()
-        scheduleMissingImageCheck()
         return scrollState
     }
 

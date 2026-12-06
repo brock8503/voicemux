@@ -401,7 +401,6 @@ final class GhosttyKitControlSurface {
         }
     }
 
-    /// Copies the Kitty image placed under the point, in the view's points; nil on a miss.
     /// The boxes of cells holding the placeholders of kitty pictures that aren't stored (tmux kept the
     /// placeholders but the upload was lost), at most `limit` of them, in the view's rows (past the top overscan);
     /// nil when the surface can't say.
@@ -421,6 +420,7 @@ final class GhosttyKitControlSurface {
         }
     }
 
+    /// Copies the Kitty image placed under the point, in the view's points; nil on a miss.
     func image(at point: CGPoint) -> GhosttyTerminalImage? {
         guard !invalidated else { return nil }
 
@@ -746,4 +746,14 @@ final class GhosttyKitControlSurface {
         result == GHOSTTY_TERMINAL_SURFACE_INPUT_SENT
             || result == GHOSTTY_TERMINAL_SURFACE_INPUT_CONSUMED_NO_OUTPUT
     }
+}
+
+/// The placeholder cells of a kitty picture whose upload never reached the terminal: tmux keeps a pane's
+/// placeholder text but not its pictures, so a pane recaptured after a lost upload (tmux paused it) shows them
+/// blank. Rows and columns are the viewport's.
+struct GhosttyMissingImage: Equatable {
+    let imageID: UInt32
+    let row: Int
+    let columns: Range<Int>
+    let rowCount: Int
 }

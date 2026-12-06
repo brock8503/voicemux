@@ -74,7 +74,9 @@ final class TmuxPaneSurface: TerminalPaneInputSink {
     }
 
     func screenSurface(id: UUID) -> GhosttyManagedSurface {
-        renderer.screenSurface(id: id, inputSink: self)
+        let surface = renderer.screenSurface(id: id, inputSink: self)
+        surface.logPaneID = paneID.rawValue
+        return surface
     }
 
     func sendPasteAwaitingCommandCompletion(_ text: String) async -> Bool {

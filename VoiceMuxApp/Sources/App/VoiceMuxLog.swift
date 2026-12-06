@@ -218,7 +218,7 @@ final class VoiceMuxLogTestTap: @unchecked Sendable {
         isEnabled: VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TESTING"] == "1"
     )
 
-    /// The events the redraw tests count.
+    /// The events the redraw tests, and the lost-picture tests, count.
     static let events: Set<String> = [
         "clientSize.sent", "pane.resized", "pane.cleared", "pane.renderHoldTimedOut", "redraw.settled", "redraw.position",
         "redraw.place",
@@ -227,6 +227,7 @@ final class VoiceMuxLogTestTap: @unchecked Sendable {
         "anchor.awaiting", "anchor.stable",
         "pane.slid", "pane.slideAnimated",
         "clientSize.policy",
+        "kittyImage.notReceived",
     ]
     /// How many lines are kept; the oldest go first.
     static let limit = 150
