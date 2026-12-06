@@ -52,6 +52,36 @@ final class TmuxClientSizePolicyTests: XCTestCase {
         XCTAssertEqual(policy.rows, 83)
     }
 
+    /// At today's size (the flag off, or a factor of 1) a full-screen program keeps today's rows.
+    func testTheAlternateScreenAtTodaysSizeKeepsTodaysRows() {
+        let policy = TmuxClientSizePolicy(
+            visibleRows: 33, columns: 50, factor: 1, altRows: 30, focusedPaneOnAlternateScreen: true
+        )
+        XCTAssertEqual(policy.clientSize, Size(cols: 50, rows: 33))
+        XCTAssertFalse(policy.usesAltRows)
+        XCTAssertTrue(TmuxClientSizePolicy(
+            visibleRows: 33, columns: 50, factor: 2.5, altRows: 30, focusedPaneOnAlternateScreen: true
+        ).usesAltRows)
+    }
+
+    /// The alternate screen's rows end above the toolbar's keys: whole rows from tmux's first row, the grid's shift
+    /// below the terminal's top, down to the keys a padding below the terminal's bottom.
+    func testAltRowsEndAboveTheToolbarsKeys() {
+        func altRows(_ height: Double, shift: Double, visible: UInt32 = 33) -> UInt32? {
+            TmuxClientSizePolicy.altRows(
+                viewportHeight: height, cellHeight: 20, gridShift: shift, toolbarTopPadding: 4, visibleRows: visible
+            )
+        }
+        XCTAssertEqual(altRows(660, shift: 0), 33)
+        XCTAssertEqual(altRows(660, shift: 4), 33)
+        XCTAssertEqual(altRows(660, shift: 10), 32, "a shifted grid's last row would end under the keys")
+        XCTAssertEqual(altRows(675, shift: 0, visible: 33), 33, "never more than the rows shown")
+        XCTAssertEqual(altRows(10, shift: 0, visible: 1), 1)
+        XCTAssertNil(TmuxClientSizePolicy.altRows(
+            viewportHeight: 660, cellHeight: 0, gridShift: 0, toolbarTopPadding: 4, visibleRows: 33
+        ))
+    }
+
     func testTheFlagOffUsesFactorOne() {
         XCTAssertEqual(TmuxClientSizePolicy.effectiveFactor(setting: 2.5, enabled: false), 1)
         XCTAssertEqual(TmuxClientSizePolicy.effectiveFactor(setting: 2.5, enabled: true), 2.5)

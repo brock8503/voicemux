@@ -285,7 +285,7 @@ final class TmuxScreenModel: ObservableObject {
                 return
             }
             session?.updateViewportMeasurement(measurement)
-            let policy = clientSizePolicy(for: measurement.controlViewport)
+            let policy = clientSizePolicy(for: measurement, viewportHeight: size.height)
             if initialViewport == nil {
                 connect(viewport: Self.viewport(measurement.controlViewport, rows: policy.rows))
             } else {
@@ -297,9 +297,24 @@ final class TmuxScreenModel: ObservableObject {
         }
     }
 
-    /// The size policy for the measured `viewport`: its columns, and its rows (the rows the screen shows, without
-    /// its chrome) made taller by the tall screen's factor. The alternate screen's rows are not followed yet.
-    private func clientSizePolicy(for viewport: TmuxControlViewport) -> TmuxClientSizePolicy {
+    /// The size policy for the `measurement` of a terminal `viewportHeight` points tall: its columns, and its rows
+    /// (the rows the screen shows, without its chrome) made taller by the tall screen's factor; on the alternate
+    /// screen, the rows that end above the toolbar's keys (`TmuxClientSizePolicy.altRows`).
+    private func clientSizePolicy(
+        for measurement: GhosttyTerminalViewportMeasurement,
+        viewportHeight: CGFloat
+    ) -> TmuxClientSizePolicy {
+        let viewport = measurement.controlViewport
+        let cellHeight = measurement.cellMetrics.pointHeight
+        let altRows = TmuxClientSizePolicy.altRows(
+            viewportHeight: Double(viewportHeight),
+            cellHeight: Double(cellHeight),
+            gridShift: Double(TerminalTopOverscan.gridShift(
+                cellHeight: cellHeight, scale: CGFloat(measurement.cellMetrics.contentScale)
+            )),
+            toolbarTopPadding: Double(GhosttyTerminalCoverModel.toolbarTopPadding),
+            visibleRows: UInt32(viewport.rows)
+        )
         let policy = TmuxClientSizePolicy(
             visibleRows: UInt32(viewport.rows),
             columns: UInt32(viewport.columns),
@@ -307,7 +322,7 @@ final class TmuxScreenModel: ObservableObject {
                 setting: currentTerminalSettings.tallScreenFactor,
                 enabled: tallScreenEnabled
             ),
-            altRows: nil,
+            altRows: altRows,
             focusedPaneOnAlternateScreen: false
         )
         if policy != clientSizePolicy {
@@ -319,7 +334,8 @@ final class TmuxScreenModel: ObservableObject {
                 "rows": policy.rows,
                 "factor": policy.factor,
                 "tall": policy.isTall,
-                "alternate": policy.focusedPaneOnAlternateScreen,
+                "alt": policy.focusedPaneOnAlternateScreen ? 1 : 0,
+                "alt_rows": policy.altRows ?? 0,
             ])
         }
         return policy

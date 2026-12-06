@@ -51,12 +51,39 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
     /// Whether tmux's screen is taller than the one shown.
     var isTall: Bool { rows > visibleRows }
 
+    /// Whether the alternate screen's rows are the ones sent: only with the tall screen in use (a factor over 1), so
+    /// at today's size (the flag off, or a factor of 1) a full-screen program gets today's rows.
+    var usesAltRows: Bool {
+        guard focusedPaneOnAlternateScreen, let altRows, altRows > 0, factor.isFinite else { return false }
+        return factor > 1
+    }
+
     var rows: UInt32 {
-        if focusedPaneOnAlternateScreen, let altRows, altRows > 0 { return altRows }
+        if usesAltRows, let altRows { return altRows }
         let factor = factor.isFinite ? max(factor, 1) : 1
         // A hair under, so a product a rounding error past a whole row (1.1 x 10) isn't a row taller.
         let tall = (factor * Double(visibleRows) - 1e-9).rounded(.up)
         return max(visibleRows, UInt32(min(tall, Double(UInt16.max))))
+    }
+
+    /// The rows a full-screen program gets: whole rows from tmux's first row, which sits `gridShift` points below
+    /// the terminal's top edge (`TerminalTopOverscan.gridShift`), down to the toolbar's keys, `toolbarTopPadding`
+    /// points below the terminal's `viewportHeight` (`GhosttyTerminalCoverModel.toolbarTopPadding`), so the last
+    /// row ends above them; no more than `visibleRows`, and at least one. Nil without a row height.
+    static func altRows(
+        viewportHeight: Double,
+        cellHeight: Double,
+        gridShift: Double,
+        toolbarTopPadding: Double,
+        visibleRows: UInt32
+    ) -> UInt32? {
+        guard cellHeight.isFinite, cellHeight > 0, viewportHeight.isFinite, visibleRows > 0 else { return nil }
+        let shift = gridShift.isFinite ? max(gridShift, 0) : 0
+        let padding = toolbarTopPadding.isFinite ? max(toolbarTopPadding, 0) : 0
+        // A hair over, so a span a rounding error short of a whole row still counts it.
+        let fit = ((viewportHeight + padding - shift) / cellHeight + 1e-6).rounded(.down)
+        guard fit.isFinite else { return nil }
+        return min(visibleRows, UInt32(min(max(fit, 1), Double(UInt16.max))))
     }
 
     var clientSize: TmuxSessionController.ClientSize {
