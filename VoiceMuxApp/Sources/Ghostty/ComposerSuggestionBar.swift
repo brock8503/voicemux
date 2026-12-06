@@ -6,11 +6,25 @@ import UIKit
 /// the hairlines beside it hiding; lifting on it picks it. More than three scroll sideways under the finger, the
 /// next peeking in at the edge, so the capsule is never wider than the screen.
 final class ComposerSuggestionBar: UIInputView {
-    /// The accessory's height: the capsule, a gap above it, and the gap between it and the keyboard.
-    static let height: CGFloat = capsuleHeight + topMargin + keyboardGap
-    static let capsuleHeight: CGFloat = 46
-    static let topMargin: CGFloat = 2
-    static let keyboardGap: CGFloat = 10
+    /// The capsule's height, the gap above it, and the gap between it and the keyboard.
+    struct Size: Equatable {
+        let capsuleHeight: CGFloat
+        let topMargin: CGFloat
+        let keyboardGap: CGFloat
+        /// The accessory's height.
+        var height: CGFloat { capsuleHeight + topMargin + keyboardGap }
+    }
+
+    /// Standing tall: the capsule clear of the keys.
+    static let regular = Size(capsuleHeight: 46, topMargin: 2, keyboardGap: 10)
+    /// A phone on its side: the keyboard takes most of the screen, and the composer above it has no room left to
+    /// rise, so the capsule stands slimmer and closer to the keys, under the composer's send row.
+    static let compact = Size(capsuleHeight: 36, topMargin: 1, keyboardGap: 2)
+    static var height: CGFloat { regular.height }
+
+    static func size(for traits: UITraitCollection) -> Size {
+        traits.verticalSizeClass == .compact ? compact : regular
+    }
     /// The least the capsule stands in from the screen's sides, or more where the safe area asks for it.
     static let sideInset: CGFloat = 10
     /// Three slots fill the capsule. With more choices than that, slightly narrower ones let the fourth peek in at
@@ -23,12 +37,18 @@ final class ComposerSuggestionBar: UIInputView {
     private var buttons: [UIButton] = []
     private var dividers: [UIView] = []
     private var onPick: ((String) -> Void)?
+    private var heightConstraint: NSLayoutConstraint?
+    /// The size the bar has now, for the screen's height.
+    private(set) var size = ComposerSuggestionBar.regular
 
     init(identifier: String) {
         super.init(frame: CGRect(x: 0, y: 0, width: 320, height: Self.height), inputViewStyle: .default)
         allowsSelfSizing = true
         translatesAutoresizingMaskIntoConstraints = false
-        heightAnchor.constraint(equalToConstant: Self.height).isActive = true
+        let heightConstraint = heightAnchor.constraint(equalToConstant: size.height)
+        heightConstraint.isActive = true
+        self.heightConstraint = heightConstraint
+        registerForTraitChanges([UITraitVerticalSizeClass.self]) { (bar: Self, _) in bar.fitToScreen() }
         backgroundColor = .clear
         addSubview(capsule)
         scrollView.showsHorizontalScrollIndicator = false
@@ -43,6 +63,21 @@ final class ComposerSuggestionBar: UIInputView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// Takes the size for the screen's height, as the phone turns.
+    func fitToScreen() {
+        let size = Self.size(for: traitCollection)
+        guard size != self.size else { return }
+        self.size = size
+        heightConstraint?.constant = size.height
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { fitToScreen() }
+    }
 
     /// Shows `word` as typed, in quotes, then `guesses`, best first, and calls `onPick` with the one tapped: the
     /// word itself keeps it.
@@ -73,7 +108,7 @@ final class ComposerSuggestionBar: UIInputView {
         configuration.title = title
         configuration.baseForegroundColor = Self.ink
         configuration.titleLineBreakMode = .byTruncatingMiddle
-        configuration.background.cornerRadius = (Self.capsuleHeight - 2 * Self.pressInset) / 2
+        configuration.cornerStyle = .capsule
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
             attributes.font = UIFont.systemFont(ofSize: 17)
@@ -126,8 +161,8 @@ final class ComposerSuggestionBar: UIInputView {
         let left = max(Self.sideInset, safeAreaInsets.left + 4)
         let right = max(Self.sideInset, safeAreaInsets.right + 4)
         return CGRect(
-            x: left, y: Self.topMargin,
-            width: max(0, bounds.width - left - right), height: Self.capsuleHeight
+            x: left, y: size.topMargin,
+            width: max(0, bounds.width - left - right), height: size.capsuleHeight
         )
     }
 

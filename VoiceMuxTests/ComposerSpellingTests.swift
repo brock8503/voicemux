@@ -212,6 +212,25 @@ final class ComposerSpellingTests: XCTestCase {
         }
     }
 
+    /// On its side the phone has little height above the keyboard for the composer, so the capsule slims and
+    /// comes closer to the keys; standing again, it takes its full height back.
+    func testTheBarSlimsOnAPhoneOnItsSide() {
+        let bar = ComposerSuggestionBar(identifier: "bar")
+        bar.traitOverrides.verticalSizeClass = .compact
+        bar.updateTraitsIfNeeded()
+        bar.frame = CGRect(x: 0, y: 0, width: 874, height: ComposerSuggestionBar.compact.height)
+        bar.layoutIfNeeded()
+        XCTAssertEqual(bar.size, ComposerSuggestionBar.compact)
+        XCTAssertLessThanOrEqual(ComposerSuggestionBar.compact.height, 40, "taller than the composer leaves room for")
+        XCTAssertEqual(bar.capsuleFrame.height, 36)
+        XCTAssertEqual(bar.constraints.first { $0.firstAttribute == .height }?.constant, ComposerSuggestionBar.compact.height)
+
+        bar.traitOverrides.verticalSizeClass = .regular
+        bar.updateTraitsIfNeeded()
+        XCTAssertEqual(bar.size, ComposerSuggestionBar.regular)
+        XCTAssertEqual(bar.constraints.first { $0.firstAttribute == .height }?.constant, ComposerSuggestionBar.height)
+    }
+
     private static func buttons(in view: UIView) -> [UIButton] {
         view.subviews.flatMap { ($0 as? UIButton).map { [$0] } ?? buttons(in: $0) }
     }

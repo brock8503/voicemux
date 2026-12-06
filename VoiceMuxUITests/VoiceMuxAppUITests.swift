@@ -1289,16 +1289,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let bar = app.descendants(matching: .any)["terminal.composer.spelling"].firstMatch
         XCTAssertTrue(bar.exists, "no spelling row")
         attachScreenshot(named: "landscape-composer-spelling-row")
-        // Gate bug #8: on iOS 18.6 SwiftUI's keyboard safe area falls 9 pt short of the keyboard and its row in
-        // landscape, putting the send row 3 pt into the row; on 26.3 it stands clear.
-        let shortfall = XCTExpectedFailure.Options()
-        shortfall.isStrict = false
-        XCTExpectFailure("#8: the landscape keyboard inset falls short of the spelling row on iOS 18", options: shortfall) {
-            assertComposerStands(
-                on: bar.frame.minY, below: "the spelling row", checksTop: false,
-                slack: Self.landscapeKeyboardInsetShortfall
-            )
-        }
+        // On its side the composer is as high as it goes with the keyboard up, so the row stands slimmer for its
+        // send row to clear it (#8).
+        assertComposerStands(
+            on: bar.frame.minY, below: "the spelling row", checksTop: false,
+            slack: Self.landscapeKeyboardInsetShortfall
+        )
     }
 
     /// In landscape SwiftUI's keyboard safe area is 4 pt shorter than the keyboard's frame (160 pt of a 164 pt
