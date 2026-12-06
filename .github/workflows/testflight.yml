@@ -113,6 +113,27 @@ jobs:
         shell: bash
         run: xcodegen generate
 
+      # Into the generated Info.plist, where the app reads them. Never printed; only whether each is set. Both
+      # empty is fine (the report sheet stays off), but one without the other would ship a build that cannot send.
+      - name: Write feedback relay settings
+        env:
+          FEEDBACK_RELAY_URL: ${{ secrets.FEEDBACK_RELAY_URL }}
+          FEEDBACK_RELAY_KEY: ${{ secrets.FEEDBACK_RELAY_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${FEEDBACK_RELAY_URL:-}" ]]; then url_state=set; else url_state="not set"; fi
+          if [[ -n "${FEEDBACK_RELAY_KEY:-}" ]]; then key_state=set; else key_state="not set"; fi
+          echo "FEEDBACK_RELAY_URL: ${url_state}"
+          echo "FEEDBACK_RELAY_KEY: ${key_state}"
+          if [[ "${url_state}" != "${key_state}" ]]; then
+            [[ "${url_state}" == set ]] || echo "FEEDBACK_RELAY_URL is missing while FEEDBACK_RELAY_KEY is set" >&2
+            [[ "${key_state}" == set ]] || echo "FEEDBACK_RELAY_KEY is missing while FEEDBACK_RELAY_URL is set" >&2
+            exit 1
+          fi
+          plutil -replace VoiceMuxFeedbackRelayURL -string "${FEEDBACK_RELAY_URL:-}" VoiceMuxApp/Info.plist
+          plutil -replace VoiceMuxFeedbackRelayKey -string "${FEEDBACK_RELAY_KEY:-}" VoiceMuxApp/Info.plist
+
       - name: Archive
         shell: bash
         run: |
