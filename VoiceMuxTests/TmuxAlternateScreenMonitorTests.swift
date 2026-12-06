@@ -119,27 +119,42 @@ final class TmuxAlternateScreenMonitorTests: XCTestCase {
         XCTAssertEqual(changes, 1, "the pane left its alternate screen and came back")
     }
 
-    /// A window that wasn't shown isn't followed, so its panes' flags may be stale when it comes back: they are
-    /// dropped and tmux's answer sets them, rather than the stale flag sizing the client first.
-    func testANewlyShownWindowWaitsForTmuxsAnswer() async throws {
+    /// A window shown again keeps each pane's last known flag until tmux's answer replaces it: vim's pane doesn't
+    /// read as off its alternate screen for a round trip, which spent its saved scroll place and slid it. A flag that
+    /// went stale while the window was away (vim quit unseen) is put right by the answer.
+    func testAWindowShownAgainKeepsItsPanesFlagsUntilTmuxAnswers() async throws {
         var reply = "%1 1\n"
         let monitor = TmuxAlternateScreenMonitor(run: { _ in reply })
+        var told: [Set<TmuxPaneID>] = []
+        monitor.onPanesChange = { told.append(monitor.alternatePaneIDs) }
         monitor.update(topology: twoWindows(active: 7))
         try await waitUntil { monitor.isShownPaneOnAlternateScreen }
 
-        // Off to the other window, where vim quits unseen; back, the stale flag doesn't count.
         reply = "%2 0\n"
         monitor.update(topology: twoWindows(active: 8))
         try await Task.sleep(for: .milliseconds(50))
-        monitor.run = { _ in try await Task.sleep(for: .seconds(10)); return "%1 0\n" }
+        monitor.run = { _ in try await Task.sleep(for: .seconds(10)); return "%1 1\n" }
         monitor.update(topology: twoWindows(active: 7))
-        XCTAssertFalse(monitor.isShownPaneOnAlternateScreen, "a stale flag counted before tmux answered")
+        XCTAssertTrue(monitor.isShownPaneOnAlternateScreen, "vim's pane read as off its alternate screen before tmux answered")
+        XCTAssertEqual(told, [[1]], "the pane's flag came and went")
 
-        // tmux says the pane is still in vim: it counts once the answer comes.
-        monitor.run = { _ in "%1 1\n" }
+        // vim quit while the window was away: tmux's answer puts the flag right.
+        monitor.run = { _ in "%1 0\n" }
         monitor.update(topology: twoWindows(active: 8))
         monitor.update(topology: twoWindows(active: 7))
-        try await waitUntil { monitor.isShownPaneOnAlternateScreen }
+        try await waitUntil { !monitor.isShownPaneOnAlternateScreen }
+        XCTAssertEqual(told, [[1], []])
+    }
+
+    /// A pane that closed is dropped at once, whatever its flag was.
+    func testAClosedPanesFlagIsDropped() async throws {
+        let monitor = TmuxAlternateScreenMonitor(run: { _ in "%1 1\n%2 0\n" })
+        monitor.update(topology: topology(panes: [1, 2], active: 1, zoomed: false))
+        try await waitUntil { monitor.alternatePaneIDs == [1] }
+        monitor.run = { _ in try await Task.sleep(for: .seconds(10)); return "" }
+        monitor.update(topology: topology(panes: [2], active: 2, zoomed: false))
+        XCTAssertEqual(monitor.alternatePaneIDs, [])
+        XCTAssertFalse(monitor.isShownPaneOnAlternateScreen)
     }
 
     func testAnAnswerToAnOlderQuestionIsDropped() {
