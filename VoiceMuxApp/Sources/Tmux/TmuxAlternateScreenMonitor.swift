@@ -120,7 +120,9 @@ final class TmuxAlternateScreenMonitor {
         reevaluate()
     }
 
-    private func ask() {
+    /// Asks tmux for the shown window's flags. A question that fails is asked once more while it is still the
+    /// newest, so a lost answer can't leave a pane's flag as a route set it (the shell at vim's rows).
+    private func ask(isRetry: Bool = false) {
         guard !isStopped, let windowID = shown?.windowID else { return }
         generation += 1
         let asked = generation
@@ -134,7 +136,10 @@ final class TmuxAlternateScreenMonitor {
             } catch {
                 // A disconnect fails the question in flight; once stopped that is no failure.
                 guard let self, !self.isStopped else { return }
-                VoiceMuxLog.warning(.tmux, "alternateScreen.queryFailed", ["window": windowID.rawValue])
+                VoiceMuxLog.warning(.tmux, "alternateScreen.queryFailed", [
+                    "window": windowID.rawValue, "retry": isRetry ? 1 : 0,
+                ])
+                if !isRetry, asked == self.generation { self.ask(isRetry: true) }
             }
         }
     }

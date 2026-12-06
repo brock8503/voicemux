@@ -172,7 +172,32 @@ final class TmuxAlternateScreenMonitorTests: XCTestCase {
 
         let running = TmuxAlternateScreenMonitor(run: { _ in throw URLError(.networkConnectionLost) })
         running.update(topology: topology(panes: [1], active: 1, zoomed: false))
-        try await waitUntil { self.failures(in: store) == 1 }
+        // The failure and its one retry's.
+        try await waitUntil { self.failures(in: store) == 2 }
+    }
+
+    /// A question that fails is asked once more, so a route's flag doesn't stay for want of tmux's answer; a
+    /// second failure isn't retried again.
+    func testAFailedQuestionIsAskedOnceMore() async throws {
+        var asked = 0
+        let monitor = TmuxAlternateScreenMonitor(run: { _ in
+            asked += 1
+            // The route's question, the newest, fails; the topology's, older, is dropped when it comes.
+            if asked == 2 { throw URLError(.timedOut) }
+            return "%1 0\n"
+        })
+        monitor.update(topology: topology(panes: [1], active: 1, zoomed: false))
+        monitor.noteRoute(.altScreenCursor, of: 1)
+        XCTAssertTrue(monitor.isShownPaneOnAlternateScreen)
+        try await waitUntil { !monitor.isShownPaneOnAlternateScreen }
+        XCTAssertEqual(asked, 3)
+
+        var failing = 0
+        let lost = TmuxAlternateScreenMonitor(run: { _ in failing += 1; throw URLError(.timedOut) })
+        lost.update(topology: topology(panes: [1], active: 1, zoomed: false))
+        try await waitUntil { failing == 2 }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(failing, 2, "a failed retry was asked again")
     }
 
     private func failures(in store: VoiceMuxLogStore) -> Int {
