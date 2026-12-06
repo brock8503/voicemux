@@ -1191,7 +1191,7 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
     let onResponderAttached: () -> Void
     let onPasteAttachment: (() -> Bool)?
     let identifier: String
-    /// The spelling row's, and its replacements' (`.guess.N`), identifiers start with this.
+    /// The spelling bar's, its typed word's (`.keep`) and its replacements' (`.guess.N`), identifiers start with this.
     let spellingIdentifier: String
     /// What VoiceOver calls the field: its placeholder without the ellipsis.
     let accessibilityLabel: String

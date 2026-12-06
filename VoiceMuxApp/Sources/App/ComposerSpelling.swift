@@ -303,8 +303,14 @@ enum ShellWordList {
         choices = nil
     }
 
-    /// Puts `guess` in place of the word, as a typed edit (so it undoes).
+    /// Puts `guess` in place of the word, as a typed edit (so it undoes). The word itself, the bar's first choice,
+    /// keeps it as typed and closes the bar.
     func pick(_ guess: String) {
+        if let choices, guess == choices.misspelling.word {
+            VoiceMuxLog.info(.app, "spelling.keep")
+            dismiss()
+            return
+        }
         guard let textView, let choices, let range = currentRange(of: choices.misspelling, in: textView),
               let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
               let end = textView.position(from: start, offset: range.length),

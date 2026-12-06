@@ -1,21 +1,25 @@
 import UIKit
 
-/// The spelling choices for a tapped word, as a row on top of the keyboard that passes for the keyboard's own
-/// predictive row: the keyboard's material and top corners, so the row and the keys read as one panel, slots a
-/// third of the keyboard wide split by hairlines, the best guess on a key's colour. More than three scroll
-/// sideways under the finger, the next peeking in at the edge, so the row is never wider than the keyboard.
+/// The spelling choices for a tapped word, in a capsule floating on top of the keyboard, as iOS 26's form
+/// accessory bar does: the word as typed first, in quotes, then its replacements, in slots a third of the capsule
+/// wide split by hairlines. Nothing is picked out until a finger is on a slot, which then takes a key's colour,
+/// the hairlines beside it hiding; lifting on it picks it. More than three scroll sideways under the finger, the
+/// next peeking in at the edge, so the capsule is never wider than the screen.
 final class ComposerSuggestionBar: UIInputView {
-    /// The predictive row's height.
-    static let height: CGFloat = 44
-    /// Three slots fill the keyboard's width. With more suggestions than that, slightly narrower ones let the
-    /// fourth peek in at the edge, so it's plain the row scrolls.
+    /// The accessory's height: the capsule, a gap above it, and the gap between it and the keyboard.
+    static let height: CGFloat = capsuleHeight + topMargin + keyboardGap
+    static let capsuleHeight: CGFloat = 46
+    static let topMargin: CGFloat = 2
+    static let keyboardGap: CGFloat = 10
+    /// The least the capsule stands in from the screen's sides, or more where the safe area asks for it.
+    static let sideInset: CGFloat = 10
+    /// Three slots fill the capsule. With more choices than that, slightly narrower ones let the fourth peek in at
+    /// the edge, so it's plain the row scrolls.
     static let slotsAcross: CGFloat = 3
     static let slotsAcrossWithMore: CGFloat = 3.6
-    /// How far the backdrop reaches down behind the keyboard: past its rounded top corners.
-    static let backdropOverhang: CGFloat = 30
 
-    private let backdrop = ComposerKeyboardBackdrop()
-    private let scrollView = UIScrollView()
+    private let capsule = ComposerSuggestionCapsule()
+    private let scrollView = ComposerSuggestionScrollView()
     private var buttons: [UIButton] = []
     private var dividers: [UIView] = []
     private var onPick: ((String) -> Void)?
@@ -25,14 +29,14 @@ final class ComposerSuggestionBar: UIInputView {
         allowsSelfSizing = true
         translatesAutoresizingMaskIntoConstraints = false
         heightAnchor.constraint(equalToConstant: Self.height).isActive = true
-        // The backdrop reaches down behind the keyboard, which draws over it, to fill in beside the keyboard's
-        // rounded top corners.
-        clipsToBounds = false
-        addSubview(backdrop)
+        backgroundColor = .clear
+        addSubview(capsule)
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.alwaysBounceHorizontal = false
         scrollView.decelerationRate = .normal
-        addSubview(scrollView)
+        // A slot lights up as soon as a finger is on it; a finger that moves on scrolls, taking the touch back.
+        scrollView.delaysContentTouches = false
+        capsule.contentView.addSubview(scrollView)
         accessibilityIdentifier = identifier
         accessibilityLabel = "Spelling suggestions"
     }
@@ -40,37 +44,23 @@ final class ComposerSuggestionBar: UIInputView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// Shows `guesses`, best first, and calls `onPick` with the one tapped.
+    /// Shows `word` as typed, in quotes, then `guesses`, best first, and calls `onPick` with the one tapped: the
+    /// word itself keeps it.
     func show(_ guesses: [String], for word: String, identifier: String, onPick: @escaping (String) -> Void) {
         self.onPick = onPick
         accessibilityLabel = "Spelling suggestions for \(word)"
         buttons.forEach { $0.removeFromSuperview() }
         dividers.forEach { $0.removeFromSuperview() }
-        buttons = guesses.enumerated().map { index, guess in
-            var configuration = UIButton.Configuration.plain()
-            configuration.title = guess
-            configuration.baseForegroundColor = Self.ink
-            configuration.titleLineBreakMode = .byTruncatingMiddle
-            configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-                var attributes = attributes
-                attributes.font = UIFont.systemFont(ofSize: 17)
-                return attributes
-            }
-            if index == 0 {
-                configuration.background.backgroundColor = Self.highlight
-                configuration.background.cornerRadius = 9
-            }
-            let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
-                self?.onPick?(guess)
-            })
-            button.accessibilityLabel = "Replace with \(guess)"
-            button.accessibilityIdentifier = "\(identifier).guess.\(index)"
-            scrollView.addSubview(button)
-            return button
+        let keep = slotButton(
+            title: "\u{201C}\(word)\u{201D}", choice: word, label: "Keep \(word)", identifier: "\(identifier).keep"
+        )
+        buttons = [keep] + guesses.enumerated().map { index, guess in
+            slotButton(title: guess, choice: guess, label: "Replace with \(guess)", identifier: "\(identifier).guess.\(index)")
         }
-        dividers = (0..<max(0, guesses.count - 1)).map { _ in
+        dividers = (0..<max(0, buttons.count - 1)).map { _ in
             let divider = UIView()
             divider.backgroundColor = Self.divider
+            divider.isUserInteractionEnabled = false
             scrollView.addSubview(divider)
             return divider
         }
@@ -78,79 +68,135 @@ final class ComposerSuggestionBar: UIInputView {
         setNeedsLayout()
     }
 
-    /// The predictive row's words: the label a little softened, as the keyboard draws them.
+    private func slotButton(title: String, choice: String, label: String, identifier: String) -> UIButton {
+        var configuration = UIButton.Configuration.plain()
+        configuration.title = title
+        configuration.baseForegroundColor = Self.ink
+        configuration.titleLineBreakMode = .byTruncatingMiddle
+        configuration.background.cornerRadius = (Self.capsuleHeight - 2 * Self.pressInset) / 2
+        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = UIFont.systemFont(ofSize: 17)
+            return attributes
+        }
+        // Picked as the finger lifts on it, as a key is.
+        let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
+            self?.onPick?(choice)
+        })
+        button.configurationUpdateHandler = { [weak self] button in
+            var configuration = button.configuration
+            configuration?.background.backgroundColor = button.isHighlighted ? Self.pressed : .clear
+            button.configuration = configuration
+            self?.showDividers()
+        }
+        button.accessibilityLabel = label
+        button.accessibilityIdentifier = identifier
+        scrollView.addSubview(button)
+        return button
+    }
+
+    /// The hairlines, but for the two beside a slot under a finger.
+    private func showDividers() {
+        let pressed = buttons.firstIndex(where: \.isHighlighted)
+        for (index, divider) in dividers.enumerated() {
+            divider.isHidden = pressed.map { index == $0 || index == $0 - 1 } ?? false
+        }
+    }
+
+    /// The words: the label a little softened, as the keyboard draws its own.
     private static let ink = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.82) : UIColor(white: 0, alpha: 0.76)
+        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.86) : UIColor(white: 0, alpha: 0.8)
     }
 
-    /// The predictive row's hairlines between slots.
+    /// The hairlines between slots.
     private static let divider = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.14) : UIColor(white: 0, alpha: 0.08)
+        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.16) : UIColor(white: 0, alpha: 0.12)
     }
 
-    /// The best guess's slot: a key's colour on the keyboard's material, as the keyboard marks its own.
-    private static let highlight = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.16) : .white
+    /// A slot under a finger: a key's colour.
+    private static let pressed = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.2) : UIColor(white: 1, alpha: 0.9)
+    }
+
+    /// How far a pressed slot's key colour stands in from the capsule's edge.
+    private static let pressInset: CGFloat = 4
+
+    /// The capsule's frame in the accessory.
+    var capsuleFrame: CGRect {
+        let left = max(Self.sideInset, safeAreaInsets.left + 4)
+        let right = max(Self.sideInset, safeAreaInsets.right + 4)
+        return CGRect(
+            x: left, y: Self.topMargin,
+            width: max(0, bounds.width - left - right), height: Self.capsuleHeight
+        )
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        backdrop.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height + Self.backdropOverhang)
-        backdrop.solidHeight = bounds.height
-        scrollView.frame = bounds
+        let frame = capsuleFrame
+        capsule.frame = frame
+        // In the capsule's own bounds: its effect view takes its frame only in the capsule's layout, after this.
+        scrollView.frame = CGRect(origin: .zero, size: frame.size)
+        let width = scrollView.bounds.width
         let across = buttons.count > Int(Self.slotsAcross) ? Self.slotsAcrossWithMore : Self.slotsAcross
-        let slot = (bounds.width / across).rounded(.down)
+        let slot = (width / across).rounded(.down)
+        let height = scrollView.bounds.height
         for (index, button) in buttons.enumerated() {
-            button.frame = CGRect(x: CGFloat(index) * slot, y: 0, width: slot, height: bounds.height)
-                .insetBy(dx: 4, dy: 5)
+            button.frame = CGRect(x: CGFloat(index) * slot, y: 0, width: slot, height: height)
+                .insetBy(dx: Self.pressInset, dy: Self.pressInset)
         }
-        let dividerHeight: CGFloat = 24
+        let dividerHeight: CGFloat = 22
         for (index, divider) in dividers.enumerated() {
             divider.frame = CGRect(
-                x: CGFloat(index + 1) * slot - 0.5, y: ((bounds.height - dividerHeight) / 2).rounded(),
+                x: CGFloat(index + 1) * slot - 0.5, y: ((height - dividerHeight) / 2).rounded(),
                 width: 1, height: dividerHeight
             )
         }
-        scrollView.contentSize = CGSize(width: slot * CGFloat(buttons.count), height: bounds.height)
+        scrollView.contentSize = CGSize(width: slot * CGFloat(buttons.count), height: height)
     }
 
-    /// Whether more suggestions lie past the right edge, for the tests.
-    var scrollsSideways: Bool { scrollView.contentSize.width > bounds.width + 1 }
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
+    }
+
+    /// Only the capsule takes touches: the gaps around it are the screen's.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        capsule.frame.contains(point)
+    }
+
+    /// Whether more choices lie past the right edge, for the tests.
+    var scrollsSideways: Bool { scrollView.contentSize.width > scrollView.bounds.width + 1 }
 }
 
-/// The keyboard's own material, for a row standing on the keyboard: iOS 26 draws an input accessory with no
-/// backdrop. The keyboard is a tint over a blur of what's behind it, measured off the system keyboard over black
-/// and over white: light is 72.5% of 215,218,222, dark 83% of 28,28,29. The ultra-thin blur under this tint greys
-/// what's behind a little on its own, so the tint is set off by that, measured over Latte and Dracula, and over the
-/// same terminal the row and the keys come out the same colour. Its top corners are the keyboard's. Below
-/// `solidHeight` it fades out behind the keyboard, filling in beside the keyboard's own rounded corners without
-/// leaving an edge through the keyboard's glass.
-final class ComposerKeyboardBackdrop: UIView {
-    static let cornerRadius: CGFloat = 27.5
+/// A scroll view a finger on a slot can still scroll: the slot gives the touch up once it moves.
+private final class ComposerSuggestionScrollView: UIScrollView {
+    override func touchesShouldCancel(in view: UIView) -> Bool { true }
+}
 
-    static let tintColor = UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 24.4 / 255, green: 25.6 / 255, blue: 30.2 / 255, alpha: 0.83)
-            : UIColor(red: 220.6 / 255, green: 222.1 / 255, blue: 228.9 / 255, alpha: 0.725)
-    }
-
-    private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
-    private let tint = UIView()
-    private let fade = CAGradientLayer()
-    var solidHeight: CGFloat = 0 { didSet { setNeedsLayout() } }
+/// The capsule: iOS 26's glass where there is some, else a blur of what's behind with a hairline rim and a soft
+/// shadow, its ends fully round.
+private final class ComposerSuggestionCapsule: UIView {
+    private let effectView: UIVisualEffectView
+    var contentView: UIView { effectView.contentView }
 
     override init(frame: CGRect) {
+        if #available(iOS 26.0, *) {
+            effectView = UIVisualEffectView(effect: UIGlassEffect())
+        } else {
+            effectView = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+        }
         super.init(frame: frame)
-        isUserInteractionEnabled = false
-        accessibilityElementsHidden = true
-        layer.cornerRadius = Self.cornerRadius
-        layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        clipsToBounds = true
-        tint.backgroundColor = Self.tintColor
-        fade.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
-        tint.layer.mask = fade
-        addSubview(blur)
-        addSubview(tint)
+        addSubview(effectView)
+        effectView.clipsToBounds = true
+        if #unavailable(iOS 26.0) {
+            effectView.layer.borderWidth = 1 / UIScreen.main.scale
+            layer.shadowColor = UIColor.black.cgColor
+            layer.shadowOpacity = 0.18
+            layer.shadowRadius = 10
+            layer.shadowOffset = CGSize(width: 0, height: 3)
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (capsule: Self, _) in capsule.setNeedsLayout() }
+        }
     }
 
     @available(*, unavailable)
@@ -158,13 +204,17 @@ final class ComposerKeyboardBackdrop: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        blur.frame = bounds
-        tint.frame = bounds
-        let height = max(bounds.height, 1)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        fade.frame = tint.bounds
-        fade.locations = [0, NSNumber(value: Double(min(solidHeight, height) / height)), 1]
-        CATransaction.commit()
+        effectView.frame = bounds
+        effectView.layer.cornerRadius = bounds.height / 2
+        effectView.layer.cornerCurve = .continuous
+        if #unavailable(iOS 26.0) {
+            layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height / 2).cgPath
+            effectView.layer.borderColor = Self.rim.resolvedColor(with: traitCollection).cgColor
+        }
+    }
+
+    /// The blur's rim, standing it off what's behind.
+    private static let rim = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.14) : UIColor(white: 0, alpha: 0.1)
     }
 }

@@ -162,11 +162,12 @@ final class ComposerSpellingTests: XCTestCase {
         XCTAssertLessThanOrEqual(guesses.count, ComposerSpellChecker.maximumGuesses)
     }
 
-    /// The bar is the keyboard's width whatever it holds: three fill it, more scroll sideways.
+    /// The bar is the keyboard's width whatever it holds: the typed word and two guesses fill it, more scroll
+    /// sideways.
     func testTheSuggestionBarScrollsRatherThanGrowing() {
         let bar = ComposerSuggestionBar(identifier: "bar")
         bar.frame = CGRect(x: 0, y: 0, width: 402, height: ComposerSuggestionBar.height)
-        bar.show(["the", "ten", "tea"], for: "teh", identifier: "bar") { _ in }
+        bar.show(["the", "ten"], for: "teh", identifier: "bar") { _ in }
         bar.layoutIfNeeded()
         XCTAssertFalse(bar.scrollsSideways)
         XCTAssertEqual(bar.frame.width, 402)
@@ -175,5 +176,43 @@ final class ComposerSpellingTests: XCTestCase {
         bar.layoutIfNeeded()
         XCTAssertTrue(bar.scrollsSideways)
         XCTAssertEqual(bar.frame.width, 402, "the bar grew")
+    }
+
+    /// The word as typed comes first, in quotes, then the guesses; picking it hands back the word itself.
+    func testTheTypedWordComesFirstInQuotes() throws {
+        let bar = ComposerSuggestionBar(identifier: "bar")
+        bar.frame = CGRect(x: 0, y: 0, width: 402, height: ComposerSuggestionBar.height)
+        var picked: [String] = []
+        bar.show(["the", "ten"], for: "teh", identifier: "bar") { picked.append($0) }
+        bar.layoutIfNeeded()
+        let buttons = Self.buttons(in: bar).sorted { $0.convert($0.bounds, to: bar).minX < $1.convert($1.bounds, to: bar).minX }
+        XCTAssertEqual(buttons.map(\.accessibilityIdentifier), ["bar.keep", "bar.guess.0", "bar.guess.1"])
+        XCTAssertEqual(buttons.first?.configuration?.title, "\u{201C}teh\u{201D}")
+        XCTAssertEqual(buttons.first?.accessibilityLabel, "Keep teh")
+        try XCTUnwrap(buttons.first).sendActions(for: .primaryActionTriggered)
+        try XCTUnwrap(buttons.last).sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(picked, ["teh", "ten"])
+    }
+
+    /// A capsule floating on the keyboard: in from the screen's sides, a gap between it and the keys.
+    func testTheBarIsACapsuleAboveTheKeyboard() {
+        let bar = ComposerSuggestionBar(identifier: "bar")
+        bar.frame = CGRect(x: 0, y: 0, width: 402, height: ComposerSuggestionBar.height)
+        bar.layoutIfNeeded()
+        XCTAssertEqual(bar.capsuleFrame, CGRect(x: 10, y: 2, width: 382, height: 46))
+        XCTAssertEqual(ComposerSuggestionBar.height - bar.capsuleFrame.maxY, 10, "the gap above the keyboard")
+        XCTAssertFalse(bar.point(inside: CGPoint(x: 5, y: 20), with: nil), "the margin beside the capsule")
+        XCTAssertTrue(bar.point(inside: CGPoint(x: 200, y: 20), with: nil))
+        bar.show(["the", "ten"], for: "teh", identifier: "bar") { _ in }
+        bar.layoutIfNeeded()
+        for button in Self.buttons(in: bar) {
+            let frame = button.convert(button.bounds, to: bar)
+            XCTAssertTrue(bar.capsuleFrame.contains(frame), "\(button.accessibilityIdentifier ?? "") at \(frame)")
+            XCTAssertGreaterThan(frame.width, 100, "\(button.accessibilityIdentifier ?? "") at \(frame)")
+        }
+    }
+
+    private static func buttons(in view: UIView) -> [UIButton] {
+        view.subviews.flatMap { ($0 as? UIButton).map { [$0] } ?? buttons(in: $0) }
     }
 }
