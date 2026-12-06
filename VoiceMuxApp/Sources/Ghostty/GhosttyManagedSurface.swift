@@ -418,6 +418,8 @@ final class GhosttyManagedSurface {
             guard let frame = frame() else { return }
             awaitsResizeChange = false
             redrawSettleFrame = frame
+            // The tall grid's travel and rest place the held frame: they stay until it goes (`thawGridScroll`).
+            gridScroll.freeze()
             onRedrawSettleChange?()
             redrawHoldSignpost = Self.signposter.beginInterval(
                 "Redraw hold", id: Self.signposter.makeSignpostID(), "cause=\(cause.rawValue, privacy: .public)"
@@ -537,6 +539,7 @@ final class GhosttyManagedSurface {
         redrawSettleEndsWithCut = summary.cutsAway
         redrawSettleFrame = nil
         onRedrawSettleChange?()
+        thawGridScroll()
         onRedrawSettled?(summary)
         endRedrawHoldSignpost("ended=\(summary.ending.rawValue) outputs=\(summary.outputs)")
     }
@@ -1253,12 +1256,20 @@ final class GhosttyManagedSurface {
     }
 
     /// A clear or tmux's new size for the pane: it follows its bottom again, and the next frame's rows set how far
-    /// the tall grid travels.
+    /// the tall grid travels. Under a held redraw frame, once the hold ends (`thawGridScroll`).
     func resetGridScroll() {
         let wasResting = gridScroll.restRows != nil
         gridScroll.reset()
         // Only a rest given up moves the pane now; the travel waits for the next frame.
-        guard wasResting else { return }
+        guard wasResting, gridScroll.restRows == nil else { return }
+        onScrollStateChange?()
+        onScrollPositionChange?()
+    }
+
+    /// The held redraw frame went: what waited under it for the tall grid (a reset, rows pushed into the history)
+    /// applies, and the pane's scroll container shows it, taking the travel from the frame on screen.
+    private func thawGridScroll() {
+        guard gridScroll.thaw() else { return }
         onScrollStateChange?()
         onScrollPositionChange?()
     }

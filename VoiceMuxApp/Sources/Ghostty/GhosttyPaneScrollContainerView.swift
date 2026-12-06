@@ -321,6 +321,8 @@ struct GhosttySlideTiming: Equatable {
 /// - A clear, an alternate screen or a resize (`reset`) follows the bottom again, and the next frame's rows set the
 ///   travel, smaller or not. So does the user's scroll coming to rest (`rest`), from the frame on screen.
 /// - Rows pushed into the history while the user rests in the grid move the rest up with the rows they read.
+/// - Under a held redraw frame (`freeze`) the travel and the rest stay as they are, since they place the held
+///   picture; a reset and rows pushed into the history wait for the hold's end (`thaw`).
 struct GhosttyPaneGridScroll: Equatable {
     /// Rows the surface travels up within the document at the followed bottom.
     private(set) var travelRows: UInt64 = 0
@@ -328,6 +330,12 @@ struct GhosttyPaneGridScroll: Equatable {
     private(set) var restRows: UInt64?
     /// The next frame's rows set the travel, even a smaller one.
     private(set) var awaitsRows = false
+    /// A held redraw frame covers the pane: frames and resets leave the travel and the rest until it ends.
+    private(set) var isFrozen = false
+    /// A reset that came under the held frame, applied at its end.
+    private var pendingReset = false
+    /// Rows pushed into the history under the held frame, which move a rest in the grid at its end.
+    private var pendingHistoryRows: UInt64 = 0
 
     /// Rows the scroll rests above the followed bottom while Ghostty's viewport is at its own bottom.
     var rowsAboveFollowedBottom: UInt64 {
@@ -338,6 +346,7 @@ struct GhosttyPaneGridScroll: Equatable {
     /// True when anything changed.
     @discardableResult
     mutating func take(targetRows: UInt64) -> Bool {
+        guard !isFrozen else { return false }
         let previous = self
         travelRows = awaitsRows ? targetRows : max(travelRows, targetRows)
         awaitsRows = false
@@ -358,6 +367,9 @@ struct GhosttyPaneGridScroll: Equatable {
             awaitsRows = true
         }
         restRows = atRows
+        // A place set under a held frame (a clear's kept place put back) stands at its end.
+        pendingReset = false
+        pendingHistoryRows = 0
         clampRest()
         return self != previous
     }
@@ -378,6 +390,7 @@ struct GhosttyPaneGridScroll: Equatable {
     mutating func follow() -> Bool {
         guard restRows != nil else { return false }
         restRows = nil
+        pendingHistoryRows = 0
         return true
     }
 
@@ -385,15 +398,48 @@ struct GhosttyPaneGridScroll: Equatable {
     @discardableResult
     mutating func reset() -> Bool {
         let previous = self
-        restRows = nil
-        awaitsRows = true
+        if isFrozen {
+            pendingReset = true
+            pendingHistoryRows = 0
+        } else {
+            restRows = nil
+            awaitsRows = true
+        }
         return self != previous
+    }
+
+    /// A held redraw frame now covers the pane (`GhosttyManagedSurface`'s redraw hold).
+    mutating func freeze() {
+        isFrozen = true
+    }
+
+    /// The held frame is gone: a reset that came under it applies, or else rows pushed into the history move a rest
+    /// in the grid. True when the travel or the rest changed, so the pane moves; a reset that only waits for the next
+    /// frame's rows moves nothing (a pane that never travels, as with the tall screen off, never moves here).
+    @discardableResult
+    mutating func thaw() -> Bool {
+        guard isFrozen else { return false }
+        let previous = (travelRows, restRows)
+        isFrozen = false
+        if pendingReset {
+            restRows = nil
+            awaitsRows = true
+        } else if pendingHistoryRows > 0 {
+            historyGrew(byRows: pendingHistoryRows)
+        }
+        pendingReset = false
+        pendingHistoryRows = 0
+        return previous != (travelRows, restRows)
     }
 
     /// Rows went into the history from the grid's top while the user rests in the grid region.
     @discardableResult
     mutating func historyGrew(byRows rows: UInt64) -> Bool {
         guard let rest = restRows, rows > 0, rest > 0 else { return false }
+        guard !isFrozen else {
+            if !pendingReset { pendingHistoryRows += rows }
+            return false
+        }
         restRows = rest - min(rest, rows)
         return true
     }

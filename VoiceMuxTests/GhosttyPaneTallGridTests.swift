@@ -365,6 +365,60 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         XCTAssertFalse(grid.historyGrew(byRows: 3), "following, the rest is the bottom")
     }
 
+    /// A clear or tmux's new size under a held redraw frame: the travel and the rest, which place the held picture,
+    /// stay as they are until the hold ends, so the picture doesn't move under it. Then the reset applies and the
+    /// next frame sets the travel.
+    func testAHeldRedrawKeepsTheTravelAndTheRestUntilItEnds() {
+        var grid = GhosttyPaneGridScroll()
+        grid.take(targetRows: 28)
+        grid.rest(atRows: 5, targetRows: 28)
+        grid.freeze()
+        grid.reset()
+        XCTAssertEqual(grid.restRows, 5, "the reset moved the held picture down to the followed bottom")
+        XCTAssertFalse(grid.awaitsRows)
+        XCTAssertFalse(grid.take(targetRows: 3), "a frame under the hold shrank the travel")
+        XCTAssertFalse(grid.take(targetRows: 40), "a frame under the hold grew the travel")
+        XCTAssertFalse(grid.historyGrew(byRows: 2))
+        XCTAssertEqual(grid.travelRows, 28)
+        XCTAssertEqual(grid.restRows, 5)
+        XCTAssertTrue(grid.thaw())
+        XCTAssertNil(grid.restRows, "the hold's end didn't follow the bottom")
+        XCTAssertTrue(grid.awaitsRows)
+        XCTAssertTrue(grid.take(targetRows: 3))
+        XCTAssertEqual(grid.travelRows, 3, "the first frame after the hold doesn't set the travel")
+
+        // With no reset, rows pushed into the history under the hold move the rest once it ends.
+        var pushed = GhosttyPaneGridScroll()
+        pushed.take(targetRows: 28)
+        pushed.rest(atRows: 10, targetRows: 28)
+        pushed.freeze()
+        pushed.historyGrew(byRows: 3)
+        XCTAssertEqual(pushed.restRows, 10)
+        XCTAssertTrue(pushed.thaw())
+        XCTAssertEqual(pushed.restRows, 7)
+
+        // A place put back under the hold (a clear's kept place) stands: the reset before it is dropped.
+        var placed = GhosttyPaneGridScroll()
+        placed.take(targetRows: 28)
+        placed.freeze()
+        placed.reset()
+        placed.rest(atRows: 6, targetRows: placed.travelRows)
+        XCTAssertFalse(placed.thaw(), "nothing waited for the hold's end")
+        XCTAssertEqual(placed.restRows, 6)
+        XCTAssertFalse(placed.awaitsRows)
+
+        var idle = GhosttyPaneGridScroll()
+        XCTAssertFalse(idle.thaw(), "no hold")
+        idle.freeze()
+        XCTAssertFalse(idle.thaw(), "a hold that waited for nothing")
+        // A pane that never travels (the tall screen off): a reset under the hold waits for the next frame's rows,
+        // and nothing moves at its end.
+        idle.freeze()
+        idle.reset()
+        XCTAssertFalse(idle.thaw(), "a pane with no travel or rest moved at the hold's end")
+        XCTAssertTrue(idle.awaitsRows)
+    }
+
     // MARK: Rows above the followed bottom
 
     /// A kept place counts its rows up from the followed bottom: a rest in the grid region is the travel's rows
