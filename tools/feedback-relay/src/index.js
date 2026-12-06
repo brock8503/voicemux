@@ -10,6 +10,14 @@ const BRANCH = "screenshots";
 // enough to slow down a runaway client.
 const windows = new Map();
 
+// Label names already known to exist, so each costs one call per isolate.
+const knownLabels = new Set();
+const LABEL_COLORS = { testflight: "1d76db", bug: "d73a4a", build: "bfdadc" };
+
+export function resetLabelCache() {
+  knownLabels.clear();
+}
+
 function json(status, payload, headers = {}) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -134,6 +142,26 @@ async function ensureBranch(call) {
   if (!ref.ok && ref.status !== 422) throw new GitHubError(ref.status);
 }
 
+async function ensureLabels(call, names) {
+  for (const name of names) {
+    if (knownLabels.has(name)) continue;
+    const found = await call("GET", `/labels/${encodeURIComponent(name)}`);
+    if (found.ok) {
+      knownLabels.add(name);
+      continue;
+    }
+    if (found.status !== 404) {
+      console.error("label_check_failed", found.status);
+      continue;
+    }
+    const color = LABEL_COLORS[name.startsWith("build-") ? "build" : name];
+    const created = await call("POST", "/labels", { name, color });
+    // A 422 means the label already exists.
+    if (created.ok || created.status === 422) knownLabels.add(name);
+    else console.error("label_create_failed", created.status);
+  }
+}
+
 function encodePath(path) {
   return path.split("/").map(encodeURIComponent).join("/");
 }
@@ -239,10 +267,12 @@ async function createReport(payload, env, fetchFn, nowMs) {
     }
   }
 
+  const labels = ["testflight", "bug", `build-${payload.build}`];
+  await ensureLabels(call, labels);
   const issue = await call("POST", "/issues", {
     title: issueTitle(payload.note, payload.build),
     body,
-    labels: ["testflight", "bug", `build-${payload.build}`],
+    labels,
   });
   if (!issue.ok) throw new GitHubError(issue.status);
   return { issue: issue.data.html_url, number: issue.data.number };

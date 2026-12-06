@@ -10,7 +10,7 @@ Responses: `201 {"issue": url, "number": n}`, `400` bad payload, `401` bad key, 
 
 1. Create a Cloudflare account (the free plan is enough) and make sure `brock8503/voicemux-feedback` exists with at least one commit.
 2. Log in: `npx wrangler login`.
-3. Create a fine-grained GitHub token scoped to only the `voicemux-feedback` repository, with Contents (read and write) and Issues (read and write).
+3. Create a fine-grained GitHub token scoped to only the `voicemux-feedback` repository, with Contents (read and write) and Issues (read and write). Issues write also lets the Worker create the `testflight`, `bug` and `build-<n>` labels the first time it needs them, so you don't have to make them by hand.
 4. From this directory, store the secrets:
    - `npx wrangler secret put GITHUB_TOKEN` (the token from step 3)
    - `npx wrangler secret put RELAY_KEY` (a long random string, for example `openssl rand -hex 32`)

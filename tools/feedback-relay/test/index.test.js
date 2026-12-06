@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handle } from "../src/index.js";
+import { handle, resetLabelCache } from "../src/index.js";
 
 const env = {
   GITHUB_TOKEN: "ghp_test",
@@ -47,6 +47,7 @@ function mockGitHub({ branchExists = true } = {}) {
     if (path === "/git/commits") return reply(201, { sha: "commit1" });
     if (path === "/git/refs") return reply(201, {});
     if (path.startsWith("/contents/")) return reply(201, {});
+    if (path.startsWith("/labels/")) return reply(200, {});
     if (path === "/issues") return reply(201, { html_url: "https://github.com/owner/repo/issues/7", number: 7 });
     return reply(500, {});
   };
@@ -182,4 +183,50 @@ test("an empty screenshot is rejected with 400", async () => {
   const res = await handle(req(payload({ screenshot: "" })), env, { fetch: gh.fetch, now: () => NOW });
   assert.equal(res.status, 400);
   assert.equal(gh.calls.length, 0);
+});
+
+function labelMock({ getStatus = 404, postStatus = 201 } = {}) {
+  const calls = [];
+  const fetch = async (url, init) => {
+    const path = new URL(url).pathname.replace("/repos/owner/repo", "");
+    calls.push({ path, method: init.method, body: init.body ? JSON.parse(init.body) : undefined });
+    const reply = (status, data) => new Response(JSON.stringify(data), { status });
+    if (path.startsWith("/labels/")) return reply(getStatus, {});
+    if (path === "/labels") return reply(postStatus, {});
+    if (path === "/issues") return reply(201, { html_url: "u", number: 1 });
+    return reply(201, { sha: "s" });
+  };
+  return { fetch, calls };
+}
+
+test("missing labels are created once and later reports make no label calls", async () => {
+  resetLabelCache();
+  const gh = labelMock();
+  const opts = { fetch: gh.fetch, now: () => NOW };
+  assert.equal((await handle(req(payload({ screenshot: undefined })), env, opts)).status, 201);
+  const created = gh.calls.filter((c) => c.path === "/labels").map((c) => c.body.name);
+  assert.deepEqual(created, ["testflight", "bug", "build-487600"]);
+  assert.ok(gh.calls.filter((c) => c.path === "/labels").every((c) => /^[0-9a-f]{6}$/.test(c.body.color)));
+  const before = gh.calls.length;
+  assert.equal((await handle(req(payload({ screenshot: undefined })), env, opts)).status, 201);
+  const later = gh.calls.slice(before);
+  assert.equal(later.some((c) => c.path.startsWith("/labels")), false);
+});
+
+test("a 422 when creating a label is tolerated and cached", async () => {
+  resetLabelCache();
+  const gh = labelMock({ postStatus: 422 });
+  const opts = { fetch: gh.fetch, now: () => NOW };
+  assert.equal((await handle(req(payload({ screenshot: undefined })), env, opts)).status, 201);
+  const before = gh.calls.length;
+  await handle(req(payload({ screenshot: undefined })), env, opts);
+  assert.equal(gh.calls.slice(before).some((c) => c.path.startsWith("/labels")), false);
+});
+
+test("a label failure still opens the issue", async () => {
+  resetLabelCache();
+  const gh = labelMock({ postStatus: 403 });
+  const res = await handle(req(payload({ screenshot: undefined })), env, { fetch: gh.fetch, now: () => NOW });
+  assert.equal(res.status, 201);
+  assert.ok(gh.calls.some((c) => c.path === "/issues"));
 });
