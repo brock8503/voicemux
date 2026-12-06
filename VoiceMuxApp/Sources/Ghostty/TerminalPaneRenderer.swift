@@ -62,6 +62,8 @@ final class TerminalPaneRenderer {
     private(set) var managedSurface: GhosttyManagedSurface?
     /// A held frame gave way to the live terminal after a redraw (`GhosttyRedrawSettle`), for the session's log.
     var onRedrawSettled: ((GhosttyRedrawSettle.Summary) -> Void)?
+    /// The pane's scroll route changed (`GhosttyManagedSurface.onScrollRouteChange`).
+    var onScrollRouteChange: ((GhosttySurfaceScrollRoute) -> Void)?
     private var presented = false
     /// tmux's size for the pane, in cells, as the session last gave it.
     private var tmuxSize: (columns: UInt32, rows: UInt32)?
@@ -416,6 +418,7 @@ final class TerminalPaneRenderer {
         )
         managedSurface = managed
         managed.onRedrawSettled = { [weak self] in self?.onRedrawSettled?($0) }
+        managed.onScrollRouteChange = { [weak self] in self?.onScrollRouteChange?($0) }
         managed.finishRendererReplacement(isAvailable: rendererIsAvailable && hasPublishedFrame)
         applyPresentationActivity()
         return managed
@@ -638,6 +641,7 @@ final class TerminalPaneRenderer {
         updatePresentationReadiness()
         view.onWindowAttachmentChange = nil
         onPresentationChange = nil
+        onScrollRouteChange = nil
         finishReplacement(.failed)
         cancelFramePublicationWait()
         previewRelay.renderer = nil

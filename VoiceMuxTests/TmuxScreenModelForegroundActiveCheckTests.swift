@@ -405,6 +405,99 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         await model.stop()
     }
 
+    /// With the tall screen on, a shown pane on its alternate screen sends tmux the rows above the toolbar, once,
+    /// through the settling wait; leaving it sends the tall rows again.
+    func testAFullScreenProgramGetsTheRowsAboveTheToolbar() async throws {
+        let transport = ForegroundInactiveTransport(isActive: true)
+        let clock = ManualClientSizeClock()
+        let model = TmuxScreenModel(
+            target: makeTarget(),
+            sessionInstanceID: UUID(),
+            transportFactory: { _ in transport },
+            onRuntimeStateChange: { _ in },
+            clientSizeScheduler: clock.scheduler
+        )
+        defer {
+            Task { @MainActor in
+                await model.stop()
+            }
+        }
+        model.tallScreenEnabled = true
+        var sent: [TmuxSessionController.ClientSize] = []
+        model.onClientSizeSent = { sent.append($0) }
+        model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 756), scale: 3)
+        try await waitUntil("transport did not start") {
+            await transport.didStart()
+        }
+        let tall = try XCTUnwrap(model.clientSizePolicy)
+        let altRows = try XCTUnwrap(tall.altRows)
+        XCTAssertLessThan(altRows, tall.rows)
+
+        let monitor = model.alternateScreenMonitor
+        monitor.run = { _ in "%1 1\n" }
+        monitor.update(topology: Self.topology)
+        try await waitUntil("the pane never went to its alternate screen") {
+            await MainActor.run { model.clientSizePolicy?.focusedPaneOnAlternateScreen == true }
+        }
+        clock.advance(by: 1)
+        XCTAssertEqual(sent, [.init(cols: tall.columns, rows: altRows)])
+
+        monitor.run = { _ in "%1 0\n" }
+        monitor.noteRoute(.viewport, of: 1)
+        clock.advance(by: 1)
+        XCTAssertEqual(sent, [.init(cols: tall.columns, rows: altRows), tall.clientSize])
+        await model.stop()
+    }
+
+    /// With the tall screen off, as it ships, a pane on its alternate screen keeps today's size.
+    func testTheAlternateScreenChangesNothingWithTheTallScreenOff() async throws {
+        let transport = ForegroundInactiveTransport(isActive: true)
+        let clock = ManualClientSizeClock()
+        let model = TmuxScreenModel(
+            target: makeTarget(),
+            sessionInstanceID: UUID(),
+            transportFactory: { _ in transport },
+            onRuntimeStateChange: { _ in },
+            clientSizeScheduler: clock.scheduler
+        )
+        defer {
+            Task { @MainActor in
+                await model.stop()
+            }
+        }
+        var sent: [TmuxSessionController.ClientSize] = []
+        model.onClientSizeSent = { sent.append($0) }
+        model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 756), scale: 3)
+        try await waitUntil("transport did not start") {
+            await transport.didStart()
+        }
+        let today = try XCTUnwrap(model.clientSizePolicy)
+
+        let monitor = model.alternateScreenMonitor
+        monitor.run = { _ in "%1 1\n" }
+        monitor.update(topology: Self.topology)
+        try await waitUntil("the monitor never saw the alternate screen") {
+            await MainActor.run { monitor.isShownPaneOnAlternateScreen }
+        }
+        clock.advance(by: 1)
+
+        XCTAssertEqual(sent, [])
+        let policy = try XCTUnwrap(model.clientSizePolicy)
+        XCTAssertEqual(policy.rows, policy.visibleRows)
+        XCTAssertEqual(policy.clientSize, today.clientSize)
+        XCTAssertFalse(policy.focusedPaneOnAlternateScreen)
+        await model.stop()
+    }
+
+    private static let topology = TmuxSessionController.TopologySnapshot(
+        sessionName: "base",
+        windows: [.init(id: 1, name: "w", active: true, zoomed: false, width: 47, height: 38, activePaneID: 1)],
+        panes: [.init(
+            id: 1, windowID: 1, x: 0, y: 0, width: 47, height: 38, currentCommand: "", currentPath: "", phase: .live
+        )],
+        activeWindowID: 1
+    )
+
     private func waitUntil(
         _ failureMessage: String,
         timeout: Duration = .seconds(2),

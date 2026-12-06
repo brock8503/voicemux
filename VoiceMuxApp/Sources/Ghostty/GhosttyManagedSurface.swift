@@ -145,6 +145,9 @@ final class GhosttyManagedSurface {
     private(set) var redrawSettleEndsWithCut = false
     /// A hold ended, for its log.
     var onRedrawSettled: ((GhosttyRedrawSettle.Summary) -> Void)?
+    /// The scroll route changed (`GhosttySurfaceScrollRoute`): the pane went to or left its alternate screen, or
+    /// its program took or let go of the mouse.
+    var onScrollRouteChange: ((GhosttySurfaceScrollRoute) -> Void)?
     private var redrawSettle = GhosttyRedrawSettle()
     private var redrawSettleTimer: DispatchWorkItem?
     /// The hold's next terminal change is the pane taking tmux's new size (`beginRedrawSettleForTmuxSize`).
@@ -293,6 +296,7 @@ final class GhosttyManagedSurface {
     }
 
     func prepareForPermanentRemoval() {
+        onScrollRouteChange = nil
         onScrollStateChange = nil
         onScrollToBottom = nil
         onScrollPositionChange = nil
@@ -568,7 +572,8 @@ final class GhosttyManagedSurface {
     func refreshInteractionState() {
         let state = controlSurface.interactionState()
         let changed = state.scrollState != scrollState || state.scrollRoute != scrollRoute
-        if state.scrollRoute != scrollRoute {
+        let routeChanged = state.scrollRoute != scrollRoute
+        if routeChanged {
             // Another screen (the alternate one) or a mouse mode: the bottom is followed again.
             gridScroll.reset()
         } else if scrollState.offset >= scrollState.maxRow, state.scrollState.offset >= state.scrollState.maxRow,
@@ -578,6 +583,7 @@ final class GhosttyManagedSurface {
         }
         scrollState = state.scrollState
         scrollRoute = state.scrollRoute
+        if routeChanged { onScrollRouteChange?(scrollRoute) }
         if changed {
             onScrollStateChange?()
             onScrollPositionChange?()

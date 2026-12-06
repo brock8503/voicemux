@@ -1,0 +1,142 @@
+import Foundation
+
+/// Whether a pane the screen shows is on its alternate screen (a full-screen program such as vim), for the tall
+/// screen's size (`TmuxClientSizePolicy.focusedPaneOnAlternateScreen`).
+///
+/// The fork reports no alternate screen flag yet (F4), so this follows two signals. A pane surface's scroll route
+/// comes first: `altScreenCursor` is only ever the alternate screen and `viewport` only the primary one, while
+/// `mouseReport` can be either. Each route change and each change of the shown window or its panes then asks tmux
+/// (`list-panes -F '#{pane_id} #{alternate_on}'`), whose answer is the truth; only the newest question's answer
+/// counts, so a stale reply never overrides a newer route.
+///
+/// In a window shown whole (unzoomed), any of its panes on the alternate screen counts; a zoomed window shows only
+/// its active pane.
+@MainActor
+final class TmuxAlternateScreenMonitor {
+    /// The `list-panes` format: each pane's id and its `alternate_on` flag.
+    nonisolated static let format = "#{pane_id} #{alternate_on}"
+
+    /// The question for the panes of `windowID`.
+    nonisolated static func command(windowID: TmuxWindowID) -> String {
+        "list-panes -t @\(windowID.rawValue) -F '\(format)'"
+    }
+
+    /// Each pane's flag from tmux's answer to `command`; nil when a line isn't `%<id> <0|1>`.
+    nonisolated static func parse(_ reply: String) -> [TmuxPaneID: Bool]? {
+        var flags: [TmuxPaneID: Bool] = [:]
+        for line in reply.split(whereSeparator: \.isNewline) {
+            let words = line.split(separator: " ")
+            guard words.count == 2, words[0].first == "%", let id = UInt64(words[0].dropFirst()) else { return nil }
+            switch words[1] {
+            case "1": flags[TmuxPaneID(id)] = true
+            case "0": flags[TmuxPaneID(id)] = false
+            default: return nil
+            }
+        }
+        return flags
+    }
+
+    /// The shown window, and the panes it shows: all of them unzoomed, only the active one zoomed.
+    nonisolated static func shownPanes(
+        in topology: TmuxSessionController.TopologySnapshot?
+    ) -> (windowID: TmuxWindowID, paneIDs: Set<TmuxPaneID>)? {
+        guard let topology, let windowID = topology.activeWindowID,
+              let window = topology.windows.first(where: { $0.id == windowID })
+        else { return nil }
+        let panes = topology.panes.filter { $0.windowID == windowID }.map(\.id)
+        if window.zoomed, let active = window.activePaneID { return (windowID, [active]) }
+        return (windowID, Set(panes))
+    }
+
+    /// Asks tmux one command and returns its reply.
+    var run: @MainActor (String) async throws -> String
+    /// A shown pane went to or left its alternate screen.
+    var onChange: (@MainActor () -> Void)?
+
+    /// Whether a pane the screen shows is on its alternate screen.
+    private(set) var isShownPaneOnAlternateScreen = false
+    private var alternatePanes: Set<TmuxPaneID> = []
+    private var shown: (windowID: TmuxWindowID, paneIDs: Set<TmuxPaneID>)?
+    private var shownActivePaneID: TmuxPaneID?
+    /// Counts the questions asked; an answer to an older one is dropped.
+    private var generation = 0
+    private var isStopped = false
+
+    init(run: @escaping @MainActor (String) async throws -> String) {
+        self.run = run
+    }
+
+    /// The topology changed: a new shown window, its active pane (`%window-pane-changed`), or panes that come, go
+    /// or zoom, asks tmux again. A layout change alone, as each resize makes, asks nothing.
+    func update(topology: TmuxSessionController.TopologySnapshot?) {
+        let next = Self.shownPanes(in: topology)
+        let activePaneID = topology?.windows.first { $0.id == next?.windowID }?.activePaneID
+        guard next?.windowID != shown?.windowID || next?.paneIDs != shown?.paneIDs
+            || activePaneID != shownActivePaneID
+        else { return }
+        shown = next
+        shownActivePaneID = activePaneID
+        alternatePanes.formIntersection(topology.map { Set($0.panes.map(\.id)) } ?? [])
+        reevaluate()
+        ask()
+    }
+
+    /// A pane surface's scroll route changed: the routes that say which screen it is take effect at once, and
+    /// tmux is asked to be sure.
+    func noteRoute(_ route: GhosttySurfaceScrollRoute, of paneID: TmuxPaneID) {
+        switch route {
+        case .altScreenCursor: alternatePanes.insert(paneID)
+        case .viewport: alternatePanes.remove(paneID)
+        case .mouseReport: break
+        }
+        reevaluate()
+        ask()
+    }
+
+    /// Nothing is asked or reported after this.
+    func stop() {
+        isStopped = true
+        generation += 1
+    }
+
+    /// Takes tmux's `reply` to the question numbered `asked`, as `ask` does once it comes.
+    func receive(_ reply: String, asked: Int) {
+        guard !isStopped, asked == generation else { return }
+        guard let flags = Self.parse(reply) else {
+            VoiceMuxLog.warning(.tmux, "alternateScreen.unparsed", [
+                "lines": reply.split(whereSeparator: \.isNewline).count,
+                "bytes": reply.utf8.count,
+            ])
+            return
+        }
+        for (paneID, isAlternate) in flags {
+            if isAlternate { alternatePanes.insert(paneID) } else { alternatePanes.remove(paneID) }
+        }
+        reevaluate()
+    }
+
+    private func ask() {
+        guard !isStopped, let windowID = shown?.windowID else { return }
+        generation += 1
+        let asked = generation
+        let command = Self.command(windowID: windowID)
+        let run = run
+        Task { [weak self] in
+            do {
+                let reply = try await run(command)
+                self?.receive(reply, asked: asked)
+            } catch is CancellationError {
+            } catch {
+                VoiceMuxLog.warning(.tmux, "alternateScreen.queryFailed", ["window": windowID.rawValue])
+            }
+        }
+    }
+
+    private func reevaluate() {
+        let now = !(shown?.paneIDs ?? []).isDisjoint(with: alternatePanes)
+        guard now != isShownPaneOnAlternateScreen else { return }
+        isShownPaneOnAlternateScreen = now
+        VoiceMuxLog.info(.tmux, "alternateScreen.changed", ["alt": now ? 1 : 0])
+        onChange?()
+    }
+}

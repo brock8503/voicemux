@@ -1,0 +1,145 @@
+import XCTest
+
+@testable import VoiceMux
+
+/// A shown pane on its alternate screen (vim) gives the tall screen's client the rows above the toolbar: the
+/// pane's scroll route says so at once, and tmux's `alternate_on` is asked to be sure.
+@MainActor
+final class TmuxAlternateScreenMonitorTests: XCTestCase {
+    private typealias Topology = TmuxSessionController.TopologySnapshot
+
+    func testTheQueryAsksForEachPanesAlternateFlag() {
+        XCTAssertEqual(
+            TmuxAlternateScreenMonitor.command(windowID: 3),
+            "list-panes -t @3 -F '#{pane_id} #{alternate_on}'"
+        )
+    }
+
+    func testTheReplyIsEachPanesFlag() {
+        XCTAssertEqual(TmuxAlternateScreenMonitor.parse("%1 1\n%2 0\n"), [1: true, 2: false])
+        XCTAssertEqual(TmuxAlternateScreenMonitor.parse(""), [:])
+        XCTAssertNil(TmuxAlternateScreenMonitor.parse("%1 yes\n"))
+        XCTAssertNil(TmuxAlternateScreenMonitor.parse("1 1\n"))
+        XCTAssertNil(TmuxAlternateScreenMonitor.parse("%1;1\n"))
+    }
+
+    func testAWindowShownWholeShowsEveryPaneAndAZoomedOneItsActivePane() {
+        let whole = TmuxAlternateScreenMonitor.shownPanes(in: topology(panes: [1, 2], active: 2, zoomed: false))
+        XCTAssertEqual(whole?.windowID, 7)
+        XCTAssertEqual(whole?.paneIDs, [1, 2])
+        let zoomed = TmuxAlternateScreenMonitor.shownPanes(in: topology(panes: [1, 2], active: 2, zoomed: true))
+        XCTAssertEqual(zoomed?.paneIDs, [2])
+        XCTAssertNil(TmuxAlternateScreenMonitor.shownPanes(in: nil))
+    }
+
+    func testTmuxsAnswerSaysAShownPaneIsOnItsAlternateScreen() async throws {
+        var asked: [String] = []
+        let monitor = TmuxAlternateScreenMonitor(run: { asked.append($0); return "%1 0\n%2 1\n" })
+        var changes = 0
+        monitor.onChange = { changes += 1 }
+        monitor.update(topology: topology(panes: [1, 2], active: 1, zoomed: false))
+        try await waitUntil { monitor.isShownPaneOnAlternateScreen }
+        XCTAssertEqual(asked, ["list-panes -t @7 -F '#{pane_id} #{alternate_on}'"])
+        XCTAssertEqual(changes, 1)
+
+        // Zoomed on the pane at its prompt, the screen shows no alternate screen.
+        monitor.run = { _ in "%1 0\n%2 1\n" }
+        monitor.update(topology: topology(panes: [1, 2], active: 1, zoomed: true))
+        try await waitUntil { !monitor.isShownPaneOnAlternateScreen }
+        XCTAssertEqual(changes, 2)
+    }
+
+    func testTheRouteTakesEffectAtOnceAndTmuxsAnswerHasTheLastWord() async throws {
+        var reply = "%1 1\n"
+        let monitor = TmuxAlternateScreenMonitor(run: { _ in reply })
+        monitor.update(topology: topology(panes: [1], active: 1, zoomed: false))
+        try await waitUntil { monitor.isShownPaneOnAlternateScreen }
+
+        reply = "%1 0\n"
+        monitor.noteRoute(.viewport, of: 1)
+        XCTAssertFalse(monitor.isShownPaneOnAlternateScreen, "the primary screen's route didn't count at once")
+
+        reply = "%1 1\n"
+        monitor.noteRoute(.altScreenCursor, of: 1)
+        XCTAssertTrue(monitor.isShownPaneOnAlternateScreen, "the alternate screen's route didn't count at once")
+
+        // The mouse's route can be either screen: tmux says which.
+        reply = "%1 0\n"
+        monitor.noteRoute(.mouseReport, of: 1)
+        XCTAssertTrue(monitor.isShownPaneOnAlternateScreen)
+        try await waitUntil { !monitor.isShownPaneOnAlternateScreen }
+    }
+
+    func testAnAnswerToAnOlderQuestionIsDropped() {
+        let monitor = TmuxAlternateScreenMonitor(run: { _ in throw CancellationError() })
+        monitor.update(topology: topology(panes: [1], active: 1, zoomed: false))
+        monitor.noteRoute(.altScreenCursor, of: 1)
+        // The first question's answer comes after the route's: it is older than what the route said.
+        monitor.receive("%1 0\n", asked: 1)
+        XCTAssertTrue(monitor.isShownPaneOnAlternateScreen)
+        monitor.receive("%1 0\n", asked: 2)
+        XCTAssertFalse(monitor.isShownPaneOnAlternateScreen)
+    }
+
+    func testAnAnswerThatCantBeReadChangesNothing() {
+        let monitor = TmuxAlternateScreenMonitor(run: { _ in throw CancellationError() })
+        monitor.update(topology: topology(panes: [1], active: 1, zoomed: false))
+        monitor.noteRoute(.altScreenCursor, of: 1)
+        monitor.receive("%1 maybe\n", asked: 2)
+        XCTAssertTrue(monitor.isShownPaneOnAlternateScreen)
+    }
+
+    func testALayoutChangeAloneAsksNothingButAPaneChangeAsks() async throws {
+        var asked = 0
+        let monitor = TmuxAlternateScreenMonitor(run: { _ in asked += 1; return "%1 0\n%2 0\n" })
+        monitor.update(topology: topology(panes: [1, 2], active: 1, zoomed: false))
+        try await waitUntil { asked == 1 }
+        monitor.update(topology: topology(panes: [1, 2], active: 1, zoomed: false, height: 80))
+        monitor.update(topology: topology(panes: [1, 2], active: 2, zoomed: false))
+        try await waitUntil { asked == 2 }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(asked, 2)
+    }
+
+    func testNothingIsAskedOnceStopped() async throws {
+        var asked = 0
+        let monitor = TmuxAlternateScreenMonitor(run: { _ in asked += 1; return "%1 1\n" })
+        monitor.stop()
+        monitor.update(topology: topology(panes: [1], active: 1, zoomed: false))
+        monitor.noteRoute(.mouseReport, of: 1)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(asked, 0)
+        XCTAssertFalse(monitor.isShownPaneOnAlternateScreen)
+    }
+
+    private func topology(
+        panes: [TmuxPaneID],
+        active: TmuxPaneID,
+        zoomed: Bool,
+        height: UInt32 = 40
+    ) -> Topology {
+        Topology(
+            sessionName: "main",
+            windows: [
+                .init(id: 7, name: "w", active: true, zoomed: zoomed, width: 50, height: height, activePaneID: active),
+            ],
+            panes: panes.map {
+                .init(
+                    id: $0, windowID: 7, x: 0, y: 0, width: 50, height: height,
+                    currentCommand: "", currentPath: "", phase: .live
+                )
+            },
+            activeWindowID: 7
+        )
+    }
+
+    private func waitUntil(timeout: Duration = .seconds(2), _ condition: () -> Bool) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        while clock.now < deadline {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("timed out")
+    }
+}

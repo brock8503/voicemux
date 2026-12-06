@@ -55,6 +55,10 @@ final class TmuxScreenModel: ObservableObject {
     let paneAppMonitor = TmuxPaneAppMonitor(run: { _ in "" })
     let shellHistoryMonitor = TmuxShellHistoryMonitor(run: { _ in "" })
     let clientAnnouncer = TmuxClientAnnouncer(build: .current, run: { _ in "" })
+    /// Whether a shown pane is on its alternate screen, which with the tall screen gives tmux the rows above the
+    /// toolbar instead of the tall ones.
+    let alternateScreenMonitor = TmuxAlternateScreenMonitor(run: { _ in "" })
+    private var alternateScreenObservation: AnyCancellable?
     /// A pane's `@voicemux-hist` changed (empty when its shell has no hook), or Enter went to it: the session's
     /// shell history reads it again.
     var onShellHistoryBump: ((TmuxPaneID, String) -> Void)?
@@ -188,6 +192,23 @@ final class TmuxScreenModel: ObservableObject {
         clientAnnouncer.run = { [weak session] command in
             guard let controller = session?.controller else { throw CancellationError() }
             return try await controller.run(command)
+        }
+        alternateScreenMonitor.run = { [weak session] command in
+            guard let controller = session?.controller else { throw CancellationError() }
+            return try await controller.run(command)
+        }
+        // A full-screen program gets the rows above the toolbar, and leaving it the tall rows, through the settling
+        // wait as any new size.
+        alternateScreenMonitor.onChange = { [weak self] in self?.resubmitClientSize() }
+        alternateScreenObservation = session.$topology
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] topology in
+                guard let self, self.tallScreenEnabled else { return }
+                self.alternateScreenMonitor.update(topology: topology)
+            }
+        session.onPaneScrollRouteChange = { [weak self] paneID, route in
+            guard let self, self.tallScreenEnabled else { return }
+            self.alternateScreenMonitor.noteRoute(route, of: paneID)
         }
         shellHistoryMonitor.onBump = { [weak self] pane, value in self?.onShellHistoryBump?(pane, value) }
         subscriptionRouter.register(TmuxShellHistoryMonitor.subscriptionName) { [weak self] value in
@@ -323,7 +344,7 @@ final class TmuxScreenModel: ObservableObject {
                 enabled: tallScreenEnabled
             ),
             altRows: altRows,
-            focusedPaneOnAlternateScreen: false
+            focusedPaneOnAlternateScreen: tallScreenEnabled && alternateScreenMonitor.isShownPaneOnAlternateScreen
         )
         if policy != clientSizePolicy {
             clientSizePolicy = policy
@@ -339,6 +360,12 @@ final class TmuxScreenModel: ObservableObject {
             ])
         }
         return policy
+    }
+
+    /// The size for the last measured viewport again, as the policy now has it.
+    private func resubmitClientSize() {
+        guard let lastViewportPointSize, let lastViewportScale else { return }
+        prepareInitialViewport(size: lastViewportPointSize, scale: lastViewportScale)
     }
 
     /// The measured `viewport` with tmux's `rows`, its pixel height scaled with them.
@@ -490,10 +517,17 @@ final class TmuxScreenModel: ObservableObject {
         }
     }
 
+    private func stopAlternateScreenMonitor() {
+        alternateScreenObservation = nil
+        session?.onPaneScrollRouteChange = nil
+        alternateScreenMonitor.stop()
+    }
+
     func stop(_ reason: TerminalRuntimeStopReason = .sessionEnded) async {
         guard !stopped else { return }
         stopped = true
         clientSizeDebouncer.stop()
+        stopAlternateScreenMonitor()
         stateObservation = nil
         transportFailureObservation = nil
         presentationObservation = nil
@@ -518,6 +552,7 @@ final class TmuxScreenModel: ObservableObject {
         }) else { return nil }
         stopped = true
         clientSizeDebouncer.stop()
+        stopAlternateScreenMonitor()
         stateObservation = nil
         transportFailureObservation = nil
         presentationObservation = nil

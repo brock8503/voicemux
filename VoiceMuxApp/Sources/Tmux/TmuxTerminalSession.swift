@@ -20,6 +20,8 @@ final class TmuxTerminalSession: ObservableObject {
     var onSubscriptionChanged: ((String, String) -> Void)?
     /// Enter went to a pane.
     var onEnterSent: ((TmuxPaneID) -> Void)?
+    /// A pane's scroll route changed: it may have gone to or left its alternate screen.
+    var onPaneScrollRouteChange: ((TmuxPaneID, GhosttySurfaceScrollRoute) -> Void)?
     private let link: TmuxSessionLink
     private let baseSurfaceConfig: () -> ghostty_terminal_surface_config_s
     private let paneViewTheme: () -> TerminalTheme
@@ -508,6 +510,9 @@ final class TmuxTerminalSession: ObservableObject {
                     return
                 }
                 surface.renderer.onPresentationChange = { [weak self] in self?.presentationDidChange() }
+                surface.renderer.onScrollRouteChange = { [weak self] route in
+                    self?.onPaneScrollRouteChange?(paneID, route)
+                }
                 surface.renderer.onRedrawSettled = { [weak self] summary in
                     // From the last client size sent to a resize hold's start: 0 when the send started it,
                     // more when only tmux's layout change did.
