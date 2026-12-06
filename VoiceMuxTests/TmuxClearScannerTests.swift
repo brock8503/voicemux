@@ -129,7 +129,7 @@ final class TmuxClearScannerTests: XCTestCase {
     func testAPausedPaneFollowsTmuxsWord() {
         var scanner = TmuxClearScanner()
         XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[?1049h"# + "\n").utf8)), [])
-        scanner.seedAlternateScreens([])
+        scanner.seedAlternateScreens([2: false])
         XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[3J"# + "\n").utf8)), [], "the output's switch holds")
 
         scanner.followTmux(2)
@@ -137,11 +137,11 @@ final class TmuxClearScannerTests: XCTestCase {
 
         // tmux still has it on its alternate screen: its word is taken the same way.
         XCTAssertEqual(scanner.scan(Data((#"%output %3 \033[?1049h"# + "\n").utf8)), [])
-        scanner.seedAlternateScreens([3])
+        scanner.seedAlternateScreens([3: true])
         scanner.followTmux(3)
         XCTAssertEqual(scanner.scan(Data((#"%output %3 \033[3J"# + "\n").utf8)), [])
         // And once tmux's later answer drops it, as the monitor seeds it.
-        scanner.seedAlternateScreens([])
+        scanner.seedAlternateScreens([3: false])
         XCTAssertEqual(scanner.scan(Data((#"%output %3 \033[3J"# + "\n").utf8)), [3])
     }
 
@@ -150,7 +150,7 @@ final class TmuxClearScannerTests: XCTestCase {
     func testTheSeedFromTmuxCountsUntilTheOutputSwitches() {
         var scanner = TmuxClearScanner()
         XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[?1049h"# + "\n").utf8)), [])
-        scanner.seedAlternateScreens([1])
+        scanner.seedAlternateScreens([1: true, 2: false, 3: false])
         XCTAssertEqual(scanner.scan(Data((#"%output %1 \033[H\033[2J"# + "\n").utf8)), [], "seeded on the alternate screen")
         XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[H\033[2J"# + "\n").utf8)), [], "the output's switch is newer")
         XCTAssertEqual(scanner.clearsOnAlternateScreen, [2], "the clear it didn't count is noted")
@@ -158,5 +158,23 @@ final class TmuxClearScannerTests: XCTestCase {
 
         scanner.forget(1)
         XCTAssertEqual(scanner.scan(Data((#"%output %1 \033[3J"# + "\n").utf8)), [1], "a pane gone is forgotten")
+    }
+
+    /// A pane new to the client doesn't count clears until its screen is known: vim's repaint as the client attaches
+    /// (`ESC[H ESC[2J`, already on its alternate screen, so no switch) isn't taken for Ink's. tmux's word, or a
+    /// switch in the pane's output, makes it known. A pane the controller didn't mark counts as before.
+    func testANewPanesClearsWaitUntilItsScreenIsKnown() {
+        var scanner = TmuxClearScanner()
+        scanner.awaitSeed([1, 2, 3])
+        XCTAssertEqual(scanner.scan(Data((#"%output %1 \033[H\033[2J"# + "\n").utf8)), [], "vim's repaint at attach")
+        XCTAssertEqual(scanner.clearsAwaitingSeed, [1])
+        XCTAssertEqual(scanner.scan(Data((#"%output %4 \033[3J"# + "\n").utf8)), [4])
+
+        scanner.seedAlternateScreens([1: true, 2: false])
+        XCTAssertEqual(scanner.scan(Data((#"%output %1 \033[H\033[2J"# + "\n").utf8)), [], "on its alternate screen")
+        XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[H\033[2J"# + "\n").utf8)), [2], "known on the main screen")
+
+        XCTAssertEqual(scanner.scan(Data((#"%output %3 \033[?1049h\033[?1049l\033[3J"# + "\n").utf8)), [3],
+                       "a switch in the output makes it known")
     }
 }

@@ -242,8 +242,10 @@ final class TmuxScreenModel: ObservableObject {
         alternateScreenMonitor.onPanesChange = { [weak self] in
             guard let self else { return }
             self.terminalScreenAdapter.setAlternatePanes(self.alternateScreenMonitor.alternatePaneIDs)
-            // A clear on a full-screen program's screen is its repaint, not a reprint to hold the frame over.
-            self.session?.controller?.seedClearScannerAlternateScreens(self.alternateScreenMonitor.alternatePaneIDs)
+        }
+        // A clear on a full-screen program's screen is its repaint, not a reprint to hold the frame over.
+        alternateScreenMonitor.onAnswer = { [weak self] flags in
+            self?.session?.controller?.seedClearScannerAlternateScreens(flags)
         }
         session.onPanePaused = { [weak self] _ in self?.alternateScreenMonitor.panePaused() }
         alternateScreenObservation = session.$topology

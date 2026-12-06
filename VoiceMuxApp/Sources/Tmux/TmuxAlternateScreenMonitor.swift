@@ -56,6 +56,8 @@ final class TmuxAlternateScreenMonitor {
     var onChange: (@MainActor () -> Void)?
     /// The panes known to be on their alternate screen changed: `alternatePaneIDs`.
     var onPanesChange: (@MainActor () -> Void)?
+    /// tmux answered for the shown window's panes: each one's flag, as tmux has it.
+    var onAnswer: (@MainActor ([TmuxPaneID: Bool]) -> Void)?
 
     /// The panes known to be on their alternate screen.
     var alternatePaneIDs: Set<TmuxPaneID> { alternatePanes }
@@ -127,6 +129,7 @@ final class TmuxAlternateScreenMonitor {
             if isAlternate { alternatePanes.insert(paneID) } else { alternatePanes.remove(paneID) }
         }
         reevaluate()
+        onAnswer?(flags)
     }
 
     /// Asks tmux for the shown window's flags. A question that fails is asked once more while it is still the
