@@ -977,12 +977,17 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         try readKeptEvents().last?.number ?? 0
     }
 
-    /// Waits for the first `name` event after `since`, and returns it.
+    /// Waits for the first `name` event after `since` that `matches`, and returns it.
     @MainActor
-    private func waitForEvent(_ name: String, since mark: Int = 0, timeout: TimeInterval) throws -> Event {
+    private func waitForEvent(
+        _ name: String,
+        since mark: Int = 0,
+        where matches: (Event) -> Bool = { _ in true },
+        timeout: TimeInterval
+    ) throws -> Event {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            if let event = try readEvents(since: mark).first(where: { $0.name == name }) { return event }
+            if let event = try readEvents(since: mark).first(where: { $0.name == name && matches($0) }) { return event }
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         }
         return try XCTUnwrap(nil as Event?, "no \(name) within \(timeout) s")
@@ -1635,6 +1640,65 @@ extension RedrawSmoothnessUITests {
                            "the top line moved \(to - from) lines for \(Int(scrolled)) rows: \(before.rows) \(before.document) -> \(after.rows) \(after.document)")
         }
         XCTAssertGreaterThan(samples.compactMap(\.line).count, samples.count / 2, "too few top lines read: \(samples.map(\.rows))")
+    }
+
+    /// Panel E: a full-screen program (vim) on the tall screen. Two seconds in, the pane goes to its alternate
+    /// screen: tmux is sent the rows above the toolbar once, and the program's last row ends above the toolbar's
+    /// keys. When it leaves (`ESC[?1049l`), tmux is sent the tall rows again, once.
+    @MainActor
+    func testVimGetsTheVisibleRows() throws {
+        app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "1"
+        launch(redraw: "alternate_after=2,alternate_exit_after=16")
+        let launched = try readEvents()
+        XCTAssertEqual(launched.first?.number, 1, "the log events probe dropped the launch's first events")
+
+        // In: the policy takes the alternate screen, and its rows go to tmux once.
+        let entered = try waitForEvent("clientSize.policy", where: { $0["alt"] == "1" }, timeout: 15)
+        // The tall size the screen settled on before it.
+        let tall = try XCTUnwrap(
+            readEvents().last { $0.name == "clientSize.policy" && $0.number < entered.number && $0["tall"] == "true" },
+            "no tall size policy was logged before the alternate screen"
+        )
+        let tallRows = try XCTUnwrap(tall["rows"].flatMap(Int.init))
+        let altRows = try XCTUnwrap(entered["alt_rows"].flatMap(Int.init), "the policy has no alternate rows")
+        let shown = try XCTUnwrap(entered["visible_rows"].flatMap(Int.init))
+        XCTAssertEqual(entered["rows"], "\(altRows)", "the alternate screen's policy isn't its rows: \(entered.fields)")
+        XCTAssertGreaterThan(altRows, 0)
+        XCTAssertLessThanOrEqual(altRows, shown)
+        XCTAssertLessThan(altRows, tallRows)
+        let resized = try waitForEvent(
+            "pane.resized", since: entered.number, where: { $0["tmux_cells"]?.hasSuffix("x\(altRows)") == true },
+            timeout: 10
+        )
+        XCTAssertEqual(resized["mismatch"], "false", "the surface isn't tmux's size: \(resized.fields)")
+        var rows = try readRows()
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline, !(rows.rows.first ?? "").contains("alternate") {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            rows = try readRows()
+        }
+        XCTAssertTrue((rows.rows.first ?? "").contains("alternate row 1"), "the pane isn't on its alternate screen: \(rows)")
+        let document = try waitForStillDocument()
+        attachScreenshot("vim")
+        let cell = try XCTUnwrap(document["cellHeight"], "the pane document probe has no row height")
+        let key = app.buttons["terminal.toolbar-key.0"]
+        XCTAssertTrue(key.waitForExistence(timeout: 5), "no toolbar key")
+        let lastRow = onScreen(document, "contentBottom")
+        XCTAssertLessThanOrEqual(lastRow, Double(key.frame.minY) + 0.5,
+                                 "the program's last row ends under the toolbar's keys: \(document)")
+        XCTAssertLessThan(coverTop() - lastRow, cell + 8, "a row more would fit above the toolbar: \(document)")
+
+        // Out: the policy leaves the alternate screen, and the tall rows go to tmux once.
+        let left = try waitForEvent("clientSize.policy", since: entered.number, where: { $0["alt"] == "0" }, timeout: 20)
+        XCTAssertEqual(left["rows"], "\(tallRows)", "leaving didn't go back to the tall rows: \(left.fields)")
+        _ = try waitForEvent("pane.resized", since: left.number, where: { $0["tall"] == "true" }, timeout: 10)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        attachScreenshot("left")
+        let sent = try readEvents(since: entered.number).filter { $0.name == "clientSize.sent" }
+        let sentIn = sent.filter { $0.number < left.number }
+        let sentOut = sent.filter { $0.number > left.number }
+        XCTAssertEqual(sentIn.map { $0["rows"] ?? "?" }, ["\(altRows)"], "not one size with the alternate rows: \(sentIn.map(\.fields))")
+        XCTAssertEqual(sentOut.map { $0["rows"] ?? "?" }, ["\(tallRows)"], "not one size back to the tall rows: \(sentOut.map(\.fields))")
     }
 
     /// Launches with the tall screen on the simulated server that follows the client's size, `scrollback` lines in
