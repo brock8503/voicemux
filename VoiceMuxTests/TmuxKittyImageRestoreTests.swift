@@ -158,13 +158,18 @@ final class TmuxKittyImageRestoreTests: TmuxControllerTestCase {
         relaunched.controller.pump(Data("%output %0 \(TmuxKittyImageCarryTests.controlEscaped(other))\n".utf8))
         await drain(relaunched.controller)
         let store = clearedLog()
-        let unrestored = await restore([7], in: relaunched.controller)
-        XCTAssertEqual(unrestored, [])
+        let reported = Reported()
+        let restored = expectation(description: "restored")
+        relaunched.controller.restoreKittyImages([7], pane: TmuxPaneID(rawValue: 0)) { reported.ids = $0; restored.fulfill() }
+        await drain(relaunched.controller)
         XCTAssertNil(line("kittyImages.restoredFromDisk", in: store), "fed inside the pane's upload: \(log(store))")
+        XCTAssertNil(reported.ids, "reported back before it was fed")
 
         let end = "AA\u{1b}\u{1b}\\\u{1b}\\"
         relaunched.controller.pump(Data("%output %0 \(TmuxKittyImageCarryTests.controlEscaped(end))\n".utf8))
         await drain(relaunched.controller)
+        await fulfillment(of: [restored], timeout: 5)
+        XCTAssertEqual(reported.ids, [])
         XCTAssertNotNil(line("kittyImages.restoredFromDisk", in: store), log(store))
         XCTAssertNil(line("client.failed", in: store), log(store))
 
@@ -176,7 +181,31 @@ final class TmuxKittyImageRestoreTests: TmuxControllerTestCase {
         XCTAssertTrue(line("kittyImages.carried", in: carryStore)?.contains(" images=2 ") == true, log(carryStore))
     }
 
+    /// A restore still waiting when the controller shuts down brings nothing back, and says so.
+    func testAWaitingRestoreIsReportedMissingWhenTheControllerShutsDown() async throws {
+        let first = try await keptController()
+        first.controller.pump(Data(Self.uploadLine.utf8))
+        await drain(first.controller)
+        await shutDown(first.controller)
+
+        let relaunched = try await keptController()
+        relaunched.controller.pump(Data("%output %0 \(TmuxKittyImageCarryTests.controlEscaped("\u{1b}Ptmux;\u{1b}\u{1b}_Ga=T,i=5;AA"))\n".utf8))
+        await drain(relaunched.controller)
+        let reported = Reported()
+        let done = expectation(description: "reported")
+        relaunched.controller.restoreKittyImages([7, 9], pane: TmuxPaneID(rawValue: 0)) { reported.ids = $0; done.fulfill() }
+        await drain(relaunched.controller)
+        XCTAssertNil(reported.ids)
+        await shutDown(relaunched.controller)
+        await fulfillment(of: [done], timeout: 5)
+        XCTAssertEqual(reported.ids, [7, 9])
+    }
+
     // MARK: Helpers
+
+    private final class Reported: @unchecked Sendable {
+        var ids: Set<UInt32>?
+    }
 
     private func keptController(
         server: TmuxServerIdentity? = TmuxControllerTestCase.server

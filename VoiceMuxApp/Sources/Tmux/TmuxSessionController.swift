@@ -354,7 +354,18 @@ final class TmuxSessionController: @unchecked Sendable {
     /// Where the fed stream stands, so a kept upload goes in only between tmux's own lines.
     private var lineFraming = TmuxControlLineFraming()
     /// Kept uploads read back for panes that show them missing, waiting for a line's start outside a reply.
-    private var pendingKittyRestores: [(pane: TmuxPaneID, uploads: [KittySavedUpload])] = []
+    private var pendingKittyRestores: [PendingKittyRestore] = []
+
+    /// Kept uploads waiting to be fed for a pane, and who hears which pictures didn't come back once they are.
+    private struct PendingKittyRestore {
+        let pane: TmuxPaneID
+        let uploads: [KittySavedUpload]
+        /// The pictures with no kept copy, reported as missing with any of `uploads` that can't be fed.
+        let unrestored: Set<UInt32>
+        let finish: (Set<UInt32>) -> Void
+
+        func fail() { finish(unrestored.union(uploads.map(\.imageID))) }
+    }
     private var requestsByToken: [UInt64: OutstandingRequest] = [:]
     private var deferredNavigationIntent: NavigationIntent?
     private var successfulMutationRequiredAfterRevision: UInt64?
@@ -687,6 +698,7 @@ final class TmuxSessionController: @unchecked Sendable {
             directoryQueries.forEach { $0(.failure(.sessionUnavailable)) }
             commandReplies.forEach { $0(.failure(.sessionUnavailable)) }
             trackedInputCompletions.forEach { $0(false) }
+            failPendingKittyRestores()
             deferredNavigationIntent = nil
             successfulMutationRequiredAfterRevision = nil
             viewportClaimAwaitingTopology = false
@@ -876,19 +888,27 @@ final class TmuxSessionController: @unchecked Sendable {
                     unrestored.insert(imageID)
                 }
             }
-            if uploads.isEmpty {
+            guard !uploads.isEmpty else {
                 VoiceMuxLog.info(.terminal, "kittyImages.restoreSkipped", [
                     "reason": "not_saved", "images": imageIDs.count, "pane": pane.rawValue,
                 ])
-            } else {
-                pendingKittyRestores.append((pane, uploads))
-                if let client {
-                    let result = feedPendingKittyRestores(to: client)
-                    if result != GHOSTTY_TMUX_RESULT_OK { handleClientFailure(result) }
-                }
+                return finish(unrestored)
             }
-            finish(unrestored)
+            guard let client else { return finish(imageIDs) }
+            // Heard once fed: a restore still waiting when the client fails or shuts down brings nothing back.
+            pendingKittyRestores.append(PendingKittyRestore(pane: pane, uploads: uploads, unrestored: unrestored, finish: finish))
+            let result = feedPendingKittyRestores(to: client)
+            guard result == GHOSTTY_TMUX_RESULT_OK else { return handleClientFailure(result) }
+            drainOutbound()
         }
+    }
+
+    /// Reports every restore still waiting as not brought back.
+    private func failPendingKittyRestores() {
+        preconditionOnWriterQueue()
+        let restores = pendingKittyRestores
+        pendingKittyRestores.removeAll()
+        restores.forEach { $0.fail() }
     }
 
     /// Feeds the kept uploads waiting for a line's start outside a reply, if the stream is at one. A pane whose own
@@ -897,11 +917,12 @@ final class TmuxSessionController: @unchecked Sendable {
     private func feedPendingKittyRestores(to client: ghostty_tmux_client_t) -> ghostty_tmux_result_e {
         preconditionOnWriterQueue()
         guard !pendingKittyRestores.isEmpty, lineFraming.acceptsLine else { return GHOSTTY_TMUX_RESULT_OK }
-        let restores = pendingKittyRestores
+        var restores = pendingKittyRestores[...]
         pendingKittyRestores.removeAll()
-        for (pane, uploads) in restores {
+        while let restore = restores.popFirst() {
+            let pane = restore.pane, uploads = restore.uploads
             guard !kittyUploadScanner.isMidUpload(pane) else {
-                pendingKittyRestores.append((pane, uploads))
+                pendingKittyRestores.append(restore)
                 continue
             }
             var lines = Data()
@@ -920,11 +941,14 @@ final class TmuxSessionController: @unchecked Sendable {
                 VoiceMuxLog.warning(.terminal, "kittyImages.restoreFailed", [
                     "result": result.rawValue, "images": uploads.count, "pane": pane.rawValue,
                 ])
+                restore.fail()
+                pendingKittyRestores.append(contentsOf: restores)
                 return result
             }
             VoiceMuxLog.info(.terminal, "kittyImages.restoredFromDisk", [
                 "images": uploads.count, "bytes": uploads.reduce(0) { $0 + $1.bytes }, "pane": pane.rawValue,
             ])
+            restore.finish(restore.unrestored)
         }
         return GHOSTTY_TMUX_RESULT_OK
     }
@@ -2728,6 +2752,7 @@ final class TmuxSessionController: @unchecked Sendable {
         guard !shuttingDown else { return }
         VoiceMuxLog.error(.tmux, "client.failed", ["result": result.rawValue, "state": "\(state)"])
         failOutstandingPaneDirectoryQueries(with: .sessionUnavailable)
+        failPendingKittyRestores()
         failOutstandingCommandReplies()
         failOutstandingTrackedInput()
         deferredNavigationIntent = nil
