@@ -72,7 +72,7 @@ final class LogPrivacyUITests: AgentUITestCase {
         while back.waitForExistence(timeout: 1) { back.tap() }
         app.buttons["terminal.navigation.settings"].tap()
         let export = app.buttons["settings.export-logs"]
-        for _ in 0..<10 where !export.isHittable { settingsForm.swipeUp() }
+        scrollSettings { export.isHittable }
         export.tap()
         XCTAssertEqual(export.value as? String, "VoiceMux logs; launch; 0 markers")
     }

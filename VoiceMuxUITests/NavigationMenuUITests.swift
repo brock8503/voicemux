@@ -12,9 +12,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertTrue(settingsForm.waitForExistence(timeout: 5), "Settings didn't open")
 
         let agentID = app.textFields["agent.settings.agent-id"]
-        for _ in 0..<12 where !agentID.exists {
-            settingsForm.swipeUp()
-        }
+        scrollSettings { agentID.exists }
         XCTAssertTrue(agentID.exists, "Settings from a terminal has no Agent section")
     }
 
@@ -141,9 +139,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertTrue(theme.waitForExistence(timeout: 5), "Settings didn't open")
 
         let export = app.buttons["settings.export-logs"]
-        for _ in 0..<10 where !export.isHittable {
-            settingsForm.swipeUp()
-        }
+        scrollSettings { export.isHittable }
         XCTAssertTrue(export.isHittable, "Export Logs isn't on screen")
         export.tap()
 

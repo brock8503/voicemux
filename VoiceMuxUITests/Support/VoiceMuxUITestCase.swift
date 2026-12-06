@@ -127,4 +127,29 @@ class VoiceMuxUITestCase: XCTestCase {
 
         return app.otherElements["settings.form"]
     }
+
+    /// Drags Settings' form up until `reached` holds, and says whether it did. Each drag starts at the form's leading
+    /// edge, beside its rows' toggles, sliders and steppers, and ends without a fling. It gives up after `maxDrags`, or
+    /// once two drags in a row leave the form where it was: its end, or a busy simulator that took no gesture twice.
+    @discardableResult
+    func scrollSettings(maxDrags: Int = 30, until reached: () -> Bool) -> Bool {
+        var unmoved = 0
+        for _ in 0..<maxDrags {
+            if reached() { return true }
+            let form = settingsForm
+            let before = settingsFormMark()
+            form.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.8))
+                .press(forDuration: 0.05, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.3)))
+            unmoved = settingsFormMark() == before ? unmoved + 1 : 0
+            if unmoved == 2 { break }
+        }
+        return reached()
+    }
+
+    /// Where Settings' first row is, to tell whether a drag moved the form.
+    private func settingsFormMark() -> String {
+        let row = settingsForm.cells.firstMatch
+        guard row.exists else { return "" }
+        return "\(row.identifier)|\(row.label)|\(Int(row.frame.minY))"
+    }
 }

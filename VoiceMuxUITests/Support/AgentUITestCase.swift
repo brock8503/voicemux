@@ -87,9 +87,7 @@ class AgentUITestCase: VoiceMuxUITestCase {
         settings.tap()
         let toggle = app.switches["agent.settings.type-freely"]
         XCTAssertTrue(settingsForm.waitForExistence(timeout: 3))
-        for _ in 0..<8 where !(toggle.exists && toggle.isHittable) {
-            settingsForm.swipeUp()
-        }
+        scrollSettings { toggle.exists && toggle.isHittable }
         XCTAssertTrue(toggle.isHittable, "Settings has no type freely switch")
         XCTAssertEqual(toggle.value as? String, "0", "the agent typed freely before the switch was turned on")
         // The switch itself, at the row's trailing end; the row's text doesn't toggle it.

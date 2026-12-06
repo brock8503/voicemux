@@ -72,9 +72,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSimulatorApp()
         app.buttons["library.settings"].firstMatch.tap()
         let theme = app.buttons["settings.theme"]
-        for _ in 0..<3 where !theme.isHittable {
-            settingsForm.swipeUp()
-        }
+        scrollSettings { theme.isHittable }
         XCTAssertTrue(theme.waitForExistence(timeout: 3))
         XCTAssertTrue(theme.label.hasPrefix("Terminal theme, "), "read as \(theme.label)")
         theme.tap()
@@ -567,7 +565,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.buttons["library.settings"].tap()
         let toolbarKeys = app.buttons["settings.toolbar-keys"]
         if !toolbarKeys.waitForExistence(timeout: 1) {
-            settingsForm.swipeUp()
+            scrollSettings { toolbarKeys.exists }
         }
         toolbarKeys.tap()
         app.buttons["settings.toolbar-keys.slot.0"].tap()
@@ -1737,9 +1735,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.staticTexts["Catppuccin Mocha"].waitForExistence(timeout: 2))
 
         let legacyRSAHostKeys = app.switches["settings.allow-insecure-rsa"]
-        for _ in 0..<6 where !legacyRSAHostKeys.exists {
-            settingsForm.swipeUp()
-        }
+        scrollSettings { legacyRSAHostKeys.exists }
         XCTAssertTrue(legacyRSAHostKeys.waitForExistence(timeout: 2))
         XCTAssertEqual(legacyRSAHostKeys.label, "Allow older RSA host keys")
     }
@@ -1751,9 +1747,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         let bellsAndAgents = app.switches["settings.haptics.bells-and-agents"]
         let keysAndButtons = app.switches["settings.haptics.keys-and-buttons"]
-        for _ in 0..<6 where !keysAndButtons.isHittable {
-            settingsForm.swipeUp()
-        }
+        scrollSettings { keysAndButtons.isHittable }
         XCTAssertTrue(bellsAndAgents.waitForExistence(timeout: 2))
         XCTAssertTrue(keysAndButtons.waitForExistence(timeout: 2))
         XCTAssertEqual(bellsAndAgents.value as? String, "1")
@@ -1768,9 +1762,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.buttons["library.settings"].tap()
 
         let keepScreenOn = app.switches["settings.keep-screen-on"]
-        for _ in 0..<3 where !keepScreenOn.isHittable {
-            settingsForm.swipeUp()
-        }
+        scrollSettings { keepScreenOn.isHittable }
         XCTAssertTrue(keepScreenOn.waitForExistence(timeout: 2))
         XCTAssertEqual(keepScreenOn.label, "Keep screen on")
         XCTAssertEqual(keepScreenOn.value as? String, "0")
@@ -1780,9 +1772,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
         app.buttons["library.settings"].tap()
-        for _ in 0..<3 where !keepScreenOn.isHittable {
-            settingsForm.swipeUp()
-        }
+        scrollSettings { keepScreenOn.isHittable }
         XCTAssertTrue(keepScreenOn.waitForExistence(timeout: 2))
         XCTAssertEqual(keepScreenOn.value as? String, "1", "the setting didn't stay on")
     }
@@ -1795,9 +1785,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.buttons["library.settings"].tap()
 
         let export = app.buttons["settings.export-logs"]
-        for _ in 0..<10 where !export.isHittable {
-            settingsForm.swipeUp()
-        }
+        scrollSettings { export.isHittable }
         XCTAssertTrue(export.waitForExistence(timeout: 2))
         export.tap()
 
@@ -1827,7 +1815,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         let shortcuts = app.buttons["settings.shortcuts"]
         if !shortcuts.waitForExistence(timeout: 1) {
-            settingsForm.swipeUp()
+            scrollSettings { shortcuts.exists }
         }
         XCTAssertTrue(shortcuts.waitForExistence(timeout: 2))
         shortcuts.tap()
@@ -2021,7 +2009,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         let toolbarKeys = app.buttons["settings.toolbar-keys"]
         if !toolbarKeys.waitForExistence(timeout: 1) {
-            settingsForm.swipeUp()
+            scrollSettings { toolbarKeys.exists }
         }
         XCTAssertTrue(toolbarKeys.waitForExistence(timeout: 2))
         XCTAssertEqual(toolbarKeys.value as? String, "Control, Escape, Alt, Shift, Tab, Shell History")
@@ -2531,7 +2519,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.buttons["library.settings"].tap()
         let toolbarKeys = app.buttons["settings.toolbar-keys"]
         if !toolbarKeys.waitForExistence(timeout: 1) {
-            settingsForm.swipeUp()
+            scrollSettings { toolbarKeys.exists }
         }
         XCTAssertTrue(toolbarKeys.waitForExistence(timeout: 2))
         toolbarKeys.tap()
@@ -2633,7 +2621,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.buttons["library.settings"].tap()
         let changedToolbarKeys = app.buttons["settings.toolbar-keys"]
         if !changedToolbarKeys.waitForExistence(timeout: 1) {
-            settingsForm.swipeUp()
+            scrollSettings { changedToolbarKeys.exists }
         }
         changedToolbarKeys.tap()
         app.buttons["settings.toolbar-keys.slot.1"].tap()

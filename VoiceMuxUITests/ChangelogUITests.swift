@@ -46,7 +46,7 @@ final class ChangelogUITests: VoiceMuxUITestCase {
         settingsButton.tap()
         let link = app.buttons["settings.changelog"]
         XCTAssertTrue(settingsForm.waitForExistence(timeout: 3))
-        for _ in 0..<12 where !link.exists || !link.isHittable { settingsForm.swipeUp() }
+        scrollSettings { link.exists && link.isHittable }
         link.tap()
     }
 

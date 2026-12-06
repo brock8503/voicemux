@@ -282,9 +282,7 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         // On iOS 18 the stepper is never hittable and folds its texts into its label, so it's sought on screen and
         // its text found by label, wherever it is exposed.
         let stepper = app.steppers["settings.shellHistoryLimit"]
-        for _ in 0..<10 where !(stepper.exists && settingsForm.frame.contains(stepper.frame)) {
-            settingsForm.swipeUp()
-        }
+        scrollSettings { stepper.exists && settingsForm.frame.contains(stepper.frame) }
         XCTAssertTrue(stepper.waitForExistence(timeout: 2), "Settings has no Shell History stepper")
         XCTAssertTrue(shows("Last 50 commands").exists, "the stepper doesn't show the last 50")
         stepper.buttons.element(boundBy: 0).tap()

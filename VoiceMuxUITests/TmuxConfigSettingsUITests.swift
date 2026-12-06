@@ -97,7 +97,7 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
 
         // A setting tmux doesn't set keeps the default.
         let predictsTyping = element("settings.source.predictsTyping")
-        for _ in 0..<4 where !predictsTyping.exists { settingsForm.swipeUp() }
+        scrollSettings { predictsTyping.exists }
         waitForSource("predictsTyping", "Default")
     }
 
@@ -131,7 +131,7 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         XCTAssertFalse(element("settings.tmuxProblems").exists, "a problems row with no options")
         XCTAssertFalse(element("settings.source.theme").exists, "a source line with no options")
         XCTAssertFalse(element("settings.source.font").exists, "a source line with no options")
-        for _ in 0..<4 { settingsForm.swipeUp() }
+        scrollSettings { false }
         XCTAssertFalse(element("settings.source.predictsTyping").exists, "a source line with no options")
     }
 
@@ -207,7 +207,7 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         openSettingsFromTerminal()
 
         let row = app.buttons["settings.toolbar-keys"]
-        for _ in 0..<6 where !row.isHittable { settingsForm.swipeUp() }
+        scrollSettings { row.isHittable }
         row.tap()
         XCTAssertTrue(app.navigationBars["Toolbar & Composer"].waitForExistence(timeout: 3))
         XCTAssertFalse(element("settings.toolbar-keys.slot.0").exists, "tmux sets the toolbar, so no device base set")
@@ -254,7 +254,7 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         openSettingsFromTerminal()
 
         let row = app.buttons["settings.toolbar-keys"]
-        for _ in 0..<6 where !row.isHittable { settingsForm.swipeUp() }
+        scrollSettings { row.isHittable }
         row.tap()
         let profile = app.buttons["settings.inputs.profile.default"]
         XCTAssertTrue(profile.waitForExistence(timeout: 3))
