@@ -66,6 +66,20 @@ final class TerminalPreviewLiveWebTests: XCTestCase {
         return ((r + g + b) / (3 * 255), r / 255)
     }
 
+    /// The address bar shows a page's address as the server names it, not the forward's local one.
+    func testThePageAddressIsShownAsPrinted() throws {
+        let target = try XCTUnwrap(TerminalPreviewLocalhostTarget(selection: "http://localhost:8765/index.html?a=1&b=2"))
+        let resource = try TerminalPreviewLiveWebResource(target: target, localPort: 54321, closeForward: {})
+        XCTAssertEqual(resource.displayURL(for: resource.localURL).absoluteString, "http://localhost:8765/index.html?a=1&b=2")
+        XCTAssertEqual(
+            resource.displayURL(for: URL(string: "http://127.0.0.1:54321/docs/next.html#top")).absoluteString,
+            "http://localhost:8765/docs/next.html#top",
+            "a link followed in the page"
+        )
+        XCTAssertEqual(resource.displayURL(for: nil), target.url)
+        XCTAssertEqual(resource.displayURL(for: URL(string: "http://127.0.0.1:9/x")), target.url, "another port")
+    }
+
     func testClientRoutesLocalhostTargetsToLiveWeb() async throws {
         let client = TerminalPreviewClient(
             loadFile: { _ in throw LiveWebRouteError.file },

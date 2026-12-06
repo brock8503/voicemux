@@ -1240,6 +1240,11 @@ private func uiTestingStubPreviewClient() -> TerminalPreviewClient {
             return TerminalPreviewFileResource(url: url, directoryURL: directory)
         },
         openStaticHTML: { _ in throw TerminalPreviewFileError.unsupported },
+        // A local address opens a page on the phone's own loopback, standing in for the forward to the server's.
+        openLiveWeb: { target in
+            let (server, port) = try await UITestLocalWebServer.start()
+            return try TerminalPreviewLiveWebResource(target: target, localPort: port, closeForward: { server.stop() })
+        },
         homeDirectory: { "/home/tester" }
     )
 }

@@ -38,7 +38,8 @@ struct TerminalPreviewView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Open in Safari")
                     .accessibilityIdentifier("terminal.preview.openInSafari")
-                } else {
+                } else if localhostTarget == nil {
+                    // A web drawer's reload is beside its address bar.
                     Button(action: refreshPreview) {
                         Image(systemName: "arrow.clockwise").terminalPreviewDrawerButton()
                     }
@@ -61,14 +62,27 @@ struct TerminalPreviewView: View {
         session.currentCandidate?.webLink
     }
 
+    /// The server's localhost address on show, if the drawer shows one.
+    private var localhostTarget: TerminalPreviewLocalhostTarget? {
+        session.currentCandidate?.localhostTarget
+    }
+
     /// A page's own title once it has one, else the file's name or the address's host.
     private var title: String {
-        if webLink != nil, let pageTitle = webState.title, !pageTitle.isEmpty { return pageTitle }
+        if webLink != nil || localhostTarget != nil, let pageTitle = webState.title, !pageTitle.isEmpty {
+            return pageTitle
+        }
         return session.currentCandidate?.filename ?? "Preview"
     }
 
+    /// A web page's host, a localhost page's host and port (`localhost:8765`), a file's folder.
     private var subtitle: String? {
         if let webLink { return (webState.url ?? webLink.url).host }
+        if let localhostTarget {
+            // Under the address itself until the page's title takes its place.
+            guard let pageTitle = webState.title, !pageTitle.isEmpty else { return nil }
+            return localhostTarget.displayName
+        }
         return session.displayDirectory
     }
 
@@ -106,15 +120,24 @@ struct TerminalPreviewView: View {
                         reloadGeneration: webReloadGeneration
                     )
                 case .liveWeb(let liveWeb):
-                    TerminalPreviewLiveWebView(
+                    TerminalPreviewLiveWebPane(
                         resource: liveWeb,
-                        reloadGeneration: webReloadGeneration
+                        reloadGeneration: webReloadGeneration,
+                        state: webState,
+                        onReload: refreshPreview
                     )
                 case .web(let match):
-                    TerminalPreviewWebView(match: match, state: webState)
+                    TerminalPreviewWebView(
+                        match: match,
+                        state: webState,
+                        reloadGeneration: webReloadGeneration,
+                        onReload: refreshPreview
+                    )
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // A container, so the address bar's reload keeps its own identifier under this one.
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("terminal.preview.content")
         case .failed(_, let message):
             VStack(spacing: 14) {

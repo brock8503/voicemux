@@ -4074,7 +4074,31 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(elementWithIdentifier("terminal.preview.urlBar").waitForExistence(timeout: 5))
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         attach(app.screenshot(), named: "drawer-address-dracula")
-        offSize += drawerButtonsOffSize(["terminal.preview.openInSafari", "terminal.preview.share"], in: "address")
+        offSize += drawerButtonsOffSize(
+            ["terminal.preview.openInSafari", "terminal.preview.share", "terminal.preview.refresh"], in: "address"
+        )
+
+        // A server's localhost address: laid out as a web address is, with the page's title over the address's host
+        // and port, the whole address in the bar and a reload beside it; no share or Safari, which the phone can't
+        // reach the server's localhost with.
+        app.terminate()
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = #"{"@voicemux-theme":"dracula"}"#
+        let local = "http://localhost:8765/index.html?tab=drawer&step=2"
+        let localTerminal = try launchWithAWrappedPath(wrapsItself: true, text: local)
+        localTerminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
+        let bar = elementWithIdentifier("terminal.preview.urlBar")
+        XCTAssertTrue(bar.waitForExistence(timeout: 5), "no address bar in the localhost drawer")
+        XCTAssertEqual(bar.label, local)
+        let title = elementWithIdentifier("terminal.preview.title")
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        let titled = expectation(for: NSPredicate(format: "label CONTAINS %@", "Local test page"), evaluatedWith: title)
+        XCTAssertEqual(XCTWaiter().wait(for: [titled], timeout: 10), .completed, "the page's title: \(title.label)")
+        XCTAssertTrue(title.label.contains("localhost:8765"), "the host and port under it: \(title.label)")
+        XCTAssertFalse(elementWithIdentifier("terminal.preview.share").exists, "share in the localhost drawer")
+        XCTAssertFalse(elementWithIdentifier("terminal.preview.openInSafari").exists, "Safari in the localhost drawer")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        attach(app.screenshot(), named: "drawer-localhost-dracula")
+        offSize += drawerButtonsOffSize(["terminal.preview.refresh"], in: "localhost")
         XCTAssertEqual(offSize, [], "every header button a 36 pt circle")
         XCTAssertEqual(drawerButtonSizes.count, 1, "every drawer's buttons the same size, in tenths of a point: \(drawerButtonSizes)")
     }

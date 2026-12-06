@@ -13,11 +13,28 @@ final class TerminalPreviewWebState: ObservableObject {
 struct TerminalPreviewWebView: View {
     let match: TerminalWebLink.Match
     @ObservedObject var state: TerminalPreviewWebState
+    let reloadGeneration: UInt
+    let onReload: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
+            TerminalPreviewAddressBar(text: state.url?.absoluteString ?? match.printed, onReload: onReload)
+            TerminalPreviewWebPage(url: match.url, state: state, reloadGeneration: reloadGeneration)
+                .accessibilityIdentifier("terminal.preview.webPage")
+        }
+    }
+}
+
+/// The web drawers' address bar: the page's whole address, which can be selected but not edited, and a reload
+/// button beside it.
+struct TerminalPreviewAddressBar: View {
+    let text: String
+    let onReload: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
-                Text(state.url?.absoluteString ?? match.printed)
+                Text(text)
                     .font(VoiceMuxFont.footnote.monospaced())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -28,11 +45,15 @@ struct TerminalPreviewWebView: View {
                     .accessibilityIdentifier("terminal.preview.urlBar")
             }
             .background(.quaternary, in: Capsule())
-            .padding(.horizontal, 14)
-            .padding(.bottom, 10)
-            TerminalPreviewWebPage(url: match.url, state: state)
-                .accessibilityIdentifier("terminal.preview.webPage")
+            Button(action: onReload) {
+                Image(systemName: "arrow.clockwise").terminalPreviewDrawerButton()
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Reload")
+            .accessibilityIdentifier("terminal.preview.refresh")
         }
+        .padding(.horizontal, 14)
+        .padding(.bottom, 10)
     }
 }
 
@@ -41,8 +62,9 @@ struct TerminalPreviewWebView: View {
 private struct TerminalPreviewWebPage: UIViewRepresentable {
     let url: URL
     let state: TerminalPreviewWebState
+    let reloadGeneration: UInt
 
-    func makeCoordinator() -> Coordinator { Coordinator(state: state) }
+    func makeCoordinator() -> Coordinator { Coordinator(state: state, reloadGeneration: reloadGeneration) }
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
@@ -57,7 +79,16 @@ private struct TerminalPreviewWebPage: UIViewRepresentable {
 
     func updateUIView(_ webView: WKWebView, context: Context) {
         context.coordinator.state = state
-        guard context.coordinator.requested != url else { return }
+        guard context.coordinator.requested != url else {
+            reloadTerminalPreviewWebView(
+                webView,
+                ifRequested: reloadGeneration,
+                lastGeneration: &context.coordinator.reloadGeneration,
+                fallbackURL: url
+            )
+            return
+        }
+        context.coordinator.reloadGeneration = reloadGeneration
         context.coordinator.load(url, in: webView)
     }
 
@@ -71,9 +102,11 @@ private struct TerminalPreviewWebPage: UIViewRepresentable {
         var state: TerminalPreviewWebState
         var requested: URL?
         var observations: [NSKeyValueObservation] = []
+        var reloadGeneration: UInt
 
-        init(state: TerminalPreviewWebState) {
+        init(state: TerminalPreviewWebState, reloadGeneration: UInt) {
             self.state = state
+            self.reloadGeneration = reloadGeneration
         }
 
         func load(_ url: URL, in webView: WKWebView) {
