@@ -1555,27 +1555,28 @@ extension RedrawSmoothnessUITests {
         XCTAssertLessThanOrEqual(cursor, top + 0.5, "the cursor's row ends under the toolbar: \(document)")
         XCTAssertLessThan(top - cursor, cell + 8, "the cursor isn't on the last row above the toolbar: \(document)")
 
-        // Down the grid's rows: Ghostty's viewport stays at its bottom, the surface comes down, rests are whole rows.
+        // Down the grid's rows. With no history Ghostty's viewport has nowhere to go (its rows probe can't tell), so
+        // what is checked is the document: the surface stays at the grid's top row (0) while the window comes down
+        // it, each drag at least a row and to a whole row, the travel stays, and the rest the pane keeps is where the
+        // window is.
         var previous = document
         for _ in 0..<12 {
             dragRows(from: 0.3, to: 0.55)
             let now = try readDocument()
-            let state = try readRows()
-            XCTAssertEqual(state.offset, state.maxRow, "the grid's rows scrolled Ghostty's viewport: \(state)")
             let offsetY = now["offsetY"] ?? 0
+            XCTAssertEqual(now["surfaceY"] ?? -1, 0, accuracy: 0.5, "the surface left the grid's top row: \(now)")
+            XCTAssertEqual(now["travel"] ?? -1, travel, accuracy: 0.5, "the travel changed in the grid's rows: \(now)")
             XCTAssertEqual(offsetY / cell, (offsetY / cell).rounded(), accuracy: 0.1, "a rest between rows: \(now)")
-            XCTAssertLessThanOrEqual(offsetY, (previous["offsetY"] ?? 0) + 0.5, "a swipe down scrolled down: \(now)")
+            XCTAssertLessThan(offsetY, (previous["offsetY"] ?? 0) - cell / 2, "a swipe down didn't scroll up a row: \(now)")
+            XCTAssertEqual(now["gridRest"] ?? -1, offsetY - (now["surfaceY"] ?? 0), accuracy: 0.5,
+                           "the kept rest isn't the window's place: \(now)")
             previous = now
             if offsetY < 0.5 { break }
         }
         attachScreenshot("top")
         XCTAssertEqual(previous["offsetY"] ?? -1, 0, accuracy: 0.5, "the swipes didn't reach the first line: \(previous)")
         XCTAssertEqual(previous["surfaceY"] ?? -1, 0, accuracy: 0.5, "the first row isn't at the top: \(previous)")
-        let first = try readRows()
-        XCTAssertTrue(
-            first.rows.contains { $0.contains("pane 0 line 1") || $0.contains("pane 0 line 2") },
-            "the first lines aren't at the top: \(first)"
-        )
+        XCTAssertEqual(previous["gridRest"] ?? -1, 0, accuracy: 0.5, "the top isn't kept as the grid's top row: \(previous)")
     }
 
     /// Panel B: 200 lines fill the 83-row grid and push the rest into the history. Swiping down from the followed
