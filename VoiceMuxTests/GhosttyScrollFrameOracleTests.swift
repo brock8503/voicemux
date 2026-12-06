@@ -47,6 +47,18 @@ final class GhosttyScrollFrameOracleTests: XCTestCase {
         XCTAssertEqual(oracle.failureCount, 0, oracle.report)
     }
 
+    func testTheTopLineGoingBackUnderOneDragIsJitter() {
+        let lines: [Int?] = [500, 499, 498, 498, 499, 497, 496, 495]
+        let oracle = run(frames(lines, touching: true))
+        XCTAssertEqual(oracle.counts[.dragJitter], 1, oracle.report)
+    }
+
+    func testANewTouchMayGoTheOtherWay() {
+        var drags = frames([500, 499, 498], touching: true) + frames([498], start: 11) + frames([499, 500, 501], start: 12, touching: true)
+        drags[3].touching = false
+        XCTAssertEqual(run(drags).counts[.dragJitter, default: 0], 0)
+    }
+
     func testAMoveJustAfterTheScrollIsASettleNotAFailure() {
         var scroll = frames(Array(400..<430), touching: true)
         // Ten frames (167 ms) after the finger lifts, the place snaps two lines.

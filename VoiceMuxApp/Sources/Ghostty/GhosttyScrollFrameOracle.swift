@@ -66,6 +66,8 @@ struct GhosttyScrollFrame: Equatable, Sendable {
 ///   back (to within a line, as output streams), against the way it went or by less than half;
 /// - `bounce`: the same for the picture's position in rows (`fromTop`), a quarter row or more for at most
 ///   `bounceFrames` frames: the whole picture jumping and coming back, as the user's recording shows at rest;
+/// - `dragJitter`: under one touch the top line moved against the way it had been moving, a line or more (the
+///   driver's drags go one way at a time), as the cut-17 recording shows of the history under a slow drag;
 /// - `blankFlash`: visible rows went blank for at most `flickerFrames` frames, then came back;
 /// - `jumpToBottom`: from above the bottom to the bottom with the user idle;
 /// - `jumpUp`: from the bottom or the live grid into the history with the user idle;
@@ -76,7 +78,7 @@ struct GhosttyScrollFrame: Equatable, Sendable {
 /// All but `gridDrift` and `settle` fail a run (`isFailing`).
 struct GhosttyScrollFrameOracle: Sendable {
     enum Kind: String, CaseIterable, Sendable {
-        case unsolicited, gridDrift, settle, flicker, bounce, blankFlash, jumpToBottom, jumpUp, altMislaid, altExit
+        case unsolicited, gridDrift, settle, flicker, bounce, dragJitter, blankFlash, jumpToBottom, jumpUp, altMislaid, altExit
 
         var isFailing: Bool { ![.gridDrift, .settle].contains(self) }
     }
@@ -127,6 +129,9 @@ struct GhosttyScrollFrameOracle: Sendable {
     private var mislaidReported = false
     /// Frames since a full-screen program left, while the picture hasn't reached the bottom; nil when none left.
     private var framesSinceExit: Int?
+    /// Under the current touch: the way the top line last moved (+1 or -1), and the frame of the last jitter reported.
+    private var dragDirection = 0
+    private var lastJitter = -1_000_000
     private var wasAlternate = false
 
     var failureCount: Int { counts.filter { $0.key.isFailing }.map(\.value).reduce(0, +) }
@@ -142,6 +147,7 @@ struct GhosttyScrollFrameOracle: Sendable {
         checkExcursion(.flicker, .line, threshold: 1, tolerance: 1, frames: flickerFrames, index: index, eventNumber)
         checkExcursion(.bounce, .position, threshold: bounceRows, tolerance: 1, frames: bounceFrames, index: index, eventNumber)
         checkBlankFlash(index: index, eventNumber: eventNumber)
+        checkDrag(index: index, eventNumber)
         checkAlternate(frame, index: index, eventNumber)
         let keep = max(windowFrames, bounceFrames + 2) + 1
         if recent.count > keep * 2 { recent.removeFirst(recent.count - keep * 2) }
@@ -239,6 +245,24 @@ struct GhosttyScrollFrameOracle: Sendable {
             ) + " (\(start.region.rawValue))")
             return
         }
+    }
+
+    /// Under a touch the top line goes one way: a move of a line or more against the way it went before, within the
+    /// same touch, is jitter; reported at most once every `windowFrames` frames.
+    private mutating func checkDrag(index: Int, _ eventNumber: Int?) {
+        guard let last = recent.last, recent.count >= 2 else { return }
+        let previous = recent[recent.count - 2]
+        guard last.touching, previous.touching, !last.decelerating, let a = previous.topLine, let b = last.topLine
+        else {
+            dragDirection = 0
+            return
+        }
+        guard b != a else { return }
+        let direction = b > a ? 1 : -1
+        defer { dragDirection = direction }
+        guard dragDirection != 0, direction != dragDirection, index - lastJitter > windowFrames else { return }
+        lastJitter = index
+        add(.dragJitter, index, last, eventNumber, "top line \(a) to \(b) against the drag (\(last.region.rawValue))")
     }
 
     /// A full-screen program's screen kept off the picture's top: reported once per run of frames that long.
