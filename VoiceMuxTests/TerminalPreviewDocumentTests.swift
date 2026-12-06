@@ -96,6 +96,20 @@ final class TerminalPreviewDocumentTests: XCTestCase {
         XCTAssertFalse(page.contains("class=cut"))
     }
 
+    /// A wrapped line's rows continue under its text, past its own indent, not back at the line numbers.
+    func testAWrappedLineHangsPastItsIndent() {
+        let page = TerminalPreviewPage.text(
+            TerminalPreviewText(text: "{\n    \"a\": 1\n\tx\n", isTruncated: false),
+            style: TerminalPreviewPage.Style(theme: .dracula, fontSize: 12)
+        )
+        XCTAssertTrue(page.contains("<span class=n>1</span><span class=t>{</span>"), page)
+        XCTAssertTrue(page.contains("<span class=n>2</span><span class=t style=\"--h:4ch\">"), page)
+        XCTAssertTrue(page.contains("<span class=n>3</span><span class=t style=\"--h:4ch\">"), page)
+        XCTAssertTrue(page.contains("padding-left: calc(var(--h, 0ch) + 2ch)"))
+        XCTAssertTrue(page.contains("text-indent: calc(-1 * (var(--h, 0ch) + 2ch))"))
+        XCTAssertEqual(TerminalPreviewPage.hangingIndent(of: "  \t  x"), 6)
+    }
+
     /// The drawer is raised off the terminal: lighter in a dark theme, darker in a light one.
     func testTheDrawerSurfaceIsRaisedOffTheTerminal() {
         func luminance(_ hex: UInt32) -> Double {

@@ -1234,7 +1234,9 @@ private func uiTestingStubPreviewClient() -> TerminalPreviewClient {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
             let name = URL(fileURLWithPath: remotePath).lastPathComponent
             let url = directory.appendingPathComponent(name.isEmpty ? "Preview" : name)
-            try Data("stand-in for \(remotePath)\n".utf8).write(to: url)
+            // An indented line too long for the phone, so its wrapped rows show where they continue.
+            let wrapped = "    \"note\": \"an indented line long enough to wrap on a phone, its rows continuing under its text\""
+            try Data("stand-in for \(remotePath)\n{\n\(wrapped)\n}\n".utf8).write(to: url)
             return TerminalPreviewFileResource(url: url, directoryURL: directory)
         },
         openStaticHTML: { _ in throw TerminalPreviewFileError.unsupported },

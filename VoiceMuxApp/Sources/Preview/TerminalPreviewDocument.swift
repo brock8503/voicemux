@@ -200,7 +200,9 @@ enum TerminalPreviewPage {
         body.reserveCapacity(text.text.utf8.count + lines.count * 48)
         for (index, line) in lines.enumerated() {
             let content = line.hasSuffix("\r") ? line.dropLast() : line[...]
-            body += "<div class=l><span class=n>\(index + 1)</span><span class=t>\(escaped(content))</span></div>"
+            let indent = hangingIndent(of: content)
+            let hang = indent > 0 ? " style=\"--h:\(indent)ch\"" : ""
+            body += "<div class=l><span class=n>\(index + 1)</span><span class=t\(hang)>\(escaped(content))</span></div>"
         }
         if text.isTruncated {
             body += "<p class=cut>The file goes on: the preview shows its first \(lines.count) lines.</p>"
@@ -210,10 +212,30 @@ enum TerminalPreviewPage {
         body { padding: 8px 0 40px; }
         .l { display: flex; }
         .n { flex: none; min-width: \(numberWidth)ch; padding: 0 10px 0 8px; text-align: right; color: \(Self.css(style.dimHex)); -webkit-user-select: none; user-select: none; }
-        .t { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; padding-right: 12px; min-width: 0; }
+        .t { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; padding-right: 12px; min-width: 0; tab-size: \(tabWidth); padding-left: calc(var(--h, 0ch) + \(hangingExtra)ch); text-indent: calc(-1 * (var(--h, 0ch) + \(hangingExtra)ch)); }
         .cut { margin: 16px 12px; color: \(Self.css(style.dimHex)); }
         """
         return head(style, extraCSS: css, scalable: false) + "<body>\(body)</body></html>"
+    }
+
+    static let tabWidth = 4
+    /// How much further than its own indent a wrapped line's continuation starts, so it reads as one line.
+    static let hangingExtra = 2
+
+    /// The columns a line's leading spaces and tabs take: its wrapped rows start that far in (plus
+    /// `hangingExtra`), under its text, not back at the gutter.
+    static func hangingIndent(of line: Substring) -> Int {
+        var columns = 0
+        for character in line {
+            if character == " " {
+                columns += 1
+            } else if character == "\t" {
+                columns += tabWidth - columns % tabWidth
+            } else {
+                break
+            }
+        }
+        return columns
     }
 
     /// A picture fitted to the sheet's width on the terminal's background; pinch to zoom.
