@@ -55,8 +55,9 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
     }
 
     /// The menu opens with the commands already read, newest nearest the key, under the shell and server.
-    /// With a full history (50 commands, more than the menu shows at once) the menu opens on the newest, next to
-    /// the key, with no scrolling, and its header naming the shell and server is on screen.
+    /// With a full history (50 commands, more than the list shows at once) the list opens on the newest, next to
+    /// the key, with no scrolling, and its header naming the shell and server is on screen; scrolling up reaches the
+    /// oldest. The list is most of the screen wide.
     func testAFullHistoryOpensOnTheNewestCommandWithItsHeader() {
         let fifty = (1...50).map { "command \($0)" }
         launch(environment: ["VOICEMUX_UI_TEST_SHELL_HISTORY": fifty.joined(separator: "\u{1e}")])
@@ -66,20 +67,22 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         XCTAssertTrue(newest.isHittable, "the newest command needs a scroll to reach: \(newest.frame)")
         let screen = app.windows.firstMatch.frame
         XCTAssertTrue(screen.contains(newest.frame), "the newest command is off screen: \(newest.frame)")
+        XCTAssertLessThan(newest.frame.maxY, historyKey.frame.minY, "the newest isn't above the key")
         let header = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' · last 50'")).firstMatch
         XCTAssertTrue(header.exists, "no header")
         XCTAssertTrue(screen.contains(header.frame) && header.isHittable, "the header is off screen: \(header.frame)")
-        XCTAssertFalse(app.buttons["command 40"].exists, "more than the newest ten show at the top level")
+        let panel = app.descendants(matching: .any)["terminal.shell-history.panel"]
+        XCTAssertGreaterThanOrEqual(panel.frame.width, min(screen.width * 0.85, 340), "the list is \(panel.frame.width) wide")
+        XCTAssertLessThanOrEqual(newest.frame.height, 44, "a one-line row is \(newest.frame.height) tall")
 
-        // The rest are under Older, newest of them first.
-        let older = app.buttons["Older"]
-        XCTAssertTrue(older.isHittable, "no Older submenu")
-        older.tap()
-        let next = app.buttons["command 40"]
-        _ = next.waitForExistence(timeout: 3)
-        screenshot("shell-history-older")
-        XCTAssertTrue(next.exists, "Older doesn't list the eleventh newest")
-        XCTAssertTrue(next.isHittable, "the newest of the older commands needs a scroll: \(next.frame)")
+        // Scrolling up goes back to the oldest.
+        let oldest = app.buttons["command 1"]
+        for _ in 0..<12 where !oldest.isHittable {
+            header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 3))
+                .press(forDuration: 0.05, thenDragTo: newest.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        }
+        screenshot("shell-history-oldest")
+        XCTAssertTrue(oldest.isHittable, "scrolling up never reached the oldest command")
     }
 
     func testTheMenuListsThePanesCommandsNewestNearestTheKey() {
@@ -344,7 +347,8 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         XCTAssertTrue(settingsForm.waitForExistence(timeout: 5), "Settings didn't open")
     }
 
+    /// A tap high on the screen, outside the open list: it closes the list, or lands on the terminal.
     private func dismissMenu() {
-        app.otherElements["terminal.screen"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
     }
 }

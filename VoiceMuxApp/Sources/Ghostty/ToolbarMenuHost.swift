@@ -3,7 +3,8 @@ import UIKit
 
 /// A toolbar key that opens a menu, as the history key and the alias menus draw it: its label in the toolbar keys'
 /// font with a small chevron that turns up while the menu is open, VoiceOver reading "Open" then. The menu is
-/// UIKit's (`ToolbarMenuHost`), which says when it opens and closes (SwiftUI's doesn't), built as it opens.
+/// UIKit's (`ToolbarMenuHost`), which says when it opens and closes (SwiftUI's doesn't), built as it opens; or, given
+/// a `panel`, our own panel above the key (`ToolbarPanelHost`).
 struct ToolbarMenuKey: View {
     let title: String
     var fontSize: CGFloat = GhosttyKeyboardChromeSizing.keyLabelFontSize
@@ -19,7 +20,9 @@ struct ToolbarMenuKey: View {
     /// Offered to VoiceOver as an action, for the first item of a page, which opens Shortcuts when held.
     var onShowShortcuts: (() -> Void)?
     /// The menu as it opens.
-    let elements: @MainActor () -> [UIMenuElement]
+    var elements: @MainActor () -> [UIMenuElement] = { [] }
+    /// A panel of our own to open in place of the menu, given the way to close it.
+    var panel: (@MainActor (_ dismiss: @escaping () -> Void) -> AnyView)?
     /// What the menu shows, as a number that goes up when it changes: an open menu is rebuilt in place then.
     var contentVersion = 0
     /// The menu is opening.
@@ -51,23 +54,42 @@ struct ToolbarMenuKey: View {
         .padding(.trailing, touchInsets.trailing)
         .accessibilityHidden(true)
         .overlay {
-            ToolbarMenuHost(
-                elements: elements,
-                isEnabled: isEnabled,
-                accessibilityLabel: accessibilityLabel,
-                accessibilityHint: accessibilityHint,
-                accessibilityValue: isOpen ? Self.openValue : nil,
-                accessibilityIdentifier: accessibilityIdentifier,
-                onShowShortcuts: onShowShortcuts,
-                contentVersion: contentVersion,
-                elementOrder: elementOrder,
-                onOpenChange: { open in
-                    isOpen = open
-                    if open { onOpen?() }
-                }
-            )
+            if let panel {
+                ToolbarPanelHost(
+                    panel: panel,
+                    isEnabled: isEnabled,
+                    accessibilityLabel: accessibilityLabel,
+                    accessibilityHint: accessibilityHint,
+                    accessibilityValue: isOpen ? Self.openValue : nil,
+                    accessibilityIdentifier: accessibilityIdentifier,
+                    onShowShortcuts: onShowShortcuts,
+                    onOpenChange: onOpenChange
+                )
+            } else {
+                menuHost
+            }
         }
         .opacity(isEnabled ? 1 : 0.42)
+    }
+
+    private var menuHost: some View {
+        ToolbarMenuHost(
+            elements: elements,
+            isEnabled: isEnabled,
+            accessibilityLabel: accessibilityLabel,
+            accessibilityHint: accessibilityHint,
+            accessibilityValue: isOpen ? Self.openValue : nil,
+            accessibilityIdentifier: accessibilityIdentifier,
+            onShowShortcuts: onShowShortcuts,
+            contentVersion: contentVersion,
+            elementOrder: elementOrder,
+            onOpenChange: onOpenChange
+        )
+    }
+
+    private func onOpenChange(_ open: Bool) {
+        isOpen = open
+        if open { onOpen?() }
     }
 }
 

@@ -11,10 +11,11 @@ struct ShellHistorySource {
 }
 
 /// The toolbar's shell history key, "hist ▾", a `ToolbarMenuKey` as the alias menus are, its chevron turning up
-/// while the menu is open. Its menu is the focused pane's last commands under a "bash · devbox · last 50" header,
-/// oldest at the top so the newest sits nearest the key. The menu is built as it opens from what the cache holds,
-/// at once; opening it reads the pane again, and what that read finds replaces the open menu in place. The toolbar
-/// keeps the pane read ahead (`ShellHistoryCache.follow`), so the key shows only once there are commands to list.
+/// while its list is open. The list is a panel of our own (`ShellHistoryPanel`) standing on the key, most of the
+/// screen wide: the focused pane's last commands under a "zsh · devbox · last 50" header, oldest at the top so the
+/// newest sits nearest the key, and it opens on the newest. Opening it reads the pane again, and what that read
+/// finds shows in the open list. The toolbar keeps the pane read ahead (`ShellHistoryCache.follow`), so the key shows
+/// only once there are commands to list.
 struct ShellHistoryMenuButton: View {
     let item: InputSurfaceItem
     @ObservedObject var cache: ShellHistoryCache
@@ -52,60 +53,118 @@ struct ShellHistoryMenuButton: View {
             accessibilityHint: accessibilityHint,
             accessibilityIdentifier: accessibilityIdentifier,
             onShowShortcuts: onShowShortcuts,
-            elements: { menuElements() },
-            contentVersion: pane.map(cache.version(for:)) ?? 0,
-            onOpen: { if let pane { cache.refresh(pane) } },
-            // The newest command nearest the key, and the menu opening on it; scrolling away from the key goes
-            // back in time.
-            elementOrder: .priority
-        )
-    }
-
-    /// How many of the newest commands show at the top level; the older ones are under `olderTitle`.
-    static let shownCommands = 10
-    static let olderTitle = "Older"
-
-    /// The menu as it opens, and as a read while it's open finds more: the commands under the header, or one line
-    /// saying why there are none.
-    private func menuElements() -> [UIMenuElement] {
-        switch pane.map(cache.state(for:)) ?? .unavailable(.notAShell) {
-        case .loading:
-            return [Self.note(Self.loadingTitle)]
-        case .unavailable(.notAShell):
-            return [Self.note(Self.notAShellTitle)]
-        case .unavailable(.failed):
-            return [Self.note(Self.failedTitle)]
-        case .loaded(let history) where history.entries.isEmpty:
-            return [Self.note(Self.emptyTitle)]
-        case .loaded(let history):
-            let pick = onPick
-            // Newest first, as the history has them: UIKit puts the first nearest the key (`.priority`). The newest
-            // few show under the header, and the rest under Older, so the menu opens on the newest with the header
-            // in view rather than scrolled away from it (UIKit shows about a dozen rows before it scrolls).
-            func action(_ command: String) -> UIAction {
-                UIAction(title: Self.menuTitle(command)) { _ in pick(command) }
-            }
-            var commands: [UIMenuElement] = history.entries.prefix(Self.shownCommands).map(action)
-            if history.entries.count > Self.shownCommands {
-                commands.append(UIMenu(
-                    title: Self.olderTitle, image: UIImage(systemName: "clock.arrow.circlepath"),
-                    // The submenu opens down from its row but takes the menu's upward order, which would put its
-                    // oldest at the top: listed oldest first, its newest come out on top.
-                    children: history.entries.dropFirst(Self.shownCommands).reversed().map(action)
+            panel: { [cache, pane, serverName, onPick] dismiss in
+                AnyView(ShellHistoryPanel(
+                    cache: cache, pane: pane, serverName: serverName, onPick: onPick, dismiss: dismiss
                 ))
-            }
-            let header = ShellHistory.header(shell: history.shell, serverName: serverName, limit: cache.historyLimit)
-            return [UIMenu(title: header, options: .displayInline, children: commands)]
-        }
-    }
-
-    private static func note(_ title: String) -> UIAction {
-        UIAction(title: title, attributes: .disabled) { _ in }
+            },
+            onOpen: { if let pane { cache.refresh(pane) } }
+        )
     }
 
     /// A command of several lines shows its first, marked as going on.
     static func menuTitle(_ command: String) -> String {
         guard let newline = command.firstIndex(of: "\n") else { return command }
         return String(command[..<newline]) + " …"
+    }
+}
+
+/// The hist key's list: the pane's commands in the terminal's face at footnote size, each on at most two lines and
+/// cut in the middle past them, under the shell and server in the same face a step smaller. The newest is at the
+/// bottom, nearest the key, and the list opens there; scrolling up goes back in time. A tap puts the command where
+/// it goes, without Enter. With nothing to list, one line says why.
+struct ShellHistoryPanel: View {
+    @ObservedObject var cache: ShellHistoryCache
+    let pane: TmuxPaneID?
+    let serverName: String
+    let onPick: (String) -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            switch pane.map(cache.state(for:)) ?? .unavailable(.notAShell) {
+            case .loading:
+                note(ShellHistoryMenuButton.loadingTitle)
+            case .unavailable(.notAShell):
+                note(ShellHistoryMenuButton.notAShellTitle)
+            case .unavailable(.failed):
+                note(ShellHistoryMenuButton.failedTitle)
+            case .loaded(let history) where history.entries.isEmpty:
+                note(ShellHistoryMenuButton.emptyTitle)
+            case .loaded(let history):
+                Text(ShellHistory.header(shell: history.shell, serverName: serverName, limit: cache.historyLimit))
+                    .font(VoiceMuxFont.caption)
+                    .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .gesture(ToolbarPanelOverlay.swipeDown(dismiss))
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("terminal.shell-history.header")
+                // The rows as they are when they fit; scrolling, opened on the newest, when they don't.
+                ViewThatFits(in: .vertical) {
+                    rows(history.entries)
+                    ScrollView {
+                        rows(history.entries)
+                    }
+                    .defaultScrollAnchor(.bottom)
+                    .scrollBounceBehavior(.basedOnSize)
+                }
+            }
+        }
+        .padding(.bottom, 6)
+        .toolbarPanelSurface()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("terminal.shell-history.panel")
+    }
+
+    /// Oldest at the top, newest at the bottom; numbered newest first.
+    private func rows(_ entries: [String]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(entries.enumerated()).reversed(), id: \.element) { index, command in
+                Button {
+                    Haptic.tap()
+                    dismiss()
+                    onPick(command)
+                } label: {
+                    Text(ShellHistoryMenuButton.menuTitle(command))
+                        .font(VoiceMuxFont.footnote)
+                        .foregroundStyle(GhosttyPhoneChromePalette.chromeForeground)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 7)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(ShellHistoryRowStyle())
+                .accessibilityHint("Puts it at the prompt without running it")
+                .accessibilityIdentifier("terminal.shell-history.entry.\(index)")
+            }
+        }
+    }
+
+    private func note(_ title: String) -> some View {
+        Text(title)
+            .font(VoiceMuxFont.footnote)
+            .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("terminal.shell-history.note")
+    }
+}
+
+/// A row lit while pressed, as the toolbar's buttons are.
+private struct ShellHistoryRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? GhosttyPhoneChromePalette.toolbarButtonPressedFill : .clear)
     }
 }
