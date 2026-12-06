@@ -3048,7 +3048,7 @@ private struct TerminalSettingsView: View {
             } footer: {
                 Text(
                     "How many times taller than the screen tmux's screen is; 1 is the screen's own size. "
-                        + "Takes effect only with VOICEMUX_TALL_SCREEN=1 until the tall screen ships."
+                        + "VOICEMUX_TALL_SCREEN=0 turns the tall screen off."
                 )
                 .font(VoiceMuxFont.footnote)
                 .foregroundStyle(VoiceMuxAppPalette.sectionHeader)

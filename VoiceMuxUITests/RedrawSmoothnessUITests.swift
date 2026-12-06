@@ -1130,10 +1130,18 @@ extension RedrawSmoothnessUITests {
         app.launchEnvironment["VOICEMUX_UI_TEST_AGENT_SCRIPT"] = "live-on-start"
         app.launchEnvironment["VOICEMUX_UI_TEST_DOCKED_LAUNCH"] = "1"
         launch(redraw: "reprint_on_resize", scrollback: 100)
-        // The launch sends tmux one client size, once the screen settles, and no other.
+        // The launch sends tmux one client size, once the screen settles, and no other; with the tall screen, the
+        // attach's rows shown (the window may be split until tmux's topology says) and then the tall rows, once.
         let launched = try readEvents()
         XCTAssertEqual(launched.first?.number, 1, "the log events probe dropped the launch's first events")
-        XCTAssertEqual(launched.count("clientSize.sent"), 1, "the launch sent tmux more than one client size")
+        let launchSizes = launched.filter { $0.name == "clientSize.sent" }
+        let policy = try XCTUnwrap(launched.last("clientSize.policy"), "no client size policy was logged")
+        let shown = try XCTUnwrap(policy["visible_rows"], "the policy has no shown rows")
+        let tall = try XCTUnwrap(policy["rows"], "the policy has no rows")
+        XCTAssertEqual(launchSizes.map { $0["rows"] ?? "?" }, shown == tall ? [tall] : [shown, tall],
+                       "the launch didn't send the rows shown and then the tall rows: \(launchSizes.map(\.fields))")
+        XCTAssertEqual(Set(launchSizes.map { $0["cols"] ?? "?" }), [policy["cols"] ?? "-"],
+                       "the launch's sizes aren't all the policy's columns: \(launchSizes.map(\.fields))")
         let rows = try readRows()
         func step(_ name: String, _ action: () -> Void) throws {
             let mark = try eventMark()
@@ -1324,6 +1332,7 @@ extension RedrawSmoothnessUITests {
     /// cursor fell back under the composer with the ↓ button still up.
     @MainActor
     func testDraggingToTheEndWithTheComposerUpReachesTheSlidBottom() throws {
+        app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "0"
         launch(redraw: "reprint_on_resize", scrollback: Self.endRoundingScrollback)
         let field = app.textViews["terminal.composer.field"]
         let toggle = app.buttons["terminal.composer.toggle"]
@@ -1399,7 +1408,7 @@ extension RedrawSmoothnessUITests {
         }
     }
 
-    /// With the tall screen off (no `VOICEMUX_TALL_SCREEN`), the pane's document is as it was before the tall grid:
+    /// With the tall screen off (`VOICEMUX_TALL_SCREEN=0`), the pane's document is as it was before the tall grid:
     /// the scroll view's window is the whole pane, nothing travels and nothing rests in the grid's region, and at the
     /// bottom the surface sits above the offset by the slide alone.
     private func assertTodaysDocument(
@@ -1485,6 +1494,7 @@ extension RedrawSmoothnessUITests {
     /// the place it scrolled away from, which a later clear would put back.
     @MainActor
     func testTheScrollToBottomButtonLeavesNoPlaceForAClearToPutBack() throws {
+        app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "0"
         launch(
             redraw: "clear_3j_after=\(Self.scrolledClearAfter),spinner_fps=12", scrollback: 600, settle: 0
         )
@@ -1521,7 +1531,7 @@ extension RedrawSmoothnessUITests {
         }
     }
 
-    /// The tall screen (`VOICEMUX_TALL_SCREEN=1` until the scroll document takes it): tmux is sent 2.5 times the rows
+    /// The tall screen (on unless `VOICEMUX_TALL_SCREEN=0`): tmux is sent 2.5 times the rows
     /// the screen shows, rounded up, and once the server's `%layout-change` gives the pane those rows, its surface
     /// is that tall (plus the overscan rows), with no mismatch.
     @MainActor

@@ -110,8 +110,11 @@ final class TmuxClientSizePolicyTests: XCTestCase {
         XCTAssertEqual(TmuxClientSizePolicy.effectiveFactor(setting: .infinity, enabled: true), 1)
     }
 
-    /// Shipping builds keep today's size until the scroll document can lay out the taller surface.
-    func testTheTallScreenIsOffUnlessALaunchTurnsItOn() {
-        XCTAssertFalse(TmuxClientSizePolicy.tallScreenEnabled)
+    /// The tall screen is on in every build; a DEBUG launch with `VOICEMUX_TALL_SCREEN=0` turns it off.
+    func testTheTallScreenIsOnUnlessALaunchTurnsItOff() {
+        XCTAssertTrue(TmuxClientSizePolicy.tallScreenEnabled)
+        XCTAssertTrue(TmuxClientSizePolicy.isEnabled(launchValue: nil))
+        XCTAssertTrue(TmuxClientSizePolicy.isEnabled(launchValue: "1"))
+        XCTAssertFalse(TmuxClientSizePolicy.isEnabled(launchValue: "0"))
     }
 }

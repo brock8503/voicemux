@@ -25,6 +25,8 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
             }
         }
 
+        // Today's size, so the viewport is the measured one.
+        model.tallScreenEnabled = false
         XCTAssertEqual(transportFactoryCallCount, 1)
         try await Task.sleep(for: .milliseconds(80))
         let didStartBeforeViewport = await transport.didStart()
@@ -459,8 +461,7 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         await model.stop()
     }
 
-    /// With the tall screen off, as it ships until the scroll document takes the taller surface, the factor
-    /// changes nothing.
+    /// With the tall screen off (`VOICEMUX_TALL_SCREEN=0`), the factor changes nothing.
     func testAFactorChangeSendsNothingWithTheTallScreenOff() async throws {
         let transport = ForegroundInactiveTransport(isActive: true)
         let clock = ManualClientSizeClock()
@@ -477,6 +478,7 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
                 await model.stop()
             }
         }
+        model.tallScreenEnabled = false
         var sent: [TmuxSessionController.ClientSize] = []
         model.onClientSizeSent = { sent.append($0) }
         model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 756), scale: 3)
@@ -656,7 +658,7 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         await model.stop()
     }
 
-    /// With the tall screen off, as it ships, a pane on its alternate screen keeps today's size.
+    /// With the tall screen off (`VOICEMUX_TALL_SCREEN=0`), a pane on its alternate screen keeps today's size.
     func testTheAlternateScreenChangesNothingWithTheTallScreenOff() async throws {
         let transport = ForegroundInactiveTransport(isActive: true)
         let clock = ManualClientSizeClock()

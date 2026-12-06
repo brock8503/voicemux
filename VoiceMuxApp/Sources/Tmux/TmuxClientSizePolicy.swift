@@ -9,16 +9,20 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
     static let defaultFactor: Double = 2.5
     static let factorRange: ClosedRange<Double> = 1.0...4.0
 
-    /// Whether the tall screen is on: off until the pane's scroll document can lay out a surface taller than the
-    /// screen (Task 6.2), so shipping builds send today's size whatever the setting says. A DEBUG launch with
-    /// `VOICEMUX_TALL_SCREEN=1` turns it on.
+    /// Whether the tall screen is on: in every build. A DEBUG launch with `VOICEMUX_TALL_SCREEN=0` turns it off, for
+    /// tests of today's size (`isEnabled(launchValue:)`).
     static let tallScreenEnabled: Bool = {
         #if DEBUG
-        return VoiceMuxProcessEnvironment.current["VOICEMUX_TALL_SCREEN"] == "1"
+        return isEnabled(launchValue: VoiceMuxProcessEnvironment.current["VOICEMUX_TALL_SCREEN"])
         #else
-        return false
+        return true
         #endif
     }()
+
+    /// On unless the launch's `VOICEMUX_TALL_SCREEN` is `0`.
+    static func isEnabled(launchValue: String?) -> Bool {
+        launchValue != "0"
+    }
 
     /// The rows the screen shows, without its chrome.
     let visibleRows: UInt32
