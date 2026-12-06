@@ -288,6 +288,37 @@ final class TerminalPreviewSessionTests: XCTestCase {
         XCTAssertEqual(asks.value, 1)
     }
 
+    /// A `~/` path opens in the home directory the session already knows: tapping several asks the server once.
+    func testATildePathTakesTheKnownHome() async throws {
+        let tempRoot = try makeTempRoot()
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+        let asks = LockedCounter()
+        let loaded = LockedStrings()
+        let client = TerminalPreviewClient(
+            loadFile: { path in
+                loaded.append(path)
+                return try Self.makeResource(path: path, in: tempRoot)
+            },
+            openStaticHTML: { _ in throw PreviewTestError.failed },
+            homeDirectory: {
+                asks.increment()
+                return "/home/dev"
+            }
+        )
+        let session = TerminalPreviewSession(client: client, serverDisplayName: "Server", canPreview: { _ in true })
+
+        for (index, path) in ["~/notes.txt", "~/src/main.swift", "~/notes.txt"].enumerated() {
+            open(path: path, in: session)
+            try await waitUntil("\(path) did not open") {
+                guard case .ready = session.state else { return false }
+                return loaded.values.count == index + 1
+            }
+        }
+        XCTAssertEqual(loaded.values, ["/home/dev/notes.txt", "/home/dev/src/main.swift", "/home/dev/notes.txt"])
+        XCTAssertEqual(asks.value, 1, "the home directory is asked for once")
+        XCTAssertEqual(session.homeDirectory, "/home/dev")
+    }
+
     /// A preview that fails to load is logged at error with what was tapped and the error's type and code, never
     /// its path or description, which can name it.
     func testAFailedPreviewIsLoggedWithItsKindAndErrorAlone() async throws {
@@ -409,6 +440,13 @@ final class TerminalPreviewSessionTests: XCTestCase {
         XCTAssertEqual(TerminalPreviewSession.abbreviated("/home/devx/a", home: "/home/dev"), "/home/devx/a")
         XCTAssertEqual(TerminalPreviewSession.abbreviated("/a/b", home: nil), "/a/b")
         XCTAssertEqual(TerminalPreviewSession.abbreviated("/a/b", home: "/"), "/a/b")
+    }
+
+    private final class LockedStrings: @unchecked Sendable {
+        private let lock = NSLock()
+        private var strings: [String] = []
+        var values: [String] { lock.withLock { strings } }
+        func append(_ string: String) { lock.withLock { strings.append(string) } }
     }
 
     private final class LockedCounter: @unchecked Sendable {

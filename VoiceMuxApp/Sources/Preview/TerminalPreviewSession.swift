@@ -24,7 +24,9 @@ final class TerminalPreviewSession: ObservableObject {
     private var resolvedRemotePath: String?
     /// The server user's home directory, asked once per session, for showing folders as `~/…`.
     @Published private(set) var homeDirectory: String?
-    private var homeDirectoryLookup: Task<Void, Never>?
+    /// The question to the server for its home directory, shared by the folder display and a `~/` path's load;
+    /// dropped when it fails, so the next preview asks again.
+    private var homeDirectoryAsk: Task<String?, any Error>?
 
     init(
         client: TerminalPreviewClient?,
@@ -42,7 +44,7 @@ final class TerminalPreviewSession: ObservableObject {
 
     deinit {
         task?.cancel()
-        homeDirectoryLookup?.cancel()
+        homeDirectoryAsk?.cancel()
     }
 
     var isPresented: Bool {
@@ -86,20 +88,38 @@ final class TerminalPreviewSession: ObservableObject {
         return "~" + path.dropFirst(base.count)
     }
 
-    /// Asks the server for its home directory, once; without it, folders show in full.
-    private func lookUpHomeDirectory(client: TerminalPreviewClient) {
-        guard homeDirectory == nil, homeDirectoryLookup == nil else { return }
-        homeDirectoryLookup = Task { [weak self, logger] in
+    /// The home directory a `~/` path resolves in: the one known, else the answer to the question already asked.
+    nonisolated private static func home(
+        known: String?,
+        asked: Task<String?, any Error>?,
+        client: TerminalPreviewClient
+    ) async throws -> String {
+        if let known { return known }
+        if let asked { return try await asked.value ?? "" }
+        return try await client.homeDirectory() ?? ""
+    }
+
+    /// Asks the server for its home directory, once while the answer stands; without it, folders show in full. Nil
+    /// once the home directory is known.
+    @discardableResult
+    private func lookUpHomeDirectory(client: TerminalPreviewClient) -> Task<String?, any Error>? {
+        guard homeDirectory == nil else { return nil }
+        if let ask = homeDirectoryAsk { return ask }
+        let ask = Task { try await client.homeDirectory() }
+        homeDirectoryAsk = ask
+        Task { [weak self, logger] in
             do {
-                let home = try await client.homeDirectory()
+                let home = try await ask.value
                 self?.homeDirectory = home
             } catch is CancellationError {
-                self?.homeDirectoryLookup = nil
+                self?.homeDirectoryAsk = nil
             } catch {
+                self?.homeDirectoryAsk = nil
                 // The error's type and code alone: its description can carry the server's reply, a path.
                 logger.log(.error, .terminal, "preview.homeDirectoryFailed", pairs: Self.errorFields(error))
             }
         }
+        return ask
     }
 
     func open(
@@ -144,6 +164,11 @@ final class TerminalPreviewSession: ObservableObject {
     ) {
         let activeGeneration = requestGeneration
         state = .loading(candidate)
+        // A `~/` path takes the home directory already known, else the answer to the one question asked for it.
+        let knownHome = homeDirectory
+        let homeAsk = knownHome == nil && candidate.path.map({ if case .home = $0 { true } else { false } }) == true
+            ? lookUpHomeDirectory(client: client)
+            : nil
         task = Task.detached(priority: .userInitiated) { [weak self] in
             var resolvedRemotePath: String?
             let result: Result<TerminalPreviewResource, Error>
@@ -156,7 +181,7 @@ final class TerminalPreviewSession: ObservableObject {
                     resource = .web(match)
                 case .file(let path):
                     let remotePath = if case .home = path {
-                        try path.resolved(home: try await client.homeDirectory() ?? "")
+                        try path.resolved(home: try await Self.home(known: knownHome, asked: homeAsk, client: client))
                     } else {
                         try await resolver()
                     }
