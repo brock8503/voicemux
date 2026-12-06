@@ -1289,11 +1289,10 @@ final class GhosttyManagedSurface {
     /// button hears of it. True when it changed.
     @discardableResult
     func updateGridScroll(_ change: (inout GhosttyPaneGridScroll) -> Bool) -> Bool {
-        var grid = gridScroll
-        guard change(&grid) else { return false }
-        gridScroll = grid
-        onScrollPositionChange?()
-        return true
+        // Kept even when nothing the pane shows changed: a travel refused under a held frame is remembered for its end.
+        let changed = change(&gridScroll)
+        if changed { onScrollPositionChange?() }
+        return changed
     }
 
     /// A clear or tmux's new size for the pane: it follows its bottom again, and the next frame's rows set how far

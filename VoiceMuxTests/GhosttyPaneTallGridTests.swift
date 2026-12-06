@@ -363,6 +363,30 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         XCTAssertFalse(grid.stopTraveling())
     }
 
+    /// A frame under a held redraw frame that asks for a travel (the resize back to the tall rows as a program leaves
+    /// its alternate screen) is refused while the hold lasts; the hold's end reports it, so the frame on screen's
+    /// travel is taken then, as a shell gone quiet draws no frame after it. A hold no frame asked under moves nothing.
+    func testATravelAskedForUnderAHoldIsTakenAtItsEnd() {
+        var grid = GhosttyPaneGridScroll()
+        grid.take(targetRows: 50)
+        grid.stopTraveling()
+        grid.reset()
+        grid.freeze()
+        XCTAssertFalse(grid.take(targetRows: 50), "a frame under the hold set the travel")
+        XCTAssertEqual(grid.travelRows, 0)
+        XCTAssertTrue(grid.thaw(), "the hold's end didn't report the travel a frame asked for")
+        XCTAssertTrue(grid.take(targetRows: 50))
+        XCTAssertEqual(grid.travelRows, 50)
+
+        grid.freeze()
+        XCTAssertFalse(grid.thaw(), "a hold no frame asked under reported a change")
+        grid.freeze()
+        grid.take(targetRows: 50)
+        XCTAssertTrue(grid.thaw(), "the hold's end didn't report a frame's ask")
+        grid.freeze()
+        XCTAssertFalse(grid.thaw(), "an ask was reported again at the next hold's end")
+    }
+
     /// The user's scroll resting in the slide's room, with the tall screen or without: it stays until the bottom is
     /// followed again (the scroll to bottom button, input) or a reset, and a rest in the grid takes its place. Under a
     /// held redraw frame a reset drops it at the hold's end, as it does a rest in the grid.

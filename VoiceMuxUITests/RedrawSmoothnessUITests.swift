@@ -1823,6 +1823,45 @@ extension RedrawSmoothnessUITests {
     }
 
 
+
+
+    /// A full-screen program leaves its alternate screen with the tall screen on: the resize back to the tall rows
+    /// (a held redraw) brings the shell's screen back, and the pane follows its bottom again, the travel the shell's
+    /// frame asks for taken at the hold's end though the shell then draws nothing more. Keyboard down and up. It used
+    /// to keep no travel, so the window showed the tall grid's top rows with the prompt and cursor below it.
+    @MainActor
+    func testLeavingTheAlternateScreenFollowsTheBottomAgain() throws {
+        for keyboard in [false, true] {
+            if app.state != .notRunning { app.terminate() }
+            app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "1"
+            launch(redraw: "alternate_after=20,alternate_exit_after=28", scrollback: 200)
+            if keyboard { showKeyboard() }
+            let name = keyboard ? "keyboard up" : "keyboard down"
+            _ = try waitForEvent("pane.resized", where: { $0["tall"] == "true" }, timeout: 15)
+            let before = try waitForStillDocument()
+            let rowsBefore = try readRows()
+            let travel = try XCTUnwrap(before["travel"], "\(name): no travel in \(before)")
+            XCTAssertGreaterThan(travel, 0, "\(name): the shell's screen didn't travel: \(before)")
+            let entered = try waitForEvent("clientSize.policy", where: { $0["alt"] == "1" }, timeout: 20)
+            let left = try waitForEvent("clientSize.policy", since: entered.number, where: { $0["alt"] == "0" }, timeout: 20)
+            _ = try waitForEvent("pane.resized", since: left.number, where: { $0["tall"] == "true" }, timeout: 10)
+            // The hold over the resize ends, and the shell draws nothing after it.
+            RunLoop.current.run(until: Date().addingTimeInterval(2))
+            let after = try waitForStillDocument()
+            let rowsAfter = try readRows()
+            attachScreenshot("left_\(keyboard ? "up" : "down")")
+            XCTAssertEqual(rowsAfter.rows.first, rowsBefore.rows.first, "\(name): not the shell's screen: \(rowsAfter)")
+            XCTAssertEqual(rowsAfter.offset, rowsAfter.maxRow, "\(name): Ghostty's viewport left its bottom: \(rowsAfter)")
+            XCTAssertEqual(after["travel"] ?? -1, travel, accuracy: 0.5, "\(name): the travel wasn't taken again: \(after)")
+            let maxOffset = (after["contentHeight"] ?? 0) - (after["window"] ?? 0)
+            XCTAssertEqual(after["offsetY"] ?? -1, maxOffset + (after["slide"] ?? 0), accuracy: 0.5,
+                           "\(name): the pane isn't at its followed bottom: \(after)")
+            let cursor = onScreen(after, "cursorBottom")
+            XCTAssertLessThanOrEqual(cursor, coverTop() + 0.5, "\(name): the cursor's row is under the cover: \(after)")
+            XCTAssertGreaterThan(cursor, Double(after["screenY"] ?? 0), "\(name): the cursor is above the pane: \(after)")
+        }
+    }
+
     /// Launches with the tall screen on the simulated server that follows the client's size, `scrollback` lines in
     /// the pane, and waits for tmux's tall rows to reach the pane.
     @MainActor

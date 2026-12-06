@@ -343,6 +343,9 @@ struct GhosttyPaneGridScroll: Equatable {
     private var pendingReset = false
     /// Rows pushed into the history under the held frame, which move a rest in the grid at its end.
     private var pendingHistoryRows: UInt64 = 0
+    /// A frame under the held one asked for a travel (`take`): at its end the frame on screen's is taken, as a pane
+    /// gone quiet (a shell back from the alternate screen) sends no frame after it.
+    private var refusedTake = false
 
     /// Rows the scroll rests above the followed bottom while Ghostty's viewport is at its own bottom.
     var rowsAboveFollowedBottom: UInt64 {
@@ -353,7 +356,10 @@ struct GhosttyPaneGridScroll: Equatable {
     /// True when anything changed.
     @discardableResult
     mutating func take(targetRows: UInt64) -> Bool {
-        guard !isFrozen else { return false }
+        guard !isFrozen else {
+            refusedTake = true
+            return false
+        }
         let previous = self
         travelRows = awaitsRows ? targetRows : max(travelRows, targetRows)
         awaitsRows = false
@@ -463,12 +469,15 @@ struct GhosttyPaneGridScroll: Equatable {
     }
 
     /// The held frame is gone: a reset that came under it applies, or else rows pushed into the history move a rest
-    /// in the grid. True when the travel or the rest changed, so the pane moves; a reset that only waits for the next
-    /// frame's rows moves nothing (a pane that never travels, as with the tall screen off, never moves here).
+    /// in the grid. True when the travel or the rest changed, so the pane moves, or when a frame under the hold asked
+    /// for a travel, so the frame on screen's is taken now (`take`): the next frame may never come. A pane that never
+    /// travels, as with the tall screen off, never asks, and a reset alone moves nothing.
     @discardableResult
     mutating func thaw() -> Bool {
         guard isFrozen else { return false }
         let previous = (travelRows, restRows, slideRestRows)
+        let asked = refusedTake
+        refusedTake = false
         isFrozen = false
         if pendingReset {
             restRows = nil
@@ -479,7 +488,7 @@ struct GhosttyPaneGridScroll: Equatable {
         }
         pendingReset = false
         pendingHistoryRows = 0
-        return previous != (travelRows, restRows, slideRestRows)
+        return asked || previous != (travelRows, restRows, slideRestRows)
     }
 
     /// Rows went into the history from the grid's top while the user rests in the grid region.
