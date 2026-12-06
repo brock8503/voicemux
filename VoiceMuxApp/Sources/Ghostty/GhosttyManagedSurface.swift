@@ -779,9 +779,19 @@ final class GhosttyManagedSurface {
     /// The viewport's rows from the window's top: below a rest in the tall grid's region, the rows the surface
     /// moved up past it are off the window.
     private func visibleTopRows() -> [String] {
-        let rows = controlSurface.readViewportRows() ?? []
-        let hidden = scrollState.offset >= scrollState.maxRow ? Int(gridScroll.restRows ?? 0) : 0
-        return Array(rows.dropFirst(hidden).prefix(GhosttyKeptScrollAnchor.rowCount)).map(Self.trimmingTrailingSpaces)
+        let rows = viewportRowsBelowGridRest() ?? []
+        return Array(rows.prefix(GhosttyKeptScrollAnchor.rowCount)).map(Self.trimmingTrailingSpaces)
+    }
+
+    /// Rows of the viewport above the window's top: at Ghostty's bottom with a rest in the tall grid's region, the
+    /// rest's rows, which the surface moved up off the window; else none.
+    private var gridRestHiddenRows: UInt64 {
+        scrollState.offset >= scrollState.maxRow ? gridScroll.restRows ?? 0 : 0
+    }
+
+    /// The viewport's rows from the window's top (`gridRestHiddenRows` dropped).
+    private func viewportRowsBelowGridRest() -> [String]? {
+        controlSurface.readViewportRows().map { Array($0.dropFirst(Int(gridRestHiddenRows))) }
     }
 
     /// Where this surface's viewport sits, with the text of its top rows, for a reconnect's new terminal.
@@ -846,6 +856,11 @@ final class GhosttyManagedSurface {
         guard anchor.isFindable, case .rowsAboveBottom(_, let cellOffset) = anchor.position else { return nil }
         let current = scrollState.offset
         guard let found = findRows(anchor.topRows, near: current, screens: anchorSearchScreens) else { return nil }
+        // At Ghostty's bottom, rows below the viewport's top are in the tall grid's region, which the grid's rest
+        // shows: found there, the viewport stays, and the distance counts from the window's top row.
+        if current >= scrollState.maxRow, found > current {
+            return Int(found) - Int(current + gridRestHiddenRows)
+        }
         if found != current { scrollToPosition(row: found, cellOffset: cellOffset) }
         return Int(found) - Int(current)
     }
@@ -864,7 +879,7 @@ final class GhosttyManagedSurface {
             offset: scrollState.offset,
             total: scrollState.total,
             at: now
-        ) { controlSurface.readViewportRows() }
+        ) { viewportRowsBelowGridRest() }
         heldAnchor = held
         switch decision {
         case .keep:

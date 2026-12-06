@@ -484,6 +484,50 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         for fixture in [kept, fresh] { await fixture.session.shutdown() }
     }
 
+    /// A reconnect's place in the tall grid's region rests the new pane at Ghostty's bottom with the place's rows a
+    /// rest's rows down the viewport. Found there, they are on screen: the viewport doesn't move for them, the
+    /// restore logs no distance, and later terminal changes neither look for them nor move anything.
+    func testAPlaceInTheGridRegionIsFoundWhereTheRestShowsIt() async throws {
+        let settings = VoiceMuxLogSettings.shared
+        let wasDetailed = settings.isDetailed
+        settings.setDetailed(true)
+        defer { settings.setDetailed(wasDetailed) }
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow)
+        let rest = 4
+        let rows = try XCTUnwrap(surface.readViewportRowsForTesting())
+        let topRows = Array(rows.dropFirst(rest).prefix(GhosttyKeptScrollAnchor.rowCount))
+        let anchor = GhosttyKeptScrollAnchor(
+            position: .rowsAboveBottom(6, cellOffset: 0), topRows: topRows, travelRows: 10
+        )
+        XCTAssertTrue(anchor.isFindable, "\(topRows)")
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+
+        surface.restore(anchor)
+        XCTAssertEqual(surface.gridScroll.restRows, UInt64(rest))
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow, "the viewport moved")
+        let restored = surface.scrollState
+        for _ in 0..<20 { surface.terminalDidChange() }
+        XCTAssertEqual(surface.scrollState, restored, "the viewport moved")
+        surface.releaseHeldAnchor()
+
+        store.flush()
+        let lines = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+            .split(separator: "\n").map(String.init)
+        let restoredLine = try XCTUnwrap(lines.first { $0.contains(" anchor.restored ") }, "\(lines)")
+        XCTAssertTrue(restoredLine.contains(" found=true distance=0 "), restoredLine)
+        XCTAssertEqual(lines.filter { $0.contains(" anchor.reapplied ") }.count, 0)
+        let released = try XCTUnwrap(lines.first { $0.contains(" anchor.released ") }, "\(lines)")
+        XCTAssertTrue(released.contains(" reapplied=0 searches=0"), released)
+
+        await fixture.session.shutdown()
+    }
+
     /// Ink clears its screen and history before it reprints. A full clear of the pane on screen, at its bottom,
     /// holds the frame it showed over the reprint as a `clear` hold, logged as `pane.cleared`; ordinary output
     /// holds nothing. A pane scrolled up starts none (that is the held place's job), and neither does a clear that
