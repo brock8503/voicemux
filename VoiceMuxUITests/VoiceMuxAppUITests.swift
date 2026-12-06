@@ -1241,6 +1241,44 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         assertComposerStands(on: app.keyboards.firstMatch.frame.minY, below: "the keyboard")
     }
 
+    /// A draft of several lines, as a list is typed, with a picture: the spelling row comes in between the
+    /// keyboard and the composer, which rises by the row's height, its send row clear of the row.
+    func testAComposerOfSeveralLinesRisesOverTheSpellingRow() {
+        XCUIDevice.shared.orientation = .portrait
+        launchSeededSimulatorTerminal()
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 5))
+        hideKeyboardIfPresent()
+        app.buttons["terminal.composer.toggle"].tap()
+        let field = app.textViews["terminal.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 3))
+        pasteSolidPicture(.red, into: field)
+        let chips = app.buttons.matching(NSPredicate(format: "label == %@", "Preview Pasted image"))
+        XCTAssertTrue(waitForCount(of: chips, toBe: 1, timeout: 10))
+        field.typeText("teh polish:\n1. show the setup in the history menu\n2. keep the row\n3. last")
+        let flagged = app.descendants(matching: .any)["terminal.composer.spelling.flagged"]
+        XCTAssertTrue(flagged.waitForValue("teh", timeout: 3), "underlined \(flagged.value ?? "")")
+        let composer = app.otherElements["terminal.composer.bounds"]
+        let composerHeight = composer.frame.height
+        XCTAssertGreaterThan(field.frame.height, 60, "the draft isn't several lines: \(field.frame)")
+
+        let characterWidth = field.frame.width / 46
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+            .withOffset(CGVector(dx: 4 + characterWidth * 1.5, dy: 13)).tap()
+        let firstGuess = app.buttons["terminal.composer.spelling.guess.0"]
+        XCTAssertTrue(firstGuess.waitForExistence(timeout: 3), "tapping the word offered nothing")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+
+        let bar = app.descendants(matching: .any)["terminal.composer.spelling"].firstMatch
+        XCTAssertTrue(bar.exists, "no spelling row")
+        attachScreenshot(named: "several-lines-spelling-row")
+        let keyboardTop = app.keyboards.firstMatch.frame.minY
+        XCTAssertLessThanOrEqual(bar.frame.maxY, keyboardTop + 0.5, "the row is on the keys: \(bar.frame) \(keyboardTop)")
+        XCTAssertEqual(composer.frame.height, composerHeight, accuracy: 1, "the composer changed height under the row")
+        assertComposerStands(on: bar.frame.minY, below: "the spelling row")
+    }
+
     /// Turned to landscape with the keyboard up, the toolbar stands on the keyboard: none of it is left where it
     /// was for portrait, under the keys.
     func testTheToolbarStaysAboveTheKeyboardAfterTurningToLandscape() {

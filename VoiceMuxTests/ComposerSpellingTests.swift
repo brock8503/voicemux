@@ -231,6 +231,19 @@ final class ComposerSpellingTests: XCTestCase {
         XCTAssertEqual(bar.constraints.first { $0.firstAttribute == .height }?.constant, ComposerSuggestionBar.height)
     }
 
+    /// The composer stands on SwiftUI's keyboard inset; where the inset leaves the row out, it still rises by what
+    /// the row reaches above the inset, and never more than the row is tall.
+    @MainActor
+    func testTheComposerRisesByWhatTheInsetLeavesOutOfTheRow() {
+        let shortfall = ComposerSuggestionBarPlacement.shortfall
+        XCTAssertEqual(shortfall(nil, 58, 600), 0, "no row")
+        XCTAssertEqual(shortfall(567, 58, 567), 0, "the inset counts the row")
+        XCTAssertEqual(shortfall(567, 58, 567.3), 0, "a rounding")
+        XCTAssertEqual(shortfall(567, 58, 625), 58, "the inset is the keys alone")
+        XCTAssertEqual(shortfall(567, 58, 700), 58, "never more than the row")
+        XCTAssertEqual(shortfall(700, 58, 600), 0, "the row on its way down")
+    }
+
     private static func buttons(in view: UIView) -> [UIButton] {
         view.subviews.flatMap { ($0 as? UIButton).map { [$0] } ?? buttons(in: $0) }
     }

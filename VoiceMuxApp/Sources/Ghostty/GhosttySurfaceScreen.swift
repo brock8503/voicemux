@@ -120,6 +120,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var topChromeHeight: CGFloat = 0
     @State private var bottomChromeSettleFallback = GhosttyBottomChromeSettleFallback()
     @State private var softwareKeyboardOverlapHeight: CGFloat = 0
+    /// The spelling row's top on the screen while it's up (`ComposerSuggestionBarPlacement`).
+    @State private var spellingRowTop: CGFloat?
     /// Settings' experiment that covers the terminal under the keyboard (`GhosttyKeyboardBackdropExperiment`).
     @AppStorage(GhosttyKeyboardBackdropExperiment.defaultsKey) private var isKeyboardBackdropSolid = false
     /// The home indicator's inset, read where the keyboard's is ignored (`HomeIndicatorInsetReader`); nil until
@@ -283,6 +285,14 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             let readHomeIndicatorInset = homeIndicatorInset
             let homeIndicatorHeight = Self.windowSafeAreaBottom ?? readHomeIndicatorInset ?? 0
             let dockReservation = GhosttyTerminalCoverModel.dockReservation(canShowDock: agentDockSession != nil)
+            // With the keyboard up only: a row the keyboard took down may not have said it's gone yet.
+            let spellingRowShortfall = isSelected && softwareKeyboardOverlapHeight > 0
+                ? ComposerSuggestionBarPlacement.shortfall(
+                    rowTop: spellingRowTop,
+                    rowHeight: ComposerSuggestionBarPlacement.shared.height,
+                    insetTop: screenProxy.frame(in: .global).maxY
+                )
+                : 0
             let terminalCover = GhosttyTerminalCoverModel(
                 softwareKeyboardOverlapHeight: softwareKeyboardOverlapHeight,
                 bottomChromeHeight: bottomChromeHeight,
@@ -791,6 +801,14 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                                 )
                             }
                         }
+                        // Onto the spelling row's top where SwiftUI's keyboard inset leaves the row out. Outside the
+                        // measured height, so the reservation counts the chrome alone.
+                        .padding(.bottom, spellingRowShortfall)
+                        .animation(.easeOut(duration: 0.2), value: spellingRowShortfall)
+                        .onChange(of: spellingRowShortfall) { old, new in
+                            guard old == 0, new > 0 else { return }
+                            VoiceMuxLog.info(.ui, "spelling.rowInsetShortfall", ["points": new])
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .bottom)
                     // The menu's tap catcher covers only the terminal, so the agent's bar and the toolbar get
@@ -864,6 +882,10 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             .onChange(of: shouldHandleTerminalKeyboardNotification) { _, handles in
                 guard handles else { return }
                 reconcileSoftwareKeyboardOverlap()
+            }
+            .onReceive(ComposerSuggestionBarPlacement.shared.$top.removeDuplicates()) { top in
+                guard spellingRowTop != top else { return }
+                spellingRowTop = top
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) {
                 guard shouldHandleTerminalKeyboardNotification else { return }

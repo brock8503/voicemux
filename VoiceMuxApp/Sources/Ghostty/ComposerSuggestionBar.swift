@@ -49,6 +49,10 @@ final class ComposerSuggestionBar: UIInputView {
         heightConstraint.isActive = true
         self.heightConstraint = heightConstraint
         registerForTraitChanges([UITraitVerticalSizeClass.self]) { (bar: Self, _) in bar.fitToScreen() }
+        // The keyboard moves the bar without laying it out again: where it rests is told once the keyboard has.
+        for name in [UIResponder.keyboardDidShowNotification, UIResponder.keyboardDidChangeFrameNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(keyboardDidMove), name: name, object: nil)
+        }
         backgroundColor = .clear
         addSubview(capsule)
         scrollView.showsHorizontalScrollIndicator = false
@@ -77,6 +81,19 @@ final class ComposerSuggestionBar: UIInputView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil { fitToScreen() }
+        reportPlacement()
+    }
+
+    @objc private func keyboardDidMove() { reportPlacement() }
+
+    /// Tells `ComposerSuggestionBarPlacement` where the bar's top is on the screen, or that it's gone.
+    private func reportPlacement() {
+        guard let window, !isHidden else {
+            ComposerSuggestionBarPlacement.shared.update(top: nil, height: 0)
+            return
+        }
+        let frame = window.convert(convert(bounds, to: window), to: window.screen.coordinateSpace)
+        ComposerSuggestionBarPlacement.shared.update(top: frame.minY, height: frame.height)
     }
 
     /// Shows `word` as typed, in quotes, then `guesses`, best first, and calls `onPick` with the one tapped: the
@@ -168,6 +185,7 @@ final class ComposerSuggestionBar: UIInputView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        reportPlacement()
         let frame = capsuleFrame
         capsule.frame = frame
         // In the capsule's own bounds: its effect view takes its frame only in the capsule's layout, after this.
@@ -202,6 +220,35 @@ final class ComposerSuggestionBar: UIInputView {
 
     /// Whether more choices lie past the right edge, for the tests.
     var scrollsSideways: Bool { scrollView.contentSize.width > scrollView.bounds.width + 1 }
+}
+
+/// Where the spelling row stands on the screen while it's up: the screen lifts its composer onto the row's top where
+/// SwiftUI's keyboard inset leaves the row out and the row would cover the composer's send row.
+@MainActor
+final class ComposerSuggestionBarPlacement: ObservableObject {
+    static let shared = ComposerSuggestionBarPlacement()
+
+    /// The row's top edge in screen points, nil while there is no row on a screen.
+    @Published private(set) var top: CGFloat?
+    /// The row's height, the most the inset can leave out.
+    private(set) var height: CGFloat = 0
+
+    func update(top: CGFloat?, height: CGFloat) {
+        let top = top.map { $0.rounded(.down) }
+        self.height = height
+        guard top != self.top else { return }
+        self.top = top
+    }
+
+    /// How far the row reaches above the top of SwiftUI's keyboard inset, `insetTop` in screen points: what the
+    /// composer standing on that inset must still rise to clear the row. Nothing without a row, and never more than
+    /// the row is tall.
+    static func shortfall(rowTop: CGFloat?, rowHeight: CGFloat, insetTop: CGFloat) -> CGFloat {
+        guard let rowTop, rowTop.isFinite, insetTop.isFinite, rowHeight > 0 else { return 0 }
+        let shortfall = insetTop - rowTop
+        guard shortfall > 0.5 else { return 0 }
+        return min(shortfall, rowHeight).rounded(.up)
+    }
 }
 
 /// A scroll view a finger on a slot can still scroll: the slot gives the touch up once it moves.
