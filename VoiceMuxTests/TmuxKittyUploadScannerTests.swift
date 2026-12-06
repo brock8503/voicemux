@@ -118,14 +118,18 @@ final class TmuxKittyUploadScannerTests: XCTestCase {
         ]), [Self.upload(0, 8, [kept])])
     }
 
-    func testDeletesArePassedOn() {
+    /// Only an upper case delete frees a picture: a lower case one, the default `d=a` included, takes its placements
+    /// away and keeps it for the program to place again.
+    func testDeletesThatFreeThePictureArePassedOn() {
         XCTAssertEqual(scan([
             Self.output(0, Self.passthrough("a=d,d=i,i=7")),
             Self.output(0, Self.passthrough("a=d,d=I,i=8")),
             Self.output(0, Self.passthrough("a=d,d=a")),
             Self.output(0, Self.passthrough("a=d")),
+            Self.output(0, Self.passthrough("a=d,d=A")),
             Self.output(0, Self.passthrough("a=d,d=c")),
-        ]), [.deleted(0, imageID: 7), .deleted(0, imageID: 8), .deletedAll(0), .deletedAll(0)])
+            Self.output(0, Self.passthrough("a=d,d=I")),
+        ]), [.deleted(0, imageID: 8), .deletedAll(0)])
     }
 
     func testTextAndOtherSequencesArentUploads() {

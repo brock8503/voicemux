@@ -11,8 +11,8 @@ import Foundation
 ///
 /// An upload is kept only when replaying it can't draw anything by itself or depend on files: an image id (`i`),
 /// sent directly (`t=d`), and only transmitted (`a=t`) or put as a virtual placement for Unicode placeholders
-/// (`a=T,U=1`). Its chunks (`m=1` until the last) are kept as they came, one passthrough each. A delete by id (`a=d`
-/// with `d=i`) or of everything (`d=a`) is passed on too, so a deleted picture isn't brought back.
+/// (`a=T,U=1`). Its chunks (`m=1` until the last) are kept as they came, one passthrough each. A delete that frees a
+/// picture, by id (`a=d,d=I`) or all of them (`d=A`), is passed on too, so a deleted picture isn't brought back.
 ///
 /// Only names and sizes leave the scanner's events through the log; the bytes go to the cache alone. Used on the
 /// controller's queue.
@@ -247,9 +247,11 @@ struct TmuxKittyUploadScanner {
                 events.append(.upload(pane, imageID: imageID, passthroughs: upload.passthroughs))
             }
         case "d":
+            // Only the upper case deletes free the picture; the lower case ones take its placements away and keep
+            // it for the program to place again, so the kept copy stays too.
             switch keys["d"] ?? "a" {
-            case "a", "A": events.append(.deletedAll(pane))
-            case "i", "I" where imageID > 0: events.append(.deleted(pane, imageID: imageID))
+            case "A": events.append(.deletedAll(pane))
+            case "I" where imageID > 0: events.append(.deleted(pane, imageID: imageID))
             default: break
             }
         default:
