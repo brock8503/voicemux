@@ -1156,6 +1156,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
         if isActiveViewportScrollInteraction {
             synchronizeContentSize(contentSize)
+            followViewportUnderFinger(surface, cellHeight: cellHeight, travel: travel)
             pinSurfaceToVisibleBounds()
             return
         }
@@ -1184,6 +1185,23 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             lastSentViewportScrollPosition = GhosttyPaneScrollGeometry.position(for: surface.scrollState)
             pinSurfaceToVisibleBounds()
         }
+    }
+
+    /// Under a finger at the bottom, Ghostty's viewport follows new output by itself, down by the rows that came. The
+    /// scroll view's offset goes down with it, so the finger's next move goes on from the rows on screen; left where
+    /// it was, that move would map to a row above them and take the picture back up by the output for a frame.
+    private func followViewportUnderFinger(_ surface: GhosttyManagedSurface, cellHeight: CGFloat, travel: CGFloat?) {
+        let state = surface.scrollState
+        guard (travel ?? 0) == 0, state.offset >= state.maxRow,
+              let sent = lastSentViewportScrollPosition, state.maxRow > sent.row
+        else { return }
+        let followed = state.maxRow - sent.row
+        let offset = CGPoint(
+            x: scrollView.contentOffset.x,
+            y: scrollView.contentOffset.y + CGFloat(followed) * cellHeight
+        )
+        withProgrammaticScrollSynchronization { applyProgrammaticContentOffset(offset) }
+        lastSentViewportScrollPosition = GhosttyPaneScrollGeometry.position(for: state)
     }
 
     private func pinSurfaceToVisibleBounds() {

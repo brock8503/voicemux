@@ -1235,6 +1235,51 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// Under a finger resting at the bottom, Ghostty's viewport follows new output by itself. The finger's next move
+    /// goes on from the rows that output brought in, rather than taking the viewport back up by the lines that came
+    /// (the scroll soak's jitter under a drag: the picture stepped back a row or more for a frame).
+    func testAFingerAtTheBottomMovesOnFromTheRowsOutputBroughtIn() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        let container = GhosttyPaneScrollContainerView(frame: fixture.surface.renderer.view.bounds)
+        fixture.window.addSubview(container)
+        container.update(
+            surface: surface,
+            displayScale: CGFloat(fixture.metrics.contentScale),
+            submitRouteForwardedMouseScroll: nil,
+            submitRouteForwardedMousePosition: nil
+        )
+        container.layoutIfNeeded()
+        let scrollView = try XCTUnwrap(
+            container.subviews.first { type(of: $0) == UIScrollView.self } as? UIScrollView
+        )
+        let cellHeight = CGFloat(surface.controlSurface.currentSize().cell_height_px)
+            / CGFloat(fixture.metrics.contentScale)
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow)
+        let bottomBefore = surface.scrollState.maxRow
+
+        container.scrollViewWillBeginDragging(scrollView)
+        let output = (1...3).map { "%output %0 more \($0)\\015\\012\n" }.joined()
+        fixture.session.controller.pump(Data(output.utf8))
+        for _ in 0..<3 { await drain(fixture.session.controller) }
+        surface.terminalDidChange()
+        XCTAssertEqual(surface.scrollState.maxRow, bottomBefore + 3)
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow, "Ghostty follows its bottom")
+
+        scrollView.contentOffset.y -= 0.5 * cellHeight
+
+        XCTAssertEqual(
+            surface.scrollState.maxRow - surface.scrollState.offset, 1,
+            "half a row up from the bottom the output brought in, not from the one before it"
+        )
+        XCTAssertEqual(surface.scrollState.cellOffset, 0.5, accuracy: 0.01)
+        container.removeFromSuperview()
+        await fixture.session.shutdown()
+    }
+
     /// Scrolling to the bottom while the pane is still scrolling lands there at once, instead of the scroll
     /// still in flight carrying the viewport back up on its next frame.
     func testScrollingToTheBottomStopsAScrollInFlight() async throws {
