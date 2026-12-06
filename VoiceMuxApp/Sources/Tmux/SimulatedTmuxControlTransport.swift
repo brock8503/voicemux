@@ -666,14 +666,21 @@ struct SimulatedTmuxServer: Sendable {
         return shown.map { $0 + "\n" }.joined()
     }
 
-    /// The pane's printed lines as rows of the windows' width, as tmux wraps them.
+    /// The pane's printed lines as rows of the windows' width, as tmux wraps them. The first pane of a server with
+    /// a lost picture holds that picture's placeholder rows among them, in its colour, as `capture-pane -e` gives
+    /// them: tmux keeps the placeholder text but never the upload.
     private func printedRows(of pane: UInt64) -> [String] {
-        (1..<lineCount(of: pane) + 1).flatMap { number -> [String] in
-            let characters = Array(line(number, of: pane))
-            return stride(from: 0, to: characters.count, by: columns).map {
-                String(characters[$0..<min($0 + columns, characters.count)])
+        let wrapped = { (text: String) -> [String] in
+            let characters = Array(text)
+            return stride(from: 0, to: characters.count, by: self.columns).map {
+                String(characters[$0..<min($0 + self.columns, characters.count)])
             }
         }
+        let numbered = (1..<lineCount(of: pane) + 1).flatMap { wrapped(line($0, of: pane)) }
+        guard let lostPictureID, pane == windows.first?.panes.first else { return numbered }
+        let picture = "\u{1b}[38;5;\(lostPictureID)m" + String(repeating: "\u{10EEEE}", count: 12) + "\u{1b}[39m"
+        return numbered + ["$ kitty-img photo.png"] + Array(repeating: picture, count: 3)
+            + (1...12).flatMap { wrapped("after \($0)") }
     }
 
     /// Every window to `columns` wide, with the `%layout-change` tmux sends for each.

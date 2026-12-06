@@ -3990,6 +3990,30 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(mark.frame.height, before.height, accuracy: 1, "the same picture's box")
     }
 
+    /// A connection lost under a pane with a picture tmux never kept: the reconnected pane's placeholders are marked
+    /// again, as they were before the drop (cut 15: a transport loss left the blank space unmarked).
+    @MainActor
+    func testALostPictureIsMarkedAgainAfterTheConnectionDrops() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE"] = "23"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "40"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "10"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        let mark = elementWithIdentifier("terminal.missingImage")
+        XCTAssertTrue(mark.waitForExistence(timeout: 10), "no mark before the drop")
+        let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
+        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        attach(app.screenshot(), named: "reconnecting")
+        XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
+        let kept = app.descendants(matching: .any)["terminal.reconnect.kept"].firstMatch
+        XCTAssertTrue(kept.waitForNonExistence(timeout: 30), "the last screen was kept for good")
+        XCTAssertTrue(mark.waitForExistence(timeout: 10), "the reconnected pane's lost picture isn't marked")
+        attach(app.screenshot(), named: "reconnected")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "terminal.missingImage").count, 1)
+    }
+
     /// A hold on a path selects all of it, over every row it wraps onto, with only Preview and Copy to choose.
     @MainActor
     func testAHoldOnAWrappedPathSelectsItWholeWithPreviewAndCopy() throws {

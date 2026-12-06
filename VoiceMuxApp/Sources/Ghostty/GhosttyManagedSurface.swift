@@ -317,6 +317,9 @@ final class GhosttyManagedSurface {
         refreshInteractionState()
         isFocused = false
         isVisible = false
+        // The marks were the old terminal's: look again at the new one.
+        missingImageIDs = []
+        scheduleMissingImageCheck()
     }
 
     func beginRendererRecovery(snapshot: CGImage?) {
@@ -331,6 +334,9 @@ final class GhosttyManagedSurface {
         rendererIsAvailable = isAvailable
         if isAvailable {
             rendererRecoverySnapshot = nil
+            // A check while the renderer was away found nothing to mark. A pane that came back quiet (a reconnect
+            // recaptures it before its first frame) sends no change after this to look again.
+            scheduleMissingImageCheck()
         }
         onRendererRecoveryChange?()
     }
