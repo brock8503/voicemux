@@ -16,9 +16,9 @@ import Foundation
 /// it starts, and its screen has no history to rewrite. The scanner follows each pane's alternate screen in its
 /// output, DECSET and DECRST 1049, 1047 and 47 (inside a synchronized update too), taking the switches and the clears
 /// in the order they come, so in a burst the last switch wins. A pane whose output hasn't switched screens since the
-/// client attached (a program already running then) is known from tmux instead (`seedAlternateScreens`); until tmux
-/// has answered for a pane the controller marked (`awaitSeed`), its clears don't count, so vim's repaint at attach
-/// isn't taken for Ink's. Never by the program's name.
+/// client attached (a program already running then) is known from tmux instead (`seedAlternateScreens`). A pane is
+/// taken for one on its main screen until its output or tmux says otherwise, so its clears count: an answer that is
+/// late, or never comes, must not leave Claude Code's clears unheld. Never by the program's name.
 ///
 /// Each chunk is searched with `memmem`; the line a match is on is read only then. Used on the controller's queue.
 struct TmuxClearScanner {
@@ -54,17 +54,8 @@ struct TmuxClearScanner {
     private var switchedPanes: Set<TmuxPaneID> = []
     /// tmux's last word on which panes are on their alternate screen.
     private var seededPanes: Set<TmuxPaneID> = []
-    /// Panes whose screen isn't known yet: new to the client, with no word from tmux nor a switch in their output.
-    private var awaitingSeed: Set<TmuxPaneID> = []
     /// The panes the last scan found a clear for on their alternate screen, which it didn't count.
     private(set) var clearsOnAlternateScreen: [TmuxPaneID] = []
-    /// The panes the last scan found a clear for before their screen was known, which it didn't count.
-    private(set) var clearsAwaitingSeed: [TmuxPaneID] = []
-
-    /// Panes new to the client: their clears wait for tmux's word on their screen, or a switch in their output.
-    mutating func awaitSeed(_ panes: some Sequence<TmuxPaneID>) {
-        for pane in panes where !switchedPanes.contains(pane) { awaitingSeed.insert(pane) }
-    }
 
     /// tmux's word on panes' screens (`#{alternate_on}`, `TmuxAlternateScreenMonitor.onAnswer`), taken for the panes
     /// whose output hasn't switched screens: a program already running when the client attached.
@@ -74,7 +65,6 @@ struct TmuxClearScanner {
             guard !switchedPanes.contains(pane) else { continue }
             if isOn { alternatePanes.insert(pane) } else { alternatePanes.remove(pane) }
         }
-        awaitingSeed.subtract(flags.keys)
     }
 
     /// tmux paused the pane and dropped its output until the recapture, a switch of screens among it: what the
@@ -89,7 +79,6 @@ struct TmuxClearScanner {
         alternatePanes.remove(pane)
         switchedPanes.remove(pane)
         seededPanes.remove(pane)
-        awaitingSeed.remove(pane)
     }
 
     /// The panes `chunk` clears, each once, in the order their clears come.
@@ -120,18 +109,12 @@ struct TmuxClearScanner {
 
         var panes: [TmuxPaneID] = []
         clearsOnAlternateScreen = []
-        clearsAwaitingSeed = []
         for hit in found.sorted(by: { $0.offset < $1.offset }) {
             switch hit.event {
             case .alternateScreen(let isOn):
                 if isOn { alternatePanes.insert(hit.pane) } else { alternatePanes.remove(hit.pane) }
                 switchedPanes.insert(hit.pane)
-                awaitingSeed.remove(hit.pane)
             case .clear:
-                if awaitingSeed.contains(hit.pane) {
-                    if !clearsAwaitingSeed.contains(hit.pane) { clearsAwaitingSeed.append(hit.pane) }
-                    continue
-                }
                 if alternatePanes.contains(hit.pane) {
                     if !clearsOnAlternateScreen.contains(hit.pane) { clearsOnAlternateScreen.append(hit.pane) }
                     continue

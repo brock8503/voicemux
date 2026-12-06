@@ -757,7 +757,7 @@ final class TmuxSessionController: @unchecked Sendable {
 
     /// tmux's word on panes' screens, for the clear scanner: a clear on the alternate screen is a full-screen
     /// program's repaint, not Ink's. It follows the output's own switches; this covers a program already running
-    /// when the client attached, and lets a new pane's clears count.
+    /// when the client attached.
     func seedClearScannerAlternateScreens(_ flags: [TmuxPaneID: Bool]) {
         queue.async { [self] in clearScanner.seedAlternateScreens(flags) }
     }
@@ -775,9 +775,6 @@ final class TmuxSessionController: @unchecked Sendable {
             let cleared = clearScanner.scan(data)
             for paneID in clearScanner.clearsOnAlternateScreen {
                 VoiceMuxLog.debug(.terminal, "pane.clearOnAlternateScreen", ["pane": paneID.rawValue])
-            }
-            for paneID in clearScanner.clearsAwaitingSeed {
-                VoiceMuxLog.debug(.terminal, "pane.clearBeforeScreenKnown", ["pane": paneID.rawValue])
             }
             if !cleared.isEmpty {
                 let scannedAt = ContinuousClock.now
@@ -1074,7 +1071,6 @@ final class TmuxSessionController: @unchecked Sendable {
         let previousActivePaneID = activePaneID(in: topology)
         let nextPaneIDs = Set(snapshot.panes.map(\.id))
         let removed = previousPaneIDs.subtracting(nextPaneIDs).sorted()
-        clearScanner.awaitSeed(nextPaneIDs.subtracting(previousPaneIDs))
         topology = snapshot
         topologyRevision &+= 1
         clearSatisfiedMutationBarrier()

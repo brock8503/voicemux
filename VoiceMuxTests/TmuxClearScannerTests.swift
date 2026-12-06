@@ -160,21 +160,16 @@ final class TmuxClearScannerTests: XCTestCase {
         XCTAssertEqual(scanner.scan(Data((#"%output %1 \033[3J"# + "\n").utf8)), [1], "a pane gone is forgotten")
     }
 
-    /// A pane new to the client doesn't count clears until its screen is known: vim's repaint as the client attaches
-    /// (`ESC[H ESC[2J`, already on its alternate screen, so no switch) isn't taken for Ink's. tmux's word, or a
-    /// switch in the pane's output, makes it known. A pane the controller didn't mark counts as before.
-    func testANewPanesClearsWaitUntilItsScreenIsKnown() {
+    /// A pane tmux hasn't answered for yet, and whose output hasn't switched screens, counts its clears: an answer
+    /// that is late or never comes must not leave Claude Code's full clears unheld. Only a pane known to be on its
+    /// alternate screen leaves them out.
+    func testAPaneWithNoWordFromTmuxCountsItsClears() {
         var scanner = TmuxClearScanner()
-        scanner.awaitSeed([1, 2, 3])
-        XCTAssertEqual(scanner.scan(Data((#"%output %1 \033[H\033[2J"# + "\n").utf8)), [], "vim's repaint at attach")
-        XCTAssertEqual(scanner.clearsAwaitingSeed, [1])
-        XCTAssertEqual(scanner.scan(Data((#"%output %4 \033[3J"# + "\n").utf8)), [4])
-
-        scanner.seedAlternateScreens([1: true, 2: false])
-        XCTAssertEqual(scanner.scan(Data((#"%output %1 \033[H\033[2J"# + "\n").utf8)), [], "on its alternate screen")
-        XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[H\033[2J"# + "\n").utf8)), [2], "known on the main screen")
-
-        XCTAssertEqual(scanner.scan(Data((#"%output %3 \033[?1049h\033[?1049l\033[3J"# + "\n").utf8)), [3],
-                       "a switch in the output makes it known")
+        XCTAssertEqual(scanner.scan(Data((#"%output %1 \033[2J\033[3J\033[H"# + "\n").utf8)), [1])
+        scanner.seedAlternateScreens([2: true])
+        XCTAssertEqual(scanner.scan(Data((#"%output %1 \033[3J"# + "\n").utf8)), [1], "another pane's answer")
+        XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[H\033[2J"# + "\n").utf8)), [], "known on its alternate screen")
+        scanner.seedAlternateScreens([2: false])
+        XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[3J"# + "\n").utf8)), [2])
     }
 }
