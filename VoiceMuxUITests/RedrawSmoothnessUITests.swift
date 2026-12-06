@@ -1622,6 +1622,10 @@ extension RedrawSmoothnessUITests {
             return sample.rows.offset == sample.rows.maxRow && sample.document["gridRest"] ?? -1 >= 0 && moved > 0.5
         }
         XCTAssertFalse(gridRests.isEmpty, "no rest in the grid's rows above the followed bottom")
+        // Between two rests in the grid region Ghostty's viewport doesn't move, so its top line stays and `topLine`
+        // changes only by the rows the surface moved: there this check comes down to the surface staying at the grid's
+        // top row while the offset moves, close to a tautology. The steps that carry the weight cross the grid's top
+        // row or move in the history, where Ghostty's viewport, not the offset, says which line is on top.
         for (before, after) in zip(samples, samples.dropFirst()) {
             guard let from = before.line, let to = after.line else { continue }
             let afterY: Double = after.document["offsetY"] ?? 0
