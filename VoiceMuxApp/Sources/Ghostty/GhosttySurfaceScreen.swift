@@ -351,7 +351,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             terminalTheme: presentation.terminalTheme,
                             trackpadDriver: trackpadDriver,
                             onSurfaceTap: handleSurfaceTap,
-                            onPreviewSelection: onPreviewSelection,
+                            onPreviewSelection: previewSelectionUnlessADrawerIsUp,
                             onWindowSwipe: handleWindowSwipe,
                             onPinchZoom: pinchZoomHandler,
                             onResizePane: resizePaneHandler,
@@ -1284,6 +1284,13 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             && shortcutEditorRequest == nil
             && attachmentPreviewRequest == nil
             && terminalImagePreview.image == nil
+    }
+
+    /// None while an attachment or picture drawer is up. A tap behind one at half height reaches the terminal, but
+    /// the preview sheet can't show over the drawer: SwiftUI held it and showed it on its own once the drawer closed.
+    private var previewSelectionUnlessADrawerIsUp: ((UUID, TerminalPreviewCandidate) -> Void)? {
+        guard attachmentPreviewRequest == nil, terminalImagePreview.image == nil else { return nil }
+        return onPreviewSelection
     }
 
     private var terminalImagePreviewBinding: Binding<GhosttyTerminalImage?> {

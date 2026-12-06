@@ -4194,6 +4194,37 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         return terminal
     }
 
+    /// A tap on a path while an attachment drawer is at half height does nothing: before, it opened no preview then,
+    /// but one popped up on its own when the drawer closed. With the drawer closed, the same tap previews the path.
+    @MainActor
+    func testATapOnAPathWhileADrawerIsUpOpensNoPreviewLater() throws {
+        let terminal = try launchWithAWrappedPath(wrapsItself: false)
+        app.buttons["terminal.composer.toggle"].tap()
+        let field = app.textViews["terminal.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        pasteSolidPicture(.red, into: field)
+        let chip = app.buttons["Preview Pasted image"]
+        XCTAssertTrue(waitUntil(chip, isEnabled: true, timeout: 10))
+        chip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let pager = app.descendants(matching: .any)["terminal.attachments.preview.pager"].firstMatch
+        XCTAssertTrue(pager.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(pager.frame.minY, terminal.frame.height * 0.3, "The drawer is at half height.")
+
+        let path = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.22))
+        path.tap()
+        attach(app.screenshot(), named: "path-tapped-under-drawer")
+        let title = elementWithIdentifier("terminal.preview.title")
+        XCTAssertFalse(title.waitForExistence(timeout: 2), "A preview opened over the drawer.")
+
+        app.buttons["terminal.attachments.preview.close"].firstMatch.tap()
+        XCTAssertTrue(pager.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(title.waitForExistence(timeout: 3), "The tap's preview opened once the drawer closed.")
+
+        path.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "With no drawer up, the path previews.")
+    }
+
     @MainActor
     private func assertATapOnAWrappedPathPreviewsTheWholePath(wrapsItself: Bool) throws {
         let folder = Self.wrappedPathFolder
