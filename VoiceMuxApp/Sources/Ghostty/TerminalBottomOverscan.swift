@@ -72,12 +72,22 @@ enum TerminalTopOverscan {
         return clean(safeAreaTop) + clean(topChromeHeight) + gapRows * clean(cellHeight)
     }
 
-    /// The screen's bottom edge, in points down from its top edge.
+    /// The screen's bottom edge, in points down from its top edge: the window's height
+    /// (`screenBottom(windowHeight:viewBottom:)`).
     static var screenBottom: CGFloat = 0 {
         didSet {
             guard screenBottom != oldValue else { return }
             NotificationCenter.default.post(name: didChange, object: nil)
         }
+    }
+
+    /// The screen's bottom edge: the window's own height, which no presentation changes. Before iOS 26 a sheet over
+    /// the screen pulls the view under it back, so the view's bottom (`viewBottom`, its frame's end and its bottom
+    /// inset) ends a few points higher while the sheet is up, which moved the grid's shift and resized the panes by a
+    /// row. The view's bottom only stands in while no window is known.
+    nonisolated static func screenBottom(windowHeight: CGFloat?, viewBottom: CGFloat) -> CGFloat {
+        if let windowHeight, windowHeight.isFinite, windowHeight > 0 { return windowHeight }
+        return viewBottom
     }
 
     /// Whole rows that cover `points` and the grid's shift, rounded up so no part of the bars shows the

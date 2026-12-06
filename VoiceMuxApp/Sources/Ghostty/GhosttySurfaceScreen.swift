@@ -653,7 +653,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 .onChange(
                     of: screenProxy.frame(in: .global).maxY + screenProxy.safeAreaInsets.bottom, initial: true
                 ) { _, bottom in
-                    TerminalTopOverscan.screenBottom = bottom
+                    TerminalTopOverscan.screenBottom = TerminalTopOverscan.screenBottom(
+                        windowHeight: Self.windowHeight, viewBottom: bottom
+                    )
                 }
                 // Bottom panes draw on under the toolbar, down to the screen's edge. The toolbar row alone: rows
                 // under the keyboard or the composer can't be seen, and resizing every pane as they come and go, a
@@ -2445,6 +2447,13 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         VoiceMuxLog.error(.terminal, "toolbar.heightMismatch", ["measured": height, "expected": expected])
     }
 #endif
+
+    /// The key window's height, which no keyboard or sheet changes; nil with no key window.
+    @MainActor private static var windowHeight: CGFloat? {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.bounds.height }
+            .first
+    }
 
     /// The window's own bottom inset, the home indicator's, which a keyboard never changes; nil with no key window.
     @MainActor private static var windowSafeAreaBottom: CGFloat? {

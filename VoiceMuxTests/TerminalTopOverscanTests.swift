@@ -98,4 +98,14 @@ final class TerminalTopOverscanTests: XCTestCase {
         XCTAssertEqual(TerminalTopOverscan.gridShift(cellHeight: 20, scale: 3), 14, accuracy: 0.001)
         XCTAssertEqual(TerminalTopOverscan.rows(cellHeight: 20, scale: 3), 6, "114 points need 6 rows, 100 needed 5")
     }
+
+    /// The screen's bottom is the window's height, which a sheet that pulls the view under it back (before iOS 26)
+    /// doesn't change; the view's own bottom stands in only with no window.
+    func testTheScreensBottomIsTheWindowsHeightWhateverTheViewsFrame() {
+        XCTAssertEqual(TerminalTopOverscan.screenBottom(windowHeight: 874, viewBottom: 869.1), 874)
+        XCTAssertEqual(TerminalTopOverscan.screenBottom(windowHeight: 874, viewBottom: 874), 874)
+        XCTAssertEqual(TerminalTopOverscan.screenBottom(windowHeight: nil, viewBottom: 874), 874)
+        XCTAssertEqual(TerminalTopOverscan.screenBottom(windowHeight: 0, viewBottom: 852), 852)
+        XCTAssertEqual(TerminalTopOverscan.screenBottom(windowHeight: .nan, viewBottom: 852), 852)
+    }
 }
