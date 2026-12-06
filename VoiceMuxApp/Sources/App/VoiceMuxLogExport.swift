@@ -25,16 +25,7 @@ enum VoiceMuxLogExport {
         metricKit: VoiceMuxMetricKitSubscriber = .shared,
         date: Date = Date()
     ) throws -> Export {
-        store.flush()
-        let ring = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
-        let text = text(
-            header: VoiceMuxLaunchHeader.current,
-            date: date,
-            sessions: sessions,
-            ring: ring,
-            systemLogFallback: ring.isEmpty ? systemLogLines() : [],
-            reconnectLog: VoiceMuxReconnectLog.shared.formatted()
-        )
+        let (text, ring) = scrubbedText(sessions: sessions, store: store, date: date)
         var summary = (text.split(separator: "\n").first.map(String.init) ?? "")
             + (text.contains(" info app launch ") ? "; launch" : "; no launch")
         if let markers = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TESTING_LOG_MARKERS"] {
@@ -54,6 +45,34 @@ enum VoiceMuxLogExport {
             try FileManager.default.copyItem(at: payload, to: folder.appendingPathComponent(payload.lastPathComponent))
         }
         return Export(url: try zip(folder), summary: summary)
+    }
+
+    /// The scrubbed text `make` writes, without writing a file: what shake-to-report attaches as logs.
+    @MainActor static func reportText(
+        sessions: [String],
+        store: VoiceMuxLogStore = VoiceMuxLogger.shared.store,
+        date: Date = Date()
+    ) -> String {
+        scrubbedText(sessions: sessions, store: store, date: date).text
+    }
+
+    /// The export's text and the ring it was built from.
+    @MainActor private static func scrubbedText(
+        sessions: [String],
+        store: VoiceMuxLogStore,
+        date: Date
+    ) -> (text: String, ring: String) {
+        store.flush()
+        let ring = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+        let text = text(
+            header: VoiceMuxLaunchHeader.current,
+            date: date,
+            sessions: sessions,
+            ring: ring,
+            systemLogFallback: ring.isEmpty ? systemLogLines() : [],
+            reconnectLog: VoiceMuxReconnectLog.shared.formatted()
+        )
+        return (text, ring)
     }
 
     /// The export's text: the header, then each part under its title, all scrubbed.
