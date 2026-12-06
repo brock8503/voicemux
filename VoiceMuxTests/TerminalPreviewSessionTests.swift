@@ -335,6 +335,21 @@ final class TerminalPreviewSessionTests: XCTestCase {
         var values: [String] { lock.lock(); defer { lock.unlock() }; return paths }
     }
 
+    /// A preview the server refused says why in words, never as Citadel's raw status error.
+    func testAnSFTPRefusalReadsAsWords() {
+        XCTAssertEqual(TerminalPreviewFailureMessage.text(forSFTPStatus: 2), "No such file on the server.")
+        XCTAssertEqual(TerminalPreviewFailureMessage.text(forSFTPStatus: 3), "You don't have permission to open this file.")
+        XCTAssertEqual(TerminalPreviewFailureMessage.text(forSFTPStatus: 4), "Couldn't open this file.")
+        XCTAssertEqual(
+            TerminalPreviewFailureMessage.text(for: NSError(domain: "Citadel.SFTPMessage.Status", code: 1)),
+            "Couldn't open this file."
+        )
+        XCTAssertEqual(
+            TerminalPreviewFailureMessage.text(for: TerminalPreviewFileError.unsupported),
+            TerminalPreviewFileError.unsupported.localizedDescription
+        )
+    }
+
     func testAbbreviationOnlyTakesWholeFolders() {
         XCTAssertEqual(TerminalPreviewSession.abbreviated("/home/dev", home: "/home/dev"), "~")
         XCTAssertEqual(TerminalPreviewSession.abbreviated("/home/dev/a", home: "/home/dev/"), "~/a")

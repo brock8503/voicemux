@@ -199,7 +199,7 @@ final class TerminalPreviewSession: ObservableObject {
                 state = .ready(candidate, resource)
             }
         case .failure(let error):
-            state = .failed(candidate, error.localizedDescription)
+            state = .failed(candidate, TerminalPreviewFailureMessage.text(for: error))
         }
     }
 
