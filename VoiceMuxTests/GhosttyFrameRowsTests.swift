@@ -38,10 +38,33 @@ final class GhosttyFrameRowsTests: XCTestCase {
         XCTAssertEqual(rows.cursorBottom, 17)
     }
 
-    func testAnotherVersionDoesNotDecode() {
-        XCTAssertThrowsError(try GhosttyFrameRows(buffer(22, 42, 62, version: 2))) { error in
-            XCTAssertEqual(error as? GhosttyFrameRows.DecodeError, .unsupportedVersion(2))
-        }
+    /// Version 2 (48 bytes) adds the scroll state the frame was drawn at: total, offset and len as `u64`s at 16, 24
+    /// and 32, the part of a row as an `f32` at 40. The bytes are the fork's own vector (`remux/frame_rows.zig`, "the
+    /// scroll state goes with the rows, byte for byte as the embedder reads them").
+    func testAVersionTwoFrameCarriesTheScrollStateItWasDrawnAt() throws {
+        let hex = "0000b041000028420000784202000000bc02000000000000690200000000000053000000000000000000803e00000000"
+        let data = Data(stride(from: 0, to: hex.count, by: 2).map { at in
+            let start = hex.index(hex.startIndex, offsetBy: at)
+            return UInt8(hex[start..<hex.index(start, offsetBy: 2)], radix: 16)!
+        })
+        XCTAssertEqual(data.count, 48)
+        let rows = try GhosttyFrameRows(data)
+        XCTAssertEqual(rows.cursorTop, 22)
+        XCTAssertEqual(rows.cursorBottom, 42)
+        XCTAssertEqual(rows.contentBottom, 62)
+        XCTAssertEqual(rows.scroll, GhosttySurfaceScrollState(total: 700, offset: 617, len: 83, cellOffset: 0.25))
+        XCTAssertEqual(rows.points(scale: 2).scroll, rows.scroll)
+    }
+
+    /// A version 1 frame has no scroll state, and a later version's first 16 bytes read as version 1's.
+    func testAVersionOneFrameHasNoScrollStateAndALaterOneStillDecodes() throws {
+        XCTAssertNil(try GhosttyFrameRows(buffer(22, 42, 62)).scroll)
+        let later = try GhosttyFrameRows(buffer(22, 42, 62, version: 3))
+        XCTAssertEqual(later.cursorBottom, 42)
+        XCTAssertNil(later.scroll, "too short for the scroll state")
+    }
+
+    func testVersionZeroDoesNotDecode() {
         // 0 is a value that never described a frame.
         XCTAssertThrowsError(try GhosttyFrameRows(buffer(22, 42, 62, version: 0))) { error in
             XCTAssertEqual(error as? GhosttyFrameRows.DecodeError, .unsupportedVersion(0))

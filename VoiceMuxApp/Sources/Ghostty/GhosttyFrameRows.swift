@@ -18,6 +18,8 @@ struct GhosttyFrameRows: Equatable, Sendable {
     var cursorBottom: CGFloat?
     /// The bottom of the lowest row with anything drawn, nil when nothing is.
     var contentBottom: CGFloat?
+    /// The scroll state the frame was drawn at (version 2 and later), nil from an older kit.
+    var scroll: GhosttySurfaceScrollState?
 
     init(cursorTop: CGFloat?, cursorBottom: CGFloat?, contentBottom: CGFloat?) {
         self.cursorTop = cursorTop
@@ -35,7 +37,7 @@ struct GhosttyFrameRows: Equatable, Sendable {
             bytes.withUnsafeBytes { UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self)) }
         }
         let version = word(at: 12)
-        guard version == Self.currentVersion else { throw DecodeError.unsupportedVersion(version) }
+        guard version >= 1 else { throw DecodeError.unsupportedVersion(version) }
         func value(at offset: Int) -> CGFloat? {
             let value = Float(bitPattern: word(at: offset))
             return value.isFinite ? CGFloat(value) : nil
@@ -49,18 +51,34 @@ struct GhosttyFrameRows: Equatable, Sendable {
             cursorBottom: hasCursor ? bottom : nil,
             contentBottom: content.flatMap { $0 > 0 ? $0 : nil }
         )
+        // Version 2 adds the scroll state at 16: total, offset and len as little-endian `u64`s, then the part of a
+        // row as an `f32` at 40.
+        guard version >= 2, data.count >= Self.scrolledByteCount else { return }
+        let scrolled = [UInt8](data.prefix(Self.scrolledByteCount))
+        func long(at offset: Int) -> UInt64 {
+            scrolled.withUnsafeBytes { UInt64(littleEndian: $0.loadUnaligned(fromByteOffset: offset, as: UInt64.self)) }
+        }
+        let part = scrolled.withUnsafeBytes {
+            Float(bitPattern: UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: 40, as: UInt32.self)))
+        }
+        scroll = GhosttySurfaceScrollState(
+            total: long(at: 16), offset: long(at: 24), len: long(at: 32),
+            cellOffset: part.isFinite ? Double(part) : 0
+        )
     }
 
     /// The same rows in points, for a surface drawn at `scale` pixels a point.
     func points(scale: CGFloat) -> GhosttyFrameRows {
         guard scale.isFinite, scale > 0 else { return self }
-        return GhosttyFrameRows(
+        var rows = GhosttyFrameRows(
             cursorTop: cursorTop.map { $0 / scale },
             cursorBottom: cursorBottom.map { $0 / scale },
             contentBottom: contentBottom.map { $0 / scale }
         )
+        rows.scroll = scroll
+        return rows
     }
 
     private static let byteCount = 16
-    private static let currentVersion: UInt32 = 1
+    private static let scrolledByteCount = 48
 }
