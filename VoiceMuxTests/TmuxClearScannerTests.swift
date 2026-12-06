@@ -78,4 +78,64 @@ final class TmuxClearScannerTests: XCTestCase {
             #"\033[3J"# + "\n",
         ]), [[], [], []], "the clear is in a command's reply, not pane 8's output")
     }
+
+    // MARK: The alternate screen
+
+    /// A full-screen program's entry repaint (`ESC[H ESC[2J` on its alternate screen) isn't Ink's full clear, and
+    /// neither is any clear while the pane is on its alternate screen, whichever DEC mode put it there.
+    func testAClearOnTheAlternateScreenIsNoClearInEachMode() {
+        for mode in ["1049", "1047", "47"] {
+            XCTAssertEqual(scan([
+                #"%output %3 \033[?"# + mode + #"h\033[H\033[2J"# + "\n",
+                #"%output %3 \033[3J\033[2J\033[H"# + "\n",
+                #"%output %3 \033[?"# + mode + #"l"# + "\n",
+                #"%output %3 \033[H\033[2J"# + "\n",
+            ]), [[], [], [], [3]], "mode \(mode)")
+        }
+    }
+
+    /// In one burst the last switch wins: a program that enters, clears and leaves in one chunk leaves no clear,
+    /// and a clear after it left counts. Another pane keeps its own screen.
+    func testEnteringAndLeavingInOneBurstCountsOnlyTheClearsOnTheMainScreen() {
+        XCTAssertEqual(scan([
+            #"%output %1 \033[?1049h\033[H\033[2Jvim\033[?1049l"# + "\n",
+            #"%output %1 \033[?1049h\033[2J\033[H\033[?1049l\033[H\033[2J"# + "\n",
+            #"%output %1 \033[?1049h"# + "\n" + #"%output %2 \033[3J"# + "\n" + #"%output %1 \033[3J"# + "\n",
+        ]), [[], [1], [2]])
+    }
+
+    /// A switch inside a synchronized update counts as any other: tmux sends the bytes as they are.
+    func testASwitchInsideASynchronizedUpdateCounts() {
+        XCTAssertEqual(scan([
+            #"%output %5 \033[?2026h\033[?1049h\033[H\033[2J\033[?2026l"# + "\n",
+            #"%output %5 \033[?2026h\033[?1049l\033[?2026l\033[3J"# + "\n",
+        ]), [[], [5]])
+    }
+
+    /// A switch the chunks split is still seen.
+    func testASwitchSplitAnywhereIsSeen() {
+        let line = #"%output %8 \033[?1049h\033[H\033[2J"# + "\n"
+        let bytes = Array(line.utf8)
+        for cut in 1..<bytes.count {
+            var scanner = TmuxClearScanner()
+            let first = scanner.scan(Data(bytes[..<cut]))
+            let second = scanner.scan(Data(bytes[cut...]))
+            XCTAssertEqual(first + second, [], "cut at \(cut): \(first) then \(second)")
+        }
+    }
+
+    /// A pane already on its alternate screen when the client attached is known from tmux (`#{alternate_on}`); a
+    /// pane whose output has switched screens is followed from it, whatever tmux's word.
+    func testTheSeedFromTmuxCountsUntilTheOutputSwitches() {
+        var scanner = TmuxClearScanner()
+        XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[?1049h"# + "\n").utf8)), [])
+        scanner.seedAlternateScreens([1])
+        XCTAssertEqual(scanner.scan(Data((#"%output %1 \033[H\033[2J"# + "\n").utf8)), [], "seeded on the alternate screen")
+        XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[H\033[2J"# + "\n").utf8)), [], "the output's switch is newer")
+        XCTAssertEqual(scanner.clearsOnAlternateScreen, [2], "the clear it didn't count is noted")
+        XCTAssertEqual(scanner.scan(Data((#"%output %3 \033[H\033[2J"# + "\n").utf8)), [3])
+
+        scanner.forget(1)
+        XCTAssertEqual(scanner.scan(Data((#"%output %1 \033[3J"# + "\n").utf8)), [1], "a pane gone is forgotten")
+    }
 }

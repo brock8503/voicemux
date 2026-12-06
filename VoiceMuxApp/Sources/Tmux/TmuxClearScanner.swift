@@ -12,13 +12,32 @@ import Foundation
 /// transport's chunks split lines, and the sequence itself, anywhere: the scanner keeps the end of the line a chunk
 /// left unfinished, at most `tailLimit` bytes, and the pane that line is for when its start is further back.
 ///
+/// A clear on a pane's alternate screen isn't one: a full-screen program (an editor, a pager) repaints that way as
+/// it starts, and its screen has no history to rewrite. The scanner follows each pane's alternate screen in its
+/// output, DECSET and DECRST 1049, 1047 and 47 (inside a synchronized update too), taking the switches and the clears
+/// in the order they come, so in a burst the last switch wins. A pane whose output hasn't switched screens since the
+/// client attached (a program already running then) is known from tmux instead (`seedAlternateScreens`). Never by
+/// the program's name.
+///
 /// Each chunk is searched with `memmem`; the line a match is on is read only then. Used on the controller's queue.
 struct TmuxClearScanner {
+    enum Event: Equatable {
+        case clear
+        /// The pane went to (true) or left its alternate screen.
+        case alternateScreen(Bool)
+    }
+
     /// The sequences, as tmux escapes them.
     static let patterns: [[UInt8]] = [#"\033[3J"#, #"\033[2J\033[H"#, #"\033[H\033[2J"#].map { Array($0.utf8) }
+    /// The DEC private modes that switch to the alternate screen, set (`h`) and reset (`l`), as tmux escapes them.
+    static let alternateScreenPatterns: [(pattern: [UInt8], on: Bool)] = ["1049", "1047", "47"].flatMap { mode in
+        [(Array(#"\033[?\#(mode)h"#.utf8), true), (Array(#"\033[?\#(mode)l"#.utf8), false)]
+    }
+    private static let events: [(pattern: [UInt8], event: Event)] =
+        patterns.map { ($0, .clear) } + alternateScreenPatterns.map { ($0.pattern, .alternateScreen($0.on)) }
     /// How much of an unfinished line is kept: more than the longest pattern and the longest line header.
     static let tailLimit = 64
-    private static let longestPattern = patterns.map(\.count).max() ?? 0
+    private static let longestPattern = events.map(\.pattern.count).max() ?? 0
     private static let headers: [[UInt8]] = ["%output %", "%extended-output %"].map { Array($0.utf8) }
     private static let newline = UInt8(ascii: "\n")
 
@@ -28,6 +47,24 @@ struct TmuxClearScanner {
     private var tailStartsLine = true
     /// The pane of the unfinished line, read from its header, when `tail` no longer starts it.
     private var tailPane: TmuxPaneID?
+    /// The panes on their alternate screen.
+    private var alternatePanes: Set<TmuxPaneID> = []
+    /// Panes whose output has switched screens: the scanner follows them itself, and tmux's word doesn't move them.
+    private var switchedPanes: Set<TmuxPaneID> = []
+    /// The panes the last scan found a clear for on their alternate screen, which it didn't count.
+    private(set) var clearsOnAlternateScreen: [TmuxPaneID] = []
+
+    /// The panes tmux says are on their alternate screen (`TmuxAlternateScreenMonitor.alternatePaneIDs`), taken for
+    /// the panes whose output hasn't switched screens: a program already running when the client attached.
+    mutating func seedAlternateScreens(_ panes: Set<TmuxPaneID>) {
+        alternatePanes = alternatePanes.intersection(switchedPanes).union(panes.subtracting(switchedPanes))
+    }
+
+    /// A pane that's gone.
+    mutating func forget(_ pane: TmuxPaneID) {
+        alternatePanes.remove(pane)
+        switchedPanes.remove(pane)
+    }
 
     /// The panes `chunk` clears, each once, in the order their clears come.
     mutating func scan(_ chunk: Data) -> [TmuxPaneID] {
@@ -35,29 +72,40 @@ struct TmuxClearScanner {
     }
 
     mutating func scan(_ chunk: UnsafeRawBufferPointer) -> [TmuxPaneID] {
-        var found: [(offset: Int, pane: TmuxPaneID)] = []
+        var found: [(offset: Int, pane: TmuxPaneID, event: Event)] = []
         if !tail.isEmpty, !chunk.isEmpty {
-            // A clear the chunks split: it starts in the tail and ends in this chunk. One wholly in the tail was
+            // A sequence the chunks split: it starts in the tail and ends in this chunk. One wholly in the tail was
             // found with the chunk before.
             let seam = tail + chunk.prefix(Self.longestPattern - 1)
             seam.withUnsafeBytes { seam in
-                for pattern in Self.patterns {
+                for (pattern, event) in Self.events {
                     for at in Self.matches(of: pattern, in: seam) where at < tail.count && at + pattern.count > tail.count {
-                        if let pane = tailLinePane(before: []) { found.append((at - tail.count, pane)) }
+                        if let pane = tailLinePane(before: []) { found.append((at - tail.count, pane, event)) }
                     }
                 }
             }
         }
-        for pattern in Self.patterns {
+        for (pattern, event) in Self.events {
             for at in Self.matches(of: pattern, in: chunk) {
-                if let pane = pane(ofLineAt: at, in: chunk) { found.append((at, pane)) }
+                if let pane = pane(ofLineAt: at, in: chunk) { found.append((at, pane, event)) }
             }
         }
         keepUnfinishedLine(of: chunk)
 
         var panes: [TmuxPaneID] = []
-        for hit in found.sorted(by: { $0.offset < $1.offset }) where !panes.contains(hit.pane) {
-            panes.append(hit.pane)
+        clearsOnAlternateScreen = []
+        for hit in found.sorted(by: { $0.offset < $1.offset }) {
+            switch hit.event {
+            case .alternateScreen(let isOn):
+                if isOn { alternatePanes.insert(hit.pane) } else { alternatePanes.remove(hit.pane) }
+                switchedPanes.insert(hit.pane)
+            case .clear:
+                if alternatePanes.contains(hit.pane) {
+                    if !clearsOnAlternateScreen.contains(hit.pane) { clearsOnAlternateScreen.append(hit.pane) }
+                    continue
+                }
+                if !panes.contains(hit.pane) { panes.append(hit.pane) }
+            }
         }
         return panes
     }

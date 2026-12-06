@@ -743,6 +743,13 @@ final class TmuxSessionController: @unchecked Sendable {
     }
     #endif
 
+    /// The panes tmux says are on their alternate screen, for the clear scanner: a clear there is a full-screen
+    /// program's repaint, not Ink's. It follows the output's own switches; this covers a program already running
+    /// when the client attached.
+    func seedClearScannerAlternateScreens(_ panes: Set<TmuxPaneID>) {
+        queue.async { [self] in clearScanner.seedAlternateScreens(panes) }
+    }
+
     func pump(_ received: Data) {
         let enqueuedAt = GhosttyRuntimeTrace.perfStart()
         queue.async { [self, received] in
@@ -754,6 +761,9 @@ final class TmuxSessionController: @unchecked Sendable {
             // Main hears of a clear before the chunk is fed, so it takes the pane's frame before the renderer can
             // draw the cleared screen.
             let cleared = clearScanner.scan(data)
+            for paneID in clearScanner.clearsOnAlternateScreen {
+                VoiceMuxLog.debug(.terminal, "pane.clearOnAlternateScreen", ["pane": paneID.rawValue])
+            }
             if !cleared.isEmpty {
                 let scannedAt = ContinuousClock.now
                 DispatchQueue.main.async { for paneID in cleared { self.callbacks.onPaneCleared(paneID, scannedAt) } }
@@ -1045,6 +1055,7 @@ final class TmuxSessionController: @unchecked Sendable {
             kittyUploadScanner.forget(paneID)
             passthroughFilter.forget(paneID)
             passthroughCutsToLog.removeValue(forKey: paneID)
+            clearScanner.forget(paneID)
             if let kittyImageKeeping, let kittyCacheScope { kittyImageKeeping.cache.dropPane(paneID, scope: kittyCacheScope) }
         }
         let didBecomeReady = state != .ready

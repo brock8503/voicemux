@@ -765,6 +765,24 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         ] as Metrics) + settledMetrics(events))
     }
 
+    /// A full-screen program's entry repaint (`ESC[?1049h`, then `ESC[H ESC[2J` on its alternate screen) isn't Ink's
+    /// full clear: no clear is noted, so no frame is held over it and the history isn't taken as rewritten.
+    @MainActor
+    func testAFullScreenProgramsEntryRepaintIsNoClear() throws {
+        launch(redraw: "alternate_after=12", scrollback: 100)
+        let mark = try eventMark()
+        let deadline = Date().addingTimeInterval(20)
+        var rows = try readRows()
+        while Date() < deadline, !(rows.rows.first ?? "").contains("alternate") {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            rows = try readRows()
+        }
+        XCTAssertTrue((rows.rows.first ?? "").contains("alternate"), "the pane never went to its alternate screen: \(rows)")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        attachScreenshot("alternate-entry")
+        XCTAssertNil(try readEvents(since: mark).last("pane.cleared"), "the entry repaint was taken for a full clear")
+    }
+
     /// A second client wider than the phone holds the windows at its width: the pane should be scaled to fit,
     /// never cut at the right edge.
     @MainActor
