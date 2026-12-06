@@ -4384,6 +4384,46 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(preview.waitForExistence(timeout: 5), "With no drawer up, the picture previews.")
     }
 
+    /// With the keyboard up the image drawer is squeezed above it. A tall picture spans the drawer's width, its top
+    /// first, to scroll for the rest, with no zoom hint; the header keeps its two lines and its buttons. The
+    /// simulated pane draws an 8 by 40 picture just above the cursor, so the keyboard doesn't slide it away.
+    @MainActor
+    func testATallPictureFillsTheWidthOfADrawerTheKeyboardSquishes() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PICTURE"] = "23"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PICTURE_TALL"] = "1"
+        launchSeededSimulatorTerminal()
+        let terminal = app.otherElements["terminal.screen"].firstMatch
+        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        if !waitForSoftwareKeyboardOnScreen(timeout: 2) {
+            app.buttons["terminal.keyboard"].tap()
+        }
+        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 8), "The keyboard is up.")
+
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 50, dy: 176)).tap()
+        let preview = app.descendants(matching: .any)["terminal.imagePreview"].firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 5), "The picture previews.")
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        attach(app.screenshot(), named: "tall-picture-squished")
+        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 2), "The keyboard stayed up.")
+
+        let picture = app.images["terminal.imagePreview.picture"].firstMatch
+        XCTAssertTrue(picture.waitForExistence(timeout: 3))
+        let keyboardTop = app.keyboards.firstMatch.frame.minY
+        XCTAssertGreaterThanOrEqual(
+            picture.frame.width, preview.frame.width * 0.9,
+            "The picture spans the drawer: \(picture.frame) in \(preview.frame)"
+        )
+        XCTAssertGreaterThan(picture.frame.maxY, keyboardTop, "The rest of the picture is below, to scroll to.")
+        XCTAssertFalse(app.staticTexts["Pinch or double tap to zoom"].exists, "The hint gives its room to the picture.")
+
+        let title = app.descendants(matching: .any)["terminal.imagePreview.title"].firstMatch
+        XCTAssertTrue(title.label.contains("8 \u{00D7} 40 \u{00B7} ui-test"), "The header keeps its second line: \(title.label)")
+        XCTAssertGreaterThan(app.buttons["terminal.imagePreview.expand"].frame.height, 32, "The buttons keep their size.")
+    }
+
     @MainActor
     private func assertATapOnAWrappedPathPreviewsTheWholePath(wrapsItself: Bool) throws {
         let folder = Self.wrappedPathFolder

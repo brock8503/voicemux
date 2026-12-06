@@ -27,6 +27,19 @@ final class GhosttyAttachmentInteractiveImageView: UIView, UIScrollViewDelegate 
     private var displayedData: Data?
     private var displayedImage: UIImage?
     private var laidOutBounds: CGSize = .zero
+    private let fade = CAGradientLayer()
+    static let fadeHeight: CGFloat = 28
+
+    /// Fits a picture taller than the room to the room's width, its top in view, to scroll down for the rest,
+    /// rather than shrinking it whole, its bottom edge fading while there is more below. One that fits whole at that
+    /// width stays whole and centered.
+    var fillsWidth = false {
+        didSet {
+            guard fillsWidth != oldValue else { return }
+            laidOutBounds = .zero
+            setNeedsLayout()
+        }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -66,9 +79,44 @@ final class GhosttyAttachmentInteractiveImageView: UIView, UIScrollViewDelegate 
     override func layoutSubviews() {
         super.layoutSubviews()
         scrollView.frame = bounds
-        guard bounds.size != laidOutBounds else { return }
-        laidOutBounds = bounds.size
-        resetImageLayout()
+        if bounds.size != laidOutBounds {
+            laidOutBounds = bounds.size
+            resetImageLayout()
+        }
+        updateFade()
+    }
+
+    /// Names the picture for accessibility (and the UI tests), so its frame can be found inside the scroll view.
+    var pictureIdentifier: String? {
+        didSet {
+            imageView.isAccessibilityElement = pictureIdentifier != nil
+            imageView.accessibilityIdentifier = pictureIdentifier
+            imageView.accessibilityTraits = .image
+        }
+    }
+
+    /// True while the bottom edge fades, with more of the picture below it.
+    var isFadingBottom: Bool { layer.mask != nil }
+
+    /// Fades the bottom edge while a picture fitted by width has more below it.
+    private func updateFade() {
+        let hasMoreBelow = fillsWidth
+            && scrollView.contentOffset.y + scrollView.bounds.height < scrollView.contentSize.height - 1
+        guard hasMoreBelow, bounds.height > Self.fadeHeight else {
+            layer.mask = nil
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fade.frame = bounds
+        fade.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.black.withAlphaComponent(0.25).cgColor]
+        fade.locations = [0, NSNumber(value: Double(1 - Self.fadeHeight / bounds.height)), 1]
+        layer.mask = fade
+        CATransaction.commit()
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        updateFade()
     }
 
     /// Back to the whole picture, unzoomed. Animated, since a page left by a tap on another's thumbnail is still
@@ -84,6 +132,7 @@ final class GhosttyAttachmentInteractiveImageView: UIView, UIScrollViewDelegate 
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         centerImage()
+        updateFade()
     }
 
     private func setup() {
@@ -114,9 +163,15 @@ final class GhosttyAttachmentInteractiveImageView: UIView, UIScrollViewDelegate 
         scrollView.minimumZoomScale = 1
         scrollView.maximumZoomScale = 4
 
-        let fittedSize = fittedImageSize(image.size, in: bounds.size)
+        let fitsWidth = fillsWidth
+            && GhosttyTerminalImagePreviewLayout.fit(image.size, in: bounds.size) == .width
+        let fittedSize = fitsWidth
+            ? CGSize(width: bounds.width, height: (image.size.height * bounds.width / image.size.width).rounded())
+            : fittedImageSize(image.size, in: bounds.size)
         imageView.frame = CGRect(origin: .zero, size: fittedSize)
         scrollView.contentSize = fittedSize
+        scrollView.showsVerticalScrollIndicator = fitsWidth
+        scrollView.contentOffset = .zero
         centerImage()
     }
 

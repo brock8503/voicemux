@@ -14,6 +14,35 @@ struct GhosttyTerminalImagePreviewPresentation: Equatable {
     }
 }
 
+/// How the image preview uses the drawer's room. A drawer short of room (the keyboard up, or a detent that would
+/// shrink a picture to a thumbnail) drops the zoom hint and the padding and fits a tall picture to its width, to
+/// scroll down, rather than shrinking the whole of it. The header stays as it is.
+struct GhosttyTerminalImagePreviewLayout: Equatable {
+    enum Fit: Equatable {
+        /// The whole picture, centered.
+        case whole
+        /// The picture at the room's width, its top first.
+        case width
+    }
+
+    /// A drawer is short of room when it is less tall than this share of its width.
+    static let shortRoomRatio: CGFloat = 0.6
+
+    let isSquished: Bool
+    let fit: Fit
+
+    init(area: CGSize, picture: CGSize) {
+        isSquished = area.width > 0 && area.height > 0 && area.height < area.width * Self.shortRoomRatio
+        fit = isSquished ? Self.fit(picture, in: area) : .whole
+    }
+
+    /// At the room's width, a picture taller than the room fits by width; one that fits whole stays whole.
+    static func fit(_ picture: CGSize, in room: CGSize) -> Fit {
+        guard picture.width > 0, picture.height > 0, room.width > 0 else { return .whole }
+        return picture.height * room.width / picture.width > room.height + 0.5 ? .width : .whole
+    }
+}
+
 /// A picture tapped in the terminal, in the preview drawer: Share on the left (the system share sheet, Save
 /// Image included), its size under its title, and a button on the right that takes the drawer to full height or
 /// back. It zooms with a pinch or a double tap and pans when zoomed.
@@ -24,6 +53,11 @@ struct GhosttyTerminalImagePreview: View {
     var location: TerminalLocationTitle? = nil
     @State private var isSharing = false
     @State private var detent: PresentationDetent = .medium
+    @State private var area: CGSize = .zero
+
+    private var layout: GhosttyTerminalImagePreviewLayout {
+        GhosttyTerminalImagePreviewLayout(area: area, picture: CGSize(width: image.width, height: image.height))
+    }
 
     /// A `UIImage`, not PNG bytes, so the share sheet offers Save Image.
     static func shareItems(for image: GhosttyTerminalImage) -> [Any] {
@@ -66,17 +100,26 @@ struct GhosttyTerminalImagePreview: View {
                 .accessibilityIdentifier("terminal.imagePreview.expand")
             },
             content: {
+                let isSquished = layout.isSquished
                 VStack(spacing: 8) {
-                    GhosttyTerminalImageZoomView(image: image)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .padding(.horizontal, 14)
-                    Text("Pinch or double tap to zoom")
-                        .font(VoiceMuxFont.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.bottom, 12)
+                    GhosttyTerminalImageZoomView(image: image, fillsWidth: isSquished)
+                        .clipShape(RoundedRectangle(cornerRadius: isSquished ? 8 : 12, style: .continuous))
+                        .padding(.horizontal, isSquished ? 6 : 14)
+                        .padding(.top, isSquished ? 4 : 0)
+                    if !isSquished {
+                        Text("Pinch or double tap to zoom")
+                            .font(VoiceMuxFont.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.bottom, 12)
+                    }
                 }
             }
         )
+        // The whole drawer's room, not the picture's, so the room the hint gives back can't flip it back.
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { area = $0 }
+        .onChange(of: layout.isSquished) { _, isSquished in
+            VoiceMuxLog.info(.ui, "imagePreview.squished", ["on": isSquished, "fit": "\(layout.fit)"])
+        }
         // A container, so the buttons keep their own identifiers.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("terminal.imagePreview")
@@ -92,6 +135,7 @@ struct GhosttyTerminalImagePreview: View {
 /// The zoomable picture.
 private struct GhosttyTerminalImageZoomView: UIViewRepresentable {
     let image: GhosttyTerminalImage
+    let fillsWidth: Bool
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -100,11 +144,14 @@ private struct GhosttyTerminalImageZoomView: UIViewRepresentable {
     func makeUIView(context: Context) -> GhosttyAttachmentInteractiveImageView {
         let view = GhosttyAttachmentInteractiveImageView()
         view.configure(image: context.coordinator.uiImage(for: image))
+        view.fillsWidth = fillsWidth
+        view.pictureIdentifier = "terminal.imagePreview.picture"
         return view
     }
 
     func updateUIView(_ view: GhosttyAttachmentInteractiveImageView, context: Context) {
         view.configure(image: context.coordinator.uiImage(for: image))
+        view.fillsWidth = fillsWidth
     }
 
     final class Coordinator {
