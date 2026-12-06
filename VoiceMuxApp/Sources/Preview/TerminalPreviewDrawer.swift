@@ -59,15 +59,18 @@ struct TerminalPreviewDrawerHairline<Style: ShapeStyle>: View {
     }
 }
 
-/// A round header button: Liquid Glass on iOS 26, a material before it.
+/// A round header button: Liquid Glass on iOS 26, a material before it. Every drawer's buttons are this one, so
+/// they match: a 36 pt circle, its symbol at 17 pt medium in the middle of it.
 struct TerminalPreviewDrawerButtonStyle: ViewModifier {
-    static let size: CGFloat = 40
+    static let size: CGFloat = 36
+    static let symbolSize: CGFloat = 17
 
     func body(content: Content) -> some View {
         let label = content
-            .font(.system(size: 16, weight: .semibold))
+            .font(.system(size: Self.symbolSize, weight: .medium))
+            .imageScale(.medium)
             .foregroundStyle(.primary)
-            .frame(width: Self.size, height: Self.size)
+            .frame(width: Self.size, height: Self.size, alignment: .center)
             .contentShape(Circle())
         if #available(iOS 26.0, *) {
             label.glassEffect(.regular.interactive(), in: Circle())

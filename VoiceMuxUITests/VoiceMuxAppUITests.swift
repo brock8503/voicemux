@@ -4010,6 +4010,56 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "terminal.missingImage").count, 1)
     }
 
+    /// The preview drawer's header buttons are the same 36 pt circles in every drawer, a file's and an address's, in a
+    /// dark theme and a light one. Screenshots of each, for the drawer's raised surface and wrapped lines.
+    @MainActor
+    func testThePreviewDrawersHeaderButtonsMatch() throws {
+        // Every drawer is shown and photographed before any size is checked.
+        var offSize: [String] = []
+        for theme in ["dracula", "latte"] {
+            app.terminate()
+            // The server's tmux config names the theme, as a user's does.
+            app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = #"{"@voicemux-theme":"\#(theme)"}"#
+            let terminal = try launchWithAWrappedPath(wrapsItself: true)
+            terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
+            XCTAssertTrue(elementWithIdentifier("terminal.preview.title").waitForExistence(timeout: 5))
+            XCTAssertTrue(elementWithIdentifier("terminal.preview.content").waitForExistence(timeout: 5))
+            // The page draws a moment after its view is there.
+            RunLoop.current.run(until: Date().addingTimeInterval(3))
+            attach(app.screenshot(), named: "drawer-file-\(theme)")
+            offSize += drawerButtonsOffSize(["terminal.preview.share", "terminal.preview.refresh"], in: "file, \(theme)")
+        }
+
+        app.terminate()
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = #"{"@voicemux-theme":"dracula"}"#
+        let address = "https://example.com/voicemux/docs/guides/previews/opening-a-printed-address?tab=drawer&step=2"
+        let terminal = try launchWithAWrappedPath(wrapsItself: true, text: address)
+        terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
+        XCTAssertTrue(elementWithIdentifier("terminal.preview.urlBar").waitForExistence(timeout: 5))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        attach(app.screenshot(), named: "drawer-address-dracula")
+        offSize += drawerButtonsOffSize(["terminal.preview.openInSafari", "terminal.preview.share"], in: "address")
+        XCTAssertEqual(offSize, [], "every header button a 36 pt circle")
+        XCTAssertEqual(drawerButtonSizes.count, 1, "every drawer's buttons the same size, in tenths of a point: \(drawerButtonSizes)")
+    }
+
+    /// Each of the drawer's buttons that isn't a 36 pt circle, named. The sheet at half height reports its content a
+    /// little under full scale (36 pt reads as 34.6, the old 40 pt as 38.4), so a button passes square and no wider
+    /// than 36 pt; `drawerButtonSizes` gathers every size, to check they all match.
+    @MainActor
+    private func drawerButtonsOffSize(_ identifiers: [String], in drawer: String) -> [String] {
+        identifiers.compactMap { identifier in
+            let button = elementWithIdentifier(identifier)
+            guard button.waitForExistence(timeout: 5) else { return "\(identifier) missing in the \(drawer) drawer" }
+            let size = button.frame.size
+            drawerButtonSizes.insert(Int((size.width * 10).rounded()))
+            guard abs(size.width - size.height) > 0.5 || size.width > 36.5 || size.width < 30 else { return nil }
+            return "\(identifier) is \(size.width)x\(size.height) in the \(drawer) drawer"
+        }
+    }
+
+    private var drawerButtonSizes: Set<Int> = []
+
     /// A hold on a path selects all of it, over every row it wraps onto, with only Preview and Copy to choose.
     @MainActor
     func testAHoldOnAWrappedPathSelectsItWholeWithPreviewAndCopy() throws {

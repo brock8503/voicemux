@@ -22,6 +22,8 @@ struct TerminalPreviewView: View {
                     ShareLink(item: shareURL) {
                         Image(systemName: "square.and.arrow.up").terminalPreviewDrawerButton()
                     }
+                    // A share link's own style pads its label, which pushed the symbol off the circle's middle.
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Share")
                     .accessibilityIdentifier("terminal.preview.share")
                 }
