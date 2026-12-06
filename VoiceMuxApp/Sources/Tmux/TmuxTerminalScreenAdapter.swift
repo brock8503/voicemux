@@ -47,6 +47,7 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     private var pendingFocusedPaneID: TmuxPaneID?
     private var initialViewportHandler: ((CGSize, CGFloat, Bool) -> Void)?
     private var viewportStabilityHandler: ((Bool) -> Void)?
+    private var bottomCoverHandler: ((CGFloat) -> Void)?
     private var latestViewportMeasurement: GhosttyTerminalViewportMeasurement?
     private var cachedTopologySnapshot = GhosttyRuntimeSurfaceTopologySnapshot.empty
 
@@ -63,7 +64,8 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
         zoomMultipaneWindowsByDefault: Bool = false,
         predictsTyping: Bool = true,
         initialViewportHandler: @escaping (CGSize, CGFloat, Bool) -> Void,
-        viewportStabilityHandler: @escaping (Bool) -> Void
+        viewportStabilityHandler: @escaping (Bool) -> Void,
+        bottomCoverHandler: @escaping (CGFloat) -> Void = { _ in }
     ) {
         self.session = session
         self.controller = session.controller
@@ -71,6 +73,7 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
         setPredictsTyping(predictsTyping)
         self.initialViewportHandler = initialViewportHandler
         self.viewportStabilityHandler = viewportStabilityHandler
+        self.bottomCoverHandler = bottomCoverHandler
 
         session.$state
             .sink { [weak self] _ in self?.objectWillChange.send() }
@@ -132,6 +135,7 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
         controller = nil
         initialViewportHandler = nil
         viewportStabilityHandler = nil
+        bottomCoverHandler = nil
         latestViewportMeasurement = nil
         latestTopology = nil
         cachedTopologySnapshot = Self.emptyTopologySnapshot
@@ -543,6 +547,10 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
 
     func setViewportStabilityHint(stable: Bool) {
         viewportStabilityHandler?(stable)
+    }
+
+    func noteBottomCover(_ points: CGFloat) {
+        bottomCoverHandler?(points)
     }
 
     func makePanePreviewSession(leafIDs: [UUID]) -> GhosttyPanePreviewSession {

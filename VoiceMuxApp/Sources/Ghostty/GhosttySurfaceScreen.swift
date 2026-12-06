@@ -663,6 +663,10 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 .onChange(of: terminalBottomInset, initial: true) { _, inset in
                     TerminalBottomOverscan.points = inset
                 }
+                // This session's own cover, for a full-screen program's rows: 0 once the screen is behind another.
+                .onChange(of: paneCover, initial: true) { _, cover in
+                    model.noteBottomCover(cover)
+                }
             }
             // Exactly the height offered, however small. The terminal is padded by the bars and the toolbar row and
             // reaches out to the screen's edges past them, so with the keyboard up and a tall composer it would

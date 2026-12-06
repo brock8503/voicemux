@@ -108,6 +108,11 @@ protocol GhosttyTerminalRenderingModeling: ObservableObject {
     /// viewport is safe to carry into a reconnect.
     func setViewportStabilityHint(stable: Bool)
 
+    /// How far the keyboard, and what rides on it, covers this screen's terminal past its usual chrome, while the
+    /// screen is in front (`GhosttyTerminalCoverModel.paneCover`): 0 with the keyboard down or behind. Only a
+    /// full-screen program's rows follow it (`TmuxClientSizePolicy.usesAltRows`).
+    func noteBottomCover(_ points: CGFloat)
+
     /// Where this terminal shows `target` (an agent's tmux pane or window id), for the agent's
     /// highlight; nil when it isn't in this session.
     func agentHighlightRegion(for target: AgentApprovalTarget) -> AgentHighlightRegion?
@@ -115,6 +120,7 @@ protocol GhosttyTerminalRenderingModeling: ObservableObject {
 
 extension GhosttyTerminalRenderingModeling {
     func agentHighlightRegion(for target: AgentApprovalTarget) -> AgentHighlightRegion? { nil }
+    func noteBottomCover(_ points: CGFloat) {}
 
     func prepareInitialViewport(size: CGSize, scale: CGFloat) {
         prepareInitialViewport(

@@ -175,7 +175,6 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         didSet {
             guard coverHeight != oldValue else { return }
             coverChangedAt = CACurrentMediaTime()
-            TerminalBottomCover.points = coverHeight.isFinite ? max(coverHeight, 0) : 0
             UIView.performWithoutAnimation {
                 for container in containersBySurfaceID.values {
                     updateCover(of: container, frame: container.frame)

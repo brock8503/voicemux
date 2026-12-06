@@ -34,7 +34,7 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
     let focusedPaneOnAlternateScreen: Bool
     /// The shown window shows more than one pane (split and unzoomed): the screen's own rows, not the tall ones.
     let isSplit: Bool
-    /// The keyboard covers the terminal's bottom (`TerminalBottomCover`): `altRows` are the rows above it.
+    /// The keyboard covers the terminal's bottom (`TmuxScreenModel.noteBottomCover`): `altRows` are the rows above it.
     let isKeyboardCovering: Bool
 
     init(

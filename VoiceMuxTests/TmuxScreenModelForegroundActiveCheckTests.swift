@@ -548,6 +548,57 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         await model.stop()
     }
 
+    /// The keyboard's cover reaches this session's model alone (each screen tells its own, 0 once behind): with the
+    /// shell's screen shown nothing is sent, the one exception being a full-screen program, which gets the rows above
+    /// the keyboard, and its rows above the toolbar again once it goes down.
+    func testTheKeyboardsCoverResizesOnlyAFullScreenProgram() async throws {
+        let transport = ForegroundInactiveTransport(isActive: true)
+        let clock = ManualClientSizeClock()
+        let model = TmuxScreenModel(
+            target: makeTarget(),
+            sessionInstanceID: UUID(),
+            transportFactory: { _ in transport },
+            onRuntimeStateChange: { _ in },
+            clientSizeScheduler: clock.scheduler
+        )
+        defer {
+            Task { @MainActor in
+                await model.stop()
+            }
+        }
+        model.tallScreenEnabled = true
+        var sent: [TmuxSessionController.ClientSize] = []
+        model.onClientSizeSent = { sent.append($0) }
+        model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 756), scale: 3)
+        try await waitUntil("transport did not start") {
+            await transport.didStart()
+        }
+        try await settleSinglePane(model, clock)
+        sent = []
+        let tall = try XCTUnwrap(model.clientSizePolicy)
+
+        // The shell's screen: the keyboard never resizes it.
+        model.terminalScreenAdapter.noteBottomCover(300)
+        clock.advance(by: 1)
+        XCTAssertEqual(sent, [], "the keyboard resized the shell's screen")
+
+        let monitor = model.alternateScreenMonitor
+        monitor.run = { _ in "%1 1\n" }
+        try XCTUnwrap(model.session).onPaneScrollRouteChange?(1, .altScreenCursor)
+        try await waitUntil("the pane never went to its alternate screen") {
+            await MainActor.run { model.clientSizePolicy?.focusedPaneOnAlternateScreen == true }
+        }
+        clock.advance(by: 1)
+        let aboveKeyboard = try XCTUnwrap(sent.last, "the program got no rows")
+        XCTAssertLessThan(aboveKeyboard.rows, try XCTUnwrap(tall.altRows), "not the rows above the keyboard")
+
+        model.terminalScreenAdapter.noteBottomCover(0)
+        clock.advance(by: 1)
+        XCTAssertEqual(sent.last, .init(cols: tall.columns, rows: try XCTUnwrap(tall.altRows)),
+                       "the keyboard going down didn't give the program its rows above the toolbar again")
+        await model.stop()
+    }
+
     /// The top chrome changing under a full-screen program moves tmux's first row with no new viewport size: the
     /// rows above the toolbar are worked out again, and sent through the settling wait.
     func testATopChromeChangeUnderAFullScreenProgramResendsItsRows() async throws {

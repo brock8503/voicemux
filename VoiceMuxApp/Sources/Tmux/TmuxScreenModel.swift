@@ -61,7 +61,8 @@ final class TmuxScreenModel: ObservableObject {
     private var alternateScreenObservation: AnyCancellable?
     /// The top chrome's changes, which move where tmux's first row sits and so the alternate screen's rows.
     private var topChromeObservation: AnyCancellable?
-    private var bottomCoverObservation: AnyCancellable?
+    /// How far the keyboard covers this session's terminal while its screen is in front (`noteBottomCover`).
+    private var bottomCover: CGFloat = 0
     /// A pane's `@voicemux-hist` changed (empty when its shell has no hook), or Enter went to it: the session's
     /// shell history reads it again.
     var onShellHistoryBump: ((TmuxPaneID, String) -> Void)?
@@ -190,6 +191,9 @@ final class TmuxScreenModel: ObservableObject {
             },
             viewportStabilityHandler: { [weak self] stable in
                 self?.setViewportStability(stable)
+            },
+            bottomCoverHandler: { [weak self] points in
+                self?.noteBottomCover(points)
             }
         )
 
@@ -234,13 +238,6 @@ final class TmuxScreenModel: ObservableObject {
         // A full-screen program gets the rows above the toolbar, and above the keyboard while it is up, and leaving
         // it the shell's rows, through the settling wait as any new size.
         alternateScreenMonitor.onChange = { [weak self] in self?.resubmitClientSize() }
-        bottomCoverObservation = NotificationCenter.default.publisher(for: TerminalBottomCover.didChange)
-            .sink { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, self.alternateScreenMonitor.isShownPaneOnAlternateScreen else { return }
-                    self.resubmitClientSize()
-                }
-            }
         // Every full-screen program, the tall screen on or off, is shown from its top with no slide.
         alternateScreenMonitor.onPanesChange = { [weak self] in
             guard let self else { return }
@@ -405,8 +402,8 @@ final class TmuxScreenModel: ObservableObject {
             toolbarTopPadding: Double(GhosttyTerminalCoverModel.toolbarTopPadding),
             visibleRows: UInt32(viewport.rows)
         )
-        // With the keyboard up, the rows above it (`TerminalBottomCover`); only a full-screen program takes them.
-        let bottomCover = Double(TerminalBottomCover.points)
+        // With the keyboard up, the rows above it (`noteBottomCover`); only a full-screen program takes them.
+        let bottomCover = Double(self.bottomCover)
         let altRowsAboveKeyboard = bottomCover > 0
             ? TmuxClientSizePolicy.altRows(
                 viewportHeight: Double(viewportHeight) - bottomCover,
@@ -446,6 +443,17 @@ final class TmuxScreenModel: ObservableObject {
             ])
         }
         return policy
+    }
+
+    /// This session's screen says how far the keyboard covers its terminal (0 with it down, or the screen behind
+    /// another): a full-screen program shown here gets the rows above it, through the settling wait as any new size.
+    /// The shell's screen never resizes for it.
+    func noteBottomCover(_ points: CGFloat) {
+        let points = points.isFinite ? max(points, 0) : 0
+        guard points != bottomCover else { return }
+        bottomCover = points
+        guard alternateScreenMonitor.isShownPaneOnAlternateScreen else { return }
+        resubmitClientSize()
     }
 
     /// The shown window in `topology` went to or left a split: its size goes again, through the settling wait.
@@ -617,7 +625,7 @@ final class TmuxScreenModel: ObservableObject {
     private func stopAlternateScreenMonitor() {
         alternateScreenObservation = nil
         topChromeObservation = nil
-        bottomCoverObservation = nil
+        bottomCover = 0
         session?.onPaneScrollRouteChange = nil
         alternateScreenMonitor.stop()
     }

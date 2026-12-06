@@ -31,21 +31,6 @@ enum TerminalBottomOverscan {
     }
 }
 
-/// How far the keyboard, and what rides on it, covers the bottom of the shown terminal beyond its usual chrome
-/// (`GhosttyCompositeViewportView.coverHeight`): 0 with the keyboard down. Only a full-screen program's rows follow
-/// it (`TmuxClientSizePolicy.usesAltRows`); the keyboard never resizes the shell's screen.
-@MainActor
-enum TerminalBottomCover {
-    static let didChange = Notification.Name("TerminalBottomCover.didChange")
-
-    static var points: CGFloat = 0 {
-        didSet {
-            guard points != oldValue else { return }
-            NotificationCenter.default.post(name: didChange, object: nil)
-        }
-    }
-}
-
 /// How far the status bar and the top bar cover the top of the terminal. The terminal's top edge sits just below
 /// them, so tmux's first row starts in view. Top panes draw that many extra rows above tmux's grid, under the bars:
 /// history while there is any above the screen, blank otherwise. tmux never sees these rows.
