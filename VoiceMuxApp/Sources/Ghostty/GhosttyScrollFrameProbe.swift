@@ -46,7 +46,9 @@ final class GhosttyScrollFrameProbe: NSObject {
     var report: String {
         var copy = oracle
         copy.finish()
-        return copy.report
+        // The frames' times are the media clock's; this pairs it with the wall clock, to find a frame in a recording.
+        let clock = String(format: "clock media=%.3f wall=%.3f", CACurrentMediaTime(), Date().timeIntervalSince1970)
+        return copy.report + "\n" + clock
     }
 
     @objc private func keyboardMoves() {
