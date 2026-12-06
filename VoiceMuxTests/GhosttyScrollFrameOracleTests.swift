@@ -195,4 +195,11 @@ final class GhosttyScrollFrameOracleTests: XCTestCase {
         for index in 0..<20 { clean[index].alternateTopRow = 0 }
         XCTAssertEqual(run(clean).counts[.altExit, default: 0], 0)
     }
+
+    /// A stall with no frames doesn't use up the user's span: the keyboard tap's move that lands after it is theirs.
+    func testAStallOfTheMainThreadDoesNotUseUpTheUsersSpan() {
+        XCTAssertEqual(GhosttyScrollFrameProbe.startPastStall(10.0, span: 0.8, from: 10.5, to: 11.5), 11.0)
+        XCTAssertEqual(GhosttyScrollFrameProbe.startPastStall(10.0, span: 0.8, from: 10.5, to: 10.52), 10.0)
+        XCTAssertEqual(GhosttyScrollFrameProbe.startPastStall(10.0, span: 0.8, from: 11.0, to: 12.0), 10.0)
+    }
 }

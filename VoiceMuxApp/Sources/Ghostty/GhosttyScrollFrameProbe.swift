@@ -27,6 +27,7 @@ final class GhosttyScrollFrameProbe: NSObject {
     private var keyboardMovedAt = -Double.infinity
     private var reflowedAt = -Double.infinity
     private var lastLayout: String?
+    private var lastTick: Double?
 
     /// Starts reading `source`'s pane every frame; once, whoever asks first.
     func start(_ source: @escaping () -> GhosttyPaneScrollContainerView?) {
@@ -61,6 +62,17 @@ final class GhosttyScrollFrameProbe: NSObject {
         keyboardMovedAt = CACurrentMediaTime()
     }
 
+    /// A span's start moved on by a gap between two frames longer than `stall`, when the span was still running at the
+    /// first of them; otherwise as it was.
+    nonisolated static func startPastStall(_ start: Double, span: Double, from last: Double, to now: Double) -> Double {
+        let gap = now - last
+        guard gap > stall, last - start < span else { return start }
+        return start + gap
+    }
+
+    /// A gap between frames longer than this is a stall.
+    nonisolated static let stall = 0.1
+
     @objc private func tick(_ link: CADisplayLink) {
         let now = link.timestamp
         guard let container = source?(), let read = container.scrollFrameForTesting(time: now) else { return }
@@ -80,6 +92,13 @@ final class GhosttyScrollFrameProbe: NSObject {
         } else if !read.hasPicture {
             return
         }
+        // A stall of the main thread (the keyboard coming up on a slow simulator) draws no frames; its time doesn't
+        // use up a span that was running, so the move it held back still counts as the user's.
+        if let lastTick {
+            keyboardMovedAt = Self.startPastStall(keyboardMovedAt, span: Self.keyboardMoveSpan, from: lastTick, to: now)
+            reflowedAt = Self.startPastStall(reflowedAt, span: Self.reflowSpan, from: lastTick, to: now)
+        }
+        lastTick = now
         frame.userMoving = now - keyboardMovedAt < Self.keyboardMoveSpan
         frame.reflowing = now - reflowedAt < Self.reflowSpan
         shown = frame
