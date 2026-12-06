@@ -1448,8 +1448,9 @@ extension RedrawSmoothnessUITests {
 
     /// With the keyboard up the pane slides its rows above it, and a small, slow scroll up from there into the rows
     /// the slide lifted off the pane's top stays where it is let go while a spinner redraws the cursor's row: the
-    /// pane keeps that rest with the ↓ button shown, and the button brings it back to the slid bottom. Today's size and
-    /// the tall screen alike. Cut 16 put every scroll shorter than the slide (16 rows on this iPhone) back at once.
+    /// pane keeps that rest with the ↓ button shown, and the button, or typing, brings it back to the slid bottom.
+    /// Today's size and the tall screen alike. Cut 16 put every scroll shorter than the slide (16 rows on this iPhone)
+    /// back at once.
     @MainActor
     func testASmallScrollUpWithTheKeyboardUpStaysWhileASpinnerDraws() throws {
         for tall in ["1", "0"] {
@@ -1486,12 +1487,14 @@ extension RedrawSmoothnessUITests {
                 XCTAssertEqual(held["offsetY"] ?? -1, offsetY, accuracy: 0.5, "\(name): output moved the rest: \(held)")
                 XCTAssertEqual(held["slideRest"] ?? -1, rested["slideRest"] ?? -2, accuracy: 0.5, "\(name): \(held)")
 
-                element("terminal.scrollToBottom").tap()
+                // Back with the ↓ button after the first scroll, by typing after the second.
+                let how = rows == 2 ? "↓" : "typing"
+                if rows == 2 { element("terminal.scrollToBottom").tap() } else { app.typeText("x") }
                 RunLoop.current.run(until: Date().addingTimeInterval(1))
                 let back = try readDocument()
-                XCTAssertEqual(back["offsetY"] ?? -1, slidBottom, accuracy: 0.5, "\(name): ↓ didn't go back: \(back)")
-                XCTAssertEqual(back["slideRest"] ?? 0, -1, "\(name): ↓ left the rest in the slide: \(back)")
-                XCTAssertFalse(element("terminal.scrollToBottom").exists, "\(name): the ↓ button stayed")
+                XCTAssertEqual(back["offsetY"] ?? -1, slidBottom, accuracy: 0.5, "\(name): \(how) didn't go back: \(back)")
+                XCTAssertEqual(back["slideRest"] ?? 0, -1, "\(name): \(how) left the rest in the slide: \(back)")
+                XCTAssertFalse(element("terminal.scrollToBottom").exists, "\(name): the ↓ button stayed after \(how)")
             }
         }
     }

@@ -365,6 +365,9 @@ final class GhosttyManagedSurface {
     private func noteSentInput() {
         sentInputSinceTerminalChange = true
         scrolledAnchor = nil
+        // Ghostty takes its viewport to its bottom on input; a rest at that bottom, in the tall grid's region or the
+        // slide's room, follows it there too.
+        setGridRest(nil)
         guard redrawSettle.isHolding, let summary = redrawSettle.noteInput(at: .now) else { return }
         finishRedrawSettle(summary)
     }

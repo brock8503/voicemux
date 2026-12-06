@@ -325,7 +325,7 @@ struct GhosttySlideTiming: Equatable {
 ///   picture; a reset and rows pushed into the history wait for the hold's end (`thaw`). The user's scroll coming
 ///   to rest under it (`userRest`) moves only the rest, and drops neither.
 /// - The user's scroll can also rest in the slide's room (`slideRestRows`), today's size or tall. It stays while
-///   output comes, until the bottom is followed again (`follow`, the scroll to bottom button) or a reset.
+///   output comes, until the bottom is followed again (`follow`, the scroll to bottom button or input) or a reset.
 struct GhosttyPaneGridScroll: Equatable {
     /// Rows the surface travels up within the document at the followed bottom.
     private(set) var travelRows: UInt64 = 0
@@ -419,7 +419,7 @@ struct GhosttyPaneGridScroll: Equatable {
         return true
     }
 
-    /// Back to the followed bottom (the scroll to bottom button).
+    /// Back to the followed bottom (the scroll to bottom button, input).
     @discardableResult
     mutating func follow() -> Bool {
         guard restRows != nil || slideRestRows != nil else { return false }
