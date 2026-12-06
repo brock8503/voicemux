@@ -731,8 +731,8 @@ final class GhosttyManagedSurface {
         refreshInteractionState()
         guard scrollRoute == .viewport else { return }
         // Counted up from the followed bottom: through the tall grid's region first, then the history.
-        let placed = gridScroll.place(rowsAboveFollowedBottom: rows, maxRow: scrollState.maxRow)
-        scrollToPosition(row: placed.row, cellOffset: placed.row == scrollState.maxRow ? 0 : cellOffset)
+        let placed = gridScroll.place(rowsAboveFollowedBottom: rows, cellOffset: cellOffset, maxRow: scrollState.maxRow)
+        scrollToPosition(row: placed.row, cellOffset: placed.cellOffset)
         setGridRest(placed.gridRestRows)
     }
 

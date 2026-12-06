@@ -401,6 +401,23 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         }
     }
 
+    /// A place's part row: kept in the history, and at the bottom row for a place no rows up, as before the tall
+    /// grid; a rest in the grid region, or past the history, is on a whole row.
+    func testAPlaceKeepsItsPartRow() {
+        let fresh = GhosttyPaneGridScroll()
+        let atBottom = fresh.place(rowsAboveFollowedBottom: 0, cellOffset: 0.4, maxRow: 40)
+        XCTAssertEqual(atBottom.row, 40)
+        XCTAssertEqual(atBottom.cellOffset, 0.4, "a place no rows up lost its part row")
+        XCTAssertNil(atBottom.gridRestRows)
+        XCTAssertEqual(fresh.place(rowsAboveFollowedBottom: 10, cellOffset: 0.4, maxRow: 40).cellOffset, 0.4)
+        XCTAssertEqual(fresh.place(rowsAboveFollowedBottom: 41, cellOffset: 0.4, maxRow: 40).cellOffset, 0)
+        var grid = fresh
+        grid.take(targetRows: 28)
+        XCTAssertEqual(grid.place(rowsAboveFollowedBottom: 5, cellOffset: 0.4, maxRow: 40).cellOffset, 0)
+        XCTAssertEqual(grid.place(rowsAboveFollowedBottom: 38, cellOffset: 0.4, maxRow: 40).cellOffset, 0.4)
+        XCTAssertEqual(grid.place(rowsAboveFollowedBottom: 0, cellOffset: 0.4, maxRow: 40).cellOffset, 0.4)
+    }
+
     // MARK: Factor 1
 
     /// Today's size (the flag off, or a factor of 1): the window is the pane, nothing travels, and every mapping is

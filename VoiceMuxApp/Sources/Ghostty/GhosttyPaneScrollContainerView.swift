@@ -387,15 +387,21 @@ struct GhosttyPaneGridScroll: Equatable {
         return true
     }
 
-    /// Where a place `rowsAboveFollowedBottom` rows up goes, in a history of `maxRow` rows: Ghostty's viewport row,
-    /// and the rest in the grid region below the grid's top row (nil for none). Within the travel it rests in the
-    /// grid with the viewport at its bottom; past it, in the history; past that, at the followed bottom.
-    func place(rowsAboveFollowedBottom rows: UInt64, maxRow: UInt64) -> (row: UInt64, gridRestRows: UInt64?) {
-        if rows == 0 { return (maxRow, nil) }
-        if rows <= travelRows { return (maxRow, travelRows - rows) }
+    /// Where a place `rowsAboveFollowedBottom` rows up, `cellOffset` into its row, goes in a history of `maxRow`
+    /// rows: Ghostty's viewport row and part row, and the rest in the grid region below the grid's top row (nil for
+    /// none). Within the travel it rests in the grid with the viewport at its bottom, on whole rows; past it, in the
+    /// history, its part row kept; past that, at the followed bottom. A place no rows up keeps its part row, as
+    /// before the tall grid.
+    func place(
+        rowsAboveFollowedBottom rows: UInt64,
+        cellOffset: Double = 0,
+        maxRow: UInt64
+    ) -> (row: UInt64, cellOffset: Double, gridRestRows: UInt64?) {
+        if rows == 0 { return (maxRow, cellOffset, nil) }
+        if rows <= travelRows { return (maxRow, 0, travelRows - rows) }
         let historyRows = rows - travelRows
-        guard historyRows <= maxRow else { return (maxRow, nil) }
-        return (maxRow - historyRows, nil)
+        guard historyRows <= maxRow else { return (maxRow, 0, nil) }
+        return (maxRow - historyRows, cellOffset, nil)
     }
 
     /// A rest at or past the travel's end is the followed bottom.
