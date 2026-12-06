@@ -183,3 +183,35 @@ final class VoiceMuxSingleFlightTests: XCTestCase {
         XCTAssertEqual(runs.withLock { $0 }, 2)
     }
 }
+
+/// A server a prewarm couldn't reach is left alone for a minute, then longer after each failure, up to half an
+/// hour; reaching it starts over.
+final class VoiceMuxPrewarmBackoffTests: XCTestCase {
+    func testAFailedPrewarmWaitsLongerEachTimeUpToHalfAnHour() {
+        let start = ContinuousClock.now
+        var backoff = VoiceMuxPrewarmBackoff<String>()
+        XCTAssertTrue(backoff.allows("down", at: start))
+
+        XCTAssertEqual(backoff.failed("down", at: start), .seconds(60))
+        XCTAssertFalse(backoff.allows("down", at: start + .seconds(59)))
+        XCTAssertTrue(backoff.allows("down", at: start + .seconds(60)))
+        XCTAssertTrue(backoff.allows("up", at: start), "another server is held back")
+
+        XCTAssertEqual(backoff.failed("down", at: start + .seconds(60)), .seconds(120))
+        XCTAssertFalse(backoff.allows("down", at: start + .seconds(179)))
+        XCTAssertEqual(
+            (3...12).map { VoiceMuxPrewarmBackoff<String>.wait(afterFailures: $0) },
+            [240, 480, 960, 1800, 1800, 1800, 1800, 1800, 1800, 1800].map { .seconds($0) }
+        )
+    }
+
+    func testReachingTheServerStartsOver() {
+        let start = ContinuousClock.now
+        var backoff = VoiceMuxPrewarmBackoff<String>()
+        backoff.failed("down", at: start)
+        backoff.failed("down", at: start + .seconds(60))
+        backoff.succeeded("down")
+        XCTAssertTrue(backoff.allows("down", at: start + .seconds(61)))
+        XCTAssertEqual(backoff.failed("down", at: start + .seconds(61)), .seconds(60))
+    }
+}

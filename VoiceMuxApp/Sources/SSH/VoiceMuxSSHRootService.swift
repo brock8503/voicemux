@@ -314,6 +314,39 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
     }
 }
 
+/// How long prewarms leave a server alone after failing to reach it: a minute after the first failure, doubling
+/// with each one after it, at most half an hour. A server that's off or out of reach otherwise costs a connection
+/// attempt (and its timeout) on every launch and every return to the foreground. A prewarm that reaches it starts
+/// over; opening a session is never held back.
+struct VoiceMuxPrewarmBackoff<Key: Hashable & Sendable>: Sendable {
+    static var firstWait: Duration { .seconds(60) }
+    static var longestWait: Duration { .seconds(30 * 60) }
+
+    private var failures: [Key: (count: Int, until: ContinuousClock.Instant)] = [:]
+
+    func allows(_ key: Key, at now: ContinuousClock.Instant) -> Bool {
+        failures[key].map { now >= $0.until } ?? true
+    }
+
+    /// Records a failed prewarm and returns how long until the next one.
+    @discardableResult
+    mutating func failed(_ key: Key, at now: ContinuousClock.Instant) -> Duration {
+        let count = (failures[key]?.count ?? 0) + 1
+        let wait = Self.wait(afterFailures: count)
+        failures[key] = (count, now + wait)
+        return wait
+    }
+
+    mutating func succeeded(_ key: Key) {
+        failures[key] = nil
+    }
+
+    static func wait(afterFailures count: Int) -> Duration {
+        let doublings = min(max(count - 1, 0), 10)
+        return min(firstWait * (1 << doublings), longestWait)
+    }
+}
+
 /// Runs an operation unless one is already under way, for work that only needs doing once at a time.
 final class VoiceMuxSingleFlight: Sendable {
     private let isRunning = NIOLockedValueBox(false)
@@ -920,8 +953,13 @@ actor VoiceMuxSSHRootService {
     private var generationsByKey: [VoiceMuxSSHRootKey: [UUID]] = [:]
     private var retiredEntries: [UUID: RetiredEntry] = [:]
 
-    init(idleTimeout: Duration = .seconds(120)) {
+    /// Servers a prewarm couldn't reach, left alone for a while (`VoiceMuxPrewarmBackoff`).
+    private var prewarmBackoff = VoiceMuxPrewarmBackoff<VoiceMuxSSHRootKey>()
+    private let now: @Sendable () -> ContinuousClock.Instant
+
+    init(idleTimeout: Duration = .seconds(120), now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }) {
         self.idleTimeout = idleTimeout
+        self.now = now
     }
 
     func snapshot() -> VoiceMuxSSHRootServiceSnapshot {
@@ -963,6 +1001,12 @@ actor VoiceMuxSSHRootService {
         trace: VoiceMuxTransportStartupTrace,
         reason: String
     ) {
+        // A connection already in the pool is used whatever happened to an earlier prewarm.
+        let isPooled = generationsByKey[key]?.isEmpty == false
+        guard isPooled || prewarmBackoff.allows(key, at: now()) else {
+            trace.event("sshRoot.prewarm.backedOff", fields: poolTraceFields(key: key, reason: reason, readiness: .connecting))
+            return
+        }
         let snapshot = entrySnapshot(
             for: key,
             configuration: configuration,
@@ -979,6 +1023,7 @@ actor VoiceMuxSSHRootService {
         Task {
             do {
                 _ = try await snapshot.attempt.task.value
+                prewarmBackoff.succeeded(key)
                 trace.event(
                     "sshRoot.prewarm.ready",
                     fields: poolTraceFields(key: key, reason: reason, readiness: .ready)
@@ -992,7 +1037,11 @@ actor VoiceMuxSSHRootService {
                 var fields = poolTraceFields(key: key, reason: reason, readiness: .connecting)
                 fields["error"] = String(describing: error)
                 trace.event("sshRoot.prewarm.failed", fields: fields)
-                VoiceMuxLog.warning(.ssh, "root.prewarmFailed", ["user": key.username, "host": key.host, "port": key.port, "reason": reason], error: error)
+                let wait = prewarmBackoff.failed(key, at: now())
+                VoiceMuxLog.warning(.ssh, "root.prewarmFailed", [
+                    "user": key.username, "host": key.host, "port": key.port, "reason": reason,
+                    "next_prewarm_s": Int(wait / .seconds(1)),
+                ], error: error)
             }
         }
     }
