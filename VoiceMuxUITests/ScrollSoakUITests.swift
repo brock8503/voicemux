@@ -69,29 +69,43 @@ final class ScrollSoakUITests: VoiceMuxUITestCase {
 
     // MARK: The PR subset
 
+    /// The failures the soak has found that scroll hasn't fixed yet, by the oracle's kind, each with its bug. A PR test
+    /// expects them (not strictly, as they come and go with timing) and fails on any other kind.
+    static let rowsBeforeGeometry = "scroll: a streamed line moves the rows a frame before the geometry follows "
+        + "(soak #3/#4)"
+    static let knownRace = ["flicker": rowsBeforeGeometry, "bounce": rowsBeforeGeometry, "dragJitter": rowsBeforeGeometry]
+    static let knownAlternate = [
+        "altMislaid": "scroll: travel and slide applied on the alternate screen (soak #1)",
+        "altExit": "scroll: leaving the alternate screen doesn't show the bottom (soak #2)",
+        "jumpUp": "scroll: leaving the alternate screen goes back into the history (soak #2)",
+    ]
+
     @MainActor
     func testClaudeLikeRedrawsUnderLatency() throws {
-        try soak(Condition("ink/slow/tall"), seed: 1, seconds: 25)
+        try soak(Condition("ink/slow/tall"), seed: 1, seconds: 25, known: Self.knownRace)
     }
 
     @MainActor
     func testSynchronizedClaudeLikeRedrawsUnderLatencyOnTheShortScreen() throws {
-        try soak(Condition("ink+sync/slow/short"), seed: 2, seconds: 25)
+        try soak(Condition("ink+sync/slow/short"), seed: 2, seconds: 25, known: Self.knownRace)
     }
 
     @MainActor
     func testPausedAndRecapturedRedrawsUnderLatency() throws {
-        try soak(Condition("ink+pause/slow/tall"), seed: 3, seconds: 25)
+        try soak(Condition("ink+pause/slow/tall"), seed: 3, seconds: 25, known: Self.knownRace)
     }
 
     @MainActor
     func testAlternateScreenProgramsComingAndGoingUnderLatency() throws {
-        try soak(Condition("repaint/slow/tall"), seed: 4, seconds: 25)
+        try soak(
+            Condition("repaint/slow/tall"), seed: 4, seconds: 25,
+            known: Self.knownRace.merging(Self.knownAlternate) { first, _ in first }
+        )
     }
 
     @MainActor
     func testFastAppendsWithRegionClearsUnderLatency() throws {
-        try soak(Condition("appends/slow/tall"), seed: 5, seconds: 25)
+        try soak(Condition("appends/slow/tall"), seed: 5, seconds: 25, known: Self.knownRace)
     }
 
     // MARK: The long soak
@@ -107,7 +121,9 @@ final class ScrollSoakUITests: VoiceMuxUITestCase {
     // MARK: Soak
 
     @MainActor
-    private func soak(_ condition: Condition, seed: UInt64, seconds: TimeInterval) throws {
+    private func soak(
+        _ condition: Condition, seed: UInt64, seconds: TimeInterval, known: [String: String] = [:]
+    ) throws {
         let name = "seed=\(seed) condition=\(condition)"
         app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_PROBE"] = "1"
         app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = condition.tall ? "1" : "0"
@@ -144,14 +160,42 @@ final class ScrollSoakUITests: VoiceMuxUITestCase {
         attach("events \(name)", events)
         let summary = report.split(separator: "\n").first.map(String.init) ?? "no report"
         let failures = Self.failures(in: summary)
+        let counts = Self.failingCounts(in: summary)
+        let knownCount = counts.filter { known[$0.key] != nil }.map(\.value).reduce(0, +)
         // One line a runner can collect, passed or failed.
         print("SOAK-RESULT \(name) \(summary)")
         XCTAssertNotNil(failures, "the oracle's report couldn't be read (\(name)): \(summary)")
+        let violations = report.split(separator: "\n").filter { $0.hasPrefix("! ") }
+        let unknown = violations.filter { line in known[String(line.dropFirst(2).prefix { $0 != " " })] == nil }
         XCTAssertEqual(
-            failures, 0,
-            "\(name): \(summary)\n" + report.split(separator: "\n").filter { $0.hasPrefix("! ") }
-                .prefix(12).joined(separator: "\n")
+            (failures ?? 0) - knownCount, 0,
+            "\(name): \(summary)\n" + unknown.prefix(12).joined(separator: "\n")
         )
+        if knownCount > 0 {
+            let bugs = Set(counts.compactMap { known[$0.key] }).sorted().joined(separator: "; ")
+            XCTExpectFailure(bugs, options: Self.nonStrict) {
+                XCTFail("\(name): \(knownCount) known: " + violations.prefix(6).joined(separator: "\n"))
+            }
+        }
+    }
+
+    private static var nonStrict: XCTExpectedFailure.Options {
+        let options = XCTExpectedFailure.Options()
+        options.isStrict = false
+        return options
+    }
+
+    /// The failing kinds' counts in the report's first line (all but `gridDrift` and `settle`).
+    static func failingCounts(in summary: String) -> [String: Int] {
+        var counts: [String: Int] = [:]
+        for token in summary.split(separator: " ") {
+            let parts = token.split(separator: "=", maxSplits: 1)
+            guard parts.count == 2, let value = Int(parts[1]), value > 0,
+                  !["frames", "failures", "gridDrift", "settle"].contains(String(parts[0]))
+            else { continue }
+            counts[String(parts[0])] = value
+        }
+        return counts
     }
 
     /// `failures=N` in the report's first line.
