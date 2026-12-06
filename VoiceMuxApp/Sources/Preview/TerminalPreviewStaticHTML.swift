@@ -777,9 +777,10 @@ struct TerminalPreviewStaticHTMLView: UIViewRepresentable {
         )
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.allowsBackForwardNavigationGestures = true
-        webView.isOpaque = false
-        webView.backgroundColor = .clear
-        webView.scrollView.backgroundColor = .clear
+        // Someone else's page, drawn as Safari draws it: on its own background, or on the default canvas (white,
+        // or dark for a page that asks for a dark color-scheme). A transparent view put a page with no background
+        // of its own, black text and all, on the drawer's dark surface.
+        webView.isOpaque = true
         return webView
     }
 

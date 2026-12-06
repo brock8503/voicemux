@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import WebKit
 import XCTest
 
@@ -10,6 +11,59 @@ final class TerminalPreviewLiveWebTests: XCTestCase {
         let webView = TerminalPreviewLiveWebView.makeWebView()
 
         XCTAssertTrue(webView.allowsBackForwardNavigationGestures)
+    }
+
+    /// A page with no background of its own is drawn on white, as Safari draws it, not on the drawer's dark surface
+    /// behind; one that asks for a dark color-scheme is drawn dark. The phone is in dark mode for both.
+    @MainActor
+    func testAPageIsDrawnOnItsOwnCanvasNotTheDrawers() async throws {
+        let plain = try await canvasColor(of: "<p>Black text and no background.</p>")
+        XCTAssertGreaterThan(plain.brightness, 0.95, "a page with no background isn't on white: \(plain)")
+
+        let dark = try await canvasColor(of: "<meta name=\"color-scheme\" content=\"dark\"><p>Text.</p>")
+        XCTAssertLessThan(dark.brightness, 0.3, "a dark color-scheme page isn't dark: \(dark)")
+        XCTAssertLessThan(dark.red, 0.3, "the page lets what's behind it, red here, show through: \(dark)")
+            }
+
+    /// The color the live web view draws `html` on, in a window in dark mode with red behind the view, below
+    /// the page's text.
+    @MainActor
+    private func canvasColor(of html: String) async throws -> (brightness: CGFloat, red: CGFloat) {
+        // A window in the test host's scene, so it is on screen and draws.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 200, height: 200)
+        window.overrideUserInterfaceStyle = .dark
+        window.backgroundColor = .red
+        let webView = TerminalPreviewLiveWebView.makeWebView()
+        webView.frame = window.bounds
+        window.addSubview(webView)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        webView.loadHTMLString("<!doctype html><html><head>\(html)</head></html>", baseURL: nil)
+        for _ in 0..<100 {
+            try await Task.sleep(for: .milliseconds(100))
+            let state = try? await webView.evaluateJavaScript("document.readyState") as? String
+            if state == "complete", !webView.isLoading { break }
+        }
+        // A frame or two for the page to be painted.
+        try await Task.sleep(for: .milliseconds(500))
+        // The window as drawn on screen, the web view's content included, over the dark window behind it.
+        let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
+        let image = renderer.image { _ in _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        let cgImage = try XCTUnwrap(image.cgImage)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(
+            data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        // Near the bottom right, where no text is.
+        let spot = CGRect(x: Int(Double(cgImage.width) * 0.8), y: Int(Double(cgImage.height) * 0.8), width: 1, height: 1)
+        let crop = try XCTUnwrap(cgImage.cropping(to: spot))
+        context.draw(crop, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let (r, g, b, a) = (CGFloat(pixel[0]), CGFloat(pixel[1]), CGFloat(pixel[2]), CGFloat(pixel[3]))
+        _ = a
+        return ((r + g + b) / (3 * 255), r / 255)
     }
 
     func testClientRoutesLocalhostTargetsToLiveWeb() async throws {

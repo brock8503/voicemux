@@ -441,6 +441,8 @@ final class TerminalPreviewStaticHTMLTests: XCTestCase {
             schemeHandler: resource.makeSchemeHandler()
         )
         XCTAssertTrue(webView.allowsBackForwardNavigationGestures)
+        // The server's own page is drawn as Safari draws it, not over the drawer (as the live web view's is).
+        XCTAssertTrue(webView.isOpaque)
         webView.load(URLRequest(url: resource.entryURL))
         let results = try await Self.probeResults(of: webView)
 
