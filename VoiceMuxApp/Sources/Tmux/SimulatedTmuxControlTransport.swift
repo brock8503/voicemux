@@ -24,9 +24,18 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     private var resizeGeneration = 0
     /// The first pane's shell has been set to run a command and bump `@voicemux-hist` (`historyBump`).
     private var historyBumpScheduled = false
+    /// The link's state (`SimulatedTmuxServer.network`): what is on its way, each with when it arrives, and when the
+    /// last of it does, which nothing after it may beat.
+    private var network: SimulatedNetwork?
+    private var inFlight: [(arrives: ContinuousClock.Instant, text: String)] = []
+    private var lastArrival: ContinuousClock.Instant?
+    private var deliveryScheduled = false
+    /// Panes tmux paused (`Redraw.pauseEvery`), whose output goes nowhere until the client recaptures them.
+    private var pausedPanes: Set<UInt64> = []
 
     init(server: SimulatedTmuxServer) {
         self.server = server
+        network = server.network
         (receivedBytes, continuation) = AsyncThrowingStream.makeStream(of: Data.self)
     }
 
@@ -153,24 +162,35 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         if redraw.clearAfter != nil { repeatEvery(redraw.streamInterval, .stream) }
         if let fps = redraw.spinnerFPS { repeatEvery(.seconds(1) / fps, .spinner) }
         if redraw.straddleRows != nil { repeatEvery(redraw.straddleInterval, .straddle) }
+        if redraw.inkRows != nil { repeatEvery(.seconds(1) / redraw.inkFPS, .ink) }
+        if redraw.altProgram != nil { repeatEvery(.seconds(1) / redraw.altFPS, .alternate) }
+        if redraw.appendRate != nil { repeatEvery(redraw.appendInterval, .append) }
+        if let every = redraw.regionClearEvery { repeatEvery(every, .regionClear, skippingFirst: true) }
+        if let every = redraw.pauseEvery { repeatEvery(every, .pause, skippingFirst: true) }
     }
 
     /// A redraw that repeats.
     private enum LiveRedraw {
-        case stream, spinner, straddle
+        case stream, spinner, straddle, ink, alternate, append, regionClear, pause
     }
 
     /// Sends `redraw`'s next frame every `interval` until the connection ends. The streamed lines and the
     /// spinner wait while the busy pane reprints, as its program would.
-    private func repeatEvery(_ interval: Duration, _ redraw: LiveRedraw) {
+    private func repeatEvery(_ interval: Duration, _ redraw: LiveRedraw, skippingFirst: Bool = false) {
         Task {
             var tick = 0
+            if skippingFirst { try? await Task.sleep(for: interval) }
             while !self.finished {
                 let waits = self.reprinting.contains(self.server.busyPane)
                 switch redraw {
                 case .stream where !waits: self.yield(self.server.streamLine())
                 case .spinner where !waits: self.yield(self.server.spinnerFrame(tick))
                 case .straddle: self.yield(self.server.straddleFrame(tick))
+                case .ink where !waits: self.yieldUnlessPaused(self.server.inkFrame(tick))
+                case .alternate: self.yieldUnlessPaused(self.server.alternateFrame(tick))
+                case .append where !waits: self.yieldUnlessPaused(self.server.appendPart(tick))
+                case .regionClear where !waits: self.yieldUnlessPaused(self.server.regionClear())
+                case .pause: self.pauseBusyPane()
                 default: break
                 }
                 tick += 1
@@ -255,9 +275,67 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         server.isHistoryShort = false
     }
 
+    /// Sends `text` over the link: at once without a `network`, else after its delay, never before what was sent
+    /// before it, and with whatever else has arrived by then in one read.
     private func yield(_ text: String) {
-        continuation.yield(Data(text.utf8))
+        guard !text.isEmpty else { return }
+        guard var link = network else {
+            continuation.yield(Data(text.utf8))
+            return
+        }
+        let now = ContinuousClock.now
+        let arrives: ContinuousClock.Instant
+        if let last = lastArrival, last > now, link.joinsBurst() {
+            arrives = last
+        } else {
+            arrives = max(lastArrival ?? now, now + link.delay())
+        }
+        network = link
+        lastArrival = arrives
+        inFlight.append((arrives, text))
+        scheduleDelivery()
     }
+
+    private func scheduleDelivery() {
+        guard !deliveryScheduled, let first = inFlight.first else { return }
+        deliveryScheduled = true
+        Task {
+            try? await Task.sleep(until: first.arrives, clock: .continuous)
+            self.deliver()
+        }
+    }
+
+    /// Everything that has arrived, in one read.
+    private func deliver() {
+        deliveryScheduled = false
+        let now = ContinuousClock.now
+        let arrived = inFlight.prefix { $0.arrives <= now }
+        inFlight.removeFirst(arrived.count)
+        if !arrived.isEmpty { continuation.yield(Data(arrived.map(\.text).joined().utf8)) }
+        scheduleDelivery()
+    }
+
+    /// The busy pane's output, unless tmux has paused it: then it goes nowhere, as tmux drops it, and the client's
+    /// recapture finds what it printed.
+    private func yieldUnlessPaused(_ text: String) {
+        guard !pausedPanes.contains(server.busyPane) else { return }
+        yield(text)
+    }
+
+    /// tmux pauses the busy pane (`Redraw.pauseEvery`) until the client recaptures it, or for at most
+    /// `pauseLimit`.
+    private func pauseBusyPane() {
+        let pane = server.busyPane
+        guard pausedPanes.insert(pane).inserted else { return }
+        yield("%pause %\(pane)\n")
+        Task {
+            try? await Task.sleep(for: Self.pauseLimit)
+            self.pausedPanes.remove(pane)
+        }
+    }
+
+    /// The longest a pause lasts without a recapture.
+    static let pauseLimit: Duration = .seconds(2)
 
     func send(_ data: Data) async throws {
         for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
@@ -272,7 +350,11 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
             }
             let resizes = server.resizes
             let answer = server.answer(String(line))
-            continuation.yield(Data(answer.utf8))
+            if network == nil { continuation.yield(Data(answer.utf8)) } else { yield(answer) }
+            // A recapture, or the client asking tmux to go on, ends a pause.
+            if !pausedPanes.isEmpty, line.contains("capture-pane") || line.contains("continue") {
+                pausedPanes = pausedPanes.filter { !line.contains("%\($0)") }
+            }
             if server.resizes != resizes { redrawAfterResize() }
             if line.contains("refresh-client -B '\(TmuxShellHistoryMonitor.subscriptionName):") { scheduleHistoryBump() }
         }
@@ -438,6 +520,10 @@ struct SimulatedTmuxServer: Sendable {
                 : String(UnicodeScalar(byte))
         }.joined()
     }
+    /// The link between the server and the client (`VOICEMUX_UI_TEST_TMUX_NETWORK`); nil delivers at once.
+    var network: SimulatedNetwork?
+    /// Each pane's live region (`Redraw.inkRows`), its rows as last drawn, below its numbered lines.
+    private(set) var liveRegions: [UInt64: [String]] = [:]
 
     /// What `disturbsAfterReconnect` sends, each after the delay before it: a pause of every pane, then each
     /// pane's last two lines erased and printed again, three times. The panes end as they were.
@@ -519,6 +605,7 @@ struct SimulatedTmuxServer: Sendable {
             uploadsPicture = true
             uploadsTallPicture = environment["VOICEMUX_UI_TEST_TMUX_PICTURE_TALL"] == "1"
         }
+        network = environment["VOICEMUX_UI_TEST_TMUX_NETWORK"].flatMap(SimulatedNetwork.init(list:))
         if let commands = environment["VOICEMUX_UI_TEST_TMUX_PANE_COMMANDS"].flatMap({
             try? JSONDecoder().decode([String: String].self, from: Data($0.utf8))
         }) {
@@ -709,8 +796,10 @@ struct SimulatedTmuxServer: Sendable {
         guard let pane = target(words, "%") else { return "" }
         let screenRows = rows
         let lines = printedRows(of: pane)
-        let onScreen = Array(lines.suffix(screenRows - 1)) + [""]
-        let history = Array(lines.dropLast(screenRows - 1))
+        // The cursor waits on an empty row below the lines, or at the end of a live region's last row.
+        let cursorRow = liveRegions[pane] == nil ? 1 : 0
+        let onScreen = Array(lines.suffix(screenRows - cursorRow)) + (cursorRow == 1 ? [""] : [])
+        let history = Array(lines.dropLast(screenRows - cursorRow))
         if words.contains("-a") || words.contains("-P") { return "" }
         guard words.contains("-E") else { return onScreen.map { $0 + "\n" }.joined() }
         var shown = isHistoryShort ? Array(history.suffix(Self.lateHistoryTail)) : history
@@ -732,6 +821,7 @@ struct SimulatedTmuxServer: Sendable {
             }
         }
         let numbered = (1..<lineCount(of: pane) + 1).flatMap { wrapped(line($0, of: pane)) }
+            + (liveRegions[pane] ?? [])
         guard let lostPictureID, pane == windows.first?.panes.first else { return numbered }
         let picture = "\u{1b}[38;5;\(lostPictureID)m" + String(repeating: "\u{10EEEE}", count: 12) + "\u{1b}[39m"
         return numbered + ["$ kitty-img photo.png"] + Array(repeating: picture, count: 3)
@@ -991,6 +1081,37 @@ extension SimulatedTmuxServer {
         /// `wide_client_after=<s>`: a second client `wideClientColumns` wide attaches and holds every window at
         /// least that wide, as `reconnectColumns` does but without a reconnect.
         var wideClientAfter: Duration?
+        /// `ink_live=<rows>`: the busy pane draws a live region of this many rows at its bottom, as Claude Code (Ink)
+        /// does: every frame goes up over the region erasing each row, prints the lines streamed since the last frame,
+        /// and draws the region again (a spinner, a box, a hint), `inkFPS` times a second.
+        var inkRows: Int?
+        /// `ink_fps=<n>`: the live region's frames a second.
+        var inkFPS = 15
+        /// `ink_stream=<n>`: numbered lines a second the live region's frames print above it.
+        var inkStream = 4.0
+        /// `alt=<editor|repaint|pager|burst>`: the busy pane runs a full-screen program on its alternate screen,
+        /// modelled by what it does, not by name (`AlternateProgram`), `altFPS` frames a second.
+        var altProgram: AlternateProgram?
+        /// `alt_fps=<n>`: the alternate-screen program's frames a second.
+        var altFPS = 10
+        /// `alt_toggle=<s>`: the program runs this long, quits back to the shell's primary screen for as long, and
+        /// runs again, over and over; nil runs it for good.
+        var altToggle: Double?
+        /// `appends=<n>`: the busy pane prints this many numbered lines a second, in a part every `appendInterval`.
+        var appendRate: Double?
+        /// `region_clear=<s>`: every this often the appending pane erases its bottom `regionClearRows` rows and prints
+        /// them again, as a progress display does.
+        var regionClearEvery: Duration?
+        /// `sync`: every frame of the live region, the alternate screen and the region clear goes inside its own
+        /// synchronized update (DEC mode 2026).
+        var syncFrames = false
+        /// `pause_every=<s>`: tmux pauses the busy pane this often, as a slow link makes it (`pause-after`): `%pause`,
+        /// then nothing from the pane until the client recaptures it.
+        var pauseEvery: Duration?
+        /// How often the appending pane prints its next part.
+        var appendInterval: Duration = .milliseconds(50)
+        /// The rows a region clear erases and prints again.
+        static let regionClearRows = 10
         /// `VOICEMUX_UI_TEST_TMUX_REPRINT_MS`: how long a reprint takes, from its clear to its last line.
         var reprintPacing: Duration = .milliseconds(1500)
         /// How long after a resize a pane's program redraws, as Ink waits before it reprints.
@@ -1020,6 +1141,16 @@ extension SimulatedTmuxServer {
                 case "alternate_after": alternateAfter = value.map { .seconds($0) }
                 case "alternate_exit_after": alternateExitAfter = value.map { .seconds($0) }
                 case "wide_client_after": wideClientAfter = value.map { .seconds($0) }
+                case "ink_live": inkRows = value.map { max(Int($0), 5) }
+                case "ink_fps": inkFPS = value.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil } ?? inkFPS
+                case "ink_stream": inkStream = value ?? inkStream
+                case "alt": altProgram = parts.count > 1 ? AlternateProgram(rawValue: parts[1]) : nil
+                case "alt_fps": altFPS = value.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil } ?? altFPS
+                case "alt_toggle": altToggle = value
+                case "appends": appendRate = value
+                case "region_clear": regionClearEvery = value.map { .seconds($0) }
+                case "sync": syncFrames = true
+                case "pause_every": pauseEvery = value.map { .seconds($0) }
                 default: break
                 }
             }
@@ -1142,6 +1273,161 @@ extension SimulatedTmuxServer {
         }.joined()
     }
 
+    /// The busy pane's live region at its `tick`th frame (`Redraw.inkRows`): from the second frame on, up over the
+    /// region's rows erasing each, then the numbered lines due since the last frame, then the region again, the cursor
+    /// left at the end of its last row; inside a synchronized update with `Redraw.syncFrames`.
+    mutating func inkFrame(_ tick: Int) -> String {
+        guard let regionRows = redraw.inkRows else { return "" }
+        let pane = busyPane
+        let erase = liveRegions[pane] == nil
+            ? "" : "\\015" + String(repeating: "\\033[2K\\033[1A", count: regionRows - 1) + "\\033[2K\\033[G"
+        let due = Self.due(tick, rate: redraw.inkStream, perSecond: redraw.inkFPS)
+        var printed = ""
+        for _ in 0..<due {
+            streamedLines[pane, default: 0] += 1
+            printed += line(lineCount(of: pane), of: pane) + "\\015\\012"
+        }
+        let region = inkRegion(tick, rows: regionRows)
+        liveRegions[pane] = region
+        return "%output %\(pane) " + synchronized(erase + printed + region.joined(separator: "\\015\\012")) + "\n"
+    }
+
+    /// The rows of a live region like Claude Code's, `rows` of them, each shorter than the windows' width so none
+    /// wraps: a spinner with the time, an empty row, a box of task rows and an input row, and a hint. No row says
+    /// `line`, so the soak's probe never takes one for a numbered line.
+    func inkRegion(_ tick: Int, rows: Int) -> [String] {
+        let width = max(min(columns - 1, 60), 12)
+        let frame = Self.spinnerFrames[tick % Self.spinnerFrames.count]
+        let border = String(repeating: "─", count: width - 2)
+        let tasks = (0..<max(rows - 5, 0)).map { task in
+            "│ " + (task == tick / 30 % max(rows - 5, 1) ? "◼" : "◻") + " task \(task + 1) step \(tick / 7)"
+        }
+        let all = ["\(frame) Working… (\(tick / max(redraw.inkFPS, 1))s · esc to interrupt)", "", "╭" + border + "╮"]
+            + tasks + ["│ > ", "╰" + border + "╯"]
+        return Array(all.prefix(rows)).map { String($0.prefix(width)) }
+    }
+
+    /// A full-screen program on the alternate screen, by what it does to the terminal.
+    enum AlternateProgram: String, Sendable, CaseIterable {
+        /// Like vim: enters with mode 1049 (saving the cursor and clearing), draws its screen, then edits it a cell
+        /// range at a time with cursor addressing and updates its status row.
+        case editor
+        /// Like htop or top: enters with 1049 and writes every row again each frame.
+        case repaint
+        /// Like less: enters with 1047 (or 47 on every other entry), no clear on entry or exit, draws a page and
+        /// moves it a row a frame; leaving shows the primary screen as it was.
+        case pager
+        /// Enters, draws its screen and leaves, all within one output burst, as a program that fails at once does.
+        case burst
+
+        /// Its enter and leave sequences on its `entry`th run.
+        func modes(entry: Int) -> (enter: String, leave: String) {
+            switch self {
+            case .pager:
+                let mode = entry.isMultiple(of: 2) ? "1047" : "47"
+                return ("\\033[?\(mode)h", "\\033[?\(mode)l")
+            case .editor, .repaint, .burst:
+                return (SimulatedTmuxServer.enterAlternateScreen, SimulatedTmuxServer.leaveAlternateScreen)
+            }
+        }
+    }
+
+    /// The first row of every simulated alternate screen starts with this, so the soak's probe can tell where the
+    /// program's screen is laid out (`GhosttyScrollFrame.alternateTopRow`) without knowing which program runs.
+    static let alternateTopMarker = "alt1 "
+
+    /// The busy pane's alternate-screen program at its `tick`th frame (`Redraw.altProgram`): it enters on its run's
+    /// first frame, draws, and with `Redraw.altToggle` quits for as long as it ran, then runs again.
+    mutating func alternateFrame(_ tick: Int) -> String {
+        guard let program = redraw.altProgram else { return "" }
+        let pane = busyPane
+        let span = redraw.altToggle.map { max(Int($0 * Double(redraw.altFPS)), 1) }
+        let run = span.map { tick / $0 } ?? 0
+        let first = span.map { tick % $0 == 0 } ?? (tick == 0)
+        let modes = program.modes(entry: run / 2)
+        if program == .burst {
+            // Once a run, all at once.
+            guard first, run.isMultiple(of: 2) else { return "" }
+            return "%output %\(pane) " + modes.enter + "\\033[H\\033[2J" + alternateRows(tick, program) + modes.leave
+                + "\n"
+        }
+        if !run.isMultiple(of: 2) {
+            // Quit for now: back to the primary screen once, and the shell's prompt row again.
+            guard alternatePanes.remove(pane) != nil else { return "" }
+            return "%output %\(pane) " + modes.leave + (program == .pager ? "" : "\\015\\033[2K") + "\n"
+        }
+        let enters = alternatePanes.insert(pane).inserted
+        let enter = enters ? modes.enter + (program == .pager ? "" : "\\033[H\\033[2J") : ""
+        let body: String
+        switch program {
+        case .editor where !enters:
+            // One edit on a row, then the status row, each addressed.
+            let row = 2 + tick % max(rows - 2, 1)
+            body = "\\033[\(row);6H" + "edit \(tick)" + "\\033[K" + "\\033[\(rows);1H" + "-- INSERT -- \(tick)" + "\\033[K"
+                + "\\033[\(row);10H"
+        case .pager where !enters:
+            body = "\\033[H" + alternateRows(tick, program)
+        default:
+            body = (program == .pager ? "\\033[H" : "") + alternateRows(tick, program)
+        }
+        return "%output %\(pane) " + enter + synchronized(body) + "\n"
+    }
+
+    /// Every row of the alternate screen, each placed by cursor addressing and cut to the width, so it never wraps
+    /// or scrolls; the first starts with `alternateTopMarker`.
+    func alternateRows(_ tick: Int, _ program: AlternateProgram) -> String {
+        let width = max(columns - 1, 8)
+        return (1...max(rows, 1)).map { row in
+            let text: String
+            switch program {
+            case .repaint:
+                let load = (tick * 7 + row * 13) % 100
+                text = "alt\(row) [" + String(repeating: "|", count: load * max(width - 24, 0) / 100) + "\(load)%] t\(tick)"
+            case .pager:
+                text = "alt\(row) page row \(row + tick)"
+            case .editor, .burst:
+                text = row == 1 ? "alt1 file" : row == rows ? "\"file\" \(rows)L" : "alt\(row) ~ text \(row)"
+            }
+            return "\\033[\(row);1H" + String(text.prefix(width)) + "\\033[K"
+        }.joined()
+    }
+
+    /// The appending pane's `tick`th part (`Redraw.appendRate`): the numbered lines due since the last.
+    mutating func appendPart(_ tick: Int) -> String {
+        guard let rate = redraw.appendRate else { return "" }
+        let perSecond = max(Int(Duration.seconds(1) / redraw.appendInterval), 1)
+        let pane = busyPane
+        let due = Self.due(tick, rate: rate, perSecond: perSecond)
+        guard due > 0 else { return "" }
+        let text = (0..<due).map { _ in
+            streamedLines[pane, default: 0] += 1
+            return line(lineCount(of: pane), of: pane) + "\\015\\012"
+        }.joined()
+        return "%output %\(pane) " + text + "\n"
+    }
+
+    /// The appending pane's bottom `Redraw.regionClearRows` lines erased (up from the cursor's empty row, then to
+    /// the end of the screen) and printed again.
+    func regionClear() -> String {
+        let pane = busyPane
+        let count = min(Redraw.regionClearRows, lineCount(of: pane))
+        guard count > 0 else { return "" }
+        let last = lineCount(of: pane)
+        let lines = ((last - count + 1)...last).map { line($0, of: pane) + "\\015\\012" }.joined()
+        return "%output %\(pane) " + synchronized("\\033[\(count)A\\033[J" + lines) + "\n"
+    }
+
+    /// `text` inside a synchronized update when `Redraw.syncFrames` is set.
+    private func synchronized(_ text: String) -> String {
+        redraw.syncFrames ? Self.beginSynchronizedUpdate + text + Self.endSynchronizedUpdate : text
+    }
+
+    /// How many of something `rate` a second are due at the `tick`th of `perSecond` frames a second.
+    static func due(_ tick: Int, rate: Double, perSecond: Int) -> Int {
+        let per = Double(max(perSecond, 1))
+        return Int(Double(tick + 1) * rate / per) - Int(Double(tick) * rate / per)
+    }
+
     /// A second client `wideClientColumns` wide attaches: every window widens to it, with a `%layout-change`
     /// each, and stays at least that wide whatever this client sends.
     mutating func attachWideClient() -> String {
@@ -1149,6 +1435,93 @@ extension SimulatedTmuxServer {
         guard columns < Self.wideClientColumns else { return "" }
         resizes += 1
         return resizeWindows(to: Self.wideClientColumns)
+    }
+}
+/// A slow, uneven link for the scroll soak (`VOICEMUX_UI_TEST_TMUX_NETWORK`, a comma-separated list such as
+/// `seed=7,latency=50-400,coalesce=0.3,stall=0.03:1000-2000`): each send takes a latency from the range, in ms;
+/// with `coalesce`'s chance it rides with the send before it, still on its way, so many arrive in one read; with
+/// `stall`'s chance it waits a stall from the range instead, and everything after it with it. Seeded, so a run
+/// repeats.
+struct SimulatedNetwork: Sendable, Equatable {
+    var latency: ClosedRange<Int> = 0...0
+    var coalesce = 0.0
+    var stallChance = 0.0
+    var stall: ClosedRange<Int> = 1000...2000
+    private var random: SimulatedRandom
+
+    init(seed: UInt64) {
+        random = SimulatedRandom(seed: seed)
+    }
+
+    /// The link `list` describes, or nil when it names no latency, coalescing or stall.
+    init?(list: String) {
+        var seed: UInt64 = 1
+        var latency: ClosedRange<Int>?
+        var coalesce = 0.0
+        var stallChance = 0.0
+        var stall: ClosedRange<Int> = 1000...2000
+        func range(_ text: Substring) -> ClosedRange<Int>? {
+            let ends = text.split(separator: "-").compactMap { Int($0) }
+            guard let low = ends.first, let high = ends.last, low >= 0, high >= low else { return nil }
+            return low...high
+        }
+        for item in list.split(separator: ",") {
+            let parts = item.split(separator: "=", maxSplits: 1)
+            guard parts.count == 2 else { continue }
+            switch parts[0] {
+            case "seed": seed = UInt64(parts[1]) ?? seed
+            case "latency": latency = range(parts[1])
+            case "coalesce": coalesce = Double(parts[1]) ?? 0
+            case "stall":
+                let stallParts = parts[1].split(separator: ":", maxSplits: 1)
+                stallChance = Double(stallParts[0]) ?? 0
+                if stallParts.count == 2, let given = range(stallParts[1]) { stall = given }
+            default: break
+            }
+        }
+        guard latency != nil || coalesce > 0 || stallChance > 0 else { return nil }
+        self.init(seed: seed)
+        self.latency = latency ?? 0...0
+        self.coalesce = coalesce
+        self.stallChance = stallChance
+        self.stall = stall
+    }
+
+    /// The next send's delay.
+    mutating func delay() -> Duration {
+        let stalls = stallChance > 0 && random.unit() < stallChance
+        return .milliseconds(random.int(in: stalls ? stall : latency))
+    }
+
+    /// Whether the next send rides with the one before it.
+    mutating func joinsBurst() -> Bool {
+        coalesce > 0 && random.unit() < coalesce
+    }
+}
+
+/// SplitMix64: a small seeded generator, the same on every device.
+struct SimulatedRandom: Sendable, Equatable {
+    private var state: UInt64
+
+    init(seed: UInt64) {
+        state = seed
+    }
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+
+    /// In [0, 1).
+    mutating func unit() -> Double {
+        Double(next() >> 11) / Double(1 << 53)
+    }
+
+    mutating func int(in range: ClosedRange<Int>) -> Int {
+        range.lowerBound + Int(next() % UInt64(range.count))
     }
 }
 #endif

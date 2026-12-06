@@ -515,6 +515,7 @@
 		D3BB15EDEFB835FC3282FA15 /* ConnectionPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C998909AC85BC607B17058D /* ConnectionPresentation.swift */; };
 		D3E9A6BC1033FC66A857C33C /* GhosttyAttachmentPreviewSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76EBA3DF1206105879FE0AE0 /* GhosttyAttachmentPreviewSheet.swift */; };
 		D45DF0AE292C356EE0BEF054 /* VoiceMuxSessionLiveForwardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CCDDF502EE4DA05AF27CC7D /* VoiceMuxSessionLiveForwardTests.swift */; };
+		D487B74EEDFEA0F4C03BC14C /* SimulatedTmuxSoakConditionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32B38E6131B5A866A623B743 /* SimulatedTmuxSoakConditionsTests.swift */; };
 		D4A4804B12156FD87C340F8A /* ElevenLabs in Frameworks */ = {isa = PBXBuildFile; productRef = 9BBD6C1FF0D9888D0ADF9698 /* ElevenLabs */; };
 		D580D30F352825FEA513B441 /* ShellHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3C1FE7783997EF3916B2B81 /* ShellHistoryTests.swift */; };
 		D5D8EF6D729C915D07DE71B7 /* GhosttyPanePreviewSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 502030263A3912017022E55B /* GhosttyPanePreviewSession.swift */; };
@@ -792,6 +793,7 @@
 		3261E1A70C13A15F4CD5AFCB /* VoiceMuxSSHExecSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxSSHExecSession.swift; sourceTree = "<group>"; };
 		326585B32BF26CD3CC290D2D /* LiveSSHHarness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveSSHHarness.swift; sourceTree = "<group>"; };
 		32874C95BEAADCDA025EE3C2 /* JetBrainsMono-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "JetBrainsMono-Medium.ttf"; sourceTree = "<group>"; };
+		32B38E6131B5A866A623B743 /* SimulatedTmuxSoakConditionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatedTmuxSoakConditionsTests.swift; sourceTree = "<group>"; };
 		32E4C21EC25434B2553832CD /* GhosttyTerminalDebugLatencyProbeController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyTerminalDebugLatencyProbeController.swift; sourceTree = "<group>"; };
 		33723CC76281704C801B04DD /* TmuxConfigGrammar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxConfigGrammar.swift; sourceTree = "<group>"; };
 		33D8EA1678274767E5848281 /* shell-history-fish.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "shell-history-fish.txt"; sourceTree = "<group>"; };
@@ -1931,6 +1933,7 @@
 				14F6A1FD734BC895FD625C63 /* ShortcutExecutorTests.swift */,
 				92645EE65CAF68E3538A78AA /* ShortcutStoreTests.swift */,
 				33F341A094BFE7A7454A0FAC /* SimulatedTmuxServerTests.swift */,
+				32B38E6131B5A866A623B743 /* SimulatedTmuxSoakConditionsTests.swift */,
 				DF3C01358EF20A64F190B5F7 /* SSHAuthenticationMethodFactoryTests.swift */,
 				2E97B98FC3F00B3E4D5B5356 /* SSHAuthResolverTests.swift */,
 				6607904BA08E484270FBCDA4 /* SSHPoolLiveTests.swift */,
@@ -2830,6 +2833,7 @@
 				BD34F521E4D271B032F9C657 /* ShortcutPaletteSourceTests.swift in Sources */,
 				5B0B82DE3B32E948D301F03A /* ShortcutStoreTests.swift in Sources */,
 				DFB2D5F8E1A31094ED61486C /* SimulatedTmuxServerTests.swift in Sources */,
+				D487B74EEDFEA0F4C03BC14C /* SimulatedTmuxSoakConditionsTests.swift in Sources */,
 				95294D5022D16D7290A46E2B /* StarterVisibilityTests.swift in Sources */,
 				6652B32E1E9FEDCD6AC938DA /* TailscaleSSHCheckChallengeTests.swift in Sources */,
 				4582E7995DA15C39CE7606A5 /* TerminalClipboardTests.swift in Sources */,
