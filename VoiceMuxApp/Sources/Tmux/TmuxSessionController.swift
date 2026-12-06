@@ -344,6 +344,10 @@ final class TmuxSessionController: @unchecked Sendable {
     private var clearScanner = TmuxClearScanner()
     private var pauseScanner = TmuxPauseScanner()
     private var kittyUploadScanner = TmuxKittyUploadScanner()
+    /// Takes other programs' sequences out of the panes' passthroughs before anything reads the stream.
+    private var passthroughFilter = TmuxPassthroughFilter()
+    /// What the filter took out of each pane since it was last logged, and when that was.
+    private var passthroughCutsToLog: [TmuxPaneID: (cuts: TmuxPassthroughFilter.Cuts, since: ContinuousClock.Instant?)] = [:]
     private let kittyImageKeeping: KittyImageKeeping?
     /// The kept uploads' scope for this attach, once its tmux server and session are known.
     private var kittyCacheScope: KittyImageCacheScope?
@@ -739,11 +743,14 @@ final class TmuxSessionController: @unchecked Sendable {
     }
     #endif
 
-    func pump(_ data: Data) {
+    func pump(_ received: Data) {
         let enqueuedAt = GhosttyRuntimeTrace.perfStart()
-        queue.async { [self, data] in
+        queue.async { [self, received] in
             guard let client, !shuttingDown else { return }
             let applyStart = GhosttyRuntimeTrace.perfStart()
+            let data = passthroughFilter.filter(received)
+            logPassthroughCuts()
+            guard !data.isEmpty else { return }
             // Main hears of a clear before the chunk is fed, so it takes the pane's frame before the renderer can
             // draw the cleared screen.
             let cleared = clearScanner.scan(data)
@@ -755,7 +762,10 @@ final class TmuxSessionController: @unchecked Sendable {
             if !paused.isEmpty {
                 // tmux dropped these panes' output from here until the recapture, kitty uploads included: the log
                 // tells a picture lost to a pause from one lost some other way.
-                for paneID in paused { VoiceMuxLog.info(.tmux, "pane.paused", ["pane": paneID.rawValue]) }
+                for paneID in paused {
+                    VoiceMuxLog.info(.tmux, "pane.paused", ["pane": paneID.rawValue])
+                    passthroughFilter.forget(paneID)
+                }
                 DispatchQueue.main.async { for paneID in paused { self.callbacks.onPanePaused(paneID) } }
             }
             let kittyEvents = kittyUploadScanner.scan(data)
@@ -783,6 +793,25 @@ final class TmuxSessionController: @unchecked Sendable {
                 handleClientFailure(result)
                 return
             }
+        }
+    }
+
+    /// Logs what the passthrough filter took out of each pane, at most every few seconds a pane: another program's
+    /// sequences landing in a picture's upload. Counts only.
+    private func logPassthroughCuts() {
+        let now = ContinuousClock.now
+        for (pane, taken) in passthroughFilter.takeCuts() {
+            var entry = passthroughCutsToLog[pane] ?? (TmuxPassthroughFilter.Cuts(), nil)
+            entry.cuts.sequences += taken.sequences
+            entry.cuts.bytes += taken.bytes
+            passthroughCutsToLog[pane] = entry
+        }
+        for (pane, entry) in passthroughCutsToLog where entry.cuts.sequences > 0 {
+            if let since = entry.since, now - since < .seconds(5) { continue }
+            VoiceMuxLog.info(.tmux, "passthrough.foreignCut", [
+                "pane": pane.rawValue, "sequences": entry.cuts.sequences, "bytes": entry.cuts.bytes,
+            ])
+            passthroughCutsToLog[pane] = (TmuxPassthroughFilter.Cuts(), now)
         }
     }
 
@@ -1014,6 +1043,8 @@ final class TmuxSessionController: @unchecked Sendable {
             renderHolds.removeValue(forKey: paneID)
             renderHoldGenerations.removeValue(forKey: paneID)
             kittyUploadScanner.forget(paneID)
+            passthroughFilter.forget(paneID)
+            passthroughCutsToLog.removeValue(forKey: paneID)
             if let kittyImageKeeping, let kittyCacheScope { kittyImageKeeping.cache.dropPane(paneID, scope: kittyCacheScope) }
         }
         let didBecomeReady = state != .ready

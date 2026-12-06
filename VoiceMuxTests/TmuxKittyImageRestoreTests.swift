@@ -107,9 +107,9 @@ final class TmuxKittyImageRestoreTests: TmuxControllerTestCase {
         XCTAssertTrue(line("kittyImages.restoreSkipped", in: store)?.contains(" reason=server_unknown") == true, log(store))
     }
 
-    /// A kept upload goes in as tmux's own lines, never inside one of them: in the middle of a line it waits for
-    /// the line's end.
-    func testAKeptPictureWaitsForTheLineInProgressToEnd() async throws {
+    /// A kept upload goes in as tmux's own lines, never inside one of them: a line still arriving is held back until
+    /// its end (`TmuxPassthroughFilter`), so the picture goes in before it and the line follows whole.
+    func testAKeptPictureGoesInBetweenTmuxsLines() async throws {
         let first = try await keptController()
         first.controller.pump(Data(Self.uploadLine.utf8))
         await drain(first.controller)
@@ -121,11 +121,11 @@ final class TmuxKittyImageRestoreTests: TmuxControllerTestCase {
         let store = clearedLog()
         let unrestored = await restore([7], in: relaunched.controller)
         XCTAssertEqual(unrestored, [])
-        XCTAssertNil(line("kittyImages.restoredFromDisk", in: store))
+        XCTAssertNotNil(line("kittyImages.restoredFromDisk", in: store), log(store))
 
         relaunched.controller.pump(Data("ne\n".utf8))
         await drain(relaunched.controller)
-        XCTAssertNotNil(line("kittyImages.restoredFromDisk", in: store), log(store))
+        XCTAssertNil(line("client.failed", in: store), log(store))
     }
 
     // MARK: Helpers

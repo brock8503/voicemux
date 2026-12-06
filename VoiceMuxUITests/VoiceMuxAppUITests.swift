@@ -4046,6 +4046,29 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
     }
 
+    /// Claude Code draws a frame while `kitty-img` uploads to the same pane, and the frame lands inside the upload:
+    /// its title and link end in `ESC \`, which read as the upload's end, and the rest of the upload showed as base64
+    /// text. The frame is taken out and drawn after the upload, so the picture shows and no base64 does.
+    @MainActor
+    func testAPictureWithAnotherProgramsFrameInsideItShowsWithNoBase64() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PICTURE"] = "23"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PICTURE_INTERLEAVED"] = "1"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        // The picture is printed two seconds into the connection; the check for a missing one waits 0.3 s.
+        RunLoop.current.run(until: Date().addingTimeInterval(4))
+        attach(app.screenshot(), named: "picture-with-frame")
+        // Had the title's `ESC \` ended the upload, the picture would be missing and the rest of it on screen.
+        XCTAssertEqual(missingPictureLogLines(), [], "the picture is missing")
+        XCTAssertEqual(logLines(of: "passthrough.foreignCut").count, 1, "the frame wasn't taken out")
+        XCTAssertTrue(
+            logLines(of: "passthrough.foreignCut").first?.contains(" pane=0 sequences=7 ") == true,
+            "\(logLines(of: "passthrough.foreignCut"))"
+        )
+    }
+
     /// A relaunch: tmux keeps no upload and the app's memory is gone with it, so picture 23 comes back from the
     /// phone's own copy, kept when it first arrived, and is never missing.
     @MainActor

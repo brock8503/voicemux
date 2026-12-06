@@ -37,7 +37,9 @@ final class TmuxPassthroughLogTests: TmuxControllerTestCase {
         ) == true, "\(lines)")
     }
 
-    func testABrokenPassthroughLogsAWarningOnceWithoutItsContent() async throws {
+    /// The app takes another program's sequence out of the chunk (`TmuxPassthroughFilter`), so the passthrough never
+    /// breaks: the log counts what was taken out, never its content.
+    func testASequenceInsideAPassthroughIsTakenOutAndLoggedWithoutItsContent() async throws {
         let harness = try await readyController(
             listWindowsBody: TmuxKittyImageCarryTests.window, expectedPaneCount: 1
         )
@@ -51,11 +53,11 @@ final class TmuxPassthroughLogTests: TmuxControllerTestCase {
         await drain(harness.controller)
 
         let lines = logLines()
-        let warnings = lines.filter { $0.contains(" passthrough.broken ") }
-        XCTAssertEqual(warnings.count, 1, "\(lines)")
-        XCTAssertTrue(warnings.first?.contains(" warning tmux passthrough.broken pane=0 breaks=1 ") == true, "\(warnings)")
-        XCTAssertTrue(warnings.first?.contains("\\e[3") == true, "the break's sequence is named: \(warnings)")
-        for secret in ["SECRET", "U0VD", "a=T"] {
+        XCTAssertEqual(lines.filter { $0.contains(" passthrough.broken ") }, [], "\(lines)")
+        let cuts = lines.filter { $0.contains(" passthrough.foreignCut ") }
+        XCTAssertEqual(cuts.count, 1, "\(lines)")
+        XCTAssertTrue(cuts.first?.hasSuffix(" info tmux passthrough.foreignCut pane=0 sequences=1 bytes=5") == true, "\(cuts)")
+        for secret in ["SECRET", "U0VD", "a=T", "[31m"] {
             XCTAssertFalse(lines.joined().contains(secret), "\(secret) reached the log: \(lines)")
         }
     }

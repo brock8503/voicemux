@@ -239,7 +239,7 @@ struct TmuxKittyUploadScanner {
     }
 
     /// The pane a `%output` or `%extended-output` line is for, and where its payload starts.
-    private static func header(_ line: [UInt8]) -> (pane: TmuxPaneID, payloadStart: Int)? {
+    static func header(_ line: [UInt8]) -> (pane: TmuxPaneID, payloadStart: Int)? {
         guard let prefix = headers.first(where: { line.starts(with: $0) }) else { return nil }
         var index = prefix.count
         var value: UInt64 = 0
