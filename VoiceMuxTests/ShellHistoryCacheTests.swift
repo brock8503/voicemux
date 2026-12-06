@@ -244,6 +244,15 @@ final class ShellHistoryCacheTests: XCTestCase {
         XCTAssertEqual(reader.lookups, 0)
     }
 
+    /// A pane that has gone is routine and logged at debug; any other failure to find a pane's shell is an error.
+    func testALookupOfAPaneThatHasGoneIsLoggedAtDebug() {
+        typealias Failure = TmuxSessionController.PaneCurrentDirectoryError
+        XCTAssertEqual(ShellHistoryCache.shellLookupFailureLevel(Failure.paneUnavailable), .debug)
+        XCTAssertEqual(ShellHistoryCache.shellLookupFailureLevel(Failure.connectionLost), .error)
+        XCTAssertEqual(ShellHistoryCache.shellLookupFailureLevel(ShellHistoryCache.TimedOut()), .error)
+        XCTAssertEqual(ShellHistoryCache.shellLookupFailureLevel(URLError(.timedOut)), .error)
+    }
+
     @MainActor private final class Reader {
         var commands: [String]
         var shells: [TmuxPaneID: String] = [:]

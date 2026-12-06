@@ -235,7 +235,8 @@ final class ShellHistoryCache: ObservableObject {
         do {
             command = try await withTimeout { try await self.paneCurrentCommand(pane) }
         } catch {
-            VoiceMuxLog.error(.terminal, "shellHistory.shellLookupFailed", error: error)
+            VoiceMuxLog.log(Self.shellLookupFailureLevel(error), .terminal, "shellHistory.shellLookupFailed", pairs: [],
+                            error: error)
             failed(pane)
             return .done
         }
@@ -268,6 +269,12 @@ final class ShellHistoryCache: ObservableObject {
             failed(pane)
         }
         return .done
+    }
+
+    /// How a failed lookup of a pane's shell is logged: a pane that has gone (closed, or not yet known while the
+    /// session attaches) is routine, so it's debug; anything else is an error.
+    nonisolated static func shellLookupFailureLevel(_ error: any Error) -> VoiceMuxLogLevel {
+        (error as? TmuxSessionController.PaneCurrentDirectoryError) == .paneUnavailable ? .debug : .error
     }
 
     /// `operation`'s result, or `TimedOut` once `timeout` passes without one.
