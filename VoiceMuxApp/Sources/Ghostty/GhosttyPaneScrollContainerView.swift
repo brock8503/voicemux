@@ -377,7 +377,8 @@ struct GhosttyPaneGridScroll: Equatable {
 
     /// The user's scroll came to rest, as `rest` takes it. Under a held redraw frame the frame on screen is a
     /// reprint's middle, and a scroll doesn't end the hold: only the place is kept, while the travel stays and a reset
-    /// or rows pushed into the history that came under the hold still apply at its end (`thaw`).
+    /// or rows pushed into the history that came under the hold still apply at its end (`thaw`). So a clear under the
+    /// hold drops a place the user picked in the grid: the hold's end follows the bottom.
     @discardableResult
     mutating func userRest(atRows: UInt64?, targetRows: UInt64?) -> Bool {
         guard isFrozen else { return rest(atRows: atRows, targetRows: targetRows) }
@@ -1168,7 +1169,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private var scrollWindowHeight: CGFloat { tallWindowHeight ?? bounds.height }
 
     /// The window the pane's place on the screen gives it now (`GhosttyPaneScrollGeometry.scrollWindowHeight`). Only
-    /// the tall screen's panes run past the screen's bottom edge, so with it off the window is the pane.
+    /// the tall screen's panes run past the screen's bottom edge, so with it off the window is the pane. The flag is
+    /// the static `TmuxClientSizePolicy.tallScreenEnabled`, the one source the screen model's copy starts from (only
+    /// tests change that copy). The pane needs no runtime switch of its own: at a factor of 1 (a split window, or a
+    /// factor setting of 1) the mapping is today's (`GhosttyPaneTallGridTests.testAtAFactorOfOneTheMappingIsTodays`).
     private func measuredScrollWindowHeight() -> CGFloat {
         guard TmuxClientSizePolicy.tallScreenEnabled, window != nil, let surface,
               TerminalTopOverscan.screenBottom > 0

@@ -88,7 +88,8 @@ final class TmuxScreenModel: ObservableObject {
     private var viewportIsStable = true
     private var lastViewportPointSize: CGSize?
     private var lastViewportScale: CGFloat?
-    /// Whether tmux's screen is taller than the one shown (`TmuxClientSizePolicy.tallScreenEnabled`); tests set it.
+    /// Whether tmux's screen is taller than the one shown: `TmuxClientSizePolicy.tallScreenEnabled`, the single
+    /// source the panes' scroll containers read too; only tests set this copy.
     var tallScreenEnabled = TmuxClientSizePolicy.tallScreenEnabled
     /// Whether the shown window shows more than one pane (split, unzoomed), which keeps the screen's own rows; nil
     /// until the first topology says. Unknown counts as split, so the attach (sent before tmux's topology comes) is
