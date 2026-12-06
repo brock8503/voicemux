@@ -56,6 +56,7 @@ struct ToolbarPanelHost: UIViewRepresentable {
             let host = UIHostingController(rootView: ToolbarPanelOverlay(
                 anchor: convert(bounds, to: window),
                 topInset: window.safeAreaInsets.top,
+                keepClear: Array(ToolbarPanelClearance.voiceOrbs.values),
                 content: panel(close),
                 dismiss: close
             ))
@@ -92,6 +93,8 @@ struct ToolbarPanelOverlay: View {
     /// The key's frame, in the window's coordinates.
     let anchor: CGRect
     let topInset: CGFloat
+    /// What the panel stands clear of, in the window's coordinates: the agent's voice orb, which draws over it.
+    var keepClear: [CGRect] = []
     let content: AnyView
     let dismiss: () -> Void
 
@@ -114,7 +117,13 @@ struct ToolbarPanelOverlay: View {
             let size = geometry.size
             let width = Self.width(for: size)
             let x = min(max(anchor.midX, Self.margin + width / 2), size.width - Self.margin - width / 2)
-            let height = min(max(0, anchor.minY - Self.gap - topInset - Self.margin), Self.maxHeight(for: size))
+            let room = { (bottom: CGFloat) in min(max(0, bottom - topInset - Self.margin), Self.maxHeight(for: size)) }
+            let onKey = anchor.minY - Self.gap
+            let bottom = Self.bottom(
+                onKey, keepingClearOf: keepClear,
+                panel: CGRect(x: x - width / 2, y: onKey - room(onKey), width: width, height: room(onKey))
+            )
+            let height = room(bottom)
             ZStack(alignment: .topLeading) {
                 Color.clear
                     .contentShape(Rectangle())
@@ -124,7 +133,7 @@ struct ToolbarPanelOverlay: View {
                     .accessibilityHidden(true)
                 content
                     .frame(width: width, height: height, alignment: .bottom)
-                    .position(x: x, y: anchor.minY - Self.gap - height / 2)
+                    .position(x: x, y: bottom - height / 2)
             }
             .onChange(of: size) { old, new in
                 // A turn; the first layout, from no size, isn't one.
@@ -135,12 +144,26 @@ struct ToolbarPanelOverlay: View {
         .accessibilityAction(.escape) { dismiss() }
     }
 
+    /// Where the panel's bottom goes: `onKey`, a gap above the key, or a gap above whatever of `keepClear` the
+    /// panel standing on the key would run over.
+    static func bottom(_ onKey: CGFloat, keepingClearOf keepClear: [CGRect], panel: CGRect) -> CGFloat {
+        keepClear.filter { !$0.isEmpty && panel.intersects($0) }.map { $0.minY - gap }.reduce(onKey, min)
+    }
+
     /// A swipe down that closes the panel.
     static func swipeDown(_ dismiss: @escaping () -> Void) -> some Gesture {
         DragGesture(minimumDistance: 20).onEnded { drag in
             if drag.translation.height > 40 { dismiss() }
         }
     }
+}
+
+/// Where things a toolbar panel stands clear of are on screen, in the window's coordinates.
+@MainActor
+enum ToolbarPanelClearance {
+    /// The agent's voice orbs by the toolbar while the agent is idle, each by the view that shows it, so one going
+    /// leaves the others.
+    static var voiceOrbs: [UUID: CGRect] = [:]
 }
 
 extension View {

@@ -74,6 +74,11 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         let panel = app.descendants(matching: .any)["terminal.shell-history.panel"]
         XCTAssertGreaterThanOrEqual(panel.frame.width, min(screen.width * 0.85, 340), "the list is \(panel.frame.width) wide")
         XCTAssertLessThanOrEqual(newest.frame.height, 44, "a one-line row is \(newest.frame.height) tall")
+        let orb = app.buttons["agent.dock.voice"]
+        if orb.exists {
+            let rows = header.frame.union(newest.frame)
+            XCTAssertFalse(rows.intersects(orb.frame), "the list runs under the voice orb: \(rows), \(orb.frame)")
+        }
 
         // Scrolling up goes back to the oldest.
         let oldest = app.buttons["command 1"]

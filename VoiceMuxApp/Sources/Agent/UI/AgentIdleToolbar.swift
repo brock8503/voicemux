@@ -13,6 +13,9 @@ struct AgentIdleToolbar: View {
     /// Nil leaves the orb disabled.
     let onVoice: (() -> Void)?
 
+    /// This toolbar's orb among `ToolbarPanelClearance.voiceOrbs`.
+    @State private var orbID = UUID()
+
     /// The composer's send button's size.
     static let orbDiameter: CGFloat = 34
     private static let spacing: CGFloat = 2
@@ -55,6 +58,11 @@ struct AgentIdleToolbar: View {
                 .accessibilityLabel("Voice")
                 .accessibilityHint("Talk to the agent hands-free.")
                 .accessibilityIdentifier(voiceIdentifier)
+                // The orb draws over the toolbar's panels (the hist key's), which stand clear of it.
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                    ToolbarPanelClearance.voiceOrbs[orbID] = frame
+                }
+                .onDisappear { ToolbarPanelClearance.voiceOrbs[orbID] = nil }
             }
             .ghosttyTouchOverflow(GhosttyTouchInsets.overflow(insets, edge: Self.padding))
             .ghosttyToolbarGroupSurface()
