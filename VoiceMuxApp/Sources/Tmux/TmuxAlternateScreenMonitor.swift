@@ -4,8 +4,10 @@ import Foundation
 /// screen's size (`TmuxClientSizePolicy.focusedPaneOnAlternateScreen`).
 ///
 /// The fork reports no alternate screen flag yet (F4), so this follows two signals. A pane surface's scroll route
-/// comes first: `altScreenCursor` is only ever the alternate screen and `viewport` only the primary one, while
-/// `mouseReport` can be either. Each route change and each change of the shown window or its panes then asks tmux
+/// comes first: `altScreenCursor` is only ever the alternate screen, so it counts at once. `viewport` is usually the
+/// primary screen, but Ghostty reports it on the alternate screen too when the program turned off DECSET 1007 or
+/// asked for mouse events that mouse reporting doesn't send, and `mouseReport` can be either; neither changes the
+/// pane's flag by itself. Each route change and each change of the shown window or its panes then asks tmux
 /// (`list-panes -F '#{pane_id} #{alternate_on}'`), whose answer is the truth; only the newest question's answer
 /// counts, so a stale reply never overrides a newer route.
 ///
@@ -81,14 +83,11 @@ final class TmuxAlternateScreenMonitor {
         ask()
     }
 
-    /// A pane surface's scroll route changed: the routes that say which screen it is take effect at once, and
-    /// tmux is asked to be sure.
+    /// A pane surface's scroll route changed: the alternate screen's own route takes effect at once, and tmux is
+    /// asked to be sure. Going to `viewport` leaves the flag for tmux's answer, as a program can leave that route
+    /// without leaving its alternate screen.
     func noteRoute(_ route: GhosttySurfaceScrollRoute, of paneID: TmuxPaneID) {
-        switch route {
-        case .altScreenCursor: alternatePanes.insert(paneID)
-        case .viewport: alternatePanes.remove(paneID)
-        case .mouseReport: break
-        }
+        if route == .altScreenCursor { alternatePanes.insert(paneID) }
         reevaluate()
         ask()
     }

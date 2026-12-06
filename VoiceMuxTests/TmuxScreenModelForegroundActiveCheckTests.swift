@@ -444,6 +444,9 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
 
         monitor.run = { _ in "%1 0\n" }
         monitor.noteRoute(.viewport, of: 1)
+        try await waitUntil("tmux's answer never took the pane off its alternate screen") {
+            await MainActor.run { model.clientSizePolicy?.focusedPaneOnAlternateScreen == false }
+        }
         clock.advance(by: 1)
         XCTAssertEqual(sent, [.init(cols: tall.columns, rows: altRows), tall.clientSize])
         await model.stop()

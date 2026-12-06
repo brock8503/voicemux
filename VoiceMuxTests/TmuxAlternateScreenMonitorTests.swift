@@ -57,7 +57,8 @@ final class TmuxAlternateScreenMonitorTests: XCTestCase {
 
         reply = "%1 0\n"
         monitor.noteRoute(.viewport, of: 1)
-        XCTAssertFalse(monitor.isShownPaneOnAlternateScreen, "the primary screen's route didn't count at once")
+        XCTAssertTrue(monitor.isShownPaneOnAlternateScreen, "the viewport's route counted before tmux answered")
+        try await waitUntil { !monitor.isShownPaneOnAlternateScreen }
 
         reply = "%1 1\n"
         monitor.noteRoute(.altScreenCursor, of: 1)
@@ -68,6 +69,27 @@ final class TmuxAlternateScreenMonitorTests: XCTestCase {
         monitor.noteRoute(.mouseReport, of: 1)
         XCTAssertTrue(monitor.isShownPaneOnAlternateScreen)
         try await waitUntil { !monitor.isShownPaneOnAlternateScreen }
+    }
+
+    /// Ghostty reports the viewport's route on the alternate screen too, when the program turns off DECSET 1007 or
+    /// asks for mouse events that aren't reported: a flip to it from the alternate screen's route changes nothing
+    /// while tmux says the pane is still there, so the client isn't resized tall and back.
+    func testTheViewportsRouteOnTheAlternateScreenKeepsItsRows() async throws {
+        var asked = 0
+        let monitor = TmuxAlternateScreenMonitor(run: { _ in asked += 1; return "%1 1\n" })
+        var changes = 0
+        monitor.onChange = { changes += 1 }
+        monitor.update(topology: topology(panes: [1], active: 1, zoomed: false))
+        monitor.noteRoute(.altScreenCursor, of: 1)
+        XCTAssertTrue(monitor.isShownPaneOnAlternateScreen)
+        XCTAssertEqual(changes, 1)
+
+        monitor.noteRoute(.viewport, of: 1)
+        XCTAssertTrue(monitor.isShownPaneOnAlternateScreen)
+        try await waitUntil { asked == 3 }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(monitor.isShownPaneOnAlternateScreen)
+        XCTAssertEqual(changes, 1, "the pane left its alternate screen and came back")
     }
 
     func testAnAnswerToAnOlderQuestionIsDropped() {
