@@ -3,8 +3,9 @@ import Foundation
 /// What a tap on the terminal's text opens: a file path or a local web address printed there. Stricter than a
 /// selection's Preview action, since a tap that finds nothing brings the keyboard up instead.
 enum TerminalPreviewTapTarget {
-    /// Punctuation that ends a sentence, trimmed from a word's end.
-    private static let trailingPunctuation: Set<Character> = [".", ",", ":", ";", "!", "?", ")", "]", "'", "\""]
+    /// Punctuation that ends a sentence, trimmed from a word's end, and a shell's `&` or `&&` glued to a command's
+    /// last word (`./build.sh&`). An address keeps an `&` in its query: it is found whole before this applies.
+    private static let trailingPunctuation: Set<Character> = [".", ",", ":", ";", "!", "?", ")", "]", "'", "\"", "&"]
 
     /// The preview a tap on `word` opens, if it reads as a file path or a local web address.
     /// `explicitTarget` is a hyperlink's destination the program printed (OSC 8), which is taken as it is.

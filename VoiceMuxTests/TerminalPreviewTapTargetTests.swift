@@ -185,4 +185,61 @@ final class TerminalPreviewTapTargetTests: XCTestCase {
         }
         XCTAssertEqual(candidate("docs/setup.md?")?.path, .relative("docs/setup.md"), "a question ending a sentence")
     }
+
+    // MARK: A command run in the background
+
+    /// What a tap on the word at `columns` of `line` opens, the word being the run of non-blank characters there,
+    /// as Ghostty finds it.
+    private func tapInLine(_ line: String, _ columns: ClosedRange<Int>) -> String? {
+        let characters = Array(line)
+        let word = String(characters[columns])
+        return TerminalTapTarget.resolve(
+            word: word,
+            from: Cell(row: 0, column: columns.lowerBound),
+            to: Cell(row: 0, column: columns.upperBound),
+            rows: [line],
+            columns: 60
+        )?.candidate.selectionText
+    }
+
+    /// The columns of `word`, the `occurrence`th time it is in `line`.
+    private func columns(of word: String, in line: String, occurrence: Int = 1) -> ClosedRange<Int> {
+        var from = line.startIndex
+        var range = line.range(of: word)!
+        for _ in 1..<occurrence {
+            from = range.upperBound
+            range = line.range(of: word, range: from..<line.endIndex)!
+        }
+        let start = line.distance(from: line.startIndex, to: range.lowerBound)
+        return start...(start + word.count - 1)
+    }
+
+    /// A path or address before a background `&` or an `&&` opens without them, a space between or not.
+    func testAPathBeforeAnAmpersandOpensWithoutIt() {
+        let cases: [(line: String, word: String, occurrence: Int, opens: String)] = [
+            ("./build.sh &", "./build.sh", 1, "./build.sh"),
+            ("~/x/app.log &", "~/x/app.log", 1, "~/x/app.log"),
+            ("tail -f /tmp/app.log &", "/tmp/app.log", 1, "/tmp/app.log"),
+            ("./build.sh & ./main.swift &", "./build.sh", 1, "./build.sh"),
+            ("./build.sh & ./main.swift &", "./main.swift", 1, "./main.swift"),
+            ("/tmp/report.txt && echo ok", "/tmp/report.txt", 1, "/tmp/report.txt"),
+            ("./build.sh&", "./build.sh&", 1, "./build.sh"),
+            ("/tmp/report.txt&& echo ok", "/tmp/report.txt&&", 1, "/tmp/report.txt"),
+            ("http://localhost:8765/ &", "http://localhost:8765/", 1, "http://localhost:8765/"),
+        ]
+        for item in cases {
+            let span = columns(of: item.word, in: item.line, occurrence: item.occurrence)
+            XCTAssertEqual(tapInLine(item.line, span), item.opens, "\(item.line): a tap on \(item.word)")
+            XCTAssertEqual(candidate(item.word)?.selectionText, item.opens, "\(item.word) alone")
+        }
+    }
+
+    /// An address keeps an `&` inside its query.
+    func testAnAddressKeepsAnAmpersandInItsQuery() {
+        let line = "open http://localhost:8765/?a=1&b=2 &"
+        XCTAssertEqual(
+            tapInLine(line, columns(of: "http://localhost:8765/?a=1&b=2", in: line)),
+            "http://localhost:8765/?a=1&b=2"
+        )
+    }
 }
