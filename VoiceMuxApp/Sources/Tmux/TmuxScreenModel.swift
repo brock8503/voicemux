@@ -63,6 +63,8 @@ final class TmuxScreenModel: ObservableObject {
     private var topChromeObservation: AnyCancellable?
     /// How far the keyboard covers this session's terminal while its screen is in front (`noteBottomCover`).
     private var bottomCover: CGFloat = 0
+    /// The active pane's flag the client size was last worked out for (`noteActivePaneAlternateScreen`).
+    private var isActivePaneOnAlternateScreen = false
     /// A pane's `@voicemux-hist` changed (empty when its shell has no hook), or Enter went to it: the session's
     /// shell history reads it again.
     var onShellHistoryBump: ((TmuxPaneID, String) -> Void)?
@@ -233,15 +235,14 @@ final class TmuxScreenModel: ObservableObject {
             guard let controller = session?.controller else { throw CancellationError() }
             return try await controller.run(command)
         }
-        // A full-screen program gets the rows above the toolbar, and leaving it the tall rows, through the settling
-        // wait as any new size.
-        // A full-screen program gets the rows above the toolbar, and above the keyboard while it is up, and leaving
-        // it the shell's rows, through the settling wait as any new size.
-        alternateScreenMonitor.onChange = { [weak self] in self?.resubmitClientSize() }
+        // A full-screen program in the active pane gets the rows above the toolbar, and above the keyboard while it
+        // is up, and leaving it the shell's rows, through the settling wait as any new size.
+        alternateScreenMonitor.onChange = { [weak self] in self?.noteActivePaneAlternateScreen() }
         // Every full-screen program, the tall screen on or off, is shown from its top with no slide.
         alternateScreenMonitor.onPanesChange = { [weak self] in
             guard let self else { return }
             self.terminalScreenAdapter.setAlternatePanes(self.alternateScreenMonitor.alternatePaneIDs)
+            self.noteActivePaneAlternateScreen()
         }
         // A clear on a full-screen program's screen is its repaint, not a reprint to hold the frame over.
         alternateScreenMonitor.onAnswer = { [weak self] flags in
@@ -256,12 +257,14 @@ final class TmuxScreenModel: ObservableObject {
                 // change, the second resubmit asks for the same size, and the settling wait sends it once.
                 if self.tallScreenEnabled { self.updateShownWindowSplit(topology) }
                 self.alternateScreenMonitor.update(topology: topology)
+                // Another pane made active in a split can be the one on its alternate screen, or not.
+                self.noteActivePaneAlternateScreen()
             }
         // The top chrome moves tmux's first row with no new viewport size: a full-screen program's rows follow it.
         topChromeObservation = NotificationCenter.default.publisher(for: TerminalTopOverscan.didChange)
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, self.alternateScreenMonitor.isShownPaneOnAlternateScreen else { return }
+                    guard let self, self.alternateScreenMonitor.isActivePaneOnAlternateScreen else { return }
                     self.resubmitClientSize()
                 }
             }
@@ -425,7 +428,7 @@ final class TmuxScreenModel: ObservableObject {
                 enabled: tallScreenEnabled
             ),
             altRows: altRowsAboveKeyboard,
-            focusedPaneOnAlternateScreen: alternateScreenMonitor.isShownPaneOnAlternateScreen,
+            focusedPaneOnAlternateScreen: alternateScreenMonitor.isActivePaneOnAlternateScreen,
             isSplit: shownWindowIsSplit ?? carriedWindowIsSplit ?? true,
             isKeyboardCovering: bottomCover > 0
         )
@@ -454,7 +457,16 @@ final class TmuxScreenModel: ObservableObject {
         let points = points.isFinite ? max(points, 0) : 0
         guard points != bottomCover else { return }
         bottomCover = points
-        guard alternateScreenMonitor.isShownPaneOnAlternateScreen else { return }
+        guard alternateScreenMonitor.isActivePaneOnAlternateScreen else { return }
+        resubmitClientSize()
+    }
+
+    /// The shown window's active pane went to or left its alternate screen (`isActivePaneOnAlternateScreen`): its
+    /// size goes again. Asked on every change of the panes' flags or the topology; only a change resubmits.
+    private func noteActivePaneAlternateScreen() {
+        let now = alternateScreenMonitor.isActivePaneOnAlternateScreen
+        guard now != isActivePaneOnAlternateScreen else { return }
+        isActivePaneOnAlternateScreen = now
         resubmitClientSize()
     }
 

@@ -49,6 +49,20 @@ final class TmuxAlternateScreenMonitorTests: XCTestCase {
         XCTAssertEqual(changes, 2)
     }
 
+    /// In a split, a full-screen program in a pane that isn't active leaves the client size to the active pane (the
+    /// keyboard doesn't reflow the shell beside it); made active, or zoomed on, its flag is the active pane's.
+    func testOnlyTheActivePanesAlternateScreenIsTheActivePanes() async throws {
+        let monitor = TmuxAlternateScreenMonitor(run: { _ in "%1 0\n%2 1\n" })
+        monitor.update(topology: topology(panes: [1, 2], active: 1, zoomed: false))
+        try await waitUntil { monitor.isShownPaneOnAlternateScreen }
+        XCTAssertFalse(monitor.isActivePaneOnAlternateScreen, "the shell pane is active")
+        monitor.update(topology: topology(panes: [1, 2], active: 2, zoomed: false))
+        try await waitUntil { monitor.isActivePaneOnAlternateScreen }
+        monitor.update(topology: topology(panes: [1, 2], active: 1, zoomed: true))
+        try await waitUntil { !monitor.isShownPaneOnAlternateScreen }
+        XCTAssertFalse(monitor.isActivePaneOnAlternateScreen)
+    }
+
     /// Each pane's own flag is told as it changes, even when the window as a whole stays on or off its alternate
     /// screen, so each pane's surface shows a full-screen program from its top.
     func testEachPanesFlagIsToldAsItChanges() async throws {

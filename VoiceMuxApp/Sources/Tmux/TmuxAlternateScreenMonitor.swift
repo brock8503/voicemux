@@ -64,6 +64,14 @@ final class TmuxAlternateScreenMonitor {
 
     /// Whether a pane the screen shows is on its alternate screen.
     private(set) var isShownPaneOnAlternateScreen = false
+
+    /// Whether the shown window's active pane (the only one a zoomed window shows) is on its alternate screen: the
+    /// pane whose rows the client size gives a full-screen program. In a split, a program in another pane leaves
+    /// the size alone, so the keyboard doesn't reflow the shell beside it.
+    var isActivePaneOnAlternateScreen: Bool {
+        guard let active = shownActivePaneID else { return isShownPaneOnAlternateScreen }
+        return alternatePanes.contains(active)
+    }
     private var alternatePanes: Set<TmuxPaneID> = [] {
         didSet { if alternatePanes != oldValue { onPanesChange?() } }
     }
