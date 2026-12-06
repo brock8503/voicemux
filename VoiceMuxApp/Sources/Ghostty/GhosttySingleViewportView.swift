@@ -685,11 +685,21 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     /// screen's own viewport has them, not the kept terminal's, so each is on screen once.
     private func placeRedrawProbes() {
         guard !reclaimsSurfaces else { return }
-        for (index, probe) in [paneRowsProbe, paneDocumentProbe, logEventsProbe].enumerated() {
+        var probes = [paneRowsProbe, paneDocumentProbe, logEventsProbe]
+        if GhosttyScrollFrameProbe.isEnabled {
+            probes.append(scrollOracleProbe)
+            GhosttyScrollFrameProbe.shared.start { [weak self] in self?.focusedContainer }
+        }
+        for (index, probe) in probes.enumerated() {
             probe.frame = CGRect(x: CGFloat(index), y: 0, width: 1, height: 1)
             if probe.superview !== self { addSubview(probe) }
         }
     }
+
+    /// The scroll soak's oracle report (`GhosttyScrollFrameProbe`).
+    private lazy var scrollOracleProbe = GhosttyTestingProbeView(
+        identifier: "terminal.scroll.oracle", label: "Scroll oracle"
+    ) { GhosttyScrollFrameProbe.shared.report }
 
     /// The focused pane's container, or the only one.
     private var focusedContainer: GhosttyPaneScrollContainerView? {

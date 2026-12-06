@@ -81,7 +81,12 @@ struct GhosttyScrollToBottomButtonView: View {
     var body: some View {
         ZStack {
             if isVisible {
-                Button(action: action) {
+                Button {
+                    #if DEBUG
+                    GhosttyScrollFrameProbe.shared.noteUserAction()
+                    #endif
+                    action()
+                } label: {
                     Image(systemName: "arrow.down.circle.fill")
                         .font(.system(size: 30))
                         // A solid disc in the secondary color with the arrow cut in the background's, so it reads

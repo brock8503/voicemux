@@ -229,6 +229,7 @@ final class VoiceMuxLogTestTap: @unchecked Sendable {
         "clientSize.policy",
         "kittyImage.notReceived", "kittyImages.carried", "kittyImages.carrySkipped",
         "kittyImages.restoredFromDisk", "kittyImages.restoreSkipped",
+        "pane.paused",
     ]
     /// How many lines are kept; the oldest go first.
     static let limit = 150
@@ -252,6 +253,11 @@ final class VoiceMuxLogTestTap: @unchecked Sendable {
             lines.append("\(count) \(name)\(values)")
             if lines.count > Self.limit { lines.removeFirst(lines.count - Self.limit) }
         }
+    }
+
+    /// The number of the last event recorded, 0 before the first.
+    var lastNumber: Int {
+        lock.withLock { count }
     }
 
     /// The kept lines, oldest first, one per line: `<number> <event> key=value…`.

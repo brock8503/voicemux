@@ -1,0 +1,175 @@
+import XCTest
+@testable import VoiceMux
+
+/// The scroll soak's oracles find each way the picture can go wrong under the user, and nothing the user did.
+final class GhosttyScrollFrameOracleTests: XCTestCase {
+    private typealias Frame = GhosttyScrollFrame
+
+    /// Frames 60 a second, from `start`, one per element of `lines`, in the history unless given.
+    private func frames(
+        _ lines: [Int?], start: Double = 10, region: Frame.Region = .history, blank: [Int]? = nil,
+        touching: Bool = false
+    ) -> [Frame] {
+        lines.enumerated().map { index, line in
+            Frame(
+                time: start + Double(index) / 60, topLine: line, fromTop: Double(line ?? 0), region: region,
+                blankRows: blank?[index] ?? 0, visibleRows: 44, touching: touching
+            )
+        }
+    }
+
+    private func run(_ frames: [Frame]) -> GhosttyScrollFrameOracle {
+        var oracle = GhosttyScrollFrameOracle()
+        for frame in frames { oracle.observe(frame) }
+        oracle.finish()
+        return oracle
+    }
+
+    func testAStillPictureInTheHistoryHasNothingToReport() {
+        let oracle = run(frames(Array(repeating: 500, count: 120)))
+        XCTAssertEqual(oracle.failureCount, 0, oracle.report)
+        XCTAssertEqual(oracle.frameCount, 120)
+    }
+
+    func testAMoveInTheHistoryWithTheUserIdleIsUnsolicited() {
+        let oracle = run(frames(Array(repeating: 500, count: 60) + Array(repeating: 503, count: 60)))
+        XCTAssertEqual(oracle.counts[.unsolicited], 1, oracle.report)
+        let violation = oracle.violations.first
+        XCTAssertEqual(violation?.frame, 60)
+        XCTAssertEqual(violation?.detail, "line 500 to line 503 (+3 lines)")
+        // Six frames before it, it, and six after.
+        XCTAssertEqual(violation?.window.count, 13, oracle.report)
+        XCTAssertTrue(oracle.report.contains("! unsolicited frame=60"), oracle.report)
+    }
+
+    func testTheUsersOwnScrollMovesThePictureFreely() {
+        let oracle = run(frames(Array(400..<480), touching: true))
+        XCTAssertEqual(oracle.failureCount, 0, oracle.report)
+    }
+
+    func testAMoveJustAfterTheScrollIsASettleNotAFailure() {
+        var scroll = frames(Array(400..<430), touching: true)
+        // Ten frames (167 ms) after the finger lifts, the place snaps two lines.
+        let rest = frames(Array(repeating: 429, count: 10) + Array(repeating: 431, count: 30), start: scroll.last!.time + 1 / 60)
+        scroll += rest
+        let oracle = run(scroll)
+        XCTAssertEqual(oracle.counts[.settle], 1, oracle.report)
+        XCTAssertEqual(oracle.failureCount, 0, oracle.report)
+    }
+
+    func testAMoveInTheLiveGridIsDriftNotAFailure() {
+        let oracle = run(frames(Array(repeating: 900, count: 40) + Array(repeating: 901, count: 40), region: .grid))
+        XCTAssertEqual(oracle.counts[.gridDrift], 1, oracle.report)
+        XCTAssertEqual(oracle.failureCount, 0, oracle.report)
+    }
+
+    func testOutputMovesThePictureAtTheBottom() {
+        let oracle = run(frames(Array(900..<960), region: .bottom))
+        XCTAssertEqual(oracle.failureCount, 0, oracle.report)
+    }
+
+    func testGoingToTheBottomWithTheUserIdleIsAJump() {
+        let oracle = run(frames(Array(repeating: 500, count: 40)) + frames(Array(repeating: 958, count: 20), start: 11, region: .bottom))
+        XCTAssertEqual(oracle.counts[.jumpToBottom], 1, oracle.report)
+        XCTAssertEqual(oracle.counts[.unsolicited, default: 0], 0, "a jump is counted once: \(oracle.report)")
+    }
+
+    func testATopLineThatGoesAwayAndComesBackIsAFlicker() {
+        let lines: [Int?] = Array(repeating: 500, count: 30) + [520, 520] + Array(repeating: 500, count: 30)
+        let oracle = run(frames(lines))
+        XCTAssertEqual(oracle.counts[.flicker], 1, oracle.report)
+        XCTAssertTrue(
+            oracle.violations.contains {
+                $0.kind == .flicker && $0.detail == "top line moved 20.00 line(s) for 2 frame(s), back to +0.00 (history)"
+            },
+            oracle.report
+        )
+    }
+
+    func testATopLineAwayForLongerIsNoFlicker() {
+        let lines: [Int?] = Array(repeating: 500, count: 30) + Array(repeating: 520, count: 4) + Array(repeating: 500, count: 30)
+        let oracle = run(frames(lines))
+        XCTAssertEqual(oracle.counts[.flicker, default: 0], 0, oracle.report)
+    }
+
+    func testRowsBlankForAFrameAreAFlash() {
+        var blank = Array(repeating: 0, count: 61)
+        blank[30] = 12
+        let oracle = run(frames(Array(repeating: 500, count: 61), blank: blank))
+        XCTAssertEqual(oracle.counts[.blankFlash], 1, oracle.report)
+    }
+
+    func testRowsThatStayBlankAreNoFlash() {
+        let blank = Array(repeating: 0, count: 30) + Array(repeating: 5, count: 31)
+        let oracle = run(frames(Array(repeating: 500, count: 61), blank: blank))
+        XCTAssertEqual(oracle.counts[.blankFlash, default: 0], 0, oracle.report)
+    }
+
+    func testAReflowMayMoveThePicture() {
+        var moved = frames(Array(repeating: 500, count: 30) + Array(repeating: 510, count: 30))
+        moved[30].reflowing = true
+        let oracle = run(moved)
+        XCTAssertEqual(oracle.failureCount, 0, oracle.report)
+    }
+
+    func testWithoutLineNumbersTheRowsFromTheTopTellAMove() {
+        var still = frames(Array(repeating: nil, count: 60))
+        for index in still.indices { still[index].fromTop = index < 30 ? 120 : 140.5 }
+        let oracle = run(still)
+        XCTAssertEqual(oracle.counts[.unsolicited], 1, oracle.report)
+        XCTAssertEqual(oracle.violations.first?.detail, "row 120.0 to row 140.5 (+20.5 rows)")
+    }
+
+    func testTheKeptViolationsStopAtTheLimitButTheCountsGoOn() {
+        var lines: [Int?] = []
+        for step in 0..<100 { lines += Array(repeating: 500 + step, count: 40) }
+        let oracle = run(frames(lines))
+        XCTAssertEqual(oracle.counts[.unsolicited], 99)
+        XCTAssertEqual(oracle.violations.count, 60)
+    }
+
+    /// The user's recording (cut 17): at rest at the bottom, with Claude Code streaming above its live region, the
+    /// content jumps down about two rows for a frame or two, then back.
+    func testADipAtTheBottomWhileLinesStreamIsAFlicker() {
+        var lines: [Int?] = (0..<120).map { 900 + $0 / 6 }
+        lines[60] = 908
+        lines[61] = 908
+        let oracle = run(frames(lines, region: .bottom))
+        XCTAssertEqual(oracle.counts[.flicker], 1, oracle.report)
+        XCTAssertEqual(oracle.violations.first { $0.kind == .flicker }?.frame, 62, oracle.report)
+    }
+
+    func testLinesStreamingAtTheBottomAreNoFlicker() {
+        let oracle = run(frames((0..<240).map { 900 + $0 / 2 }, region: .bottom))
+        XCTAssertEqual(oracle.failureCount, 0, oracle.report)
+    }
+
+    func testThePictureMovingPartOfARowAndBackIsABounce() {
+        var still = frames(Array(repeating: nil, count: 60), region: .bottom)
+        for index in still.indices { still[index].fromTop = (30..<35).contains(index) ? 120.4 : 120 }
+        let oracle = run(still)
+        XCTAssertEqual(oracle.counts[.bounce], 1, oracle.report)
+        XCTAssertEqual(oracle.counts[.flicker, default: 0], 0, "no line numbers, no line flicker")
+    }
+
+    func testABounceUnderTheFingerIsTheUsers() {
+        var moving = frames(Array(repeating: nil, count: 60), region: .bottom, touching: true)
+        for index in moving.indices { moving[index].fromTop = (30..<35).contains(index) ? 120.4 : 120 }
+        XCTAssertEqual(run(moving).failureCount, 0)
+    }
+
+    func testGoingIntoTheHistoryWithTheUserIdleIsAJumpUp() {
+        let oracle = run(frames(Array(repeating: 958, count: 30), region: .bottom) + frames(Array(repeating: 12, count: 30), start: 11))
+        XCTAssertEqual(oracle.counts[.jumpUp], 1, oracle.report)
+    }
+
+    func testAnAlternateScreenOffTheTopForAWhileIsMislaidOnce() {
+        var shown = frames(Array(repeating: nil, count: 80), region: .bottom)
+        for index in shown.indices { shown[index].alternateTopRow = (10..<70).contains(index) ? 7 : 0 }
+        let oracle = run(shown)
+        XCTAssertEqual(oracle.counts[.altMislaid], 1, oracle.report)
+        var brief = frames(Array(repeating: nil, count: 80), region: .bottom)
+        for index in brief.indices { brief[index].alternateTopRow = (10..<15).contains(index) ? 7 : 0 }
+        XCTAssertEqual(run(brief).counts[.altMislaid, default: 0], 0, "a few frames while it lays out are fine")
+    }
+}

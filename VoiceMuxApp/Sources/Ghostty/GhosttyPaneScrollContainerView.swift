@@ -848,6 +848,48 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             + "gridRest=\(points(surface.flatMap { grid in grid.gridScroll.restRows.map { CGFloat($0) * cellHeight(for: grid) } } ?? -1));"
             + "slideRest=\(points(surface.flatMap { pane in pane.gridScroll.slideRestRows.map { CGFloat($0) * cellHeight(for: pane) } } ?? -1))"
     }
+
+    /// For the scroll soak (`GhosttyScrollFrameProbe`): the picture this frame, read from the terminal's viewport rows
+    /// and where the pane's visible part falls on them. Nil with no surface; `picture` nil while a synchronized update
+    /// keeps the terminal from drawing, when the screen still shows the frame before.
+    func scrollFrameForTesting(time: Double) -> (frame: GhosttyScrollFrame, hasPicture: Bool, layout: String)? {
+        guard let surface else { return nil }
+        let state = surface.scrollState
+        let cell = max(cellHeight(for: surface), 1)
+        // The visible part: from the container's top to the cover's top (the keyboard and the composer).
+        let top = convert(CGPoint(x: 0, y: 0), to: surface.view).y
+        let bottom = convert(CGPoint(x: 0, y: max(bounds.height - coverHeight, 1)), to: surface.view).y
+        var frame = GhosttyScrollFrame(
+            time: time, topLine: nil, fromTop: Double(state.offset) + Double(top / cell), region: .grid,
+            blankRows: 0, visibleRows: 0,
+            touching: isUserViewportScrolling || scrollView.isTracking || scrollView.isDragging || isPhysicsGestureActive
+                || physicsScrollView.isTracking || physicsScrollView.isDragging,
+            decelerating: scrollView.isDecelerating || physicsScrollView.isDecelerating,
+            held: surface.redrawSettleFrame != nil
+        )
+        let layout = "\(Int(bounds.width))x\(Int(bounds.height))/\(state.len)"
+        guard let rows = surface.readViewportRowsForTesting(), !rows.isEmpty else { return (frame, false, layout) }
+        let first = min(max(Int(floor(top / cell)), 0), rows.count - 1)
+        let last = min(max(Int(ceil(bottom / cell)) - 1, first), rows.count - 1)
+        let visible = rows[first...last]
+        frame.visibleRows = visible.count
+        frame.blankRows = visible.filter { $0.allSatisfy(\.isWhitespace) }.count
+        frame.topLine = Self.lineNumber(in: rows[first])
+        // A simulated alternate screen's first row (`SimulatedTmuxServer.alternateTopMarker`), which belongs at the
+        // picture's top.
+        frame.alternateTopRow = rows.firstIndex { $0.hasPrefix(SimulatedTmuxServer.alternateTopMarker) }.map { $0 - first }
+        let lastContent = rows.lastIndex { !$0.allSatisfy(\.isWhitespace) } ?? 0
+        let inHistory = state.total > state.len && state.offset < state.total - state.len
+        frame.region = inHistory ? .history : (last >= lastContent ? .bottom : .grid)
+        return (frame, true, layout)
+    }
+
+    /// The number of a numbered line the simulated server prints (`pane N line K`), from the row's first `line K`.
+    static func lineNumber(in row: String) -> Int? {
+        guard let range = row.range(of: "line ") else { return nil }
+        let digits = row[range.upperBound...].prefix { $0.isNumber }
+        return Int(digits)
+    }
 #endif
 
     func detachSurfaceIfNeeded(_ surface: GhosttyManagedSurface) {
