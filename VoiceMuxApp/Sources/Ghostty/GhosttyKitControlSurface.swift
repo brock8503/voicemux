@@ -410,14 +410,7 @@ final class GhosttyKitControlSurface {
         var count = 0
         let result = ghostty_terminal_surface_missing_images(handle, &boxes, boxes.count, &count)
         guard result == GHOSTTY_TERMINAL_SURFACE_RESULT_OK else { return nil }
-        return boxes.prefix(min(count, limit)).map {
-            GhosttyMissingImage(
-                imageID: $0.image_id,
-                row: Int($0.row) + Int(topOverscanRows),
-                columns: Int($0.col)..<Int($0.col + $0.cols),
-                rowCount: Int($0.rows)
-            )
-        }
+        return boxes.prefix(min(count, limit)).map { GhosttyMissingImage($0, topOverscanRows: Int(topOverscanRows)) }
     }
 
     /// Copies the Kitty image placed under the point, in the view's points; nil on a miss.
@@ -756,4 +749,17 @@ struct GhosttyMissingImage: Equatable {
     let row: Int
     let columns: Range<Int>
     let rowCount: Int
+}
+
+extension GhosttyMissingImage {
+    /// From the terminal's box, whose rows count from the top of the screen it drew, below `topOverscanRows`.
+    /// The box's numbers are 32-bit, so they are made Int before they are added.
+    init(_ box: ghostty_terminal_missing_image_s, topOverscanRows: Int) {
+        self.init(
+            imageID: box.image_id,
+            row: Int(box.row) + topOverscanRows,
+            columns: Int(box.col)..<Int(box.col) + Int(box.cols),
+            rowCount: Int(box.rows)
+        )
+    }
 }
