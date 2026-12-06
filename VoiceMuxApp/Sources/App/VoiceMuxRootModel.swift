@@ -2007,6 +2007,10 @@ final class VoiceMuxRootModel: ObservableObject {
         source: TerminalReconnectSource
     ) {
         guard let currentSession = VoiceMuxActiveSessionCollection.session(id, in: activeSessions) else {
+            // The session closed under the button (or another screen's), so there is nothing to reconnect.
+            logger.log(.error, .reconnect, "reconnect.failed", [
+                "session": VoiceMuxReconnectLog.sessionTag(id), "source": source.traceLabel,
+            ], error: ReconnectError.sessionNotOpen)
             state = .library
             return
         }
@@ -2037,6 +2041,9 @@ final class VoiceMuxRootModel: ObservableObject {
             source: source,
             in: activeSessions
         ) else {
+            logger.log(.error, .reconnect, "reconnect.failed", [
+                "session": VoiceMuxReconnectLog.sessionTag(id), "source": source.traceLabel,
+            ], error: ReconnectError.sessionNotOpen)
             state = .library
             return
         }
@@ -2057,6 +2064,13 @@ final class VoiceMuxRootModel: ObservableObject {
         )
     }
 
+    /// Why a reconnect didn't start.
+    enum ReconnectError: LocalizedError {
+        /// The session isn't open any more.
+        case sessionNotOpen
+
+        var errorDescription: String? { "The session to reconnect isn't open." }
+    }
 
     /// A session that was on screen keeps its last screen while it reconnects: the previous terminal itself, its
     /// connection shut, so it can still be scrolled, or a picture of it when there is no terminal to keep. A
