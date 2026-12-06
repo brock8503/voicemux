@@ -356,6 +356,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             onPinchZoom: pinchZoomHandler,
                             onResizePane: resizePaneHandler,
                             onImageTap: { surfaceID, image in
+                                // Its drawer can't show over the attachment drawer; SwiftUI would show it on its own
+                                // once that one closed.
+                                guard attachmentPreviewRequest == nil else { return }
                                 terminalImagePreview.open(surfaceID: surfaceID, image: image)
                             },
                             sendKeyEventToSurface: { event, surfaceID in

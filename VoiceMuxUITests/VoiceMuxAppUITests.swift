@@ -4311,6 +4311,46 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 5), "With no drawer up, the path previews.")
     }
 
+    /// The same for a tap on a picture: with an attachment drawer up it opens nothing, then or once the drawer
+    /// closes. The simulated pane draws a small pink picture under its first line, just above the cursor, so the keyboard
+    /// doesn't slide it away.
+    @MainActor
+    func testATapOnAPictureWhileADrawerIsUpOpensNoPreviewLater() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PICTURE"] = "23"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        XCTAssertTrue(app.otherElements["terminal.screen"].firstMatch.waitForExistence(timeout: 10))
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        let picture = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 50, dy: 176))
+
+        app.buttons["terminal.composer.toggle"].tap()
+        let field = app.textViews["terminal.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        pasteSolidPicture(.red, into: field)
+        let chip = app.buttons["Preview Pasted image"]
+        XCTAssertTrue(waitUntil(chip, isEnabled: true, timeout: 10))
+        chip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let pager = app.descendants(matching: .any)["terminal.attachments.preview.pager"].firstMatch
+        XCTAssertTrue(pager.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(pager.frame.minY, 300, "The drawer is at half height, below the picture.")
+
+        picture.tap()
+        attach(app.screenshot(), named: "picture-tapped-under-drawer")
+        let preview = app.descendants(matching: .any)["terminal.imagePreview"].firstMatch
+        XCTAssertFalse(preview.waitForExistence(timeout: 2), "A picture preview opened over the drawer.")
+
+        app.buttons["terminal.attachments.preview.close"].firstMatch.tap()
+        XCTAssertTrue(pager.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(preview.waitForExistence(timeout: 3), "The tap's preview opened once the drawer closed.")
+
+        picture.tap()
+        attach(app.screenshot(), named: "picture-tapped")
+        XCTAssertTrue(preview.waitForExistence(timeout: 5), "With no drawer up, the picture previews.")
+    }
+
     @MainActor
     private func assertATapOnAWrappedPathPreviewsTheWholePath(wrapsItself: Bool) throws {
         let folder = Self.wrappedPathFolder
