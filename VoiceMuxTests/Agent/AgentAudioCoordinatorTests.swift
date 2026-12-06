@@ -103,11 +103,12 @@ import XCTest
         let harness = makeHarness(isDictating: true)
 
         await harness.coordinator.startVoice()
+        let live = await agentWaitUntil { harness.session.phase == .live }
 
         XCTAssertEqual(harness.log.entries, ["finishDictation", "teardown", "permission", "start"])
         XCTAssertEqual(harness.transport.log.first, "start(voice)")
         XCTAssertEqual(harness.session.mode, .voice)
-        XCTAssertEqual(harness.session.phase, .live)
+        XCTAssertTrue(live)
     }
 
     func testVoiceStartWithoutDictationDoesNotFinishIt() async {

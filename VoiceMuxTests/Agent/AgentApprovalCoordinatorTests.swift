@@ -307,7 +307,8 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
 
             await h.session.end()
             await h.session.launch(mode: .text)
-            XCTAssertEqual(h.session.phase, .live)
+            let live = await agentWaitUntil { h.session.phase == .live }
+            XCTAssertTrue(live, answer)
             gate.open()
             await sending.value
 
