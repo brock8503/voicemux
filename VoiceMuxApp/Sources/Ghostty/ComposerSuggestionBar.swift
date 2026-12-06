@@ -1,9 +1,9 @@
 import UIKit
 
 /// The spelling choices for a tapped word, in a capsule floating on top of the keyboard, as iOS 26's form
-/// accessory bar does: the word as typed first, in quotes, then its replacements, in slots a third of the capsule
-/// wide split by hairlines. Nothing is picked out until a finger is on a slot, which then takes a key's colour,
-/// the hairlines beside it hiding; lifting on it picks it. More than three scroll sideways under the finger, the
+/// accessory bar does, in the keyboard's own key colour: the word as typed first, in quotes, then its replacements,
+/// in slots a third of the capsule wide split by hairlines. Nothing is picked out until a finger is on a slot, which
+/// then takes a pressed key's colour, the hairlines beside it hiding; lifting on it picks it. More than three scroll sideways under the finger, the
 /// next peeking in at the edge, so the capsule is never wider than the screen.
 final class ComposerSuggestionBar: UIInputView {
     /// The capsule's height, the gap above it, and the gap between it and the keyboard.
@@ -155,19 +155,27 @@ final class ComposerSuggestionBar: UIInputView {
         }
     }
 
-    /// The words: the label a little softened, as the keyboard draws its own.
+    /// The words, as the keys write theirs.
     private static let ink = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.86) : UIColor(white: 0, alpha: 0.8)
+        traits.userInterfaceStyle == .dark ? .white : .black
     }
 
     /// The hairlines between slots.
     private static let divider = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.16) : UIColor(white: 0, alpha: 0.12)
+        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.16) : UIColor(white: 0, alpha: 0.14)
     }
 
-    /// A slot under a finger: a key's colour.
-    private static let pressed = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.2) : UIColor(white: 1, alpha: 0.9)
+    /// A slot under a finger: a pressed key's colour.
+    private static let pressed = ComposerKeyboardColors.pressedKey
+
+    /// Draws in the keyboard's appearance: `.dark` or `.light`, or for `.default` the style of the text view it
+    /// types into, `style`, which the keyboard follows then. The bar's own window needn't have that style.
+    func matchKeyboard(_ appearance: UIKeyboardAppearance, style: UIUserInterfaceStyle) {
+        overrideUserInterfaceStyle = switch appearance {
+        case .dark: .dark
+        case .light: .light
+        default: style
+        }
     }
 
     /// How far a pressed slot's key colour stands in from the capsule's edge.
@@ -188,7 +196,7 @@ final class ComposerSuggestionBar: UIInputView {
         reportPlacement()
         let frame = capsuleFrame
         capsule.frame = frame
-        // In the capsule's own bounds: its effect view takes its frame only in the capsule's layout, after this.
+        // In the capsule's own bounds: its content view takes its frame only in the capsule's layout, after this.
         scrollView.frame = CGRect(origin: .zero, size: frame.size)
         let width = scrollView.bounds.width
         let across = buttons.count > Int(Self.slotsAcross) ? Self.slotsAcrossWithMore : Self.slotsAcross
@@ -256,29 +264,39 @@ private final class ComposerSuggestionScrollView: UIScrollView {
     override func touchesShouldCancel(in view: UIView) -> Bool { true }
 }
 
-/// The capsule: iOS 26's glass where there is some, else a blur of what's behind with a hairline rim and a soft
-/// shadow, its ends fully round.
+/// The system keyboard's colours, as its keys and its background draw them, dark and light.
+enum ComposerKeyboardColors {
+    /// A letter key.
+    static let key = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(voicemuxHex: 0x464549) : .white
+    }
+
+    /// A key under a finger.
+    static let pressedKey = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(voicemuxHex: 0x6B6B6E) : UIColor(voicemuxHex: 0xC9CCD3)
+    }
+
+    /// The shadow along a key's foot.
+    static let keyShadow = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 0, alpha: 0.45) : UIColor(white: 0, alpha: 0.3)
+    }
+}
+
+/// The capsule: a key's colour, solid, so the terminal behind it doesn't tint it, with a key's shadow along its
+/// foot, its ends fully round.
 private final class ComposerSuggestionCapsule: UIView {
-    private let effectView: UIVisualEffectView
-    var contentView: UIView { effectView.contentView }
+    /// Clipped to the capsule, for the slots that scroll; the capsule itself isn't, for its shadow.
+    let contentView = UIView()
 
     override init(frame: CGRect) {
-        if #available(iOS 26.0, *) {
-            effectView = UIVisualEffectView(effect: UIGlassEffect())
-        } else {
-            effectView = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
-        }
         super.init(frame: frame)
-        addSubview(effectView)
-        effectView.clipsToBounds = true
-        if #unavailable(iOS 26.0) {
-            effectView.layer.borderWidth = 1 / UIScreen.main.scale
-            layer.shadowColor = UIColor.black.cgColor
-            layer.shadowOpacity = 0.18
-            layer.shadowRadius = 10
-            layer.shadowOffset = CGSize(width: 0, height: 3)
-            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (capsule: Self, _) in capsule.setNeedsLayout() }
-        }
+        contentView.clipsToBounds = true
+        contentView.backgroundColor = ComposerKeyboardColors.key
+        addSubview(contentView)
+        layer.shadowOpacity = 1
+        layer.shadowRadius = 0
+        layer.shadowOffset = CGSize(width: 0, height: 1)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (capsule: Self, _) in capsule.setNeedsLayout() }
     }
 
     @available(*, unavailable)
@@ -286,17 +304,10 @@ private final class ComposerSuggestionCapsule: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        effectView.frame = bounds
-        effectView.layer.cornerRadius = bounds.height / 2
-        effectView.layer.cornerCurve = .continuous
-        if #unavailable(iOS 26.0) {
-            layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height / 2).cgPath
-            effectView.layer.borderColor = Self.rim.resolvedColor(with: traitCollection).cgColor
-        }
-    }
-
-    /// The blur's rim, standing it off what's behind.
-    private static let rim = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.14) : UIColor(white: 0, alpha: 0.1)
+        contentView.frame = bounds
+        contentView.layer.cornerRadius = bounds.height / 2
+        contentView.layer.cornerCurve = .continuous
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height / 2).cgPath
+        layer.shadowColor = ComposerKeyboardColors.keyShadow.resolvedColor(with: traitCollection).cgColor
     }
 }

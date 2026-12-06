@@ -1427,6 +1427,7 @@ final class GhosttyComposerUITextView: UITextView {
         }
         let bar = suggestionBar ?? ComposerSuggestionBar(identifier: identifier)
         suggestionBar = bar
+        bar.matchKeyboard(keyboardAppearance, style: traitCollection.userInterfaceStyle)
         bar.show(choices.guesses, for: choices.misspelling.word, identifier: identifier, onPick: onPick)
         guard inputAccessoryView !== bar else { return }
         inputAccessoryView = bar

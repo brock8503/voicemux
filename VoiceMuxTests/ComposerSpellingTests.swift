@@ -244,6 +244,34 @@ final class ComposerSpellingTests: XCTestCase {
         XCTAssertEqual(shortfall(700, 58, 600), 0, "the row on its way down")
     }
 
+    /// The capsule is a key: the keyboard's key colour, dark or light as the keyboard is, not glass tinted by the
+    /// terminal behind it.
+    func testTheCapsuleTakesTheKeyboardsKeyColour() throws {
+        let bar = ComposerSuggestionBar(identifier: "bar")
+        bar.frame = CGRect(x: 0, y: 0, width: 402, height: ComposerSuggestionBar.height)
+        bar.show(["the"], for: "teh", identifier: "bar") { _ in }
+        bar.layoutIfNeeded()
+        XCTAssertFalse(Self.views(in: bar).contains { $0 is UIVisualEffectView }, "glass or blur")
+        for (appearance, hex) in [(UIKeyboardAppearance.dark, "464549"), (.light, "FFFFFF")] {
+            bar.matchKeyboard(appearance, style: .unspecified)
+            bar.updateTraitsIfNeeded()
+            let fills = Self.views(in: bar).compactMap { $0.backgroundColor?.resolvedColor(with: bar.traitCollection) }
+            XCTAssertTrue(fills.map(Self.hex).contains(hex), "\(appearance.rawValue): \(fills.map(Self.hex))")
+        }
+        bar.matchKeyboard(.default, style: .dark)
+        XCTAssertEqual(bar.overrideUserInterfaceStyle, .dark, "the default keyboard follows the text view")
+    }
+
+    private static func views(in view: UIView) -> [UIView] {
+        view.subviews + view.subviews.flatMap(views(in:))
+    }
+
+    private static func hex(_ color: UIColor) -> String {
+        var (red, green, blue, alpha): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return String(format: "%02X%02X%02X", Int((red * 255).rounded()), Int((green * 255).rounded()), Int((blue * 255).rounded()))
+    }
+
     private static func buttons(in view: UIView) -> [UIButton] {
         view.subviews.flatMap { ($0 as? UIButton).map { [$0] } ?? buttons(in: $0) }
     }
