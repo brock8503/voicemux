@@ -63,6 +63,9 @@ final class TmuxScreenModel: ObservableObject {
     /// shell history reads it again.
     var onShellHistoryBump: ((TmuxPaneID, String) -> Void)?
     var onEnterSent: ((TmuxPaneID) -> Void)?
+    /// The focused pane's app changed, when tmux reports the panes' apps (a server whose config names a profile):
+    /// the shell history asks again whether it runs a shell.
+    var onShellHistoryPaneAppChange: ((TmuxPaneID) -> Void)?
     private let subscriptionRouter = TmuxSubscriptionRouter()
     private var appLifecyclePhase: GhosttyAppLifecyclePhase = .active
     /// Called when the focused pane's app changes, by a focus move or the pane's own command, so the toolbar redraws.
@@ -652,6 +655,7 @@ final class TmuxScreenModel: ObservableObject {
         guard app != lastFocusedPaneApp else { return }
         lastFocusedPaneApp = app
         onFocusedPaneAppChange?()
+        if app != nil, let pane = focusedPaneID { onShellHistoryPaneAppChange?(pane) }
     }
 
     /// Follows the server's config for the panes' apps: the format they are asked in, and whether any profile

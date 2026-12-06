@@ -10,6 +10,10 @@ import Foundation
 /// under way, nor for a pane running a program, nor one whose history can't be read or is empty. Once a pane has
 /// shown commands, a later read that fails keeps them, so the key doesn't come and go.
 ///
+/// A pane running something other than a shell (Claude, vim) stays so for `notAShellFor` before a timer or a view
+/// asks again; it's asked at once when its app is seen to change (`paneAppChanged`) or its menu opens. Each
+/// question is a round trip to tmux, and a pane can run a program for hours.
+///
 /// Commands are never logged; only the shell, how many were read and a failure's error are.
 @MainActor
 final class ShellHistoryCache: ObservableObject {
@@ -27,6 +31,8 @@ final class ShellHistoryCache: ObservableObject {
     }
 
     static let freshFor: TimeInterval = 30
+    /// How long a pane found running a program stays so before it's asked again.
+    static let notAShellFor: TimeInterval = 30
     /// How long a history stays fresh for a pane whose shell bumps `@voicemux-hist` itself.
     static let hookedFreshFor: TimeInterval = 300
     /// How long after Enter a pane is read again: time for its shell to write the command.
@@ -63,6 +69,8 @@ final class ShellHistoryCache: ObservableObject {
         }
     }
     private var readAt: [TmuxPaneID: Date] = [:]
+    /// When each pane's last read ended, however it ended.
+    private var askedAt: [TmuxPaneID: Date] = [:]
     private var reading: Set<TmuxPaneID> = []
     /// Panes asked to read again while a read was under way: read again once it ends.
     private var readAgain: Set<TmuxPaneID> = []
@@ -121,7 +129,8 @@ final class ShellHistoryCache: ObservableObject {
     func nextPrefetch(_ pane: TmuxPaneID) -> Duration {
         switch states[pane] {
         case .loaded: .seconds(freshFor(pane))
-        case .unavailable: .seconds(Self.retryAfter)
+        case .unavailable(.notAShell): .seconds(Self.notAShellFor)
+        case .unavailable(.failed): .seconds(Self.retryAfter)
         case .loading, nil: .seconds(1)
         }
     }
@@ -165,12 +174,27 @@ final class ShellHistoryCache: ObservableObject {
 
     static let retryAfter: TimeInterval = 5
 
-    /// Reads `pane`'s history unless what's here is fresh or a read is under way.
+    /// Reads `pane`'s history unless what's here is fresh or a read is under way. A pane found running a program
+    /// isn't asked again until `notAShellFor` has passed, nor one whose read failed until `retryAfter` has, so a
+    /// view that asks each time it's rebuilt (as often as every frame) can't keep tmux asked back to back.
     func prefetch(_ pane: TmuxPaneID) {
         guard !reading.contains(pane) else { return }
-        if case .loaded = states[pane], let readAt = readAt[pane], now().timeIntervalSince(readAt) < freshFor(pane) {
-            return
+        switch states[pane] {
+        case .loaded:
+            if let readAt = readAt[pane], now().timeIntervalSince(readAt) < freshFor(pane) { return }
+        case .unavailable(let why):
+            let wait = why == .notAShell ? Self.notAShellFor : Self.retryAfter
+            if let askedAt = askedAt[pane], now().timeIntervalSince(askedAt) < wait { return }
+        case .loading, nil:
+            break
         }
+        refresh(pane)
+    }
+
+    /// The app in `pane` changed (a program started or ended): what was found there may no longer hold, so it's
+    /// asked again now. A pane never read is left to its first prefetch.
+    func paneAppChanged(_ pane: TmuxPaneID) {
+        guard states[pane] != nil else { return }
         refresh(pane)
     }
 
@@ -192,7 +216,7 @@ final class ShellHistoryCache: ObservableObject {
     private func failed(_ pane: TmuxPaneID) {
         readAt[pane] = nil
         if case .loaded(let history) = states[pane], !history.entries.isEmpty { return }
-        states[pane] = .unavailable(.failed)
+        if states[pane] != .unavailable(.failed) { states[pane] = .unavailable(.failed) }
     }
 
     private enum LoadOutcome {
@@ -202,7 +226,10 @@ final class ShellHistoryCache: ObservableObject {
     }
 
     private func load(_ pane: TmuxPaneID) async -> LoadOutcome {
-        defer { reading.remove(pane) }
+        defer {
+            reading.remove(pane)
+            askedAt[pane] = now()
+        }
         VoiceMuxLog.info(.terminal, "shellHistory.reading", ["pane": pane.rawValue])
         let command: String
         do {
@@ -214,7 +241,7 @@ final class ShellHistoryCache: ObservableObject {
         }
         guard let shell = ShellHistoryShell(paneCurrentCommand: command) else {
             VoiceMuxLog.info(.terminal, "shellHistory.notAShell", ["pane": pane.rawValue])
-            states[pane] = .unavailable(.notAShell)
+            if states[pane] != .unavailable(.notAShell) { states[pane] = .unavailable(.notAShell) }
             readAt[pane] = nil
             return .done
         }

@@ -846,6 +846,7 @@ final class VoiceMuxRootModel: ObservableObject {
         case .tmux(let model):
             model.onShellHistoryBump = { [weak cache] pane, value in cache?.historyBumped(pane, value: value) }
             model.onEnterSent = { [weak cache] pane in cache?.enterSent(pane) }
+            model.onShellHistoryPaneAppChange = { [weak cache] pane in cache?.paneAppChanged(pane) }
         }
         return ShellHistorySource(
             cache: cache,

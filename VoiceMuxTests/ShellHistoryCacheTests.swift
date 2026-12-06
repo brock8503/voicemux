@@ -52,13 +52,15 @@ final class ShellHistoryCacheTests: XCTestCase {
     func testAFailedReadIsUnavailableAndTheNextPrefetchTriesAgain() async throws {
         let reader = Reader(commands: ["ls"])
         reader.fails = true
-        let cache = reader.cache()
+        var clock = Date(timeIntervalSince1970: 1_000)
+        let cache = reader.cache(now: { clock })
 
         cache.prefetch(pane)
         try await waitUntil { cache.state(for: self.pane) != .loading }
         XCTAssertEqual(cache.state(for: pane), .unavailable(.failed))
 
         reader.fails = false
+        clock += ShellHistoryCache.retryAfter
         cache.prefetch(pane)
         try await waitUntil { cache.state(for: self.pane) == .loaded(ShellHistory(shell: .zsh, entries: ["ls"])) }
     }
@@ -116,12 +118,14 @@ final class ShellHistoryCacheTests: XCTestCase {
     func testTheNextPrefetchComesSoonAfterAFailureAndLateAfterALoad() async throws {
         let reader = Reader(commands: ["ls"])
         reader.fails = true
-        let cache = reader.cache()
+        var clock = Date(timeIntervalSince1970: 1_000)
+        let cache = reader.cache(now: { clock })
         cache.prefetch(pane)
         try await waitUntil { cache.state(for: self.pane) != .loading }
         XCTAssertEqual(cache.nextPrefetch(pane), .seconds(ShellHistoryCache.retryAfter))
 
         reader.fails = false
+        clock += ShellHistoryCache.retryAfter
         cache.prefetch(pane)
         try await waitUntil { cache.state(for: self.pane) == .loaded(ShellHistory(shell: .zsh, entries: ["ls"])) }
         XCTAssertEqual(cache.nextPrefetch(pane), .seconds(ShellHistoryCache.freshFor))
@@ -179,13 +183,76 @@ final class ShellHistoryCacheTests: XCTestCase {
     // MARK: Helpers
 
     @MainActor
-    private final class Reader {
+    /// A pane running a program (Claude, for hours) isn't asked about again by every prefetch, however often a
+    /// view or timer asks: only once `notAShellFor` has passed, its app changes or its menu opens.
+    func testAPaneRunningAProgramIsAskedAboutAgainOnlyWhenItMayHaveChanged() async throws {
+        let reader = Reader(commands: ["ls"])
+        reader.shells = [pane: "claude"]
+        var clock = Date(timeIntervalSince1970: 1_000)
+        let cache = reader.cache(now: { clock })
+
+        cache.prefetch(pane)
+        try await waitUntil { cache.state(for: self.pane) == .unavailable(.notAShell) }
+        XCTAssertEqual(reader.lookups, 1)
+        XCTAssertEqual(cache.nextPrefetch(pane), .seconds(ShellHistoryCache.notAShellFor))
+        let version = cache.version(for: pane)
+        for _ in 0..<50 {
+            cache.prefetch(pane)
+            await Task.yield()
+        }
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(reader.lookups, 1, "prefetches asked tmux again about a pane running a program")
+
+        clock += ShellHistoryCache.notAShellFor
+        cache.prefetch(pane)
+        try await waitUntil { reader.lookups == 2 }
+        XCTAssertEqual(cache.version(for: pane), version, "finding the same program again changed what shows")
+
+        reader.shells = [pane: "zsh"]
+        cache.paneAppChanged(pane)
+        try await waitUntil { cache.state(for: self.pane) == .loaded(ShellHistory(shell: .zsh, entries: ["ls"])) }
+        XCTAssertEqual(reader.lookups, 3)
+    }
+
+    /// A pane whose read failed isn't asked again by every prefetch either, only once `retryAfter` has passed.
+    func testAFailedPaneIsAskedAgainOnlyAfterTheRetryWait() async throws {
+        let reader = Reader(commands: ["ls"])
+        reader.fails = true
+        var clock = Date(timeIntervalSince1970: 1_000)
+        let cache = reader.cache(now: { clock })
+
+        cache.prefetch(pane)
+        try await waitUntil { cache.state(for: self.pane) == .unavailable(.failed) }
+        for _ in 0..<50 {
+            cache.prefetch(pane)
+            await Task.yield()
+        }
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(reader.lookups, 1, "prefetches asked again straight after a failure")
+
+        clock += ShellHistoryCache.retryAfter
+        cache.prefetch(pane)
+        try await waitUntil { reader.lookups == 2 }
+    }
+
+    /// An app change in a pane never read leaves it to its first prefetch.
+    func testAnAppChangeInAPaneNeverReadAsksNothing() async throws {
+        let reader = Reader(commands: ["ls"])
+        let cache = reader.cache()
+        cache.paneAppChanged(pane)
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(reader.lookups, 0)
+    }
+
+    @MainActor private final class Reader {
         var commands: [String]
         var shells: [TmuxPaneID: String] = [:]
         var fails = false
         /// How long each read takes, after it's counted.
         var delay: Duration?
         private(set) var reads: [ShellHistoryShell] = []
+        /// How many times a pane's command was asked of tmux.
+        private(set) var lookups = 0
         /// The limit each read asked for.
         private(set) var limits: [Int] = []
 
@@ -197,7 +264,10 @@ final class ShellHistoryCacheTests: XCTestCase {
             ShellHistoryCache(
                 limit: 50,
                 now: now,
-                paneCurrentCommand: { [unowned self] pane in self.shells[pane] ?? "zsh" },
+                paneCurrentCommand: { [unowned self] pane in
+                    self.lookups += 1
+                    return self.shells[pane] ?? "zsh"
+                },
                 read: { [unowned self] shell, limit in
                     self.reads.append(shell)
                     self.limits.append(limit)
