@@ -319,7 +319,8 @@ struct GhosttySlideTiming: Equatable {
 /// - At the bottom the travel never shrinks: a frame that draws less for a moment, as Ink's when it erases its
 ///   footer, leaves it. It grows with the used rows.
 /// - A clear, an alternate screen or a resize (`reset`) follows the bottom again, and the next frame's rows set the
-///   travel, smaller or not. So does the user's scroll coming to rest (`rest`), from the frame on screen.
+///   travel, smaller or not. So does the user's scroll coming to rest in the grid region (`rest`), from the frame on
+///   screen; let go at the followed bottom, it only grows, as there a frame can be Ink's footer dip.
 /// - Rows pushed into the history while the user rests in the grid move the rest up with the rows they read.
 /// - Under a held redraw frame (`freeze`) the travel and the rest stay as they are, since they place the held
 ///   picture; a reset and rows pushed into the history wait for the hold's end (`thaw`).
@@ -356,12 +357,14 @@ struct GhosttyPaneGridScroll: Equatable {
 
     /// The user's scroll came to rest `atRows` below the grid's top row, or nil at the followed bottom or in the
     /// history. The travel is the frame on screen's (`targetRows`), or, with no such frame (scrolled into the
-    /// history, whose frames show history), the next frame's at the bottom.
+    /// history, whose frames show history), the next frame's at the bottom. At the followed bottom the frame on
+    /// screen only grows it, as `take` does, so a release during Ink's footer dip doesn't pull the bottom up; after a
+    /// reset it takes it.
     @discardableResult
     mutating func rest(atRows: UInt64?, targetRows: UInt64?) -> Bool {
         let previous = self
         if let targetRows {
-            travelRows = targetRows
+            travelRows = atRows == nil && !awaitsRows ? max(travelRows, targetRows) : targetRows
             awaitsRows = false
         } else {
             awaitsRows = true
@@ -405,6 +408,18 @@ struct GhosttyPaneGridScroll: Equatable {
             restRows = nil
             awaitsRows = true
         }
+        return self != previous
+    }
+
+    /// Back at today's size (the tall screen off, or a factor of 1): nothing travels or rests. True when it changed.
+    @discardableResult
+    mutating func stopTraveling() -> Bool {
+        let previous = self
+        travelRows = 0
+        restRows = nil
+        awaitsRows = false
+        pendingReset = false
+        pendingHistoryRows = 0
         return self != previous
     }
 
@@ -1212,7 +1227,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             // travel a reconnect carried in stays for it.
             guard window != nil, surface.gridScroll.travelRows > 0 || surface.gridScroll.restRows != nil
             else { return false }
-            return surface.updateGridScroll { $0.rest(atRows: nil, targetRows: 0) }
+            return surface.updateGridScroll { $0.stopTraveling() }
         }
         guard Self.isAtBottom(surface.scrollState), let target = gridTravelRows(for: surface) else { return false }
         let previous = surface.gridScroll.travelRows
@@ -1225,8 +1240,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         return true
     }
 
-    /// The user's scroll came to rest: in the tall grid's region it stays there while output comes, at the followed
-    /// bottom it follows, and either way the travel is the frame on screen's again, smaller or not.
+    /// The user's scroll came to rest: in the tall grid's region it stays there while output comes, and the travel is
+    /// the frame on screen's again, smaller or not; at the followed bottom it follows, and the travel only grows.
     private func noteGridRest() {
         guard let surface, tallWindowHeight != nil, surface.scrollRoute == .viewport else { return }
         let cellHeight = cellHeight(for: surface)

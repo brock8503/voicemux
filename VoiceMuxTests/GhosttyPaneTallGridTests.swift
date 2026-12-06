@@ -308,7 +308,8 @@ final class GhosttyPaneTallGridTests: XCTestCase {
     // MARK: Hysteresis
 
     /// At the bottom the document never shrinks: Ink's footer erase lowers the used rows for a frame. A clear, an
-    /// alternate screen, a resize, or the user's scroll lets the next frame's rows set it again.
+    /// alternate screen, a resize, or the user's scroll coming to rest in the grid region lets the frame's rows set
+    /// it again; a release at the followed bottom only grows it.
     func testTheTravelNeverShrinksAtTheBottomUntilAResetOrARest() {
         var grid = GhosttyPaneGridScroll()
         XCTAssertTrue(grid.take(targetRows: 28))
@@ -325,16 +326,41 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         XCTAssertFalse(grid.take(targetRows: 2))
         XCTAssertEqual(grid.travelRows, 4)
 
-        // The user's rest recomputes it from the frame on screen.
+        // The user's rest in the grid region recomputes it from the frame on screen.
         grid.take(targetRows: 12)
-        grid.rest(atRows: nil, targetRows: 9)
+        grid.rest(atRows: 2, targetRows: 9)
         XCTAssertEqual(grid.travelRows, 9)
+        XCTAssertEqual(grid.restRows, 2)
+        // Let go at the followed bottom during Ink's footer dip: the frame on screen draws less for a moment, and the
+        // followed bottom doesn't come up with it.
+        grid.take(targetRows: 12)
+        grid.rest(atRows: nil, targetRows: 10)
+        XCTAssertEqual(grid.travelRows, 12, "a release at the followed bottom shrank the travel")
         XCTAssertNil(grid.restRows)
+        grid.rest(atRows: nil, targetRows: 14)
+        XCTAssertEqual(grid.travelRows, 14)
         // A rest in the history can't read the active area's rows: the next frame at the bottom sets it.
         grid.rest(atRows: nil, targetRows: nil)
-        XCTAssertEqual(grid.travelRows, 9)
+        XCTAssertEqual(grid.travelRows, 14)
         XCTAssertTrue(grid.take(targetRows: 3))
         XCTAssertEqual(grid.travelRows, 3)
+        // After a reset, a release at the followed bottom takes the frame's travel, smaller or not.
+        grid.take(targetRows: 12)
+        grid.reset()
+        grid.rest(atRows: nil, targetRows: 5)
+        XCTAssertEqual(grid.travelRows, 5)
+    }
+
+    /// Back at today's size (a factor of 1): nothing travels or rests, whatever the travel was.
+    func testLeavingTheTallScreenStopsTheTravel() {
+        var grid = GhosttyPaneGridScroll()
+        grid.take(targetRows: 12)
+        grid.rest(atRows: 4, targetRows: 12)
+        XCTAssertTrue(grid.stopTraveling())
+        XCTAssertEqual(grid.travelRows, 0)
+        XCTAssertNil(grid.restRows)
+        XCTAssertFalse(grid.awaitsRows)
+        XCTAssertFalse(grid.stopTraveling())
     }
 
     /// A reset follows the bottom again, and a rest past a shrunk travel is at its end.
