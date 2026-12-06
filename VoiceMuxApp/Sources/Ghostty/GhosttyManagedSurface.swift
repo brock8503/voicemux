@@ -759,7 +759,7 @@ final class GhosttyManagedSurface {
     var keptScrollAnchor: GhosttyKeptScrollAnchor {
         let position = keptScrollPosition
         guard case .rowsAboveBottom = position else { return .bottom }
-        return GhosttyKeptScrollAnchor(position: position, topRows: visibleTopRows())
+        return GhosttyKeptScrollAnchor(position: position, topRows: visibleTopRows(), travelRows: gridScroll.travelRows)
     }
 
     /// Moves the viewport to where `anchor`'s pane was: to the same rows above the bottom, then, when those
@@ -772,6 +772,8 @@ final class GhosttyManagedSurface {
     @discardableResult
     func restore(_ anchor: GhosttyKeptScrollAnchor) -> Bool {
         guard case .rowsAboveBottom(let rows, _) = anchor.position else { return false }
+        // A new terminal hasn't traveled yet: the place counts rows in the old one's travel.
+        updateGridScroll { $0.carry(travelRows: anchor.travelRows) }
         guard let placed = hold(anchor, searchingScreens: Self.maxScreensSearched) else {
             VoiceMuxLog.info(.reconnect, "anchor.skipped", ["reason": "not_viewport"])
             return false
@@ -957,7 +959,9 @@ final class GhosttyManagedSurface {
             scrolledAnchor = nil
             return
         }
-        scrolledAnchor = GhosttyKeptScrollAnchor(position: followedScrollPosition, topRows: visibleTopRows())
+        scrolledAnchor = GhosttyKeptScrollAnchor(
+            position: followedScrollPosition, topRows: visibleTopRows(), travelRows: gridScroll.travelRows
+        )
     }
 
     /// The terminal changed with a place kept: at most every `scrolledAnchorRefresh`, it is read again on the next

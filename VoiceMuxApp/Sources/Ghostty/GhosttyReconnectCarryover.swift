@@ -84,6 +84,9 @@ struct GhosttyKeptScrollAnchor: Equatable {
     let position: GhosttyKeptScrollPosition
     /// The viewport's first rows, top first, trailing spaces trimmed; empty when they couldn't be read.
     let topRows: [String]
+    /// How far the tall grid's surface traveled (`GhosttyPaneGridScroll.travelRows`), which `position` counts in: a
+    /// new terminal starts with none, and takes this before putting the place back (`GhosttyPaneGridScroll.carry`).
+    var travelRows: UInt64 = 0
 
     static let bottom = GhosttyKeptScrollAnchor(position: .bottom, topRows: [])
 

@@ -362,6 +362,17 @@ struct GhosttyPaneGridScroll: Equatable {
         return self != previous
     }
 
+    /// A reconnect's new terminal puts back a place counted with the old one's travel (`GhosttyKeptScrollAnchor`): it
+    /// travels that far before the place goes back, so a rest in the grid region lands on the grid row it showed,
+    /// rather than the travel's rows up into the history, or at the bottom of a pane with no history. Frames at the
+    /// bottom then grow it as ever. Never shrinks the travel. True when it changed.
+    @discardableResult
+    mutating func carry(travelRows rows: UInt64) -> Bool {
+        guard rows > travelRows else { return false }
+        travelRows = rows
+        return true
+    }
+
     /// Back to the followed bottom (the scroll to bottom button).
     @discardableResult
     mutating func follow() -> Bool {
@@ -1151,8 +1162,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private func updateGridTravel() -> Bool {
         guard let surface else { return false }
         guard tallWindowHeight != nil else {
-            // Back from the tall screen (a factor of 1): nothing travels.
-            guard surface.gridScroll.travelRows > 0 || surface.gridScroll.restRows != nil else { return false }
+            // Back from the tall screen (a factor of 1): nothing travels. Off screen the window isn't measured, and a
+            // travel a reconnect carried in stays for it.
+            guard window != nil, surface.gridScroll.travelRows > 0 || surface.gridScroll.restRows != nil
+            else { return false }
             return surface.updateGridScroll { $0.rest(atRows: nil, targetRows: 0) }
         }
         guard Self.isAtBottom(surface.scrollState), let target = gridTravelRows(for: surface) else { return false }

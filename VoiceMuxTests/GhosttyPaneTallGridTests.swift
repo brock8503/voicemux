@@ -401,6 +401,41 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         }
     }
 
+    /// A reconnect's new terminal starts with a fresh grid scroll, nothing traveled yet. The kept anchor carries the
+    /// old travel, so a place in the grid region goes back to the grid row it showed: in a short pane with no
+    /// history (panel D) as above a history, not the travel's rows too high, or lost at the bottom.
+    func testAReconnectPutsAGridPlaceBackIntoAFreshGridScroll() throws {
+        var old = GhosttyPaneGridScroll()
+        old.take(targetRows: 28)
+        old.rest(atRows: 5, targetRows: 28)
+        let anchor = GhosttyKeptScrollAnchor(
+            position: GhosttyKeptScrollPosition(state(history: 0), grid: old), topRows: [], travelRows: old.travelRows
+        )
+        XCTAssertEqual(anchor.position, .rowsAboveBottom(23, cellOffset: 0))
+        XCTAssertEqual(GhosttyKeptScrollAnchor(position: .bottom, topRows: []).travelRows, 0)
+        for history in [UInt64(0), 40] {
+            let fresh = GhosttyPaneGridScroll()
+            let uncarried = fresh.place(rowsAboveFollowedBottom: 23, maxRow: history)
+            XCTAssertNil(uncarried.gridRestRows, "with no travel the place can't be in the grid region")
+
+            var grid = fresh
+            XCTAssertTrue(grid.carry(travelRows: anchor.travelRows))
+            let placed = grid.place(rowsAboveFollowedBottom: 23, maxRow: history)
+            XCTAssertEqual(placed.row, history, "history \(history): Ghostty's viewport isn't at its bottom")
+            XCTAssertEqual(placed.gridRestRows, 5, "history \(history): not the grid row it showed")
+            grid.rest(atRows: placed.gridRestRows, targetRows: grid.travelRows)
+            XCTAssertEqual(GhosttyKeptScrollPosition(state(history: history), grid: grid), anchor.position)
+            // The new terminal's frames at its bottom: a smaller target leaves the travel, and the rest stays on its row.
+            XCTAssertFalse(grid.take(targetRows: 20))
+            XCTAssertEqual(grid.restRows, 5)
+        }
+        var grid = GhosttyPaneGridScroll()
+        grid.carry(travelRows: 28)
+        XCTAssertEqual(grid.place(rowsAboveFollowedBottom: 38, maxRow: 40).row, 30, "a history place is its rows less the travel")
+        XCTAssertFalse(grid.carry(travelRows: 10), "a carried travel never shrinks the one there")
+        XCTAssertEqual(grid.travelRows, 28)
+    }
+
     /// A place's part row: kept in the history, and at the bottom row for a place no rows up, as before the tall
     /// grid; a rest in the grid region, or past the history, is on a whole row.
     func testAPlaceKeepsItsPartRow() {
