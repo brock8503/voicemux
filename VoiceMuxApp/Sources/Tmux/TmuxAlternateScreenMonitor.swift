@@ -69,16 +69,22 @@ final class TmuxAlternateScreenMonitor {
     }
 
     /// The topology changed: a new shown window, its active pane (`%window-pane-changed`), or panes that come, go
-    /// or zoom, asks tmux again. A layout change alone, as each resize makes, asks nothing.
+    /// or zoom, asks tmux again. A layout change alone, as each resize makes, asks nothing. A newly shown window's
+    /// panes count as on the primary screen until tmux answers.
     func update(topology: TmuxSessionController.TopologySnapshot?) {
         let next = Self.shownPanes(in: topology)
         let activePaneID = topology?.windows.first { $0.id == next?.windowID }?.activePaneID
         guard next?.windowID != shown?.windowID || next?.paneIDs != shown?.paneIDs
             || activePaneID != shownActivePaneID
         else { return }
+        let isNewWindow = next?.windowID != shown?.windowID
         shown = next
         shownActivePaneID = activePaneID
         alternatePanes.formIntersection(topology.map { Set($0.panes.map(\.id)) } ?? [])
+        // Panes of a window that wasn't shown weren't followed: their flags may be stale, so tmux's answer sets them.
+        if isNewWindow, let windowID = next?.windowID {
+            alternatePanes.subtract(topology?.panes.filter { $0.windowID == windowID }.map(\.id) ?? [])
+        }
         reevaluate()
         ask()
     }

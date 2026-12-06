@@ -92,6 +92,29 @@ final class TmuxAlternateScreenMonitorTests: XCTestCase {
         XCTAssertEqual(changes, 1, "the pane left its alternate screen and came back")
     }
 
+    /// A window that wasn't shown isn't followed, so its panes' flags may be stale when it comes back: they are
+    /// dropped and tmux's answer sets them, rather than the stale flag sizing the client first.
+    func testANewlyShownWindowWaitsForTmuxsAnswer() async throws {
+        var reply = "%1 1\n"
+        let monitor = TmuxAlternateScreenMonitor(run: { _ in reply })
+        monitor.update(topology: twoWindows(active: 7))
+        try await waitUntil { monitor.isShownPaneOnAlternateScreen }
+
+        // Off to the other window, where vim quits unseen; back, the stale flag doesn't count.
+        reply = "%2 0\n"
+        monitor.update(topology: twoWindows(active: 8))
+        try await Task.sleep(for: .milliseconds(50))
+        monitor.run = { _ in try await Task.sleep(for: .seconds(10)); return "%1 0\n" }
+        monitor.update(topology: twoWindows(active: 7))
+        XCTAssertFalse(monitor.isShownPaneOnAlternateScreen, "a stale flag counted before tmux answered")
+
+        // tmux says the pane is still in vim: it counts once the answer comes.
+        monitor.run = { _ in "%1 1\n" }
+        monitor.update(topology: twoWindows(active: 8))
+        monitor.update(topology: twoWindows(active: 7))
+        try await waitUntil { monitor.isShownPaneOnAlternateScreen }
+    }
+
     func testAnAnswerToAnOlderQuestionIsDropped() {
         let monitor = TmuxAlternateScreenMonitor(run: { _ in throw CancellationError() })
         monitor.update(topology: topology(panes: [1], active: 1, zoomed: false))
@@ -156,6 +179,23 @@ final class TmuxAlternateScreenMonitorTests: XCTestCase {
         store.flush()
         return store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
             .split(separator: "\n").filter { $0.contains(" alternateScreen.queryFailed ") }.count
+    }
+
+    private func twoWindows(active: TmuxWindowID) -> Topology {
+        Topology(
+            sessionName: "main",
+            windows: [
+                .init(id: 7, name: "a", active: active == 7, zoomed: false, width: 50, height: 40, activePaneID: 1),
+                .init(id: 8, name: "b", active: active == 8, zoomed: false, width: 50, height: 40, activePaneID: 2),
+            ],
+            panes: [(1, 7), (2, 8)].map {
+                .init(
+                    id: $0.0, windowID: $0.1, x: 0, y: 0, width: 50, height: 40,
+                    currentCommand: "", currentPath: "", phase: .live
+                )
+            },
+            activeWindowID: active
+        )
     }
 
     private func topology(
