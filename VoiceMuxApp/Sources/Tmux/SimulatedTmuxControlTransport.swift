@@ -413,6 +413,9 @@ struct SimulatedTmuxServer: Sendable {
     /// tmux's passthrough (`VOICEMUX_UI_TEST_TMUX_PICTURE`, the picture's id): tmux keeps none of it, so a
     /// reconnect's capture brings back only the placeholders.
     var uploadsPicture = false
+    /// The upload is `tallPicturePNG`, five times taller than wide, not the square one
+    /// (`VOICEMUX_UI_TEST_TMUX_PICTURE_TALL`).
+    var uploadsTallPicture = false
 
     /// The server's pid and session (`$42`, as `greeting` names it).
     static let identity = TmuxServerIdentity(serverPID: 4242, sessionID: 42, sessionCreated: 1_765_000_000)
@@ -420,10 +423,14 @@ struct SimulatedTmuxServer: Sendable {
     /// A 4 by 4 PNG, which `uploadsPicture` sends.
     static let picturePNG = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEUlEQVR4nGP477AAjhiI4wAAELEd8eb41x8AAAAASUVORK5CYII="
 
+    /// An 8 by 40 PNG, pink at the top to purple at the bottom, which `uploadsTallPicture` sends.
+    static let tallPicturePNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAoEAIAAAAcUfCpAAAAaklEQVQ4y82UwQ3AIAwDQeqfTMlwfMpIdI/SsEIPyRH8T7Flm+xea2vp97umec8DAK99ECj4glySeU/Qw62XxIEHeQiRRAGWg7x8AXvAF0LKB3PAHg4sX0BwGzmgTcs9zEN/PgTslE+6hwWq95Fo8F9xcQAAAABJRU5ErkJggg=="
+
     /// The upload of picture `id`, a virtual placement 12 cells by 3, wrapped for tmux's passthrough and written as
     /// tmux writes `%output`: control characters and backslashes in three-digit octal.
-    static func pictureUpload(id: UInt8) -> String {
-        let command = "\u{1b}_Ga=T,U=1,q=2,f=100,i=\(id),c=12,r=3;\(picturePNG)\u{1b}\\"
+    static func pictureUpload(id: UInt8, tall: Bool = false) -> String {
+        let png = tall ? tallPicturePNG : picturePNG
+        let command = "\u{1b}_Ga=T,U=1,q=2,f=100,i=\(id),c=12,r=3;\(png)\u{1b}\\"
         let wrapped = "\u{1b}Ptmux;" + command.replacingOccurrences(of: "\u{1b}", with: "\u{1b}\u{1b}") + "\u{1b}\\"
         return wrapped.utf8.map { byte in
             byte < 0x20 || byte == UInt8(ascii: "\\")
@@ -510,6 +517,7 @@ struct SimulatedTmuxServer: Sendable {
         if let picture = environment["VOICEMUX_UI_TEST_TMUX_PICTURE"].flatMap(UInt8.init) {
             lostPictureID = picture
             uploadsPicture = true
+            uploadsTallPicture = environment["VOICEMUX_UI_TEST_TMUX_PICTURE_TALL"] == "1"
         }
         if let commands = environment["VOICEMUX_UI_TEST_TMUX_PANE_COMMANDS"].flatMap({
             try? JSONDecoder().decode([String: String].self, from: Data($0.utf8))
@@ -560,7 +568,7 @@ struct SimulatedTmuxServer: Sendable {
             let row = "\\033[38;5;\(lostPictureID)m" + String(repeating: "\u{10EEEE}", count: 12) + "\\033[39m\\015\\012"
             let before = scrollbackLines > 0 ? (1...scrollbackLines).map { line($0, of: pane) + "\\015\\012" }.joined() : ""
             let after = scrollbackLines > 0 ? (1...12).map { "after \($0)\\015\\012" }.joined() : ""
-            let upload = uploadsPicture ? Self.pictureUpload(id: lostPictureID) : ""
+            let upload = uploadsPicture ? Self.pictureUpload(id: lostPictureID, tall: uploadsTallPicture) : ""
             return "%output %\(pane) " + before + "$ kitty-img photo.png\\015\\012" + upload + String(repeating: row, count: 3)
                 + after + "$ \n"
         }
