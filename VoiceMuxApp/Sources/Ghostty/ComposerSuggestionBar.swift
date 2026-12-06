@@ -1,10 +1,11 @@
 import UIKit
 
 /// The spelling choices for a tapped word, in a capsule floating on top of the keyboard, as iOS 26's form
-/// accessory bar does, in the keyboard's own key colour: the word as typed first, in quotes, then its replacements,
-/// in slots a third of the capsule wide split by hairlines. Nothing is picked out until a finger is on a slot, which
-/// then takes a pressed key's colour, the hairlines beside it hiding; lifting on it picks it. More than three scroll sideways under the finger, the
-/// next peeking in at the edge, so the capsule is never wider than the screen.
+/// accessory bar does, in the keyboard's own background colour: the word as typed first, in quotes, then its
+/// replacements, in slots a third of the capsule wide split by hairlines. Nothing is picked out until a finger is on
+/// a slot, which then lights up in a key's colour, the hairlines beside it hiding; lifting on it picks it. More than
+/// three scroll sideways under the finger, the next peeking in at the edge, so the capsule is never wider than the
+/// screen.
 final class ComposerSuggestionBar: UIInputView {
     /// The capsule's height, the gap above it, and the gap between it and the keyboard.
     struct Size: Equatable {
@@ -165,8 +166,8 @@ final class ComposerSuggestionBar: UIInputView {
         traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.16) : UIColor(white: 0, alpha: 0.14)
     }
 
-    /// A slot under a finger: a pressed key's colour.
-    private static let pressed = ComposerKeyboardColors.pressedKey
+    /// A slot under a finger: a key's colour, as if a key lit up.
+    private static let pressed = ComposerKeyboardColors.key
 
     /// Draws in the keyboard's appearance: `.dark` or `.light`, or for `.default` the style of the text view it
     /// types into, `style`, which the keyboard follows then. The bar's own window needn't have that style.
@@ -264,38 +265,37 @@ private final class ComposerSuggestionScrollView: UIScrollView {
     override func touchesShouldCancel(in view: UIView) -> Bool { true }
 }
 
-/// The system keyboard's colours, as its keys and its background draw them, dark and light.
+/// The system keyboard's colours, as its background and its keys draw them, dark and light.
 enum ComposerKeyboardColors {
+    /// Behind the keys.
+    static let background = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(voicemuxHex: 0x222327) : UIColor(voicemuxHex: 0xDDE0E5)
+    }
+
     /// A letter key.
     static let key = UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(voicemuxHex: 0x464549) : .white
     }
 
-    /// A key under a finger.
-    static let pressedKey = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(voicemuxHex: 0x6B6B6E) : UIColor(voicemuxHex: 0xC9CCD3)
-    }
-
-    /// The shadow along a key's foot.
-    static let keyShadow = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 0, alpha: 0.45) : UIColor(white: 0, alpha: 0.3)
+    /// The hairline round the capsule: the background is within a shade of most terminals' (#222327 on Dracula's
+    /// #282A36), so without it the capsule's edge all but vanishes into the terminal above.
+    static let rim = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.1) : UIColor(white: 0, alpha: 0.07)
     }
 }
 
-/// The capsule: a key's colour, solid, so the terminal behind it doesn't tint it, with a key's shadow along its
-/// foot, its ends fully round.
+/// The capsule: the keyboard's background colour, solid, so it reads as part of the keyboard and the terminal
+/// behind it doesn't tint it, with a faint hairline for its edge, its ends fully round.
 private final class ComposerSuggestionCapsule: UIView {
-    /// Clipped to the capsule, for the slots that scroll; the capsule itself isn't, for its shadow.
+    /// Clipped to the capsule, for the slots that scroll.
     let contentView = UIView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         contentView.clipsToBounds = true
-        contentView.backgroundColor = ComposerKeyboardColors.key
+        contentView.backgroundColor = ComposerKeyboardColors.background
+        contentView.layer.borderWidth = 1 / UIScreen.main.scale
         addSubview(contentView)
-        layer.shadowOpacity = 1
-        layer.shadowRadius = 0
-        layer.shadowOffset = CGSize(width: 0, height: 1)
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (capsule: Self, _) in capsule.setNeedsLayout() }
     }
 
@@ -307,7 +307,6 @@ private final class ComposerSuggestionCapsule: UIView {
         contentView.frame = bounds
         contentView.layer.cornerRadius = bounds.height / 2
         contentView.layer.cornerCurve = .continuous
-        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height / 2).cgPath
-        layer.shadowColor = ComposerKeyboardColors.keyShadow.resolvedColor(with: traitCollection).cgColor
+        contentView.layer.borderColor = ComposerKeyboardColors.rim.resolvedColor(with: traitCollection).cgColor
     }
 }
