@@ -12,20 +12,25 @@ import XCTest
 /// `VOICEMUX_SOAK_SECONDS`, for the long soak (`tools/scroll-soak`). Every failure names its seed and condition and
 /// attaches the oracle's report, with the frames around each violation, and the log events.
 final class ScrollSoakUITests: VoiceMuxUITestCase {
-    /// What the server does: `<workload>[+<workload>...]/<link>/<tall|short>`, for example `ink+sync/slow/tall`.
+    /// What the server does: `<workload>[+<workload>...]/<link>/<tall|short>[/kb]`, for example
+    /// `ink+sync/slow/tall/kb`; `kb` keeps the keyboard up all along instead of raising and lowering it now and then.
     struct Condition: CustomStringConvertible {
         var workloads: [String]
         var link: String
         var tall: Bool
+        var keyboardUp = false
 
         init(_ text: String) {
             let parts = text.split(separator: "/").map(String.init)
             workloads = (parts.first ?? "ink").split(separator: "+").map(String.init)
             link = parts.count > 1 ? parts[1] : "slow"
             tall = parts.count > 2 ? parts[2] != "short" : true
+            keyboardUp = parts.count > 3 && parts[3] == "kb"
         }
 
-        var description: String { workloads.joined(separator: "+") + "/\(link)/" + (tall ? "tall" : "short") }
+        var description: String {
+            workloads.joined(separator: "+") + "/\(link)/" + (tall ? "tall" : "short") + (keyboardUp ? "/kb" : "")
+        }
 
         /// The server's redraw list.
         var redraw: String {
@@ -39,7 +44,8 @@ final class ScrollSoakUITests: VoiceMuxUITestCase {
             "appends": "appends=60,region_clear=2",
             "clear": "clear_3j_after=20,spinner_fps=12",
             "editor": "alt=editor,alt_fps=10,alt_toggle=5",
-            "repaint": "alt=repaint,alt_fps=15,alt_toggle=5",
+            "repaint": "alt=repaint,alt_fps=1,alt_toggle=6",
+            "repaintfast": "alt=repaint,alt_fps=15,alt_toggle=5",
             "pager": "alt=pager,alt_fps=5,alt_toggle=5",
             "burst": "alt=burst,alt_fps=10,alt_toggle=3",
         ]
@@ -112,7 +118,7 @@ final class ScrollSoakUITests: VoiceMuxUITestCase {
             app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_NETWORK"] = network
         }
         launchSeededSimulatorTerminal()
-        if app.keyboards.firstMatch.exists { toggleKeyboard() }
+        if app.keyboards.firstMatch.exists != condition.keyboardUp { toggleKeyboard() }
         XCTAssertTrue(terminal.waitForExistence(timeout: 10), "no terminal: \(name)")
         XCTAssertTrue(oracleProbe.waitForExistence(timeout: 10), "no scroll oracle probe: \(name)")
         // The scrollback arrives and the redraws start.
@@ -124,7 +130,9 @@ final class ScrollSoakUITests: VoiceMuxUITestCase {
         // Into the history first, as the user does to read it.
         actions.append(perform(.dragUp(0.45), &random))
         while Date() < end {
-            actions.append(perform(Action.next(&random), &random))
+            let action = Action.next(&random)
+            if case .keyboard = action, condition.keyboardUp { continue }
+            actions.append(perform(action, &random))
         }
         // Rest at the end, so a move after the last action is seen.
         RunLoop.current.run(until: Date().addingTimeInterval(2))

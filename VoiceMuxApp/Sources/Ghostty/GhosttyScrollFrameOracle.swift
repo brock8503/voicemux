@@ -39,6 +39,9 @@ struct GhosttyScrollFrame: Equatable, Sendable {
     /// On a full-screen program's alternate screen (`SimulatedTmuxServer.alternateTopMarker`), how many rows its first row is below the
     /// picture's top: 0 when it is laid out right; nil off the alternate screen.
     var alternateTopRow: Int?
+    /// For the report: the tall grid's travel and the keyboard's slide, in points.
+    var travel: Double = 0
+    var slide: Double = 0
 
     var isUserActive: Bool { touching || decelerating || userMoving }
 
@@ -48,7 +51,8 @@ struct GhosttyScrollFrame: Equatable, Sendable {
             .filter(\.0).map(\.1).joined(separator: " ")
         return String(format: "t=%.3f ", time) + "\(region.rawValue) top=\(topLine.map(String.init) ?? "-") "
             + String(format: "from=%.2f ", fromTop) + "blank=\(blankRows)/\(visibleRows)"
-            + (alternateTopRow.map { " alt=\($0)" } ?? "") + (flags.isEmpty ? "" : " " + flags)
+            + (alternateTopRow.map { " alt=\($0)" } ?? "") + String(format: " travel=%.1f slide=%.1f", travel, slide)
+            + (flags.isEmpty ? "" : " " + flags)
     }
 }
 
@@ -65,11 +69,14 @@ struct GhosttyScrollFrame: Equatable, Sendable {
 /// - `blankFlash`: visible rows went blank for at most `flickerFrames` frames, then came back;
 /// - `jumpToBottom`: from above the bottom to the bottom with the user idle;
 /// - `jumpUp`: from the bottom or the live grid into the history with the user idle;
-/// - `altMislaid`: a full-screen program's screen not at the picture's top for `mislaidFrames` frames or more.
+/// - `altMislaid`: a full-screen program's screen not at the picture's top for `mislaidFrames` frames or more, from
+///   its first frame (no slide or travel on the alternate screen);
+/// - `altExit`: the first frames after a full-screen program leaves aren't at the bottom, with the cursor's row in
+///   view, within `exitFrames` frames.
 /// All but `gridDrift` and `settle` fail a run (`isFailing`).
 struct GhosttyScrollFrameOracle: Sendable {
     enum Kind: String, CaseIterable, Sendable {
-        case unsolicited, gridDrift, settle, flicker, bounce, blankFlash, jumpToBottom, jumpUp, altMislaid
+        case unsolicited, gridDrift, settle, flicker, bounce, blankFlash, jumpToBottom, jumpUp, altMislaid, altExit
 
         var isFailing: Bool { ![.gridDrift, .settle].contains(self) }
     }
@@ -95,8 +102,11 @@ struct GhosttyScrollFrameOracle: Sendable {
     var bounceFrames = 8
     /// The least move of the picture that is a bounce, in rows.
     var bounceRows = 0.25
-    /// How many frames a mislaid alternate screen lasts before it is reported.
-    var mislaidFrames = 10
+    /// How many frames a mislaid alternate screen lasts before it is reported: two, so a frame caught between the
+    /// entry and its first repaint is no failure.
+    var mislaidFrames = 2
+    /// How many frames after a full-screen program leaves the picture may take to reach the bottom.
+    var exitFrames = 1
     /// How many frames before and after a violation its window keeps.
     var windowFrames = 6
     /// The most violations kept; the counts go on.
@@ -115,6 +125,9 @@ struct GhosttyScrollFrameOracle: Sendable {
     /// Frames in a row the alternate screen has been mislaid, and whether this run of them was reported.
     private var mislaidRun = 0
     private var mislaidReported = false
+    /// Frames since a full-screen program left, while the picture hasn't reached the bottom; nil when none left.
+    private var framesSinceExit: Int?
+    private var wasAlternate = false
 
     var failureCount: Int { counts.filter { $0.key.isFailing }.map(\.value).reduce(0, +) }
 
@@ -162,6 +175,8 @@ struct GhosttyScrollFrameOracle: Sendable {
     ) {
         guard !frame.isUserActive, !frame.reflowing, !previous.reflowing else { return }
         if previous.region != .bottom, frame.region == .bottom {
+            // A full-screen program starting shows its screen: no jump.
+            guard frame.alternateTopRow == nil else { return }
             add(.jumpToBottom, index, frame, eventNumber, "from \(previous.region.rawValue) \(Self.place(previous))")
             return
         }
@@ -228,6 +243,19 @@ struct GhosttyScrollFrameOracle: Sendable {
 
     /// A full-screen program's screen kept off the picture's top: reported once per run of frames that long.
     private mutating func checkAlternate(_ frame: GhosttyScrollFrame, index: Int, _ eventNumber: Int?) {
+        if frame.alternateTopRow == nil, wasAlternate { framesSinceExit = 0 }
+        wasAlternate = frame.alternateTopRow != nil
+        if let since = framesSinceExit {
+            if frame.region == .bottom || frame.isUserActive {
+                framesSinceExit = nil
+            } else if since >= exitFrames {
+                framesSinceExit = nil
+                add(.altExit, index, frame, eventNumber, "not at the bottom \(since + 1) frame(s) after the program left: "
+                    + "\(frame.region.rawValue) \(Self.place(frame))")
+            } else {
+                framesSinceExit = since + 1
+            }
+        }
         guard let row = frame.alternateTopRow, row != 0 else {
             mislaidRun = 0
             mislaidReported = false
@@ -262,10 +290,12 @@ struct GhosttyScrollFrameOracle: Sendable {
     private mutating func add(_ kind: Kind, _ index: Int, _ frame: GhosttyScrollFrame, _ eventNumber: Int?, _ detail: String) {
         counts[kind, default: 0] += 1
         guard violations.count + pending.count < keepLimit else { return }
-        let before = recent.suffix(windowFrames + (index == frameCount - 1 ? 1 : 0))
+        // The frames before it, and it marked with `*`; a check that runs before the frame joins `recent` adds it.
+        var window = recent.suffix(windowFrames + 1).map(\.summary)
+        if recent.last != frame { window = Array(window.suffix(windowFrames)) + [frame.summary] }
+        if !window.isEmpty { window[window.count - 1] = "* " + window[window.count - 1] }
         pending.append(Violation(
-            kind: kind, frame: index, time: frame.time, detail: detail,
-            window: before.map(\.summary), eventNumber: eventNumber
+            kind: kind, frame: index, time: frame.time, detail: detail, window: window, eventNumber: eventNumber
         ))
     }
 

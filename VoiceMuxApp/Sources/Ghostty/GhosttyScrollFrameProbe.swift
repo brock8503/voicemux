@@ -76,6 +76,7 @@ final class GhosttyScrollFrameProbe: NSObject {
             frame.region = shown.region
             frame.blankRows = shown.blankRows
             frame.visibleRows = shown.visibleRows
+            frame.alternateTopRow = shown.alternateTopRow
         } else if !read.hasPicture {
             return
         }

@@ -169,7 +169,18 @@ final class GhosttyScrollFrameOracleTests: XCTestCase {
         let oracle = run(shown)
         XCTAssertEqual(oracle.counts[.altMislaid], 1, oracle.report)
         var brief = frames(Array(repeating: nil, count: 80), region: .bottom)
-        for index in brief.indices { brief[index].alternateTopRow = (10..<15).contains(index) ? 7 : 0 }
-        XCTAssertEqual(run(brief).counts[.altMislaid, default: 0], 0, "a few frames while it lays out are fine")
+        for index in brief.indices { brief[index].alternateTopRow = index == 10 ? 7 : 0 }
+        XCTAssertEqual(run(brief).counts[.altMislaid, default: 0], 0, "one frame before the first repaint is fine")
+    }
+
+    func testAfterTheProgramLeavesThePictureIsAtTheBottomAtOnce() {
+        var left = frames(Array(repeating: nil, count: 40), region: .bottom)
+        for index in 0..<20 { left[index].alternateTopRow = 0 }
+        for index in 20..<26 { left[index].region = .grid }
+        let oracle = run(left)
+        XCTAssertEqual(oracle.counts[.altExit], 1, oracle.report)
+        var clean = frames(Array(repeating: nil, count: 40), region: .bottom)
+        for index in 0..<20 { clean[index].alternateTopRow = 0 }
+        XCTAssertEqual(run(clean).counts[.altExit, default: 0], 0)
     }
 }

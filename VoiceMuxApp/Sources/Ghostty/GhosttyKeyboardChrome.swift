@@ -697,7 +697,14 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             isEnabled: isEnabled,
             verticalTouchPadding: GhosttyKeyboardChromeSizing.controlGroupVerticalPadding,
             touchInsets: touchInsets,
-            action: onToggleKeyboard
+            action: {
+                #if DEBUG
+                // The scroll soak counts what the keyboard does to the picture as the user's (it can go to the bottom
+                // before the keyboard's own notification comes).
+                GhosttyScrollFrameProbe.shared.noteUserAction()
+                #endif
+                onToggleKeyboard()
+            }
         )
     }
 

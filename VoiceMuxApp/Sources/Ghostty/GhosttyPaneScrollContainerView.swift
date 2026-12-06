@@ -865,7 +865,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             touching: isUserViewportScrolling || scrollView.isTracking || scrollView.isDragging || isPhysicsGestureActive
                 || physicsScrollView.isTracking || physicsScrollView.isDragging,
             decelerating: scrollView.isDecelerating || physicsScrollView.isDecelerating,
-            held: surface.redrawSettleFrame != nil
+            held: surface.redrawSettleFrame != nil,
+            travel: Double(gridTravel(for: surface) ?? 0),
+            slide: Double(slide.offset)
         )
         let layout = "\(Int(bounds.width))x\(Int(bounds.height))/\(state.len)"
         guard let rows = surface.readViewportRowsForTesting(), !rows.isEmpty else { return (frame, false, layout) }
