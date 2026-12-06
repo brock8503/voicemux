@@ -134,6 +134,30 @@ final class TmuxAlternateScreenMonitorTests: XCTestCase {
         XCTAssertFalse(monitor.isShownPaneOnAlternateScreen)
     }
 
+    /// A disconnect fails the question in flight after `stop`: that is no failure to log. One while running is.
+    func testAQuestionThatFailsAfterStopLogsNothing() async throws {
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+        let monitor = TmuxAlternateScreenMonitor(run: { _ in
+            try await Task.sleep(for: .milliseconds(50))
+            throw URLError(.networkConnectionLost)
+        })
+        monitor.update(topology: topology(panes: [1], active: 1, zoomed: false))
+        monitor.stop()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(failures(in: store), 0)
+
+        let running = TmuxAlternateScreenMonitor(run: { _ in throw URLError(.networkConnectionLost) })
+        running.update(topology: topology(panes: [1], active: 1, zoomed: false))
+        try await waitUntil { self.failures(in: store) == 1 }
+    }
+
+    private func failures(in store: VoiceMuxLogStore) -> Int {
+        store.flush()
+        return store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+            .split(separator: "\n").filter { $0.contains(" alternateScreen.queryFailed ") }.count
+    }
+
     private func topology(
         panes: [TmuxPaneID],
         active: TmuxPaneID,

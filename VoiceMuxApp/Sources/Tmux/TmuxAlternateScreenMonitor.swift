@@ -126,6 +126,8 @@ final class TmuxAlternateScreenMonitor {
                 self?.receive(reply, asked: asked)
             } catch is CancellationError {
             } catch {
+                // A disconnect fails the question in flight; once stopped that is no failure.
+                guard let self, !self.isStopped else { return }
                 VoiceMuxLog.warning(.tmux, "alternateScreen.queryFailed", ["window": windowID.rawValue])
             }
         }
