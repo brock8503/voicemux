@@ -1,0 +1,10 @@
+name = "voicemux-feedback"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# GITHUB_TOKEN and RELAY_KEY are Worker secrets, set with
+# `npx wrangler secret put <name>`. Never put them here.
+[vars]
+GITHUB_REPO = "brock8503/voicemux-feedback"
+RATE_LIMIT = "5"
+RATE_WINDOW_SECONDS = "3600"

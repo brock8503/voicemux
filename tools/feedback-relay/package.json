@@ -1,0 +1,10 @@
+{
+  "name": "voicemux-feedback-relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cloudflare Worker that files VoiceMux shake reports from TestFlight testers as GitHub issues.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
