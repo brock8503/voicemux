@@ -101,6 +101,94 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         XCTAssertTrue(settingsForm.exists, "Settings closed with the report")
     }
 
+    /// A shake over a terminal snapshots the terminal's Metal-drawn rows too: its part of the report's thumbnail
+    /// isn't one flat colour.
+    @MainActor
+    func testAShakeOverATerminalCapturesTheTerminal() throws {
+        let relay = try FeedbackRelayStub()
+        defer { relay.stop() }
+        app.launchEnvironment = [
+            "VOICEMUX_UI_TESTING_FEEDBACK_RELAY_URL": "http://127.0.0.1:\(relay.port)/report",
+            "VOICEMUX_UI_TESTING_FEEDBACK_RELAY_KEY": "test-key",
+            // A pane of long numbered lines, so text fills the screen.
+            "VOICEMUX_UI_TEST_TMUX_OPTIONS": "{}",
+            "VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES": "80",
+            "VOICEMUX_UI_TEST_TMUX_LINE_WIDTH": "160",
+        ]
+        launchSeededSimulatorTerminal()
+        if app.keyboards.firstMatch.exists {
+            app.buttons["terminal.keyboard"].tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard stayed up")
+        }
+        let rows = app.descendants(matching: .any)["terminal.pane.rows"].firstMatch
+        XCTAssertTrue(rows.waitForExistence(timeout: 10), "no pane rows probe")
+        let printed = NSPredicate { _, _ in (rows.value as? String)?.contains("pane 0 line") == true }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: printed, object: nil)], timeout: 10),
+            .completed, "the terminal never showed its lines"
+        )
+        Thread.sleep(forTimeInterval: 1)
+
+        let window = app.windows.firstMatch.frame
+        let terminal = terminalRegion()
+        // The live screen shows the lines, so a flat thumbnail below is the capture's doing.
+        let screen = try XCTUnwrap(
+            ScreenshotPixels(XCUIScreen.main.screenshot().image, region: terminal), "can't read the screen"
+        )
+        XCTAssertGreaterThan(screen.contentShare(), 0.005, "the terminal on screen is one colour")
+
+        shake()
+
+        XCTAssertTrue(app.descendants(matching: .any)["feedback.sheet"].firstMatch.waitForExistence(timeout: 5))
+        let thumbnail = app.descendants(matching: .any)["feedback.screenshot"].firstMatch
+        XCTAssertTrue(thumbnail.waitForExistence(timeout: 3), "no screenshot")
+        Thread.sleep(forTimeInterval: 1)
+        // The thumbnail is the window scaled to fit and centred in the element's frame.
+        let frame = thumbnail.frame
+        let scale = min(frame.width / window.width, frame.height / window.height)
+        let origin = CGPoint(
+            x: (frame.width - window.width * scale) / 2,
+            y: (frame.height - window.height * scale) / 2
+        )
+        let mapped = CGRect(
+            x: origin.x + (terminal.minX - window.minX) * scale,
+            y: origin.y + (terminal.minY - window.minY) * scale,
+            width: terminal.width * scale,
+            height: terminal.height * scale
+        ).insetBy(dx: 2, dy: 2)
+        let captured = try XCTUnwrap(
+            ScreenshotPixels(thumbnail.screenshot().image, region: mapped), "can't read the thumbnail"
+        )
+        let attachment = XCTAttachment(image: captured.image, quality: .original)
+        attachment.name = "feedback-terminal-capture"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let share = captured.contentShare()
+        XCTAssertGreaterThan(
+            share, 0.005,
+            "the terminal's part of the screenshot is one colour: \(share) of \(captured.width)x\(captured.height) differ"
+        )
+    }
+
+    /// The part of the screen only the terminal's rows draw on: the terminal screen below the navigation bar and
+    /// above the toolbar.
+    @MainActor
+    private func terminalRegion() -> CGRect {
+        var region = app.otherElements["terminal.screen"].firstMatch.frame.intersection(app.windows.firstMatch.frame)
+        let navigation = app.buttons.matching(identifier: "terminal.navigation").firstMatch
+        if navigation.exists, navigation.frame.maxY > region.minY {
+            region = CGRect(
+                x: region.minX, y: navigation.frame.maxY,
+                width: region.width, height: region.maxY - navigation.frame.maxY
+            )
+        }
+        let toolbar = app.buttons["terminal.toolbar-key.0"]
+        if toolbar.exists, toolbar.frame.minY < region.maxY {
+            region.size.height = toolbar.frame.minY - region.minY
+        }
+        return region
+    }
+
     /// Stands in for shaking the phone: the app's DEBUG hook takes this as a shake on its key window.
     @MainActor
     private func shake() {
