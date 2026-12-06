@@ -433,3 +433,51 @@ final class GhosttySurfaceScrollGestureTests: XCTestCase {
         )
     }
 }
+
+/// A press on a path or address lights up and ticks only for a deliberate touch on a pane at rest.
+final class GhosttySurfacePressFeedbackTests: XCTestCase {
+    func testAPressThatRestsOnATargetLightsUpOnce() {
+        var press = GhosttySurfacePressFeedback()
+        XCTAssertTrue(press.touchDown(at: CGPoint(x: 50, y: 50), scrolling: false))
+        XCTAssertFalse(press.isLit, "nothing lights up at touch-down")
+        XCTAssertFalse(press.moved(to: CGPoint(x: 53, y: 54)))
+        XCTAssertTrue(press.light(scrolling: false))
+        XCTAssertTrue(press.isLit)
+        XCTAssertFalse(press.light(scrolling: false), "the lift after it lit up doesn't tick again")
+    }
+
+    func testATouchWhileTheTerminalScrollsNeverLightsUp() {
+        var press = GhosttySurfacePressFeedback()
+        XCTAssertFalse(press.touchDown(at: CGPoint(x: 50, y: 50), scrolling: true))
+        XCTAssertFalse(press.light(scrolling: false))
+        XCTAssertFalse(press.isLit)
+    }
+
+    func testATouchThatBecomesASwipeNeverLightsUp() {
+        var press = GhosttySurfacePressFeedback()
+        XCTAssertTrue(press.touchDown(at: CGPoint(x: 50, y: 50), scrolling: false))
+        XCTAssertTrue(press.moved(to: CGPoint(x: 50, y: 20)), "a swipe ends the press")
+        XCTAssertFalse(press.light(scrolling: false))
+        XCTAssertFalse(press.isLit)
+    }
+
+    func testAPressThatTheTerminalStartsScrollingUnderNeverLightsUp() {
+        var press = GhosttySurfacePressFeedback()
+        XCTAssertTrue(press.touchDown(at: CGPoint(x: 50, y: 50), scrolling: false))
+        XCTAssertFalse(press.light(scrolling: true))
+        XCTAssertFalse(press.light(scrolling: false), "the scroll took the press for good")
+    }
+
+    func testATouchJustAfterAScrollStopsIsPartOfIt() {
+        XCTAssertFalse(GhosttySurfacePressFeedback.isJustStopped(nil, now: 10))
+        XCTAssertTrue(GhosttySurfacePressFeedback.isJustStopped(10, now: 10.1))
+        XCTAssertFalse(GhosttySurfacePressFeedback.isJustStopped(10, now: 10.3))
+    }
+
+    /// A pane at rest takes a press; a pane whose history is being dragged doesn't.
+    @MainActor
+    func testAPaneAtRestIsNotScrolling() {
+        let container = GhosttyPaneScrollContainerView(frame: CGRect(x: 0, y: 0, width: 440, height: 512))
+        XCTAssertFalse(container.isScrolling())
+    }
+}

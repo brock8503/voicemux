@@ -299,16 +299,23 @@ private final class GhosttyCompositeViewportContainerView: UIView,
 
     private lazy var selectionEditMenuInteraction = UIEditMenuInteraction(delegate: self)
 
-    /// Lights up a path or address under a finger as it touches down, with a tick, so a tap visibly opens it.
+    /// Lights up a path or address under a finger resting on it, with a tick, so a tap visibly opens it
+    /// (`GhosttySurfacePressFeedback`).
     private lazy var pressObserver: GhosttySurfacePressObserver = {
         let recognizer = GhosttySurfacePressObserver()
         recognizer.delegate = self
         recognizer.onBegan = { [weak self] in self?.pressBegan(at: $0) }
         recognizer.onMoved = { [weak self] in self?.pressMoved(to: $0) }
-        recognizer.onEnded = { [weak self] in self?.endPressHighlight() }
+        recognizer.onLifted = { [weak self] in self?.pressLifted() }
+        recognizer.onEnded = { [weak self] in self?.pressEnded() }
         return recognizer
     }()
-    private var pressStart: CGPoint?
+    private var pressFeedbackGate = GhosttySurfacePressFeedback()
+    /// The press's container, asked whether it scrolls, and its highlight's outline, drawn once the press settles.
+    private var pendingPress: (container: GhosttyPaneScrollContainerView, path: UIBezierPath)?
+    private var pressSettle: DispatchWorkItem?
+    /// Set while a tap's flash, lit as it lifted, is still showing.
+    private var pressFlashUntil: TimeInterval = 0
     /// What the press lit up, for the tap that ends it to open: the same target, even if the screen redrew
     /// between touch-down and lift. Taken by that tap; dropped when the finger moves off or the next press starts.
     private var pressTarget: (surfaceID: UUID, target: TerminalTapTarget)?
@@ -1059,26 +1066,46 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         onPreviewSelection?(surfaceID, candidate)
     }
 
-    /// A finger touched down: a path or address under it lights up, with a light tick, when a tap would open it.
+    /// A finger touched down: a path or address under it that a tap would open is kept for the tap, and lights
+    /// up with a light tick once the finger rests on it. Not while the pane scrolls: that touch is the scroll's.
     private func pressBegan(at point: CGPoint) {
         endPressHighlight()
         pressTarget = nil
         guard !selectionSnapshot.isActive, onPreviewSelection != nil,
               let (surfaceID, surface, container) = visibleSurface(at: point),
               !projection.isOverview || projection.focusedSurfaceID == surfaceID,
-              !isMouseCaptured(surfaceID), !container.isCoasting
+              !isMouseCaptured(surfaceID)
         else { return }
+        guard pressFeedbackGate.touchDown(at: point, scrolling: container.isScrolling()) else { return }
         let localPoint = convert(point, to: surface.view)
         guard surface.image(at: localPoint) == nil,
               let target = surface.tapTarget(at: localPoint), opensOnTap(target)
         else { return }
         let frames = surface.frames(of: target).map { surface.view.convert($0, to: self) }
-        guard !frames.isEmpty else { return }
-        pressStart = point
+        guard !frames.isEmpty else {
+            pressFeedbackGate.end()
+            return
+        }
         pressTarget = (surfaceID, target)
         let path = UIBezierPath()
         for frame in frames {
             path.append(UIBezierPath(roundedRect: frame.insetBy(dx: -1, dy: 0), cornerRadius: 3))
+        }
+        pendingPress = (container, path)
+        let settle = DispatchWorkItem { [weak self] in self?.lightPress() }
+        pressSettle = settle
+        DispatchQueue.main.asyncAfter(deadline: .now() + GhosttySurfacePressFeedback.settleDelay, execute: settle)
+    }
+
+    /// Lights up the pending press, with its tick, unless it moved off or the pane started scrolling. Whether it lit.
+    @discardableResult
+    private func lightPress() -> Bool {
+        pressSettle?.cancel()
+        pressSettle = nil
+        guard let (container, path) = pendingPress else { return false }
+        guard pressFeedbackGate.light(scrolling: container.isScrolling()) else {
+            if !pressFeedbackGate.isLit { pendingPress = nil }
+            return false
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -1087,17 +1114,44 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         pressHighlightLayer.opacity = 1
         CATransaction.commit()
         pressFeedback.impactOccurred()
+        return true
     }
 
     /// A finger that moves off where it touched down is dragging or scrolling, not tapping.
     private func pressMoved(to point: CGPoint) {
-        guard let pressStart, hypot(point.x - pressStart.x, point.y - pressStart.y) > 10 else { return }
+        guard pressFeedbackGate.moved(to: point) else { return }
         pressTarget = nil
         endPressHighlight()
     }
 
+    /// A tap that lifts before the press lit up lights it up as it lifts, so it still shows what it opens.
+    private func pressLifted() {
+        guard !pressFeedbackGate.isLit, lightPress() else { return }
+        pressFlashUntil = CACurrentMediaTime() + 0.1
+    }
+
+    /// The touch is over: the highlight fades, after a lift's flash has shown.
+    private func pressEnded() {
+        let flash = pressFlashUntil - CACurrentMediaTime()
+        guard flash > 0 else {
+            endPressHighlight()
+            return
+        }
+        pressSettle?.cancel()
+        pressSettle = nil
+        pendingPress = nil
+        pressFeedbackGate.end()
+        let fade = DispatchWorkItem { [weak self] in self?.endPressHighlight() }
+        pressSettle = fade
+        DispatchQueue.main.asyncAfter(deadline: .now() + flash, execute: fade)
+    }
+
     private func endPressHighlight() {
-        pressStart = nil
+        pressSettle?.cancel()
+        pressSettle = nil
+        pendingPress = nil
+        pressFlashUntil = 0
+        pressFeedbackGate.end()
         guard pressHighlightLayer.opacity > 0 else { return }
         pressHighlightLayer.opacity = 0
     }

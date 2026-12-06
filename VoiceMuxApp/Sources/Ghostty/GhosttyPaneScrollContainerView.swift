@@ -388,6 +388,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// viewport's tap handler consumes it before forwarding mouse actions.
     private var lastMomentumCatchAt: TimeInterval?
     private static let momentumCatchTapWindow: TimeInterval = 0.4
+    /// When a scroll of either kind last came to rest: a touch that catches a fling can end it before the touch
+    /// reaches the pane's other gestures.
+    private var lastScrollStoppedAt: TimeInterval?
 
     /// Per-route caps on reports per second of one gesture. Each mouse-report
     /// tick makes the remote TUI repaint, and each remote-history tick makes the
@@ -1082,6 +1085,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     }
 
     private func finishUserViewportScroll() {
+        if isUserViewportScrolling { lastScrollStoppedAt = CACurrentMediaTime() }
         isUserViewportScrolling = false
         endViewportScrollSignpost()
         synchronizeFromSurface()
@@ -1224,6 +1228,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private func endPhysicsGesture(phase: GhosttySurfacePanGesture.Phase) {
         guard isPhysicsGestureActive else { return }
         isPhysicsGestureActive = false
+        lastScrollStoppedAt = CACurrentMediaTime()
         physicsReportedOffsetY = nil
 
         if let surface, let submitRouteForwardedMouseScroll {
@@ -1262,8 +1267,13 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         }
     }
 
-    /// Whether the pane is still coasting from a fling: a touch now catches it rather than tapping.
-    var isCoasting: Bool { physicsScrollView.isDecelerating }
+    /// Whether the pane is scrolling, or stopped a moment ago: a finger dragging its history or the program's
+    /// scroll, or a fling still coasting. A touch now is part of the scroll or catches it; it presses nothing.
+    func isScrolling(at now: TimeInterval = CACurrentMediaTime()) -> Bool {
+        isUserViewportScrolling || scrollView.isDragging || scrollView.isDecelerating
+            || isPhysicsGestureActive || physicsScrollView.isDragging || physicsScrollView.isDecelerating
+            || GhosttySurfacePressFeedback.isJustStopped(lastScrollStoppedAt, now: now)
+    }
 
     /// True exactly once for the tap produced by a fling-catch touch;
     /// consuming keeps an immediate deliberate follow-up tap clickable.
