@@ -123,6 +123,14 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
                 self.yield(self.server.enterAlternateScreen())
             }
         }
+        if let alternateExitAfter = redraw.alternateExitAfter {
+            Task {
+                try? await Task.sleep(for: alternateExitAfter)
+                guard !self.finished else { return }
+                let exit = self.server.leaveAlternateScreen()
+                if !exit.isEmpty { self.yield(exit) }
+            }
+        }
         if let wideClientAfter = redraw.wideClientAfter {
             Task {
                 try? await Task.sleep(for: wideClientAfter)
@@ -934,6 +942,9 @@ extension SimulatedTmuxServer {
         /// `alternate_after=<s>`: the busy pane switches to its alternate screen and fills it, as a full-screen
         /// program like vim does, and `list-panes` reports it there.
         var alternateAfter: Duration?
+        /// `alternate_exit_after=<s>`: the busy pane leaves its alternate screen, as vim does on quitting, and
+        /// `list-panes` reports it on the primary screen again.
+        var alternateExitAfter: Duration?
         /// `wide_client_after=<s>`: a second client `wideClientColumns` wide attaches and holds every window at
         /// least that wide, as `reconnectColumns` does but without a reconnect.
         var wideClientAfter: Duration?
@@ -964,6 +975,7 @@ extension SimulatedTmuxServer {
                 case "spinner_fps": spinnerFPS = value.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
                 case "spinner_sync": spinnerSync = true
                 case "alternate_after": alternateAfter = value.map { .seconds($0) }
+                case "alternate_exit_after": alternateExitAfter = value.map { .seconds($0) }
                 case "wide_client_after": wideClientAfter = value.map { .seconds($0) }
                 default: break
                 }
@@ -982,6 +994,8 @@ extension SimulatedTmuxServer {
     static let endSynchronizedUpdate = "\\033[?2026l"
     /// Switch to the alternate screen, saving the cursor, as vim does on start.
     static let enterAlternateScreen = "\\033[?1049h"
+    /// Switch back to the primary screen, restoring the cursor, as vim does on quitting.
+    static let leaveAlternateScreen = "\\033[?1049l"
     /// The frames of the busy pane's spinner.
     static let spinnerFrames = Array("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
 
@@ -1066,6 +1080,15 @@ extension SimulatedTmuxServer {
         let pane = busyPane
         alternatePanes.insert(pane)
         return "%output %\(pane) " + Self.enterAlternateScreen + alternateScreen(of: pane) + "\n"
+    }
+
+    /// The busy pane leaves its alternate screen, as vim does on quitting: the terminal shows the primary screen
+    /// it kept, with the cursor back on its row, and the shell redraws its prompt's row there. `list-panes` reports
+    /// it on the primary screen from now on. Nothing when the pane isn't on its alternate screen.
+    mutating func leaveAlternateScreen() -> String {
+        let pane = busyPane
+        guard alternatePanes.remove(pane) != nil else { return "" }
+        return "%output %\(pane) " + Self.leaveAlternateScreen + "\\015\\033[2K\n"
     }
 
     /// A full-screen program's screen at the windows' size: cleared, then each row placed and written, cut to the

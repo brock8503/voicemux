@@ -287,6 +287,22 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertFalse(other.contains("%4"), other)
     }
 
+    /// The busy pane leaves its alternate screen as vim quits: the switch back and the prompt's row redrawn, then
+    /// `list-panes` and the alternate screen query report the primary screen, and a resize reprints no full screen.
+    func testLeavingTheAlternateScreenSwitchesBackAndReportsThePrimaryScreen() {
+        var tmux = redrawingServer("alternate_after=2,alternate_exit_after=9")
+        XCTAssertEqual(tmux.redraw.alternateExitAfter, .seconds(9))
+        _ = tmux.answer("refresh-client -C 30x4")
+        _ = tmux.answer("select-window -t @1")
+        XCTAssertEqual(tmux.leaveAlternateScreen(), "", "a pane on its primary screen left nothing")
+        _ = tmux.enterAlternateScreen()
+        XCTAssertEqual(tmux.leaveAlternateScreen(), "%output %4 \\033[?1049l\\015\\033[2K\n")
+        XCTAssertTrue(tmux.answer("list-panes -t @1").contains("%4;30;4;0;0;1;;;;0;"))
+        XCTAssertTrue(tmux.answer(TmuxAlternateScreenMonitor.command(windowID: 1)).contains("\n%4 0\n%end"))
+        _ = tmux.answer("refresh-client -C 20x2")
+        XCTAssertEqual(tmux.redrawAfterResize().map(\.1), [])
+    }
+
     func testAWiderClientWidensEveryWindowAndHoldsItsWidth() {
         var tmux = redrawingServer("wide_client_after=6")
         _ = tmux.answer("refresh-client -C 60x30")
