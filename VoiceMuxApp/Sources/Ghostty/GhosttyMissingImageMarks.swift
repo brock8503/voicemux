@@ -31,18 +31,22 @@ final class GhosttyMissingImageMarks {
         self.host = host
     }
 
-    /// The box each picture takes, in the host's points, for cells `cellSize` big.
-    static func frames(of images: [GhosttyMissingImage], cellSize: CGSize) -> [CGRect] {
+    /// The box each picture takes, in the host's points, for cells `cellSize` big, with the viewport scrolled
+    /// `scrolledRows` of a row past its top row (the scroll's cell offset), which draws every row that much higher.
+    static func frames(of images: [GhosttyMissingImage], cellSize: CGSize, scrolledRows: Double = 0) -> [CGRect] {
         images.compactMap { image in
             guard !image.columns.isEmpty, image.rowCount > 0 else { return nil }
             return CGRect(
                 x: CGFloat(image.columns.lowerBound) * cellSize.width,
-                y: CGFloat(image.row) * cellSize.height,
+                y: (CGFloat(image.row) - CGFloat(scrolledRows)) * cellSize.height,
                 width: CGFloat(image.columns.count) * cellSize.width,
                 height: CGFloat(image.rowCount) * cellSize.height
             )
         }
     }
+
+    /// Whether any mark is on screen.
+    var isShowing: Bool { !shown.isEmpty }
 
     /// Shows a mark centred in each of `frames`, and none elsewhere.
     func show(_ frames: [CGRect]) {

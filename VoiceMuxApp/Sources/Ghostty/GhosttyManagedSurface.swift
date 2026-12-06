@@ -198,9 +198,15 @@ final class GhosttyManagedSurface {
     private var isMissingImageCheckScheduled = false
     private var missingImageIDs: [UInt32] = []
 
-    /// Looks again, shortly after the screen or the scroll changed (coalesced, so a flood of output reads once),
-    /// for kitty placeholders on screen whose picture isn't stored, and marks them.
+    /// Looks again, after the screen or the scroll changed, for kitty placeholders on screen whose picture isn't
+    /// stored, and marks them. A mark on screen is checked at once, so it moves with its cells as they scroll and
+    /// goes as they are erased or overwritten, never left over the text that took their place. With none on
+    /// screen the check waits a little (coalesced, so a flood of output reads once).
     private func scheduleMissingImageCheck() {
+        if missingImageMarks.isShowing {
+            checkMissingImages()
+            return
+        }
         guard !isMissingImageCheckScheduled else { return }
         isMissingImageCheckScheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
@@ -225,7 +231,9 @@ final class GhosttyManagedSurface {
                 "boxes": images.map { "r\($0.row)+\($0.rowCount) c\($0.columns.lowerBound)+\($0.columns.count)" }.joined(separator: ","),
             ])
         }
-        missingImageMarks.show(GhosttyMissingImageMarks.frames(of: images, cellSize: cellSize))
+        missingImageMarks.show(
+            GhosttyMissingImageMarks.frames(of: images, cellSize: cellSize, scrolledRows: scrollState.cellOffset)
+        )
     }
 
     @discardableResult
@@ -332,6 +340,8 @@ final class GhosttyManagedSurface {
     /// had scrolled up to the bottom; it opens again the same rows above the bottom. Input sent since the
     /// last change, or a scroll, which updates the state as it happens, leaves the new position alone.
     func terminalDidChange() {
+        // Last, at the scroll position this change ends at.
+        defer { scheduleMissingImageCheck() }
         if redrawSettle.isHolding {
             // The pane's own resize isn't the reprint (`beginRedrawSettleForTmuxSize`).
             if awaitsResizeChange {
@@ -341,7 +351,6 @@ final class GhosttyManagedSurface {
             }
             scheduleRedrawSettle()
         }
-        scheduleMissingImageCheck()
         let before = followedScrollPosition
         let sentInput = sentInputSinceTerminalChange
         sentInputSinceTerminalChange = false
@@ -708,6 +717,7 @@ final class GhosttyManagedSurface {
         onScrollStateChange?()
         onScrollPositionChange?()
         onLocalSelectionGeometryChange?()
+        scheduleMissingImageCheck()
         return scrollState
     }
 

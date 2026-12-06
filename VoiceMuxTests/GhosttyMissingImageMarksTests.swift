@@ -22,6 +22,19 @@ final class GhosttyMissingImageMarksTests: XCTestCase {
         )
     }
 
+    /// Scrolled part of a row past the viewport's top row, the renderer draws every row that much higher: the box
+    /// goes up with its cells.
+    func testAMarkFollowsAPartRowScroll() {
+        XCTAssertEqual(
+            GhosttyMissingImageMarks.frames(
+                of: [GhosttyMissingImage(imageID: 12, row: 4, columns: 0..<10, rowCount: 2)],
+                cellSize: CGSize(width: 8, height: 20),
+                scrolledRows: 0.25
+            ),
+            [CGRect(x: 0, y: 75, width: 80, height: 40)]
+        )
+    }
+
     /// One centred label per lost picture, in the colour given; the labels go when the pictures do.
     func testMarksFollowThePictures() {
         let host = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
@@ -31,6 +44,7 @@ final class GhosttyMissingImageMarksTests: XCTestCase {
         func labelsShown() -> [UILabel] { host.subviews.flatMap(\.subviews).compactMap { $0 as? UILabel } }
         var labels = labelsShown()
         XCTAssertEqual(labels.count, 2)
+        XCTAssertTrue(marks.isShowing)
         XCTAssertEqual(labels.first?.text, "Picture not received · run again")
         XCTAssertEqual(labels.first?.textAlignment, .center)
         XCTAssertEqual(labels.first?.textColor, .red)
@@ -41,6 +55,7 @@ final class GhosttyMissingImageMarksTests: XCTestCase {
         XCTAssertEqual(labels.count, 1)
         marks.show([])
         XCTAssertTrue(labelsShown().isEmpty)
+        XCTAssertFalse(marks.isShowing)
 
         // The surface view sets its sublayers to its bounds: the container takes that, the labels keep theirs.
         marks.show([CGRect(x: 0, y: 0, width: 200, height: 60)])

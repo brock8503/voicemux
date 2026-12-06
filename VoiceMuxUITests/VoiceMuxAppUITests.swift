@@ -3960,6 +3960,36 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attach(app.screenshot(), named: "picture-not-received")
     }
 
+    /// A mark for a lost picture moves with the picture's cells as the terminal scrolls, instead of staying where
+    /// it was over the history that scrolls under it.
+    @MainActor
+    func testAMissingPictureMarkScrollsWithItsCells() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE"] = "23"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "40"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        let mark = elementWithIdentifier("terminal.missingImage")
+        XCTAssertTrue(mark.waitForExistence(timeout: 10), "no mark where the picture should be")
+        let before = mark.frame
+        attach(app.screenshot(), named: "mark-before-scroll")
+
+        // Up the history by a slow drag held at its end, so it doesn't fling: the picture's cells go down by it.
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.25))
+        start.press(
+            forDuration: 0.05,
+            thenDragTo: start.withOffset(CGVector(dx: 0, dy: 90)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.5
+        )
+        let moved = NSPredicate { _, _ in mark.exists && mark.frame.minY > before.minY + 45 }
+        let result = XCTWaiter.wait(for: [expectation(for: moved, evaluatedWith: nil)], timeout: 3)
+        attach(app.screenshot(), named: "mark-after-scroll")
+        XCTAssertEqual(result, .completed, "the mark stayed at \(before.minY), now \(mark.frame)")
+        XCTAssertEqual(mark.frame.height, before.height, accuracy: 1, "the same picture's box")
+    }
+
     /// A hold on a path selects all of it, over every row it wraps onto, with only Preview and Copy to choose.
     @MainActor
     func testAHoldOnAWrappedPathSelectsItWholeWithPreviewAndCopy() throws {

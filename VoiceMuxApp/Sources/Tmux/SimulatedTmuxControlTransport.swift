@@ -498,9 +498,13 @@ struct SimulatedTmuxServer: Sendable {
             return "%output %\(pane) " + wrappedPathOutput(wrappedPath) + "\n"
         }
         if let lostPictureID, let pane = windows.first?.panes.first {
-            // Three rows of twelve placeholders in the picture's colour, under a prompt line.
+            // Three rows of twelve placeholders in the picture's colour, under a prompt line. With scrollback, that
+            // many numbered lines come before it and twelve after, so the picture sits mid-screen with history above.
             let row = "\\033[38;5;\(lostPictureID)m" + String(repeating: "\u{10EEEE}", count: 12) + "\\033[39m\\015\\012"
-            return "%output %\(pane) $ kitty-img photo.png\\015\\012" + String(repeating: row, count: 3) + "$ \n"
+            let before = scrollbackLines > 0 ? (1...scrollbackLines).map { line($0, of: pane) + "\\015\\012" }.joined() : ""
+            let after = scrollbackLines > 0 ? (1...12).map { "after \($0)\\015\\012" }.joined() : ""
+            return "%output %\(pane) " + before + "$ kitty-img photo.png\\015\\012" + String(repeating: row, count: 3)
+                + after + "$ \n"
         }
         guard scrollbackLines > 0 else { return "" }
         return windows.flatMap(\.panes).map { pane in
