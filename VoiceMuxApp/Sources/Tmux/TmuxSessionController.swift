@@ -578,6 +578,9 @@ final class TmuxSessionController: @unchecked Sendable {
             }
             let paused = pauseScanner.scan(data)
             if !paused.isEmpty {
+                // tmux dropped these panes' output from here until the recapture, kitty uploads included: the log
+                // tells a picture lost to a pause from one lost some other way.
+                for paneID in paused { VoiceMuxLog.info(.tmux, "pane.paused", ["pane": paneID.rawValue]) }
                 DispatchQueue.main.async { for paneID in paused { self.callbacks.onPanePaused(paneID) } }
             }
             let result = data.withUnsafeBytes { bytes in
