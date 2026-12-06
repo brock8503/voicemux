@@ -66,6 +66,24 @@ final class TmuxClientSizePolicyTests: XCTestCase {
 
     /// A split window (more than one pane shown) gets the rows shown; a zoomed or single-pane one the tall rows. The
     /// alternate screen's rows still apply in a split, as they are never more than the rows shown.
+    /// The one exception to the keyboard never resizing tmux: with the keyboard up, a full-screen program gets the
+    /// rows above it, the tall screen on or off. The shell's screen keeps its rows, keyboard or not.
+    func testWithTheKeyboardUpAFullScreenProgramGetsTheRowsAboveIt() {
+        for factor in [1.0, 2.5] {
+            let program = TmuxClientSizePolicy(
+                visibleRows: 33, columns: 50, factor: factor, altRows: 17, focusedPaneOnAlternateScreen: true,
+                isKeyboardCovering: true
+            )
+            XCTAssertTrue(program.usesAltRows, "factor \(factor)")
+            XCTAssertEqual(program.rows, 17, "factor \(factor)")
+            let shell = TmuxClientSizePolicy(
+                visibleRows: 33, columns: 50, factor: factor, altRows: 17, isKeyboardCovering: true
+            )
+            XCTAssertFalse(shell.usesAltRows, "factor \(factor)")
+            XCTAssertEqual(shell.rows, factor > 1 ? 83 : 33, "the keyboard resized the shell's screen")
+        }
+    }
+
     func testASplitWindowGetsTheRowsShown() {
         let split = TmuxClientSizePolicy(visibleRows: 33, columns: 50, factor: 2.5, isSplit: true)
         XCTAssertEqual(split.clientSize, Size(cols: 50, rows: 33))

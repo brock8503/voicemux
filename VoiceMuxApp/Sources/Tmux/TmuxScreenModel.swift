@@ -61,6 +61,7 @@ final class TmuxScreenModel: ObservableObject {
     private var alternateScreenObservation: AnyCancellable?
     /// The top chrome's changes, which move where tmux's first row sits and so the alternate screen's rows.
     private var topChromeObservation: AnyCancellable?
+    private var bottomCoverObservation: AnyCancellable?
     /// A pane's `@voicemux-hist` changed (empty when its shell has no hook), or Enter went to it: the session's
     /// shell history reads it again.
     var onShellHistoryBump: ((TmuxPaneID, String) -> Void)?
@@ -230,10 +231,16 @@ final class TmuxScreenModel: ObservableObject {
         }
         // A full-screen program gets the rows above the toolbar, and leaving it the tall rows, through the settling
         // wait as any new size.
-        alternateScreenMonitor.onChange = { [weak self] in
-            guard let self, self.tallScreenEnabled else { return }
-            self.resubmitClientSize()
-        }
+        // A full-screen program gets the rows above the toolbar, and above the keyboard while it is up, and leaving
+        // it the shell's rows, through the settling wait as any new size.
+        alternateScreenMonitor.onChange = { [weak self] in self?.resubmitClientSize() }
+        bottomCoverObservation = NotificationCenter.default.publisher(for: TerminalBottomCover.didChange)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.alternateScreenMonitor.isShownPaneOnAlternateScreen else { return }
+                    self.resubmitClientSize()
+                }
+            }
         // Every full-screen program, the tall screen on or off, is shown from its top with no slide.
         alternateScreenMonitor.onPanesChange = { [weak self] in
             guard let self else { return }
@@ -252,9 +259,7 @@ final class TmuxScreenModel: ObservableObject {
         topChromeObservation = NotificationCenter.default.publisher(for: TerminalTopOverscan.didChange)
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, self.tallScreenEnabled,
-                          self.alternateScreenMonitor.isShownPaneOnAlternateScreen
-                    else { return }
+                    guard let self, self.alternateScreenMonitor.isShownPaneOnAlternateScreen else { return }
                     self.resubmitClientSize()
                 }
             }
@@ -397,6 +402,19 @@ final class TmuxScreenModel: ObservableObject {
             toolbarTopPadding: Double(GhosttyTerminalCoverModel.toolbarTopPadding),
             visibleRows: UInt32(viewport.rows)
         )
+        // With the keyboard up, the rows above it (`TerminalBottomCover`); only a full-screen program takes them.
+        let bottomCover = Double(TerminalBottomCover.points)
+        let altRowsAboveKeyboard = bottomCover > 0
+            ? TmuxClientSizePolicy.altRows(
+                viewportHeight: Double(viewportHeight) - bottomCover,
+                cellHeight: Double(cellHeight),
+                gridShift: Double(TerminalTopOverscan.gridShift(
+                    cellHeight: cellHeight, scale: CGFloat(measurement.cellMetrics.contentScale)
+                )),
+                toolbarTopPadding: Double(GhosttyTerminalCoverModel.toolbarTopPadding),
+                visibleRows: UInt32(viewport.rows)
+            )
+            : altRows
         let policy = TmuxClientSizePolicy(
             visibleRows: UInt32(viewport.rows),
             columns: UInt32(viewport.columns),
@@ -404,9 +422,10 @@ final class TmuxScreenModel: ObservableObject {
                 setting: currentTerminalSettings.effectiveTallScreenFactor,
                 enabled: tallScreenEnabled
             ),
-            altRows: altRows,
-            focusedPaneOnAlternateScreen: tallScreenEnabled && alternateScreenMonitor.isShownPaneOnAlternateScreen,
-            isSplit: shownWindowIsSplit ?? carriedWindowIsSplit ?? true
+            altRows: altRowsAboveKeyboard,
+            focusedPaneOnAlternateScreen: alternateScreenMonitor.isShownPaneOnAlternateScreen,
+            isSplit: shownWindowIsSplit ?? carriedWindowIsSplit ?? true,
+            isKeyboardCovering: bottomCover > 0
         )
         if policy != clientSizePolicy {
             clientSizePolicy = policy
@@ -420,6 +439,7 @@ final class TmuxScreenModel: ObservableObject {
                 "alt": policy.focusedPaneOnAlternateScreen ? 1 : 0,
                 "alt_rows": policy.altRows ?? 0,
                 "split": policy.isSplit ? 1 : 0,
+                "keyboard": policy.isKeyboardCovering ? 1 : 0,
             ])
         }
         return policy
@@ -594,6 +614,7 @@ final class TmuxScreenModel: ObservableObject {
     private func stopAlternateScreenMonitor() {
         alternateScreenObservation = nil
         topChromeObservation = nil
+        bottomCoverObservation = nil
         session?.onPaneScrollRouteChange = nil
         alternateScreenMonitor.stop()
     }

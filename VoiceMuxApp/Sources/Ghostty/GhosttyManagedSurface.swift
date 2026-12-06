@@ -79,9 +79,20 @@ final class GhosttyManagedSurface {
     var isOnAlternateScreen = false {
         didSet {
             guard isOnAlternateScreen != oldValue else { return }
+            if isOnAlternateScreen {
+                // The place the user read in the history, if any: leaving puts it back.
+                placeBeforeAlternateScreen = scrolledAnchor
+            } else if let place = placeBeforeAlternateScreen {
+                // Leaving can resize the pane (the rows above the keyboard, the tall rows), and the client then
+                // recaptures it: the place is found again by its rows, as a reconnect's is. At the bottom, the bottom.
+                placeBeforeAlternateScreen = nil
+                _ = restore(place)
+            }
             onScrollStateChange?()
         }
     }
+    /// The place kept (`scrolledAnchor`) when the program went to its alternate screen.
+    private var placeBeforeAlternateScreen: GhosttyKeptScrollAnchor?
     /// Whether input went to the pane since its terminal last changed, so a move to the bottom since then
     /// is the user's.
     private var sentInputSinceTerminalChange = false

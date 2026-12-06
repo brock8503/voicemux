@@ -1863,11 +1863,12 @@ extension RedrawSmoothnessUITests {
     }
 
     /// With the keyboard up, a full-screen program on its alternate screen is shown from its top: no slide and no tall
-    /// grid travel lift its first rows behind the top bars (cut 17's video, any such program). With the tall screen off
-    /// the user reads the history when it starts, and gets that place back when it ends; with it on, at the bottom, the
-    /// bottom (`testLeavingTheAlternateScreenFollowsTheBottomAgain`).
+    /// grid travel lift its first rows behind the top bars (cut 17's video, any such program). It gets the rows above
+    /// the keyboard's toolbar, the tall screen on or off: the one time the keyboard resizes tmux. With the tall screen
+    /// off the user reads the history when it starts, and gets that place back when it ends; with it on, at the bottom,
+    /// the bottom (`testLeavingTheAlternateScreenFollowsTheBottomAgain`).
     @MainActor
-    func testAFullScreenProgramIsShownFromItsTopWithTheKeyboardUp() throws {
+    func testAFullScreenProgramFitsAboveTheKeyboardTheOneTimeTheKeyboardResizesTmux() throws {
         for tall in ["1", "0"] {
             if app.state != .notRunning { app.terminate() }
             app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = tall
@@ -1889,12 +1890,24 @@ extension RedrawSmoothnessUITests {
                 rows = try readRows()
             }
             XCTAssertTrue((rows.rows.first ?? "").contains("alternate row 1"), "tall=\(tall): no full-screen program: \(rows)")
+            // The rows above the keyboard go to tmux, and the program draws them all again.
+            let fitted = try waitForEvent("clientSize.policy", where: { $0["alt"] == "1" && $0["keyboard"] == "1" },
+                                          timeout: 10)
+            let altRows = try XCTUnwrap(fitted["rows"])
+            _ = try waitForEvent("pane.resized", since: fitted.number,
+                                 where: { $0["tmux_cells"]?.hasSuffix("x\(altRows)") == true }, timeout: 10)
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
             let shown = try waitForStillDocument()
             attachScreenshot("alternate_\(tall)")
             XCTAssertEqual(shown["slide"] ?? -1, 0, accuracy: 0.5, "tall=\(tall): the program slid: \(shown)")
             XCTAssertEqual(shown["travel"] ?? -1, 0, accuracy: 0.5, "tall=\(tall): the program traveled: \(shown)")
             XCTAssertEqual((shown["offsetY"] ?? -1) - (shown["surfaceY"] ?? 0), 0, accuracy: 0.5,
                            "tall=\(tall): the program's first row isn't at the pane's top: \(shown)")
+            let cell = shown["cellHeight"] ?? 0
+            let lastRow = onScreen(shown, "contentBottom")
+            XCTAssertLessThanOrEqual(lastRow, coverTop() + 0.5,
+                                     "tall=\(tall): the program's last row is under the keyboard's toolbar: \(shown)")
+            XCTAssertLessThan(coverTop() - lastRow, cell + 8, "tall=\(tall): a row more would fit above it: \(shown)")
 
             if let placeBefore {
                 // The program ends: back to the history place the user left.

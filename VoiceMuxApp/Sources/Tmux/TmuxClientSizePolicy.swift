@@ -34,6 +34,8 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
     let focusedPaneOnAlternateScreen: Bool
     /// The shown window shows more than one pane (split and unzoomed): the screen's own rows, not the tall ones.
     let isSplit: Bool
+    /// The keyboard covers the terminal's bottom (`TerminalBottomCover`): `altRows` are the rows above it.
+    let isKeyboardCovering: Bool
 
     init(
         visibleRows: UInt32,
@@ -41,7 +43,8 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
         factor: Double,
         altRows: UInt32? = nil,
         focusedPaneOnAlternateScreen: Bool = false,
-        isSplit: Bool = false
+        isSplit: Bool = false,
+        isKeyboardCovering: Bool = false
     ) {
         self.visibleRows = visibleRows
         self.columns = columns
@@ -49,6 +52,7 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
         self.altRows = altRows
         self.focusedPaneOnAlternateScreen = focusedPaneOnAlternateScreen
         self.isSplit = isSplit
+        self.isKeyboardCovering = isKeyboardCovering
     }
 
     /// The factor in use: the setting's, clamped to `factorRange`, when the tall screen is `enabled`; else 1.
@@ -60,12 +64,13 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
     /// Whether tmux's screen is taller than the one shown.
     var isTall: Bool { rows > visibleRows }
 
-    /// Whether the alternate screen's rows are the ones sent: only with the tall screen in use (a factor over 1), so
-    /// at today's size (the flag off, or a factor of 1) a full-screen program gets today's rows. In a split they
-    /// still are, as they are never more than the rows shown.
+    /// Whether the alternate screen's rows are the ones sent: with the tall screen in use (a factor over 1), and,
+    /// the tall screen on or off, while the keyboard covers the terminal's bottom, so a full-screen program fits above
+    /// it: the one exception to the keyboard never resizing tmux. At today's size with the keyboard down a full-screen
+    /// program gets today's rows. In a split they still are, as they are never more than the rows shown.
     var usesAltRows: Bool {
         guard focusedPaneOnAlternateScreen, let altRows, altRows > 0, factor.isFinite else { return false }
-        return factor > 1
+        return factor > 1 || isKeyboardCovering
     }
 
     var rows: UInt32 {
