@@ -67,6 +67,8 @@ private struct VoiceMuxRootContentView: View {
                 FailureView(message: message)
             }
         }
+        // Shake to report attaches the same session lines Export Logs does.
+        .onAppear { FeedbackReporter.sessionLines = { [model] in model.logExportSessionLines() } }
         // The toolbar's device additions name shortcuts, so the model follows the store's.
         .onReceive(shortcutStore.$snapshot.map(\.shortcuts).removeDuplicates()) { model.setDeviceShortcuts($0) }
         .onReceive(shortcutStore.$snapshot.map(\.tmuxHiddenKeys).removeDuplicates()) {

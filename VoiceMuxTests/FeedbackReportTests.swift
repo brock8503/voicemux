@@ -148,4 +148,18 @@ final class FeedbackReportTests: XCTestCase {
         await assertSendFails(client(status: 400, body: #"{"error":"bad"}"#), .rejected(status: 400, message: "bad"))
         await assertSendFails(client(status: 201, body: "nope"), .invalidResponse)
     }
+
+    func testLogTailKeepsTheNewestWholeLinesThatFit() {
+        XCTAssertEqual(FeedbackLogTail.tail("short\nlog\n", maxBytes: 100), "short\nlog\n")
+        let lines = (0..<1_000).map { "line \($0) caf\u{e9} \u{1F600}" }
+        let text = lines.joined(separator: "\n") + "\n"
+        let tail = FeedbackLogTail.tail(text, maxBytes: 5_000)
+        XCTAssertLessThanOrEqual(tail.utf8.count, 5_000)
+        XCTAssertGreaterThan(tail.utf8.count, 4_900)
+        XCTAssertTrue(text.hasSuffix(tail))
+        XCTAssertTrue(tail.hasPrefix("line "), String(tail.prefix(20)))
+        XCTAssertTrue(tail.hasSuffix("line 999 caf\u{e9} \u{1F600}\n"))
+        XCTAssertEqual(FeedbackLogTail.tail(String(repeating: "x", count: 50), maxBytes: 10), "")
+        XCTAssertEqual(FeedbackLogTail.maxBytes, 1_500_000)
+    }
 }

@@ -20,6 +20,8 @@ markers=(
   VoiceMuxLogTestTap
   terminal.pane.rows
   terminal.log.events
+  VOICEMUX_UI_TESTING_FEEDBACK
+  voicemux.debug.shake
 )
 
 [[ $# -eq 1 ]] || {

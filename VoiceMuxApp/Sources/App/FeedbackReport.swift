@@ -128,3 +128,21 @@ struct FeedbackRelayClient {
         }
     }
 }
+
+/// The logs a report carries: the relay turns away logs over 2 MB, so a longer export keeps only its newest lines.
+enum FeedbackLogTail {
+    static let maxBytes = 1_500_000
+
+    /// The end of `text` that fits in `maxBytes` UTF-8 bytes, starting at the beginning of a line. All of `text` when
+    /// it fits; empty when its last line alone is too long.
+    static func tail(_ text: String, maxBytes: Int = maxBytes) -> String {
+        let utf8 = text.utf8
+        guard utf8.count > maxBytes else { return text }
+        let start = utf8.index(utf8.endIndex, offsetBy: -maxBytes)
+        if utf8[utf8.index(before: start)] == UInt8(ascii: "\n") {
+            return String(text[start...])
+        }
+        guard let newline = utf8[start...].firstIndex(of: UInt8(ascii: "\n")) else { return "" }
+        return String(text[utf8.index(after: newline)...])
+    }
+}

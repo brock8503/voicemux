@@ -39,6 +39,9 @@ struct VoiceMuxApp: App {
         VoiceMuxReconnectLog.shared.record("launch")
         VoiceMuxFontAppearance.apply()
         GhosttyKeyboardWindowTracker.shared.start()
+        #if DEBUG
+        FeedbackShakeDebugHook.start()
+        #endif
         #if !DEBUG
         if let failure = GhosttyKitBuildModePolicy.releaseValidationFailure(
             for: ghostty_info().build_mode
