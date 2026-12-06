@@ -6,14 +6,17 @@ enum GhosttyScrollToBottomButton {
     /// Shown while the pane's own viewport sits above its newest row. A pane whose scrolling doesn't move
     /// its viewport (a full-screen app on the alternate screen, or one that reads the mouse) has nothing
     /// to return to, so the button stays hidden for it. With the tall screen, a rest in the grid's region above
-    /// the followed bottom (`gridRowsAboveBottom`, Ghostty's viewport at its own bottom) is above it too.
+    /// the followed bottom (`gridRowsAboveBottom`, Ghostty's viewport at its own bottom) is above it too, as is a
+    /// rest in the slide's room (`restsInSlide`).
     static func isVisible(
         scrollState: GhosttySurfaceScrollState,
         route: GhosttySurfaceScrollRoute,
         isSuppressed: Bool,
-        gridRowsAboveBottom: UInt64 = 0
+        gridRowsAboveBottom: UInt64 = 0,
+        restsInSlide: Bool = false
     ) -> Bool {
-        !isSuppressed && route == .viewport && (scrollState.rowsAboveBottom > 0 || gridRowsAboveBottom > 0)
+        !isSuppressed && route == .viewport
+            && (scrollState.rowsAboveBottom > 0 || gridRowsAboveBottom > 0 || restsInSlide)
     }
 }
 
@@ -55,7 +58,8 @@ final class GhosttyScrollToBottomTracker {
                 scrollState: $0.scrollState,
                 route: $0.scrollRoute,
                 isSuppressed: false,
-                gridRowsAboveBottom: $0.rowsAboveFollowedBottom
+                gridRowsAboveBottom: $0.rowsAboveFollowedBottom,
+                restsInSlide: $0.restsInSlide
             )
         } ?? false
         if scrolledUp != isScrolledUp { isScrolledUp = scrolledUp }

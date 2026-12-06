@@ -251,24 +251,39 @@ final class GhosttyPaneSlideTests: XCTestCase {
 
     // MARK: Resting with a slide
 
-    /// Below the bottom the slide leaves room to scroll, but no place to rest: a scroll that ends in it, or within
-    /// half a row above it, rests with the whole slide, so the bottom row always has its cursor above the cover.
-    /// Further up it rests on a whole row of the history.
-    func testAScrollThatEndsInTheSlideRestsWithAllOfIt() {
+    /// Below the bottom the slide leaves room to scroll through the rows it lifted off the pane's top, and a scroll
+    /// that ends in it, or within half a row above it, rests there on whole rows up from the slid bottom, however few:
+    /// a user's small scroll up with the keyboard up stays. Within half a row of the slid bottom it rests with the
+    /// whole slide. Further up it rests on a whole row of the history.
+    func testAScrollThatEndsInTheSlideRestsOnItsRows() {
         func rest(_ target: CGFloat) -> CGFloat {
             GhosttyPaneScrollGeometry.restingContentOffsetY(
                 target: target, cellHeight: 20, maxContentOffsetY: 1997, slide: 60
             )
         }
-        for target: CGFloat in [3000, 2057, 2050, 2040, 2030, 2010, 2000, 1997, 1990, 1988] {
+        for target: CGFloat in [3000, 2057, 2050] {
             XCTAssertEqual(rest(target), 2057, "a rest at \(target)")
+        }
+        for target: CGFloat in [2040, 2030] {
+            XCTAssertEqual(rest(target), 2037, "a rest at \(target) isn't a row up from the slid bottom")
+        }
+        XCTAssertEqual(rest(2010), 2017, "a rest two rows up from the slid bottom")
+        for target: CGFloat in [2000, 1997, 1990, 1988] {
+            XCTAssertEqual(rest(target), 1997, "a rest at \(target) isn't the whole slide's rows up")
         }
         XCTAssertEqual(rest(1986), 1980)
         XCTAssertEqual(rest(1503), 1500)
-        // A pane with no history: all of it is the bottom.
+        // A pane with no history: the slide's rows the same way.
+        func restWithNoHistory(_ target: CGFloat) -> CGFloat {
+            GhosttyPaneScrollGeometry.restingContentOffsetY(target: target, cellHeight: 20, maxContentOffsetY: 0, slide: 60)
+        }
+        XCTAssertEqual(restWithNoHistory(55), 60)
+        XCTAssertEqual(restWithNoHistory(35), 40)
+        XCTAssertEqual(restWithNoHistory(0), 0)
+        // With no slide (the keyboard down), within half a row of the end is the end.
         XCTAssertEqual(
-            GhosttyPaneScrollGeometry.restingContentOffsetY(target: 10, cellHeight: 20, maxContentOffsetY: 0, slide: 60),
-            60
+            GhosttyPaneScrollGeometry.restingContentOffsetY(target: 1990, cellHeight: 20, maxContentOffsetY: 1997),
+            1997
         )
         // Above the bottom, rows as without a slide.
         XCTAssertEqual(rest(103), 100)

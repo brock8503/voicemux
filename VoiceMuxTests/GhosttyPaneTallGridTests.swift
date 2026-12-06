@@ -363,6 +363,47 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         XCTAssertFalse(grid.stopTraveling())
     }
 
+    /// The user's scroll resting in the slide's room, with the tall screen or without: it stays until the bottom is
+    /// followed again (the scroll to bottom button, input) or a reset, and a rest in the grid takes its place. Under a
+    /// held redraw frame a reset drops it at the hold's end, as it does a rest in the grid.
+    func testARestInTheSlideStaysUntilTheBottomIsFollowed() {
+        var grid = GhosttyPaneGridScroll()
+        XCTAssertTrue(grid.restInSlide(rows: 2))
+        XCTAssertEqual(grid.slideRestRows, 2)
+        XCTAssertEqual(grid.rowsAboveFollowedBottom, 0, "a slide's rows are no rows of the terminal's")
+        XCTAssertFalse(grid.restInSlide(rows: 2))
+        XCTAssertFalse(grid.take(targetRows: 0), "a frame at the bottom moved the rest in the slide")
+        XCTAssertFalse(grid.historyGrew(byRows: 3))
+        XCTAssertEqual(grid.slideRestRows, 2)
+        XCTAssertTrue(grid.follow())
+        XCTAssertNil(grid.slideRestRows)
+        XCTAssertFalse(grid.follow())
+
+        XCTAssertTrue(grid.restInSlide(rows: 0) == false && grid.slideRestRows == nil, "no rows up is the slid bottom")
+        grid.restInSlide(rows: 3)
+        XCTAssertTrue(grid.reset())
+        XCTAssertNil(grid.slideRestRows)
+
+        var tall = GhosttyPaneGridScroll()
+        tall.take(targetRows: 20)
+        tall.restInSlide(rows: 4)
+        tall.rest(atRows: 12, targetRows: 20)
+        XCTAssertNil(tall.slideRestRows, "a rest in the grid kept the one in the slide")
+        tall.restInSlide(rows: 4)
+        tall.userRest(atRows: nil, targetRows: 20)
+        XCTAssertEqual(tall.slideRestRows, 4, "a rest at the grid's bottom dropped the one in the slide")
+        XCTAssertTrue(tall.stopTraveling())
+        XCTAssertNil(tall.slideRestRows)
+
+        var held = GhosttyPaneGridScroll()
+        held.restInSlide(rows: 2)
+        held.freeze()
+        held.reset()
+        XCTAssertEqual(held.slideRestRows, 2, "a reset moved the held picture's place")
+        XCTAssertTrue(held.thaw())
+        XCTAssertNil(held.slideRestRows, "the reset under the hold didn't follow the bottom at its end")
+    }
+
     /// A reset follows the bottom again, and a rest past a shrunk travel is at its end.
     func testAResetFollowsAndARestStaysWithinTheTravel() {
         var grid = GhosttyPaneGridScroll()

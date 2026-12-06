@@ -61,6 +61,20 @@ final class GhosttyScrollToBottomButtonTests: XCTestCase {
         ))
     }
 
+    /// A rest in the slide's room, with the keyboard up, is off the followed bottom too.
+    func testShownForARestInTheSlide() {
+        let atBottom = state(total: 100, offset: 76, len: 24)
+        XCTAssertTrue(GhosttyScrollToBottomButton.isVisible(
+            scrollState: atBottom, route: .viewport, isSuppressed: false, restsInSlide: true
+        ))
+        XCTAssertFalse(GhosttyScrollToBottomButton.isVisible(
+            scrollState: atBottom, route: .viewport, isSuppressed: false, restsInSlide: false
+        ))
+        XCTAssertFalse(GhosttyScrollToBottomButton.isVisible(
+            scrollState: atBottom, route: .viewport, isSuppressed: true, restsInSlide: true
+        ))
+    }
+
     func testRowsAboveBottom() {
         XCTAssertEqual(state(total: 100, offset: 70, len: 24).rowsAboveBottom, 6)
         XCTAssertEqual(state(total: 100, offset: 76, len: 24).rowsAboveBottom, 0)

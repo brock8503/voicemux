@@ -148,10 +148,10 @@ enum GhosttyPaneScrollGeometry {
     /// (`TerminalTopOverscan.gridShift`) a row boundary meets the screen's bottom edge and no row is cut there.
     /// Within half a row of the bottom it rests at the bottom, which needn't be a whole number of rows down.
     ///
-    /// `slide` is the room below the bottom that a slid pane scrolls through (`GhosttyPaneSlide`). It is no place to
-    /// rest: a scroll that ends anywhere in it, or within half a row above it, rests with the whole slide, so a pane
-    /// on its bottom row always has its cursor above the cover. A pane left with part of the slide would show its
-    /// bottom row with the cursor under the composer and no scroll to bottom button to bring it back.
+    /// `slide` is the room below the bottom that a slid pane scrolls through (`GhosttyPaneSlide`), the rows the slide
+    /// lifted off the pane's top. A scroll that ends in it, or within half a row above it, rests on whole rows up from
+    /// its end (the slide's top): within half a row of that end with the whole slide, else part way down it, a place
+    /// the pane keeps (`GhosttyPaneGridScroll.slideRestRows`) with the scroll to bottom button shown, however small.
     static func restingContentOffsetY(
         target: CGFloat,
         cellHeight: CGFloat,
@@ -162,7 +162,9 @@ enum GhosttyPaneScrollGeometry {
         guard cellHeight.isFinite, cellHeight > 0, target.isFinite else { return target }
         let slideTop = maxOffset + (slide.isFinite ? max(slide, 0) : 0)
         let clamped = min(max(target, 0), slideTop)
-        if slideTop > maxOffset, clamped >= maxOffset - cellHeight / 2 { return slideTop }
+        if slideTop > maxOffset, clamped >= maxOffset - cellHeight / 2 {
+            return max(slideTop - ((slideTop - clamped) / cellHeight).rounded() * cellHeight, maxOffset)
+        }
         if isAtBottom(contentOffsetY: clamped, cellHeight: cellHeight, maxContentOffsetY: maxOffset) {
             return maxOffset
         }
@@ -322,11 +324,17 @@ struct GhosttySlideTiming: Equatable {
 /// - Under a held redraw frame (`freeze`) the travel and the rest stay as they are, since they place the held
 ///   picture; a reset and rows pushed into the history wait for the hold's end (`thaw`). The user's scroll coming
 ///   to rest under it (`userRest`) moves only the rest, and drops neither.
+/// - The user's scroll can also rest in the slide's room (`slideRestRows`), today's size or tall. It stays while
+///   output comes, until the bottom is followed again (`follow`, the scroll to bottom button) or a reset.
 struct GhosttyPaneGridScroll: Equatable {
     /// Rows the surface travels up within the document at the followed bottom.
     private(set) var travelRows: UInt64 = 0
     /// Rows below the grid's top row where the user's scroll rests; nil follows the bottom.
     private(set) var restRows: UInt64?
+    /// Whole rows up from the slid bottom (`GhosttyPaneSlide`) where the user's scroll rests in the slide's room,
+    /// with Ghostty's viewport at its bottom and no rest in the grid; nil for none. The slide only lifts the surface,
+    /// so this is no row of the terminal's and no kept place for a reconnect or a clear.
+    private(set) var slideRestRows: UInt64?
     /// The next frame's rows set the travel, even a smaller one.
     private(set) var awaitsRows = false
     /// A held redraw frame covers the pane: frames and resets leave the travel and the rest until it ends.
@@ -368,6 +376,7 @@ struct GhosttyPaneGridScroll: Equatable {
             awaitsRows = true
         }
         restRows = atRows
+        if atRows != nil { slideRestRows = nil }
         // A place set under a held frame (a clear's kept place put back) stands at its end.
         pendingReset = false
         pendingHistoryRows = 0
@@ -384,6 +393,7 @@ struct GhosttyPaneGridScroll: Equatable {
         guard isFrozen else { return rest(atRows: atRows, targetRows: targetRows) }
         let previous = self
         restRows = atRows
+        if atRows != nil { slideRestRows = nil }
         clampRest()
         return self != previous
     }
@@ -399,11 +409,22 @@ struct GhosttyPaneGridScroll: Equatable {
         return true
     }
 
+    /// The user's scroll came to rest `rows` whole rows up from the slid bottom, in the slide's room, or nil for none
+    /// there. True when it changed.
+    @discardableResult
+    mutating func restInSlide(rows: UInt64?) -> Bool {
+        let rows = rows == 0 ? nil : rows
+        guard rows != slideRestRows else { return false }
+        slideRestRows = rows
+        return true
+    }
+
     /// Back to the followed bottom (the scroll to bottom button).
     @discardableResult
     mutating func follow() -> Bool {
-        guard restRows != nil else { return false }
+        guard restRows != nil || slideRestRows != nil else { return false }
         restRows = nil
+        slideRestRows = nil
         pendingHistoryRows = 0
         return true
     }
@@ -417,6 +438,7 @@ struct GhosttyPaneGridScroll: Equatable {
             pendingHistoryRows = 0
         } else {
             restRows = nil
+            slideRestRows = nil
             awaitsRows = true
         }
         return self != previous
@@ -428,6 +450,7 @@ struct GhosttyPaneGridScroll: Equatable {
         let previous = self
         travelRows = 0
         restRows = nil
+        slideRestRows = nil
         awaitsRows = false
         pendingReset = false
         pendingHistoryRows = 0
@@ -445,17 +468,18 @@ struct GhosttyPaneGridScroll: Equatable {
     @discardableResult
     mutating func thaw() -> Bool {
         guard isFrozen else { return false }
-        let previous = (travelRows, restRows)
+        let previous = (travelRows, restRows, slideRestRows)
         isFrozen = false
         if pendingReset {
             restRows = nil
+            slideRestRows = nil
             awaitsRows = true
         } else if pendingHistoryRows > 0 {
             historyGrew(byRows: pendingHistoryRows)
         }
         pendingReset = false
         pendingHistoryRows = 0
-        return previous != (travelRows, restRows)
+        return previous != (travelRows, restRows, slideRestRows)
     }
 
     /// Rows went into the history from the grid's top while the user rests in the grid region.
@@ -812,7 +836,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             + "screenY=\(points(convert(bounds.origin, to: nil).y));"
             + "window=\(points(scrollWindowHeight));"
             + "travel=\(points(surface.flatMap { gridTravel(for: $0) } ?? 0));"
-            + "gridRest=\(points(surface.flatMap { grid in grid.gridScroll.restRows.map { CGFloat($0) * cellHeight(for: grid) } } ?? -1))"
+            + "gridRest=\(points(surface.flatMap { grid in grid.gridScroll.restRows.map { CGFloat($0) * cellHeight(for: grid) } } ?? -1));"
+            + "slideRest=\(points(surface.flatMap { pane in pane.gridScroll.slideRestRows.map { CGFloat($0) * cellHeight(for: pane) } } ?? -1))"
     }
 #endif
 
@@ -1093,9 +1118,12 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
                 gridTravel: travel ?? 0,
                 gridRest: surface.gridScroll.restRows.map { CGFloat($0) * cellHeight }
             )
-            // At the bottom the scroll view rests past its content by the slide, which lifts the surface.
+            // At the bottom the scroll view rests past its content by the slide, which lifts the surface; a rest in
+            // the slide's room by what is left of it.
             if isAtFollowedBottom(surface) {
                 offsetY = maxOffsetY + slide.offset
+            } else if let rows = slideRestRows(of: surface, cellHeight: cellHeight) {
+                offsetY = maxOffsetY + slide.offset - CGFloat(rows) * cellHeight
             }
             applyProgrammaticContentOffset(CGPoint(x: 0, y: offsetY))
             lastSentViewportScrollPosition = GhosttyPaneScrollGeometry.position(for: surface.scrollState)
@@ -1191,9 +1219,24 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     }
 
     /// Whether the pane shows its followed bottom: Ghostty's viewport at its bottom row, and no rest in the tall
-    /// grid's region above it.
+    /// grid's region above it or in the slide's room.
     private func isAtFollowedBottom(_ surface: GhosttyManagedSurface) -> Bool {
         Self.isAtBottom(surface.scrollState) && (tallWindowHeight == nil || surface.gridScroll.restRows == nil)
+            && surface.gridScroll.slideRestRows == nil
+    }
+
+    /// The rows up from the slid bottom where the user's scroll rests in the slide's room, while Ghostty's viewport
+    /// is at its bottom with no rest in the grid. A slide that shrank under it (the keyboard going down) leaves the
+    /// rest no room, and the pane follows its bottom again.
+    private func slideRestRows(of surface: GhosttyManagedSurface, cellHeight: CGFloat) -> UInt64? {
+        guard let rows = surface.gridScroll.slideRestRows, Self.isAtBottom(surface.scrollState),
+              tallWindowHeight == nil || surface.gridScroll.restRows == nil
+        else { return nil }
+        guard cellHeight > 0, CGFloat(rows) * cellHeight <= slide.offset + cellHeight / 2 else {
+            surface.updateGridScroll { $0.follow() }
+            return nil
+        }
+        return rows
     }
 
     /// The travel the frame on screen asks for, in rows (`GhosttyPaneScrollGeometry.gridTravel`), with its used rows
@@ -1253,6 +1296,23 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         }
         let target = isAtBottom ? gridTravelRows(for: surface) : nil
         surface.updateGridScroll { $0.userRest(atRows: restRows, targetRows: target) }
+    }
+
+    /// The user's scroll came to rest: in the slide's room (`GhosttyPaneScrollGeometry.restingContentOffsetY`, short
+    /// of its end) it stays there while output comes, until the pane follows its bottom again.
+    private func noteSlideRest() {
+        guard let surface, surface.scrollRoute == .viewport else { return }
+        let cellHeight = cellHeight(for: surface)
+        let offsetY = scrollView.contentOffset.y
+        let maxOffsetY = max(0, scrollView.contentSize.height - scrollWindowHeight)
+        var rows: UInt64?
+        if cellHeight > 0, slide.offset > 0, Self.isAtBottom(surface.scrollState),
+           tallWindowHeight == nil || surface.gridScroll.restRows == nil,
+           offsetY >= maxOffsetY - cellHeight / 2 {
+            rows = UInt64(max(0, ((maxOffsetY + slide.offset - offsetY) / cellHeight).rounded()))
+        }
+        guard surface.updateGridScroll({ $0.restInSlide(rows: rows) }) else { return }
+        VoiceMuxLog.debug(.terminal, "pane.slideRested", ["rows": Int(surface.gridScroll.slideRestRows ?? 0)])
     }
 
     // MARK: Slide
@@ -1466,6 +1526,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         isUserViewportScrolling = false
         endViewportScrollSignpost()
         noteGridRest()
+        noteSlideRest()
         synchronizeFromSurface()
         // Where the scroll rests is the place a full clear of the pane puts back.
         surface?.noteScrollRested()

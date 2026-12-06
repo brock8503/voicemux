@@ -1446,57 +1446,52 @@ extension RedrawSmoothnessUITests {
                        "\(context): the surface isn't up by the slide alone: \(document)", file: file, line: line)
     }
 
-    /// With the composer and the keyboard up and the pane slid above them, a slow drag let go part way down the slid
-    /// rows doesn't leave the pane on its bottom row with its cursor under the composer and no ↓ button: the slid
-    /// rows are no place to rest, so it goes back to all of the slide, or on up into the history with the ↓ button.
+    /// With the keyboard up the pane slides its rows above it, and a small, slow scroll up from there into the rows
+    /// the slide lifted off the pane's top stays where it is let go while a spinner redraws the cursor's row: the
+    /// pane keeps that rest with the ↓ button shown, and the button brings it back to the slid bottom. Today's size and
+    /// the tall screen alike. Cut 16 put every scroll shorter than the slide (16 rows on this iPhone) back at once.
     @MainActor
-    func testLettingGoPartWayDownTheSlidRowsKeepsTheCursorAboveTheComposer() throws {
-        launch(redraw: "reprint_on_resize", scrollback: 100)
-        let field = app.textViews["terminal.composer.field"]
-        let toggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-        toggle.tap()
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "the composer didn't open")
-        field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the composer took no keyboard")
-        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
-        let slid = try readDocument()
-        let slide = slid["slide"] ?? 0
-        let cell = slid["cellHeight"] ?? 0
-        XCTAssertGreaterThan(slide, cell, "the pane didn't slide by more than a row above the composer: \(slid)")
+    func testASmallScrollUpWithTheKeyboardUpStaysWhileASpinnerDraws() throws {
+        for tall in ["1", "0"] {
+            if app.state != .notRunning { app.terminate() }
+            app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = tall
+            launch(redraw: "spinner_fps=12", scrollback: 100)
+            showKeyboard()
+            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+            let slid = try readDocument()
+            let cell = slid["cellHeight"] ?? 0
+            let slidBottom = slid["offsetY"] ?? -1
+            XCTAssertGreaterThan(slid["slide"] ?? 0, 3 * cell, "tall=\(tall): the pane didn't slide above the keyboard: \(slid)")
+            XCTAssertFalse(element("terminal.scrollToBottom").exists, "tall=\(tall): a ↓ button at the slid bottom")
 
-        // Slowly, held at the end so nothing flings: the finger moves the rows down by `rows` rows.
-        func drag(rows: Double) {
-            let points = CGFloat(rows * cell)
-            let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.15))
-            let end = start.withOffset(CGVector(dx: 0, dy: points))
-            start.press(forDuration: 0.2, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.4)
-            RunLoop.current.run(until: Date().addingTimeInterval(1))
-        }
-        for (name, rows) in [("half_the_slide", (slide / cell / 2).rounded(.down)), ("a_row", 1.0), ("a_third", 0.35)] {
-            drag(rows: rows)
-            let after = try readRows()
-            let document = try readDocument()
-            attachScreenshot("let_go_\(name)")
-            // How far the surface is up in the pane: the tall grid's travel (0 at today's size) and the slide. The
-            // cursor's place on the screen takes all of it; the slide is what is left after the travel.
-            let scrolled: Double = (document["offsetY"] ?? 0) - (document["surfaceY"] ?? 0)
-            let lift = scrolled - (document["travel"] ?? 0)
-            // At the followed bottom: Ghostty's bottom row, and no rest in the tall grid's rows above it.
-            if after.offset == after.maxRow, (document["gridRest"] ?? -1) < 0 {
-                XCTAssertEqual(lift, document["slide"] ?? -1, accuracy: 0.5,
-                               "\(name): on the bottom row with part of the slide: \(after) \(document)")
-                let cursorBottom: Double = (document["screenY"] ?? 0) - scrolled + (document["cursorBottom"] ?? 0)
-                XCTAssertLessThanOrEqual(cursorBottom, field.frame.minY + 0.5,
-                                         "\(name): the cursor is under the composer: \(document)")
-            } else {
-                XCTAssertTrue(element("terminal.scrollToBottom").waitForExistence(timeout: 3),
-                              "\(name): off the bottom row with no ↓ button: \(after)")
-            }
-            // Back to the bottom for the next one.
-            if element("terminal.scrollToBottom").exists {
+            // Slowly, held at the end so nothing flings: the finger moves the rows down `rows` rows, less the pan's
+            // start.
+            for rows in [2.0, 3.0] {
+                let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.15))
+                start.press(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: 0, dy: CGFloat(rows * cell))),
+                            withVelocity: .slow, thenHoldForDuration: 0.4)
+                let name = "tall=\(tall) \(Int(rows)) rows"
+                let rested = try readDocument()
+                let offsetY = rested["offsetY"] ?? -1
+                XCTAssertLessThan(offsetY, slidBottom - cell / 2, "\(name): the scroll went back to the slid bottom: \(rested)")
+                XCTAssertEqual((slidBottom - offsetY) / cell, ((slidBottom - offsetY) / cell).rounded(), accuracy: 0.05,
+                               "\(name): not a whole row up from the slid bottom: \(rested)")
+                XCTAssertEqual(rested["slideRest"] ?? -1, slidBottom - offsetY, accuracy: 0.5,
+                               "\(name): the pane didn't keep the rest in the slide: \(rested)")
+                XCTAssertTrue(element("terminal.scrollToBottom").waitForExistence(timeout: 2), "\(name): no ↓ button")
+                // The spinner redraws the cursor's row about 24 times meanwhile.
+                RunLoop.current.run(until: Date().addingTimeInterval(2))
+                let held = try readDocument()
+                attachScreenshot("rested_\(tall)_\(Int(rows))")
+                XCTAssertEqual(held["offsetY"] ?? -1, offsetY, accuracy: 0.5, "\(name): output moved the rest: \(held)")
+                XCTAssertEqual(held["slideRest"] ?? -1, rested["slideRest"] ?? -2, accuracy: 0.5, "\(name): \(held)")
+
                 element("terminal.scrollToBottom").tap()
                 RunLoop.current.run(until: Date().addingTimeInterval(1))
+                let back = try readDocument()
+                XCTAssertEqual(back["offsetY"] ?? -1, slidBottom, accuracy: 0.5, "\(name): ↓ didn't go back: \(back)")
+                XCTAssertEqual(back["slideRest"] ?? 0, -1, "\(name): ↓ left the rest in the slide: \(back)")
+                XCTAssertFalse(element("terminal.scrollToBottom").exists, "\(name): the ↓ button stayed")
             }
         }
     }
@@ -1823,6 +1818,7 @@ extension RedrawSmoothnessUITests {
         try toggleZoom(split: "0", rows: tall, "zoomed")
         try toggleZoom(split: "1", rows: shown, "unzoomed")
     }
+
 
     /// Launches with the tall screen on the simulated server that follows the client's size, `scrollback` lines in
     /// the pane, and waits for tmux's tall rows to reach the pane.

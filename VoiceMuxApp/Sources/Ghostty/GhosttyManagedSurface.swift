@@ -733,6 +733,12 @@ final class GhosttyManagedSurface {
         return rows
     }
 
+    /// Whether the user's scroll rests in the slide's room (`GhosttyPaneGridScroll.slideRestRows`), for the scroll to
+    /// bottom button: no row of the terminal's, but off the followed bottom.
+    var restsInSlide: Bool {
+        scrollState.offset >= scrollState.maxRow && gridScroll.slideRestRows != nil
+    }
+
     /// Moves the viewport to `position`, counted up from this surface's bottom. A history shorter than that
     /// can't show the lines the user was reading, so it opens at the bottom, on live output. A pane whose
     /// scrolling doesn't move its viewport stays as it is.
@@ -1280,10 +1286,10 @@ final class GhosttyManagedSurface {
     /// A clear or tmux's new size for the pane: it follows its bottom again, and the next frame's rows set how far
     /// the tall grid travels. Under a held redraw frame, once the hold ends (`thawGridScroll`).
     func resetGridScroll() {
-        let wasResting = gridScroll.restRows != nil
+        let wasResting = gridScroll.restRows != nil || gridScroll.slideRestRows != nil
         gridScroll.reset()
         // Only a rest given up moves the pane now; the travel waits for the next frame.
-        guard wasResting, gridScroll.restRows == nil else { return }
+        guard wasResting, gridScroll.restRows == nil, gridScroll.slideRestRows == nil else { return }
         onScrollStateChange?()
         onScrollPositionChange?()
     }
