@@ -34,7 +34,7 @@ final class ScrollSoakUITests: VoiceMuxUITestCase {
 
         /// The server's redraw list.
         var redraw: String {
-            workloads.compactMap { Self.redraws[$0] }.joined(separator: ",")
+            workloads.compactMap { Self.redraws[$0] }.filter { !$0.isEmpty }.joined(separator: ",")
         }
 
         static let redraws = [
@@ -48,7 +48,15 @@ final class ScrollSoakUITests: VoiceMuxUITestCase {
             "repaintfast": "alt=repaint,alt_fps=15,alt_toggle=5",
             "pager": "alt=pager,alt_fps=5,alt_toggle=5",
             "burst": "alt=burst,alt_fps=10,alt_toggle=3",
+            // Claude Code's own output, recorded at 50x83 and sanitized (`VOICEMUX_UI_TEST_TMUX_REPLAY`).
+            "replay": "",
         ]
+
+        /// The recorded Claude Code session the `replay` workload plays: its sanitized fixture in this bundle.
+        var replayPath: String? {
+            guard workloads.contains("replay") else { return nil }
+            return Bundle(for: ScrollSoakUITests.self).path(forResource: "claude-code-50x83", ofType: "jsonl")
+        }
 
         /// The link: `lan` is none, `slow` 50 to 400 ms with bursts and stalls, `bad` worse.
         func network(seed: UInt64) -> String? {
@@ -130,6 +138,10 @@ final class ScrollSoakUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = condition.redraw
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "600"
+        if condition.workloads.contains("replay") {
+            let path = try XCTUnwrap(condition.replayPath, "the replay fixture isn't in the test bundle")
+            app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REPLAY"] = path
+        }
         if let network = condition.network(seed: seed) {
             app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_NETWORK"] = network
         }

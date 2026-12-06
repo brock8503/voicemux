@@ -164,4 +164,13 @@ final class SimulatedTmuxSoakConditionsTests: XCTestCase {
         XCTAssertEqual(tmux.alternateFrame(11), "", "and stays quit")
         XCTAssertTrue(tmux.alternateFrame(20).contains("\\033[?1049h"), "then runs again")
     }
+
+    func testAReplayFixtureGivesItsPartsInOrderWithTheirTimes() {
+        let parts = SimulatedTmuxServer.replayParts(
+            #"{"t": 0, "d": "\\033[2KAbc"}"# + "\n" + #"{"t": 250, "d": "Def\\015\\012"}"# + "\nnot json\n"
+        )
+        XCTAssertEqual(parts.map(\.at), [.zero, .milliseconds(250)])
+        XCTAssertEqual(parts.map(\.data), ["\\033[2KAbc", "Def\\015\\012"])
+        XCTAssertTrue(SimulatedTmuxServer.replayParts(atPath: "/nonexistent/fixture.jsonl").isEmpty)
+    }
 }

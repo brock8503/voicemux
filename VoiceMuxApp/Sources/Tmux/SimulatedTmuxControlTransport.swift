@@ -167,6 +167,24 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         if redraw.appendRate != nil { repeatEvery(redraw.appendInterval, .append) }
         if let every = redraw.regionClearEvery { repeatEvery(every, .regionClear, skippingFirst: true) }
         if let every = redraw.pauseEvery { repeatEvery(every, .pause, skippingFirst: true) }
+        if !server.replay.isEmpty { playReplay() }
+    }
+
+    /// Plays the recorded output (`SimulatedTmuxServer.replay`) into the busy pane with its timing, from the start
+    /// again once it ends, until the connection does.
+    private func playReplay() {
+        let parts = server.replay
+        Task {
+            while !self.finished {
+                let start = ContinuousClock.now
+                for part in parts {
+                    try? await Task.sleep(until: start + part.at, clock: .continuous)
+                    guard !self.finished else { return }
+                    self.yieldUnlessPaused("%output %\(self.server.busyPane) \(part.data)\n")
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 
     /// A redraw that repeats.
@@ -522,6 +540,9 @@ struct SimulatedTmuxServer: Sendable {
     }
     /// The link between the server and the client (`VOICEMUX_UI_TEST_TMUX_NETWORK`); nil delivers at once.
     var network: SimulatedNetwork?
+    /// A recorded program's output the busy pane plays, each part at its time from the start, over and over
+    /// (`VOICEMUX_UI_TEST_TMUX_REPLAY`, a sanitized fixture's path: JSON lines of `{"t": <ms>, "d": <%output data>}`).
+    var replay: [(at: Duration, data: String)] = []
     /// Each pane's live region (`Redraw.inkRows`), its rows as last drawn, below its numbered lines.
     private(set) var liveRegions: [UInt64: [String]] = [:]
 
@@ -606,6 +627,7 @@ struct SimulatedTmuxServer: Sendable {
             uploadsTallPicture = environment["VOICEMUX_UI_TEST_TMUX_PICTURE_TALL"] == "1"
         }
         network = environment["VOICEMUX_UI_TEST_TMUX_NETWORK"].flatMap(SimulatedNetwork.init(list:))
+        replay = environment["VOICEMUX_UI_TEST_TMUX_REPLAY"].map(Self.replayParts(atPath:)) ?? []
         if let commands = environment["VOICEMUX_UI_TEST_TMUX_PANE_COMMANDS"].flatMap({
             try? JSONDecoder().decode([String: String].self, from: Data($0.utf8))
         }) {
@@ -1415,6 +1437,22 @@ extension SimulatedTmuxServer {
         let last = lineCount(of: pane)
         let lines = ((last - count + 1)...last).map { line($0, of: pane) + "\\015\\012" }.joined()
         return "%output %\(pane) " + synchronized("\\033[\(count)A\\033[J" + lines) + "\n"
+    }
+
+    /// A replay fixture's parts, in order; none when it can't be read.
+    static func replayParts(atPath path: String) -> [(at: Duration, data: String)] {
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return [] }
+        return replayParts(text)
+    }
+
+    static func replayParts(_ text: String) -> [(at: Duration, data: String)] {
+        struct Part: Decodable {
+            let t: Int
+            let d: String
+        }
+        return text.split(separator: "\n").compactMap { line in
+            (try? JSONDecoder().decode(Part.self, from: Data(line.utf8))).map { (.milliseconds($0.t), $0.d) }
+        }
     }
 
     /// `text` inside a synchronized update when `Redraw.syncFrames` is set.
