@@ -491,4 +491,142 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         }
         XCTAssertEqual(failures.count, 0, "factor 1 differs from today: \(failures.prefix(5))")
     }
+
+    // MARK: The flag off
+
+    /// With the tall flag off the container passes no travel and a fresh `GhosttyPaneGridScroll` (nothing travels,
+    /// nothing rests in the grid). Every entry point then gives what the single-region mapping before the tall grid
+    /// gave (`Before`, a copy of it), over offsets, histories, row counts, row heights and view heights, so the
+    /// container behaves exactly as it did.
+    func testWithTheFlagOffEveryMappingIsTheSingleRegionOne() {
+        var failures: [String] = []
+        var checked = 0
+        let grid = GhosttyPaneGridScroll()
+        for cell in [CGFloat(53) / 3, 20.333, 17, 40.0 / 3, 25] {
+            for view in [CGFloat(300), 559.333, 883.333, 884.1, 1000] {
+                for len in [UInt64(1), 12, 33, 50, 51] {
+                    for history in [UInt64(0), 1, 2, 33, 143, 600] {
+                        // The document and Ghostty's position for an offset depend on the history and the rows, not
+                        // on where the viewport is.
+                        let bottom = GhosttySurfaceScrollState(total: len + history, offset: history, len: len, cellOffset: 0)
+                        let document = GhosttyPaneScrollGeometry.documentHeight(
+                            viewportHeight: view, cellHeight: cell, state: bottom, gridTravel: nil
+                        )
+                        let before = Before.documentHeight(viewportHeight: view, cellHeight: cell, state: bottom)
+                        if document != before { failures.append("document \(document), before \(before)") }
+                        let maxOffset = max(0, before - view)
+                        for contentOffsetY in stride(from: -cell, through: maxOffset + 3 * cell, by: cell / 4) {
+                            let position = GhosttyPaneScrollGeometry.position(
+                                forContentOffsetY: contentOffsetY, cellHeight: cell, state: bottom,
+                                maxContentOffsetY: maxOffset, gridTravel: 0
+                            )
+                            let positionBefore = Before.position(
+                                forContentOffsetY: contentOffsetY, cellHeight: cell, state: bottom,
+                                maxContentOffsetY: maxOffset
+                            )
+                            if position != positionBefore {
+                                failures.append("position \(String(describing: position)), before \(String(describing: positionBefore)) at \(contentOffsetY)")
+                            }
+                            let origin = GhosttyPaneScrollGeometry.surfaceOrigin(
+                                forContentOffsetY: contentOffsetY, maxContentOffsetY: maxOffset, gridTravel: 0
+                            )
+                            if origin != contentOffsetY { failures.append("origin \(origin) at \(contentOffsetY)") }
+                            checked += 1
+                        }
+                        for offset in Set([0, history / 3, history / 2, history - min(history, 1), history]) {
+                            for cellOffset in [0, 0.25, 0.999] {
+                                let state = GhosttySurfaceScrollState(
+                                    total: len + history, offset: offset, len: len, cellOffset: cellOffset
+                                )
+                                let offsetY = GhosttyPaneScrollGeometry.contentOffsetY(
+                                    for: state, cellHeight: cell, maxContentOffsetY: maxOffset, gridTravel: 0,
+                                    gridRest: grid.restRows.map { CGFloat($0) * cell }
+                                )
+                                let offsetBefore = Before.contentOffsetY(for: state, cellHeight: cell, maxContentOffsetY: maxOffset)
+                                if offsetY != offsetBefore { failures.append("offset \(offsetY), before \(offsetBefore)") }
+                                let kept = GhosttyKeptScrollPosition(state, grid: grid)
+                                if kept != GhosttyKeptScrollPosition(state) { failures.append("kept \(kept)") }
+                            }
+                        }
+                        for rows in [UInt64(0), 1, history / 2, history, history + 1, history + 40] {
+                            for cellOffset in [0, 0.5] {
+                                let placed = grid.place(rowsAboveFollowedBottom: rows, cellOffset: cellOffset, maxRow: history)
+                                let before = Before.restore(rows: rows, cellOffset: cellOffset, maxRow: history)
+                                if placed.row != before.row || placed.cellOffset != before.cellOffset || placed.gridRestRows != nil {
+                                    failures.append("place \(rows) of \(history): \(placed), before \(before)")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertGreaterThan(checked, 100_000)
+        XCTAssertEqual(failures.count, 0, "the flag off differs from before the tall grid: \(failures.prefix(5))")
+    }
+
+    /// The pane's scroll mapping before the tall grid (at ef2e4120), copied as it was: the reference the flag-off
+    /// sweep compares with. The helpers it calls (`wholeRowsIfNearlyWhole`, `isAtBottom`) are unchanged since.
+    private enum Before {
+        static func documentHeight(viewportHeight: CGFloat, cellHeight: CGFloat, state: GhosttySurfaceScrollState) -> CGFloat {
+            guard viewportHeight.isFinite, viewportHeight > 0 else { return 1 }
+            guard cellHeight.isFinite, cellHeight > 0 else { return viewportHeight }
+
+            let gridHeight = CGFloat(state.total) * cellHeight
+            let viewportGridHeight = CGFloat(state.len) * cellHeight
+            let padding = max(0, viewportHeight - viewportGridHeight)
+            return max(viewportHeight, gridHeight + padding)
+        }
+
+        static func contentOffsetY(
+            for state: GhosttySurfaceScrollState,
+            cellHeight: CGFloat,
+            maxContentOffsetY: CGFloat
+        ) -> CGFloat {
+            guard cellHeight.isFinite, cellHeight > 0 else { return 0 }
+
+            let row = min(state.offset, state.maxRow)
+            if row == state.maxRow {
+                return max(maxContentOffsetY, 0)
+            }
+            let cellOffset = row == state.maxRow
+                ? 0
+                : min(max(state.cellOffset, 0), 0.999_999_999)
+            let rawOffset = (CGFloat(row) + CGFloat(cellOffset)) * cellHeight
+            return min(max(rawOffset, 0), max(maxContentOffsetY, 0))
+        }
+
+        static func position(
+            forContentOffsetY contentOffsetY: CGFloat,
+            cellHeight: CGFloat,
+            state: GhosttySurfaceScrollState,
+            maxContentOffsetY: CGFloat
+        ) -> GhosttyPaneScrollPosition? {
+            guard cellHeight.isFinite, cellHeight > 0 else { return nil }
+
+            let clampedOffset = min(max(contentOffsetY, 0), max(maxContentOffsetY, 0))
+            let maxRow = state.maxRow
+            let rows = GhosttyPaneScrollGeometry.wholeRowsIfNearlyWhole(clampedOffset / cellHeight)
+            let rowDouble = rows.rounded(.down)
+            guard rowDouble < CGFloat(maxRow),
+                  !GhosttyPaneScrollGeometry.isAtBottom(
+                      contentOffsetY: clampedOffset, cellHeight: cellHeight, maxContentOffsetY: maxContentOffsetY
+                  )
+            else {
+                return GhosttyPaneScrollPosition(row: maxRow, cellOffset: 0)
+            }
+
+            let row = min(UInt64(max(rowDouble, 0)), maxRow)
+            let fractional = Double(rows - rowDouble)
+            return GhosttyPaneScrollPosition(
+                row: row,
+                cellOffset: min(max(fractional, 0), 0.999_999_999)
+            )
+        }
+
+        /// `GhosttyManagedSurface.restore(_:)`'s viewport place for `rows` above the bottom.
+        static func restore(rows: UInt64, cellOffset: Double, maxRow: UInt64) -> (row: UInt64, cellOffset: Double) {
+            rows > maxRow ? (maxRow, 0) : (maxRow - rows, cellOffset)
+        }
+    }
 }
