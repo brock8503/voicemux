@@ -1328,6 +1328,7 @@ extension RedrawSmoothnessUITests {
         let start = try readRows()
         XCTAssertEqual(start.rowsAboveBottom, 0, "the pane didn't start at its bottom: \(start)")
         let startDocument = try readDocument()
+        assertTodaysDocument(startDocument, atBottom: true, "at the start")
 
         /// A fling in the part of the pane above the composer, from `from` to `to` (fractions of its height), left
         /// of the middle, where the ↓ button isn't.
@@ -1346,6 +1347,7 @@ extension RedrawSmoothnessUITests {
         let up = try readRows()
         let upDocument = try readDocument()
         XCTAssertGreaterThan(up.rowsAboveBottom, 0, "the flings didn't scroll the pane up: \(up) \(upDocument)")
+        assertTodaysDocument(upDocument, atBottom: false, "scrolled up")
         XCTAssertTrue(element("terminal.scrollToBottom").waitForExistence(timeout: 3), "no ↓ button while scrolled up")
 
         // Down the history to its end and past it with flings, so each comes to rest at the end of the slide's room
@@ -1381,12 +1383,34 @@ extension RedrawSmoothnessUITests {
         )
         for (sampleRows, sampleDocument) in samples {
             XCTAssertEqual(sampleRows.offset, sampleRows.maxRow, "the pane dropped back off its bottom: \(sampleRows)")
+            assertTodaysDocument(sampleDocument, atBottom: true, "at the end")
             let lift: Double = (sampleDocument["offsetY"] ?? 0) - (sampleDocument["surfaceY"] ?? 0)
             XCTAssertEqual(
                 lift, sampleDocument["slide"] ?? -1,
                 accuracy: 0.5, "the slide's lift dropped after the fling: \(sampleDocument)"
             )
         }
+    }
+
+    /// With the tall screen off (no `VOICEMUX_TALL_SCREEN`), the pane's document is as it was before the tall grid:
+    /// the scroll view's window is the whole pane, nothing travels and nothing rests in the grid's region, and at the
+    /// bottom the surface sits above the offset by the slide alone.
+    private func assertTodaysDocument(
+        _ document: [String: Double],
+        atBottom: Bool,
+        _ context: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertEqual(document["window"] ?? -1, document["height"] ?? -2, accuracy: 0.05,
+                       "\(context): the window isn't the pane: \(document)", file: file, line: line)
+        XCTAssertEqual(document["travel"] ?? -1, 0, "\(context): the surface travels: \(document)", file: file, line: line)
+        XCTAssertEqual(document["gridRest"] ?? 0, -1, "\(context): a rest in the grid's region: \(document)",
+                       file: file, line: line)
+        guard atBottom else { return }
+        let lift: Double = (document["offsetY"] ?? 0) - (document["surfaceY"] ?? 0)
+        XCTAssertEqual(lift, document["slide"] ?? -1, accuracy: 0.5,
+                       "\(context): the surface isn't up by the slide alone: \(document)", file: file, line: line)
     }
 
     /// How many lines the pane prints before `testDraggingToTheEndWithTheComposerUpReachesTheSlidBottom`: on this
@@ -1407,12 +1431,14 @@ extension RedrawSmoothnessUITests {
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         let before = try readRows()
         XCTAssertGreaterThan(before.rowsAboveBottom, 0, "the swipes didn't scroll the pane up: \(before)")
+        assertTodaysDocument(try readDocument(), atBottom: false, "scrolled up")
         let mark = try eventMark()
         let button = element("terminal.scrollToBottom")
         XCTAssertTrue(button.waitForExistence(timeout: 3), "no ↓ button while scrolled up")
         button.tap()
         XCTAssertTrue(button.waitForNonExistence(timeout: 3), "the ↓ button stayed after its tap")
         let tapped = Date()
+        assertTodaysDocument(try readDocument(), atBottom: true, "after the ↓ button")
 
         // Until 5 s past the clear, or 5 s after the tap if the clear came before it: the pane stays at its bottom.
         var clearedAt: Date?
