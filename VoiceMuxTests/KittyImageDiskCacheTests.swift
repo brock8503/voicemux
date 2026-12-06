@@ -139,4 +139,28 @@ final class KittyImageDiskCacheTests: XCTestCase {
         XCTAssertNil(cache.savedUpload(imageID: 1, pane: 0, scope: scope))
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
+
+    /// A save that fails says so at error level with the error's domain and code only: its description names the
+    /// cache's files and folders.
+    func testAFailedSaveIsLoggedWithoutItsPath() throws {
+        let logs = directory.appendingPathComponent("logs", isDirectory: true)
+        let store = VoiceMuxLogStore(directory: logs)
+        let logger = VoiceMuxLogger(store: store, subsystem: "voicemux.tests")
+        // Where the cache's folder should be, a file: nothing can be written under it.
+        let blocked = directory.appendingPathComponent("blocked-cache-folder")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: blocked)
+        let cache = KittyImageDiskCache(directory: blocked, logger: logger)
+        cache.store([passthrough(1)], imageID: 1, pane: 0, scope: scope)
+        _ = cache.totalBytes
+        store.flush()
+        let text = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+        let line = try XCTUnwrap(text.split(separator: "\n").first { $0.contains("kittyImages.saveFailed") }, text)
+        XCTAssertTrue(line.contains(" error terminal kittyImages.saveFailed "), String(line))
+        XCTAssertTrue(line.contains("error_domain=NSCocoaErrorDomain") || line.contains("error_domain=NSPOSIXErrorDomain"),
+                      String(line))
+        XCTAssertTrue(line.contains("error_code="), String(line))
+        XCTAssertFalse(line.contains("blocked-cache-folder") || line.contains("KittyImageDiskCacheTests-")
+                       || line.contains("description"), String(line))
+    }
 }

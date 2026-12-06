@@ -99,7 +99,10 @@ final class KittyImageDiskCache: @unchecked Sendable {
                 evict(keeping: Self.key(url))
                 logger.log(.debug, .terminal, "kittyImages.saved", ["bytes": file.count, "chunks": passthroughs.count])
             } catch {
-                logger.log(.warning, .terminal, "kittyImages.saveFailed", ["bytes": file.count], error: error)
+                let ns = error as NSError
+                logger.log(.error, .terminal, "kittyImages.saveFailed", [
+                    "bytes": file.count, "error_domain": ns.domain, "error_code": ns.code,
+                ])
             }
         }
     }
@@ -206,7 +209,8 @@ final class KittyImageDiskCache: @unchecked Sendable {
         } catch CocoaError.fileNoSuchFile {
             // Nothing kept there: already as wanted.
         } catch {
-            logger.log(.warning, .terminal, "kittyImages.dropFailed", [:], error: error)
+            let ns = error as NSError
+            logger.log(.error, .terminal, "kittyImages.dropFailed", ["error_domain": ns.domain, "error_code": ns.code])
         }
         guard var index else { return }
         let removed = Self.key(url)
