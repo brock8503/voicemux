@@ -51,8 +51,10 @@ final class ShellHistoryCache: ObservableObject {
                 "limit": historyLimit, "dropped": loaded.count,
             ])
             for pane in loaded {
+                let hadKey = showsKey(for: pane)
                 states[pane] = nil
                 readAt[pane] = nil
+                if hadKey { keepsKeyWhileRereading.insert(pane) }
                 refresh(pane)
             }
         }
@@ -66,8 +68,12 @@ final class ShellHistoryCache: ObservableObject {
             for pane in Set(states.keys).union(oldValue.keys) where states[pane] != oldValue[pane] {
                 versions[pane, default: 0] += 1
             }
+            keepsKeyWhileRereading.subtract(states.keys)
         }
     }
+    /// Panes a limit change is reading again that showed the key: it stays, the menu saying it's loading, so the
+    /// keys after it don't close up and open again. The re-read's outcome decides from then on.
+    private var keepsKeyWhileRereading: Set<TmuxPaneID> = []
     private var readAt: [TmuxPaneID: Date] = [:]
     /// When each pane's last read ended, however it ended.
     private var askedAt: [TmuxPaneID: Date] = [:]
@@ -104,7 +110,9 @@ final class ShellHistoryCache: ObservableObject {
 
     /// Whether the history key shows for `pane`: only when it has commands to list.
     func showsKey(for pane: TmuxPaneID?) -> Bool {
-        guard let pane, case .loaded(let history) = states[pane] else { return false }
+        guard let pane else { return false }
+        if keepsKeyWhileRereading.contains(pane) { return true }
+        guard case .loaded(let history) = states[pane] else { return false }
         return !history.entries.isEmpty
     }
 

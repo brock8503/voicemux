@@ -152,6 +152,32 @@ final class ShellHistoryCacheTests: XCTestCase {
         XCTAssertEqual(reader.limits, [50, 2])
     }
 
+    /// The key stays while a limit change reads the pane again, its menu saying it's loading, so the keys after it
+    /// don't close up and open again. A re-read that finds nothing to list then hides it.
+    func testTheKeyStaysWhileALimitChangeReadsAgain() async throws {
+        let reader = Reader(commands: ["ls", "make", "git status"])
+        let cache = reader.cache()
+        cache.prefetch(pane)
+        try await waitUntil { cache.state(for: self.pane) != .loading }
+        XCTAssertTrue(cache.showsKey(for: pane))
+        reader.delay = .milliseconds(150)
+
+        cache.historyLimit = 2
+
+        XCTAssertEqual(cache.state(for: pane), .loading)
+        XCTAssertTrue(cache.showsKey(for: pane), "the key went while the pane was read again")
+        try await waitUntil { cache.state(for: self.pane) != .loading }
+        XCTAssertEqual(cache.state(for: pane), .loaded(ShellHistory(shell: .zsh, entries: ["git status", "make"])))
+        XCTAssertTrue(cache.showsKey(for: pane))
+
+        reader.shells = [pane: "vim"]
+        cache.historyLimit = 3
+        XCTAssertTrue(cache.showsKey(for: pane))
+        try await waitUntil { cache.state(for: self.pane) != .loading }
+        XCTAssertFalse(cache.showsKey(for: pane), "a pane with nothing to list kept its key")
+        XCTAssertFalse(cache.showsKey(for: other), "a pane never read shows no key")
+    }
+
     /// A read under way when the limit changes ends at the old limit: it's thrown away and the pane read again.
     func testAReadUnderWayWhenTheLimitChangesIsThrownAway() async throws {
         let reader = Reader(commands: ["ls", "make", "git status"])
