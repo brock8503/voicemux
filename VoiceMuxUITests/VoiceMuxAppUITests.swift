@@ -1545,6 +1545,24 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(field.value as? String, draft, "The viewer leaves the draft as it was.")
     }
 
+    /// A video in the composer shows a still from it, marked with its length, in place of a file tile. The app
+    /// attaches a 13 second test movie as a picked one, since UI tests can't reach the photo library.
+    func testAVideoAttachmentShowsAStillWithItsLength() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_COMPOSER_VIDEO"] = "1"
+        launchSeededSimulatorTerminal()
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 5))
+        hideKeyboardIfPresent()
+        app.buttons["terminal.composer.toggle"].tap()
+
+        let chip = app.buttons["Preview Video"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 10))
+        let hasLength = expectation(for: NSPredicate(format: "value == %@", "0:13"), evaluatedWith: chip)
+        wait(for: [hasLength], timeout: 15)
+        XCTAssertEqual(chip.frame.width, chip.frame.height, accuracy: 2, "A still fills a square chip, as a photo's does.")
+        XCTAssertLessThan(chip.frame.width, 100, "Not the wide file tile.")
+        attachScreenshot(named: "video-attachment-chip")
+    }
+
     private enum SolidPicture: Equatable {
         case red, blue
 

@@ -1575,6 +1575,7 @@ private struct GhosttyComposerAttachmentStrip: View {
                     ? "Retry \(attachment.title)"
                     : "Preview \(attachment.title)"
             )
+            .accessibilityValue(attachment.videoPoster?.durationText ?? "")
 
             Button {
                 Haptic.chromeControlPress()
@@ -1612,11 +1613,51 @@ private struct GhosttyComposerAttachmentStrip: View {
                         .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.75)
                 }
                 .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        } else if let poster = attachment.videoPoster {
+            videoPosterPreview(poster)
         } else if isImageAttachment(attachment) {
             attachmentLoadingPreview(attachment)
         } else {
             filePreview(attachment)
         }
+    }
+
+    /// A video's still, filling the chip as a photo does, marked as a video with a play glyph and its length.
+    private func videoPosterPreview(_ poster: GhosttyVideoPoster) -> some View {
+        GhosttyAttachmentPreviewSquare(imageData: poster.imageData, side: 58)
+            .equatable()
+            .frame(width: 58, height: 58)
+            .overlay(alignment: .bottom) {
+                LinearGradient(
+                    colors: [.clear, Color.black.opacity(0.55)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 24)
+            }
+            .overlay(alignment: .bottomLeading) {
+                HStack(spacing: 3) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 8, weight: .bold))
+                    if let durationText = poster.durationText {
+                        Text(durationText)
+                            .font(VoiceMuxFont.fixed(10, weight: .semibold))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                }
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.4), radius: 1, y: 0.5)
+                .padding(.leading, 6)
+                .padding(.bottom, 4)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.75)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
     }
 
     private func attachmentLoadingPreview(_ attachment: GhosttyPendingAttachment) -> some View {

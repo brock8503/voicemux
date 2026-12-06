@@ -186,6 +186,8 @@ struct GhosttyPendingAttachment: Identifiable, Equatable, Sendable {
     let payload: GhosttyAttachmentPayload?
     let previewPayload: GhosttyAttachmentPreviewPayload?
     let preparationState: PreparationState
+    /// A video's still and length, for its chip; nil for anything else, or a video none could be made for.
+    let videoPoster: GhosttyVideoPoster?
 
     init(
         id: UUID = UUID(),
@@ -194,7 +196,8 @@ struct GhosttyPendingAttachment: Identifiable, Equatable, Sendable {
         detail: String = "Attachment",
         payload: GhosttyAttachmentPayload? = nil,
         previewPayload: GhosttyAttachmentPreviewPayload? = nil,
-        preparationState: PreparationState = .ready
+        preparationState: PreparationState = .ready,
+        videoPoster: GhosttyVideoPoster? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -203,6 +206,7 @@ struct GhosttyPendingAttachment: Identifiable, Equatable, Sendable {
         self.payload = payload
         self.previewPayload = previewPayload ?? payload.map(GhosttyAttachmentPreviewPayload.init)
         self.preparationState = preparationState
+        self.videoPoster = videoPoster
     }
 
     var systemName: String {
@@ -284,17 +288,19 @@ struct GhosttyPendingAttachment: Identifiable, Equatable, Sendable {
             detail: detail,
             payload: payload,
             previewPayload: previewPayload,
-            preparationState: preparationState
+            preparationState: preparationState,
+            videoPoster: videoPoster
         )
     }
 
     /// A video picked from the library, staged as the original file. It is sent under that file's name, as it is.
-    static func video(title: String, fileURL: URL) -> GhosttyPendingAttachment {
+    static func video(title: String, fileURL: URL, poster: GhosttyVideoPoster? = nil) -> GhosttyPendingAttachment {
         GhosttyPendingAttachment(
             kind: .video,
             title: title,
             detail: "Video",
-            payload: .file(fileURL)
+            payload: .file(fileURL),
+            videoPoster: poster
         )
     }
 
@@ -413,7 +419,8 @@ struct GhosttyPendingAttachment: Identifiable, Equatable, Sendable {
             detail: detail,
             payload: payload ?? self.payload,
             previewPayload: previewPayload ?? self.previewPayload,
-            preparationState: preparationState ?? self.preparationState
+            preparationState: preparationState ?? self.preparationState,
+            videoPoster: videoPoster
         )
     }
 

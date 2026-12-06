@@ -811,7 +811,16 @@ final class GhosttyComposerModel: ObservableObject {
             }
             stagedURL = url
             try Task.checkCancellation()
-            applyPreparedAttachment(.video(title: title, fileURL: url), to: attachmentID, attemptID: attemptID)
+            // The still is made here, once, off the main thread; the chip shows the file tile without one.
+            let poster = await Task.detached(priority: .userInitiated) {
+                await GhosttyVideoPosterGenerator.posterIfPossible(for: url)
+            }.value
+            try Task.checkCancellation()
+            applyPreparedAttachment(
+                .video(title: title, fileURL: url, poster: poster),
+                to: attachmentID,
+                attemptID: attemptID
+            )
         } catch is CancellationError {
             if let stagedURL {
                 GhosttyAttachmentStagingStore.cleanupSynchronously([stagedURL])
@@ -902,7 +911,8 @@ final class GhosttyComposerModel: ObservableObject {
             detail: preparedAttachment.detail,
             payload: preparedAttachment.payload,
             previewPayload: preparedAttachment.previewPayload,
-            preparationState: .ready
+            preparationState: .ready,
+            videoPoster: preparedAttachment.videoPoster
         )
         attachmentPreparationJobs.removeValue(forKey: attachmentID)
     }

@@ -672,6 +672,42 @@ final class GhosttyComposerAttachmentPrepareTests: XCTestCase {
         XCTAssertEqual(composer.attachments.last?.preparationState, .failed, "A video that can't be loaded says so.")
     }
 
+    /// A picked video's chip shows a still and its length, made as it is prepared; one none can be made for keeps the
+    /// file tile.
+    func testAPickedVideoIsPreparedWithAStillAndItsLength() async throws {
+        let composer = GhosttyComposerModel()
+        let service = PrepareRecordingAttachmentTransferService()
+        let movie = try makeTemporaryFile().deletingLastPathComponent().appendingPathComponent("IMG_0043.MOV")
+        try await GhosttyDebugTestMovie.write(to: movie, duration: 4)
+        let notAMovie = try makeTemporaryFile()
+
+        composer.addPickedMedia(
+            [
+                .video(contentTypes: [.quickTimeMovie]) {
+                    try await GhosttyAttachmentStagingStore.stageFileURL(movie)
+                },
+                .video(contentTypes: [.quickTimeMovie]) {
+                    try await GhosttyAttachmentStagingStore.stageFileURL(notAMovie)
+                },
+            ],
+            preparing: service
+        )
+        XCTAssertNil(composer.attachments.first?.videoPoster, "No still until the video is prepared.")
+        let deadline = ContinuousClock.now + .seconds(10)
+        while composer.attachments.contains(where: { $0.preparationState == .preparing }),
+              ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let prepared = composer.attachments
+        addTeardownBlock { GhosttyAttachmentStagingStore.cleanup(prepared) }
+
+        XCTAssertEqual(composer.attachments.map(\.preparationState), [.ready, .ready])
+        let poster = try XCTUnwrap(composer.attachments.first?.videoPoster)
+        XCTAssertFalse(poster.imageData.isEmpty)
+        XCTAssertEqual(poster.durationText, "0:04")
+        XCTAssertNil(composer.attachments.last?.videoPoster, "A file with no picture is still sent, as a file tile.")
+    }
+
     func testAVideoJoiningPhotosDoesNotRenumberThem() {
         let composer = GhosttyComposerModel()
         let service = PrepareRecordingAttachmentTransferService()

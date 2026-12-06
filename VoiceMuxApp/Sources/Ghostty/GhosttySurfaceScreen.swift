@@ -1217,8 +1217,36 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 }
             }
         }
+        .task {
+            await attachUITestVideoOnceTheComposerOpens()
+        }
 #endif
     }
+
+#if DEBUG
+    /// VOICEMUX_UI_TEST_COMPOSER_VIDEO=1: the first time the composer opens, a test movie joins it as a video picked
+    /// in the library does, since UI tests can't reach the photo library.
+    private func attachUITestVideoOnceTheComposerOpens() async {
+        guard VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_COMPOSER_VIDEO"] == "1" else { return }
+        while !composer.isPresented {
+            do {
+                try await Task.sleep(for: .milliseconds(100))
+            } catch {
+                return
+            }
+        }
+        composer.addPickedMedia(
+            [
+                .video(contentTypes: [.quickTimeMovie]) {
+                    let movie = FileManager.default.temporaryDirectory.appendingPathComponent("UITestVideo.mov")
+                    try await GhosttyDebugTestMovie.write(to: movie)
+                    return try await GhosttyAttachmentStagingStore.stageFileURL(movie)
+                },
+            ],
+            preparing: attachmentTransferServiceFactory()
+        )
+    }
+#endif
 
     private func reconcileSoftwareKeyboardOverlap() {
         let overlap = GhosttyKeyboardFrameTracker.shared.overlapHeight(in: UIScreen.main.bounds)
