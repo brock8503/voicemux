@@ -99,6 +99,9 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
             // Made now, at the size the client has sent by then, which a path wrapped to the width needs.
             self.yield(self.server.scrollbackOutput)
             Self.history.markPrinted()
+            // From now on the panes hold what they printed, as tmux's do: a recapture in this connection (after a
+            // resize on the alternate screen, say) reads it back rather than finding the panes empty.
+            self.server.hasPrinted = true
             self.startLiveRedraws()
         }
     }
