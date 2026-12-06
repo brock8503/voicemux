@@ -34,7 +34,7 @@ struct TerminalPreviewView: View {
             trailing: {
                 if let webLink {
                     Button {
-                        openURL(webState.url ?? webLink.url)
+                        openURL(pageURL ?? webLink.url)
                     } label: {
                         Image(systemName: "safari").terminalPreviewDrawerButton()
                     }
@@ -57,8 +57,13 @@ struct TerminalPreviewView: View {
                     .ignoresSafeArea(edges: .bottom)
             }
         )
+        .onChange(of: session.currentCandidate, initial: true) { _, candidate in webState.show(candidate) }
         .terminalPreviewDrawerPresentation(terminalTheme, detent: $detent)
     }
+
+    /// The page's own title and address, once the page on show has them; never another link's.
+    private var pageTitle: String? { webState.title(of: session.currentCandidate) }
+    private var pageURL: URL? { webState.url(of: session.currentCandidate) }
 
     /// The web address on show, if the drawer shows one.
     private var webLink: TerminalWebLink.Match? {
@@ -72,7 +77,7 @@ struct TerminalPreviewView: View {
 
     /// A page's own title once it has one, else the file's name or the address's host.
     private var title: String {
-        if webLink != nil || localhostTarget != nil, let pageTitle = webState.title, !pageTitle.isEmpty {
+        if webLink != nil || localhostTarget != nil, let pageTitle, !pageTitle.isEmpty {
             return pageTitle
         }
         return session.currentCandidate?.filename ?? "Preview"
@@ -80,10 +85,10 @@ struct TerminalPreviewView: View {
 
     /// A web page's host, a localhost page's host and port (`localhost:8765`), a file's folder.
     private var subtitle: String? {
-        if let webLink { return (webState.url ?? webLink.url).host }
+        if let webLink { return (pageURL ?? webLink.url).host }
         if let localhostTarget {
             // Under the address itself until the page's title takes its place.
-            guard let pageTitle = webState.title, !pageTitle.isEmpty else { return nil }
+            guard let pageTitle, !pageTitle.isEmpty else { return nil }
             return localhostTarget.displayName
         }
         return session.displayDirectory
@@ -91,7 +96,7 @@ struct TerminalPreviewView: View {
 
     private var shareURL: URL? {
         guard case .ready(_, let resource) = session.state else { return nil }
-        if webLink != nil { return webState.url ?? resource.shareURL }
+        if webLink != nil { return pageURL ?? resource.shareURL }
         return resource.shareURL
     }
 

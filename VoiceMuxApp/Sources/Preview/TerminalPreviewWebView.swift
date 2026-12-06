@@ -6,6 +6,27 @@ import WebKit
 final class TerminalPreviewWebState: ObservableObject {
     @Published var title: String?
     @Published var url: URL?
+    /// What the title and address are of. The drawer keeps one state across previews, so another link's own
+    /// starts with none, not the last page's while its page loads.
+    private(set) var candidate: TerminalPreviewCandidate?
+
+    /// The drawer now shows `candidate`: a different one drops the last page's title and address.
+    func show(_ candidate: TerminalPreviewCandidate?) {
+        guard candidate != self.candidate else { return }
+        self.candidate = candidate
+        title = nil
+        url = nil
+    }
+
+    /// The page's title, when it is `candidate`'s page's.
+    func title(of candidate: TerminalPreviewCandidate?) -> String? {
+        candidate == self.candidate ? title : nil
+    }
+
+    /// The page's address, when it is `candidate`'s page's.
+    func url(of candidate: TerminalPreviewCandidate?) -> URL? {
+        candidate == self.candidate ? url : nil
+    }
 }
 
 /// A web address in the drawer: an address bar that shows where the page is, which can be selected but not
