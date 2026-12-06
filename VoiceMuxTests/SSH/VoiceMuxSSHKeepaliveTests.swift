@@ -154,3 +154,32 @@ private final class FakeKeepaliveRoot: VoiceMuxSSHKeepaliveTarget, @unchecked Se
         close()
     }
 }
+
+/// A connection's liveness probe runs once at a time: a check asked for while one is under way joins it instead of
+/// opening another channel behind it, and the next check after it ends runs again.
+final class VoiceMuxSingleFlightTests: XCTestCase {
+    func testACallWhileOneRunsDoesNotRunAgain() async {
+        let flight = VoiceMuxSingleFlight()
+        let runs = Mutex(0)
+        let (started, startedContinuation) = AsyncStream<Void>.makeStream()
+        let (release, releaseContinuation) = AsyncStream<Void>.makeStream()
+        let first = Task {
+            await flight.run {
+                runs.withLock { $0 += 1 }
+                startedContinuation.yield()
+                for await _ in release { break }
+            }
+        }
+        for await _ in started { break }
+
+        let joined = await flight.run { runs.withLock { $0 += 1 } }
+        XCTAssertFalse(joined, "a second probe ran while the first was under way")
+        releaseContinuation.yield()
+        let firstRan = await first.value
+        XCTAssertTrue(firstRan)
+
+        let again = await flight.run { runs.withLock { $0 += 1 } }
+        XCTAssertTrue(again, "the next probe after the first ended didn't run")
+        XCTAssertEqual(runs.withLock { $0 }, 2)
+    }
+}

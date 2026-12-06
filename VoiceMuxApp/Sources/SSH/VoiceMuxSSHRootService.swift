@@ -166,6 +166,9 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
     private let inboundActivity: VoiceMuxLastActivity
     private let keepaliveTask = NIOLockedValueBox<Task<Void, Never>?>(nil)
     private let closedFor = NIOLockedValueBox<VoiceMuxSSHRootCloseCause?>(nil)
+    /// One liveness probe at a time: a check asked for while one is under way (a path change reported every second
+    /// on a stalled connection, a keepalive) is answered by that one, not by another channel open stacked behind it.
+    private let probe = VoiceMuxSingleFlight()
 
     /// Why VoiceMux closed this connection as dead, if it did.
     var closeCause: VoiceMuxSSHRootCloseCause? {
@@ -283,6 +286,11 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
 
     private func checkAlive(reason: String, isKeepalive: Bool) async {
         guard rootChannel.isActive else { return }
+        let ran = await probe.run { await self.probeAlive(reason: reason, isKeepalive: isKeepalive) }
+        if !ran { GhosttyRuntimeTrace.latency("sshRoot.check joined reason=\(reason)") }
+    }
+
+    private func probeAlive(reason: String, isKeepalive: Bool) async {
         do {
             let trace = VoiceMuxTransportStartupTrace(flowID: nil)
             let channel = try await withOpenDeadline(
@@ -303,6 +311,23 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
         } catch {
             // A refusal is an answer, and any other failure means the connection is already going away.
         }
+    }
+}
+
+/// Runs an operation unless one is already under way, for work that only needs doing once at a time.
+final class VoiceMuxSingleFlight: Sendable {
+    private let isRunning = NIOLockedValueBox(false)
+
+    /// Runs `operation` and returns true, or returns false at once while another call's operation runs.
+    func run(_ operation: @Sendable () async -> Void) async -> Bool {
+        let claimed = isRunning.withLockedValue { running in
+            defer { running = true }
+            return !running
+        }
+        guard claimed else { return false }
+        defer { isRunning.withLockedValue { $0 = false } }
+        await operation()
+        return true
     }
 }
 

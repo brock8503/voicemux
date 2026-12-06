@@ -60,3 +60,35 @@ final class VoiceMuxPathChangeReasonTests: XCTestCase {
         )
     }
 }
+
+/// iOS reports the path again for changes that leave everything the connections care about as it was; on cellular
+/// it does so every second or so. Only a change in status, interfaces, expense or constraint counts.
+final class VoiceMuxNetworkPathSummaryTests: XCTestCase {
+    private let cellular = VoiceMuxNetworkPathSummary(
+        status: "satisfied", interfaces: "cellular", isExpensive: false, isConstrained: false
+    )
+
+    func testTheFirstReportIsNotAChange() {
+        XCTAssertFalse(VoiceMuxNetworkPathSummary.isChange(from: nil, to: cellular))
+    }
+
+    func testTheSamePathReportedAgainIsNotAChange() {
+        XCTAssertFalse(VoiceMuxNetworkPathSummary.isChange(from: cellular, to: cellular))
+    }
+
+    func testEachPartOfThePathCounts() {
+        var wifi = cellular
+        wifi.interfaces = "wifi"
+        var expensive = cellular
+        expensive.isExpensive = true
+        var constrained = cellular
+        constrained.isConstrained = true
+        var lost = cellular
+        lost.status = "unsatisfied"
+        for changed in [wifi, expensive, constrained, lost] {
+            XCTAssertTrue(VoiceMuxNetworkPathSummary.isChange(from: cellular, to: changed), "\(changed)")
+        }
+        XCTAssertTrue(cellular.isUsable)
+        XCTAssertFalse(lost.isUsable)
+    }
+}
