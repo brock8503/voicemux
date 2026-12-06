@@ -2440,6 +2440,7 @@ final class VoiceMuxRootModel: ObservableObject {
             updateLibrary(snapshot)
             // After the library drops the server, so no read of its options can cache them again.
             await writeTmuxConfigCache { await $0.delete(serverID: id) }.value
+            KittyImageDiskCache.shared.dropServer(id)
             state = .library
             scheduleLibrarySSHPrewarm(snapshot: library)
         } catch {

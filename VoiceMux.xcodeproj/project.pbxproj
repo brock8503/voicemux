@@ -154,6 +154,7 @@
 		3BCA7816ED1A668328E09199 /* GhosttyModifierStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FACAEADD76DF82C313DA0DA8 /* GhosttyModifierStateTests.swift */; };
 		3BF42771AA1336EBCE4D19B5 /* shell-history-zsh.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9B04389C486DDEA0D559EFB1 /* shell-history-zsh.txt */; };
 		3C4ADA209C2EEBF658E518F0 /* AgentDrawerKeyboardUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11517EABC122A6025BFF7238 /* AgentDrawerKeyboardUITests.swift */; };
+		3C738205B5D482219F2441EB /* KittyImageDiskCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC81657C0E1B5FD20FE5D2F7 /* KittyImageDiskCacheTests.swift */; };
 		3C9DED285F695B7B159ABBFA /* GhosttyPaneResizeHandles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CC04CB1F002FC89027A1618 /* GhosttyPaneResizeHandles.swift */; };
 		3CF4AAD61C31D14B6E3792C6 /* GhosttyModifierState.swift in Sources */ = {isa = PBXBuildFile; fileRef = C96939ACF5376C0A7980FA42 /* GhosttyModifierState.swift */; };
 		3D24B28470EE529CF1FEC44A /* GhosttyFlowTraceStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C2D4A7AE729EDA99477B42D /* GhosttyFlowTraceStoreTests.swift */; };
@@ -351,6 +352,7 @@
 		890EEA461A37CDF773F05A41 /* AgentVoiceViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E699F5C8E89D2E1DADBF6D85 /* AgentVoiceViewTests.swift */; };
 		8938557B1D070F858A413AFE /* TmuxUnknownActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04A3257AAA5B5EB0C84273FB /* TmuxUnknownActionTests.swift */; };
 		89793348649C82AA4E35303A /* TerminalSettingSourceLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64C4802FD501AC4DD5EF3A65 /* TerminalSettingSourceLabel.swift */; };
+		89C3E798D3CFBD3F32D6085B /* KittyImageDiskCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C64C8F85C26BE0726B67E66 /* KittyImageDiskCache.swift */; };
 		89DD172575B77B4941B78590 /* ShortcutCollectionIconView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6B50CA02BB5FA5671E90FD8 /* ShortcutCollectionIconView.swift */; };
 		89F9BAD2439333C3DAE96AC3 /* AgentAutoScrollPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10BDA7F5A3C1A4D32D191D25 /* AgentAutoScrollPolicyTests.swift */; };
 		89FAEC872D453CC163FCD952 /* TerminalLocationBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AFF98C576F3254833B04373 /* TerminalLocationBridgeTests.swift */; };
@@ -681,6 +683,7 @@
 		0B53C7A87D55FEB65EE5819A /* VoiceMuxUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = VoiceMuxUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		0B811141E6DD9CB992C05EAC /* RecordingVoiceMuxAppControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingVoiceMuxAppControl.swift; sourceTree = "<group>"; };
 		0BDA98974024206F4F8793A5 /* DebugConnectionProfileSeederTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugConnectionProfileSeederTests.swift; sourceTree = "<group>"; };
+		0C64C8F85C26BE0726B67E66 /* KittyImageDiskCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KittyImageDiskCache.swift; sourceTree = "<group>"; };
 		0CE4F9C5983C1FB7960AECB6 /* TmuxEscapeHatchPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxEscapeHatchPolicy.swift; sourceTree = "<group>"; };
 		0F7302BDDC6067CE3EE07DD9 /* VoiceMuxActiveSessionRuntimeReducerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxActiveSessionRuntimeReducerTests.swift; sourceTree = "<group>"; };
 		0F74284F351F1D9B329DC317 /* GhosttyTerminalResponderTextInputShim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyTerminalResponderTextInputShim.swift; sourceTree = "<group>"; };
@@ -1052,6 +1055,7 @@
 		A97C3E925F8E8D706CF339B8 /* TerminalLocationBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalLocationBridge.swift; sourceTree = "<group>"; };
 		A9F2565040958264E43FCE30 /* AgentComposerKeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentComposerKeyTests.swift; sourceTree = "<group>"; };
 		AA6C7BB00E3C24CE39E8CEC7 /* GhosttyHeldAnchorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyHeldAnchorPolicyTests.swift; sourceTree = "<group>"; };
+		AC81657C0E1B5FD20FE5D2F7 /* KittyImageDiskCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KittyImageDiskCacheTests.swift; sourceTree = "<group>"; };
 		AC9C5729CD0409613CA90F00 /* HiddenWhile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HiddenWhile.swift; sourceTree = "<group>"; };
 		ACC74E128D0C52D3814D8C5F /* TerminalThemePreviewRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalThemePreviewRendererTests.swift; sourceTree = "<group>"; };
 		ACC9F0EE86F0CD784641CD07 /* TrustedHostStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrustedHostStore.swift; sourceTree = "<group>"; };
@@ -1609,6 +1613,7 @@
 				1C7805BF6B63018358A4B105 /* ConnectionProfileRepository.swift */,
 				6A931795DFBF97D54203DAD9 /* CustomFontStore.swift */,
 				8B3429D6893447E252C90E7D /* JSONFileStore.swift */,
+				0C64C8F85C26BE0726B67E66 /* KittyImageDiskCache.swift */,
 				EF2B0EFFDE255ADE24B792EE /* ShortcutStore.swift */,
 				200CC82F7972B6F5DFBE90AA /* SSHCredentialStore.swift */,
 				7D05B0ACD4A17EDAD7FC0F66 /* TerminalSettingsRepository.swift */,
@@ -1898,6 +1903,7 @@
 				9605E0B998FB9B94602FD7A1 /* HapticRulesTests.swift */,
 				2AC5CA7EB728A24E93D590AA /* InputSurfaceItemRunnerTests.swift */,
 				863C5C7FC236C255A3A7E462 /* KeepScreenOnTests.swift */,
+				AC81657C0E1B5FD20FE5D2F7 /* KittyImageDiskCacheTests.swift */,
 				4394263FF3003054E75FCE25 /* ManualClock.swift */,
 				8A88384F5098183D65FB9B7F /* PanePreviewLayoutTests.swift */,
 				FABE45691351201346AA5AE2 /* PaneTopologyLayoutTests.swift */,
@@ -2495,6 +2501,7 @@
 				4DAAAE018EB6369450E42E80 /* JSONFileStore.swift in Sources */,
 				50945F8ADE9F609CA0F99D10 /* JSONSchema.swift in Sources */,
 				76EBE445D4A0B39FE6B27457 /* KeepScreenOn.swift in Sources */,
+				89C3E798D3CFBD3F32D6085B /* KittyImageDiskCache.swift in Sources */,
 				2BEB978B14B8B677192584EF /* LiveAgentConfiguration.swift in Sources */,
 				BCBA2ADE001CBBCE44592B89 /* LiveAgentConfigurationFile.swift in Sources */,
 				A9181E7610C15712F5FD63DD /* PanePreviewLayout.swift in Sources */,
@@ -2777,6 +2784,7 @@
 				299AD4ED60CD7A49684A21D1 /* InputSurfaceItemRunnerTests.swift in Sources */,
 				A13116FE65EBB72746BFFCC7 /* InputSurfaceResolverTests.swift in Sources */,
 				6EEAE3FD7408E88F059DEEA2 /* KeepScreenOnTests.swift in Sources */,
+				3C738205B5D482219F2441EB /* KittyImageDiskCacheTests.swift in Sources */,
 				B32FFD6944224BE06D37B2D9 /* LiveAgentConfigurationTests.swift in Sources */,
 				B9A6A42B0CD3BB408F912263 /* ManualClock.swift in Sources */,
 				A3A669F75E9193026D83F463 /* PanePreviewLayoutTests.swift in Sources */,
