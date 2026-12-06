@@ -31,7 +31,7 @@ struct TmuxPauseScanner {
             let room = Self.lineLimit - line.count
             if room > 0 { line.append(contentsOf: chunk[start..<min(end, start + room)]) }
             guard found != nil else { break }
-            if let pane = Self.pane(line) { panes.append(pane) }
+            if let pane = Self.pausedPane(line) { panes.append(pane) }
             line.removeAll(keepingCapacity: true)
             start = end + 1
         }
@@ -39,7 +39,7 @@ struct TmuxPauseScanner {
     }
 
     /// The pane a whole `%pause %<pane>` line names, its line end taken off; nil for any other line.
-    private static func pane(_ line: [UInt8]) -> TmuxPaneID? {
+    static func pausedPane(_ line: [UInt8]) -> TmuxPaneID? {
         guard line.count > prefix.count, line.starts(with: prefix) else { return nil }
         var digits = line[prefix.count...]
         if digits.last == UInt8(ascii: "\r") { digits = digits.dropLast() }

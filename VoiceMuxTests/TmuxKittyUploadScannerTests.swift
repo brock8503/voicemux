@@ -51,6 +51,25 @@ final class TmuxKittyUploadScannerTests: XCTestCase {
         XCTAssertEqual(scan(chunks.map { Self.output(2, $0) }), [Self.upload(2, 12, chunks)])
     }
 
+    /// tmux drops a paused pane's output until the client recaptures it: an upload the pause cut is kept as nothing,
+    /// in one chunk or across several, and an upload begun after the pause is kept whole. Another pane's pause cuts
+    /// nothing of this one's.
+    func testAPauseCutsTheUploadUnderWay() {
+        let opening = Self.passthrough("a=T,U=1,i=12,f=100,m=1", "AAAA")
+        let closing = Self.passthrough("m=0", "CCCC")
+        XCTAssertEqual(scan([Self.output(2, opening) + "%pause %2\n" + Self.output(2, closing)]), [])
+        XCTAssertEqual(scan([Self.output(2, opening), "%pause %2\n", Self.output(2, closing)]), [])
+        XCTAssertEqual(
+            scan([Self.output(2, opening) + "%pause %3\n" + Self.output(2, closing)]),
+            [Self.upload(2, 12, [opening, closing])]
+        )
+        let whole = Self.passthrough("a=T,U=1,i=13,f=100", "DDDD")
+        XCTAssertEqual(
+            scan([Self.output(2, opening) + "%pause %2\n" + Self.output(2, whole)]),
+            [Self.upload(2, 13, [whole])]
+        )
+    }
+
     func testSplitsAnywhereFindTheSameUpload() {
         let chunks = [Self.passthrough("a=T,U=1,i=5,m=1", "QUJD"), Self.passthrough("m=0", "REVG")]
         // tmux's lines split the passthrough mid-escape, and the transport's chunks split those lines anywhere.

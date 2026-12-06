@@ -108,6 +108,13 @@ struct TmuxKittyUploadScanner {
     }
 
     private mutating func scanLine(_ events: inout [Event]) {
+        if let paused = TmuxPauseScanner.pausedPane(line) {
+            // tmux drops the pane's output from here until the client recaptures it: an upload under way lost its
+            // middle, and its first chunk and a later one aren't a picture to keep. Read in order with the output,
+            // so a pause in the same chunk as an upload's chunks cuts the right one.
+            panes[paused] = nil
+            return
+        }
         guard let (pane, payloadStart) = Self.header(line) else { return }
         var payloadEnd = line.count
         if payloadEnd > payloadStart, line[payloadEnd - 1] == UInt8(ascii: "\r") { payloadEnd -= 1 }

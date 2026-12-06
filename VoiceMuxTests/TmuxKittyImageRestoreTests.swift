@@ -52,6 +52,23 @@ final class TmuxKittyImageRestoreTests: TmuxControllerTestCase {
         XCTAssertNil(cache.savedUpload(imageID: 7, pane: TmuxPaneID(rawValue: 0), scope: scope()))
     }
 
+    /// tmux drops a paused pane's output until it recaptures it: an upload the pause cut keeps nothing, and the copy
+    /// kept before stays, rather than the cut upload's first and last chunks taking its place.
+    func testAnUploadCutByAPauseIsNotKept() async throws {
+        let first = try await keptController()
+        first.controller.pump(Data(Self.uploadLine.utf8))
+        func line(_ passthrough: String) -> String {
+            "%output %0 \(TmuxKittyImageCarryTests.controlEscaped(passthrough))\n"
+        }
+        let opening = "\u{1b}Ptmux;\u{1b}\u{1b}_Ga=T,U=1,i=7,q=2,f=24,s=1,v=2,m=1;AAAA\u{1b}\u{1b}\\\u{1b}\\"
+        let closing = "\u{1b}Ptmux;\u{1b}\u{1b}_Gm=0;AAAA\u{1b}\u{1b}\\\u{1b}\\"
+        first.controller.pump(Data((line(opening) + "%pause %0\n" + line(closing)).utf8))
+        await drain(first.controller)
+
+        let kept = try XCTUnwrap(cache.savedUpload(imageID: 7, pane: TmuxPaneID(rawValue: 0), scope: scope()))
+        XCTAssertEqual(kept.payloads.count, 1, "the copy from before the pause")
+    }
+
     /// A relaunch: a new controller of the same tmux server and session puts the kept upload back, and its client
     /// then holds it as one the program sent (a later reconnect carries it).
     func testARelaunchedControllerPutsTheKeptPictureBack() async throws {
