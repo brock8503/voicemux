@@ -414,6 +414,51 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         await model.stop()
     }
 
+    /// Turning "Tall terminal" off in Settings sends tmux the rows shown, once; turning it back on, the tall rows.
+    func testTurningTheTallTerminalOffSendsTheRowsShownOnce() async throws {
+        let transport = ForegroundInactiveTransport(isActive: true)
+        let clock = ManualClientSizeClock()
+        let target = makeTarget()
+        let model = TmuxScreenModel(
+            target: target,
+            sessionInstanceID: UUID(),
+            transportFactory: { _ in transport },
+            onRuntimeStateChange: { _ in },
+            clientSizeScheduler: clock.scheduler
+        )
+        defer {
+            Task { @MainActor in
+                await model.stop()
+            }
+        }
+        model.tallScreenEnabled = true
+        var sent: [TmuxSessionController.ClientSize] = []
+        model.onClientSizeSent = { sent.append($0) }
+        model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 756), scale: 3)
+        try await waitUntil("transport did not start") {
+            await transport.didStart()
+        }
+        try await settleSinglePane(model, clock)
+        let tall = try XCTUnwrap(model.clientSizePolicy)
+        XCTAssertTrue(tall.isTall)
+        sent = []
+
+        var settings = target.terminalSettings
+        settings.usesTallTerminal = false
+        try model.applyTerminalSettings(settings)
+        clock.advance(by: 1)
+        try model.applyTerminalSettings(settings)
+        clock.advance(by: 1)
+        XCTAssertEqual(sent, [.init(cols: tall.columns, rows: tall.visibleRows)])
+        XCTAssertEqual(model.clientSizePolicy?.factor, 1)
+
+        settings.usesTallTerminal = true
+        try model.applyTerminalSettings(settings)
+        clock.advance(by: 1)
+        XCTAssertEqual(sent, [.init(cols: tall.columns, rows: tall.visibleRows), tall.clientSize])
+        await model.stop()
+    }
+
     /// With the tall screen off, as it ships until the scroll document takes the taller surface, the factor
     /// changes nothing.
     func testAFactorChangeSendsNothingWithTheTallScreenOff() async throws {

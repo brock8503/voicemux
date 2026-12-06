@@ -150,6 +150,24 @@ final class TerminalSettingsTests: XCTestCase {
         XCTAssertEqual(decoded.tallScreenFactor, 3)
     }
 
+    /// "Tall terminal" is on unless turned off, also for settings saved before it; off, the factor in use is 1
+    /// (today's size) whatever the factor setting says, and the factor setting is kept for when it goes back on.
+    func testTheTallTerminalIsOnByDefaultAndOffMeansAFactorOfOne() throws {
+        XCTAssertTrue(TerminalSettings.default.usesTallTerminal)
+        XCTAssertEqual(TerminalSettings.default.effectiveTallScreenFactor, 2.5)
+        let data = Data(#"{"fontSize":16,"theme":"voicemuxLight"}"#.utf8)
+        XCTAssertTrue(try JSONDecoder().decode(TerminalSettings.self, from: data).usesTallTerminal)
+
+        var settings = TerminalSettings.default
+        settings.tallScreenFactor = 3
+        settings.usesTallTerminal = false
+        XCTAssertEqual(settings.effectiveTallScreenFactor, 1)
+        let decoded = try JSONDecoder().decode(TerminalSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertFalse(decoded.usesTallTerminal)
+        XCTAssertEqual(decoded.tallScreenFactor, 3)
+        XCTAssertTrue(decoded.overriddenKeys.isEmpty, "the switch counted as a setting a server can set")
+    }
+
     func testATallScreenFactorOutsideTheRangeIsClamped() throws {
         for (stored, read) in [(0.5, 1.0), (9.0, 4.0)] {
             let data = Data(#"{"fontSize":16,"theme":"voicemuxLight","tallScreenFactor":\#(stored)}"#.utf8)

@@ -369,7 +369,7 @@ final class TmuxScreenModel: ObservableObject {
             visibleRows: UInt32(viewport.rows),
             columns: UInt32(viewport.columns),
             factor: TmuxClientSizePolicy.effectiveFactor(
-                setting: currentTerminalSettings.tallScreenFactor,
+                setting: currentTerminalSettings.effectiveTallScreenFactor,
                 enabled: tallScreenEnabled
             ),
             altRows: altRows,
@@ -541,7 +541,8 @@ final class TmuxScreenModel: ObservableObject {
             settings.zoomMultipaneWindowsByDefault
         )
         terminalScreenAdapter.setPredictsTyping(settings.predictsTyping)
-        let tallScreenFactorChanged = settings.tallScreenFactor != currentTerminalSettings.tallScreenFactor
+        let tallScreenFactorChanged = settings.effectiveTallScreenFactor
+            != currentTerminalSettings.effectiveTallScreenFactor
         guard !settings.hasSameTerminalAppearance(as: currentTerminalSettings) else {
             currentTerminalSettings = settings
             // A new factor is a new client size, through the settling wait as any other.

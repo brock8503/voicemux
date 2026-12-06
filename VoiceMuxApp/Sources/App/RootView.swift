@@ -2897,6 +2897,21 @@ private struct TerminalSettingsView: View {
             .homeListRowSurface()
 
             Section {
+                Toggle("Tall terminal", isOn: usesTallTerminalBinding)
+                    .tint(VoiceMuxAccent.fill)
+                    .accessibilityIdentifier("settings.tall-terminal")
+            } header: {
+                Text("Scrolling")
+                    .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            } footer: {
+                Text("Keeps more rows above the screen, for smoother scrolling.")
+                    .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            }
+            .homeListRowSurface()
+
+            Section {
                 Toggle("Keep screen on", isOn: keepsScreenOnBinding)
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("settings.keep-screen-on")
@@ -3301,6 +3316,13 @@ private struct TerminalSettingsView: View {
         Binding(
             get: { settings.keepsScreenOn },
             set: { value in setDeviceOnly { $0.keepsScreenOn = value } }
+        )
+    }
+
+    private var usesTallTerminalBinding: Binding<Bool> {
+        Binding(
+            get: { settings.usesTallTerminal },
+            set: { value in setDeviceOnly { $0.usesTallTerminal = value } }
         )
     }
 

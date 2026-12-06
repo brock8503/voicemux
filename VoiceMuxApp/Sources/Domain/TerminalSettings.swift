@@ -552,6 +552,16 @@ struct TerminalSettings: Equatable, Codable, Sendable {
     }
     static let shellHistoryLimitStep = 10
 
+    /// Whether tmux's screen is taller than the rows the screen shows (the Settings "Tall terminal" switch); off,
+    /// tmux gets the screen's own rows. Only this device has it. Defaults to `true`, also when absent from persisted
+    /// settings.
+    var usesTallTerminal: Bool
+
+    /// The factor the tall screen uses: `tallScreenFactor`, or 1 (the screen's own size) with "Tall terminal" off.
+    var effectiveTallScreenFactor: Double {
+        usesTallTerminal ? tallScreenFactor : 1
+    }
+
     /// The settings this device pins, which win over a server's `@voicemux-*` options. Everything else follows
     /// the server, then the built-in default.
     var overriddenKeys: Set<TerminalSettingKey>
@@ -588,6 +598,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         keepsScreenOn: Bool = false,
         shellHistoryLimit: Int = ShellHistory.defaultLimit,
         tallScreenFactor: Double = TmuxClientSizePolicy.defaultFactor,
+        usesTallTerminal: Bool = true,
         overriddenKeys: Set<TerminalSettingKey> = [],
         toolbarAdditions: [String: [DeviceInputItem]] = [:],
         composerAdditions: [String: [DeviceInputItem]] = [:],
@@ -607,6 +618,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         self.keepsScreenOn = keepsScreenOn
         self.shellHistoryLimit = Self.clampedShellHistoryLimit(shellHistoryLimit)
         self.tallScreenFactor = Self.clampedTallScreenFactor(tallScreenFactor)
+        self.usesTallTerminal = usesTallTerminal
         self.overriddenKeys = overriddenKeys
         self.toolbarAdditions = toolbarAdditions
         self.composerAdditions = composerAdditions
@@ -635,6 +647,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         case keepsScreenOn
         case shellHistoryLimit
         case tallScreenFactor
+        case usesTallTerminal
         case overriddenKeys
         case toolbarAdditions
         case composerAdditions
@@ -675,6 +688,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
                 ?? ShellHistory.defaultLimit,
             tallScreenFactor: try container.decodeIfPresent(Double.self, forKey: .tallScreenFactor)
                 ?? TmuxClientSizePolicy.defaultFactor,
+            usesTallTerminal: try container.decodeIfPresent(Bool.self, forKey: .usesTallTerminal) ?? true,
             toolbarAdditions: try container.decodeIfPresent(
                 [String: [DeviceInputItem]].self,
                 forKey: .toolbarAdditions
