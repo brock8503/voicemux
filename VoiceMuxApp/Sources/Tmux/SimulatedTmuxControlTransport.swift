@@ -373,6 +373,9 @@ struct SimulatedTmuxServer: Sendable {
     /// the first indented two columns, and no wrap flag on any. Off, the path is printed whole and the
     /// terminal wraps it.
     var wrapsPathItself = false
+    /// With `wrapsPathItself`, the rows it breaks onto start at the left edge, as a capture of tmux's wrapped rows
+    /// prints them (`VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF` "bare"), not indented as Ink's are.
+    var wrapsPathBare = false
     /// A kitty picture's id whose placeholder cells the first pane prints with no upload before them, as a pane
     /// recaptured after tmux paused it shows (`VOICEMUX_UI_TEST_TMUX_LOST_PICTURE`).
     var lostPictureID: UInt8?
@@ -448,7 +451,8 @@ struct SimulatedTmuxServer: Sendable {
         reconnectColumns = environment["VOICEMUX_UI_TEST_TMUX_RECONNECT_WIDTH"].flatMap(Int.init)
         lineWidth = environment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"].flatMap(Int.init)
         wrappedPath = environment["VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH"]
-        wrapsPathItself = environment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"] == "1"
+        wrapsPathItself = ["1", "bare"].contains(environment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"])
+        wrapsPathBare = environment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"] == "bare"
         lostPictureID = environment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE"].flatMap(UInt8.init)
         if let commands = environment["VOICEMUX_UI_TEST_TMUX_PANE_COMMANDS"].flatMap({
             try? JSONDecoder().decode([String: String].self, from: Data($0.utf8))
@@ -512,8 +516,9 @@ struct SimulatedTmuxServer: Sendable {
             var parts = [String(path.prefix(columns))]
             var rest = path.dropFirst(columns)
             while !rest.isEmpty {
-                parts.append("  " + rest.prefix(columns - 2))
-                rest = rest.dropFirst(columns - 2)
+                let indent = wrapsPathBare ? 0 : 2
+                parts.append(String(repeating: " ", count: indent) + rest.prefix(columns - indent))
+                rest = rest.dropFirst(columns - indent)
             }
             copy = parts
         } else {

@@ -3992,16 +3992,62 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attach(app.screenshot(), named: "address-in-the-drawer")
     }
 
+    /// The shell command of cut 15, cut into rows at the pane's edge as a recapture prints it back: a tap on any row
+    /// of its path opens all of it, and when the path holds a shell variable, no part of it opens at all.
+    @MainActor
+    func testATapOnACommandsPathCutAtTheEdgeOpensAllOrNothing() throws {
+        let command = "bash-5.3$ clear; for f in 1-trust-boundaries 2-ssh-connect 3-voice-agent; do echo $f; "
+            + "kitty-img -w 36 -H 12 /Users/kylemcfarland/Development/scratch/voicemux-security/$f-600.png; done"
+        // At the simulator's 50 columns the path runs from row 2, column 8, to row 3, column 26.
+        let cells = [(row: 2, column: 20), (row: 3, column: 5), (row: 3, column: 22)]
+
+        var terminal = try launchWithAWrappedPath(wrapsItself: true, text: command, bare: true)
+        attach(app.screenshot(), named: "command-with-a-variable")
+        for cell in cells {
+            tapCell(cell, in: terminal)
+            XCTAssertFalse(
+                elementWithIdentifier("terminal.preview.title").waitForExistence(timeout: 2),
+                "a tap on \(cell) of a path with a variable opened it"
+            )
+        }
+
+        app.terminate()
+        terminal = try launchWithAWrappedPath(
+            wrapsItself: true, text: command.replacingOccurrences(of: "$f-600.png", with: "a-600.png "), bare: true
+        )
+        attach(app.screenshot(), named: "command-naming-one-file")
+        for cell in cells.prefix(2) {
+            tapCell(cell, in: terminal)
+            let title = elementWithIdentifier("terminal.preview.title")
+            XCTAssertTrue(title.waitForExistence(timeout: 5), "no preview opened for a tap on \(cell)")
+            XCTAssertTrue(title.label.contains("a-600.png"), "a tap on \(cell) opened \(title.label)")
+            XCTAssertTrue(
+                title.label.contains("/Users/kylemcfarland/Development/scratch/voicemux-security"),
+                "a tap on \(cell) opened \(title.label)"
+            )
+            XCTAssertTrue(waitForElementToDisappear(swipePreviewSheetDown(), timeout: 5))
+        }
+    }
+
+    /// Taps the middle of a cell of the pane's grid, on the simulator's iPhone at the default font: its first row's
+    /// middle 138 points down the screen, rows 17.5 points apart, columns 8.
+    private func tapCell(_ cell: (row: Int, column: Int), in terminal: XCUIElement) {
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: 8 * (CGFloat(cell.column) + 0.5), dy: 138.3 + 17.5 * CGFloat(cell.row)))
+            .tap()
+    }
+
     private static let wrappedPathFolder = "/home/demo/projects/voicemux/VoiceMuxApp/Sources/Preview/Components/Sheets/Drawer"
     private static let wrappedPathName = "TerminalPreviewWrappedPathFixture.swift"
 
-    /// Opens a pane full of copies of a 121-character path, each wrapped across three rows at the phone's width.
+    /// Opens a pane full of copies of a 121-character path, each wrapped across three rows at the phone's width: by
+    /// the terminal, by the program with an indent as Ink does, or (`bare`) cut at the edge as a recapture prints it.
     @MainActor
-    private func launchWithAWrappedPath(wrapsItself: Bool, text: String? = nil) throws -> XCUIElement {
+    private func launchWithAWrappedPath(wrapsItself: Bool, text: String? = nil, bare: Bool = false) throws -> XCUIElement {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH"] = text ?? Self.wrappedPathFolder + "/" + Self.wrappedPathName
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"] = wrapsItself ? "1" : "0"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"] = wrapsItself ? (bare ? "bare" : "1") : "0"
         app.launchEnvironment["VOICEMUX_UI_TEST_PREVIEW_STUBS"] = "1"
         launchSeededSimulatorTerminal()
         hideKeyboardIfPresent()

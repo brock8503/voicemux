@@ -146,6 +146,15 @@ final class TerminalPreviewTapTargetTests: XCTestCase {
         )
     }
 
+    /// No part of a path with a shell variable in it opens: not the cut-off `/Us`, not the middle row on its own
+    /// in the pane's folder, not the `$f-600.png` it ends in.
+    func testNoPartOfTheCommandsVariablePathOpens() {
+        XCTAssertNil(tap("/Us", row: 2, 34...36), "the first part")
+        XCTAssertNil(tap("ers/kylemcfarland/Development/scratch", row: 3, 0...36), "the middle row")
+        XCTAssertNil(tap("/voicemux-security/$f-600.png;", row: 4, 0...29), "the last part")
+        XCTAssertNil(tap("f-600.png", row: 4, 20...28), "the name after the variable")
+    }
+
     /// The same command naming one file opens all of it from any of its rows, with nothing added or dropped at the
     /// cuts, and the highlight on its own cells, below the history drawn above the grid.
     func testEachRowOfTheCommandsPathOpensTheWholePath() {
@@ -168,5 +177,12 @@ final class TerminalPreviewTapTargetTests: XCTestCase {
     func testAPathEndingShortOfTheEdgeJoinsNothing() {
         let rows = ["cat /etc/hosts", "ers/kylemcfarland/Development/scratch"]
         XCTAssertEqual(tap("/etc/hosts", row: 0, 4...13, rows: rows)?.previewCandidate?.remotePath, "/etc/hosts")
+    }
+
+    func testShellSyntaxIsNotAPath() {
+        for word in ["/tmp/$f-600.png", "src/*.swift", "${HOME}/notes.md", "docs/file?.md", "a/[ab].txt", "`pwd`/x.md"] {
+            XCTAssertNil(candidate(word), word)
+        }
+        XCTAssertEqual(candidate("docs/setup.md?")?.path, .relative("docs/setup.md"), "a question ending a sentence")
     }
 }

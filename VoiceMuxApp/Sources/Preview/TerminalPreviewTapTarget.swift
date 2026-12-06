@@ -27,7 +27,9 @@ enum TerminalPreviewTapTarget {
     static func looksLikePath(_ path: String) -> Bool {
         // `~/` names the server user's home; `~user` and a bare `~` aren't opened.
         if path.hasPrefix("~/") { return looksLikePath("/" + path.dropFirst(2)) }
-        guard !path.isEmpty, !path.contains(":"), !path.hasPrefix("~"), !path.hasPrefix("-") else { return false }
+        guard !path.isEmpty, !path.contains(":"), !path.hasPrefix("~"), !path.hasPrefix("-"),
+              !hasShellSyntax(path)
+        else { return false }
         if path.hasPrefix("/") { return path.count > 1 && !path.hasSuffix("/") }
         let name = (path as NSString).lastPathComponent
         let fileExtension = (name as NSString).pathExtension
@@ -43,6 +45,15 @@ enum TerminalPreviewTapTarget {
         }
         // A bare name needs a real extension: `README.md`, not `v1.2`, `e.g` or `...`.
         return hasExtension && stem.count >= 2 && stem.contains(where: \.isLetter)
+    }
+
+    /// Whether `text` has shell syntax a printed command's path can't be opened through: a variable (`$f`), a glob
+    /// (`*.png`, `?`, `[ab]`), a brace list or a substitution, which name no one file. Punctuation ending a sentence
+    /// (`setup.md?`) isn't.
+    static func hasShellSyntax(_ text: String) -> Bool {
+        var value = Substring(text)
+        while let last = value.last, trailingPunctuation.contains(last) { value.removeLast() }
+        return value.contains { "$*?[]{}`\\".contains($0) }
     }
 
     // MARK: Paths a program wrapped
@@ -98,6 +109,22 @@ enum TerminalPreviewTapTarget {
             guard grid.indices.contains(row), grid.indices.contains(last.row + shift) else { return false }
             return grid[row][first.column...].compactMap { $0 }.prefix(shown).elementsEqual(word.prefix(shown))
         }
+    }
+
+    /// The run of path characters on `grid` that holds the word from `first` to `last`, over the rows a soft wrap
+    /// carried it onto: what a word Ghostty stopped short of (at a `$`) is part of.
+    static func pathRun(from first: Cell, to last: Cell, grid: [[Character?]]) -> String {
+        guard grid.indices.contains(first.row), grid.indices.contains(last.row) else { return "" }
+        let firstRow = grid[first.row]
+        let lastRow = grid[last.row]
+        guard firstRow.indices.contains(first.column), lastRow.indices.contains(last.column) else { return "" }
+        var start = first.column
+        while start > 0, firstRow[start - 1].map(isPathCharacter) ?? true { start -= 1 }
+        var end = last.column
+        while end + 1 < lastRow.count, lastRow[end + 1].map(isPathCharacter) ?? true { end += 1 }
+        if first.row == last.row { return text(firstRow[start...end]) }
+        let middle = grid[(first.row + 1)..<last.row].map { text($0[...]) }.joined()
+        return text(firstRow[start...]) + middle + text(lastRow[...end])
     }
 
     /// `word`, from `first` to `last` of `grid`, joined with the rows a program wrapped it onto, with the cells

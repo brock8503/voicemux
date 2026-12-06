@@ -141,6 +141,13 @@ struct TerminalTapTarget: Equatable {
                         segments: segments(of: span, grid: grid, shift: shift, columns: columns)
                     )
                 }
+                // A word in a run of path characters with shell syntax in it, as `$f-600.png` is in
+                // `/a/$f-600.png`, names no one file.
+                if TerminalPreviewTapTarget.hasShellSyntax(
+                    TerminalPreviewTapTarget.pathRun(from: first, to: last, grid: grid)
+                ) {
+                    return nil
+                }
                 // A path, with the rows a program wrapped it onto. A word that's only part of what the rows join
                 // is never opened alone: what it opens is the whole, or nothing.
                 if let joined = TerminalPreviewTapTarget.hardWrappedSpan(word, from: first, to: last, grid: grid),
