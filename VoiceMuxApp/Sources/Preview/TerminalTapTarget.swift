@@ -120,6 +120,7 @@ struct TerminalTapTarget: Equatable {
             }
         }
 
+        var word = word
         if let reported, let rows, columns > 0 {
             let grid = rows.map { TerminalPreviewTapTarget.cells(of: $0, columns: columns) }
             if let shift = TerminalPreviewTapTarget.rowShift(
@@ -165,9 +166,27 @@ struct TerminalTapTarget: Equatable {
                 ) {
                     return nil
                 }
+                // A word Ghostty joined over a soft wrap that is a sentence's end and the next's start
+                // (`directory.` then `The`) is the first sentence's last word alone.
+                var isCutAtASentence = false
+                if first.row < last.row {
+                    for row in first.row..<last.row where grid.indices.contains(row + 1) {
+                        let next = Array(grid[row + 1].drop { $0 == " " })
+                        guard TerminalPreviewTapTarget.isSentenceBreak(
+                            rowEndingWith: grid[row][columns - 1], nextRowStartingWith: next
+                        ) else { continue }
+                        let before = (first.row...row).map { r in
+                            String(grid[r][(r == first.row ? first.column : 0)...].compactMap { $0 })
+                        }.joined()
+                        word = before
+                        isCutAtASentence = true
+                        break
+                    }
+                }
                 // A path, with the rows a program wrapped it onto. A word that's only part of what the rows join
                 // is never opened alone: what it opens is the whole, or nothing.
-                if let joined = TerminalPreviewTapTarget.hardWrappedSpan(word, from: first, to: last, grid: grid),
+                if !isCutAtASentence,
+                   let joined = TerminalPreviewTapTarget.hardWrappedSpan(word, from: first, to: last, grid: grid),
                    joined.text != word {
                     guard let candidate = TerminalPreviewTapTarget.candidate(for: joined.text) else { return nil }
                     let span = Span(start: shifted(joined.start, by: -shift), end: shifted(joined.end, by: -shift))

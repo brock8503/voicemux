@@ -25,6 +25,18 @@ enum TerminalPreviewTapTarget {
         return TerminalPreviewCandidate(selection: path)
     }
 
+    /// One-letter capital extensions files have: C++ (`.C`, `.H`), R, assembly (`.S`), and the like.
+    private static let singleCapitalExtensions: Set<String> = ["C", "H", "R", "S", "M", "D", "F", "Z"]
+
+    /// Whether a row ending `end` (its last column) and the next row starting `start` (past any indent) are a
+    /// sentence's end and the next's start, not a path a wrap cut: punctuation ending the row, then a capital starting
+    /// a word (`directory.` then `I'm` or `The`). Rows like these aren't joined.
+    static func isSentenceBreak(rowEndingWith end: Character?, nextRowStartingWith start: [Character?]) -> Bool {
+        guard let end, ".!?,;:".contains(end), let capital = start.first ?? nil, capital.isUppercase else { return false }
+        guard start.count > 1, let following = start[1] else { return true }
+        return following.isLetter || following == "'" || following == "\u{2019}" || following.isWhitespace
+    }
+
     static func looksLikePath(_ path: String) -> Bool {
         // `~/` names the server user's home; `~user` and a bare `~` aren't opened.
         if path.hasPrefix("~/") { return looksLikePath("/" + path.dropFirst(2)) }
@@ -44,8 +56,11 @@ enum TerminalPreviewTapTarget {
                 || path.split(separator: "/").count > 2
                 || name.first?.isUppercase == true
         }
-        // A bare name needs a real extension: `README.md`, not `v1.2`, `e.g` or `...`.
-        return hasExtension && stem.count >= 2 && stem.contains(where: \.isLetter)
+        // A bare name needs a real extension: `README.md`, not `v1.2`, `e.g` or `...`; a one-letter one is lower case
+        // (`main.c`) or a capital one in use (`analysis.R`), not the `I` of `directory.I` a sentence's wrap joins.
+        let realExtension = fileExtension.count != 1 || fileExtension.first?.isLowercase == true
+            || singleCapitalExtensions.contains(fileExtension)
+        return hasExtension && realExtension && stem.count >= 2 && stem.contains(where: \.isLetter)
     }
 
     /// Whether `text` has shell syntax a printed command's path can't be opened through: a variable (`$f`), a glob
@@ -146,7 +161,8 @@ enum TerminalPreviewTapTarget {
         var column = first.column
         // Backward: the word starts its row (past an indent), and the row above ends in path characters.
         while row > 0, grid[row][..<column].allSatisfy({ $0 == " " }),
-              grid[row - 1][columns - 1].map(isPathCharacter) == true {
+              grid[row - 1][columns - 1].map(isPathCharacter) == true,
+              !isSentenceBreak(rowEndingWith: grid[row - 1][columns - 1], nextRowStartingWith: Array(grid[row][column...])) {
             var startColumn = columns - 1
             while startColumn > 0, grid[row - 1][startColumn - 1].map(isPathCharacter) ?? true { startColumn -= 1 }
             prefix = text(grid[row - 1][startColumn...]) + prefix
@@ -163,7 +179,8 @@ enum TerminalPreviewTapTarget {
         while column == columns - 1, row + 1 < grid.count {
             let next = grid[row + 1]
             guard let runStart = next.firstIndex(where: { $0 != " " }),
-                  next[runStart].map(isPathCharacter) == true
+                  next[runStart].map(isPathCharacter) == true,
+                  !isSentenceBreak(rowEndingWith: grid[row][columns - 1], nextRowStartingWith: Array(next[runStart...]))
             else { break }
             var runEnd = runStart
             while runEnd + 1 < columns, next[runEnd + 1].map(isPathCharacter) ?? true { runEnd += 1 }

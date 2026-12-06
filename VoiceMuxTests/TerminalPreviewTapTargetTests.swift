@@ -242,4 +242,86 @@ final class TerminalPreviewTapTargetTests: XCTestCase {
             "http://localhost:8765/?a=1&b=2"
         )
     }
+
+    // MARK: A sentence a program wrapped
+
+    /// Claude Code's answer in the user's photo, as Ink wrapped it at 37 columns with its two-column indent: the row
+    /// ending "directory." and the row starting "I'm" are two sentences, not a path cut in two.
+    private static let proseRows = [
+        "● The per-byte append was quadratic",
+        "  on large images, and the cache",
+        "  index can double-count a file",
+        "  through a symlinked temp directory.",
+        "  I'm fixing both before the build.",
+    ]
+
+    func testASentencesEndAndTheNextsStartAreNotJoinedIntoAPath() {
+        XCTAssertEqual(Self.proseRows[3].count, 37, "the row ends in the last column")
+        let rows = Self.proseRows
+        func tapRow(_ word: String, row: Int) -> TerminalTapTarget? {
+            let start = rows[row].distance(from: rows[row].startIndex, to: rows[row].range(of: word)!.lowerBound)
+            return TerminalTapTarget.resolve(
+                word: word,
+                from: Cell(row: row, column: start),
+                to: Cell(row: row, column: start + word.count - 1),
+                rows: rows,
+                columns: 37
+            )
+        }
+        XCTAssertNil(tapRow("directory.", row: 3), "a tap on directory.")
+        XCTAssertNil(tapRow("I", row: 4), "a tap on I")
+        XCTAssertNil(tapRow("I'm", row: 4), "a tap on I'm")
+        XCTAssertNil(
+            TerminalPreviewTapTarget.hardWrappedWord(
+                "directory.", from: Cell(row: 3, column: 27), to: Cell(row: 3, column: 36), rows: rows, columns: 37
+            ),
+            "nothing joins"
+        )
+        // Soft-wrapped, Ghostty finds the word across the rows itself.
+        let soft = ["through a symlinked temp directory.", "I'm fixing both before the build."]
+        XCTAssertNil(TerminalTapTarget.resolve(
+            word: "directory.I", from: Cell(row: 0, column: 25), to: Cell(row: 1, column: 0), rows: soft, columns: 35
+        ), "a soft wrap of the same sentences")
+        let softThe = ["see the temp directory.", "The cache is fine."]
+        XCTAssertNil(TerminalTapTarget.resolve(
+            word: "directory.The", from: Cell(row: 0, column: 13), to: Cell(row: 1, column: 2), rows: softThe, columns: 23
+        ), "a capital word after the break")
+    }
+
+    /// A path a program wrapped after a dot still joins when the next row goes on in lower case or a symbol, as
+    /// paths do.
+    func testAPathWrappedAfterADotStillJoins() {
+        let rows = ["open docs/guide/readme.", "  md now"]
+        XCTAssertEqual(wrappedAt(23, "docs/guide/readme.", (0, 5), (0, 22), rows), "docs/guide/readme.md")
+        let soft = ["open docs/guide/readme.", "md now"]
+        XCTAssertEqual(
+            TerminalTapTarget.resolve(
+                word: "docs/guide/readme.md", from: Cell(row: 0, column: 5), to: Cell(row: 1, column: 1),
+                rows: soft, columns: 23
+            )?.candidate.selectionText,
+            "docs/guide/readme.md"
+        )
+    }
+
+    /// A one-letter extension is a file's when it is lower case or a capital one in use; otherwise it is prose.
+    func testAOneLetterExtensionIsLowerCaseOrKnown() {
+        for word in ["main.c", "util.h", "analysis.R", "boot.S", "view.m"] {
+            XCTAssertNotNil(candidate(word), word)
+        }
+        for word in ["directory.I", "e.g", "end.A", "Hello.I"] {
+            XCTAssertNil(candidate(word), word)
+        }
+    }
+
+    private func wrappedAt(
+        _ columns: Int, _ word: String, _ start: (Int, Int), _ end: (Int, Int), _ rows: [String]
+    ) -> String? {
+        TerminalPreviewTapTarget.candidate(
+            for: word,
+            from: Cell(row: start.0, column: start.1),
+            to: Cell(row: end.0, column: end.1),
+            rows: rows,
+            columns: columns
+        )?.remotePath
+    }
 }
