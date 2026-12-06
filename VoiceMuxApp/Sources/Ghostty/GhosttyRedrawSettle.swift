@@ -68,6 +68,10 @@ struct GhosttyRedrawSettle {
     static let firstOutputWait: Duration = .milliseconds(600)
     /// When a `resize` or `clear` hold ends if output has slowed.
     static let cap: Duration = .milliseconds(2000)
+    /// How long a hold from a client size the app sent waits for tmux's layout at that size (`awaitsLayout`), from
+    /// when it was sent: tmux answers well within it when the size is ours, and when another client's size wins
+    /// (`window-size latest`, another client active) no layout comes, so the frame isn't kept up to the cap.
+    static let layoutWait: Duration = .seconds(1)
     /// When a `resize` or `clear` hold ends whatever output does.
     static let burstCap: Duration = .milliseconds(3000)
     /// After `cap`, output has slowed when fewer than `burstOutputs` came in the last `burstWindow`.
@@ -118,6 +122,8 @@ struct GhosttyRedrawSettle {
     /// Whether the hold waits for tmux's layout at a client size the app sent, which `rearm` brings: until then the
     /// surface is still tmux's old size, which the new view crops, so only input or `cap` ends the hold.
     private var awaitsLayout = false
+    /// When the size the hold awaits the layout of was sent.
+    private var layoutAwaitedSince: ContinuousClock.Instant?
 
     var isHolding: Bool { start != nil }
 
@@ -158,7 +164,10 @@ struct GhosttyRedrawSettle {
             if let placedAt { return min(placedAt + Self.placeDelay, start + Self.shortCap) }
             return min(lastActivity + Self.quietWindow, start + Self.shortCap)
         }
-        if awaitsLayout { return capsFrom + Self.cap }
+        if awaitsLayout {
+            let layoutBy = (layoutAwaitedSince ?? capsFrom) + Self.layoutWait
+            return min(layoutBy, capsFrom + Self.cap)
+        }
         if isArmed { return min(lastActivity + Self.firstOutputWait, capsFrom + Self.cap) }
         let synced = syncedAt.map { $0 + Self.placeDelay }
         // Caps a render hold's timeout moved end at `cap` from it: the frame has already been up for the timeout.
@@ -196,7 +205,12 @@ struct GhosttyRedrawSettle {
             syncedAt = nil
             sawClear = cause == .clear
         }
-        defer { if awaitsLayout, cause == .resize, start != nil, waitsForReprint { self.awaitsLayout = true } }
+        defer {
+            if awaitsLayout, cause == .resize, start != nil, waitsForReprint {
+                self.awaitsLayout = true
+                layoutAwaitedSince = now
+            }
+        }
         guard start == nil else { return false }
         start = now
         capsFrom = now
@@ -226,6 +240,7 @@ struct GhosttyRedrawSettle {
         syncedAt = nil
         sawClear = false
         awaitsLayout = false
+        layoutAwaitedSince = nil
         return true
     }
 
@@ -355,6 +370,7 @@ struct GhosttyRedrawSettle {
         syncedAt = nil
         sawClear = false
         awaitsLayout = false
+        layoutAwaitedSince = nil
         return summary
     }
 }

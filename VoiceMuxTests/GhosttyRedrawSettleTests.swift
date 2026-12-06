@@ -64,24 +64,38 @@ final class GhosttyRedrawSettleTests: XCTestCase {
     func testAHoldFromASizeSentOutlastsTheOutputWaitUntilTheLayoutArrives() {
         var settle = GhosttyRedrawSettle()
         settle.begin(.resize, at: at(0), awaitsLayout: true)
-        XCTAssertEqual(settle.deadline, at(0) + GhosttyRedrawSettle.cap)
+        XCTAssertEqual(settle.deadline, at(0) + GhosttyRedrawSettle.layoutWait)
         XCTAssertNil(settle.expire(at: at(700)), "the first-output wait ended a hold still awaiting tmux's layout")
         settle.noteOutput(at: at(750))
         XCTAssertNil(settle.expire(at: at(950)), "old-size output going quiet ended the hold")
 
-        settle.rearm(at: at(1000))
-        XCTAssertEqual(settle.deadline, at(1000) + GhosttyRedrawSettle.firstOutputWait)
+        settle.rearm(at: at(960))
+        XCTAssertEqual(settle.deadline, at(960) + GhosttyRedrawSettle.firstOutputWait)
         settle.noteOutput(at: at(1100))
         XCTAssertEqual(settle.expire(at: at(1220))?.ending, .quiet)
     }
 
-    /// A layout that never comes (another client holds the window's size) ends the hold at the cap, named for it.
-    func testALayoutThatNeverComesEndsAtTheCap() {
+    /// A layout that never comes (another client holds the window's size) ends the hold `layoutWait` after the size
+    /// was sent, named for it, not at the 2 s cap: tmux answers well within it when the size is ours.
+    func testALayoutThatNeverComesEndsAfterTheLayoutWait() {
         var settle = GhosttyRedrawSettle()
         settle.begin(.resize, at: at(0), awaitsLayout: true)
-        for ms in stride(from: 100, through: 1900, by: 300) { settle.noteOutput(at: at(ms)) }
-        XCTAssertNil(settle.expire(at: at(1999)))
-        XCTAssertEqual(settle.expire(at: at(2000))?.ending, .awaitingLayout)
+        for ms in stride(from: 100, through: 900, by: 300) { settle.noteOutput(at: at(ms)) }
+        XCTAssertNil(settle.expire(at: at(999)))
+        XCTAssertEqual(settle.expire(at: at(1000))?.ending, .awaitingLayout)
+    }
+
+    /// A size sent during a hold waits `layoutWait` from when it was sent, within the hold's cap.
+    func testASizeSentDuringAHoldWaitsForItsLayoutFromThen() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.resize, at: at(0))
+        settle.begin(.resize, at: at(500), awaitsLayout: true)
+        XCTAssertEqual(settle.deadline, at(1500))
+        XCTAssertEqual(settle.expire(at: at(1500))?.ending, .awaitingLayout)
+
+        settle.begin(.resize, at: at(2000))
+        settle.begin(.resize, at: at(3500), awaitsLayout: true)
+        XCTAssertEqual(settle.deadline, at(2000) + GhosttyRedrawSettle.cap, "the cap still bounds the hold")
     }
 
     /// A size sent during a hold makes it await that size's layout too; typing still ends it at once.
