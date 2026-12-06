@@ -74,6 +74,14 @@ final class GhosttyManagedSurface {
     /// followed bottom, and where the user rests in the grid region, which the pane's scroll container sets. A
     /// pane at today's size never travels.
     private(set) var gridScroll = GhosttyPaneGridScroll()
+    /// Whether the pane's program is on its alternate screen (a full-screen program), as tmux confirms it
+    /// (`TmuxAlternateScreenMonitor`): its screen is shown from its top, with no slide and no tall grid travel.
+    var isOnAlternateScreen = false {
+        didSet {
+            guard isOnAlternateScreen != oldValue else { return }
+            onScrollStateChange?()
+        }
+    }
     /// Whether input went to the pane since its terminal last changed, so a move to the bottom since then
     /// is the user's.
     private var sentInputSinceTerminalChange = false

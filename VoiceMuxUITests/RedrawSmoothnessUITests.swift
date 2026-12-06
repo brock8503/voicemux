@@ -1862,6 +1862,54 @@ extension RedrawSmoothnessUITests {
         }
     }
 
+    /// With the keyboard up, a full-screen program on its alternate screen is shown from its top: no slide and no tall
+    /// grid travel lift its first rows behind the top bars (cut 17's video, any such program). With the tall screen off
+    /// the user reads the history when it starts, and gets that place back when it ends; with it on, at the bottom, the
+    /// bottom (`testLeavingTheAlternateScreenFollowsTheBottomAgain`).
+    @MainActor
+    func testAFullScreenProgramIsShownFromItsTopWithTheKeyboardUp() throws {
+        for tall in ["1", "0"] {
+            if app.state != .notRunning { app.terminate() }
+            app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = tall
+            launch(redraw: "alternate_after=20,alternate_exit_after=30", scrollback: 200)
+            showKeyboard()
+            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+            var placeBefore: String?
+            if tall == "0" {
+                // Up into the history before the program starts, past the slide's rows (a place of their own).
+                try scrollUpIntoHistory(atLeast: 3, maxSwipes: 6)
+                let rows = try readRows()
+                XCTAssertLessThan(rows.offset, rows.maxRow, "tall=\(tall): the drag didn't reach the history: \(rows)")
+                placeBefore = rows.rows.first
+            }
+            var rows = try readRows()
+            let deadline = Date().addingTimeInterval(30)
+            while Date() < deadline, !(rows.rows.first ?? "").contains("alternate") {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+                rows = try readRows()
+            }
+            XCTAssertTrue((rows.rows.first ?? "").contains("alternate row 1"), "tall=\(tall): no full-screen program: \(rows)")
+            let shown = try waitForStillDocument()
+            attachScreenshot("alternate_\(tall)")
+            XCTAssertEqual(shown["slide"] ?? -1, 0, accuracy: 0.5, "tall=\(tall): the program slid: \(shown)")
+            XCTAssertEqual(shown["travel"] ?? -1, 0, accuracy: 0.5, "tall=\(tall): the program traveled: \(shown)")
+            XCTAssertEqual((shown["offsetY"] ?? -1) - (shown["surfaceY"] ?? 0), 0, accuracy: 0.5,
+                           "tall=\(tall): the program's first row isn't at the pane's top: \(shown)")
+
+            if let placeBefore {
+                // The program ends: back to the history place the user left.
+                while Date() < deadline.addingTimeInterval(15), (rows.rows.first ?? "").contains("alternate") {
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+                    rows = try readRows()
+                }
+                RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+                rows = try readRows()
+                XCTAssertEqual(rows.rows.first, placeBefore, "tall=\(tall): not back at the history place: \(rows)")
+                XCTAssertLessThan(rows.offset, rows.maxRow, "tall=\(tall): dropped to the bottom: \(rows)")
+            }
+        }
+    }
+
     /// Launches with the tall screen on the simulated server that follows the client's size, `scrollback` lines in
     /// the pane, and waits for tmux's tall rows to reach the pane.
     @MainActor

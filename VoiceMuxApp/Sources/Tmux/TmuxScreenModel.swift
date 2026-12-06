@@ -218,14 +218,22 @@ final class TmuxScreenModel: ObservableObject {
         }
         // A full-screen program gets the rows above the toolbar, and leaving it the tall rows, through the settling
         // wait as any new size.
-        alternateScreenMonitor.onChange = { [weak self] in self?.resubmitClientSize() }
+        alternateScreenMonitor.onChange = { [weak self] in
+            guard let self, self.tallScreenEnabled else { return }
+            self.resubmitClientSize()
+        }
+        // Every full-screen program, the tall screen on or off, is shown from its top with no slide.
+        alternateScreenMonitor.onPanesChange = { [weak self] in
+            guard let self else { return }
+            self.terminalScreenAdapter.setAlternatePanes(self.alternateScreenMonitor.alternatePaneIDs)
+        }
         alternateScreenObservation = session.$topology
             .receive(on: DispatchQueue.main)
             .sink { [weak self] topology in
-                guard let self, self.tallScreenEnabled else { return }
+                guard let self else { return }
                 // The split first, so a size the monitor resubmits for a change of screen has it too; when both
                 // change, the second resubmit asks for the same size, and the settling wait sends it once.
-                self.updateShownWindowSplit(topology)
+                if self.tallScreenEnabled { self.updateShownWindowSplit(topology) }
                 self.alternateScreenMonitor.update(topology: topology)
             }
         // The top chrome moves tmux's first row with no new viewport size: a full-screen program's rows follow it.
@@ -239,8 +247,7 @@ final class TmuxScreenModel: ObservableObject {
                 }
             }
         session.onPaneScrollRouteChange = { [weak self] paneID, route in
-            guard let self, self.tallScreenEnabled else { return }
-            self.alternateScreenMonitor.noteRoute(route, of: paneID)
+            self?.alternateScreenMonitor.noteRoute(route, of: paneID)
         }
         shellHistoryMonitor.onBump = { [weak self] pane, value in self?.onShellHistoryBump?(pane, value) }
         subscriptionRouter.register(TmuxShellHistoryMonitor.subscriptionName) { [weak self] value in

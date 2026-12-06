@@ -40,6 +40,8 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     private var identities = TmuxTerminalIdentityRegistry()
 
     private var managedSurfacesByPaneID: [TmuxPaneID: GhosttyManagedSurface] = [:]
+    /// The panes on their alternate screen (`TmuxAlternateScreenMonitor`), told to each pane's surface.
+    private var alternatePaneIDs: Set<TmuxPaneID> = []
     private var activeManagedSurface: GhosttyManagedSurface?
     private var activeManagedPaneID: TmuxPaneID?
     private var pendingFocusedPaneID: TmuxPaneID?
@@ -296,6 +298,14 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
         session?.state == .ready
     }
 
+    /// The panes on their alternate screen changed: each pane's surface shows its screen from the top, with no slide.
+    func setAlternatePanes(_ paneIDs: Set<TmuxPaneID>) {
+        alternatePaneIDs = paneIDs
+        for (paneID, managed) in managedSurfacesByPaneID {
+            managed.isOnAlternateScreen = paneIDs.contains(paneID)
+        }
+    }
+
     // MARK: Managed surface lifecycle
 
     private func reconcileManagedSurfaces(
@@ -323,7 +333,9 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
             guard managedSurfacesByPaneID[paneID] == nil,
                   let paneSurface = sessionSurfaces[paneID]
             else { continue }
-            managedSurfacesByPaneID[paneID] = makeManagedSurface(for: paneSurface)
+            let managed = makeManagedSurface(for: paneSurface)
+            managed.isOnAlternateScreen = alternatePaneIDs.contains(paneID)
+            managedSurfacesByPaneID[paneID] = managed
         }
         let serverFocusedPaneID = topology.windows
             .first(where: { $0.id == activeWindowID })?

@@ -49,6 +49,21 @@ final class TmuxAlternateScreenMonitorTests: XCTestCase {
         XCTAssertEqual(changes, 2)
     }
 
+    /// Each pane's own flag is told as it changes, even when the window as a whole stays on or off its alternate
+    /// screen, so each pane's surface shows a full-screen program from its top.
+    func testEachPanesFlagIsToldAsItChanges() async throws {
+        let monitor = TmuxAlternateScreenMonitor(run: { _ in "%1 1\n%2 0\n" })
+        var told: [Set<TmuxPaneID>] = []
+        monitor.onPanesChange = { told.append(monitor.alternatePaneIDs) }
+        monitor.update(topology: topology(panes: [1, 2], active: 1, zoomed: false))
+        try await waitUntil { monitor.alternatePaneIDs == [1] }
+        // The second pane goes to its alternate screen too: the window was already on one, its panes changed.
+        monitor.run = { _ in "%1 1\n%2 1\n" }
+        monitor.noteRoute(.viewport, of: 2)
+        try await waitUntil { monitor.alternatePaneIDs == [1, 2] }
+        XCTAssertEqual(told, [[1], [1, 2]])
+    }
+
     func testTheRouteTakesEffectAtOnceAndTmuxsAnswerHasTheLastWord() async throws {
         var reply = "%1 1\n"
         let monitor = TmuxAlternateScreenMonitor(run: { _ in reply })

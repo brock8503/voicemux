@@ -1275,6 +1275,13 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             else { return false }
             return surface.updateGridScroll { $0.stopTraveling() }
         }
+        // A full-screen program's screen, until the client's rows for it arrive, is shown from its top too.
+        guard !surface.isOnAlternateScreen else {
+            guard surface.gridScroll.travelRows > 0 || surface.gridScroll.restRows != nil else { return false }
+            // Under a held frame the travel places the held picture: asking for none is remembered for its end.
+            guard !surface.gridScroll.isFrozen else { return surface.updateGridScroll { $0.take(targetRows: 0) } }
+            return surface.updateGridScroll { $0.stopTraveling() }
+        }
         guard Self.isAtBottom(surface.scrollState), let target = gridTravelRows(for: surface) else { return false }
         let previous = surface.gridScroll.travelRows
         guard surface.updateGridScroll({ $0.take(targetRows: target) }) else { return false }
@@ -1339,9 +1346,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             : nil
         let previous = slide.offset
         let cellHeight = cellHeight(for: surface)
+        // A full-screen program on its alternate screen is shown from its top: it doesn't slide.
         guard slide.update(
             rows: rows,
-            cover: coverHeight,
+            cover: surface.isOnAlternateScreen ? 0 : coverHeight,
             visibleHeight: coverVisibleHeight,
             hiddenTop: coverHiddenTop,
             cellHeight: cellHeight

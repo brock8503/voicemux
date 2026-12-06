@@ -54,10 +54,17 @@ final class TmuxAlternateScreenMonitor {
     var run: @MainActor (String) async throws -> String
     /// A shown pane went to or left its alternate screen.
     var onChange: (@MainActor () -> Void)?
+    /// The panes known to be on their alternate screen changed: `alternatePaneIDs`.
+    var onPanesChange: (@MainActor () -> Void)?
+
+    /// The panes known to be on their alternate screen.
+    var alternatePaneIDs: Set<TmuxPaneID> { alternatePanes }
 
     /// Whether a pane the screen shows is on its alternate screen.
     private(set) var isShownPaneOnAlternateScreen = false
-    private var alternatePanes: Set<TmuxPaneID> = []
+    private var alternatePanes: Set<TmuxPaneID> = [] {
+        didSet { if alternatePanes != oldValue { onPanesChange?() } }
+    }
     private var shown: (windowID: TmuxWindowID, paneIDs: Set<TmuxPaneID>)?
     private var shownActivePaneID: TmuxPaneID?
     /// Counts the questions asked; an answer to an older one is dropped.
