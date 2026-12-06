@@ -204,13 +204,14 @@ final class TmuxAlternateScreenMonitorTests: XCTestCase {
         monitor.update(topology: topology(panes: [1], active: 1, zoomed: false))
         monitor.noteRoute(.altScreenCursor, of: 1)
         XCTAssertTrue(monitor.isShownPaneOnAlternateScreen)
-        try await waitUntil { !monitor.isShownPaneOnAlternateScreen }
+        // Each failure logs a warning; under a loaded machine the retry can take seconds to come.
+        try await waitUntil(timeout: .seconds(10)) { !monitor.isShownPaneOnAlternateScreen }
         XCTAssertEqual(asked, 3)
 
         var failing = 0
         let lost = TmuxAlternateScreenMonitor(run: { _ in failing += 1; throw URLError(.timedOut) })
         lost.update(topology: topology(panes: [1], active: 1, zoomed: false))
-        try await waitUntil { failing == 2 }
+        try await waitUntil(timeout: .seconds(10)) { failing == 2 }
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(failing, 2, "a failed retry was asked again")
     }

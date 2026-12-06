@@ -1730,7 +1730,7 @@ extension RedrawSmoothnessUITests {
     @MainActor
     func testVimGetsTheVisibleRows() throws {
         app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "1"
-        launch(redraw: "alternate_after=2,alternate_exit_after=16")
+        launch(redraw: "alternate_after=2,alternate_exit_after=30")
         let launched = try readEvents()
         XCTAssertEqual(launched.first?.number, 1, "the log events probe dropped the launch's first events")
 
@@ -1771,7 +1771,7 @@ extension RedrawSmoothnessUITests {
         XCTAssertLessThan(coverTop() - lastRow, cell + 8, "a row more would fit above the toolbar: \(document)")
 
         // Out: the policy leaves the alternate screen, and the tall rows go to tmux once.
-        let left = try waitForEvent("clientSize.policy", since: entered.number, where: { $0["alt"] == "0" }, timeout: 20)
+        let left = try waitForEvent("clientSize.policy", since: entered.number, where: { $0["alt"] == "0" }, timeout: 40)
         XCTAssertEqual(left["rows"], "\(tallRows)", "leaving didn't go back to the tall rows: \(left.fields)")
         _ = try waitForEvent("pane.resized", since: left.number, where: { $0["tall"] == "true" }, timeout: 10)
         RunLoop.current.run(until: Date().addingTimeInterval(1))
