@@ -865,6 +865,30 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         XCTAssertNil(fixture.model.defaultTmuxInspectedServerID)
     }
 
+    /// A server whose tmux refuses the prompt hook's subscription (before 3.2) isn't offered Set Up Instant History;
+    /// another server, or one that takes it, is.
+    func testSetUpInstantHistoryIsNotOfferedWhereTmuxRefusesTheHook() async throws {
+        let fixture = try await makeFixture()
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        _ = fixture.model.activeTerminalScreenEntries
+        let screen = try fixture.screenModel(fixture.workspaceA)
+        XCTAssertTrue(fixture.model.offersShellHistoryHookSetUp(serverID: fixture.serverA.id))
+
+        screen.shellHistoryMonitor.run = { _ in throw TmuxCommandError.commandFailed("unknown flag -B") }
+        screen.shellHistoryMonitor.isAttached = false
+        screen.shellHistoryMonitor.isAttached = true
+        let deadline = Date().addingTimeInterval(2)
+        while fixture.model.offersShellHistoryHookSetUp(serverID: fixture.serverA.id), Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(fixture.model.offersShellHistoryHookSetUp(serverID: fixture.serverA.id))
+        XCTAssertTrue(fixture.model.offersShellHistoryHookSetUp(serverID: fixture.serverB.id))
+        XCTAssertTrue(fixture.model.offersShellHistoryHookSetUp(serverID: nil))
+
+        fixture.model.setShellHistoryHookSupport(true, serverID: fixture.serverA.id)
+        XCTAssertTrue(fixture.model.offersShellHistoryHookSetUp(serverID: fixture.serverA.id))
+    }
+
     /// An edit in Settings compares with the inspected server's values, not the ones on screen: setting a value
     /// the inspected server already shows changes nothing.
     func testOverrideComparesWithTheInspectedServer() async throws {

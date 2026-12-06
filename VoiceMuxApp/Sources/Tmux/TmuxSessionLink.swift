@@ -48,8 +48,10 @@ actor TmuxSessionLink {
 
     /// Establish the control channel before creating the native client. This
     /// order prevents its initial refresh/list batch from racing transport
-    /// opening; the controller reconciles any newer viewport in its startup.
-    func start(viewport: TmuxControlViewport?) async throws {
+    /// opening; the controller reconciles any newer viewport in its startup. Returns the tmux server attached to, when
+    /// the transport could say which.
+    @discardableResult
+    func start(viewport: TmuxControlViewport?) async throws -> TmuxServerIdentity? {
         guard !stopped else { throw LinkError.stopped }
         guard let viewport else { throw LinkError.missingInitialViewport }
 
@@ -109,6 +111,7 @@ actor TmuxSessionLink {
             guard !Task.isCancelled, inbound.feedsController else { return }
             await self?.invalidateTransportAfterReadEnd(detachReason)
         }
+        return serverIdentity
     }
 
     func controlChannelIsActive() async -> Bool? {

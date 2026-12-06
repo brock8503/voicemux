@@ -15,6 +15,9 @@ final class TmuxShellHistoryMonitor {
 
     /// A pane's `@voicemux-hist` as tmux reports it: empty for a pane whose shell has no hook.
     var onBump: (@MainActor (TmuxPaneID, String) -> Void)?
+    /// Whether the server can run the prompt hook: true once tmux takes the subscription, false when it refuses it
+    /// (tmux before 3.2). Anything else (a lost connection) says nothing.
+    var onHookSupport: (@MainActor (Bool) -> Void)?
     var run: @MainActor (String) async throws -> String
 
     /// The session has finished attaching.
@@ -80,11 +83,13 @@ final class TmuxShellHistoryMonitor {
                 _ = try await self.run(Self.subscribeCommand)
                 guard token == self.generation else { return }
                 self.phase = .subscribed
+                self.onHookSupport?(true)
             } catch {
                 guard token == self.generation else { return }
                 if case TmuxCommandError.commandFailed = error {
                     self.phase = .refused
                     self.logRefusal(error)
+                    self.onHookSupport?(false)
                 } else if error is CancellationError {
                     self.phase = .idle
                 } else {

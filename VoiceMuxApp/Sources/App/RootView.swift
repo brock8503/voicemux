@@ -2653,6 +2653,11 @@ private struct TerminalSettingsView: View {
         return model.defaultTmuxInspectedServerID.flatMap { id in servers.first { $0.id == id } }
     }
 
+    /// The server whose shell history Settings speaks for: the inspected one, else the one on screen.
+    private var shellHistoryServerID: UUID? {
+        tmuxServer?.id ?? model.settingsServerID
+    }
+
     /// The settings of the inspected server's sessions, or this iPhone's with none.
     private var inspectedTerminalSettings: TerminalSettings {
         model.effectiveTerminalSettings(serverID: tmuxServer?.id)
@@ -2991,17 +2996,20 @@ private struct TerminalSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.shellHistoryLimit")
 
-                NavigationLink {
-                    ShellHistorySetUpView()
-                } label: {
-                    Label {
-                        Text(ShellHistorySetUpView.title)
-                    } icon: {
-                        Image(systemName: "bolt")
-                            .foregroundStyle(VoiceMuxAccent.fill)
+                // Not offered for a server whose tmux can't run the hook (before 3.2).
+                if model.offersShellHistoryHookSetUp(serverID: shellHistoryServerID) {
+                    NavigationLink {
+                        ShellHistorySetUpView()
+                    } label: {
+                        Label {
+                            Text(ShellHistorySetUpView.title)
+                        } icon: {
+                            Image(systemName: "bolt")
+                                .foregroundStyle(VoiceMuxAccent.fill)
+                        }
                     }
+                    .accessibilityIdentifier("settings.shell-history.setup")
                 }
-                .accessibilityIdentifier("settings.shell-history.setup")
             } header: {
                 Text("Keyboard")
                     .font(VoiceMuxFont.footnote)

@@ -77,7 +77,11 @@ final class ShellHistoryCache: ObservableObject {
     private var readAt: [TmuxPaneID: Date] = [:]
     /// When each pane's last read ended, however it ended.
     private var askedAt: [TmuxPaneID: Date] = [:]
-    private var reading: Set<TmuxPaneID> = []
+    /// The read under way for each pane, by a token of its own: a read of a pane forgotten since it began (closed,
+    /// or on a server since restarted) finds its token gone and keeps nothing.
+    private var reading: [TmuxPaneID: UUID] = [:]
+    /// The tmux server the panes were read on; a different one numbers its panes from %0 again.
+    private var server: TmuxServerIdentity?
     /// Panes asked to read again while a read was under way: read again once it ends.
     private var readAgain: Set<TmuxPaneID> = []
     /// Panes whose shell has bumped `@voicemux-hist`.
@@ -188,7 +192,7 @@ final class ShellHistoryCache: ObservableObject {
     /// isn't asked again until `notAShellFor` has passed, nor one whose read failed until `retryAfter` has, so a
     /// view that asks each time it's rebuilt (as often as every frame) can't keep tmux asked back to back.
     func prefetch(_ pane: TmuxPaneID, caller: PrefetchCaller = .other) {
-        guard !reading.contains(pane) else { return }
+        guard reading[pane] == nil else { return }
         switch states[pane] {
         case .loaded:
             if let readAt = readAt[pane], now().timeIntervalSince(readAt) < freshFor(pane) { return }
@@ -230,17 +234,65 @@ final class ShellHistoryCache: ObservableObject {
     /// Reads `pane`'s history again, fresh or not; asked while a read is under way, once more after it, since the
     /// history may have changed since that read began. What's here shows until it ends.
     func refresh(_ pane: TmuxPaneID) {
-        guard reading.insert(pane).inserted else {
+        guard reading[pane] == nil else {
             readAgain.insert(pane)
             return
         }
+        let token = UUID()
+        reading[pane] = token
         Task { [weak self] in
             guard let self else { return }
-            let outcome = await load(pane)
+            let outcome = await load(pane, token: token)
+            guard outcome != .forgotten else { return }
             // Both asks are for one more read: take the pending one too, so it doesn't bring a third.
             let askedAgain = readAgain.remove(pane) != nil
             if outcome == .readAtAnotherLimit || askedAgain { refresh(pane) }
         }
+    }
+
+    /// The panes the session has now, as each topology from tmux lists them: what was kept for any other pane (one
+    /// closed, or gone while the session was detached) is dropped. An empty list, as a topology can be while the
+    /// session attaches, drops nothing.
+    func keepPanes(_ panes: Set<TmuxPaneID>) {
+        guard !panes.isEmpty else { return }
+        let gone = knownPanes.subtracting(panes)
+        guard !gone.isEmpty else { return }
+        VoiceMuxLog.debug(.terminal, "shellHistory.panesDropped", ["count": gone.count])
+        forget(gone)
+    }
+
+    /// The session attached to `server`. A server other than the one the panes were read on (tmux restarted) numbers
+    /// its panes from %0 again, so nothing kept for the old ones holds for the new: all of it is dropped, the
+    /// prompt hook's panes included. Nil (a server too old to say) changes nothing.
+    func attached(to server: TmuxServerIdentity?) {
+        guard let server else { return }
+        defer { self.server = server }
+        guard let previous = self.server, previous != server else { return }
+        VoiceMuxLog.info(.terminal, "shellHistory.serverChanged", ["dropped": knownPanes.count])
+        forget(knownPanes)
+    }
+
+    /// Every pane anything is kept for.
+    var knownPanes: Set<TmuxPaneID> {
+        Set(states.keys).union(readAt.keys).union(askedAt.keys).union(reading.keys).union(readAgain)
+            .union(hookedPanes).union(versions.keys).union(delayedRefreshes.keys).union(suppressed.keys)
+            .union(keepsKeyWhileRereading)
+    }
+
+    private func forget(_ panes: Set<TmuxPaneID>) {
+        for pane in panes {
+            delayedRefreshes.removeValue(forKey: pane)?.cancel()
+            states[pane] = nil
+            readAt[pane] = nil
+            askedAt[pane] = nil
+            reading[pane] = nil
+            readAgain.remove(pane)
+            suppressed[pane] = nil
+            keepsKeyWhileRereading.remove(pane)
+        }
+        hookedPanes.subtract(panes)
+        // Last: dropping a state bumps its version.
+        for pane in panes { versions[pane] = nil }
     }
 
     /// What a failed read leaves: the commands shown already, if any, so the key and menu stay; else `failed`.
@@ -254,12 +306,17 @@ final class ShellHistoryCache: ObservableObject {
         case done
         /// The limit changed while the pane was read; nothing was kept.
         case readAtAnotherLimit
+        /// The pane was forgotten while it was read; nothing was kept.
+        case forgotten
     }
 
-    private func load(_ pane: TmuxPaneID) async -> LoadOutcome {
+    private func load(_ pane: TmuxPaneID, token: UUID) async -> LoadOutcome {
+        var isCurrent: Bool { reading[pane] == token }
         defer {
-            reading.remove(pane)
-            askedAt[pane] = now()
+            if isCurrent {
+                reading[pane] = nil
+                askedAt[pane] = now()
+            }
         }
         if let held = suppressed.removeValue(forKey: pane) {
             VoiceMuxLog.debug(.terminal, "shellHistory.prefetchSuppressed", [
@@ -272,11 +329,13 @@ final class ShellHistoryCache: ObservableObject {
         do {
             command = try await withTimeout { try await self.paneCurrentCommand(pane) }
         } catch {
+            guard isCurrent else { return .forgotten }
             VoiceMuxLog.log(Self.shellLookupFailureLevel(error), .terminal, "shellHistory.shellLookupFailed", pairs: [],
                             error: error)
             failed(pane)
             return .done
         }
+        guard isCurrent else { return .forgotten }
         guard let shell = ShellHistoryShell(paneCurrentCommand: command) else {
             VoiceMuxLog.info(.terminal, "shellHistory.notAShell", ["pane": pane.rawValue])
             if states[pane] != .unavailable(.notAShell) { states[pane] = .unavailable(.notAShell) }
@@ -288,6 +347,7 @@ final class ShellHistoryCache: ObservableObject {
         do {
             let history = try await withTimeout { try await self.read(shell, limit) }
             let elapsed = ContinuousClock.now - started
+            guard isCurrent else { return .forgotten }
             guard limit == historyLimit else {
                 VoiceMuxLog.info(.terminal, "shellHistory.readAtAnotherLimit", [
                     "pane": pane.rawValue, "limit": limit, "now": historyLimit,
@@ -301,6 +361,7 @@ final class ShellHistoryCache: ObservableObject {
             states[pane] = .loaded(history)
             readAt[pane] = now()
         } catch {
+            guard isCurrent else { return .forgotten }
             VoiceMuxLog.error(.terminal, "shellHistory.cacheReadFailed", ["shell": shell.rawValue], error: error)
             guard limit == historyLimit else { return .readAtAnotherLimit }
             failed(pane)

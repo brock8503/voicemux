@@ -68,6 +68,18 @@ final class TmuxScreenModel: ObservableObject {
     /// The focused pane's app changed, when tmux reports the panes' apps (a server whose config names a profile):
     /// the shell history asks again whether it runs a shell.
     var onShellHistoryPaneAppChange: ((TmuxPaneID) -> Void)?
+    /// The session's panes, as each topology lists them: the shell history drops what it kept for any other.
+    var onShellHistoryPanes: ((Set<TmuxPaneID>) -> Void)? {
+        didSet { if let panes = session?.topology?.panes { onShellHistoryPanes?(Set(panes.map(\.id))) } }
+    }
+    /// The tmux server the session attached to: the shell history drops all it kept when it's another one.
+    var onShellHistoryServer: ((TmuxServerIdentity) -> Void)? {
+        didSet { if let server = session?.serverIdentity { onShellHistoryServer?(server) } }
+    }
+    /// Whether this server can run the prompt hook (tmux 3.2 or later), once tmux has said.
+    var onShellHistoryHookSupport: ((Bool) -> Void)?
+    private var shellHistoryTopologyObservation: AnyCancellable?
+    private var shellHistoryServerObservation: AnyCancellable?
     private let subscriptionRouter = TmuxSubscriptionRouter()
     private var appLifecyclePhase: GhosttyAppLifecyclePhase = .active
     /// Called when the focused pane's app changes, by a focus move or the pane's own command, so the toolbar redraws.
@@ -250,6 +262,16 @@ final class TmuxScreenModel: ObservableObject {
             self?.alternateScreenMonitor.noteRoute(route, of: paneID)
         }
         shellHistoryMonitor.onBump = { [weak self] pane, value in self?.onShellHistoryBump?(pane, value) }
+        shellHistoryMonitor.onHookSupport = { [weak self] supported in self?.onShellHistoryHookSupport?(supported) }
+        shellHistoryTopologyObservation = session.$topology
+            .compactMap { $0.map { Set($0.panes.map(\.id)) } }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] panes in self?.onShellHistoryPanes?(panes) }
+        shellHistoryServerObservation = session.$serverIdentity
+            .compactMap { $0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] server in self?.onShellHistoryServer?(server) }
         subscriptionRouter.register(TmuxShellHistoryMonitor.subscriptionName) { [weak self] value in
             self?.shellHistoryMonitor.subscriptionChanged(name: TmuxShellHistoryMonitor.subscriptionName, value: value)
         }

@@ -850,6 +850,12 @@ final class VoiceMuxRootModel: ObservableObject {
             model.onShellHistoryBump = { [weak cache] pane, value in cache?.historyBumped(pane, value: value) }
             model.onEnterSent = { [weak cache] pane in cache?.enterSent(pane) }
             model.onShellHistoryPaneAppChange = { [weak cache] pane in cache?.paneAppChanged(pane) }
+            model.onShellHistoryPanes = { [weak cache] panes in cache?.keepPanes(panes) }
+            model.onShellHistoryServer = { [weak cache] server in cache?.attached(to: server) }
+            let serverID = target.server.id
+            model.onShellHistoryHookSupport = { [weak self] supported in
+                self?.setShellHistoryHookSupport(supported, serverID: serverID)
+            }
         }
         return ShellHistorySource(
             cache: cache,
@@ -860,6 +866,25 @@ final class VoiceMuxRootModel: ObservableObject {
                 }
             }
         )
+    }
+
+    /// The servers whose tmux can't run the shell history's prompt hook (before 3.2, which refuses the
+    /// subscription it bumps): Settings doesn't offer to set it up for them.
+    @Published private(set) var shellHistoryHookUnsupportedServerIDs: Set<SavedServer.ID> = []
+
+    func setShellHistoryHookSupport(_ supported: Bool, serverID: SavedServer.ID) {
+        if supported {
+            shellHistoryHookUnsupportedServerIDs.remove(serverID)
+        } else {
+            shellHistoryHookUnsupportedServerIDs.insert(serverID)
+        }
+    }
+
+    /// Whether Settings offers Set Up Instant History for `serverID`'s sessions: not where its tmux refused the hook's
+    /// subscription. With no server, or one not attached to yet, it's offered.
+    func offersShellHistoryHookSetUp(serverID: SavedServer.ID?) -> Bool {
+        guard let serverID else { return true }
+        return !shellHistoryHookUnsupportedServerIDs.contains(serverID)
     }
 
     /// Each session's last screen and held input across reconnects, which replace its screen.

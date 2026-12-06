@@ -54,6 +54,38 @@ final class TmuxShellHistoryMonitorTests: XCTestCase {
         XCTAssertEqual(commands, 1)
     }
 
+    /// Taking the subscription says the server can run the hook; refusing it (tmux before 3.2) says it can't. A
+    /// connection lost on the way says nothing.
+    func testTheSubscriptionsAnswerSaysWhetherTheHookCanRun() async throws {
+        var support: [Bool] = []
+        var refuses = false
+        var fails = false
+        let monitor = TmuxShellHistoryMonitor(
+            run: { _ in
+                if refuses { throw TmuxCommandError.commandFailed("unknown flag -B") }
+                if fails { throw URLError(.networkConnectionLost) }
+                return ""
+            },
+            logRefusal: { _ in },
+            logFailure: { _ in }
+        )
+        monitor.onHookSupport = { support.append($0) }
+        monitor.isAttached = true
+        try await waitUntil { support == [true] }
+
+        monitor.isAttached = false
+        refuses = true
+        monitor.isAttached = true
+        try await waitUntil { support == [true, false] }
+
+        monitor.isAttached = false
+        refuses = false
+        fails = true
+        monitor.isAttached = true
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(support, [true, false])
+    }
+
     /// The whole path: a subscription change the session reports reaches the cache, which reads the pane again.
     func testASubscriptionChangeReadsThatPanesHistoryAgain() async throws {
         var reads = 0

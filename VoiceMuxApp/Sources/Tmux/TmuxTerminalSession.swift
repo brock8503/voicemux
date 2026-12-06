@@ -13,6 +13,8 @@ final class TmuxTerminalSession: ObservableObject {
     @Published private(set) var lastFailedRequest: TmuxSessionController.Request?
     @Published private(set) var transportFailure: TerminalDisconnectReason?
     @Published private(set) var viewportMeasurement: GhosttyTerminalViewportMeasurement?
+    /// The tmux server the link attached to, once it has, when the transport could say which.
+    @Published private(set) var serverIdentity: TmuxServerIdentity?
 
     private let app: ghostty_app_t
     private(set) var controller: TmuxSessionController!
@@ -191,11 +193,17 @@ final class TmuxTerminalSession: ObservableObject {
         let link = self.link
         Task.detached(priority: .userInitiated) { [weak self] in
             do {
-                try await link.start(viewport: viewport)
+                let server = try await link.start(viewport: viewport)
+                await self?.linkStarted(link: link, server: server)
             } catch {
                 await self?.connectFailed(link: link, error: error)
             }
         }
+    }
+
+    private func linkStarted(link started: TmuxSessionLink, server: TmuxServerIdentity?) {
+        guard !isShutDown, link === started, let server else { return }
+        serverIdentity = server
     }
 
     private func connectFailed(link failed: TmuxSessionLink, error: any Error) async {
