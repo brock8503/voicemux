@@ -141,6 +141,23 @@ struct TerminalTapTarget: Equatable {
                         segments: segments(of: span, grid: grid, shift: shift, columns: columns)
                     )
                 }
+                // A path a shell reads through quotes or backslashes, spaces and all: `'~/a b.txt'`,
+                // `a\ b.txt`, `~/'Bob'"'"'s.txt'`.
+                switch TerminalShellWord.target(at: first, grid: grid) {
+                case .path(let candidate, let start, let end):
+                    let span = Span(start: shifted(start, by: -shift), end: shifted(end, by: -shift))
+                    return TerminalTapTarget(
+                        kind: .preview(candidate),
+                        text: candidate.selectionText,
+                        span: span,
+                        segments: segments(of: span, grid: grid, shift: shift, columns: columns)
+                    )
+                case .notAPath:
+                    // A quoted word naming no one file: no part of it opens.
+                    return nil
+                case nil:
+                    break
+                }
                 // A word in a run of path characters with shell syntax in it, as `$f-600.png` is in
                 // `/a/$f-600.png`, names no one file.
                 if TerminalPreviewTapTarget.hasShellSyntax(
