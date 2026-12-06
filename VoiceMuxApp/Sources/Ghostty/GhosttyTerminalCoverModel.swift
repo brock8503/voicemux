@@ -55,4 +55,15 @@ struct GhosttyTerminalCoverModel: Equatable {
     var coverHeight: CGFloat {
         max(0, max(softwareKeyboardOverlapHeight, homeIndicatorHeight) + bottomChromeHeight - terminalBottomInset)
     }
+
+    /// What covers the terminal for a full-screen program's rows (`TmuxScreenModel.noteBottomCover`): the cover
+    /// less the agent's bar's clear top margin when the bar rides on the chrome's top, as it does with the keyboard
+    /// up. A program's rows end `toolbarTopPadding` below the chrome's top edge (`TmuxClientSizePolicy.altRows`); the
+    /// bar's glass starts its `AgentDockView.verticalMargin` below it, so the rows may reach that far. Before iOS 26
+    /// the keyboard is shorter and that margin held a whole row.
+    var programCover: CGFloat {
+        let carriesDock = dockReservation > 0 && bottomChromeHeight >= toolbarChromeHeight + dockReservation - 0.5
+        let margin = carriesDock ? max(0, AgentDockView.verticalMargin - Self.toolbarTopPadding) : 0
+        return max(0, coverHeight - margin)
+    }
 }

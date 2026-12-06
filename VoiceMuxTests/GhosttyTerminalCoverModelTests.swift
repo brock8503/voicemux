@@ -65,6 +65,20 @@ final class GhosttyTerminalCoverModelTests: XCTestCase {
         XCTAssertEqual(model(keyboard: 336, chrome: portraitToolbar + dock, dock: dock).coverHeight, 302)
     }
 
+    /// A full-screen program's rows may reach into the agent's bar's clear top margin when the bar rides on the
+    /// chrome, with the keyboard up; with no bar in the chrome the cover is the slide's.
+    func testAFullScreenProgramReachesIntoTheAgentsBarsMargin() {
+        let margin = AgentDockView.verticalMargin - GhosttyTerminalCoverModel.toolbarTopPadding
+        let withBar = model(keyboard: 336, chrome: portraitToolbar + dock, dock: dock)
+        XCTAssertEqual(withBar.programCover, withBar.coverHeight - margin)
+        let noBar = model(keyboard: 336, chrome: portraitToolbar)
+        XCTAssertEqual(noBar.programCover, noBar.coverHeight)
+        // The bar's place reserved but not in the chrome (a composer or none shown): no margin to reach into.
+        let reservedOnly = model(keyboard: 336, chrome: portraitToolbar, dock: dock)
+        XCTAssertEqual(reservedOnly.programCover, reservedOnly.coverHeight)
+        XCTAssertEqual(model(chrome: portraitToolbar + dock, dock: dock).programCover, 0, "nothing up covers nothing")
+    }
+
     func testTheComposerCoversWhatItAddsToTheChrome() {
         XCTAssertEqual(model(chrome: 120).coverHeight, 66)
         XCTAssertEqual(model(chrome: 120 + dock, dock: dock).coverHeight, 66)

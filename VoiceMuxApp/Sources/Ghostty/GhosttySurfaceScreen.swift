@@ -305,6 +305,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             let terminalBottomInset = terminalCover.terminalBottomInset
             // What covers this screen's terminal, for its panes' slide: only while it is in front.
             let paneCover = GhosttyTerminalCoverModel.paneCover(terminalCover.coverHeight, isSelected: isSelected)
+            // And for a full-screen program's rows, which may reach into the agent's bar's clear margin.
+            let programCover = GhosttyTerminalCoverModel.paneCover(terminalCover.programCover, isSelected: isSelected)
             let screenProjection = model.terminalScreenPresentationProjection
             let readiness = screenProjection.readiness
             let interactionProjection = screenProjection.interaction
@@ -664,7 +666,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     TerminalBottomOverscan.points = inset
                 }
                 // This session's own cover, for a full-screen program's rows: 0 once the screen is behind another.
-                .onChange(of: paneCover, initial: true) { _, cover in
+                .onChange(of: programCover, initial: true) { _, cover in
                     model.noteBottomCover(cover)
                 }
             }
