@@ -64,6 +64,18 @@ final class TmuxAlternateScreenMonitorTests: XCTestCase {
         XCTAssertEqual(told, [[1], [1, 2]])
     }
 
+    /// A pause drops a pane's output until the recapture, which may have left its alternate screen: tmux is asked.
+    func testAPauseAsksTmuxAgain() async throws {
+        var reply = "%1 1\n"
+        let monitor = TmuxAlternateScreenMonitor(run: { _ in reply })
+        monitor.update(topology: topology(panes: [1], active: 1, zoomed: false))
+        try await waitUntil { monitor.alternatePaneIDs == [1] }
+
+        reply = "%1 0\n"
+        monitor.panePaused()
+        try await waitUntil { monitor.alternatePaneIDs == [] }
+    }
+
     func testTheRouteTakesEffectAtOnceAndTmuxsAnswerHasTheLastWord() async throws {
         var reply = "%1 1\n"
         let monitor = TmuxAlternateScreenMonitor(run: { _ in reply })

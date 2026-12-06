@@ -775,6 +775,9 @@ final class TmuxSessionController: @unchecked Sendable {
                 for paneID in paused {
                     VoiceMuxLog.info(.tmux, "pane.paused", ["pane": paneID.rawValue])
                     passthroughFilter.forget(paneID)
+                    // tmux sends nothing more of the pane until the client resumes it, so nothing after the pause
+                    // in this chunk is the pane's.
+                    clearScanner.followTmux(paneID)
                 }
                 DispatchQueue.main.async { for paneID in paused { self.callbacks.onPanePaused(paneID) } }
             }

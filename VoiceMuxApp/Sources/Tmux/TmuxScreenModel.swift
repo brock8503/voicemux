@@ -248,6 +248,7 @@ final class TmuxScreenModel: ObservableObject {
             // A clear on a full-screen program's screen is its repaint, not a reprint to hold the frame over.
             self.session?.controller?.seedClearScannerAlternateScreens(self.alternateScreenMonitor.alternatePaneIDs)
         }
+        session.onPanePaused = { [weak self] _ in self?.alternateScreenMonitor.panePaused() }
         alternateScreenObservation = session.$topology
             .receive(on: DispatchQueue.main)
             .sink { [weak self] topology in

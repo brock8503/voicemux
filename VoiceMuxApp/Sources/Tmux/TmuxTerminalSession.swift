@@ -24,6 +24,8 @@ final class TmuxTerminalSession: ObservableObject {
     var onEnterSent: ((TmuxPaneID) -> Void)?
     /// A pane's scroll route changed: it may have gone to or left its alternate screen.
     var onPaneScrollRouteChange: ((TmuxPaneID, GhosttySurfaceScrollRoute) -> Void)?
+    /// tmux paused a pane and dropped its output until the recapture.
+    var onPanePaused: ((TmuxPaneID) -> Void)?
     private let link: TmuxSessionLink
     private let baseSurfaceConfig: () -> ghostty_terminal_surface_config_s
     private let paneViewTheme: () -> TerminalTheme
@@ -346,7 +348,9 @@ final class TmuxTerminalSession: ObservableObject {
 
     /// tmux paused the pane; its recapture follows and can rewrite its history in place.
     private func handlePanePaused(_ paneID: TmuxPaneID) {
-        guard !isShutDown, let surface = surfacesByPaneID[paneID] else { return }
+        guard !isShutDown else { return }
+        onPanePaused?(paneID)
+        guard let surface = surfacesByPaneID[paneID] else { return }
         surface.renderer.notePanePaused()
     }
 

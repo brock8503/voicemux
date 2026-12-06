@@ -33,6 +33,28 @@ final class TmuxSessionControllerClearTests: TmuxControllerTestCase {
         XCTAssertEqual(recorder.panes, [1, 2])
     }
 
+    /// vim's leave of its alternate screen lost to a pause leaves the pane following tmux's word, so a later full
+    /// clear in it is reported.
+    func testAPausedPanesClearsCountAgain() async throws {
+        let recorder = ClearRecorder()
+        let harness = try await readyController(
+            listWindowsBody: Self.threePaneZoomedWindow,
+            expectedPaneCount: 3,
+            callbacks: .init(onPaneCleared: { paneID, _ in recorder.append(paneID) })
+        )
+        harness.controller.pump(Data((#"%output %1 \033[?1049h"# + "\n").utf8))
+        harness.controller.pump(Data((#"%output %1 \033[3J"# + "\n").utf8))
+        await drain(harness.controller)
+        await mainTurn()
+        XCTAssertEqual(recorder.panes, [], "a clear on the alternate screen")
+
+        harness.controller.pump(Data("%pause %1\n".utf8))
+        harness.controller.pump(Data((#"%output %1 \033[3J"# + "\n").utf8))
+        await drain(harness.controller)
+        await mainTurn()
+        XCTAssertEqual(recorder.panes, [1])
+    }
+
     private func mainTurn() async {
         await withCheckedContinuation { continuation in
             DispatchQueue.main.async { continuation.resume() }

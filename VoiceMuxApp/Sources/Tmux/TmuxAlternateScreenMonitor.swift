@@ -105,6 +105,12 @@ final class TmuxAlternateScreenMonitor {
         ask()
     }
 
+    /// tmux paused a pane and dropped its output, which may have left or entered the alternate screen: tmux is asked
+    /// again.
+    func panePaused() {
+        ask()
+    }
+
     /// Nothing is asked or reported after this.
     func stop() {
         isStopped = true

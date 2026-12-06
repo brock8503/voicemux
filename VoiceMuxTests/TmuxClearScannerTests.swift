@@ -124,6 +124,27 @@ final class TmuxClearScannerTests: XCTestCase {
         }
     }
 
+    /// A pause drops the pane's output until the recapture, vim's leave among it: the pane then follows tmux's word,
+    /// not the switch its output last showed, so Claude Code's clears there count again.
+    func testAPausedPaneFollowsTmuxsWord() {
+        var scanner = TmuxClearScanner()
+        XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[?1049h"# + "\n").utf8)), [])
+        scanner.seedAlternateScreens([])
+        XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[3J"# + "\n").utf8)), [], "the output's switch holds")
+
+        scanner.followTmux(2)
+        XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[3J"# + "\n").utf8)), [2], "tmux says it's on its main screen")
+
+        // tmux still has it on its alternate screen: its word is taken the same way.
+        XCTAssertEqual(scanner.scan(Data((#"%output %3 \033[?1049h"# + "\n").utf8)), [])
+        scanner.seedAlternateScreens([3])
+        scanner.followTmux(3)
+        XCTAssertEqual(scanner.scan(Data((#"%output %3 \033[3J"# + "\n").utf8)), [])
+        // And once tmux's later answer drops it, as the monitor seeds it.
+        scanner.seedAlternateScreens([])
+        XCTAssertEqual(scanner.scan(Data((#"%output %3 \033[3J"# + "\n").utf8)), [3])
+    }
+
     /// A pane already on its alternate screen when the client attached is known from tmux (`#{alternate_on}`); a
     /// pane whose output has switched screens is followed from it, whatever tmux's word.
     func testTheSeedFromTmuxCountsUntilTheOutputSwitches() {

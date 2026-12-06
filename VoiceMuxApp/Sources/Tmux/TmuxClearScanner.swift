@@ -51,13 +51,23 @@ struct TmuxClearScanner {
     private var alternatePanes: Set<TmuxPaneID> = []
     /// Panes whose output has switched screens: the scanner follows them itself, and tmux's word doesn't move them.
     private var switchedPanes: Set<TmuxPaneID> = []
+    /// tmux's last word on which panes are on their alternate screen.
+    private var seededPanes: Set<TmuxPaneID> = []
     /// The panes the last scan found a clear for on their alternate screen, which it didn't count.
     private(set) var clearsOnAlternateScreen: [TmuxPaneID] = []
 
     /// The panes tmux says are on their alternate screen (`TmuxAlternateScreenMonitor.alternatePaneIDs`), taken for
     /// the panes whose output hasn't switched screens: a program already running when the client attached.
     mutating func seedAlternateScreens(_ panes: Set<TmuxPaneID>) {
+        seededPanes = panes
         alternatePanes = alternatePanes.intersection(switchedPanes).union(panes.subtracting(switchedPanes))
+    }
+
+    /// tmux paused the pane and dropped its output until the recapture, a switch of screens among it: what the
+    /// output showed no longer holds, and tmux's word (asked again after a pause) decides from here.
+    mutating func followTmux(_ pane: TmuxPaneID) {
+        switchedPanes.remove(pane)
+        if seededPanes.contains(pane) { alternatePanes.insert(pane) } else { alternatePanes.remove(pane) }
     }
 
     /// A pane that's gone.
