@@ -452,6 +452,63 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         await model.stop()
     }
 
+    /// The top chrome changing under a full-screen program moves tmux's first row with no new viewport size: the
+    /// rows above the toolbar are worked out again, and sent through the settling wait.
+    func testATopChromeChangeUnderAFullScreenProgramResendsItsRows() async throws {
+        let points = TerminalTopOverscan.points
+        let screenBottom = TerminalTopOverscan.screenBottom
+        defer {
+            TerminalTopOverscan.points = points
+            TerminalTopOverscan.screenBottom = screenBottom
+        }
+        TerminalTopOverscan.points = 0
+        TerminalTopOverscan.screenBottom = 0
+        let transport = ForegroundInactiveTransport(isActive: true)
+        let clock = ManualClientSizeClock()
+        let model = TmuxScreenModel(
+            target: makeTarget(),
+            sessionInstanceID: UUID(),
+            transportFactory: { _ in transport },
+            onRuntimeStateChange: { _ in },
+            clientSizeScheduler: clock.scheduler
+        )
+        defer {
+            Task { @MainActor in
+                await model.stop()
+            }
+        }
+        model.tallScreenEnabled = true
+        var sent: [TmuxSessionController.ClientSize] = []
+        model.onClientSizeSent = { sent.append($0) }
+        model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 760), scale: 3)
+        try await waitUntil("transport did not start") {
+            await transport.didStart()
+        }
+        model.alternateScreenMonitor.run = { _ in "%1 1\n" }
+        try XCTUnwrap(model.session).handleTopology(Self.topology)
+        try await waitUntil("the pane never went to its alternate screen") {
+            await MainActor.run { model.clientSizePolicy?.focusedPaneOnAlternateScreen == true }
+        }
+        clock.advance(by: 1)
+        let before = try XCTUnwrap(model.clientSizePolicy?.altRows)
+        XCTAssertEqual(sent.last?.rows, before)
+
+        // The grid moves down by up to a row as the chrome's bottom edge moves a pixel at a time. The viewport is a
+        // hair over whole rows, so a shift of more than the toolbar's padding costs the program its last row.
+        var after: UInt32?
+        for pixel in 1...150 {
+            TerminalTopOverscan.screenBottom = CGFloat(pixel) / 3
+            if let rows = model.clientSizePolicy?.altRows, rows != before {
+                after = rows
+                break
+            }
+        }
+        let changed = try XCTUnwrap(after, "the alternate screen's rows never followed the top chrome")
+        clock.advance(by: 1)
+        XCTAssertEqual(sent.last?.rows, changed)
+        await model.stop()
+    }
+
     /// With the tall screen off, as it ships, a pane on its alternate screen keeps today's size.
     func testTheAlternateScreenChangesNothingWithTheTallScreenOff() async throws {
         let transport = ForegroundInactiveTransport(isActive: true)

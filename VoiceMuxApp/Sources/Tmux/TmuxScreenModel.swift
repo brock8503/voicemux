@@ -59,6 +59,8 @@ final class TmuxScreenModel: ObservableObject {
     /// toolbar instead of the tall ones.
     let alternateScreenMonitor = TmuxAlternateScreenMonitor(run: { _ in "" })
     private var alternateScreenObservation: AnyCancellable?
+    /// The top chrome's changes, which move where tmux's first row sits and so the alternate screen's rows.
+    private var topChromeObservation: AnyCancellable?
     /// A pane's `@voicemux-hist` changed (empty when its shell has no hook), or Enter went to it: the session's
     /// shell history reads it again.
     var onShellHistoryBump: ((TmuxPaneID, String) -> Void)?
@@ -208,6 +210,16 @@ final class TmuxScreenModel: ObservableObject {
             .sink { [weak self] topology in
                 guard let self, self.tallScreenEnabled else { return }
                 self.alternateScreenMonitor.update(topology: topology)
+            }
+        // The top chrome moves tmux's first row with no new viewport size: a full-screen program's rows follow it.
+        topChromeObservation = NotificationCenter.default.publisher(for: TerminalTopOverscan.didChange)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.tallScreenEnabled,
+                          self.alternateScreenMonitor.isShownPaneOnAlternateScreen
+                    else { return }
+                    self.resubmitClientSize()
+                }
             }
         session.onPaneScrollRouteChange = { [weak self] paneID, route in
             guard let self, self.tallScreenEnabled else { return }
@@ -522,6 +534,7 @@ final class TmuxScreenModel: ObservableObject {
 
     private func stopAlternateScreenMonitor() {
         alternateScreenObservation = nil
+        topChromeObservation = nil
         session?.onPaneScrollRouteChange = nil
         alternateScreenMonitor.stop()
     }
