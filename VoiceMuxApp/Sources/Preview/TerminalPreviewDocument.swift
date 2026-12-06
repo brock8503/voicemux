@@ -117,7 +117,7 @@ enum TerminalPreviewPage {
         let fontSize: Double
 
         init(theme: TerminalTheme, fontSize: Double) {
-            backgroundHex = theme.terminalBackgroundHex
+            backgroundHex = theme.drawerSurfaceHex
             foregroundHex = theme.terminalForegroundHex
             dimHex = Self.secondaryHex(foreground: foregroundHex, background: backgroundHex)
             self.fontSize = fontSize

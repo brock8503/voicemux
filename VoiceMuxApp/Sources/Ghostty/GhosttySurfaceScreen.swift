@@ -3713,6 +3713,16 @@ extension TerminalTheme {
         Color(uiColor: paletteUIColor(index))
     }
 
+    /// The preview drawer's raised surface.
+    var drawerSurface: Color {
+        Color(uiColor: terminalUIColor(hex: drawerSurfaceHex))
+    }
+
+    /// The drawer's edge hairline.
+    var drawerHairline: Color {
+        Color(uiColor: terminalUIColor(hex: drawerHairlineHex))
+    }
+
     var terminalSurfaceBackground: Color {
         Color(uiColor: terminalBackgroundUIColor)
     }

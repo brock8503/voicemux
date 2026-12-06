@@ -39,9 +39,23 @@ struct TerminalPreviewDrawer<Leading: View, Trailing: View, Content: View>: View
             .padding(.horizontal, 14)
             .padding(.top, 16)
             .padding(.bottom, 10)
+            TerminalPreviewDrawerHairline(style: .separator)
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+}
+
+/// A line one pixel high across the drawer: along its top edge and under its header.
+struct TerminalPreviewDrawerHairline<Style: ShapeStyle>: View {
+    let style: Style
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        Rectangle()
+            .fill(style)
+            .frame(height: 1 / max(displayScale, 1))
+            .accessibilityHidden(true)
     }
 }
 
@@ -68,7 +82,8 @@ extension View {
         modifier(TerminalPreviewDrawerButtonStyle())
     }
 
-    /// The drawer's sheet: the chat drawer's detents, grabber, background and colours.
+    /// The drawer's sheet: the chat drawer's detents and grabber, on a surface raised off the terminal (the
+    /// theme's drawer surface, a hairline along its top edge) so what it shows doesn't read as more terminal.
     func terminalPreviewDrawerPresentation(
         _ theme: TerminalTheme,
         detent: Binding<PresentationDetent>
@@ -76,7 +91,12 @@ extension View {
         presentationDetents([.medium, .large], selection: detent)
             .presentationDragIndicator(.visible)
             .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-            .voicemuxSheetPresentationBackground()
+            .presentationBackground {
+                theme.drawerSurface
+                    .overlay(alignment: .top) {
+                        TerminalPreviewDrawerHairline(style: theme.drawerHairline)
+                    }
+            }
             .ghosttyTerminalChromePresentation(theme)
     }
 }

@@ -230,7 +230,7 @@ extension TerminalTheme {
         terminalUIColor(hex: paletteHex(6))
     }
 
-    private func terminalUIColor(hex: UInt32) -> UIColor {
+    func terminalUIColor(hex: UInt32) -> UIColor {
         return UIColor(
             red: CGFloat((hex >> 16) & 0xFF) / 255,
             green: CGFloat((hex >> 8) & 0xFF) / 255,

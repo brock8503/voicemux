@@ -169,6 +169,26 @@ enum TerminalTheme: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
+    /// A surface raised off the terminal, for the preview drawer: the background moved toward the text, 7% in a
+    /// dark theme (lighter) and 4% in a light one (darker), so it reads as part of the theme but not as more
+    /// terminal.
+    var drawerSurfaceHex: UInt32 {
+        Self.mix(terminalBackgroundHex, toward: terminalForegroundHex, by: isLight ? 0.04 : 0.07)
+    }
+
+    /// The hairlines on the drawer's edge and under its header: the text at low strength over the surface.
+    var drawerHairlineHex: UInt32 {
+        Self.mix(drawerSurfaceHex, toward: terminalForegroundHex, by: isLight ? 0.14 : 0.16)
+    }
+
+    static func mix(_ from: UInt32, toward to: UInt32, by fraction: Double) -> UInt32 {
+        func channel(_ shift: UInt32) -> UInt32 {
+            let a = Double((from >> shift) & 0xFF), b = Double((to >> shift) & 0xFF)
+            return UInt32((a + (b - a) * fraction).rounded()) << shift
+        }
+        return channel(16) | channel(8) | channel(0)
+    }
+
     /// The app's accent in this theme: its ANSI blue (Dracula's purple), the colour the agent wears too.
     var accentHex: UInt32 { paletteHex(4) }
 

@@ -89,11 +89,25 @@ final class TerminalPreviewDocumentTests: XCTestCase {
         XCTAssertTrue(page.contains("<span class=n>1</span><span class=t>&lt;b&gt;&amp;&quot;x&quot;&lt;/b&gt;</span>"), page)
         XCTAssertTrue(page.contains("<span class=n>2</span><span class=t>second</span>"))
         XCTAssertFalse(page.contains("<span class=n>3</span>"), "a final line break starts no empty line")
-        XCTAssertTrue(page.contains("background: #282a36"))
+        XCTAssertTrue(page.contains("background: #\(String(format: "%06x", TerminalTheme.dracula.drawerSurfaceHex))"))
         XCTAssertTrue(page.contains("color: #f8f8f2"))
         XCTAssertTrue(page.contains("font: 13.0px/1.5 'VoiceMuxTerminal'"))
         XCTAssertFalse(page.contains("<script"))
         XCTAssertFalse(page.contains("class=cut"))
+    }
+
+    /// The drawer is raised off the terminal: lighter in a dark theme, darker in a light one.
+    func testTheDrawerSurfaceIsRaisedOffTheTerminal() {
+        func luminance(_ hex: UInt32) -> Double {
+            Double((hex >> 16) & 0xFF) * 0.2126 + Double((hex >> 8) & 0xFF) * 0.7152 + Double(hex & 0xFF) * 0.0722
+        }
+        for theme in [TerminalTheme.dracula, .voicemuxDark, .ghosttyDefault] {
+            XCTAssertGreaterThan(luminance(theme.drawerSurfaceHex), luminance(theme.terminalBackgroundHex), "\(theme)")
+        }
+        XCTAssertLessThan(
+            luminance(TerminalTheme.voicemuxLight.drawerSurfaceHex),
+            luminance(TerminalTheme.voicemuxLight.terminalBackgroundHex)
+        )
     }
 
     /// Line numbers are the theme's secondary text: readable against the background, quieter than the text.
@@ -144,6 +158,6 @@ final class TerminalPreviewDocumentTests: XCTestCase {
         XCTAssertTrue(page.contains("<img src=\"my%20shot%20%221%22.png\""), page)
         XCTAssertTrue(page.contains("max-width: 100%"))
         XCTAssertTrue(page.contains("maximum-scale=8"))
-        XCTAssertTrue(page.contains("background: #1e1e2e"))
+        XCTAssertTrue(page.contains("background: #\(String(format: "%06x", TerminalTheme.voicemuxDark.drawerSurfaceHex))"))
     }
 }

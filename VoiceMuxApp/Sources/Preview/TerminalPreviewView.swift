@@ -47,7 +47,7 @@ struct TerminalPreviewView: View {
             },
             content: {
                 content
-                    .background(terminalTheme.terminalSurfaceBackground)
+                    .background(terminalTheme.drawerSurface)
                     .ignoresSafeArea(edges: .bottom)
             }
         )
