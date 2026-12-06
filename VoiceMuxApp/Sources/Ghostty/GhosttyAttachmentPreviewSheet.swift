@@ -11,7 +11,13 @@ struct GhosttyAttachmentPreviewSheet: View {
     @State private var markupRequest: GhosttyAttachmentMarkupRequest?
     @State private var markupFailureMessage: String?
     @State private var detent: PresentationDetent = .medium
-    @State private var isSharing = false
+    /// What the share sheet hands on, built when Share is tapped: a picture is decoded then, not on every redraw.
+    @State private var sharing: SharedItems?
+
+    private struct SharedItems: Identifiable {
+        let id = UUID()
+        let items: [Any]
+    }
     @Binding var attachments: [GhosttyPendingAttachment]
     let theme: TerminalTheme
     let onRemove: (GhosttyPendingAttachment.ID) -> Void
@@ -51,9 +57,9 @@ struct GhosttyAttachmentPreviewSheet: View {
                     subtitle: selectedAttachment.map(subtitle(for:)),
                     titleIdentifier: "terminal.attachments.preview.title",
                     leading: {
-                        if let selectedAttachment, !Self.shareItems(for: selectedAttachment).isEmpty {
+                        if let selectedAttachment, Self.canShare(selectedAttachment) {
                             Button {
-                                isSharing = true
+                                sharing = SharedItems(items: Self.shareItems(for: selectedAttachment))
                             } label: {
                                 Image(systemName: "square.and.arrow.up").terminalPreviewDrawerButton()
                             }
@@ -101,8 +107,8 @@ struct GhosttyAttachmentPreviewSheet: View {
                 Text(markupFailureMessage ?? "Markup could not be opened.")
             }
         )
-        .sheet(isPresented: $isSharing) {
-            GhosttyTerminalImageShareSheet(items: selectedAttachment.map(Self.shareItems(for:)) ?? [])
+        .sheet(item: $sharing) { sharing in
+            GhosttyTerminalImageShareSheet(items: sharing.items)
                 .presentationDetents([.medium, .large])
                 .ignoresSafeArea()
         }
@@ -149,6 +155,20 @@ struct GhosttyAttachmentPreviewSheet: View {
         case .securityScopedFile(let file): file.fileSize
         case .file(let url): (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
         case .link, .text, nil: nil
+        }
+    }
+
+    /// Whether Share has anything to hand on, asked as the header draws: a picture's bytes are only checked to be a
+    /// picture, which reads its header and decodes nothing.
+    static func canShare(_ attachment: GhosttyPendingAttachment) -> Bool {
+        switch attachment.previewPayload {
+        case .imageData(let data):
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
+            return CGImageSourceGetType(source) != nil && CGImageSourceGetCount(source) > 0
+        case .file, .link, .text:
+            return true
+        case .securityScopedFile, nil:
+            return false
         }
     }
 

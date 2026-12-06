@@ -35,4 +35,24 @@ final class GhosttyAttachmentPreviewSheetTests: XCTestCase {
         let broken = GhosttyPendingAttachment(kind: .picture, title: "b", previewPayload: .imageData(Data([1, 2])))
         XCTAssertTrue(GhosttyAttachmentPreviewSheet.shareItems(for: broken).isEmpty)
     }
+
+    /// The header offers Share for exactly what has something to hand on, without decoding a picture to find out.
+    func testShareIsOfferedForWhatCanBeHandedOn() throws {
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).pngData { _ in }
+        let url = try XCTUnwrap(URL(string: "https://example.com/a"))
+        let attachments = [
+            GhosttyPendingAttachment(kind: .picture, title: "p", previewPayload: .imageData(png)),
+            GhosttyPendingAttachment(kind: .picture, title: "b", previewPayload: .imageData(Data([1, 2]))),
+            GhosttyPendingAttachment(kind: .picture, title: "e", previewPayload: .imageData(Data())),
+            GhosttyPendingAttachment(kind: .pasteboardLink, title: "l", payload: .link(url)),
+            GhosttyPendingAttachment(kind: .pasteboardText, title: "t", payload: .text("hello")),
+        ]
+        for attachment in attachments {
+            XCTAssertEqual(
+                GhosttyAttachmentPreviewSheet.canShare(attachment),
+                !GhosttyAttachmentPreviewSheet.shareItems(for: attachment).isEmpty,
+                attachment.title
+            )
+        }
+    }
 }
