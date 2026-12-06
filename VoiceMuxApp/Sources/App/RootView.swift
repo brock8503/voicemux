@@ -1305,7 +1305,7 @@ private struct ActiveTerminalSessionView: View {
             TerminalPreviewView(
                 session: previewSession,
                 terminalTheme: entry.presentation.terminalTheme,
-                fontSize: TerminalPreviewPage.fontSize(for: entry.runtime.target.terminalSettings)
+                terminalSettings: entry.terminalSettings
             )
         }
     }

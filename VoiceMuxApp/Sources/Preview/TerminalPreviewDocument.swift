@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import os
 
 /// How the preview sheet shows a downloaded file: its text as it is, or its picture. Anything else goes to Quick
 /// Look, as before.
@@ -115,12 +116,36 @@ enum TerminalPreviewPage {
         /// The line numbers' colour: the theme's secondary text, light enough to read.
         let dimHex: UInt32
         let fontSize: Double
+        /// The terminal's face when it is one the user imported and it can be drawn; nil for the bundled one.
+        let font: Face?
 
-        init(theme: TerminalTheme, fontSize: Double) {
+        /// An imported face: its PostScript name and its file, which the page embeds.
+        struct Face: Equatable {
+            let postScriptName: String
+            let file: URL
+        }
+
+        init(theme: TerminalTheme, fontSize: Double, font: Face? = nil) {
             backgroundHex = theme.drawerSurfaceHex
             foregroundHex = theme.terminalForegroundHex
             dimHex = Self.secondaryHex(foreground: foregroundHex, background: backgroundHex)
             self.fontSize = fontSize
+            self.font = font
+        }
+
+        /// The terminal's face and size as its effective settings draw it: the font set, if it can be drawn, else
+        /// the bundled one, at the size the terminal shows.
+        @MainActor
+        init(theme: TerminalTheme, settings: TerminalSettings) {
+            self.init(
+                theme: theme,
+                fontSize: TerminalPreviewPage.fontSize(for: settings),
+                font: settings.font.flatMap { font in
+                    font.isAvailable
+                        ? Face(postScriptName: font.postScriptName, file: CustomFontStore.shared.fileURL(for: font))
+                        : nil
+                }
+            )
         }
 
         static func secondaryHex(foreground: UInt32, background: UInt32) -> UInt32 {
@@ -144,18 +169,57 @@ enum TerminalPreviewPage {
         fontSize(terminalFontSize: GhosttyTerminalAppearancePolicy.currentDeviceFontSize(settings: settings))
     }
 
+    /// What Ghostty draws a point of `font-size` as, in the page's CSS pixels (UIKit points): off macOS its fonts are
+    /// sized at 96 dpi against a point's 72 (`font.face.default_dpi`), so the terminal's text at 16 is 21.3 points
+    /// tall on screen, and the page's must be too.
+    static let ghosttyPointScale = 96.0 / 72.0
+
+    /// The page's text size for `style`: the terminal's, as it is drawn on screen.
+    static func cssFontSize(_ style: Style) -> String {
+        let pixels = (style.fontSize * ghosttyPointScale * 100).rounded() / 100
+        return pixels == pixels.rounded() ? String(Int(pixels)) : String(pixels)
+    }
+
     /// `terminalFontSize` is nil only where Ghostty keeps its built-in size.
     static func fontSize(terminalFontSize: Float32?) -> Double {
         terminalFontSize.map(Double.init) ?? ghosttyDefaultFontSize
     }
 
-    /// The terminal's face, embedded so the page needs no file access for it. Read once.
+    /// The bundled face, embedded so the page needs no file access for it. Read once.
     static let fontFace: String = {
-        guard let url = Bundle.main.url(forResource: "JetBrainsMono-Regular", withExtension: "ttf"),
-              let data = try? Data(contentsOf: url)
-        else { return "" }
-        return "@font-face { font-family: '\(fontFamily)'; src: url(data:font/ttf;base64,\(data.base64EncodedString())); }"
+        guard let url = Bundle.main.url(forResource: "JetBrainsMono-Regular", withExtension: "ttf") else { return "" }
+        return face(family: fontFamily, file: url)
     }()
+
+    /// The family the page names for `font`'s embedded face.
+    static func fontFamily(for font: Style.Face?) -> String {
+        font.map { "VoiceMuxTerminal-\($0.postScriptName)" } ?? fontFamily
+    }
+
+    /// The `@font-face` for `font`, read from its file once; the bundled face's for nil or a file that can't be read.
+    static func fontFace(for font: Style.Face?) -> String {
+        guard let font else { return fontFace }
+        if let cached = importedFaces.withLock({ $0[font.file] }) { return cached }
+        let rule = face(family: fontFamily(for: font), file: font.file)
+        guard !rule.isEmpty else { return fontFace }
+        importedFaces.withLock { $0[font.file] = rule }
+        return rule
+    }
+
+    /// Imported faces' rules by file, read once each.
+    private static let importedFaces = OSAllocatedUnfairLock<[URL: String]>(initialState: [:])
+
+    private static func face(family: String, file url: URL) -> String {
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            VoiceMuxLog.error(.terminal, "preview.fontReadFailed", error: error)
+            return ""
+        }
+        let type = url.pathExtension.lowercased() == "otf" ? "font/otf" : "font/ttf"
+        return "@font-face { font-family: '\(family)'; src: url(data:\(type);base64,\(data.base64EncodedString())); }"
+    }
 
     static func escaped(_ text: some StringProtocol) -> String {
         var out = ""
@@ -182,9 +246,9 @@ enum TerminalPreviewPage {
         <!doctype html><html><head><meta charset="utf-8">
         <meta name="viewport" content="\(viewport)">
         <style>
-        \(fontFace)
+        \(fontFace(for: style.font))
         html, body { margin: 0; background: \(css(style.backgroundHex)); color: \(css(style.foregroundHex)); }
-        body { font: \(style.fontSize)px/1.5 '\(fontFamily)', ui-monospace, monospace; -webkit-text-size-adjust: none; font-variant-ligatures: none; }
+        body { font: \(cssFontSize(style))px/1.5 '\(fontFamily(for: style.font))', '\(fontFamily)', ui-monospace, monospace; -webkit-text-size-adjust: none; font-variant-ligatures: none; }
         \(extraCSS)
         </style></head>
         """

@@ -880,6 +880,12 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         XCTAssertEqual(fixture.model.terminalSettings.overriddenKeys, [.fontSize])
         XCTAssertEqual(fixture.session(fixture.workspaceB)?.target.terminalSettings.fontSize, 18)
 
+        // The screen's entry, which the preview drawer takes the terminal's font from, has the new size too.
+        XCTAssertEqual(
+            fixture.model.activeTerminalScreenEntries.first { $0.id == fixture.workspaceB.id }?.terminalSettings.fontSize,
+            18
+        )
+
         await fixture.model.pinTerminalSetting(.theme, serverID: fixture.serverA.id) { $0.theme = .voicemuxDark }
         XCTAssertEqual(fixture.model.terminalSettings.overriddenKeys, [.fontSize, .theme])
         XCTAssertEqual(fixture.session(fixture.workspaceB)?.target.terminalSettings.theme, .voicemuxDark)

@@ -73,7 +73,8 @@ final class CustomFontStore: @unchecked Sendable {
         }
     }
 
-    private func fileURL(for font: TerminalFontChoice) -> URL {
+    /// Where an imported font's file is kept.
+    func fileURL(for font: TerminalFontChoice) -> URL {
         directory.appendingPathComponent(font.fileName)
     }
 

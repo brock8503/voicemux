@@ -6,11 +6,14 @@ struct TerminalPreviewView: View {
     let terminalTheme: TerminalTheme
     @State private var webReloadGeneration: UInt = 0
 
-    let fontSize: Double
+    /// The session's effective settings, live: the pages take the terminal's face and size from them.
+    let terminalSettings: TerminalSettings
     @State private var detent: PresentationDetent = .medium
 
     @StateObject private var webState = TerminalPreviewWebState()
     @Environment(\.openURL) private var openURL
+    /// A phone's terminal size follows Dynamic Type: reading it here redraws the page at the new size.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         TerminalPreviewDrawer(
@@ -93,7 +96,8 @@ struct TerminalPreviewView: View {
     }
 
     private var pageStyle: TerminalPreviewPage.Style {
-        TerminalPreviewPage.Style(theme: terminalTheme, fontSize: fontSize)
+        _ = dynamicTypeSize
+        return TerminalPreviewPage.Style(theme: terminalTheme, settings: terminalSettings)
     }
 
     @ViewBuilder

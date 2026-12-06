@@ -205,6 +205,8 @@ struct ActiveTerminalScreenEntry: Identifiable {
     let instanceID: UUID
     let runtimeAttemptKey: TerminalRuntimeAttemptKey
     let presentation: GhosttySurfaceScreenPresentation
+    /// The session's effective settings as they are now; the runtime's own target keeps those it was made with.
+    let terminalSettings: TerminalSettings
     let runtime: TerminalRuntime
     let reconnectCarryover: GhosttyReconnectCarryover
     let attachmentTransferServiceFactory: @Sendable () -> any GhosttyAttachmentTransferService
@@ -239,6 +241,7 @@ struct ActiveTerminalScreenEntry: Identifiable {
             ).loadingTitle ?? TerminalRuntimeStatusPresentation.defaultLoadingTitle,
             runtimeState: session.runtimeState
         )
+        self.terminalSettings = session.target.terminalSettings
         self.runtime = runtime
         self.reconnectCarryover = reconnectCarryover
         self.attachmentTransferServiceFactory = attachmentTransferServiceFactory

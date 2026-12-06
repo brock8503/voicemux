@@ -91,7 +91,8 @@ final class TerminalPreviewDocumentTests: XCTestCase {
         XCTAssertFalse(page.contains("<span class=n>3</span>"), "a final line break starts no empty line")
         XCTAssertTrue(page.contains("background: #\(String(format: "%06x", TerminalTheme.dracula.drawerSurfaceHex))"))
         XCTAssertTrue(page.contains("color: #f8f8f2"))
-        XCTAssertTrue(page.contains("font: 13.0px/1.5 'VoiceMuxTerminal'"))
+        // 13 points of Ghostty's, drawn at 96 dpi: 17.33 on screen.
+        XCTAssertTrue(page.contains("font: 17.33px/1.5 'VoiceMuxTerminal'"), page)
         XCTAssertFalse(page.contains("<script"))
         XCTAssertFalse(page.contains("class=cut"))
     }
@@ -154,6 +155,61 @@ final class TerminalPreviewDocumentTests: XCTestCase {
             Double(GhosttyTerminalAppearancePolicy.currentDeviceFontSize(settings: settings) ?? 12)
         )
         XCTAssertEqual(TerminalPreviewPage.fontSize(terminalFontSize: nil), 12)
+    }
+
+    /// The page is in the terminal's face and size: an imported font, embedded from its file, at the size its
+    /// settings give; the bundled face when none is set or the one set can't be drawn.
+    @MainActor
+    func testThePageCarriesTheTerminalsFaceAndSize() throws {
+        let file = try XCTUnwrap(Bundle.main.url(forResource: "JetBrainsMono-Regular", withExtension: "ttf"))
+        let face = TerminalPreviewPage.Style.Face(postScriptName: "ImportedMono-Regular", file: file)
+        let page = TerminalPreviewPage.text(
+            TerminalPreviewText(text: "let x = 1\n", isTruncated: false),
+            style: TerminalPreviewPage.Style(theme: .dracula, fontSize: 17, font: face)
+        )
+        XCTAssertTrue(page.contains("@font-face { font-family: 'VoiceMuxTerminal-ImportedMono-Regular'; src: url(data:font/ttf;base64,"))
+        XCTAssertTrue(page.contains("font: 22.67px/1.5 'VoiceMuxTerminal-ImportedMono-Regular'"))
+
+        var settings = TerminalSettings.default
+        settings.fontSize = 19
+        let bundled = TerminalPreviewPage.Style(theme: .dracula, settings: settings)
+        XCTAssertEqual(bundled.fontSize, 19)
+        XCTAssertNil(bundled.font)
+        // A font whose face isn't registered here can't be drawn, so the bundled one stands in.
+        settings.font = TerminalFontChoice(postScriptName: "NoSuchFace-Regular", familyName: "No Such", fileName: "none.ttf")
+        XCTAssertNil(TerminalPreviewPage.Style(theme: .dracula, settings: settings).font)
+        // A face that is registered is the page's.
+        settings.font = TerminalFontChoice(postScriptName: "Menlo-Regular", familyName: "Menlo", fileName: "menlo.ttf")
+        XCTAssertEqual(TerminalPreviewPage.Style(theme: .dracula, settings: settings).font?.postScriptName, "Menlo-Regular")
+    }
+
+    /// A change to the terminal's size or face is a different style, so the open page is drawn again
+    /// (`TerminalPreviewDocumentView` reloads on a new style).
+    @MainActor
+    func testChangingTheTerminalsFontMakesANewPage() {
+        var settings = TerminalSettings.default
+        settings.fontSize = 13
+        let before = TerminalPreviewPage.Style(theme: .dracula, settings: settings)
+        settings.fontSize = 16
+        let after = TerminalPreviewPage.Style(theme: .dracula, settings: settings)
+        XCTAssertNotEqual(before, after)
+        let text = TerminalPreviewText(text: "x\n", isTruncated: false)
+        XCTAssertTrue(TerminalPreviewPage.text(text, style: after).contains("font: 21.33px/1.5"))
+        XCTAssertEqual(TerminalPreviewPage.cssFontSize(TerminalPreviewPage.Style(theme: .dracula, fontSize: 12)), "16")
+        XCTAssertNotEqual(
+            TerminalPreviewDocumentView.LoadKey(content: .text(text), style: before),
+            TerminalPreviewDocumentView.LoadKey(content: .text(text), style: after)
+        )
+    }
+
+    /// A long line wraps at the sheet's width at the terminal's size, never scrolling sideways.
+    func testALongLineWraps() {
+        let page = TerminalPreviewPage.text(
+            TerminalPreviewText(text: String(repeating: "word ", count: 80) + "\n", isTruncated: false),
+            style: TerminalPreviewPage.Style(theme: .dracula, fontSize: 18)
+        )
+        XCTAssertTrue(page.contains("white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere"))
+        XCTAssertTrue(page.contains("width=device-width, initial-scale=1\""))
     }
 
     func testTruncatedTextSaysSo() {
