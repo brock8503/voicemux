@@ -332,7 +332,8 @@ final class TerminalPreviewSessionTests: XCTestCase {
         )
 
         open(path: "/home/dev/secret-plans.txt", in: session)
-        try await waitUntil("the preview did not fail") {
+        // Run first, it shares the main actor with the host app's own launch.
+        try await waitUntil("the preview did not fail", timeout: .seconds(5)) {
             if case .failed = session.state { return true }
             return false
         }
