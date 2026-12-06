@@ -615,6 +615,10 @@ struct SimulatedTmuxServer: Sendable {
             // GhosttyKit's metadata refresh for a window's panes: each at a shell prompt in the home folder.
             let shown = target(words, "@").map { id in windows.filter { $0.id == id } } ?? windows
             return ("", shown.flatMap(\.panes).map { "%\($0);\(paneCommand(of: $0));/home/demo\n" }.joined())
+        case "list-panes" where command.hasSuffix(" -F '\(TmuxAlternateScreenMonitor.format)'"):
+            // The app's alternate screen query: whether each of a window's panes is on its alternate screen.
+            let shown = target(words, "@").map { id in windows.filter { $0.id == id } } ?? windows
+            return ("", shown.flatMap(\.panes).map { "%\($0) \(alternatePanes.contains($0) ? 1 : 0)\n" }.joined())
         case "refresh-client" where words.contains("-C"):
             return (resizeClient(words), "")
         case "capture-pane" where hasPrinted && scrollbackLines > 0:

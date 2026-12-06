@@ -272,6 +272,21 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertEqual(redraw.first?.1, "%output %4 \\033[H\\033[2J\\033[1;1Hpane 4 alternate row\\033[2;1Hpane 4 alternate row\n")
     }
 
+    /// The app's alternate screen query gets each of a window's panes with its `alternate_on` flag.
+    func testTheAlternateScreenQueryAnswersEachPanesFlag() {
+        var tmux = redrawingServer("alternate_after=5")
+        _ = tmux.answer("select-window -t @1")
+        let before = tmux.answer(TmuxAlternateScreenMonitor.command(windowID: 1))
+        XCTAssertTrue(before.contains("\n%4 0\n%end"), before)
+        _ = tmux.enterAlternateScreen()
+        let after = tmux.answer(TmuxAlternateScreenMonitor.command(windowID: 1))
+        XCTAssertTrue(after.contains("\n%4 1\n%end"), after)
+        XCTAssertEqual(TmuxAlternateScreenMonitor.parse(String(after.split(separator: "\n")[1]) + "\n"), [4: true])
+        let other = tmux.answer(TmuxAlternateScreenMonitor.command(windowID: 0))
+        XCTAssertTrue(other.contains("\n%0 0\n"), other)
+        XCTAssertFalse(other.contains("%4"), other)
+    }
+
     func testAWiderClientWidensEveryWindowAndHoldsItsWidth() {
         var tmux = redrawingServer("wide_client_after=6")
         _ = tmux.answer("refresh-client -C 60x30")
