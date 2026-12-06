@@ -13,6 +13,9 @@ struct GhosttyTerminalInputCoordinator: Equatable {
     private(set) var keyboardOwner: GhosttyKeyboardOwner = .none
     private(set) var isDismissSystemKeyboardRequested = false
     private(set) var isSoftwareKeyboardVisible = false
+    /// How many times the keyboard has come up for the terminal, from down: not a refocus of one already up, nor
+    /// the compose bar's keyboard or a hand-over from it. A scrolled-up pane returns to its cursor on each.
+    private(set) var terminalKeyboardOpenings = 0
 
     mutating func showSystemKeyboard(isInputAvailable: Bool) {
         showSystemKeyboard(owner: .terminal, isOwnerAvailable: isInputAvailable)
@@ -24,6 +27,7 @@ struct GhosttyTerminalInputCoordinator: Equatable {
     ) {
         guard owner != .none, isOwnerAvailable else { return }
         isDismissSystemKeyboardRequested = false
+        countTerminalKeyboardOpening(from: keyboardMode, owner: owner)
         keyboardMode = .system
         keyboardOwner = owner
         switch owner {
@@ -95,10 +99,12 @@ struct GhosttyTerminalInputCoordinator: Equatable {
             // until UIKit confirms the keyboard is hidden.
             guard !isDismissSystemKeyboardRequested else { return }
             isDismissSystemKeyboardRequested = false
+            let previousMode = keyboardMode
             keyboardMode = keyboardMode.applyingSystemKeyboardVisibility(true)
             if keyboardOwner == .none {
                 keyboardOwner = .terminal
             }
+            if keyboardMode == .system { countTerminalKeyboardOpening(from: previousMode, owner: keyboardOwner) }
             return
         }
 
@@ -107,6 +113,14 @@ struct GhosttyTerminalInputCoordinator: Equatable {
             keyboardOwner = .none
         }
         isDismissSystemKeyboardRequested = false
+    }
+
+    private mutating func countTerminalKeyboardOpening(
+        from previousMode: GhosttyKeyboardChromeMode,
+        owner: GhosttyKeyboardOwner
+    ) {
+        guard previousMode != .system, owner == .terminal else { return }
+        terminalKeyboardOpenings += 1
     }
 
     private mutating func hideKeyboard() {

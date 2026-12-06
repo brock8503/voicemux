@@ -4710,6 +4710,22 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attach(app.screenshot(), named: "after-drag-tap")
     }
 
+    /// Scrolled up, bringing the keyboard up takes the pane back to its cursor, and it is still there once the
+    /// keyboard is up.
+    @MainActor
+    func testShowingTheKeyboardWhileScrolledUpGoesToTheCursor() throws {
+        let (_, button) = try launchScrolledUpSimulatedPane()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertTrue(button.exists, "the pane didn't stay scrolled up")
+
+        app.buttons["terminal.keyboard"].tap()
+        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5), "the keyboard didn't come up")
+        XCTAssertTrue(button.waitForNonExistence(timeout: 2), "the pane stayed scrolled up")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertFalse(button.exists, "the pane went back up after the keyboard rose")
+        attach(app.screenshot(), named: "keyboard-up-at-the-cursor")
+    }
+
     /// In a zoomed window, a pane sent to its bottom is still there after switching to the other pane and back,
     /// though each switch moves the zoom and resizes both panes.
     @MainActor

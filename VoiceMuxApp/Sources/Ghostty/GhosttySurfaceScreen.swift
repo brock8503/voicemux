@@ -659,6 +659,13 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     scrollToBottomTracker.scrollToBottom()
                 }
                 .padding(.bottom, 8)
+                // The keyboard coming up for the terminal brings a scrolled-up pane back to its cursor as it rises,
+                // as typing would, so what it types into is in view.
+                .onChange(of: inputCoordinator.terminalKeyboardOpenings) { _, _ in
+                    guard isSelected, scrollToBottomTracker.isScrolledUp else { return }
+                    GhosttyRuntimeTrace.perf("kbd.opened scrollToBottom")
+                    scrollToBottomTracker.scrollToBottom()
+                }
             }
             .onChange(of: model.focusedInputSurfaceID, initial: true) { _, _ in
                 trackFocusedSurfaceScroll()

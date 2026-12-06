@@ -13,6 +13,34 @@ final class GhosttyTerminalInputCoordinatorTests: XCTestCase {
         XCTAssertFalse(coordinator.isDismissSystemKeyboardRequested)
     }
 
+    /// The keyboard coming up for the terminal counts as an opening, so a scrolled-up pane can return to its
+    /// cursor; refocusing a keyboard that is up, the compose bar's keyboard and a hand-over from it don't.
+    func testTerminalKeyboardOpeningsCountOnlyTheKeyboardComingUpForTheTerminal() {
+        var coordinator = GhosttyTerminalInputCoordinator()
+        XCTAssertEqual(coordinator.terminalKeyboardOpenings, 0)
+
+        coordinator.showSystemKeyboard(isInputAvailable: true)
+        XCTAssertEqual(coordinator.terminalKeyboardOpenings, 1)
+        coordinator.refocusSystemKeyboardIfActive(isInputAvailable: true)
+        coordinator.showSystemKeyboard(isInputAvailable: true)
+        XCTAssertEqual(coordinator.terminalKeyboardOpenings, 1, "the keyboard was already up")
+
+        coordinator.toggleKeyboard(isInputAvailable: true)
+        coordinator.updateSoftwareKeyboardVisibility(false)
+        coordinator.toggleKeyboard(isInputAvailable: true)
+        XCTAssertEqual(coordinator.terminalKeyboardOpenings, 2)
+
+        coordinator.dismissKeyboard()
+        coordinator.showSystemKeyboard(owner: .composer, isOwnerAvailable: true)
+        coordinator.transferKeyboardOwnerIfActive(to: .terminal, isOwnerAvailable: true)
+        XCTAssertEqual(coordinator.terminalKeyboardOpenings, 2, "the compose bar's keyboard or its hand-over")
+
+        // A keyboard that comes up by itself, with no owner asked for, is the terminal's.
+        var unasked = GhosttyTerminalInputCoordinator()
+        unasked.updateSoftwareKeyboardVisibility(true)
+        XCTAssertEqual(unasked.terminalKeyboardOpenings, 1)
+    }
+
     func testShowSystemKeyboardIsIgnoredWhenInputIsUnavailable() {
         var coordinator = GhosttyTerminalInputCoordinator()
 
