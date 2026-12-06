@@ -25,4 +25,24 @@ final class GhosttyMissingImageTests: XCTestCase {
             Int(UInt32.max)..<Int(UInt32.max) + 2
         )
     }
+
+    /// The check runs after each redraw, so a terminal that can't list its missing pictures is logged once, at error,
+    /// with the terminal's result code alone.
+    func testAFailedListIsLoggedOncePerSurfaceWithItsResult() {
+        let sink = TestLogSink()
+        var log = GhosttyMissingImagesFailureLog()
+
+        log.record(GHOSTTY_TERMINAL_SURFACE_RESULT_OK, logger: sink.logger)
+        XCTAssertTrue(sink.lines("kittyImage.missingImagesFailed").isEmpty)
+
+        log.record(GHOSTTY_TERMINAL_SURFACE_RESULT_FAILED, logger: sink.logger)
+        log.record(GHOSTTY_TERMINAL_SURFACE_RESULT_RENDERER_IN_USE, logger: sink.logger)
+        let lines = sink.lines("kittyImage.missingImagesFailed")
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertTrue(sink.contains("error", "terminal", "kittyImage.missingImagesFailed"))
+        XCTAssertTrue(
+            lines[0].hasSuffix(" kittyImage.missingImagesFailed result=\(GHOSTTY_TERMINAL_SURFACE_RESULT_FAILED.rawValue)"),
+            lines[0]
+        )
+    }
 }

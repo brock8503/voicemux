@@ -260,6 +260,7 @@ final class GhosttyKitControlSurface {
     private let onFailure: (Failure) -> Void
     private var invalidated = false
     private var failureReported = false
+    private var missingImagesFailureLog = GhosttyMissingImagesFailureLog()
 
     init(
         surface: ghostty_terminal_surface_t,
@@ -409,7 +410,10 @@ final class GhosttyKitControlSurface {
         var boxes = [ghostty_terminal_missing_image_s](repeating: ghostty_terminal_missing_image_s(), count: limit)
         var count = 0
         let result = ghostty_terminal_surface_missing_images(handle, &boxes, boxes.count, &count)
-        guard result == GHOSTTY_TERMINAL_SURFACE_RESULT_OK else { return nil }
+        guard result == GHOSTTY_TERMINAL_SURFACE_RESULT_OK else {
+            missingImagesFailureLog.record(result)
+            return nil
+        }
         return boxes.prefix(min(count, limit)).map { GhosttyMissingImage($0, topOverscanRows: Int(topOverscanRows)) }
     }
 
@@ -749,6 +753,18 @@ struct GhosttyMissingImage: Equatable {
     let row: Int
     let columns: Range<Int>
     let rowCount: Int
+}
+
+/// Logs the first time a surface can't list its missing pictures, with the terminal's result code alone: once per
+/// surface, as the check runs after each redraw.
+struct GhosttyMissingImagesFailureLog {
+    private(set) var hasLogged = false
+
+    mutating func record(_ result: ghostty_terminal_surface_result_e, logger: VoiceMuxLogger = .shared) {
+        guard result != GHOSTTY_TERMINAL_SURFACE_RESULT_OK, !hasLogged else { return }
+        hasLogged = true
+        logger.log(.error, .terminal, "kittyImage.missingImagesFailed", ["result": Int(result.rawValue)])
+    }
 }
 
 extension GhosttyMissingImage {
