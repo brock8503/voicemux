@@ -1227,8 +1227,9 @@ extension RedrawSmoothnessUITests {
             "the cursor isn't on the pane's last row, just above the agent's bar: \(resting)"
         )
         XCTAssertEqual(restingSlide, 0, "the pane slid with only the toolbar and the agent's bar below it: \(resting)")
+        // Up by the tall grid's travel alone (0 at today's size): the rows above the grid's region are history.
         XCTAssertEqual(
-            resting["offsetY"] ?? 0, resting["surfaceY"] ?? -1, accuracy: 0.5,
+            (resting["offsetY"] ?? 0) - (resting["surfaceY"] ?? 0), resting["travel"] ?? 0, accuracy: 0.5,
             "the pane's top rows are lifted out of view at rest: \(resting)"
         )
         XCTAssertLessThanOrEqual(
@@ -1259,9 +1260,10 @@ extension RedrawSmoothnessUITests {
             // The probe prints a tenth of a point, so a row's height is off by up to 0.05 pt in it.
             XCTAssertEqual(slide / cell, (slide / cell).rounded(), accuracy: 0.1, "\(name): not whole rows: \(document)")
             XCTAssertLessThan(slide, (document["cover"] ?? 0) + cell, "\(name): slid past the cover: \(document)")
+            // The surface is up by the tall grid's travel (0 at today's size) and the slide.
             XCTAssertEqual(
-                (document["offsetY"] ?? 0) - (document["surfaceY"] ?? 0), slide, accuracy: 0.5,
-                "\(name): the surface's origin didn't move by the slide: \(document)"
+                (document["offsetY"] ?? 0) - (document["surfaceY"] ?? 0) - (document["travel"] ?? 0), slide,
+                accuracy: 0.5, "\(name): the surface's origin didn't move by the slide: \(document)"
             )
             XCTAssertLessThanOrEqual(
                 cursorBottom(document), top + 0.5, "\(name): the cursor's row ends under the cover: \(document)"
@@ -1273,9 +1275,10 @@ extension RedrawSmoothnessUITests {
         }
         func assertBack(_ name: String, _ document: [String: Double]) {
             XCTAssertEqual(document["slide"] ?? -1, restingSlide, accuracy: 0.5, "\(name): the slide stayed: \(document)")
+            // Up by the tall grid's travel alone (0 at today's size).
             XCTAssertEqual(
-                (document["offsetY"] ?? 0) - (document["surfaceY"] ?? 0), restingSlide, accuracy: 0.5,
-                "\(name): the surface stayed lifted: \(document)"
+                (document["offsetY"] ?? 0) - (document["surfaceY"] ?? 0) - (document["travel"] ?? 0), restingSlide,
+                accuracy: 0.5, "\(name): the surface stayed lifted: \(document)"
             )
         }
 
@@ -1449,11 +1452,15 @@ extension RedrawSmoothnessUITests {
             let after = try readRows()
             let document = try readDocument()
             attachScreenshot("let_go_\(name)")
-            let lift: Double = (document["offsetY"] ?? 0) - (document["surfaceY"] ?? 0)
-            if after.offset == after.maxRow {
+            // How far the surface is up in the pane: the tall grid's travel (0 at today's size) and the slide. The
+            // cursor's place on the screen takes all of it; the slide is what is left after the travel.
+            let scrolled: Double = (document["offsetY"] ?? 0) - (document["surfaceY"] ?? 0)
+            let lift = scrolled - (document["travel"] ?? 0)
+            // At the followed bottom: Ghostty's bottom row, and no rest in the tall grid's rows above it.
+            if after.offset == after.maxRow, (document["gridRest"] ?? -1) < 0 {
                 XCTAssertEqual(lift, document["slide"] ?? -1, accuracy: 0.5,
                                "\(name): on the bottom row with part of the slide: \(after) \(document)")
-                let cursorBottom: Double = (document["screenY"] ?? 0) - lift + (document["cursorBottom"] ?? 0)
+                let cursorBottom: Double = (document["screenY"] ?? 0) - scrolled + (document["cursorBottom"] ?? 0)
                 XCTAssertLessThanOrEqual(cursorBottom, field.frame.minY + 0.5,
                                          "\(name): the cursor is under the composer: \(document)")
             } else {
