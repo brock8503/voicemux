@@ -136,6 +136,8 @@ final class ScrollSoakUITests: VoiceMuxUITestCase {
         attach("events \(name)", events)
         let summary = report.split(separator: "\n").first.map(String.init) ?? "no report"
         let failures = Self.failures(in: summary)
+        // One line a runner can collect, passed or failed.
+        print("SOAK-RESULT \(name) \(summary)")
         XCTAssertNotNil(failures, "the oracle's report couldn't be read (\(name)): \(summary)")
         XCTAssertEqual(
             failures, 0,
