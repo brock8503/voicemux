@@ -101,6 +101,48 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         XCTAssertTrue(settingsForm.exists, "Settings closed with the report")
     }
 
+    /// The report opens with Attach logs in reach, and Cancel asks before throwing a typed note away.
+    @MainActor
+    func testTheReportShowsAttachLogsOnOpenAndAsksBeforeDiscardingANote() {
+        app.launchEnvironment = ["VOICEMUX_UI_TESTING": "1"]
+        app.launch()
+        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 10), "Home never showed")
+
+        shake()
+
+        let sheet = app.descendants(matching: .any)["feedback.sheet"].firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "no report")
+        let logs = app.switches["feedback.logs"]
+        XCTAssertTrue(logs.waitForExistence(timeout: 3), "no Attach logs toggle")
+        let screenshot = app.descendants(matching: .any)["feedback.screenshot"].firstMatch
+        let thumbnailHeight = screenshot.frame.height
+        let window = app.windows.firstMatch.frame
+        XCTAssertTrue(window.contains(logs.frame), "Attach logs is off screen on open: \(logs.frame) in \(window)")
+        XCTAssertTrue(logs.isHittable, "Attach logs can't be hit on open")
+        // The row's centre is its label; the switch itself sits at the trailing edge.
+        logs.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(logs.value as? String, "1", "tapping Attach logs didn't turn it on")
+
+        let note = app.textViews["feedback.note"]
+        XCTAssertTrue(note.exists)
+        note.tap()
+        note.typeText("zz")
+        XCTAssertEqual(screenshot.frame.height, thumbnailHeight, accuracy: 1, "the thumbnail resized with the keyboard")
+        app.buttons["feedback.cancel"].tap()
+        let keep = app.buttons["Keep Editing"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 3), "Cancel with a note didn't ask first")
+        XCTAssertTrue(app.buttons["Discard"].exists, "no Discard button")
+        keep.tap()
+        XCTAssertTrue(sheet.exists, "Keep Editing closed the report")
+        XCTAssertEqual(note.value as? String, "zz", "Keep Editing lost the note")
+
+        app.buttons["feedback.cancel"].tap()
+        let discard = app.buttons["Discard"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 3), "no Discard on the second Cancel")
+        discard.tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "Discard didn't close the report")
+    }
+
     /// A shake over a terminal snapshots the terminal's Metal-drawn rows too: its part of the report's thumbnail
     /// isn't one flat colour.
     @MainActor
@@ -204,6 +246,9 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         note.typeText("zz")
         XCTAssertEqual(note.value as? String, "zz", "the typing didn't go to the note")
         app.buttons["feedback.cancel"].tap()
+        let discard = app.buttons["Discard"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 3), "Cancel with a note didn't ask first")
+        discard.tap()
         XCTAssertTrue(
             app.descendants(matching: .any)["feedback.sheet"].firstMatch.waitForNonExistence(timeout: 5),
             "Cancel didn't close the report"

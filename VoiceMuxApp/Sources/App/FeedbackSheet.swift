@@ -176,6 +176,9 @@ enum FeedbackSendFailure {
 struct FeedbackSheet: View {
     static let logsFootnote = "Recent app logs, with secrets removed. They can still name servers and sessions."
 
+    static let thumbnailHeightFraction: CGFloat = 0.2
+    private static let thumbnailFallbackHeight: CGFloat = 140
+
     let configuration: FeedbackRelayConfiguration?
     let header: VoiceMuxLaunchHeader
     let theme: TerminalTheme
@@ -193,6 +196,8 @@ struct FeedbackSheet: View {
     @State private var shareItems: FeedbackShareItems?
     @State private var isMarkedUp = false
     @State private var tempFiles = FeedbackTempFiles()
+    @State private var formHeight: CGFloat = 0
+    @State private var isAskingToDiscard = false
     @FocusState private var isNoteFocused: Bool
 
     private enum Phase: Equatable {
@@ -305,14 +310,24 @@ struct FeedbackSheet: View {
             .homeListRowSurface()
         }
         .libraryHomeGroupedScrollBackground()
+        // Measured past the keyboard, so the thumbnail keeps its size while the note is typed.
+        .background {
+            Color.clear
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { formHeight = $0 }
+                .ignoresSafeArea(.keyboard)
+        }
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Report a Problem")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("feedback.sheet")
+        .alert("Discard this report?", isPresented: $isAskingToDiscard) {
+            Button("Discard", role: .destructive) { finish() }
+            Button("Keep Editing", role: .cancel) {}
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 if !isSent {
-                    Button("Cancel") { finish() }
+                    Button("Cancel") { cancel() }
                         .disabled(phase == .sending)
                         .accessibilityIdentifier("feedback.cancel")
                 }
@@ -321,6 +336,11 @@ struct FeedbackSheet: View {
                 confirmationButton
             }
         }
+    }
+
+    /// The thumbnail takes a fifth of the sheet, so the note, Mark Up, Remove and Attach logs all show on open.
+    private var thumbnailMaxHeight: CGFloat {
+        formHeight > 0 ? formHeight * Self.thumbnailHeightFraction : Self.thumbnailFallbackHeight
     }
 
     @ViewBuilder
@@ -366,7 +386,7 @@ struct FeedbackSheet: View {
                 Image(uiImage: thumbnail)
                     .resizable()
                     .scaledToFit()
-                    .frame(maxHeight: 220)
+                    .frame(maxHeight: thumbnailMaxHeight)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .frame(maxWidth: .infinity)
                     .accessibilityLabel("Screenshot")
@@ -446,6 +466,16 @@ struct FeedbackSheet: View {
 
     private var canSend: Bool {
         !isBusy && (!trimmedNote.isEmpty || screenshotPNG != nil)
+    }
+
+    /// Cancel closes at once, or asks first when there is a note or a marked-up screenshot to lose.
+    private func cancel() {
+        if !trimmedNote.isEmpty || isMarkedUp {
+            isNoteFocused = false
+            isAskingToDiscard = true
+        } else {
+            finish()
+        }
     }
 
     private func finish() {
