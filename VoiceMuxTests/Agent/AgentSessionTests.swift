@@ -93,6 +93,7 @@ import XCTest
         session.toolHandler = { _ in .pending }
         await session.launch(mode: .text)
         await session.send("go")
+        _ = await agentWaitUntil { session.toolRecord("t1")?.status == .awaitingApproval }
         XCTAssertEqual(session.toolRecord("t1")?.status, .awaitingApproval)
 
         await session.end()
@@ -124,6 +125,7 @@ import XCTest
         await session.launch(mode: .text)
         await session.send("go")
 
+        _ = await agentWaitUntil { session.toolRecord("mcp:t9")?.status == .awaitingApproval }
         XCTAssertEqual(session.toolRecord("mcp:t9")?.status, .awaitingApproval)
         XCTAssertEqual(session.toolRecord("mcp:t9")?.name, "host_run")
         XCTAssertEqual(session.toolRecord("t9")?.name, "close_window", "the client call keeps its own record")
@@ -180,6 +182,8 @@ import XCTest
         session.toolHandler = { _ in .pending }
         await session.launch(mode: .text)
         await session.send("go")
+        let arrived = await agentWaitUntil { session.toolRecord("mcp:t9") != nil && session.toolRecord("t9") != nil }
+        XCTAssertTrue(arrived, "the scripted call never arrived")
 
         await session.answerMCPApproval(callID: "t9", approved: true)
 
@@ -195,6 +199,8 @@ import XCTest
         session.toolHandler = { _ in .pending }
         await session.launch(mode: .text)
         await session.send("go")
+        let arrived = await agentWaitUntil { session.toolRecord("mcp:t9") != nil }
+        XCTAssertTrue(arrived, "the scripted call never arrived")
 
         await session.resolvePendingTool(callID: "mcp:t9", reply: .result("ran"))
 
@@ -208,6 +214,8 @@ import XCTest
         session.toolHandler = { _ in .pending }
         await session.launch(mode: .text)
         await session.send("go")
+        let arrived = await agentWaitUntil { session.toolRecord("mcp:t9") != nil }
+        XCTAssertTrue(arrived, "the scripted call never arrived")
 
         await session.end()
         await session.answerMCPApproval(callID: "t9", approved: true)
@@ -225,6 +233,7 @@ import XCTest
         }
         await session.launch(mode: .text)
         await session.send("go")
+        _ = await agentWaitUntil { session.toolRecord("t1")?.status == .awaitingApproval }
         XCTAssertEqual(session.toolRecord("t1")?.status, .awaitingApproval)
 
         await session.resolvePendingTool(callID: "t1", reply: .result("closed"))
@@ -257,6 +266,7 @@ import XCTest
         session.toolHandler = { _ in .result(#"{"servers":[]}"#) }
         await session.launch(mode: .text)
         await session.send("what servers")
+        _ = await agentWaitUntil { session.toolRecord("t1")?.status == .done }
         XCTAssertEqual(transport.toolReplies["t1"], .result(#"{"servers":[]}"#))
         XCTAssertEqual(session.toolRecord("t1")?.status, .done)
         XCTAssertEqual(session.toolRecord("t1")?.summary, #"server: "mac-mini", session: "logs""#)
@@ -267,6 +277,8 @@ import XCTest
         session.toolHandler = { _ in .result("ok") }
         await session.launch(mode: .text)
         await session.send("go")
+        let replied = await agentWaitUntil { transport.toolReplies["t1"] != nil }
+        XCTAssertTrue(replied, "the scripted call was never answered")
         XCTAssertEqual(transport.sentToolResults, [])
         XCTAssertEqual(transport.toolReplies["t1"], .result("ok"))
     }
@@ -276,6 +288,8 @@ import XCTest
         session.toolHandler = { _ in .pending }
         await session.launch(mode: .text)
         await session.send("go")
+        let arrived = await agentWaitUntil { session.toolRecord("t1") != nil }
+        XCTAssertTrue(arrived, "the scripted call never arrived")
         await session.resolvePendingTool(callID: "t1", reply: .result("closed"))
         XCTAssertEqual(session.toolRecord("t1")?.status, .done)
         XCTAssertEqual(transport.sentToolResults, ["t1"])
@@ -286,6 +300,8 @@ import XCTest
         session.toolHandler = { _ in .pending }
         await session.launch(mode: .text)
         await session.send("go")
+        let arrived = await agentWaitUntil { session.toolRecord("t1") != nil }
+        XCTAssertTrue(arrived, "the scripted call never arrived")
         async let a: Void = session.resolvePendingTool(callID: "t1", reply: .result("x"))
         async let b: Void = session.resolvePendingTool(callID: "t1", reply: .result("x"))
         _ = await (a, b)
@@ -297,6 +313,8 @@ import XCTest
         session.toolHandler = { _ in .pending }
         await session.launch(mode: .text)
         await session.send("go")
+        let arrived = await agentWaitUntil { session.toolRecord("t1") != nil }
+        XCTAssertTrue(arrived, "the scripted call never arrived")
         transport.failSendToolResult = true
         await session.resolvePendingTool(callID: "t1", reply: .result("x"))
         XCTAssertEqual(session.toolRecord("t1")?.status, .failed("Couldn't send the result to the agent."))
@@ -344,6 +362,7 @@ import XCTest
         session.toolHandler = { _ in .failure(message: "No such server", userRejected: false) }
         await session.launch(mode: .text)
         await session.send("go")
+        _ = await agentWaitUntil { session.toolRecord("t1")?.status == .failed("No such server") }
         XCTAssertEqual(session.toolRecord("t1")?.status, .failed("No such server"))
         XCTAssertEqual(transport.toolReplies["t1"], .failure(message: "No such server", userRejected: false))
     }
@@ -353,6 +372,7 @@ import XCTest
         session.toolHandler = { _ in .pending }
         await session.launch(mode: .text)
         await session.send("close it")
+        _ = await agentWaitUntil { session.toolRecord("t1")?.status == .awaitingApproval }
         XCTAssertEqual(session.toolRecord("t1")?.status, .awaitingApproval)
         XCTAssertNil(transport.toolReplies["t1"])
         await session.resolvePendingTool(callID: "t1", reply: .failure(message: "Denied", userRejected: true))
@@ -658,6 +678,7 @@ import XCTest
         session.toolHandler = { _ in .pending }
         await session.launch(mode: .text)
         await session.send("go")
+        _ = await agentWaitUntil { session.toolRecord("t1")?.status == .awaitingApproval }
         XCTAssertEqual(session.toolRecord("t1")?.status, .awaitingApproval)
 
         await session.launch(mode: .voice)
@@ -737,6 +758,7 @@ import XCTest
         await session.end()
         await session.launch(mode: .text)
         await session.send("again")
+        _ = await agentWaitUntil { session.toolRecord("t1")?.status == .awaitingApproval }
         XCTAssertEqual(session.toolRecord("t1")?.status, .awaitingApproval)
 
         first.open()
