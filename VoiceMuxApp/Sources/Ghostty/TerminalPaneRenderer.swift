@@ -93,6 +93,9 @@ final class TerminalPaneRenderer {
         return hasPublishedFrame ? .ready : .awaitingFrame
     }
 
+    /// The pane has published a frame from its current renderer.
+    var hasDrawn: Bool { hasPublishedFrame }
+
     private var acceptsInput: Bool {
         lifecycle == .active && rendererIsAvailable && hasPublishedFrame && presentationFailure == nil
     }

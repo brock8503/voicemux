@@ -730,6 +730,45 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
         )
     }
 
+    /// A pane yet to draw its first frame, focused in a session that has drawn (a switch to a pane of a zoomed
+    /// window that wasn't on screen), says nothing: the screen holds the frame before it. A session that hasn't
+    /// drawn is still opening, and a pane that failed says why.
+    func testStatusOverlayProjectionSaysNothingWhileAPaneOfADrawnSessionDrawsItsFirstFrame() {
+        func overlay(_ presentation: TerminalPanePresentation, sessionHasDrawn: Bool) -> GhosttyTerminalStatusOverlayProjection {
+            GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
+                readiness: TerminalReadinessProjector.snapshot(
+                    phase: .running,
+                    transportWritable: true,
+                    topLevelCount: 1,
+                    selectedActiveLeafID: UUID(),
+                    selectedPanePresentation: presentation,
+                    sessionHasDrawn: sessionHasDrawn
+                ),
+                commandFailureMessage: nil,
+                debugStatus: "debug",
+                registryDebugSummary: "registry"
+            )
+        }
+        XCTAssertEqual(overlay(.pending, sessionHasDrawn: true), .awaitingPaneFrame)
+        XCTAssertEqual(overlay(.awaitingFrame, sessionHasDrawn: true), .awaitingPaneFrame)
+        XCTAssertEqual(overlay(.ready, sessionHasDrawn: true), .ready)
+        XCTAssertEqual(
+            overlay(.awaitingFrame, sessionHasDrawn: false),
+            .waitingForPanes(debugStatus: "debug", registryDebugSummary: "registry")
+        )
+        let reason = TerminalDisconnectReason(kind: .runtime, message: "Renderer failed")
+        XCTAssertEqual(overlay(.failed(reason), sessionHasDrawn: true), .failed(message: "Renderer failed", reason: reason))
+        // Nor is it read as ready for input.
+        XCTAssertFalse(
+            TerminalReadinessProjector.canSubmitInput(
+                TerminalReadinessProjector.snapshot(
+                    phase: .running, transportWritable: true, topLevelCount: 1, selectedActiveLeafID: UUID(),
+                    selectedPanePresentation: .awaitingFrame, sessionHasDrawn: true
+                )
+            )
+        )
+    }
+
     /// A switch to another tab under way says where it goes over the session's notice and over the screen's
     /// readiness, never as the session opening; a failure says why instead.
     func testStatusOverlayProjectionSaysWhereASwitchGoes() {

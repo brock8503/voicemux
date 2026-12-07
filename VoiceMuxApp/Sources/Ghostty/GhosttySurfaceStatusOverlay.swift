@@ -68,6 +68,13 @@ struct GhosttySurfaceStatusOverlay: View {
         case .waitingForPanes:
             openingSessionOverlay(accessibilityIdentifier: "terminal.status.waiting")
 
+        case .awaitingPaneFrame:
+            // For UI tests: the screen holds the frame before the pane, with nothing over it.
+            Color.clear
+                .frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityIdentifier("terminal.status.awaitingPaneFrame")
+
         case .ready:
             Text("terminal ready")
                 .font(VoiceMuxFont.caption2)

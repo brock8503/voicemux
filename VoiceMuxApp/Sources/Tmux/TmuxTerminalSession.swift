@@ -64,6 +64,11 @@ final class TmuxTerminalSession: ObservableObject {
         return surfacesByPaneID[paneID]?.renderer.presentation ?? .pending
     }
 
+    /// Whether one of the session's panes has drawn a frame, so the screen has shown the session.
+    var hasDrawnAPane: Bool {
+        surfacesByPaneID.values.contains { $0.renderer.hasDrawn }
+    }
+
     private func presentationDidChange() {
         presentationRevision &+= 1
     }

@@ -19,6 +19,8 @@ struct TerminalReadinessSnapshot: Equatable, Sendable {
     let selectedPanePresentation: TerminalPanePresentation
     /// Whether the root shows the session.
     let isShown: Bool
+    /// Whether one of the session's panes has drawn a frame, so the screen has shown the session.
+    let sessionHasDrawn: Bool
 
     init(
         phase: GhosttyTerminalRuntimePhase,
@@ -26,7 +28,8 @@ struct TerminalReadinessSnapshot: Equatable, Sendable {
         topLevelCount: Int,
         selectedActiveLeafID: UUID?,
         selectedPanePresentation: TerminalPanePresentation = .pending,
-        isShown: Bool = true
+        isShown: Bool = true,
+        sessionHasDrawn: Bool = false
     ) {
         precondition(topLevelCount >= 0, "topLevelCount must be non-negative")
         self.phase = phase
@@ -35,6 +38,7 @@ struct TerminalReadinessSnapshot: Equatable, Sendable {
         self.selectedActiveLeafID = selectedActiveLeafID
         self.selectedPanePresentation = selectedPanePresentation
         self.isShown = isShown
+        self.sessionHasDrawn = sessionHasDrawn
     }
 
     var hasFocusedSurface: Bool {
@@ -49,7 +53,8 @@ enum TerminalReadinessProjector {
         topLevelCount: Int,
         selectedActiveLeafID: UUID?,
         selectedPanePresentation: TerminalPanePresentation = .pending,
-        isShown: Bool = true
+        isShown: Bool = true,
+        sessionHasDrawn: Bool = false
     ) -> TerminalReadinessSnapshot {
         TerminalReadinessSnapshot(
             phase: phase,
@@ -57,7 +62,8 @@ enum TerminalReadinessProjector {
             topLevelCount: topLevelCount,
             selectedActiveLeafID: selectedActiveLeafID,
             selectedPanePresentation: selectedPanePresentation,
-            isShown: isShown
+            isShown: isShown,
+            sessionHasDrawn: sessionHasDrawn
         )
     }
 
@@ -211,6 +217,9 @@ enum GhosttyTerminalStatusOverlayProjection: Equatable, Sendable {
     /// A new connection is coming up for a session that was on screen, which still shows its last screen.
     case reconnecting
     case waitingForPanes(debugStatus: String, registryDebugSummary: String)
+    /// The focused pane hasn't drawn its first frame, in a session that has drawn: a switch to a pane of a zoomed
+    /// window that wasn't on screen holds the frame before it (`GhosttyRedrawSettle`), so nothing is said.
+    case awaitingPaneFrame
     case ready
     case failed(message: String, reason: TerminalDisconnectReason?)
 }
@@ -822,6 +831,7 @@ enum GhosttyTerminalPresentationProjector {
         viewportProjection: GhosttyTerminalViewportPresentationProjection,
         selectedPanePresentation: TerminalPanePresentation = .pending,
         isShown: Bool = true,
+        sessionHasDrawn: Bool = false,
         switchingTo switchingTab: String? = nil
     ) -> GhosttyTerminalScreenPresentationProjection {
         let readiness = TerminalReadinessProjector.snapshot(
@@ -830,7 +840,8 @@ enum GhosttyTerminalPresentationProjector {
             topLevelCount: snapshot.topLevels.count,
             selectedActiveLeafID: presentedSurfaceID,
             selectedPanePresentation: selectedPanePresentation,
-            isShown: isShown
+            isShown: isShown,
+            sessionHasDrawn: sessionHasDrawn
         )
 
         return GhosttyTerminalScreenPresentationProjection(
@@ -934,6 +945,10 @@ enum GhosttyTerminalPresentationProjector {
                 commandFailureMessage: nil
             ) {
                 return .ready
+            }
+            if readiness.sessionHasDrawn, readiness.topLevelCount > 0, readiness.transportWritable,
+               readiness.selectedPanePresentation == .pending || readiness.selectedPanePresentation == .awaitingFrame {
+                return .awaitingPaneFrame
             }
             return .waitingForPanes(
                 debugStatus: debugStatus,

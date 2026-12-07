@@ -478,7 +478,8 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
             snapshot: topologySnapshot,
             viewportProjection: terminalViewportPresentationProjection,
             selectedPanePresentation: session?.presentation(for: effectiveFocusedPaneID) ?? .pending,
-            isShown: session?.isSelected ?? false
+            isShown: session?.isSelected ?? false,
+            sessionHasDrawn: session?.hasDrawnAPane ?? false
         )
     }
 
