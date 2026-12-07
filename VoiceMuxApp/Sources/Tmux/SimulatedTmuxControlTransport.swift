@@ -477,8 +477,8 @@ struct SimulatedTmuxServer: Sendable {
     /// The windows' height, which the client's size sets when the server follows it.
     var rows = 44
     /// Whether `refresh-client -C WxH` resizes every window to the client's size, as tmux does for its only
-    /// client, with a `%layout-change` for each. Off, the windows keep their size whatever the client sends, as
-    /// the tests written before the redraw modes expect.
+    /// client, with a `%layout-change` for each. Off, the windows keep their size whatever the client sends. A
+    /// server made from the launch environment follows it unless `VOICEMUX_UI_TEST_TMUX_FIXED_SIZE` is `1`.
     var followsClientSize = false
     /// The size the client last sent with `refresh-client -C`, as columns and rows; nil until it sends one.
     private(set) var clientSize: (columns: Int, rows: Int)?
@@ -621,6 +621,9 @@ struct SimulatedTmuxServer: Sendable {
         self.options = options ?? [:]
         scrollbackLines = environment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"].flatMap(Int.init) ?? 0
         zoomsMultipaneWindows = environment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] == "1"
+        // As tmux does for its only client; `VOICEMUX_UI_TEST_TMUX_FIXED_SIZE=1` holds the windows at their own
+        // size whatever the client sends, as another client would.
+        followsClientSize = environment["VOICEMUX_UI_TEST_TMUX_FIXED_SIZE"] != "1"
         dropAfter = environment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"].flatMap(Double.init).map { .seconds($0) }
         abortAfter = environment["VOICEMUX_UI_TEST_TMUX_ABORT_AFTER"].flatMap(Double.init).map { .seconds($0) }
         linesPrintedWhileAway = environment["VOICEMUX_UI_TEST_TMUX_PRINT_DURING_DROP"].flatMap(Int.init) ?? 0
@@ -658,10 +661,7 @@ struct SimulatedTmuxServer: Sendable {
            let milliseconds = Int(bump[..<colon]) {
             historyBump = (.milliseconds(milliseconds), String(bump[bump.index(after: colon)...]))
         }
-        // The redraw modes measure the app against a server that takes its size, so any list, even an empty
-        // one, turns that on.
         if let list = environment["VOICEMUX_UI_TEST_TMUX_REDRAW"] {
-            followsClientSize = true
             redraw = Redraw(
                 list: list,
                 reprintMilliseconds: environment["VOICEMUX_UI_TEST_TMUX_REPRINT_MS"].flatMap(Int.init)

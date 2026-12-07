@@ -154,10 +154,18 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertEqual(defaults.redraw, .init())
         XCTAssertEqual(defaults.redraw.reprintPacing, .milliseconds(1500))
 
-        let older = try XCTUnwrap(SimulatedTmuxServer(environment: [
+        // Without redraws the server still takes the client's size, as tmux does for its only client.
+        let plain = try XCTUnwrap(SimulatedTmuxServer(environment: [
             "VOICEMUX_UI_TEST_TMUX_WINDOWS": #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#,
         ]))
-        XCTAssertFalse(older.followsClientSize)
+        XCTAssertTrue(plain.followsClientSize)
+
+        // A test that needs the windows held at their own width, as another client would, opts out.
+        let fixed = try XCTUnwrap(SimulatedTmuxServer(environment: [
+            "VOICEMUX_UI_TEST_TMUX_WINDOWS": #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#,
+            "VOICEMUX_UI_TEST_TMUX_FIXED_SIZE": "1",
+        ]))
+        XCTAssertFalse(fixed.followsClientSize)
     }
 
     func testTheClientsSizeResizesEveryWindow() {
