@@ -597,7 +597,11 @@ import XCTest
     func testVoiceFromALiveTextConversationKeepsItsTranscriptAndDraft() async {
         let (session, transports) = makeSessionWithTransports(2)
         await session.launch(mode: .text)
-        for n in 1...6 { await session.send("message \(n)") }
+        for n in 1...6 {
+            await session.send("message \(n)")
+            let echoed = await agentWaitUntil { session.transcript.last?.plainText == "echo: message \(n)" }
+            XCTAssertTrue(echoed, "\(session.transcript.map(\.plainText))")
+        }
         session.composerDraft = "half a thought"
         let before = session.transcript.map(\.plainText)
         XCTAssertEqual(before.count, 12)
@@ -614,6 +618,8 @@ import XCTest
 
         // The voice conversation's own items come after the divider and replace nothing that was kept.
         await session.send("after the switch")
+        let echoed = await agentWaitUntil { session.transcript.last?.plainText == "echo: after the switch" }
+        XCTAssertTrue(echoed, "\(session.transcript.map(\.plainText))")
         XCTAssertEqual(
             session.transcript.map(\.plainText),
             before + ["Switched to voice", "after the switch", "echo: after the switch"]
@@ -623,7 +629,11 @@ import XCTest
     func testVoiceFromALiveTextConversationIsToldItsLastTenMessagesOnceLive() async {
         let (session, transports) = makeSessionWithTransports(2)
         await session.launch(mode: .text)
-        for n in 1...6 { await session.send("message \(n)") }
+        for n in 1...6 {
+            await session.send("message \(n)")
+            let echoed = await agentWaitUntil { session.transcript.last?.plainText == "echo: message \(n)" }
+            XCTAssertTrue(echoed, "\(session.transcript.map(\.plainText))")
+        }
 
         await session.launch(mode: .voice, presentation: .voice)
 
