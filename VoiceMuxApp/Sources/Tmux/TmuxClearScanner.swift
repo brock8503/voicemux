@@ -4,8 +4,11 @@ import Foundation
 /// it shows over the reprint that follows (`TerminalPaneRenderer.noteCleared`).
 ///
 /// A full clear is Ink's before a reprint (Claude Code's, say): an erase of the history (`ESC[3J`), or an erase of
-/// the screen next to a cursor home (`ESC[2J ESC[H`, in either order). The erase and the home count only side by
-/// side, not anywhere in the same line: a deliberate narrowing, which the fork's clear count will match later.
+/// the screen next to a cursor home (`ESC[2J ESC[H`, in either order). A shell's `clear` inside tmux is one too:
+/// tmux's terminfo spells it as a cursor home then an erase to the screen's end (`ESC[H ESC[J`, or `ESC[H ESC[0J`),
+/// which blanks the screen as `ESC[H ESC[2J` does; an erase to the end from anywhere else leaves the rows above it,
+/// so only that order counts. The erase and the home count only side by side, not anywhere in the same line: a
+/// deliberate narrowing, which the fork's clear count will match later.
 ///
 /// tmux sends a pane's output octal-escaped on a `%output %<pane> ` or `%extended-output %<pane> <age> : ` line, so
 /// ESC is the text `\033`; a typed backslash is `\134`, so output can't spell a clear it didn't send. The
@@ -29,7 +32,9 @@ struct TmuxClearScanner {
     }
 
     /// The sequences, as tmux escapes them.
-    static let patterns: [[UInt8]] = [#"\033[3J"#, #"\033[2J\033[H"#, #"\033[H\033[2J"#].map { Array($0.utf8) }
+    static let patterns: [[UInt8]] = [
+        #"\033[3J"#, #"\033[2J\033[H"#, #"\033[H\033[2J"#, #"\033[H\033[J"#, #"\033[H\033[0J"#,
+    ].map { Array($0.utf8) }
     /// The DEC private modes that switch to the alternate screen, set (`h`) and reset (`l`), as tmux escapes them.
     static let alternateScreenPatterns: [(pattern: [UInt8], on: Bool)] = ["1049", "1047", "47"].flatMap { mode in
         [(Array(#"\033[?\#(mode)h"#.utf8), true), (Array(#"\033[?\#(mode)l"#.utf8), false)]

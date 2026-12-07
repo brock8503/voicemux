@@ -20,6 +20,27 @@ final class TmuxClearScannerTests: XCTestCase {
         XCTAssertEqual(scan([#"%output %2 \033[H\033[2J"# + "\n"]), [[2]])
     }
 
+    /// `clear` and `tput clear` inside tmux (TERM tmux-256color or screen-256color, from bash or zsh alike) send the
+    /// terminfo `clear`, a cursor home and an erase to the screen's end, `ESC[H ESC[J`; with xterm's TERM they send
+    /// `ESC[3J ESC[H ESC[2J`. Each is a clear.
+    func testAShellsClearIsAClearWhateverTheTerm() {
+        XCTAssertEqual(scan([#"%output %4 \033[H\033[J"# + "\n"]), [[4]], "clear in tmux")
+        XCTAssertEqual(scan([#"%output %4 \033[H\033[0J"# + "\n"]), [[4]], "the erase's parameter spelled out")
+        XCTAssertEqual(scan([#"%output %4 \033[3J\033[H\033[2J"# + "\n"]), [[4]], "clear with xterm's TERM")
+        XCTAssertEqual(scan([#"%output %4 \033[H"#, #"\033[J"# + "\n"]), [[], [4]], "split between chunks")
+    }
+
+    /// An erase to the screen's end from anywhere but the cursor's home leaves the rows above it: a prompt
+    /// redrawing its line, or a program clearing below its output.
+    func testAnEraseBelowTheCursorElsewhereIsNoClear() {
+        XCTAssertEqual(scan([
+            #"%output %4 \015\033[J$ "# + "\n",
+            #"%output %4 \033[J\033[H"# + "\n",
+            #"%output %4 \033[5;1H\033[J"# + "\n",
+            #"%output %4 \033[H\033[1J"# + "\n",
+        ]), [[], [], [], []])
+    }
+
     func testOrdinaryOutputIsNoClear() {
         XCTAssertEqual(scan([
             #"%output %0 \015\033[2Kpane 0 line 4\015\012"# + "\n",
