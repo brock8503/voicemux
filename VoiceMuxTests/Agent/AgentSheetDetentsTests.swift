@@ -61,4 +61,14 @@ final class AgentSheetDetentsTests: XCTestCase {
         XCTAssertEqual(AgentSheetDetents.escape(from: .expanded, isDrawerAvailable: true), .docked)
         XCTAssertNil(AgentSheetDetents.escape(from: .docked, isDrawerAvailable: true))
     }
+
+    /// A drag pulling the typing drawer more than the slack below its highest drops the keyboard; the keyboard's own
+    /// rise (the top going up) and a nudge don't.
+    func testADragDownOfTheTypingDrawerDropsTheKeyboard() {
+        let slack = AgentSheetDetents.typingDragSlack
+        XCTAssertFalse(AgentSheetDetents.dropsKeyboard(top: 500, typingTop: nil))
+        XCTAssertFalse(AgentSheetDetents.dropsKeyboard(top: 100, typingTop: 120))
+        XCTAssertFalse(AgentSheetDetents.dropsKeyboard(top: 120 + slack, typingTop: 120))
+        XCTAssertTrue(AgentSheetDetents.dropsKeyboard(top: 121 + slack, typingTop: 120))
+    }
 }

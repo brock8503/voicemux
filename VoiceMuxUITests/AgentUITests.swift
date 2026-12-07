@@ -1479,6 +1479,38 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(transportLog().contains("end"), "the alert ended the conversation")
     }
 
+    /// With the composer's keyboard up the drawer stands at its large height; dragging its top to the middle of the
+    /// screen leaves it at medium, on iOS 18 as on 26, and doesn't close it to the Ask bar.
+    func testDraggingTheTypingDrawerToTheMiddleLeavesItAtMedium() {
+        launchWithAgentScript("live-on-start", opensTerminal: false)
+        let bar = app.buttons["agent.ask-bar.text"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        bar.tap()
+        let drawer = element("agent.drawer")
+        XCTAssertTrue(drawer.waitForExistence(timeout: 3))
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the composer's keyboard didn't come up")
+        dismissSystemKeyboardTutorialIfShown()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let height = app.frame.height
+        XCTAssertLessThan(drawer.frame.minY, height * 0.45, "the typing drawer isn't at its large height: \(drawer.frame)")
+
+        drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)))
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        add(XCTAttachment(screenshot: app.screenshot()))
+        XCTAssertTrue(drawer.exists, "the drag closed the drawer")
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 1), "the drawer went down to the Ask bar")
+        XCTAssertGreaterThan(drawer.frame.minY, height * 0.3, "the drawer stayed large: \(drawer.frame)")
+        XCTAssertLessThan(drawer.frame.minY, height * 0.7, "the drawer isn't at medium: \(drawer.frame)")
+    }
+
+    /// The simulator's first-run swipe-typing card covers the keyboard and swallows touches.
+    private func dismissSystemKeyboardTutorialIfShown() {
+        let continueButton = app.buttons["Continue"]
+        if continueButton.waitForExistence(timeout: 1) { continueButton.tap() }
+    }
+
     /// With a software keyboard the composer lifts the drawer to its large height; dragging it to the middle
     /// drops the keyboard and leaves the drawer at medium, with `row` above it.
     private func bringDrawerToMedium(_ drawer: XCUIElement, below row: XCUIElement) {

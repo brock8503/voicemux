@@ -335,19 +335,36 @@ struct AgentSheetPresenter: ViewModifier {
     func body(content: Content) -> some View {
         content.sheet(
             isPresented: isPresented,
-            onDismiss: { edge.top = nil; isComposerFocused = false; docking.sheetDismissed() }
+            onDismiss: {
+                edge.top = nil; isComposerFocused = false; isTypingDragSettling = false; docking.sheetDismissed()
+            }
         ) {
             sheetContent
                 .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { top in
                     edge.top = top
                     followSheetTop(top)
+                    followTypingDrag(top)
                 }
                 .onDisappear { edge.top = nil; edge.chromeFade = .terminalOnly }
                 .onPreferenceChange(AgentComposerFocusKey.self) { isComposerFocused = $0 }
                 .voicemuxAppTheme(theme)
                 .presentationDetents(detents, selection: $detent)
                 .onChange(of: detent) { _, detent in reach(detent) }
-                .onChange(of: isComposerFocused) { followPresentation() }
+                .onChange(of: isComposerFocused) {
+                    typingTop = isComposerFocused ? edge.top : nil
+                    if isComposerFocused { drawerTop = edge.top }
+                    followPresentation()
+                }
+                // The keyboard changing its height (the swipe-typing card going, a prediction row) moves the sheet
+                // too: no drag; once it has, the sheet's top is where a drag is measured from.
+                .onReceive(Self.keyboard(UIResponder.keyboardWillChangeFrameNotification)) { _ in
+                    isKeyboardMoving = true
+                }
+                .onReceive(Self.keyboard(UIResponder.keyboardDidChangeFrameNotification)) { _ in
+                    isKeyboardMoving = false
+                    typingTop = isComposerFocused ? edge.top : nil
+                }
+                .interactiveDismissDisabled(isComposerFocused || isTypingDragSettling)
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .presentationDragIndicator(.visible)
                 // The terminal's own sheets' background: Liquid Glass on iOS 26, a material before it. The voice
@@ -386,6 +403,33 @@ struct AgentSheetPresenter: ViewModifier {
         edge.chromeFade = AgentSheetChromeFade(
             sheetTop: top, showsVoice: shown == .voice, largeTop: largeTop, screenHeight: UIScreen.main.bounds.height
         )
+    }
+
+    /// The highest the sheet's top has stood while the composer has had the keyboard; nil without it.
+    @State private var typingTop: CGFloat?
+    /// The sheet's top when the composer last took the keyboard: the drawer's own height.
+    @State private var drawerTop: CGFloat?
+    /// A drag that dropped the keyboard hasn't settled back at the drawer's height or above: the sheet doesn't close
+    /// from it, as it wouldn't have with the keyboard up.
+    @State private var isTypingDragSettling = false
+    /// The keyboard is changing its frame, which moves the sheet with it.
+    @State private var isKeyboardMoving = false
+
+    private static func keyboard(_ name: Notification.Name) -> NotificationCenter.Publisher {
+        NotificationCenter.default.publisher(for: name)
+    }
+
+    /// Drops the composer's keyboard once a drag pulls the typing drawer down (`AgentSheetDetents.dropsKeyboard`).
+    private func followTypingDrag(_ top: CGFloat) {
+        if isTypingDragSettling, top <= (drawerTop ?? .infinity) + 0.5 { isTypingDragSettling = false }
+        guard isComposerFocused, !isKeyboardMoving else { return }
+        if top < (typingTop ?? .infinity) {
+            typingTop = top
+        } else if AgentSheetDetents.dropsKeyboard(top: top, typingTop: typingTop) {
+            typingTop = nil
+            isTypingDragSettling = true
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
     }
 
     private var detents: Set<PresentationDetent> {

@@ -20,6 +20,18 @@ enum AgentSheetDetents {
         return isComposerFocused ? [.medium] : [.medium, .large]
     }
 
+    /// How far a drag pulls the typing drawer down from its highest before the keyboard goes, in points.
+    static let typingDragSlack: CGFloat = 24
+
+    /// Whether a drag has pulled the drawer's top to `top`, below `typingTop`, the highest it has stood while its
+    /// composer had the keyboard, far enough that the keyboard should go. iOS 26 drops the keyboard itself as the
+    /// sheet is dragged; iOS 18 keeps it, and with the drawer's height its only detent, a release under it closes
+    /// the drawer. With the keyboard gone the drag settles at the drawer's height, as on iOS 26.
+    static func dropsKeyboard(top: CGFloat, typingTop: CGFloat?) -> Bool {
+        guard let typingTop else { return false }
+        return top > typingTop + typingDragSlack
+    }
+
     /// The height a presentation shows at; nil when the agent isn't in the sheet.
     static func detent(for presentation: AgentPresentation) -> PresentationDetent? {
         switch presentation {
