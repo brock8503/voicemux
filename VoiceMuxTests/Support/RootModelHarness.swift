@@ -61,6 +61,7 @@ extension XCTestCase {
         reconnectLog: VoiceMuxReconnectLog = VoiceMuxReconnectLog(),
         logger: VoiceMuxLogger = .shared,
         serverFileReader: VoiceMuxAppDependencies.ServerFileReader? = nil,
+        composerDraftStore: ComposerDraftStore? = nil,
         // Not the shared one by default: a test's words would stay learned on the simulator.
         composerVocabulary: ComposerVocabulary = ComposerVocabulary(learn: { _ in }, hasLearned: { _ in false }, defaults: nil)
     ) -> VoiceMuxRootModelHarness {
@@ -119,6 +120,7 @@ extension XCTestCase {
             agentMicrophonePermission: agentMicrophonePermission ?? LiveAgentMicrophonePermission()
         )
         dependencies.agentTestEnvironment = agentTestEnvironment
+        dependencies.composerDraftStore = composerDraftStore
 
         return VoiceMuxRootModelHarness(
             model: VoiceMuxRootModel(

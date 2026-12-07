@@ -8,14 +8,17 @@ actor DeterministicTmuxControlTransport: TmuxControlTransport {
     private let chunks: @Sendable (TmuxControlViewport?) -> [Data]
     private var started = false
     private var sentCommands: [Data] = []
+    /// The tmux server and session it says it attached to; nil for none, as an older tmux says.
+    private let identity: TmuxServerIdentity?
 
-    init(chunks: [Data]) {
-        self.init { _ in chunks }
+    init(chunks: [Data], serverIdentity: TmuxServerIdentity? = nil) {
+        self.init(serverIdentity: serverIdentity) { _ in chunks }
     }
 
     /// Sends what `chunks` makes from the viewport the client starts at, as tmux sizes its only client's window.
-    init(chunks: @escaping @Sendable (TmuxControlViewport?) -> [Data]) {
+    init(serverIdentity: TmuxServerIdentity? = nil, chunks: @escaping @Sendable (TmuxControlViewport?) -> [Data]) {
         self.chunks = chunks
+        identity = serverIdentity
 
         var capturedContinuation: AsyncThrowingStream<Data, Error>.Continuation?
         receivedBytes = AsyncThrowingStream { continuation in
@@ -31,6 +34,10 @@ actor DeterministicTmuxControlTransport: TmuxControlTransport {
         for chunk in chunks(initialViewport) {
             continuation.yield(chunk)
         }
+    }
+
+    func serverIdentity() async -> TmuxServerIdentity? {
+        identity
     }
 
     func send(_ data: Data) async throws {

@@ -588,6 +588,7 @@ final class VoiceMuxRootModel: ObservableObject {
         didSet {
             reconcileRuntimeSelection()
             refreshAgentContext()
+            refreshComposerDraftPane()
             followOnScreenTerminalSettings()
             rememberShownServer()
             if case .terminal(let id) = state, oldValue != state {
@@ -643,6 +644,7 @@ final class VoiceMuxRootModel: ObservableObject {
     @Published private(set) var activeSessions: [ActiveTerminalSession] = [] {
         didSet {
             refreshAgentContext()
+            refreshComposerDraftPane()
             rememberShownServer()
         }
     }
@@ -655,6 +657,11 @@ final class VoiceMuxRootModel: ObservableObject {
     let agent: AgentSession
     /// The message composer, shared by every session. Its dictation hands the microphone to the agent's voice.
     let composer: GhosttyComposerModel
+    /// Keeps `composer`'s draft across launches for the pane on screen; nil when the dependencies keep no drafts.
+    let composerDrafts: ComposerDraftPersistence?
+    /// The runtime whose pane `composerDrafts` follows, and the subscription that follows it.
+    private var composerDraftRuntimeID: ObjectIdentifier?
+    private var composerDraftObservation: AnyCancellable?
     /// Hands the microphone between `composer`'s dictation and the agent's voice conversation.
     let agentAudio: AgentAudioCoordinator
     /// The agent's saved configuration, read at launch and again by `reloadAgentConfiguration()`.
@@ -960,6 +967,7 @@ final class VoiceMuxRootModel: ObservableObject {
         )
         self.agent = agent
         self.composer = composer
+        composerDrafts = dependencies.composerDraftStore.map { ComposerDraftPersistence(store: $0, composer: composer) }
         self.agentAudio = AgentAudioCoordinator(
             session: agent,
             dictation: composer,
@@ -2354,8 +2362,9 @@ final class VoiceMuxRootModel: ObservableObject {
         }
         currentAppLifecyclePhase = phase
         if phase == .background {
-            // The app may not come back: what was logged reaches the disk now.
+            // The app may not come back: what was logged, and the draft being written, reach the disk now.
             VoiceMuxLog.flush()
+            composerDrafts?.flush()
             hasBeenInBackground = true
             foregroundReconnectOwed = Set(activeSessions.map(\.id))
             for index in activeSessions.indices {
@@ -2465,6 +2474,7 @@ final class VoiceMuxRootModel: ObservableObject {
             // After the library drops the server, so no read of its options can cache them again.
             await writeTmuxConfigCache { await $0.delete(serverID: id) }.value
             KittyImageDiskCache.shared.dropServer(id)
+            composerDrafts?.dropServer(id)
             state = .library
             scheduleLibrarySSHPrewarm(snapshot: library)
         } catch {
@@ -3590,6 +3600,70 @@ final class VoiceMuxRootModel: ObservableObject {
             guard agent.conversation == conversation else { return }
             await agent.pushContext(update)
         }
+    }
+
+    /// Tells `composerDrafts` which pane is on screen, and follows the shown runtime's tmux server and focused pane.
+    private func refreshComposerDraftPane() {
+        guard let composerDrafts else { return }
+        let shown = shownTerminal()
+        followComposerDraftPane(of: shown?.runtime)
+        let key = shown.flatMap { Self.composerDraftKey(session: $0.session, runtime: $0.runtime) }
+        composerDrafts.setKey(key, leftPaneIsGone: Self.composerDraftPaneIsGone(
+            composerDrafts.currentKey, arriving: key, runtime: shown?.runtime
+        ))
+    }
+
+    /// Whether the pane whose draft is in the composer has closed in the tmux server and session now shown.
+    static func composerDraftPaneIsGone(
+        _ previous: ComposerDraftKey?, arriving key: ComposerDraftKey?, runtime: TerminalRuntime?
+    ) -> Bool {
+        guard let previous, let key, previous != key,
+              previous.serverID == key.serverID, previous.sessionName == key.sessionName,
+              previous.tmuxServer == key.tmuxServer,
+              case .tmux(let model)? = runtime, let topology = model.session?.topology
+        else { return false }
+        return !topology.panes.contains { $0.id == previous.pane }
+    }
+
+    private func followComposerDraftPane(of runtime: TerminalRuntime?) {
+        let runtimeID: ObjectIdentifier? = switch runtime {
+        case .tmux(let model)?: ObjectIdentifier(model)
+        case nil: nil
+        }
+        guard runtimeID != composerDraftRuntimeID else { return }
+        composerDraftRuntimeID = runtimeID
+        let changes: AnyPublisher<Void, Never>? = switch runtime {
+        case .tmux(let model)?:
+            model.$session
+                .map { session -> AnyPublisher<Void, Never> in
+                    guard let session else { return Just(()).eraseToAnyPublisher() }
+                    return session.$topology.map { _ in () }
+                        .merge(with: session.$serverIdentity.map { _ in () })
+                        .eraseToAnyPublisher()
+                }
+                .switchToLatest()
+                .eraseToAnyPublisher()
+        case nil:
+            nil
+        }
+        // The publishers announce a change before it lands, so the pane is read on the next turn.
+        composerDraftObservation = changes?
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.refreshComposerDraftPane() }
+    }
+
+    /// The focused pane of the shown session, once its tmux server and session are known; nil before, and for a
+    /// session whose launch script couldn't say which tmux server it is (one it made itself, or an old tmux).
+    static func composerDraftKey(session: ActiveTerminalSession, runtime: TerminalRuntime?) -> ComposerDraftKey? {
+        guard case .tmux(let model)? = runtime,
+              let tmux = model.session,
+              let server = tmux.serverIdentity,
+              let topology = tmux.topology,
+              let pane = model.focusedPaneID
+        else { return nil }
+        return ComposerDraftKey(
+            serverID: session.target.server.id, sessionName: topology.sessionName, tmuxServer: server, pane: pane
+        )
     }
 
     private func shownTerminal() -> (session: ActiveTerminalSession, runtime: TerminalRuntime?)? {

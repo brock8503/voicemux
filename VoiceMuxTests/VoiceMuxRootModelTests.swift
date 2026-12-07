@@ -467,6 +467,160 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(kept, entry)
     }
 
+    func testDeletingAServerDeletesItsComposerDrafts() async throws {
+        let pair = makePasswordBackedServer()
+        let other = makePasswordBackedServer()
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("RootModelComposerDrafts-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let drafts = ComposerDraftStore(directory: directory)
+        let tmux = TmuxServerIdentity(serverPID: 1, sessionID: 1, sessionCreated: 1)
+        let deletedKey = ComposerDraftKey(serverID: pair.server.id, sessionName: "main", tmuxServer: tmux, pane: 0)
+        let keptKey = ComposerDraftKey(serverID: other.server.id, sessionName: "main", tmuxServer: tmux, pane: 0)
+        drafts.save("on the deleted server", for: deletedKey)
+        drafts.save("on the other server", for: keptKey)
+        let harness = makeRootModelHarness(
+            servers: [pair.server, other.server],
+            identities: [pair.identity, other.identity],
+            composerDraftStore: drafts
+        )
+        await harness.model.load()
+
+        await harness.model.deleteServer(pair.server.id)
+        harness.model.composerDrafts?.waitForWrites()
+
+        XCTAssertNil(drafts.load(deletedKey))
+        XCTAssertEqual(drafts.load(keptKey), "on the other server")
+    }
+
+    /// The root model follows the focused pane: text typed in one pane is kept for it, even when another pane is
+    /// focused before the pause after which a draft is saved; the other pane shows an empty composer and keeps
+    /// nothing, and focusing the first pane again brings its text back.
+    func testADraftTypedInOnePaneIsKeptForItWhenAnotherIsFocusedBeforeTheSave() async throws {
+        let server = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
+        let main = SavedWorkspace(serverID: server.id, sessionName: "main")
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("RootModelComposerDrafts-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let drafts = ComposerDraftStore(directory: directory)
+        let identity = TmuxServerIdentity(serverPID: 77, sessionID: 2, sessionCreated: 1_765_000_000)
+        let harness = makeRootModelHarness(
+            servers: [server],
+            workspaces: [main],
+            transportFactory: { _, _, _ in
+                DeterministicTmuxControlTransport(
+                    chunks: [VoiceMuxAppDependencies.uiTestingTmuxTranscript()], serverIdentity: identity
+                )
+            },
+            composerDraftStore: drafts
+        )
+        try await harness.credentialHelper.savePassword("demo-password", for: server.id)
+        await harness.model.load()
+        await harness.model.connect(to: main.id)
+        let persistence = try XCTUnwrap(harness.model.composerDrafts)
+        let followed = await waitUntil(timeout: 5) { persistence.currentKey != nil }
+        let first = try XCTUnwrap(persistence.currentKey, "no pane was followed")
+        XCTAssertTrue(followed)
+        XCTAssertEqual(first.serverID, server.id)
+        XCTAssertEqual(first.tmuxServer, identity)
+
+        harness.model.composer.draft = "typed in the first pane"
+        // Another pane in the same window takes the focus, before the save's pause.
+        let active = try XCTUnwrap(harness.model.activeSessions.first)
+        let tmux = try XCTUnwrap(harness.model.terminalRuntime(for: active).tmuxModel.session)
+        let topology = try XCTUnwrap(tmux.topology)
+        let pane = try XCTUnwrap(topology.panes.first { $0.id == first.pane })
+        let otherPane: TmuxPaneID = 7
+        let other = TmuxSessionController.PaneInfo(
+            id: otherPane, windowID: pane.windowID, x: pane.x, y: pane.y, width: pane.width, height: pane.height,
+            currentCommand: pane.currentCommand, currentPath: pane.currentPath, phase: pane.phase
+        )
+        tmux.handleTopology(TmuxSessionController.TopologySnapshot(
+            sessionName: topology.sessionName,
+            windows: topology.windows.map { window in
+                TmuxSessionController.WindowInfo(
+                    id: window.id, name: window.name, active: window.active, zoomed: window.zoomed,
+                    width: window.width, height: window.height,
+                    activePaneID: window.id == pane.windowID ? otherPane : window.activePaneID
+                )
+            },
+            panes: topology.panes + [other],
+            activeWindowID: topology.activeWindowID
+        ))
+        let moved = await waitUntil(timeout: 5) { persistence.currentKey?.pane == otherPane }
+        XCTAssertTrue(moved, "the focus change wasn't followed")
+        persistence.waitForWrites()
+
+        XCTAssertEqual(drafts.load(first), "typed in the first pane")
+        XCTAssertEqual(harness.model.composer.draft, "", "the first pane's text followed to the other pane")
+        let second = ComposerDraftKey(
+            serverID: server.id, sessionName: topology.sessionName, tmuxServer: identity, pane: otherPane
+        )
+        XCTAssertNil(drafts.load(second))
+
+        tmux.handleTopology(topology)
+        let back = await waitUntil(timeout: 5) { persistence.currentKey == first }
+        XCTAssertTrue(back, "the focus going back wasn't followed")
+        XCTAssertEqual(harness.model.composer.draft, "typed in the first pane")
+        persistence.waitForWrites()
+        XCTAssertNil(drafts.load(second))
+    }
+
+    /// The focused pane closes and focus moves to another: what was typed in it stays in the composer.
+    func testTextOfAClosedPaneStaysInTheComposer() async throws {
+        let server = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
+        let main = SavedWorkspace(serverID: server.id, sessionName: "main")
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("RootModelComposerDrafts-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let drafts = ComposerDraftStore(directory: directory)
+        let identity = TmuxServerIdentity(serverPID: 77, sessionID: 2, sessionCreated: 1_765_000_000)
+        let harness = makeRootModelHarness(
+            servers: [server],
+            workspaces: [main],
+            transportFactory: { _, _, _ in
+                DeterministicTmuxControlTransport(
+                    chunks: [VoiceMuxAppDependencies.uiTestingTmuxTranscript()], serverIdentity: identity
+                )
+            },
+            composerDraftStore: drafts
+        )
+        try await harness.credentialHelper.savePassword("demo-password", for: server.id)
+        await harness.model.load()
+        await harness.model.connect(to: main.id)
+        let persistence = try XCTUnwrap(harness.model.composerDrafts)
+        let followed = await waitUntil(timeout: 5) { persistence.currentKey != nil }
+        XCTAssertTrue(followed)
+        let first = try XCTUnwrap(persistence.currentKey)
+        harness.model.composer.draft = "typed in a pane that closes"
+
+        let active = try XCTUnwrap(harness.model.activeSessions.first)
+        let tmux = try XCTUnwrap(harness.model.terminalRuntime(for: active).tmuxModel.session)
+        let topology = try XCTUnwrap(tmux.topology)
+        let pane = try XCTUnwrap(topology.panes.first { $0.id == first.pane })
+        let otherPane: TmuxPaneID = 7
+        let other = TmuxSessionController.PaneInfo(
+            id: otherPane, windowID: pane.windowID, x: pane.x, y: pane.y, width: pane.width, height: pane.height,
+            currentCommand: pane.currentCommand, currentPath: pane.currentPath, phase: pane.phase
+        )
+        // The pane is gone and another takes its place in the window.
+        tmux.handleTopology(TmuxSessionController.TopologySnapshot(
+            sessionName: topology.sessionName,
+            windows: topology.windows.map { window in
+                TmuxSessionController.WindowInfo(
+                    id: window.id, name: window.name, active: window.active, zoomed: window.zoomed,
+                    width: window.width, height: window.height,
+                    activePaneID: window.id == pane.windowID ? otherPane : window.activePaneID
+                )
+            },
+            panes: topology.panes.filter { $0.id != first.pane } + [other],
+            activeWindowID: topology.activeWindowID
+        ))
+        let moved = await waitUntil(timeout: 5) { persistence.currentKey?.pane == otherPane }
+        XCTAssertTrue(moved, "the focus change wasn't followed")
+        XCTAssertEqual(harness.model.composer.draft, "typed in a pane that closes")
+    }
+
     func testConnectionSetupFormDisablesTextInputDuringAction() async {
         let view = connectionSetupForm(
             draft: TmuxConnectionDraft(),

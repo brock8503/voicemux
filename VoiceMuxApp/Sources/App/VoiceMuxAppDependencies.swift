@@ -29,6 +29,8 @@ struct VoiceMuxAppDependencies: Sendable {
     /// or a test's own.
     var agentTestEnvironment = VoiceMuxProcessEnvironment.current
 #endif
+    /// Where the composer's drafts are kept across launches (`ComposerDraftStore`); nil keeps none, as in tests.
+    var composerDraftStore: ComposerDraftStore?
 
     private struct TailscaleSSHCheckConfiguration {
         let authenticationTimeout: TimeAmount
@@ -271,7 +273,7 @@ struct VoiceMuxAppDependencies: Sendable {
         agentMicrophonePermission = LiveAgentMicrophonePermission()
 #endif
         let trustedHostStore = TrustedHostStore(rootURL: root)
-        return VoiceMuxAppDependencies(
+        var dependencies = VoiceMuxAppDependencies(
             profileRepository: FileBackedConnectionProfileRepository(rootURL: root),
             settingsRepository: FileBackedTerminalSettingsRepository(
                 rootURL: root,
@@ -289,6 +291,8 @@ struct VoiceMuxAppDependencies: Sendable {
             agentTransportFactory: agentTransportFactory,
             agentMicrophonePermission: agentMicrophonePermission
         )
+        dependencies.composerDraftStore = .shared
+        return dependencies
     }
 
     private static func liveAgentTransportFactory(
@@ -765,8 +769,12 @@ struct VoiceMuxAppDependencies: Sendable {
         }
         // A simulated server keeps every pane of a window on screen unless its test asks for the zoom.
         let defaultZoomMultipaneWindows = simulatedTmux.map(\.zoomsMultipaneWindows) ?? deviceDefaultZoomMultipaneWindows
+        // Kept drafts outlive a launch; a test starts with none unless it relaunches to read them back.
+        if VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_COMPOSER_DRAFTS"] != "keep" {
+            ComposerDraftStore.shared.dropAll()
+        }
 
-        return VoiceMuxAppDependencies(
+        var dependencies = VoiceMuxAppDependencies(
             profileRepository: InMemoryConnectionProfileRepository(),
             settingsRepository: InMemoryTerminalSettingsRepository(
                 settings: {
@@ -871,6 +879,8 @@ struct VoiceMuxAppDependencies: Sendable {
             },
             agentMicrophonePermission: uiTestingMicrophonePermission() ?? LiveAgentMicrophonePermission()
         )
+        dependencies.composerDraftStore = .shared
+        return dependencies
     }
 
     /// The simulated server's shell history: `VOICEMUX_UI_TEST_SHELL_HISTORY`, its commands oldest first and
