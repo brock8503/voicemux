@@ -32,6 +32,18 @@ enum AgentSheetDetents {
         return top > typingTop + typingDragSlack
     }
 
+    /// Whether the typing drawer is held through a drag that drops its keyboard: before iOS 26. iOS 26 drops the
+    /// keyboard itself and settles a drag partway at the drawer's height, and closes it on a drag all the way down.
+    /// iOS 18 measures the release from the keyboard's lifted height, so any drag closed it, partway or not; held,
+    /// the first drag drops the keyboard and the drawer stays, and the next one can close it.
+    static var holdsTypingDrawer: Bool {
+        if #available(iOS 26, *) { return false }
+        return true
+    }
+
+    /// How long the sheet stands still before a drag that dropped the keyboard has ended.
+    static let typingDragRest: Duration = .milliseconds(300)
+
     /// The height a presentation shows at; nil when the agent isn't in the sheet.
     static func detent(for presentation: AgentPresentation) -> PresentationDetent? {
         switch presentation {

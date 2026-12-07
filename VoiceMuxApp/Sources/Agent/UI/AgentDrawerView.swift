@@ -352,7 +352,6 @@ struct AgentSheetPresenter: ViewModifier {
                 .onChange(of: detent) { _, detent in reach(detent) }
                 .onChange(of: isComposerFocused) {
                     typingTop = isComposerFocused ? edge.top : nil
-                    if isComposerFocused { drawerTop = edge.top }
                     followPresentation()
                 }
                 // The keyboard changing its height (the swipe-typing card going, a prediction row) moves the sheet
@@ -363,8 +362,11 @@ struct AgentSheetPresenter: ViewModifier {
                 .onReceive(Self.keyboard(UIResponder.keyboardDidChangeFrameNotification)) { _ in
                     isKeyboardMoving = false
                     typingTop = isComposerFocused ? edge.top : nil
+                    waitForTypingDragRest()
                 }
-                .interactiveDismissDisabled(isComposerFocused || isTypingDragSettling)
+                .interactiveDismissDisabled(
+                    AgentSheetDetents.holdsTypingDrawer && (isComposerFocused || isTypingDragSettling)
+                )
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .presentationDragIndicator(.visible)
                 // The terminal's own sheets' background: Liquid Glass on iOS 26, a material before it. The voice
@@ -407,11 +409,10 @@ struct AgentSheetPresenter: ViewModifier {
 
     /// The highest the sheet's top has stood while the composer has had the keyboard; nil without it.
     @State private var typingTop: CGFloat?
-    /// The sheet's top when the composer last took the keyboard: the drawer's own height.
-    @State private var drawerTop: CGFloat?
-    /// A drag that dropped the keyboard hasn't settled back at the drawer's height or above: the sheet doesn't close
-    /// from it, as it wouldn't have with the keyboard up.
+    /// A drag that dropped the keyboard hasn't come to rest: the sheet doesn't close from it. The next drag can.
     @State private var isTypingDragSettling = false
+    /// Ends `isTypingDragSettling` once the sheet has stood still for `AgentSheetDetents.typingDragRest`.
+    @State private var typingDragRest: Task<Void, Never>?
     /// The keyboard is changing its frame, which moves the sheet with it.
     @State private var isKeyboardMoving = false
 
@@ -419,15 +420,31 @@ struct AgentSheetPresenter: ViewModifier {
         NotificationCenter.default.publisher(for: name)
     }
 
-    /// Drops the composer's keyboard once a drag pulls the typing drawer down (`AgentSheetDetents.dropsKeyboard`).
+    /// Ends the hold of a drag that dropped the keyboard once the sheet has stood still, with the keyboard done
+    /// moving, for `AgentSheetDetents.typingDragRest`: each move of the sheet or the keyboard starts the wait again,
+    /// so neither the keyboard going nor the sheet passing the drawer's height on the way down ends it.
+    private func waitForTypingDragRest() {
+        typingDragRest?.cancel()
+        guard isTypingDragSettling, !isKeyboardMoving else { return }
+        typingDragRest = Task { @MainActor in
+            try? await Task.sleep(for: AgentSheetDetents.typingDragRest)
+            guard !Task.isCancelled else { return }
+            isTypingDragSettling = false
+        }
+    }
+
+    /// Drops the composer's keyboard once a drag pulls the typing drawer down (`AgentSheetDetents.dropsKeyboard`),
+    /// where iOS doesn't itself (`AgentSheetDetents.holdsTypingDrawer`).
     private func followTypingDrag(_ top: CGFloat) {
-        if isTypingDragSettling, top <= (drawerTop ?? .infinity) + 0.5 { isTypingDragSettling = false }
+        guard AgentSheetDetents.holdsTypingDrawer else { return }
+        waitForTypingDragRest()
         guard isComposerFocused, !isKeyboardMoving else { return }
         if top < (typingTop ?? .infinity) {
             typingTop = top
         } else if AgentSheetDetents.dropsKeyboard(top: top, typingTop: typingTop) {
             typingTop = nil
             isTypingDragSettling = true
+            waitForTypingDragRest()
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
     }

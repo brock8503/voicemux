@@ -46,9 +46,11 @@ final class LogPrivacyUITests: AgentUITestCase {
         app.buttons["agent.composer.send"].tap()
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         let drawer = element("agent.drawer")
-        if drawer.exists {
+        // Down to the dock: on iOS 18 the first drag only drops the composer's keyboard.
+        for _ in 0..<2 where drawer.exists {
             drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
+            _ = drawer.waitForNonExistence(timeout: 2)
         }
 
         // A draft, then dictation into it.

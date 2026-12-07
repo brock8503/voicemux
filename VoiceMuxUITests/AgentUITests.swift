@@ -1505,6 +1505,35 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertLessThan(drawer.frame.minY, height * 0.7, "the drawer isn't at medium: \(drawer.frame)")
     }
 
+    /// With the composer's keyboard up, dragging the drawer's top all the way down closes it to the Ask bar on iOS
+    /// 26. On iOS 18, which can't tell that drag from one released partway, the first drag drops the keyboard and
+    /// keeps the drawer, and the next one closes it.
+    func testDraggingTheTypingDrawerAllTheWayDownClosesIt() {
+        launchWithAgentScript("live-on-start", opensTerminal: false)
+        let bar = app.buttons["agent.ask-bar.text"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        bar.tap()
+        let drawer = element("agent.drawer")
+        XCTAssertTrue(drawer.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the composer's keyboard didn't come up")
+        dismissSystemKeyboardTutorialIfShown()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+
+        let dragAllTheWayDown = {
+            drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
+                .press(forDuration: 0.05, thenDragTo: self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
+        }
+        dragAllTheWayDown()
+        if #unavailable(iOS 26) {
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "the first drag left the keyboard up")
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            XCTAssertTrue(drawer.exists, "the first drag closed the drawer while typing")
+            dragAllTheWayDown()
+        }
+        XCTAssertTrue(drawer.waitForNonExistence(timeout: 3), "a drag all the way down left the drawer up")
+        XCTAssertTrue(app.descendants(matching: .any)["agent.ask-bar"].firstMatch.waitForExistence(timeout: 3))
+    }
+
     /// The simulator's first-run swipe-typing card covers the keyboard and swallows touches.
     private func dismissSystemKeyboardTutorialIfShown() {
         let continueButton = app.buttons["Continue"]
