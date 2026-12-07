@@ -22,6 +22,8 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     private var reprinting: Set<UInt64> = []
     /// Counts the windows' size changes; a reprint stops when a newer one starts its own.
     private var resizeGeneration = 0
+    /// The width each pane's ruler program draws its rows at next, once it has drawn them first (`Redraw.rulerDelay`).
+    private var rulerTargets: [UInt64: Int]?
     /// The first pane's shell has been set to run a command and bump `@voicemux-hist` (`historyBump`).
     private var historyBumpScheduled = false
     /// The link's state (`SimulatedTmuxServer.network`): what is on its way, each with when it arrives, and when the
@@ -121,6 +123,20 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     /// switch to the alternate screen, and the wider second client.
     private func scheduleTimedRedraws() {
         let redraw = server.redraw
+        if redraw.rulerDelay != nil {
+            Task {
+                // Once the client has a terminal for each pane, as the scrollback's output waits for.
+                try? await Task.sleep(for: .seconds(2))
+                guard !self.finished else { return }
+                let widths = self.server.paneWidths
+                self.server.rulerWidths = widths
+                self.rulerTargets = widths
+                let screens = widths.sorted { $0.key < $1.key }.map { pane, width in
+                    self.server.rulerScreen(of: pane, width: width)
+                }
+                self.yield(screens.joined())
+            }
+        }
         if let clearAfter = redraw.clearAfter {
             Task {
                 try? await Task.sleep(for: clearAfter)
@@ -233,6 +249,22 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
             let panes = Set(self.server.windows.flatMap(\.panes))
             await self.play(redraws, reprinting: panes, resizeGeneration: generation)
         }
+    }
+
+    /// Each pane tmux gave a new width draws its rulers again at it, `Redraw.rulerDelay` later, as a TUI does once it
+    /// has the size; a pane whose width changes again first draws only at the last.
+    private func redrawRulersForNewWidths() {
+        guard let delay = server.redraw.rulerDelay, var targets = rulerTargets else { return }
+        for (pane, width) in server.paneWidths where targets[pane] != width {
+            targets[pane] = width
+            Task {
+                try? await Task.sleep(for: delay)
+                guard !self.finished, self.server.paneWidths[pane] == width else { return }
+                self.server.rulerWidths?[pane] = width
+                self.yield(self.server.rulerScreen(of: pane, width: width))
+            }
+        }
+        rulerTargets = targets
     }
 
     /// Sends each of `parts` after the delay before it, with `panes` marked as reprinting until the last, and
@@ -374,6 +406,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
                 pausedPanes = pausedPanes.filter { !line.contains("%\($0)") }
             }
             if server.resizes != resizes { redrawAfterResize() }
+            redrawRulersForNewWidths()
             if line.contains("refresh-client -B '\(TmuxShellHistoryMonitor.subscriptionName):") { scheduleHistoryBump() }
         }
     }
@@ -579,6 +612,9 @@ struct SimulatedTmuxServer: Sendable {
     var isHistoryShort = false
     /// The server's global user options, by name, which `show-options -g` lists: its `@voicemux-*` tmux config.
     var options: [String: String] = [:]
+    /// The width each pane's ruler program last drew its rows at (`Redraw.rulerDelay`); nil until they first draw. A
+    /// capture of a pane reads its rows at that width, as tmux keeps them.
+    var rulerWidths: [UInt64: Int]?
     /// What runs in each pane, by pane id, for one not at its shell's prompt (`VOICEMUX_UI_TEST_TMUX_PANE_COMMANDS`,
     /// a JSON object such as `{"4":"vim"}`); any other pane runs zsh.
     var paneCommands: [UInt64: String] = [:]
@@ -794,6 +830,8 @@ struct SimulatedTmuxServer: Sendable {
             return ("", shown.flatMap(\.panes).map { "%\($0) \(alternatePanes.contains($0) ? 1 : 0)\n" }.joined())
         case "refresh-client" where words.contains("-C"):
             return (resizeClient(words), "")
+        case "capture-pane" where rulerWidths != nil:
+            return ("", rulerCapture(words))
         case "capture-pane" where hasPrinted && scrollbackLines > 0:
             return ("", capture(words))
         case "list-panes":
@@ -843,6 +881,15 @@ struct SimulatedTmuxServer: Sendable {
             shown = Array(shown.suffix(limit))
         }
         return shown.map { $0 + "\n" }.joined()
+    }
+
+    /// The ruler program's screen as it last drew it, at the width it drew at, above the row its cursor waits on; it
+    /// has no history, nor an alternate screen saved or output pending.
+    private func rulerCapture(_ words: [String]) -> String {
+        guard !words.contains("-E"), !words.contains("-a"), !words.contains("-P"),
+              let pane = target(words, "%"), let width = rulerWidths?[pane]
+        else { return "" }
+        return String(repeating: String(repeating: "=", count: width) + "\n", count: rows - 1) + "\n"
     }
 
     /// The pane's printed lines as rows of the windows' width, as tmux wraps them. The first pane of a server with
@@ -988,9 +1035,7 @@ struct SimulatedTmuxServer: Sendable {
     /// A pane's state in the client's `list-panes -F` format, at a prompt or, on its alternate screen, in a
     /// full-screen program. The zoomed pane fills its window.
     private func paneRecord(_ pane: UInt64, in window: Window) -> String {
-        let fills = window.panes.count == 1 || (isZoomed(window) && activePane(of: window) == pane)
-        let widths = columnWidths(window.panes.count)
-        let width = fills ? columns : window.panes.firstIndex(of: pane).map { widths[$0] } ?? columns
+        let width = width(of: pane, in: window)
         let alternate = alternatePanes.contains(pane)
         // After printing its scrollback, the cursor waits on the bottom row and the rest is history. A full-screen
         // program leaves it on its last row too.
@@ -998,6 +1043,28 @@ struct SimulatedTmuxServer: Sendable {
         let cursorY = printed || alternate ? rows - 1 : 0
         let history = printed ? max(windows.isEmpty ? 0 : printedRows(of: pane).count - (rows - 1), 0) : 0
         return "%\(pane);\(width);\(rows);0;\(cursorY);1;;;;\(alternate ? 1 : 0);4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;\(history);0;\(rows - 1);8,16;\(paneCommand(of: pane));/home/demo\n"
+    }
+
+    /// How wide tmux has `pane` of `window`: the window's width when it fills it, its share of it side by side else.
+    private func width(of pane: UInt64, in window: Window) -> Int {
+        let fills = window.panes.count == 1 || (isZoomed(window) && activePane(of: window) == pane)
+        let widths = columnWidths(window.panes.count)
+        return fills ? columns : window.panes.firstIndex(of: pane).map { widths[$0] } ?? columns
+    }
+
+    /// Every pane's width, by pane id.
+    var paneWidths: [UInt64: Int] {
+        Dictionary(uniqueKeysWithValues: windows.flatMap { window in
+            window.panes.map { ($0, width(of: $0, in: window)) }
+        })
+    }
+
+    /// `pane`'s ruler program drawing its screen at `width` (`Redraw.rulerDelay`): home and clear, then a row of `=` as
+    /// wide as the pane on every row but the last, where the cursor waits.
+    func rulerScreen(of pane: UInt64, width: Int) -> String {
+        let row = String(repeating: "=", count: width)
+        let screen = Array(repeating: row, count: rows - 1).joined(separator: "\\015\\012")
+        return "%output %\(pane) \\033[H\\033[2J" + screen + "\\015\\012\n"
     }
 
     /// The widths of `count` panes side by side, less the column tmux draws between each two; the last takes
@@ -1140,6 +1207,10 @@ extension SimulatedTmuxServer {
         /// `sync`: every frame of the live region, the alternate screen and the region clear goes inside its own
         /// synchronized update (DEC mode 2026).
         var syncFrames = false
+        /// `rulers=<ms>`: every pane runs a full-screen program that draws its rows as wide as the pane (a ruler of
+        /// `=`), as a TUI does, and draws them again this long after tmux gives the pane a new width. A zoomed window's
+        /// hidden pane keeps its split width, so a switch to it shows its rows at that width until it draws again.
+        var rulerDelay: Duration?
         /// `pause_every=<s>`: tmux pauses the busy pane this often, as a slow link makes it (`pause-after`): `%pause`,
         /// then nothing from the pane until the client recaptures it.
         var pauseEvery: Duration?
@@ -1186,6 +1257,7 @@ extension SimulatedTmuxServer {
                 case "region_clear": regionClearEvery = value.map { .seconds($0) }
                 case "sync": syncFrames = true
                 case "pause_every": pauseEvery = value.map { .seconds($0) }
+                case "rulers": rulerDelay = value.map { .milliseconds($0) }
                 default: break
                 }
             }
