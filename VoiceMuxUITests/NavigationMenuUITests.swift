@@ -400,6 +400,46 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.buttons["terminal.navigation.split-right"].waitForExistence(timeout: 2))
     }
 
+    /// Close Pane asks first: Cancel keeps the pane, Close Pane closes it on the simulated tmux server.
+    func testClosePaneAsksBeforeClosingThePane() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]}]"#
+        launchSeededSimulatorTerminal()
+        app.buttons["terminal.navigation"].tap()
+        let window = app.buttons["terminal.navigation.window.window-0"]
+        XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
+        window.tap()
+        let rows = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
+        ))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 3), "no panes in the menu")
+        let before = rows.count
+        XCTAssertGreaterThan(before, 1, "the window needs two panes to close one")
+
+        func askToClose() {
+            rows.element(boundBy: 0).tap()
+            let close = app.buttons["terminal.navigation.pane-action.close"]
+            XCTAssertTrue(close.waitForExistence(timeout: 3), "no Close Pane action")
+            close.tap()
+        }
+
+        askToClose()
+        let alert = app.alerts["Close this pane?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "Close Pane didn't ask")
+        XCTAssertTrue(alert.staticTexts["Anything running in it stops."].exists)
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        app.buttons["terminal.navigation.back"].tap()
+        XCTAssertEqual(rows.count, before, "Cancel closed the pane")
+
+        askToClose()
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "Close Pane didn't ask the second time")
+        alert.buttons["Close Pane"].tap()
+        let closed = NSPredicate { _, _ in rows.count == before - 1 }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: closed, object: nil)], timeout: 8), .completed,
+                       "the pane stayed after confirming: \(rows.count) of \(before)")
+    }
+
     /// With a menu open, another part of the title swaps it at once; the part that opened it closes it.
     func testAnotherTitlePartSwapsTheOpenMenu() {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =

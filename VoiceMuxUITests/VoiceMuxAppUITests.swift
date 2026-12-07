@@ -7064,6 +7064,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             identifier: "terminal.pane.remove.\(paneIdentifier)",
             fallbackLabel: "Close"
         )
+        tapPickerButton(identifier: "terminal.pane.remove.confirm", fallbackLabel: "Close Pane")
     }
 
     private func removePickerItem(

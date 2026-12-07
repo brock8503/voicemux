@@ -1112,7 +1112,7 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         }
     }
 
-    /// The window's panes; its only pane asks before it closes, since that can close the window.
+    /// The window's panes, each asking before it closes.
     func paneSelectionSheetRenderProjection(
         topLevelID: UUID
     ) -> GhosttyPaneSelectionSheetRenderProjection {
@@ -1134,26 +1134,32 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
                 frame: pane.frame,
                 currentCommand: pane.currentCommand.isEmpty ? info?.currentCommand ?? "" : pane.currentCommand,
                 currentPath: pane.currentPath.isEmpty ? info?.currentPath ?? "" : pane.currentPath,
-                closeConfirmation: pane.closeConfirmation,
+                closeConfirmation: nil,
                 renameField: pane.renameField
             )
             pane.title = paneID.flatMap { paneTitles[$0] }
             pane.agentState = paneID.flatMap { paneAgentStates[$0] }
             return pane
         }
-        let projection = GhosttyPaneSelectionSheetRenderProjection(
-            panes: titled, selectedPaneID: untitled.selectedPaneID, isServerZoomed: untitled.isServerZoomed
-        )
-        guard projection.paneCount == 1, var pane = projection.panes.first else { return projection }
-        pane.closeConfirmation = GhosttyCloseConfirmation(
-            title: "Close Pane?",
-            message: "This is the only pane in the window, so closing it can close the window too.",
-            action: "Close Pane"
-        )
+        let lone = titled.count == 1
         return GhosttyPaneSelectionSheetRenderProjection(
-            panes: [pane],
-            selectedPaneID: projection.selectedPaneID,
-            isServerZoomed: projection.isServerZoomed
+            panes: titled.map { pane in
+                var pane = pane
+                pane.closeConfirmation = Self.paneCloseConfirmation(isOnlyPane: lone)
+                return pane
+            },
+            selectedPaneID: untitled.selectedPaneID,
+            isServerZoomed: untitled.isServerZoomed
+        )
+    }
+
+    private static func paneCloseConfirmation(isOnlyPane: Bool) -> GhosttyCloseConfirmation {
+        GhosttyCloseConfirmation(
+            title: "Close this pane?",
+            message: isOnlyPane
+                ? "Anything running in it stops. This is the only pane in the window, so closing it can close the window too."
+                : "Anything running in it stops.",
+            action: "Close Pane"
         )
     }
 }
