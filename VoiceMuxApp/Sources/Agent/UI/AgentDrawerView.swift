@@ -68,9 +68,9 @@ struct AgentDrawerView: View {
                 AgentMicrophoneDeniedBanner(audio: audio)
             }
             AgentTranscriptView(session: session, approvalCard: approvalCard)
-            // Why the conversation couldn't start or stopped, above the draft that waits for it; with no agent set
-            // up, the set-up hint at the top says so already.
-            if setUp == nil, let status = Self.status(session.phase) {
+            // Why the conversation couldn't start or stopped, above the draft that waits for it. With no agent set
+            // up, the hint at the top says so always and only a Send tried says it here, until the draft changes.
+            if let status = shownStatus {
                 Text(status)
                     .font(VoiceMuxFont.font(.footnote))
                     .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
@@ -83,7 +83,12 @@ struct AgentDrawerView: View {
             AgentComposerView(
                 text: $session.composerDraft,
                 focusRequest: $session.composerFocusRequested,
-                isDictationBlocked: session.mode == .voice
+                isDictationBlocked: session.mode == .voice,
+                onBlockedSend: setUp == nil ? nil : { draft in
+                    // Nothing to send to: the draft stays as it is, and the line says why.
+                    sentWithNoAgent = draft
+                    if let note = Self.missingAgentNote { AccessibilityNotification.Announcement(note).post() }
+                }
             ) { text, dictated in
                 Task { await session.sendStartingConversation(text, dictated: dictated) }
             }
@@ -96,6 +101,14 @@ struct AgentDrawerView: View {
         // While the drawer is up, VoiceOver reads each of the agent's replies out once it is final; what was
         // said before the drawer came up isn't read again.
         .onAppear { announcedMessageIDs = AgentDrawerAnnouncements.finalMessageIDs(in: session.transcript) }
+        .onChange(of: session.composerDraft) { _, draft in
+            // Back to what was sent is the draft coming back; anything else is an edit.
+            if let sent = sentWithNoAgent, draft != sent, !draft.isEmpty { sentWithNoAgent = nil }
+        }
+        .onChange(of: setUp == nil) { _, configured in
+            if configured { sentWithNoAgent = nil }
+        }
+        .animation(Self.lineAnimation, value: shownStatus)
         .onChange(of: session.transcript) { _, transcript in
             for message in AgentDrawerAnnouncements.newFinalMessages(in: transcript, announced: announcedMessageIDs) {
                 announcedMessageIDs.insert(message.id)
@@ -105,6 +118,18 @@ struct AgentDrawerView: View {
     }
 
     @State private var announcedMessageIDs: Set<String> = []
+    /// The draft Send was tried with while no agent was set up; the line saying so stays until the draft changes.
+    @State private var sentWithNoAgent: String?
+
+    static let missingAgentNote = AgentConfigurationError.missingAgent.errorDescription
+
+    /// The line over the draft: with no agent set up, the missing-agent note after a Send; otherwise the
+    /// conversation's failure, except a missing-agent one left from before the agent was set up.
+    private var shownStatus: String? {
+        if setUp != nil { return sentWithNoAgent == nil ? nil : Self.missingAgentNote }
+        let status = Self.status(session.phase)
+        return status == Self.missingAgentNote ? nil : status
+    }
 
     /// How a line over the transcript (the call cue, the off-screen chip, the microphone banner) comes and
     /// goes: it fades and slides, and what is below it moves with it instead of jumping.

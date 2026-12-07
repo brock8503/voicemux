@@ -13,6 +13,8 @@ struct AgentComposerView: View {
     var focusRequest: Binding<Bool> = .constant(false)
     /// While the agent's voice conversation has the microphone.
     var isDictationBlocked = false
+    /// Set while nothing can take a message: Send then leaves the draft alone and calls `onBlockedSend` with it.
+    var onBlockedSend: ((String) -> Void)?
     /// Called with the message and whether dictation wrote any of it.
     let onSend: (String, Bool) -> Void
 
@@ -111,6 +113,10 @@ struct AgentComposerView: View {
     }
 
     private func send() {
+        if let onBlockedSend {
+            onBlockedSend(composer.draft)
+            return
+        }
         let dictated = composer.usedDictation
         Self.send(from: composer, isEnabled: isEnabled) { message in
             text = ""

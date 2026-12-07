@@ -1528,6 +1528,28 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(app.otherElements["agent.drawer"].exists, "the drawer stayed up")
     }
 
+    /// With no agent set up, Send says why it can't send, and the typed text stays.
+    func testDrawerSendWithNoAgentSaysSetUpAndKeepsTheText() {
+        app.launchEnvironment.merge(Self.seededServerEnvironment, uniquingKeysWith: { _, new in new })
+        app.launch()
+        let bar = app.buttons["agent.ask-bar.text"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        bar.tap()
+        let field = app.textViews["agent.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        field.typeText("hello")
+        app.buttons["agent.composer.send"].tap()
+
+        let status = app.staticTexts["agent.drawer.status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 3), "Send said nothing about the missing agent")
+        XCTAssertEqual(status.label, "Set up the agent in Settings first.")
+        XCTAssertEqual(field.value as? String, "hello", "the typed text went")
+
+        field.typeText("!")
+        XCTAssertTrue(status.waitForNonExistence(timeout: 3), "the line stayed after the draft changed")
+    }
+
     /// With no agent set up, the voice screen says so with a button to the agent's settings, as the drawer does.
     func testVoiceScreenWithNoAgentOffersTheAgentSettings() {
         app.launchEnvironment.merge(Self.seededServerEnvironment, uniquingKeysWith: { _, new in new })
