@@ -83,6 +83,18 @@ enum GhosttyComposeBarSubmissionState: Equatable {
         self == .sending
     }
 
+    /// How Send is drawn: always a disc of the accent, dimmed only while it can't be tapped.
+    struct SendAppearance: Equatable {
+        let fill: AgentAccentStyle.Role
+        let opacity: Double
+    }
+
+    /// Deliberate: with nothing written the terminal's Send is on (it sends Enter alone) and keeps the full accent,
+    /// not a grey "nothing to send" look. Pinned by ComposerEmptyEnterTests.testSendKeepsTheAccentWithAnEmptyComposer.
+    var sendAppearance: SendAppearance {
+        SendAppearance(fill: .fill, opacity: isSendEnabled || isSending ? 1 : 0.38)
+    }
+
     /// What Send shows. While dictation runs, Send is on from the dictation button's tap, before any words are in
     /// the draft: it stops dictation and sends once the final transcript is in. A composer that `sendsEnterWhenEmpty`
     /// keeps Send on with nothing written.
@@ -1023,7 +1035,7 @@ struct GhosttyComposeBar: View {
         } label: {
             ZStack {
                 Circle()
-                    .fill(AgentAccent.fill)
+                    .fill(AgentAccentStyle(state.sendAppearance.fill))
 
                 if state.isSending {
                     ProgressView()
@@ -1041,7 +1053,7 @@ struct GhosttyComposeBar: View {
         }
         .buttonStyle(GhosttyComposerPressButtonStyle())
         .disabled(!allowsTap)
-        .opacity(allowsTap || state.isSending ? 1 : 0.38)
+        .opacity(state.sendAppearance.opacity)
         .accessibilityLabel("Send")
         .accessibilityHint(
             options.sendsEnterWhenEmpty && !composer.hasContent && !dictationPhase.isActive

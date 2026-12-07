@@ -81,4 +81,19 @@ final class ComposerEmptyEnterTests: XCTestCase {
         XCTAssertTrue(GhosttyComposeBarOptions.terminal.sendsEnterWhenEmpty)
         XCTAssertFalse(GhosttyComposeBarOptions(identifierPrefix: "agent.composer").sendsEnterWhenEmpty)
     }
+
+    /// Intended (user decision, 2026-12-07): the terminal's Send is drawn in the full accent with nothing written,
+    /// as it is with a draft, because it is on and sends Enter. Not a bug to grey out.
+    func testSendKeepsTheAccentWithAnEmptyComposer() {
+        let empty = GhosttyComposeBarSubmissionState.resolve(
+            isSubmitting: false, isSendQueued: false, canSubmit: true, hasContent: false,
+            areAttachmentsReady: true, dictationPhase: .idle, sendsEnterWhenEmpty: true
+        )
+        let written = GhosttyComposeBarSubmissionState.resolve(
+            isSubmitting: false, isSendQueued: false, canSubmit: true, hasContent: true,
+            areAttachmentsReady: true, dictationPhase: .idle, sendsEnterWhenEmpty: true
+        )
+        XCTAssertEqual(empty.sendAppearance, .init(fill: .fill, opacity: 1))
+        XCTAssertEqual(empty.sendAppearance, written.sendAppearance)
+    }
 }
