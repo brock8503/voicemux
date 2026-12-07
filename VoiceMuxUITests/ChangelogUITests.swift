@@ -47,7 +47,10 @@ final class ChangelogUITests: VoiceMuxUITestCase {
         settingsButton.tap()
         let link = app.buttons["settings.changelog"]
         XCTAssertTrue(settingsForm.waitForExistence(timeout: 3))
-        scrollSettings { link.exists && link.isHittable }
+        // Hittable isn't enough: the row counts as hittable while its middle is still under the screen's bottom
+        // edge, where the tap lands and opens nothing. It has to be whole on screen, clear of the home indicator.
+        let bottom = app.windows.firstMatch.frame.maxY - 34
+        XCTAssertTrue(scrollSettings { link.exists && link.isHittable && link.frame.maxY <= bottom }, "\(link.frame)")
         link.tap()
     }
 
