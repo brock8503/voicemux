@@ -2,7 +2,7 @@ import Foundation
 import Network
 import XCTest
 
-/// A shake opens Report a Problem over the screen, and Send posts the report to the relay.
+/// Two shakes open Report a Problem over the screen (the first only hints), and Send posts the report to the relay.
 final class FeedbackReportUITests: VoiceMuxUITestCase {
     private static let shakeNotification = "io.github.brock8503.voicemux.debug.shake"
 
@@ -18,7 +18,7 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         app.launch()
         XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 10), "Home never showed")
 
-        shake()
+        shakeToReport()
 
         XCTAssertTrue(app.descendants(matching: .any)["feedback.sheet"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["feedback.screenshot"].firstMatch.exists, "no screenshot")
@@ -29,10 +29,13 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         let info = app.descendants(matching: .any)["feedback.info"].firstMatch
         XCTAssertTrue(info.label.contains("(\(build))"), info.label)
 
-        // A second shake while the report is up opens no second one.
+        // Shaking twice more while the report is up opens no second one, and hints nothing.
+        shake()
+        Thread.sleep(forTimeInterval: 0.5)
         shake()
         Thread.sleep(forTimeInterval: 1)
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "feedback.sheet").count, 1)
+        XCTAssertFalse(shakeHint.exists, "a shake over the report showed the hint")
 
         let note = "The prompt froze after a rotation."
         let noteField = app.textViews["feedback.note"]
@@ -92,7 +95,7 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         settingsButton.tap()
         XCTAssertTrue(settingsForm.waitForExistence(timeout: 5), "Settings never opened")
 
-        shake()
+        shakeToReport()
 
         let sheet = app.descendants(matching: .any)["feedback.sheet"].firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 5), "no report over Settings")
@@ -108,7 +111,7 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         app.launch()
         XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 10), "Home never showed")
 
-        shake()
+        shakeToReport()
 
         let sheet = app.descendants(matching: .any)["feedback.sheet"].firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 5), "no report")
@@ -151,7 +154,7 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         app.launch()
         XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 10), "Home never showed")
 
-        shake()
+        shakeToReport()
 
         let cancel = app.buttons["feedback.cancel"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 5), "no report")
@@ -204,7 +207,7 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         )
         XCTAssertGreaterThan(screen.contentShare(), 0.005, "the terminal on screen is one colour")
 
-        shake()
+        shakeToReport()
 
         XCTAssertTrue(app.descendants(matching: .any)["feedback.sheet"].firstMatch.waitForExistence(timeout: 5))
         let thumbnail = app.descendants(matching: .any)["feedback.screenshot"].firstMatch
@@ -258,7 +261,7 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         composer.typeText("echo draft")
         XCTAssertTrue(app.keyboards.firstMatch.exists, "no keyboard before the shake")
 
-        shake()
+        shakeToReport()
 
         XCTAssertTrue(app.descendants(matching: .any)["feedback.sheet"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "the keyboard stayed up")
@@ -310,6 +313,48 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
             region.size.height = toolbar.frame.minY - region.minY
         }
         return region
+    }
+
+    /// One shake over a terminal with the keyboard up shows a hint and opens nothing; the keyboard stays, and the
+    /// hint goes once the window for a second shake has passed.
+    @MainActor
+    func testASingleShakeShowsTheHintAndOpensNothing() {
+        app.launchEnvironment = ["VOICEMUX_UI_TEST_TMUX_OPTIONS": "{}"]
+        launchSeededSimulatorTerminal()
+        let toggle = app.buttons["terminal.composer.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        toggle.tap()
+        let composer = app.textViews["terminal.composer.field"]
+        XCTAssertTrue(composer.waitForExistence(timeout: 5), "the composer didn't open")
+        composer.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard before the shake")
+
+        shake()
+
+        XCTAssertTrue(shakeHint.waitForExistence(timeout: 2), "no hint after one shake")
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = "feedback-shake-hint"
+        picture.lifetime = .keepAlways
+        add(picture)
+        XCTAssertEqual(shakeHint.label, "Shake again to report a problem")
+        let sheet = app.descendants(matching: .any)["feedback.sheet"].firstMatch
+        XCTAssertFalse(sheet.exists, "one shake opened the report")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "the hint put the keyboard away")
+        XCTAssertTrue(shakeHint.waitForNonExistence(timeout: 5), "the hint stayed up")
+        XCTAssertFalse(sheet.exists, "the report opened after the hint")
+    }
+
+    private var shakeHint: XCUIElement {
+        app.descendants(matching: .any)["feedback.shakeHint"].firstMatch
+    }
+
+    /// Shakes twice, as the app wants for a report: the second, half a second after the first, opens it. No wait
+    /// for the hint between them, so a slow query can't push the second shake out of the window.
+    @MainActor
+    private func shakeToReport() {
+        shake()
+        Thread.sleep(forTimeInterval: 0.5)
+        shake()
     }
 
     /// Stands in for shaking the phone: the app's DEBUG hook takes this as a shake on its key window.

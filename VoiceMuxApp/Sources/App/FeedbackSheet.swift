@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Shake to report: a shake reaching a window opens Report a Problem over whatever is on screen, in Debug and
-/// TestFlight builds (`FeedbackReportAvailability`).
+/// Shake to report: two shakes reaching a window open Report a Problem over whatever is on screen, in Debug and
+/// TestFlight builds (`FeedbackReportAvailability`). The first only shows a hint (`FeedbackShakeGesture`).
 extension UIWindow {
     override open func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
         if motion == .motionShake {
@@ -38,6 +38,156 @@ private final class FeedbackHostingController<Content: View>: UIHostingControlle
     }
 }
 
+/// Shake twice to report: the first shake shows a hint, a second inside `window` seconds opens the report. A shake
+/// after the window has passed starts over, and so does one after the report opened.
+struct FeedbackShakeGesture {
+    /// How long after the first shake a second one opens the report, and how long the hint stays up.
+    static let window: TimeInterval = 2
+
+    enum Outcome: Equatable {
+        /// Open nothing; say a second shake opens the report.
+        case hint
+        /// Open the report.
+        case open
+    }
+
+    private let now: () -> TimeInterval
+    private var firstShake: TimeInterval?
+
+    init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.now = now
+    }
+
+    mutating func shake() -> Outcome {
+        let time = now()
+        if let firstShake, time - firstShake <= Self.window {
+            self.firstShake = nil
+            return .open
+        }
+        firstShake = time
+        return .hint
+    }
+
+    /// Forgets the first shake, as when its hint has gone.
+    mutating func reset() {
+        firstShake = nil
+    }
+}
+
+/// "Shake again to report a problem", shown for the shake window in a window of its own above the app's: it takes no
+/// touches, focus or keyboard, and as a separate window it is never in the report's snapshot of the app's window.
+/// It goes when the app goes to the background, so the app switcher's snapshot doesn't show it.
+@MainActor
+final class FeedbackShakeHint {
+    static let text = "Shake again to report a problem"
+    /// Above the app's window and its sheets, and not above `.alert`: `GhosttyKeyboardWindowTracker` takes the first
+    /// window shown above that as the keyboard's.
+    static let windowLevel = UIWindow.Level.statusBar
+    /// Space below the safe area's top the hint keeps clear: the app's top bar row and a gap.
+    static let topChromeClearance: CGFloat = 72
+
+    private(set) var window: UIWindow?
+    private var hideWork: DispatchWorkItem?
+    private var backgroundObserver: NSObjectProtocol?
+    private var onHide: (@MainActor () -> Void)?
+    private let notificationCenter: NotificationCenter
+
+    init(notificationCenter: NotificationCenter = .default) {
+        self.notificationCenter = notificationCenter
+    }
+
+    /// Shows the hint for `duration`; `onHide` runs when it goes by itself, at the end or on going to the background.
+    func show(over appWindow: UIWindow, for duration: TimeInterval, onHide: @escaping @MainActor () -> Void) {
+        hide()
+        guard let scene = appWindow.windowScene else { return }
+        let overlay = UIWindow(windowScene: scene)
+        overlay.frame = appWindow.frame
+        overlay.windowLevel = Self.windowLevel
+        overlay.backgroundColor = .clear
+        overlay.overrideUserInterfaceStyle = appWindow.overrideUserInterfaceStyle
+        overlay.isUserInteractionEnabled = false
+
+        let label = UILabel()
+        label.text = Self.text
+        label.font = .preferredFont(forTextStyle: .subheadline)
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = .label
+        label.textAlignment = .center
+        label.numberOfLines = 0
+        label.accessibilityIdentifier = "feedback.shakeHint"
+
+        // Opaque, so what's behind doesn't show through the words.
+        let pill = UIView()
+        pill.backgroundColor = .secondarySystemBackground
+        pill.layer.cornerRadius = 20
+        pill.layer.cornerCurve = .continuous
+        pill.layer.borderWidth = 1
+        pill.layer.borderColor = UIColor.separator.resolvedColor(with: appWindow.traitCollection).cgColor
+        pill.layer.shadowColor = UIColor.black.cgColor
+        pill.layer.shadowOpacity = 0.3
+        pill.layer.shadowRadius = 12
+        pill.layer.shadowOffset = CGSize(width: 0, height: 4)
+        pill.isUserInteractionEnabled = false
+        pill.translatesAutoresizingMaskIntoConstraints = false
+        label.translatesAutoresizingMaskIntoConstraints = false
+        pill.addSubview(label)
+        overlay.addSubview(pill)
+        let margins = overlay.safeAreaLayoutGuide
+        // A quarter of the way down the screen, clear of the top bar's buttons and chips, but never above them.
+        let quarterDown = NSLayoutConstraint(
+            item: pill, attribute: .centerY, relatedBy: .equal,
+            toItem: overlay, attribute: .bottom, multiplier: 0.25, constant: 0
+        )
+        quarterDown.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: pill.topAnchor, constant: 12),
+            label.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -12),
+            label.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 20),
+            label.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -20),
+            quarterDown,
+            pill.topAnchor.constraint(greaterThanOrEqualTo: margins.topAnchor, constant: Self.topChromeClearance),
+            pill.centerXAnchor.constraint(equalTo: margins.centerXAnchor),
+            pill.leadingAnchor.constraint(greaterThanOrEqualTo: margins.leadingAnchor, constant: 16),
+            pill.trailingAnchor.constraint(lessThanOrEqualTo: margins.trailingAnchor, constant: -16),
+        ])
+        // Shown without becoming key, so focus and the keyboard stay where they are.
+        overlay.isHidden = false
+        window = overlay
+        UIAccessibility.post(notification: .announcement, argument: Self.text)
+
+        self.onHide = onHide
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.expire() }
+        }
+        hideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
+        backgroundObserver = notificationCenter.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.expire() }
+        }
+    }
+
+    /// Takes the hint down without running `onHide`, as when the report opens.
+    func hide() {
+        hideWork?.cancel()
+        hideWork = nil
+        if let backgroundObserver {
+            notificationCenter.removeObserver(backgroundObserver)
+        }
+        backgroundObserver = nil
+        onHide = nil
+        window?.isHidden = true
+        window = nil
+    }
+
+    private func expire() {
+        let onHide = onHide
+        hide()
+        onHide?()
+    }
+}
+
 /// Opens the report sheet: snapshots the window as it is, then presents the sheet on the top-most presented view
 /// controller, so it opens over other sheets too.
 @MainActor
@@ -48,9 +198,23 @@ enum FeedbackReporter {
     /// The report on screen, so a second shake while it is up opens no second one.
     private static weak var shownReport: UIViewController?
 
+    private static var gesture = FeedbackShakeGesture()
+    private static let hint = FeedbackShakeHint()
+
     static func handleShake(in window: UIWindow) {
         guard FeedbackReportAvailability.current else { return }
         if let shownReport, shownReport.presentingViewController != nil { return }
+        switch gesture.shake() {
+        case .hint:
+            hint.show(over: window, for: FeedbackShakeGesture.window, onHide: { gesture.reset() })
+            VoiceMuxLog.info(.app, "feedback.shakeHint")
+        case .open:
+            hint.hide()
+            openReport(in: window)
+        }
+    }
+
+    private static func openReport(in window: UIWindow) {
         guard var presenter = window.rootViewController else { return }
         while let presented = presenter.presentedViewController, !presented.isBeingDismissed {
             presenter = presented

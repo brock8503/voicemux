@@ -171,3 +171,104 @@ final class FeedbackReportTests: XCTestCase {
         XCTAssertFalse(UIApplication.shared.applicationSupportsShakeToEdit)
     }
 }
+
+/// Shake to report opens on a second shake inside the window after the first, which only shows a hint.
+final class FeedbackShakeGestureTests: XCTestCase {
+    private var now: TimeInterval = 100
+
+    private func gesture() -> FeedbackShakeGesture {
+        FeedbackShakeGesture(now: { [unowned self] in self.now })
+    }
+
+    func testOneShakeShowsTheHintAndOpensNothing() {
+        var shakes = gesture()
+        XCTAssertEqual(shakes.shake(), .hint)
+    }
+
+    func testTwoShakesInsideTheWindowOpenTheReport() {
+        var shakes = gesture()
+        XCTAssertEqual(shakes.shake(), .hint)
+        now += FeedbackShakeGesture.window - 0.1
+        XCTAssertEqual(shakes.shake(), .open)
+    }
+
+    func testTwoShakesFurtherApartThanTheWindowStartANewWindow() {
+        var shakes = gesture()
+        XCTAssertEqual(shakes.shake(), .hint)
+        now += FeedbackShakeGesture.window + 0.1
+        XCTAssertEqual(shakes.shake(), .hint, "the late shake should start a new window")
+        now += 0.5
+        XCTAssertEqual(shakes.shake(), .open, "a shake inside the new window should open")
+    }
+
+    func testTheStateResetsAfterTheReportOpens() {
+        var shakes = gesture()
+        XCTAssertEqual(shakes.shake(), .hint)
+        now += 0.5
+        XCTAssertEqual(shakes.shake(), .open)
+        now += 0.1
+        XCTAssertEqual(shakes.shake(), .hint, "a shake right after opening should start over")
+    }
+
+    func testResetStartsOver() {
+        var shakes = gesture()
+        XCTAssertEqual(shakes.shake(), .hint)
+        shakes.reset()
+        now += 0.5
+        XCTAssertEqual(shakes.shake(), .hint)
+    }
+
+    func testTheWindowIsAboutTwoSeconds() {
+        XCTAssertEqual(FeedbackShakeGesture.window, 2)
+    }
+}
+
+/// The shake hint's window must not pass for the keyboard's: the tracker takes the first window shown above `.alert`.
+@MainActor
+final class FeedbackShakeHintTests: XCTestCase {
+    func testTheKeyboardWindowTrackerKeepsItsWindowThroughAHint() throws {
+        let tracker = GhosttyKeyboardWindowTracker.shared
+        try XCTSkipUnless(GhosttyKeyboardWindowTracker.isSupported, "no keyboard window tracking on this iOS")
+        tracker.start()
+        let appWindow = try XCTUnwrap(
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first,
+            "no app window"
+        )
+        let scene = try XCTUnwrap(appWindow.windowScene)
+        // Stands in for the keyboard's window, which UIKit shows once, above the alert level.
+        let keyboardWindow = UIWindow(windowScene: scene)
+        keyboardWindow.windowLevel = .alert + 10
+        keyboardWindow.isHidden = false
+        defer { keyboardWindow.isHidden = true }
+        XCTAssertTrue(tracker.window === keyboardWindow, "the tracker didn't take the stand-in keyboard window")
+
+        let hint = FeedbackShakeHint()
+        hint.show(over: appWindow, for: 60, onHide: {})
+        let hintWindow = try XCTUnwrap(hint.window, "the hint showed no window")
+        XCTAssertFalse(hintWindow.isHidden)
+        XCTAssertLessThanOrEqual(hintWindow.windowLevel, .alert)
+        XCTAssertGreaterThan(hintWindow.windowLevel, appWindow.windowLevel)
+        XCTAssertFalse(hintWindow.isKeyWindow, "the hint took the key window")
+        XCTAssertFalse(hintWindow.isUserInteractionEnabled, "the hint takes touches")
+        XCTAssertTrue(tracker.window === keyboardWindow, "the hint passed for the keyboard's window")
+        hint.hide()
+        XCTAssertNil(hint.window)
+        XCTAssertTrue(tracker.window === keyboardWindow, "the tracker lost the keyboard's window after the hint")
+    }
+
+    func testGoingToTheBackgroundTakesTheHintDown() throws {
+        let appWindow = try XCTUnwrap(
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first,
+            "no app window"
+        )
+        // Its own center, so the app's other background observers don't run.
+        let center = NotificationCenter()
+        let hint = FeedbackShakeHint(notificationCenter: center)
+        var hidden = 0
+        hint.show(over: appWindow, for: 60, onHide: { hidden += 1 })
+        XCTAssertNotNil(hint.window)
+        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        XCTAssertNil(hint.window, "the hint stayed up in the background")
+        XCTAssertEqual(hidden, 1, "going to the background didn't start the shakes over")
+    }
+}
