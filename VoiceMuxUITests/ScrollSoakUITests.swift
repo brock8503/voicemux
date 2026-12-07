@@ -9,8 +9,9 @@ import XCTest
 /// Off unless `VOICEMUX_SOAK=1` reaches the test runner (`TEST_RUNNER_VOICEMUX_SOAK=1 xcodebuild ...`), so trains and
 /// lanes don't run it by default. The five `test…` cases are the PR-sized subset, a fixed condition and seed each.
 /// `testSoak` runs the condition and seed in `VOICEMUX_SOAK_CONDITION` and `VOICEMUX_SOAK_SEED` for
-/// `VOICEMUX_SOAK_SECONDS`, for the long soak (`tools/scroll-soak`). Every failure names its seed and condition and
-/// attaches the oracle's report, with the frames around each violation, and the log events.
+/// `VOICEMUX_SOAK_SECONDS`, for the long soak (`tools/scroll-soak`); with `VOICEMUX_SOAK_REST=1` it makes no touches
+/// and rests at the bottom. Every failure names its seed and condition and attaches the oracle's report, with the
+/// frames around each violation, and the log events.
 final class ScrollSoakUITests: VoiceMuxUITestCase {
     /// What the server does: `<workload>[+<workload>...]/<link>/<tall|short>[/kb]`, for example
     /// `ink+sync/slow/tall/kb`; `kb` keeps the keyboard up all along instead of raising and lowering it now and then.
@@ -123,14 +124,15 @@ final class ScrollSoakUITests: VoiceMuxUITestCase {
         let condition = Condition(Self.environment["VOICEMUX_SOAK_CONDITION"] ?? "ink/slow/tall")
         let seed = Self.environment["VOICEMUX_SOAK_SEED"].flatMap(UInt64.init) ?? 1
         let seconds = Self.environment["VOICEMUX_SOAK_SECONDS"].flatMap(Double.init) ?? 60
-        try soak(condition, seed: seed, seconds: seconds)
+        let rest = Self.environment["VOICEMUX_SOAK_REST"] == "1"
+        try soak(condition, seed: seed, seconds: seconds, rest: rest)
     }
 
     // MARK: Soak
 
     @MainActor
     private func soak(
-        _ condition: Condition, seed: UInt64, seconds: TimeInterval, known: [String: String] = [:]
+        _ condition: Condition, seed: UInt64, seconds: TimeInterval, known: [String: String] = [:], rest: Bool = false
     ) throws {
         let name = "seed=\(seed) condition=\(condition)"
         app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_PROBE"] = "1"
@@ -155,9 +157,12 @@ final class ScrollSoakUITests: VoiceMuxUITestCase {
         var random = SoakRandom(seed: seed)
         var actions: [String] = []
         let end = Date().addingTimeInterval(seconds)
-        // Into the history first, as the user does to read it.
-        actions.append(perform(.dragUp(0.45), &random))
-        while Date() < end {
+        // At rest, the pane follows the output at the bottom with no touch, for a like-for-like recording.
+        if rest { RunLoop.current.run(until: end) } else {
+            // Into the history first, as the user does to read it.
+            actions.append(perform(.dragUp(0.45), &random))
+        }
+        while !rest, Date() < end {
             let action = Action.next(&random)
             if case .keyboard = action, condition.keyboardUp { continue }
             actions.append(perform(action, &random))
