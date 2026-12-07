@@ -25,8 +25,9 @@ final class ChangelogUITests: VoiceMuxUITestCase {
             let running = app.descendants(matching: .any)["changelog.build.486794"]
             XCTAssertTrue(newest.exists && running.exists)
             XCTAssertLessThan(newest.frame.minY, running.frame.minY, "not newest first")
-            XCTAssertTrue(running.label.contains("This build"), running.label)
-            XCTAssertFalse(newest.label.contains("This build"), newest.label)
+            // iOS 18 gives the mark in capitals ("THIS BUILD").
+            XCTAssertTrue(running.label.localizedCaseInsensitiveContains("This build"), running.label)
+            XCTAssertFalse(newest.label.localizedCaseInsensitiveContains("This build"), newest.label)
             XCTAssertTrue(app.staticTexts["Add What's New to Settings"].exists)
             attach(name: "whats-new", theme: theme)
         }
