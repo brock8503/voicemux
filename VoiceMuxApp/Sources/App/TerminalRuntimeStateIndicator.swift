@@ -15,6 +15,10 @@ struct TerminalRuntimeStateIndicator: View {
 
             Text(presentation.label)
                 .font(VoiceMuxFont.font(.caption, weight: .medium))
+                // One word that never breaks ("Connec" then "ted" at the largest sizes): the row's title wraps
+                // instead.
+                .lineLimit(1)
+                .fixedSize()
         }
         .foregroundStyle(color)
         .accessibilityElement(children: .combine)

@@ -2385,6 +2385,7 @@ private struct ActiveSessionLibraryRow: View {
     let session: ActiveTerminalSession
 
     @Environment(\.agentHomeHighlight) private var agentHighlight
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var isOpening: Bool {
         agentHighlight?.matches(serverID: session.target.server.id, session: session.target.workspace.sessionName) ?? false
@@ -2402,11 +2403,18 @@ private struct ActiveSessionLibraryRow: View {
                     .font(VoiceMuxFont.footnote)
                     .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .voicemuxRowLineLimit()
+                // Beside the names at these sizes the status took the row's middle, and the names broke a letter
+                // or two at a time: it goes under them.
+                if dynamicTypeSize.isAccessibilitySize {
+                    TerminalRuntimeStateIndicator(state: session.runtimeState)
+                }
             }
 
             Spacer()
 
-            TerminalRuntimeStateIndicator(state: session.runtimeState)
+            if !dynamicTypeSize.isAccessibilitySize {
+                TerminalRuntimeStateIndicator(state: session.runtimeState)
+            }
 
             LibraryRowChevron()
         }

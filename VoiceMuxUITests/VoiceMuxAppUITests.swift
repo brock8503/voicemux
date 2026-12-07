@@ -82,6 +82,24 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(waitForLabel(theme, "Terminal theme, Latte"))
     }
 
+    /// From the first accessibility text size a menu's value goes under its title, across the row, rather than into
+    /// half of it, where "JetBrains Mono (default)" broke mid-word.
+    func testTypefaceValueGoesUnderItsTitleAtAccessibilityTextSizes() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        launchSimulatorApp()
+        app.buttons["library.settings"].firstMatch.tap()
+        let typeface = app.buttons["settings.typeface"]
+        scrollSettings { typeface.isHittable }
+        XCTAssertTrue(typeface.waitForExistence(timeout: 3))
+        let title = app.staticTexts["Typeface"]
+        XCTAssertTrue(title.exists)
+        XCTAssertGreaterThanOrEqual(
+            typeface.frame.minY, title.frame.maxY - 1,
+            "the value is beside its title: \(typeface.frame), title \(title.frame)"
+        )
+        XCTAssertEqual(typeface.label, "Typeface, JetBrains Mono (default)")
+    }
+
     /// The typeface menu reads as the picker it replaced: its title, then the face in use.
     func testTypefaceMenuNamesTheFaceInUse() {
         launchSimulatorApp()
