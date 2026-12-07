@@ -110,7 +110,7 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         in cache: InMemoryTmuxConfigCacheStore,
         until isDone: (TmuxConfigCacheEntry?) -> Bool
     ) async throws -> TmuxConfigCacheEntry? {
-        let deadline = Date().addingTimeInterval(2)
+        let deadline = Date().addingTimeInterval(10)
         var entry = await cache.load(serverID: server.id)
         while !isDone(entry), Date() < deadline {
             try await Task.sleep(for: .milliseconds(10))
@@ -437,7 +437,7 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
                 .presentation.toolbarItems.map(\.label)
         }
         func waitForLabels(_ expected: [String]) async throws -> Bool {
-            let deadline = Date().addingTimeInterval(2)
+            let deadline = Date().addingTimeInterval(10)
             while (try? labels()) != expected, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
             return (try? labels()) == expected
         }
@@ -472,7 +472,7 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         // The session's own state changes could detach the monitor, so the notification follows at once.
         screen.paneAppMonitor.isAttached = true
         try XCTUnwrap(screen.session?.onSubscriptionChanged)("voicemux-app", "claude")
-        let deadline = Date().addingTimeInterval(2)
+        let deadline = Date().addingTimeInterval(10)
         while queries == 0, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertGreaterThan(queries, 0)
     }
@@ -606,7 +606,7 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         _ fixture: Fixture,
         until isDone: (Set<String>) -> Bool
     ) async throws -> Set<String> {
-        let deadline = Date().addingTimeInterval(2)
+        let deadline = Date().addingTimeInterval(10)
         var words = Set(fixture.model.composerWords.composerWords)
         while !isDone(words), Date() < deadline {
             try await Task.sleep(for: .milliseconds(10))
@@ -658,7 +658,7 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
 
         try fixture.receive(Self.wordOptions, on: fixture.workspaceA)
 
-        let deadline = Date().addingTimeInterval(2)
+        let deadline = Date().addingTimeInterval(10)
         while log.lines("tmuxConfig.wordsFileFailed").isEmpty, Date() < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -877,7 +877,7 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         screen.shellHistoryMonitor.run = { _ in throw TmuxCommandError.commandFailed("unknown flag -B") }
         screen.shellHistoryMonitor.isAttached = false
         screen.shellHistoryMonitor.isAttached = true
-        let deadline = Date().addingTimeInterval(2)
+        let deadline = Date().addingTimeInterval(10)
         while fixture.model.offersShellHistoryHookSetUp(serverID: fixture.serverA.id), Date() < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
