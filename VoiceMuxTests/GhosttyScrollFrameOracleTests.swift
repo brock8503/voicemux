@@ -228,7 +228,7 @@ final class GhosttyScrollFrameOracleTests: XCTestCase {
     func testTheProbeKeepsTheRowsOfTheFrameOnScreen() {
         var terminal = ["line 1", "line 2"]
         var reads = 0
-        let read: () -> [String]? = {
+        let read: (GhosttySurfaceScrollState?) -> [String]? = { _ in
             reads += 1
             return terminal
         }
@@ -243,5 +243,35 @@ final class GhosttyScrollFrameOracleTests: XCTestCase {
         XCTAssertEqual(shown.rows(read: read), ["line 2", "line 3"])
         XCTAssertEqual(shown.rows(read: read), ["line 2", "line 3"])
         XCTAssertEqual(reads, 2)
+    }
+
+    /// A kit that sends each frame's scroll state says which rows the frame drew: the read is given the frame's own,
+    /// never an older frame's.
+    func testTheProbeReadsTheRowsTheFrameWasDrawnAt() {
+        var shown = GhosttyPublishedFrameRows<[String]>()
+        let drawn = GhosttySurfaceScrollState(total: 700, offset: 617, len: 83, cellOffset: 0)
+        shown.framePublished(scroll: drawn)
+        var given: GhosttySurfaceScrollState?
+        XCTAssertEqual(shown.rows { given = $0; return ["line 618"] }, ["line 618"])
+        XCTAssertEqual(given, drawn)
+        shown.framePublished()
+        _ = shown.rows { given = $0; return [] }
+        XCTAssertNil(given, "a frame with no scroll state of its own was read at an older frame's")
+    }
+
+    /// Rows read by number are the frame's only while no row went off the history's top. A full scrollback drops a
+    /// whole page as a line arrives, so the total falls although rows keep coming; a clear drops it all. Either way
+    /// the frame's rows are unknown, and the probe skips the frame rather than guess.
+    func testRowsDroppedOffTheHistorysTopLeaveAFramesRowsUnknown() {
+        let frame = GhosttySurfaceScrollState(total: 5600, offset: 5517, len: 83, cellOffset: 0)
+        func keep(_ total: UInt64) -> Bool {
+            GhosttyPublishedFrameRows<[String]>.rowsKeepTheirNumbers(
+                drawnAt: frame, now: GhosttySurfaceScrollState(total: total, offset: total - 83, len: 83, cellOffset: 0)
+            )
+        }
+        XCTAssertTrue(keep(5600), "nothing since the frame")
+        XCTAssertTrue(keep(5603), "rows pushed into a history with room: the frame's keep their numbers")
+        XCTAssertFalse(keep(5600 - 312 + 2), "a full scrollback dropped a page as lines came")
+        XCTAssertFalse(keep(83), "a clear")
     }
 }

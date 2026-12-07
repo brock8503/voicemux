@@ -1241,6 +1241,13 @@ final class GhosttyManagedSurface {
         controlSurface.readViewportRows()?.map(Self.trimmingTrailingSpaces)
     }
 
+    /// The rows a frame drew at `scroll` (`GhosttyFrameRows.scroll`), by their numbers in the screen.
+    func readScreenRowsForTesting(drawnAt scroll: GhosttySurfaceScrollState) -> [String]? {
+        guard scroll.len <= UInt64(UInt32.max) else { return nil }
+        return controlSurface.readScreenRows(firstRow: scroll.offset, count: UInt32(scroll.len))?
+            .map(Self.trimmingTrailingSpaces)
+    }
+
     /// Follows the scroll state for `redrawPosition` (UI tests only, so nothing else reads rows on a scroll):
     /// keeps the top rows while scrolled up, and once a full clear has been reprinted logs where they went. It
     /// only compares states here; every read of the rows happens on a later main turn, so the change that set the

@@ -615,6 +615,25 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// The scroll probe reads a frame's rows by their numbers in the screen (`readScreenRowsForTesting`): at the
+    /// viewport's own scroll state they are the viewport's rows, and a frame drawn rows earlier reads the rows it drew.
+    func testRowsReadByNumberAreTheRowsAFrameAtThatScrollStateDrew() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        surface.terminalDidChange()
+        let state = surface.scrollState
+        let viewport = try XCTUnwrap(surface.readViewportRowsForTesting())
+        let byNumber = try XCTUnwrap(surface.readScreenRowsForTesting(drawnAt: state))
+        XCTAssertEqual(byNumber, viewport)
+        let earlier = GhosttySurfaceScrollState(total: state.total, offset: state.offset - 1, len: state.len, cellOffset: 0)
+        let earlierRows = try XCTUnwrap(surface.readScreenRowsForTesting(drawnAt: earlier))
+        XCTAssertEqual(Array(earlierRows.dropFirst().prefix(viewport.count - 1)), Array(viewport.prefix(viewport.count - 1)))
+        await fixture.session.shutdown()
+    }
+
     /// Ink clears its screen and history before it reprints. A full clear of the pane on screen, at its bottom,
     /// holds the frame it showed over the reprint as a `clear` hold, logged as `pane.cleared`; ordinary output
     /// holds nothing. A pane scrolled up starts none (that is the held place's job), and neither does a clear that

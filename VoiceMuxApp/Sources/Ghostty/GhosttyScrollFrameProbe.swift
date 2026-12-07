@@ -112,22 +112,36 @@ final class GhosttyScrollFrameProbe: NSObject {
 /// them, so rows read at the probe's tick run ahead of the picture. They're read once per published frame instead, at
 /// the first read after it (`rows`). The publish itself never reads (`framePublished`): a synchronous draw publishes
 /// under the renderer's draw lock, and a read of the terminal there can deadlock against the renderer's thread.
+///
+/// A kit that sends each frame's scroll state with it (`GhosttyFrameRows.scroll`) says which rows the frame drew; the
+/// read is given it, to read those rows by their numbers rather than the terminal's newer viewport.
 struct GhosttyPublishedFrameRows<Rows> {
     private var shown: Rows?
     private var isStale = true
+    private var drawnAt: GhosttySurfaceScrollState?
 
-    /// The renderer published a frame: the next read takes its rows.
-    mutating func framePublished() {
+    /// The renderer published a frame, drawn at `scroll` when the kit says: the next read takes its rows.
+    mutating func framePublished(scroll: GhosttySurfaceScrollState? = nil) {
         isStale = true
+        drawnAt = scroll
     }
 
-    /// The rows of the frame on screen: `read`'s, once after each published frame (and before the first).
-    mutating func rows(read: () -> Rows?) -> Rows? {
+    /// The rows of the frame on screen: `read`'s, given the frame's scroll state, once after each published frame
+    /// (and before the first).
+    mutating func rows(read: (GhosttySurfaceScrollState?) -> Rows?) -> Rows? {
         if isStale {
-            shown = read()
+            shown = read(drawnAt)
             isStale = false
         }
         return shown
+    }
+
+    /// Whether the rows a frame drew at `frame` still have the numbers they had, so reading them by number now
+    /// (`live` is the terminal's state now) reads that frame's rows. Rows dropped off the history's top renumber the
+    /// rest: a full scrollback drops a whole page as a line arrives, and a clear drops it all, either way taking the
+    /// total down below the frame's. Then the frame's rows are unknown, not guessed.
+    static func rowsKeepTheirNumbers(drawnAt frame: GhosttySurfaceScrollState, now live: GhosttySurfaceScrollState) -> Bool {
+        live.total >= frame.total
     }
 }
 #endif

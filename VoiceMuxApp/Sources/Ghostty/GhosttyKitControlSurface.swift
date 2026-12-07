@@ -591,6 +591,23 @@ final class GhosttyKitControlSurface {
         return Self.decodeGhosttyText(text)
     }
 
+    #if DEBUG
+    /// The text of `count` rows of the screen from row `firstRow`, counted from the history's top as a scroll offset
+    /// counts, one string per row; nil while a synchronized update has the rows half drawn, or past the kit's 512
+    /// rows a read. For the scroll soak's probe.
+    func readScreenRows(firstRow: UInt64, count: UInt32) -> [String]? {
+        guard !invalidated else { return nil }
+        var text = ghostty_text_s()
+        let result = ghostty_terminal_surface_read_screen_rows(handle, firstRow, count, &text)
+        guard result == GHOSTTY_TERMINAL_SURFACE_INPUT_SENT else { return nil }
+        defer {
+            let freeResult = ghostty_terminal_surface_free_text(handle, &text)
+            assert(freeResult == GHOSTTY_TERMINAL_SURFACE_INPUT_CONSUMED_NO_OUTPUT)
+        }
+        return Self.decodeGhosttyText(text).components(separatedBy: "\n")
+    }
+    #endif
+
     /// The text of the viewport's rows, top first, one string per row; nil while a synchronized update has the
     /// rows half drawn.
     func readViewportRows() -> [String]? {

@@ -924,7 +924,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         frame.liveOffset = surface.controlSurface.interactionState().scrollState.offset
         frame.viewportSets = surface.viewportSetsForTesting
         let layout = "\(Int(bounds.width))x\(Int(bounds.height))/\(state.len)"
-        guard let shown = readPublishedFrameRows(), !shown.rows.isEmpty else { return (frame, false, layout) }
+        let shown = readPublishedFrameRows()
+        // Rows renumbered since the frame drew them: not this frame's, so no reading rather than a guess.
+        if shown?.isUnknown == true { return nil }
+        guard let shown, !shown.rows.isEmpty else { return (frame, false, layout) }
         let rows = shown.rows
         // Where the frame's rows start, not the terminal's newer viewport, which the frame may not show yet.
         frame.fromTop = Double(shown.offset) + Double(top / cell)
@@ -952,19 +955,30 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     struct PublishedRows {
         var rows: [String]
         var offset: UInt64
+        /// The frame's rows were renumbered before they could be read (`rowsKeepTheirNumbers`): the frame is skipped.
+        var isUnknown = false
     }
 
-    /// The rows of the frame on screen, every one of the viewport's, and the viewport's offset with them: the
-    /// terminal's as of the first read after the renderer published it, or, with no renderer layer to hear publish
-    /// from, the terminal's now.
+    /// The rows of the frame on screen, every one of the viewport's, and the viewport's offset with them. From a kit
+    /// that sends each frame's scroll state, the rows that frame drew, read by number; otherwise the terminal's as of
+    /// the first read after the renderer published it, or, with no renderer layer to hear publish from, the
+    /// terminal's now.
     @discardableResult
     private func readPublishedFrameRows() -> PublishedRows? {
-        let read = { [weak self] () -> PublishedRows? in
-            guard let surface = self?.surface, let rows = surface.readViewportRowsForTesting() else { return nil }
+        let read = { [weak self] (drawnAt: GhosttySurfaceScrollState?) -> PublishedRows? in
+            guard let surface = self?.surface else { return nil }
             let state = surface.controlSurface.interactionState().scrollState
-            return PublishedRows(rows: Self.viewportRows(rows, count: Int(state.len)), offset: state.offset)
+            guard let drawnAt else {
+                guard let rows = surface.readViewportRowsForTesting() else { return nil }
+                return PublishedRows(rows: Self.viewportRows(rows, count: Int(state.len)), offset: state.offset)
+            }
+            guard GhosttyPublishedFrameRows<PublishedRows>.rowsKeepTheirNumbers(drawnAt: drawnAt, now: state) else {
+                return PublishedRows(rows: [], offset: drawnAt.offset, isUnknown: true)
+            }
+            guard let rows = surface.readScreenRowsForTesting(drawnAt: drawnAt) else { return nil }
+            return PublishedRows(rows: Self.viewportRows(rows, count: Int(drawnAt.len)), offset: drawnAt.offset)
         }
-        guard observedRendererLayer != nil else { return read() }
+        guard observedRendererLayer != nil else { return read(nil) }
         return publishedFrameRows.rows(read: read)
     }
 
@@ -1537,19 +1551,20 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// A new frame is on screen. Most frames leave its rows as they were, and change nothing here.
     private func rendererDidPublishFrame() {
         guard let layer = observedRendererLayer else { return }
+        let data = layer.value(forKey: GhosttyFrameRows.layerKey) as? Data
+        let drawnAt = data.flatMap { try? GhosttyFrameRows($0) }?.scroll
 #if DEBUG
         if GhosttyScrollFrameProbe.isEnabled {
             // The frame's rows are read just after this step, which may be inside the renderer's draw lock.
-            publishedFrameRows.framePublished()
+            publishedFrameRows.framePublished(scroll: drawnAt)
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated { _ = self?.readPublishedFrameRows() }
             }
         }
 #endif
-        let data = layer.value(forKey: GhosttyFrameRows.layerKey) as? Data
         // Rows pushed into the history move a rest in the grid with this frame, which draws them moved: by the scroll
         // state it was drawn at, when the kit sends it with the frame's rows (set before the frame's contents).
-        surface?.rendererShowedFrame(scroll: data.flatMap { try? GhosttyFrameRows($0) }?.scroll)
+        surface?.rendererShowedFrame(scroll: drawnAt)
         guard data != lastFrameRowsData else { return }
         lastFrameRowsData = data
         guard !isActiveViewportScrollInteraction else { return }
