@@ -390,6 +390,8 @@ struct TerminalNavigationMenu: View {
     static let rowHeight: CGFloat = 58
     static let iconColumn: CGFloat = 48
     static let indicatorColumn: CGFloat = 16
+    static let backingOpacity: CGFloat = 0.7
+
     /// The header's height, back link and title, which the rows' scroll height leaves room for.
     static let headerHeight: CGFloat = 52
 
@@ -423,6 +425,12 @@ struct TerminalNavigationMenu: View {
                 .onTapGesture {}
                 .accessibilityHidden(true)
         }
+        // Its rows sit over the terminal's text, which read through the glass (and iOS 18's lighter fill) and
+        // made them hard to read: a backing in the theme's own background keeps the glass but quiets what's behind.
+        .background(
+            VoiceMuxAppPalette.background.opacity(Self.backingOpacity),
+            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+        )
         .ghosttyChromeGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous), isInteractive: false)
         // The menu's icons and actions are the theme's accent; the app's toolbars stay white.
         .tint(VoiceMuxAccent.fill)
