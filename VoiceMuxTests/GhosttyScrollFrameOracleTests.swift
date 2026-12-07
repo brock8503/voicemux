@@ -117,6 +117,16 @@ final class GhosttyScrollFrameOracleTests: XCTestCase {
         XCTAssertEqual(oracle.counts[.blankFlash, default: 0], 0, oracle.report)
     }
 
+    /// A drag one row a frame past a blank history line shows it for a frame and moves it off: the rows moved, none
+    /// blanked. Perf's seed-1 drag through Claude-like output.
+    func testABlankLineScrollingPastIsNoFlash() {
+        let lines = Array(500..<561)
+        var blank = Array(repeating: 0, count: 61)
+        blank[30] = 1
+        let oracle = run(frames(lines, blank: blank, touching: true))
+        XCTAssertEqual(oracle.counts[.blankFlash, default: 0], 0, oracle.report)
+    }
+
     func testAReflowMayMoveThePicture() {
         var moved = frames(Array(repeating: 500, count: 30) + Array(repeating: 510, count: 30))
         moved[30].reflowing = true

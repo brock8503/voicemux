@@ -73,7 +73,7 @@ struct GhosttyScrollFrame: Equatable, Sendable {
 ///   `bounceFrames` frames: the whole picture jumping and coming back, as the user's recording shows at rest;
 /// - `dragJitter`: under one touch the top line moved against the way it had been moving, a line or more (the
 ///   driver's drags go one way at a time), as the cut-17 recording shows of the history under a slow drag;
-/// - `blankFlash`: visible rows went blank for at most `flickerFrames` frames, then came back;
+/// - `blankFlash`: visible rows went blank for at most `flickerFrames` frames, then came back, the picture in place;
 /// - `jumpToBottom`: from above the bottom to the bottom with the user idle;
 /// - `jumpUp`: from the bottom or the live grid into the history with the user idle;
 /// - `altMislaid`: a full-screen program's screen not at the picture's top for `mislaidFrames` frames or more, from
@@ -296,7 +296,8 @@ struct GhosttyScrollFrameOracle: Sendable {
         add(.altMislaid, index, frame, eventNumber, "the alternate screen's first row is \(row) rows below the top")
     }
 
-    /// Blank rows rose above the frames before and after, for at most `flickerFrames` frames.
+    /// Blank rows rose above the frames before and after, for at most `flickerFrames` frames, with the picture in
+    /// place: the probe reads the terminal's text, so a blank line the picture moves past is no flash.
     private mutating func checkBlankFlash(index: Int, eventNumber: Int?) {
         guard let last = recent.last, recent.count >= 3 else { return }
         let earlier = recent.dropLast()
@@ -305,7 +306,8 @@ struct GhosttyScrollFrameOracle: Sendable {
             let between = earlier.suffix(span)
             let base = max(before.blankRows, last.blankRows)
             guard let lowest = between.map(\.blankRows).min(), lowest > base,
-                  before.visibleRows > 0, last.visibleRows > 0
+                  before.visibleRows > 0, last.visibleRows > 0,
+                  (between + [last]).allSatisfy({ abs($0.fromTop - before.fromTop) < 0.5 })
             else { continue }
             add(.blankFlash, index - 1, between.last ?? last, eventNumber,
                 "blank \(before.blankRows) to \(lowest)+ and back to \(last.blankRows) in \(span) frame(s)"
