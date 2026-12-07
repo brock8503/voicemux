@@ -838,7 +838,10 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
                $0.id == paneID && $0.windowID == activeWindowID
            }),
            managedSurfacesByPaneID[paneID] != nil {
-            pendingFocusedPaneID = paneID
+            // tmux reports no change for the pane it already has active, so a focus on it would never be confirmed
+            // and would outlive the next pane tmux makes active.
+            let isServerActive = topology.windows.first(where: { $0.id == activeWindowID })?.activePaneID == paneID
+            pendingFocusedPaneID = isServerActive ? nil : paneID
             activeManagedPaneID = paneID
             activeManagedSurface = managedSurfacesByPaneID[paneID]
             objectWillChange.send()

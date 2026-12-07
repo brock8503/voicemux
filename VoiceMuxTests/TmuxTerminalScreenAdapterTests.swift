@@ -727,6 +727,66 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         await session.shutdown()
     }
 
+    /// A tap on the pane tmux already has active changes nothing tmux reports, so it leaves no focus waiting for
+    /// tmux's word: when the shell then makes another pane active (`tmux split-window` typed in it), the screen
+    /// follows tmux.
+    func testATapOnTheActivePaneLeavesTheFocusToTmux() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let session = TmuxTerminalSession(
+            app: runtime.appHandleForTesting,
+            transport: DeterministicTmuxControlTransport(chunks: []),
+            baseSurfaceConfig: { runtime.makeTmuxBaseSurfaceConfig() },
+            paneViewTheme: { .voicemuxDark }
+        )
+        let adapter = TmuxTerminalScreenAdapter()
+        adapter.activate(
+            session: session,
+            initialViewportHandler: { _, _, _ in },
+            viewportStabilityHandler: { _ in }
+        )
+        let measurement = try XCTUnwrap(runtime.measureTmuxViewportLayout(
+            size: CGSize(width: 390, height: 600), scale: UIScreen.main.scale
+        ))
+        session.updateViewportMeasurement(measurement)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            session.controller.start(initialSize: .init(cols: 83, rows: 44)) {
+                continuation.resume(with: $0)
+            }
+        }
+        session.controller.pump(Data("%begin 1 1 0\n%end 1 1 0\n%session-changed $42 main\n".utf8))
+        await drain(session.controller)
+        let layout = "607b,83x44,0,0[83x22,0,0,0,83x21,0,23,1]"
+        session.controller.pump(Data((
+            "%begin 2 2 1\n3.1\n%end 2 2 1\n%begin 3 3 1\n%end 3 3 1\n"
+            + "%begin 4 4 1\n$42 @0 1 %0 83 44 \(layout) \(layout) test\n%end 4 4 1\n"
+        ).utf8))
+        await drain(session.controller)
+        let hydration = (5...13).map { "%begin \($0) \($0) 1\n%end \($0) \($0) 1\n" }.joined()
+        session.controller.pump(Data(hydration.utf8))
+        for _ in 0..<3 { await drain(session.controller) }
+        func focusedPane() -> TmuxPaneID? {
+            adapter.terminalScreenPresentationProjection.readiness.selectedActiveLeafID
+                .flatMap { adapter.tmuxPaneID(for: $0) }
+        }
+        XCTAssertEqual(focusedPane(), 0)
+
+        let firstSurfaceID = try XCTUnwrap(adapter.terminalScreenPresentationProjection.viewport.panes
+            .first(where: { adapter.tmuxPaneID(for: $0.id) == 0 })?.id)
+        _ = adapter.focusPane(firstSurfaceID)
+        await drain(session.controller)
+        session.controller.pump(Data("%window-pane-changed @0 %1\n".utf8))
+        await drain(session.controller)
+
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while focusedPane() != 1, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(focusedPane(), 1, "the tap's focus outlived tmux's change of active pane")
+
+        adapter.invalidate()
+        await session.shutdown()
+    }
+
     /// A tap on a pane in the overview selects it in tmux and never zooms or resizes it.
     func testTapInTheOverviewSelectsAndNeverZooms() async throws {
         let runtime = try GhosttyKitRuntime()
