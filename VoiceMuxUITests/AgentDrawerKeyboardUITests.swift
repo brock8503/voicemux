@@ -31,6 +31,31 @@ final class AgentDrawerKeyboardUITests: AgentUITestCase {
         XCTAssertFalse(app.staticTexts["agent.drawer.status"].exists, "the drawer said it twice")
     }
 
+    /// The drawer's orb is the toolbar's: the same tap target, so the same button, at the default text size and the
+    /// largest (they are fixed, as the toolbar keys are). It was 28 points in a 44 by 44 button.
+    func testTheDrawersOrbIsTheToolbarsSize() {
+        for size in [nil, "UICTContentSizeCategoryAccessibilityXXXL"] {
+            if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+            launchSeededSimulatorTerminal()
+            let toolbarOrb = app.buttons["agent.dock.voice"]
+            XCTAssertTrue(toolbarOrb.waitForExistence(timeout: 5))
+            let toolbarSize = toolbarOrb.frame.size
+            app.buttons["agent.dock"].tap()
+            let drawerOrb = app.buttons["agent.drawer.voice"]
+            XCTAssertTrue(drawerOrb.waitForExistence(timeout: 3))
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "drawer-orb-\(size ?? "default")"
+            shot.lifetime = .keepAlways
+            add(shot)
+            // The sheet draws its content at 96% at half height, so the same button measures 4% smaller there.
+            let at = "at \(size ?? "default"): \(drawerOrb.frame) vs \(toolbarSize)"
+            XCTAssertEqual(drawerOrb.frame.width / toolbarSize.width, 1, accuracy: 0.05, at)
+            XCTAssertEqual(drawerOrb.frame.height / toolbarSize.height, 1, accuracy: 0.05, at)
+            app.terminate()
+        }
+    }
+
     /// The first swipe down hides the keyboard and leaves the drawer; the next one docks it.
     func testTheFirstSwipeDownHidesTheKeyboardAndTheNextDocks() {
         launchWithAgentScript("echo")

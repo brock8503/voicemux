@@ -111,8 +111,8 @@ struct AgentDrawerView: View {
     static let lineTransition: AnyTransition = .move(edge: .top).combined(with: .opacity)
     static let lineAnimation: Animation = .easeOut(duration: 0.2)
 
-    static let voiceOrbDiameter: CGFloat = 28
-    /// Clears the sheet's grabber above the orb's 44-point button.
+    static let voiceOrbDiameter = AgentOrbButtonMetrics.diameter
+    /// Clears the sheet's grabber above the orb's button.
     static let orbRowTopPadding: CGFloat = 12
 
     /// The orb, as on the dock: it switches to voice mode, the drawer docking first and the voice screen
@@ -122,7 +122,7 @@ struct AgentDrawerView: View {
         if let startVoice {
             Button { startVoice() } label: {
                 AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: Self.voiceOrbDiameter)
-                    .frame(width: 44, height: 44)
+                    .frame(width: AgentOrbButtonMetrics.target.width, height: AgentOrbButtonMetrics.target.height)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

@@ -4,6 +4,15 @@ import UIKit
 /// The agent's presence: the app icon's voice pane, a disc of the accent with three bars that jump like an EQ with the audio and breathe while it waits; it swells with the audio level, and pulses once each time `pulseKey`
 /// changes to a new value (as a tool call begins). Reduce Motion drops the scale and lets the opacity carry the
 /// level, and the pulse, instead.
+/// The orb as a button, the same wherever it is: the terminal's toolbar, Home's bar, the agent's bar and the
+/// drawer's top right. Its size is fixed, like the toolbar keys beside it, at every text size.
+enum AgentOrbButtonMetrics {
+    /// The orb's drawn diameter: the composer's send button's size.
+    static let diameter: CGFloat = 34
+    /// The button's tap target: the toolbar orb's, its 38-point key with the group's touch padding around it.
+    static let target = CGSize(width: 44, height: GhosttyKeyboardChromeSizing.baselineHeight)
+}
+
 struct AgentOrb: View {
     let level: Float
     let activity: AgentActivity

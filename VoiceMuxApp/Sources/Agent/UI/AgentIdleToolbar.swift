@@ -16,8 +16,7 @@ struct AgentIdleToolbar: View {
     /// This toolbar's orb among `ToolbarPanelClearance.voiceOrbs`.
     @State private var orbID = UUID()
 
-    /// The composer's send button's size.
-    static let orbDiameter: CGFloat = 34
+    static let orbDiameter = AgentOrbButtonMetrics.diameter
     private static let spacing: CGFloat = 2
     private static let padding: CGFloat = 5
 

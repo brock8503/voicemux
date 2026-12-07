@@ -12,7 +12,7 @@ struct AgentAskBar: View {
 
     static let placeholder = GhosttyComposeBar.placeholder
     static let height: CGFloat = 52
-    static let orbDiameter: CGFloat = 34
+    static let orbDiameter = AgentOrbButtonMetrics.diameter
 
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var width: CGFloat = 0
