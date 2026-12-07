@@ -139,12 +139,18 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
             )
         }
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Ask VoiceMux'")).count, 1)
+        XCTAssertTrue(
+            app.textViews["terminal.input"].waitForNonExistence(timeout: 2), "the terminal's input is reachable under Home"
+        )
 
         session.tap()
         for id in terminalControls {
             XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 5), "\(id) didn't come back with the terminal")
         }
         XCTAssertTrue(app.staticTexts["terminal.status.ready"].waitForExistence(timeout: 5), "the session isn't ready")
+        XCTAssertTrue(app.textViews["terminal.input"].waitForExistence(timeout: 5), "the terminal's input didn't come back")
+        app.buttons["terminal.keyboard"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard doesn't open on the terminal")
     }
 
     /// The Servers level has Settings at its top left, where the other levels have back, and a + as its last row

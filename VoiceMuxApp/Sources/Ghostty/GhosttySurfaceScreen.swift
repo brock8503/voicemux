@@ -417,39 +417,44 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
 
-                        GhosttyTerminalResponderRepresentable(
-                            isEnabled: terminalResponderFocusPolicy.isResponderEnabled,
-                            wantsFirstResponder: terminalResponderFocusPolicy.wantsFirstResponder,
-                            activationToken: inputCoordinator.terminalActivationToken,
-                            responderHandoff: keyboardResponderHandoff,
-                            trackpadDriver: trackpadDriver,
-                            keyboardAppearance: presentation.terminalTheme.terminalKeyboardAppearance,
-                            inputSurface: {
-                                model.focusedInputSurfaceID.flatMap {
-                                    model.terminalManagedSurfaceLookup.managedSurface(for: $0)
+                        // UIKit lists a key-input view to accessibility whatever its flags, hidden or not, so
+                        // under Home, which covers the terminal, it is left out: VoiceOver otherwise reached an
+                        // unseen text area there. It is made again, as the terminal comes back.
+                        if isSelected {
+                            GhosttyTerminalResponderRepresentable(
+                                isEnabled: terminalResponderFocusPolicy.isResponderEnabled,
+                                wantsFirstResponder: terminalResponderFocusPolicy.wantsFirstResponder,
+                                activationToken: inputCoordinator.terminalActivationToken,
+                                responderHandoff: keyboardResponderHandoff,
+                                trackpadDriver: trackpadDriver,
+                                keyboardAppearance: presentation.terminalTheme.terminalKeyboardAppearance,
+                                inputSurface: {
+                                    model.focusedInputSurfaceID.flatMap {
+                                        model.terminalManagedSurfaceLookup.managedSurface(for: $0)
+                                    }
+                                },
+                                sendText: { sendTerminalText($0) },
+                                sendFinishedText: { sendTerminalText($0, appliesModifiers: false) },
+                                sendPaste: sendTerminalPaste,
+                                sendKeyEvent: { sendTerminalKeyEvent($0) },
+                                // Moving the cursor isn't the next key: an armed modifier waits for the key that is, as
+                                // the iOS keyboard keeps a tapped Shift through the same drag.
+                                sendCursorKeyEvent: { sendTerminalKeyEvent($0, appliesModifiers: false) },
+                                isModifierArmed: { !terminalInputController.armedModifiers.isEmpty },
+                                onFirstResponderChange: { isFirstResponder in
+                                    isTerminalResponderFirstResponder = isFirstResponder
+                                    // The terminal's keyboard would lift the drawer over the terminal.
+                                    if isFirstResponder { agentDrawerDocking?.dock() }
                                 }
-                            },
-                            sendText: { sendTerminalText($0) },
-                            sendFinishedText: { sendTerminalText($0, appliesModifiers: false) },
-                            sendPaste: sendTerminalPaste,
-                            sendKeyEvent: { sendTerminalKeyEvent($0) },
-                            // Moving the cursor isn't the next key: an armed modifier waits for the key that is, as
-                            // the iOS keyboard keeps a tapped Shift through the same drag.
-                            sendCursorKeyEvent: { sendTerminalKeyEvent($0, appliesModifiers: false) },
-                            isModifierArmed: { !terminalInputController.armedModifiers.isEmpty },
-                            onFirstResponderChange: { isFirstResponder in
-                                isTerminalResponderFirstResponder = isFirstResponder
-                                // The terminal's keyboard would lift the drawer over the terminal.
-                                if isFirstResponder { agentDrawerDocking?.dock() }
-                            }
-                        )
-                        .frame(
-                            width: terminalViewportSize.width,
-                            height: terminalViewportSize.height,
-                            alignment: .topLeading
-                        )
-                        .opacity(0.01)
-                        .allowsHitTesting(false)
+                            )
+                            .frame(
+                                width: terminalViewportSize.width,
+                                height: terminalViewportSize.height,
+                                alignment: .topLeading
+                            )
+                            .opacity(0.01)
+                            .allowsHitTesting(false)
+                        }
 
                         GhosttyTerminalScreenAccessibilityMarker()
                             .frame(

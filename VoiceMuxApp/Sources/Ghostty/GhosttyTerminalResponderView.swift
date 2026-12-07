@@ -128,6 +128,7 @@ struct GhosttyTerminalResponderRepresentable: UIViewRepresentable {
         view.isAccessibilityElement = false
         // UIKit still offers a key-input view to VoiceOver as a text area, so it gets a name.
         view.accessibilityLabel = "Terminal input"
+        view.accessibilityIdentifier = "terminal.input"
         responderHandoff.register(view, as: .terminal)
         return view
     }
