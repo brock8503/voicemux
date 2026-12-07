@@ -1,4 +1,5 @@
 @testable import VoiceMux
+import UIKit
 import XCTest
 
 final class FeedbackReportTests: XCTestCase {
@@ -161,5 +162,12 @@ final class FeedbackReportTests: XCTestCase {
         XCTAssertTrue(tail.hasSuffix("line 999 caf\u{e9} \u{1F600}\n"))
         XCTAssertEqual(FeedbackLogTail.tail(String(repeating: "x", count: 50), maxBytes: 10), "")
         XCTAssertEqual(FeedbackLogTail.maxBytes, 1_500_000)
+    }
+
+    /// Shake opens the report in Debug, so iOS's shake to undo is off in the hosted app.
+    @MainActor
+    func testShakeToUndoIsOffWhenShakeOpensTheReport() {
+        XCTAssertTrue(FeedbackReportAvailability.current)
+        XCTAssertFalse(UIApplication.shared.applicationSupportsShakeToEdit)
     }
 }

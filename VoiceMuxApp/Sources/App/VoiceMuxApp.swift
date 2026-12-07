@@ -28,6 +28,16 @@ enum GhosttyKitBuildModePolicy {
 struct VoiceMuxApp: App {
     init() {
         VoiceMuxLaunchHeader.current.log()
+        // Shake opens the report in these builds, so iOS's shake to undo (its "Undo Typing" alert) must not compete
+        // with it. App Store builds keep the default.
+        if FeedbackReportAvailability.current {
+            // Also once launching finishes: setting it only in init did not hold (the hosted unit test still read true).
+            let turnOff = { UIApplication.shared.applicationSupportsShakeToEdit = false }
+            turnOff()
+            NotificationCenter.default.addObserver(
+                forName: UIApplication.didFinishLaunchingNotification, object: nil, queue: .main
+            ) { _ in turnOff() }
+        }
         VoiceMuxMetricKitSubscriber.shared.start()
         VoiceMuxSystemConditionLog.shared.start()
         // From launch, so a terminal screen can read back where the keyboard is after a time it didn't listen, and

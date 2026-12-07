@@ -136,6 +136,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var trackpadDriver = GhosttyKeyboardCursorTrackpadDriver()
     @State private var isShortcutPalettePresented = false
     @State private var isShortcutsSettingsPresented = false
+    /// The shake-to-report sheet is up: its note field uses the keyboard, so the terminal and composer stay off it.
+    @State private var isFeedbackReportPresented = false
     @State private var shortcutEditorRequest: ShortcutEditorRequest?
     /// The server alias whose detail is open, from the palette.
     @State private var aliasDetailRequest: TmuxAliasDetailRequest?
@@ -904,6 +906,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 guard spellingRowTop != top else { return }
                 spellingRowTop = top
             }
+            .modifier(ReleasesKeyboardForFeedbackReport(isPresented: $isFeedbackReportPresented, release: dismissComposerKeyboard))
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) {
                 guard shouldHandleTerminalKeyboardNotification else { return }
                 GhosttyRuntimeTrace.perf("kbd.willChangeFrame")
@@ -1459,6 +1462,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
 
     private var isTransientInputOwnerPresented: Bool {
         isExternalTextInputEditing
+            || isFeedbackReportPresented
             || isAttachmentInputOwnerPresented
             || isShortcutsSettingsPresented
             || shortcutEditorRequest != nil
@@ -2911,6 +2915,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 true,
                 isInputCovered: isTerminalInputCovered
                     || isExternalTextInputEditing
+                    || isFeedbackReportPresented
             )
             if updatedCoordinator == inputCoordinator {
                 GhosttyRuntimeTrace.perf("kbd.visibility unchanged overlap=\(projection.overlapHeight)")
@@ -2943,6 +2948,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                 projection.isVisible,
                 isInputCovered: isTerminalInputCovered
                     || isExternalTextInputEditing
+                    || isFeedbackReportPresented
             )
             if updatedCoordinator != inputCoordinator {
                 inputCoordinator = updatedCoordinator
@@ -3924,5 +3930,22 @@ private struct KeyboardBackdropCoverAccessibility: ViewModifier {
         } else {
             content.accessibilityHidden(true)
         }
+    }
+}
+
+/// Lets the composer's keyboard go when a shake is about to open the report, and tracks the report being up.
+private struct ReleasesKeyboardForFeedbackReport: ViewModifier {
+    @Binding var isPresented: Bool
+    let release: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .feedbackReportWillPresent)) { _ in
+                isPresented = true
+                release()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .feedbackReportDidDismiss)) { _ in
+                isPresented = false
+            }
     }
 }

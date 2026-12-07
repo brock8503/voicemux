@@ -170,6 +170,59 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         )
     }
 
+    /// A shake with the composer focused puts the keyboard away; typing then goes to the note, not the composer
+    /// behind the sheet, and no Undo Typing alert shows.
+    @MainActor
+    func testAShakeFromTheComposerPutsTheKeyboardAway() throws {
+        let relay = try FeedbackRelayStub()
+        defer { relay.stop() }
+        app.launchEnvironment = [
+            "VOICEMUX_UI_TESTING_FEEDBACK_RELAY_URL": "http://127.0.0.1:\(relay.port)/report",
+            "VOICEMUX_UI_TESTING_FEEDBACK_RELAY_KEY": "test-key",
+            "VOICEMUX_UI_TEST_TMUX_OPTIONS": "{}",
+        ]
+        launchSeededSimulatorTerminal()
+        let toggle = app.buttons["terminal.composer.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        toggle.tap()
+        let composer = app.textViews["terminal.composer.field"]
+        XCTAssertTrue(composer.waitForExistence(timeout: 5), "the composer didn't open")
+        composer.tap()
+        composer.typeText("echo draft")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "no keyboard before the shake")
+
+        shake()
+
+        XCTAssertTrue(app.descendants(matching: .any)["feedback.sheet"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "the keyboard stayed up")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "an alert shows over the report")
+
+        let note = app.textViews["feedback.note"]
+        XCTAssertTrue(note.waitForExistence(timeout: 3))
+        note.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the note didn't take the keyboard")
+        note.typeText("zz")
+        XCTAssertEqual(note.value as? String, "zz", "the typing didn't go to the note")
+        app.buttons["feedback.cancel"].tap()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["feedback.sheet"].firstMatch.waitForNonExistence(timeout: 5),
+            "Cancel didn't close the report"
+        )
+        XCTAssertEqual(composer.value as? String, "echo draft", "the composer's draft changed")
+
+        // Input comes back once the report is closed.
+        XCTAssertTrue(composer.waitForExistence(timeout: 5))
+        composer.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the composer got no keyboard back")
+        composer.typeText("!")
+        // The tap puts the caret where it landed, so the "!" can be anywhere in the draft.
+        XCTAssertEqual(
+            (composer.value as? String)?.replacingOccurrences(of: "!", with: ""), "echo draft",
+            "typing didn't reach the composer"
+        )
+        XCTAssertEqual((composer.value as? String)?.count, "echo draft!".count, "the '!' didn't land once")
+    }
+
     /// The part of the screen only the terminal's rows draw on: the terminal screen below the navigation bar and
     /// above the toolbar.
     @MainActor

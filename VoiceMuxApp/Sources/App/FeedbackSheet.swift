@@ -12,6 +12,32 @@ extension UIWindow {
     }
 }
 
+extension Notification.Name {
+    /// A shake is about to open the report: input that holds the keyboard lets it go.
+    static let feedbackReportWillPresent = Notification.Name("io.github.brock8503.voicemux.feedbackReportWillPresent")
+    /// The report has closed: input that stepped aside for it can take the keyboard again.
+    static let feedbackReportDidDismiss = Notification.Name("io.github.brock8503.voicemux.feedbackReportDidDismiss")
+}
+
+/// The report's hosting controller, which says when the report is on screen and when it has left, so the two are
+/// always posted in pairs: nothing is posted for a presentation UIKit refuses.
+private final class FeedbackHostingController<Content: View>: UIHostingController<Content> {
+    private var hasAppeared = false
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        hasAppeared = true
+        NotificationCenter.default.post(name: .feedbackReportWillPresent, object: nil)
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        guard hasAppeared else { return }
+        hasAppeared = false
+        NotificationCenter.default.post(name: .feedbackReportDidDismiss, object: nil)
+    }
+}
+
 /// Opens the report sheet: snapshots the window as it is, then presents the sheet on the top-most presented view
 /// controller, so it opens over other sheets too.
 @MainActor
@@ -31,9 +57,12 @@ enum FeedbackReporter {
         }
 
         let screenshot = snapshot(of: window)
+        // After the snapshot, so it shows the screen as it was; before the sheet, so the keyboard doesn't stay up
+        // over it with typing going to the composer behind.
+        window.endEditing(true)
         let configuration = FeedbackRelayConfiguration.current
         let closer = FeedbackSheetCloser()
-        let controller = UIHostingController(rootView: FeedbackSheet(
+        let controller = FeedbackHostingController(rootView: FeedbackSheet(
             configuration: configuration,
             header: .current,
             theme: VoiceMuxAccent.theme,
@@ -46,7 +75,13 @@ enum FeedbackReporter {
         controller.modalPresentationStyle = .pageSheet
         controller.sheetPresentationController?.detents = [.large()]
         shownReport = controller
-        presenter.present(controller, animated: true)
+        // The terminal composer re-takes focus while its model still wants the keyboard; the controller's
+        // `feedbackReportWillPresent` tells it to let go once the report really appears.
+        presenter.present(controller, animated: true) {
+            if controller.presentingViewController == nil {
+                VoiceMuxLog.warning(.app, "feedback.presentRefused", [:])
+            }
+        }
         Haptic.tap(.light)
         VoiceMuxLog.info(.app, "feedback.shown", ["screenshot_bytes": screenshot?.count ?? 0])
     }
