@@ -689,6 +689,11 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// The renderer's layer, watched for each frame it publishes (its `contents`) to read the frame's rows
     /// (`GhosttyFrameRows`) in the same main-thread step that shows the frame.
     private weak var observedRendererLayer: CALayer?
+#if DEBUG
+    /// For the scroll soak's probe: the rows of the frame on screen and the viewport's offset they were read at
+    /// (`scrollFrameForTesting`).
+    private var publishedFrameRows = GhosttyPublishedFrameRows<PublishedRows>()
+#endif
     private var rendererFrameObservation: NSKeyValueObservation?
     private var lastFrameRowsData: Data?
     /// The reasons already logged, each once a launch, and whether any frame's rows have decoded yet: before the
@@ -896,8 +901,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             + "slideRest=\(points(surface.flatMap { pane in pane.gridScroll.slideRestRows.map { CGFloat($0) * cellHeight(for: pane) } } ?? -1))"
     }
 
-    /// For the scroll soak (`GhosttyScrollFrameProbe`): the picture this frame, read from the terminal's viewport rows
-    /// and where the pane's visible part falls on them. Nil with no surface; `picture` nil while a synchronized update
+    /// For the scroll soak (`GhosttyScrollFrameProbe`): the picture this frame, read from the viewport rows of the
+    /// frame on screen (`GhosttyPublishedFrameRows`) and where the pane's visible part falls on them. Nil with no surface; `picture` nil while a synchronized update
     /// keeps the terminal from drawing, when the screen still shows the frame before.
     func scrollFrameForTesting(time: Double) -> (frame: GhosttyScrollFrame, hasPicture: Bool, layout: String)? {
         guard let surface else { return nil }
@@ -919,8 +924,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         frame.liveOffset = surface.controlSurface.interactionState().scrollState.offset
         frame.viewportSets = surface.viewportSetsForTesting
         let layout = "\(Int(bounds.width))x\(Int(bounds.height))/\(state.len)"
-        guard let read = surface.readViewportRowsForTesting(), !read.isEmpty else { return (frame, false, layout) }
-        let rows = Self.viewportRows(read, count: Int(state.len))
+        guard let shown = readPublishedFrameRows(), !shown.rows.isEmpty else { return (frame, false, layout) }
+        let rows = shown.rows
+        // Where the frame's rows start, not the terminal's newer viewport, which the frame may not show yet.
+        frame.fromTop = Double(shown.offset) + Double(top / cell)
         let first = min(max(Int(floor(top / cell)), 0), rows.count - 1)
         let last = min(max(Int(ceil(bottom / cell)) - 1, first), rows.count - 1)
         let visible = rows[first...last]
@@ -940,6 +947,25 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// a blank history line on the bottom row is still a row the screen shows.
     nonisolated static func viewportRows(_ read: [String], count: Int) -> [String] {
         read + Array(repeating: "", count: max(count - read.count, 0))
+    }
+
+    struct PublishedRows {
+        var rows: [String]
+        var offset: UInt64
+    }
+
+    /// The rows of the frame on screen, every one of the viewport's, and the viewport's offset with them: the
+    /// terminal's as of the first read after the renderer published it, or, with no renderer layer to hear publish
+    /// from, the terminal's now.
+    @discardableResult
+    private func readPublishedFrameRows() -> PublishedRows? {
+        let read = { [weak self] () -> PublishedRows? in
+            guard let surface = self?.surface, let rows = surface.readViewportRowsForTesting() else { return nil }
+            let state = surface.controlSurface.interactionState().scrollState
+            return PublishedRows(rows: Self.viewportRows(rows, count: Int(state.len)), offset: state.offset)
+        }
+        guard observedRendererLayer != nil else { return read() }
+        return publishedFrameRows.rows(read: read)
     }
 
     /// The number of a numbered line the simulated server prints (`pane N line K`), from the row's first `line K`.
@@ -1490,6 +1516,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         rendererFrameObservation = nil
         observedRendererLayer = layer
         lastFrameRowsData = nil
+#if DEBUG
+        publishedFrameRows = GhosttyPublishedFrameRows<PublishedRows>()
+#endif
         guard let layer else { return }
         let owner = GhosttyPaneFrameObserverReference(self)
         // Ghostty sets a frame's rows and then its contents on main, so this runs in that step and the slide
@@ -1508,6 +1537,15 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// A new frame is on screen. Most frames leave its rows as they were, and change nothing here.
     private func rendererDidPublishFrame() {
         guard let layer = observedRendererLayer else { return }
+#if DEBUG
+        if GhosttyScrollFrameProbe.isEnabled {
+            // The frame's rows are read just after this step, which may be inside the renderer's draw lock.
+            publishedFrameRows.framePublished()
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { _ = self?.readPublishedFrameRows() }
+            }
+        }
+#endif
         // Rows pushed into the history move a rest in the grid with this frame, which draws them moved.
         surface?.rendererShowedFrame()
         let data = layer.value(forKey: GhosttyFrameRows.layerKey) as? Data

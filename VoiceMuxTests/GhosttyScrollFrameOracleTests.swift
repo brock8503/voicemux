@@ -221,4 +221,27 @@ final class GhosttyScrollFrameOracleTests: XCTestCase {
         XCTAssertEqual(pane.viewportRows(["line 1", "line 2"], count: 4), ["line 1", "line 2", "", ""])
         XCTAssertEqual(pane.viewportRows(["line 1", "line 2"], count: 1), ["line 1", "line 2"])
     }
+
+    /// The probe reads the rows of the frame on screen, not the terminal's newer ones: they're read once, at the first
+    /// read after the renderer publishes the frame, and kept until the next one, however the terminal moves on.
+    @MainActor
+    func testTheProbeKeepsTheRowsOfTheFrameOnScreen() {
+        var terminal = ["line 1", "line 2"]
+        var reads = 0
+        let read: () -> [String]? = {
+            reads += 1
+            return terminal
+        }
+        var shown = GhosttyPublishedFrameRows<[String]>()
+        shown.framePublished()
+        XCTAssertEqual(reads, 0, "rows were read while the frame was published, under the renderer's draw")
+        XCTAssertEqual(shown.rows(read: read), ["line 1", "line 2"])
+        terminal = ["line 2", "line 3"]
+        XCTAssertEqual(shown.rows(read: read), ["line 1", "line 2"], "the terminal's rows, before a frame drew them")
+        XCTAssertEqual(reads, 1)
+        shown.framePublished()
+        XCTAssertEqual(shown.rows(read: read), ["line 2", "line 3"])
+        XCTAssertEqual(shown.rows(read: read), ["line 2", "line 3"])
+        XCTAssertEqual(reads, 2)
+    }
 }

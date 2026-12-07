@@ -106,3 +106,28 @@ final class GhosttyScrollFrameProbe: NSObject {
     }
 }
 #endif
+
+#if DEBUG
+/// The rows of the frame on screen, with what goes with them (the viewport's offset), for the scroll soak's probe. Ghostty's terminal has rows before its renderer draws
+/// them, so rows read at the probe's tick run ahead of the picture. They're read once per published frame instead, at
+/// the first read after it (`rows`). The publish itself never reads (`framePublished`): a synchronous draw publishes
+/// under the renderer's draw lock, and a read of the terminal there can deadlock against the renderer's thread.
+struct GhosttyPublishedFrameRows<Rows> {
+    private var shown: Rows?
+    private var isStale = true
+
+    /// The renderer published a frame: the next read takes its rows.
+    mutating func framePublished() {
+        isStale = true
+    }
+
+    /// The rows of the frame on screen: `read`'s, once after each published frame (and before the first).
+    mutating func rows(read: () -> Rows?) -> Rows? {
+        if isStale {
+            shown = read()
+            isStale = false
+        }
+        return shown
+    }
+}
+#endif
