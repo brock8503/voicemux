@@ -47,9 +47,10 @@ func makeSession(script: AgentScript) -> (AgentSession, ScriptedAgentTransport) 
         pending.forEach { $0.resume() }
     }
 
-    /// Whether `count` callers have reached the gate within a second.
+    /// Whether `count` callers have reached the gate within five seconds, which a loaded serial run of the full
+    /// suite can take; a gate reached sooner returns at once.
     func reached(_ count: Int = 1) async -> Bool {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(1))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         while arrivals < count, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(2))
         }
@@ -57,10 +58,11 @@ func makeSession(script: AgentScript) -> (AgentSession, ScriptedAgentTransport) 
     }
 }
 
-/// Polls `condition` on the main actor for up to a second.
+/// Polls `condition` on the main actor for up to five seconds, which a loaded serial run of the full suite can take;
+/// a condition that holds sooner returns at once. No test waits on one expected never to hold.
 @MainActor
 func agentWaitUntil(_ condition: @MainActor () -> Bool) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(1))
+    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
     while !condition(), ContinuousClock.now < deadline {
         try? await Task.sleep(for: .milliseconds(2))
     }

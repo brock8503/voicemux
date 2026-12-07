@@ -24,6 +24,8 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         let control: FakeVoiceMuxAppControl
         let center: AgentApprovalCenter
         let router: VoiceMuxToolRouter
+        /// The records the script's "go" makes: its calls', and its MCP approvals' under `mcp:`.
+        let recordIDs: [String]
 
         /// The request waiting under `id` as its card would show it, or one that matches nothing.
         func expected(_ id: String) -> AgentApprovalCoordinator.Expected {
@@ -53,7 +55,14 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         let router = VoiceMuxToolRouter(control: control, policy: AgentApprovalPolicy(), approvals: center, redactor: IdentityRedactor())
         session.toolHandler = { await router.handle($0) }
         let coordinator = AgentApprovalCoordinator(center: center, router: router, session: session, clock: clock)
-        return Harness(coordinator: coordinator, session: session, transport: transport, control: control, center: center, router: router)
+        let mcpIDs = after.compactMap { emission -> String? in
+            if case .mcpApproval(let id, _, _) = emission { return "mcp:\(id)" }
+            return nil
+        }
+        return Harness(
+            coordinator: coordinator, session: session, transport: transport, control: control, center: center,
+            router: router, recordIDs: calls.map(\.id) + mcpIDs
+        )
     }
 
     private static let typeLs: (id: String, name: String, arguments: JSONValue) =
@@ -71,6 +80,14 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
         let live = await agentWaitUntil { harness.session.phase == .live }
         XCTAssertTrue(live, "the conversation went live")
         await harness.session.send("go")
+        // The calls reach the session through the transport's events task, and the router decides each a moment
+        // later: tests read the approvals once every call has been decided. A test whose call stays undecided waits
+        // out the limit and goes on.
+        _ = await agentWaitUntil {
+            harness.recordIDs.allSatisfy { id in
+                harness.session.toolRecord(id).map { $0.status != .running } ?? false
+            }
+        }
     }
 
     func testApproveExecutesStoredCallAndResolves() async {
@@ -311,6 +328,8 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
             XCTAssertTrue(live, answer)
             gate.open()
             await sending.value
+            let replied = await agentWaitUntil { h.transport.toolReplies["c1"] != nil }
+            XCTAssertTrue(replied, answer)
 
             XCTAssertEqual(h.transport.toolReplies["c1"], .failure(message: "The conversation has ended.", userRejected: false), answer)
             XCTAssertTrue(h.center.pending.isEmpty, answer)
