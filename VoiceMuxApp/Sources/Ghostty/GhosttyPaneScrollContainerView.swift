@@ -919,7 +919,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         frame.liveOffset = surface.controlSurface.interactionState().scrollState.offset
         frame.viewportSets = surface.viewportSetsForTesting
         let layout = "\(Int(bounds.width))x\(Int(bounds.height))/\(state.len)"
-        guard let rows = surface.readViewportRowsForTesting(), !rows.isEmpty else { return (frame, false, layout) }
+        guard let read = surface.readViewportRowsForTesting(), !read.isEmpty else { return (frame, false, layout) }
+        let rows = Self.viewportRows(read, count: Int(state.len))
         let first = min(max(Int(floor(top / cell)), 0), rows.count - 1)
         let last = min(max(Int(ceil(bottom / cell)) - 1, first), rows.count - 1)
         let visible = rows[first...last]
@@ -933,6 +934,12 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         let inHistory = state.total > state.len && state.offset < state.total - state.len
         frame.region = inHistory ? .history : (last >= lastContent ? .bottom : .grid)
         return (frame, true, layout)
+    }
+
+    /// Every row of a viewport of `count` rows from Ghostty's text of it, which leaves out the blank rows at its end:
+    /// a blank history line on the bottom row is still a row the screen shows.
+    nonisolated static func viewportRows(_ read: [String], count: Int) -> [String] {
+        read + Array(repeating: "", count: max(count - read.count, 0))
     }
 
     /// The number of a numbered line the simulated server prints (`pane N line K`), from the row's first `line K`.

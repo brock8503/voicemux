@@ -212,4 +212,13 @@ final class GhosttyScrollFrameOracleTests: XCTestCase {
         XCTAssertEqual(GhosttyScrollFrameProbe.startPastStall(10.0, span: 0.8, from: 10.5, to: 10.52), 10.0)
         XCTAssertEqual(GhosttyScrollFrameProbe.startPastStall(10.0, span: 0.8, from: 11.0, to: 12.0), 10.0)
     }
+
+    /// Ghostty's viewport text leaves out blank rows at the end, so a history line that is blank on the bottom row
+    /// counts as one fewer row, not a blank one; the probe counts every row of the viewport, as the screen shows them.
+    func testABlankLineOnTheBottomRowIsStillAVisibleBlankRow() {
+        let pane = GhosttyPaneScrollContainerView.self
+        XCTAssertEqual(pane.viewportRows(["line 1", "", "line 3"], count: 3), ["line 1", "", "line 3"])
+        XCTAssertEqual(pane.viewportRows(["line 1", "line 2"], count: 4), ["line 1", "line 2", "", ""])
+        XCTAssertEqual(pane.viewportRows(["line 1", "line 2"], count: 1), ["line 1", "line 2"])
+    }
 }
