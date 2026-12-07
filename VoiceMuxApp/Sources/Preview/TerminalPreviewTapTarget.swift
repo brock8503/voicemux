@@ -80,6 +80,18 @@ enum TerminalPreviewTapTarget {
         let column: Int
     }
 
+    /// The part of a link Ghostty matched that is the path a shell reads. Ghostty's path pattern runs on over a
+    /// space into the next run of path characters, for a path with spaces in it, and `&` and `;` are path
+    /// characters to it, so `cd ~/Development/scratch && ls` matches as `~/Development/scratch && ls`. The link
+    /// ends before the first word made only of shell operator characters.
+    static func linkTextBeforeShellOperator(_ text: String) -> String {
+        let words = text.split(separator: " ", omittingEmptySubsequences: false)
+        guard let cut = words.dropFirst().firstIndex(where: { word in
+            !word.isEmpty && word.allSatisfy { "&;|<>".contains($0) }
+        }) else { return text }
+        return words[..<cut].joined(separator: " ")
+    }
+
     /// Characters a printed path runs through; anything else ends it.
     static func isPathCharacter(_ character: Character) -> Bool {
         !character.isWhitespace && !"\"'`()[]{}<>|,;│".contains(character)

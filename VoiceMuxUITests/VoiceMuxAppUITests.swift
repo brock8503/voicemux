@@ -4238,6 +4238,37 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
     private var drawerButtonSizes: Set<Int> = []
 
+    /// A hold on a path a shell operator follows (Claude Code's `Bash(cd ~/Development/scratch &&`, the row ending
+    /// at the `&&`) selects the path alone, and Copy and Preview take only it: Ghostty's link pattern runs on over
+    /// the space into the `&&`.
+    @MainActor
+    func testAHoldOnAPathBeforeAShellOperatorSelectsThePathAlone() throws {
+        _ = try launchWithAWrappedPath(wrapsItself: false, text: "cd ~/Development/scratch &&")
+        // Each copy starts a row; the path takes columns 3 to 23.
+        let path = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8 * 10.5, dy: 138.3 + 17.5 * 2))
+        UIPasteboard.general.string = "VOICEMUX_OPERATOR_COPY_SENTINEL"
+        path.press(forDuration: 1.0)
+        let copy = waitForCopyMenuItem(timeout: 5)
+        attach(app.screenshot(), named: "hold-on-a-path-before-an-operator")
+        // The selection ends on the path's last cell, column 23 (8 points a column), not on the `&&` at 25 and 26.
+        let end = app.otherElements["terminal.selection.end"].firstMatch
+        XCTAssertTrue(end.waitForExistence(timeout: 3), "no selection end handle")
+        XCTAssertLessThan(end.frame.midX, 8 * 24.5, "the selection runs past the path: \(end.frame)")
+        XCTAssertGreaterThan(end.frame.midX, 8 * 22.5, "the selection stops short of the path: \(end.frame)")
+        copy.tap()
+        XCTAssertEqual(pasteIntoEmptyComposer(), "~/Development/scratch", "the selection took the operator")
+        clearAndCloseComposer()
+
+        path.press(forDuration: 1.0)
+        let preview = app.menuItems["Preview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5), "no menu for the second hold")
+        preview.tap()
+        let title = elementWithIdentifier("terminal.preview.title")
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "no preview opened")
+        XCTAssertTrue(title.label.contains("scratch, ~/Development"), title.label)
+        XCTAssertFalse(title.label.contains("&"), "the preview took the operator: \(title.label)")
+    }
+
     /// A hold on a path selects all of it, over every row it wraps onto, with only Preview and Copy to choose.
     @MainActor
     func testAHoldOnAWrappedPathSelectsItWholeWithPreviewAndCopy() throws {

@@ -1597,6 +1597,9 @@ private final class GhosttySelectionHandleView: UIView {
         layer.borderColor = VoiceMuxAccent.uiOnFill.cgColor
         layer.borderWidth = 1
         layer.cornerRadius = 9
+        // Where UI tests find each end of the selection.
+        accessibilityIdentifier = endpoint == GHOSTTY_TERMINAL_SURFACE_SELECTION_ENDPOINT_START
+            ? "terminal.selection.start" : "terminal.selection.end"
     }
 
     @available(*, unavailable)

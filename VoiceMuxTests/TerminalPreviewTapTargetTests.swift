@@ -18,6 +18,21 @@ final class TerminalPreviewTapTargetTests: XCTestCase {
         XCTAssertEqual(candidate("docs/README")?.path, .relative("docs/README"))
     }
 
+    /// Ghostty's path pattern runs on over a space into the next run of path characters, which a shell operator
+    /// after the path is (`cd ~/Development/scratch &&`): the link is the path alone, and anything after the
+    /// operator goes with it.
+    func testAShellOperatorAfterAPathIsNotPartOfTheLink() {
+        let cut = TerminalPreviewTapTarget.linkTextBeforeShellOperator
+        XCTAssertEqual(cut("~/Development/scratch &&"), "~/Development/scratch")
+        XCTAssertEqual(cut("~/Development/scratch && printf done"), "~/Development/scratch")
+        XCTAssertEqual(cut("/tmp/a.txt ; ls"), "/tmp/a.txt")
+        XCTAssertEqual(cut("/tmp/a.txt &"), "/tmp/a.txt")
+        XCTAssertEqual(cut("build/out;"), "build/out;", "no space: not Ghostty's space run")
+        // A path with spaces in it keeps them.
+        XCTAssertEqual(cut("~/My Documents/notes.txt"), "~/My Documents/notes.txt")
+        XCTAssertEqual(cut("/tmp/a - copy.txt"), "/tmp/a - copy.txt")
+    }
+
     /// A link Ghostty matches whole keeps a grep or compiler location after the path.
     func testALocationAfterThePathIsDropped() {
         XCTAssertEqual(candidate("docs/setup.md:42:The")?.path, .relative("docs/setup.md"))

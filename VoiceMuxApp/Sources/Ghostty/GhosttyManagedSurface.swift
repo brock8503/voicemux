@@ -622,9 +622,31 @@ final class GhosttyManagedSurface {
         controlSurface.selectWord(at: point)
     }
 
-    /// A link that doesn't match leaves the selection as it was.
+    /// A link that doesn't match leaves the selection as it was. A path Ghostty's pattern ran on into a shell
+    /// operator after it (`~/Development/scratch &&`) is selected up to the path's end
+    /// (`TerminalPreviewTapTarget.linkTextBeforeShellOperator`), so neither the highlight nor what it previews
+    /// takes the operator.
     func selectLink(at point: CGPoint) -> GhosttyLocalLinkSelectionOutcome {
-        controlSurface.selectLink(at: point)
+        let outcome = controlSurface.selectLink(at: point)
+        guard case .match(let snapshot, nil) = outcome,
+              let start = snapshot.start.flatMap(controlSurface.viewportCell(of:)),
+              let text = controlSurface.readSelection()
+        else { return outcome }
+        let link = TerminalPreviewTapTarget.linkTextBeforeShellOperator(text)
+        let columns = Int(controlSurface.viewportSize.columns)
+        guard !link.isEmpty, link.count < text.count, columns > 0 else { return outcome }
+        let last = Int(start.column) + link.reduce(0) { $0 + TerminalPreviewTapTarget.cellWidth(of: $1) } - 1
+        guard let frame = controlSurface.viewportFrame(
+                  row: Int(start.row) + last / columns, columns: (last % columns)...(last % columns)
+              ),
+              case .snapshot(let trimmed) = setSelectionEndpoint(
+                  GHOSTTY_TERMINAL_SURFACE_SELECTION_ENDPOINT_END, at: CGPoint(x: frame.midX, y: frame.midY)
+              )
+        else {
+            VoiceMuxLog.error(.terminal, "selection.linkTrimFailed", ["surface": ghosttyDiagnosticShortID(id)])
+            return outcome
+        }
+        return .match(snapshot: trimmed, explicitTarget: nil)
     }
 
     /// The file path or local address printed under the point, in the view's points, that a tap previews.
@@ -637,7 +659,7 @@ final class GhosttyManagedSurface {
         let text: String?
         let selection: GhosttyLocalSelectionSnapshot
         var explicitTarget: String?
-        switch controlSurface.selectLink(at: point) {
+        switch selectLink(at: point) {
         case .match(let snapshot, let target):
             text = controlSurface.readSelection()
             selection = snapshot
