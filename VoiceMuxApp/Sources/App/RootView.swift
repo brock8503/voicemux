@@ -3061,6 +3061,8 @@ private struct TerminalSettingsView: View {
                         step: 0.5
                     )
                     .tint(VoiceMuxAccent.fill)
+                    // The title above is a separate text, so VoiceOver would read the slider unnamed.
+                    .accessibilityLabel("Tall screen")
                     .accessibilityIdentifier("settings.debug.tall-screen-factor")
                 }
             } header: {
