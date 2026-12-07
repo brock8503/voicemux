@@ -117,6 +117,15 @@ enum GhosttyPaneScrollGeometry {
         return min(max(needed, 0), room) * cellHeight
     }
 
+    /// The surface's rows a frame uses, its content's and its cursor's, from the grid's top, in whole rows (a float's
+    /// error is no row); nil with nothing drawn. Rows past `GhosttyPaneGridScroll.travelRows` are the window's.
+    static func usedRows(_ rows: GhosttyFrameRows?, cellHeight: CGFloat) -> UInt64? {
+        guard cellHeight.isFinite, cellHeight > 0,
+              let used = [rows?.contentBottom, rows?.cursorBottom].compactMap({ $0 }).filter(\.isFinite).max()
+        else { return nil }
+        return UInt64(max(0, (used / cellHeight - slideRowTolerance).rounded(.up)))
+    }
+
     /// Where the surface's top sits in the document at `contentOffsetY`: on the window's top in the history, and at
     /// the grid's top row (`maxContentOffsetY` less `gridTravel`) in the grid region, where the offset moves the
     /// surface up instead of Ghostty's viewport. The two meet at the grid's top row, Ghostty's viewport at its
@@ -357,16 +366,19 @@ struct GhosttyPaneGridScroll: Equatable {
         restRows.map { travelRows - min($0, travelRows) } ?? 0
     }
 
-    /// The travel a frame at Ghostty's bottom asks for: it grows to it, or, after a reset or a rest, takes it.
-    /// True when anything changed.
+    /// The travel a frame at Ghostty's bottom asks for: it grows to it, or, after a reset or a rest, takes it. So does
+    /// a frame whose rows (`usedRows`, `GhosttyPaneScrollGeometry.usedRows`) all end above the window's top while the
+    /// bottom is followed: it would show nothing there, as after an erase no clear was counted for (bash's `clear`
+    /// inside tmux, a home and an erase below). True when anything changed.
     @discardableResult
-    mutating func take(targetRows: UInt64) -> Bool {
+    mutating func take(targetRows: UInt64, usedRows: UInt64? = nil) -> Bool {
         guard !isFrozen else {
             refusedTake = true
             return false
         }
         let previous = self
-        travelRows = awaitsRows ? targetRows : max(travelRows, targetRows)
+        let showsNothing = restRows == nil && slideRestRows == nil && usedRows.map { $0 <= travelRows } == true
+        travelRows = awaitsRows || showsNothing ? targetRows : max(travelRows, targetRows)
         awaitsRows = false
         clampRest()
         return self != previous
@@ -1409,6 +1421,11 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// The travel the frame on screen asks for, in rows (`GhosttyPaneScrollGeometry.gridTravel`), with its used rows
     /// above the toolbar; nil with no frame's rows to read.
     private func gridTravelRows(for surface: GhosttyManagedSurface) -> UInt64? {
+        frameTravel(for: surface)?.target
+    }
+
+    /// `gridTravelRows`, and the rows the frame on screen uses (`GhosttyPaneScrollGeometry.usedRows`).
+    private func frameTravel(for surface: GhosttyManagedSurface) -> (target: UInt64, used: UInt64?)? {
         let cellHeight = cellHeight(for: surface)
         guard cellHeight > 0, let rows = currentFrameRows() else { return nil }
         let travel = GhosttyPaneScrollGeometry.gridTravel(
@@ -1418,7 +1435,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             surfaceHeight: bounds.height,
             cellHeight: cellHeight
         )
-        return UInt64(max(0, (travel / cellHeight).rounded()))
+        return (
+            UInt64(max(0, (travel / cellHeight).rounded())),
+            GhosttyPaneScrollGeometry.usedRows(rows, cellHeight: cellHeight)
+        )
     }
 
     /// Takes the frame on screen's travel while Ghostty's viewport is at its bottom (its frames show the active
@@ -1440,9 +1460,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             guard !surface.gridScroll.isFrozen else { return surface.updateGridScroll { $0.take(targetRows: 0) } }
             return surface.updateGridScroll { $0.stopTraveling() }
         }
-        guard Self.isAtBottom(surface.scrollState), let target = gridTravelRows(for: surface) else { return false }
+        guard Self.isAtBottom(surface.scrollState), let (target, used) = frameTravel(for: surface) else { return false }
         let previous = surface.gridScroll.travelRows
-        guard surface.updateGridScroll({ $0.take(targetRows: target) }) else { return false }
+        guard surface.updateGridScroll({ $0.take(targetRows: target, usedRows: used) }) else { return false }
         VoiceMuxLog.debug(.terminal, "pane.followed", [
             "travel_rows": Int(surface.gridScroll.travelRows),
             "previous_rows": Int(previous),

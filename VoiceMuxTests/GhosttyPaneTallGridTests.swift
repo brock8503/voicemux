@@ -351,6 +351,39 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         XCTAssertEqual(grid.travelRows, 5)
     }
 
+    /// A screen erased with no clear the scanner counts (bash's `clear` inside tmux is `ESC[H ESC[J`, a home and an
+    /// erase below) leaves the cursor on the grid's top row. A travel that only grew would keep the window on the
+    /// rows under it, blank, with the prompt above the phone's top (cut 19, live-a). A frame whose used rows all end
+    /// above the window's top takes its own travel at once; Ink's footer dip, which still draws in the window, doesn't.
+    func testAFrameThatDrawsNothingInTheWindowTakesItsTravel() {
+        var grid = GhosttyPaneGridScroll()
+        grid.take(targetRows: 49, usedRows: 82)
+        XCTAssertFalse(grid.take(targetRows: 46, usedRows: 79), "Ink's footer dip still draws in the window")
+        XCTAssertEqual(grid.travelRows, 49)
+        XCTAssertFalse(grid.take(targetRows: 0, usedRows: 50), "the window's top row is still drawn")
+        XCTAssertEqual(grid.travelRows, 49)
+        XCTAssertTrue(grid.take(targetRows: 0, usedRows: 1), "the erased screen's prompt on the grid's top row")
+        XCTAssertEqual(grid.travelRows, 0)
+        grid.take(targetRows: 0, usedRows: 19)
+        XCTAssertEqual(grid.travelRows, 0, "the rows after it fit the window")
+
+        // The window's rows are the user's while they rest in the grid region: their rest keeps the travel.
+        grid.take(targetRows: 49, usedRows: 82)
+        grid.rest(atRows: 30, targetRows: 49)
+        XCTAssertFalse(grid.take(targetRows: 0, usedRows: 1))
+        XCTAssertEqual(grid.travelRows, 49)
+        XCTAssertEqual(grid.restRows, 30)
+    }
+
+    func testTheUsedRowsAreTheContentsAndTheCursorsWholeRows() {
+        let rows = GhosttyFrameRows(cursorTop: 0, cursorBottom: cell, contentBottom: cell * 0.5)
+        XCTAssertEqual(GhosttyPaneScrollGeometry.usedRows(rows, cellHeight: cell), 1)
+        let tall = GhosttyFrameRows(cursorTop: cell * 3, cursorBottom: cell * 4, contentBottom: cell * 18.0005)
+        XCTAssertEqual(GhosttyPaneScrollGeometry.usedRows(tall, cellHeight: cell), 18, "a float's error isn't a row")
+        XCTAssertNil(GhosttyPaneScrollGeometry.usedRows(nil, cellHeight: cell))
+        XCTAssertNil(GhosttyPaneScrollGeometry.usedRows(rows, cellHeight: 0))
+    }
+
     /// Back at today's size (a factor of 1): nothing travels or rests, whatever the travel was.
     func testLeavingTheTallScreenStopsTheTravel() {
         var grid = GhosttyPaneGridScroll()
