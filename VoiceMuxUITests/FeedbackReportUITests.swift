@@ -143,6 +143,31 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "Discard didn't close the report")
     }
 
+    /// At the largest text size the title wraps or shrinks between Cancel and Share rather than being cut off.
+    @MainActor
+    func testTheReportTitleFitsAtTheLargestTextSize() {
+        app.launchEnvironment = ["VOICEMUX_UI_TESTING": "1"]
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 10), "Home never showed")
+
+        shake()
+
+        let cancel = app.buttons["feedback.cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "no report")
+        let navigation = app.navigationBars["Report a Problem"]
+        let title = navigation.staticTexts["Report a Problem"].firstMatch
+        XCTAssertTrue(title.exists, "no title")
+        XCTAssertGreaterThanOrEqual(title.frame.minX, cancel.frame.maxX, "the title runs under Cancel")
+        // Not cut off: it wraps (two lines, taller than the bar's buttons), or it scales to fill the gap whole.
+        let share = app.buttons["feedback.share"]
+        XCTAssertLessThanOrEqual(title.frame.maxX, share.frame.minX, "the title runs under Share")
+        let gap = share.frame.minX - cancel.frame.maxX
+        let wrapped = title.frame.height > 1.25 * cancel.frame.height
+        let scaledWhole = title.frame.width >= 0.9 * gap
+        XCTAssertTrue(wrapped || scaledWhole, "the title is cut off: \(title.frame) in a gap of \(gap)")
+    }
+
     /// A shake over a terminal snapshots the terminal's Metal-drawn rows too: its part of the report's thumbnail
     /// isn't one flat colour.
     @MainActor

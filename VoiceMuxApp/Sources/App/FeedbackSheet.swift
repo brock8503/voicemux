@@ -325,6 +325,15 @@ struct FeedbackSheet: View {
             Button("Keep Editing", role: .cancel) {}
         }
         .toolbar {
+            // Wraps or shrinks at the largest text sizes instead of cutting the title short.
+            ToolbarItem(placement: .principal) {
+                Text("Report a Problem")
+                    .font(VoiceMuxFont.headline)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+            }
             ToolbarItem(placement: .cancellationAction) {
                 if !isSent {
                     Button("Cancel") { cancel() }
