@@ -866,21 +866,23 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
     }
 
     /// A server whose tmux refuses the prompt hook's subscription (before 3.2) isn't offered Set Up Instant History;
-    /// another server, or one that takes it, is.
+    /// another server, or one that takes it, is. The refusal counts however soon it comes after the connect, before
+    /// anything has drawn the session's screen.
     func testSetUpInstantHistoryIsNotOfferedWhereTmuxRefusesTheHook() async throws {
-        let fixture = try await makeFixture()
-        await fixture.model.connect(to: fixture.workspaceA.id)
-        _ = fixture.model.activeTerminalScreenEntries
-        let screen = try fixture.screenModel(fixture.workspaceA)
+        let subscribe = "refresh-client -B '\(TmuxShellHistoryMonitor.subscriptionName):"
+        let transport = ScriptedTmuxServerTransport(sessionName: "alpha") { line in
+            line.hasPrefix(subscribe) ? .error("unknown flag -B") : .body("")
+        }
+        let fixture = try await makeFixture(transport: transport)
         XCTAssertTrue(fixture.model.offersShellHistoryHookSetUp(serverID: fixture.serverA.id))
 
-        screen.shellHistoryMonitor.run = { _ in throw TmuxCommandError.commandFailed("unknown flag -B") }
-        screen.shellHistoryMonitor.isAttached = false
-        screen.shellHistoryMonitor.isAttached = true
+        await fixture.model.connect(to: fixture.workspaceA.id)
         let deadline = Date().addingTimeInterval(10)
         while fixture.model.offersShellHistoryHookSetUp(serverID: fixture.serverA.id), Date() < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
+        let sent = await transport.lines
+        XCTAssertTrue(sent.contains { $0.hasPrefix(subscribe) }, "the session never subscribed: \(sent)")
         XCTAssertFalse(fixture.model.offersShellHistoryHookSetUp(serverID: fixture.serverA.id))
         XCTAssertTrue(fixture.model.offersShellHistoryHookSetUp(serverID: fixture.serverB.id))
         XCTAssertTrue(fixture.model.offersShellHistoryHookSetUp(serverID: nil))

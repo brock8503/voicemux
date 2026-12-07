@@ -852,10 +852,6 @@ final class VoiceMuxRootModel: ObservableObject {
             model.onShellHistoryPaneAppChange = { [weak cache] pane in cache?.paneAppChanged(pane) }
             model.onShellHistoryPanes = { [weak cache] panes in cache?.keepPanes(panes) }
             model.onShellHistoryServer = { [weak cache] server in cache?.attached(to: server) }
-            let serverID = target.server.id
-            model.onShellHistoryHookSupport = { [weak self] supported in
-                self?.setShellHistoryHookSupport(supported, serverID: serverID)
-            }
         }
         return ShellHistorySource(
             cache: cache,
@@ -3236,6 +3232,10 @@ final class VoiceMuxRootModel: ObservableObject {
             let serverID = session.target.server.id
             screen.onTmuxOptions = { [weak self] options in
                 self?.receiveTmuxOptions(options, serverID: serverID)
+            }
+            // From the start, not once the screen is drawn: a refusal that comes first would be lost.
+            screen.onShellHistoryHookSupport = { [weak self] supported in
+                self?.setShellHistoryHookSupport(supported, serverID: serverID)
             }
             // The toolbar draws from the focused pane's app, so the screen redraws when it changes.
             screen.onFocusedPaneAppChange = { [weak self] in self?.objectWillChange.send() }
