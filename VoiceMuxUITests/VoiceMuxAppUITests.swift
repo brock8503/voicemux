@@ -611,6 +611,40 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
+    /// Home's bar buttons are the theme's accent (iOS 18) or the bar's white (iOS 26), never the system's blue.
+    func testHomesBarButtonsAreNotTheSystemsBlue() throws {
+        launchSimulatorApp()
+        for id in ["library.settings", "library.add-server"] {
+            let button = app.buttons[id].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            let ink = try XCTUnwrap(brightestInk(button.screenshot().image), "\(id) has no ink")
+            // The system's blue is (0, 136, 255) in the dark; Dracula's accent (189, 147, 249).
+            XCTAssertGreaterThan(ink.red, 0.45, "\(id) is drawn in \(ink)")
+        }
+    }
+
+    /// The most saturated-or-bright pixel of `image`: the glyph's ink, over a dark bar.
+    private func brightestInk(_ image: UIImage) -> (red: CGFloat, green: CGFloat, blue: CGFloat)? {
+        guard let cg = image.cgImage else { return nil }
+        let width = cg.width, height = cg.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        guard let context = CGContext(
+            data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var best: (red: CGFloat, green: CGFloat, blue: CGFloat)?
+        var bestBrightness = 0
+        for offset in stride(from: 0, to: pixels.count, by: 4) {
+            let brightness = max(Int(pixels[offset]), Int(pixels[offset + 1]), Int(pixels[offset + 2]))
+            if brightness > bestBrightness {
+                bestBrightness = brightness
+                best = (CGFloat(pixels[offset]) / 255, CGFloat(pixels[offset + 1]) / 255, CGFloat(pixels[offset + 2]) / 255)
+            }
+        }
+        return bestBrightness > 120 ? best : nil
+    }
+
     func testToolbarKeysUpdateRetainedSimulatorTerminalAndFirstSlotOpensShortcuts() {
         launchSeededSimulatorTerminal()
 

@@ -1115,6 +1115,7 @@ private struct VoiceMuxWorkspaceShell: View {
         }
         // The row the agent is opening shows it.
         .agentHomeHighlight(from: model.agent, servers: model.library.servers, sessionTiers: agentSessionNameTiers)
+        .modifier(VoiceMuxLegacyBarTint())
         .zIndex(2)
     }
 

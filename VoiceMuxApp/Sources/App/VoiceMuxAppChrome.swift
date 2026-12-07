@@ -111,6 +111,21 @@ private struct VoiceMuxAppListRowSurface: ViewModifier {
 
 typealias LibraryHomePalette = VoiceMuxAppPalette
 
+/// Before iOS 26 a navigation bar's buttons (Home's Settings and Add Server, a pushed screen's back button) take the
+/// stack's tint, which was the system's blue beside the theme's accent everywhere else. iOS 26 draws them on glass in
+/// the bar's own colours, and keeps them.
+struct VoiceMuxLegacyBarTint: ViewModifier {
+    @Environment(\.voicemuxAppTheme) private var theme
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+        } else {
+            content.tint(theme.map(VoiceMuxAccent.color(for:)) ?? VoiceMuxAccent.fill)
+        }
+    }
+}
+
 /// The app's accent, which follows the terminal theme on show: `voicemuxAppTheme` sets the theme it reads.
 @MainActor
 enum VoiceMuxAccent {
