@@ -1163,18 +1163,20 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         // native deceleration.
         addGestureRecognizer(physicsScrollView.panGestureRecognizer)
 
+        rendererRecoveryImageView.backgroundColor = .clear
+        rendererRecoveryImageView.contentMode = .scaleToFill
+        rendererRecoveryImageView.isUserInteractionEnabled = false
+        rendererRecoveryImageView.isHidden = true
+        addSubview(rendererRecoveryImageView)
+
+        // Over the recovery picture: a pane yet to draw its first frame counts as a renderer away, whose fill
+        // would hide the frame a switch to it holds (`TerminalPaneRenderer.screenSurface`).
         redrawSettleImageView.contentMode = .topLeft
         redrawSettleImageView.clipsToBounds = true
         redrawSettleImageView.isUserInteractionEnabled = false
         redrawSettleImageView.isHidden = true
         redrawSettleImageView.accessibilityIdentifier = "terminal.redraw.settle"
         addSubview(redrawSettleImageView)
-
-        rendererRecoveryImageView.backgroundColor = .clear
-        rendererRecoveryImageView.contentMode = .scaleToFill
-        rendererRecoveryImageView.isUserInteractionEnabled = false
-        rendererRecoveryImageView.isHidden = true
-        addSubview(rendererRecoveryImageView)
     }
 
     /// Shows the held frame at once, and crossfades it out to the live terminal when the redraw settles; a frame a

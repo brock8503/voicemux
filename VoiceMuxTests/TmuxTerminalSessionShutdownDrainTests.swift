@@ -1560,6 +1560,64 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// A switch to a pane that hasn't drawn yet shows the frame it holds, not the fill over a renderer with no
+    /// picture: until its first frame the pane's renderer counts as unavailable (`screenSurface`).
+    func testASwitchsHeldFrameShowsOverAPaneThatHasNotDrawn() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        surface.finishRendererReplacement(isAvailable: false)
+        let bounds = fixture.surface.renderer.view.bounds
+        let scale = CGFloat(fixture.metrics.contentScale)
+        let held = UIGraphicsImageRenderer(
+            size: bounds.size, format: { let format = UIGraphicsImageRendererFormat(); format.scale = scale; return format }()
+        ).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(origin: .zero, size: bounds.size))
+        }
+        surface.beginRedrawSettle(.paneSwitch) { held.cgImage }
+
+        let container = GhosttyPaneScrollContainerView()
+        fixture.window.addSubview(container)
+        container.update(
+            surface: surface,
+            displayScale: scale,
+            submitRouteForwardedMouseScroll: nil,
+            submitRouteForwardedMousePosition: nil
+        )
+        container.frame = bounds
+        container.layoutIfNeeded()
+
+        let point = CGPoint(x: bounds.midX, y: bounds.midY)
+        let pixel = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { context in
+            context.cgContext.translateBy(x: -point.x, y: -point.y)
+            container.layer.render(in: context.cgContext)
+        }
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        UIColor(cgColor: try XCTUnwrap(Self.color(of: pixel))).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        XCTAssertGreaterThan(red, 0.9, "the switch's held frame didn't show over the pane yet to draw")
+        XCTAssertLessThan(green, 0.1)
+
+        container.removeFromSuperview()
+        await fixture.session.shutdown()
+    }
+
+    private static func color(of image: UIImage) -> CGColor? {
+        var bytes = [UInt8](repeating: 0, count: 4)
+        guard let cgImage = image.cgImage,
+              let context = CGContext(
+                  data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              )
+        else { return nil }
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return CGColor(
+            srgbRed: CGFloat(bytes[0]) / 255, green: CGFloat(bytes[1]) / 255, blue: CGFloat(bytes[2]) / 255, alpha: 1
+        )
+    }
+
     /// Answers a refresh of pane 0 as tmux 3.1 does: its state, the history, then empty replies for the
     /// rest of the group (screen, pending output).
     private func refreshPane(_ fixture: NativeFixture, token: Int, historyLines: Int = 200) async throws {
