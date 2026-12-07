@@ -72,7 +72,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSimulatorApp()
         app.buttons["library.settings"].firstMatch.tap()
         let theme = app.buttons["settings.theme"]
-        scrollSettings { theme.isHittable }
+        // Clear of the screen's bottom edge, where a tap on a half-shown row doesn't reach it.
+        let bottom = app.windows.firstMatch.frame.maxY - 80
+        scrollSettings { theme.isHittable && theme.frame.maxY < bottom }
         XCTAssertTrue(theme.waitForExistence(timeout: 3))
         XCTAssertTrue(theme.label.hasPrefix("Terminal theme, "), "read as \(theme.label)")
         theme.tap()
@@ -91,11 +93,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let typeface = app.buttons["settings.typeface"]
         scrollSettings { typeface.isHittable }
         XCTAssertTrue(typeface.waitForExistence(timeout: 3))
-        let title = app.staticTexts["Typeface"]
-        XCTAssertTrue(title.exists)
-        XCTAssertGreaterThanOrEqual(
-            typeface.frame.minY, title.frame.maxY - 1,
-            "the value is beside its title: \(typeface.frame), title \(title.frame)"
+        // Under its title it starts at the row's leading edge; beside it, it started past the middle.
+        XCTAssertLessThan(
+            typeface.frame.minX, app.windows.firstMatch.frame.width * 0.25,
+            "the value is beside its title: \(typeface.frame)"
         )
         XCTAssertEqual(typeface.label, "Typeface, JetBrains Mono (default)")
     }

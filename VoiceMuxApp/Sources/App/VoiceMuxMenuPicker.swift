@@ -14,14 +14,7 @@ struct VoiceMuxMenuPicker<Selection: Hashable, Options: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        if showsTitle, dynamicTypeSize.isAccessibilitySize {
-            // Beside its title, as iOS 18 lays it out, a long value had half the row and broke mid-word
-            // ("(default" then ")"): at these sizes it goes under the title, across the row.
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                menu
-            }
-        } else if showsTitle {
+        if showsTitle, !stacksTitle {
             LabeledContent {
                 menu
             } label: {
@@ -32,28 +25,46 @@ struct VoiceMuxMenuPicker<Selection: Hashable, Options: View>: View {
         }
     }
 
+    /// Beside its title, as iOS 18 lays it out, a long value had half the row and broke mid-word ("(default"
+    /// then ")"): at the accessibility sizes the title goes in the menu's label, above the value, so the value has
+    /// the row's width and a tap anywhere on the row opens the menu.
+    private var stacksTitle: Bool { showsTitle && dynamicTypeSize.isAccessibilitySize }
+
     private var menu: some View {
         Menu {
             Picker(title, selection: $selection, content: options)
                 .pickerStyle(.inline)
         } label: {
-            HStack(spacing: 4) {
-                Text(valueTitle)
-                    // When a long value ("JetBrains Mono (default)") wraps at accessibility sizes, its lines
-                    // line up on the left like every other row's, not centered under each other.
-                    .multilineTextAlignment(.leading)
-                    .accessibilityHidden(true)
-                Image(systemName: "chevron.up.chevron.down")
-                    .imageScale(.small)
-                    .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                if stacksTitle {
+                    Text(title)
+                        // A row's title, not the menu's tint.
+                        .foregroundStyle(Color.primary)
+                        .accessibilityHidden(true)
+                }
+                value
             }
             .font(VoiceMuxFont.body)
             // A full row's height to tap, not the text's.
             .frame(minHeight: 44)
+            .frame(maxWidth: stacksTitle ? .infinity : nil, alignment: .leading)
             .contentShape(Rectangle())
         }
         // As a menu-style Picker reads: its title, then its value. The label's text and chevron are hidden, so
         // they aren't read again.
         .accessibilityLabel("\(title), \(valueTitle)")
+    }
+
+    private var value: some View {
+        HStack(spacing: 4) {
+            Text(valueTitle)
+                // When a long value ("JetBrains Mono (default)") wraps at accessibility sizes, its lines
+                // line up on the left like every other row's, not centered under each other.
+                .multilineTextAlignment(.leading)
+                .accessibilityHidden(true)
+            Image(systemName: "chevron.up.chevron.down")
+                .imageScale(.small)
+                .accessibilityHidden(true)
+        }
     }
 }
