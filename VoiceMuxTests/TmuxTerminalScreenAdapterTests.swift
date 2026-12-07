@@ -504,6 +504,35 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         await session.shutdown()
     }
 
+    /// Another window's panes are named by what they run, as the current window's are, not "Pane 1".
+    func testAnotherWindowsPanesAreNamedByWhatTheyRun() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let session = makeSession(runtime: runtime)
+        let adapter = TmuxTerminalScreenAdapter()
+        adapter.activate(session: session, initialViewportHandler: { _, _, _ in }, viewportStabilityHandler: { _ in })
+        session.handleTopology(TmuxSessionController.TopologySnapshot(
+            sessionName: "names",
+            windows: [
+                window(id: 1, active: true, paneID: 10, name: "editor", zoomed: false),
+                window(id: 2, active: false, paneID: 21, name: "logs", zoomed: false),
+            ],
+            panes: [
+                pane(id: 10, windowID: 1, currentCommand: "vim", currentPath: "/Users/kyle/src"),
+                pane(id: 20, windowID: 2, width: 40, currentCommand: "zsh", currentPath: "/tmp"),
+                pane(id: 21, windowID: 2, x: 41, width: 39, currentCommand: "zsh", currentPath: "/var/log"),
+            ],
+            activeWindowID: 1
+        ))
+
+        let windows = adapter.windowSelectionSheetRenderProjection().windows
+        let other = TerminalNavigationProjection.panes(adapter.paneSelectionSheetRenderProjection(topLevelID: windows[1].id))
+        XCTAssertEqual(other.map(\.title), ["zsh (1)", "zsh (2)"])
+        XCTAssertEqual(other.map(\.detail), ["/tmp", "/var/log"])
+        XCTAssertEqual(other.map(\.isCurrent), [false, true], "tmux's active pane there")
+
+        await session.shutdown()
+    }
+
     /// Removing a window asks first, saying how many panes close with it; removing a pane asks only when it
     /// is its window's only pane, since that can close the window.
     func testRemovalsAskWhereTmuxSessionsAskFirst() async throws {

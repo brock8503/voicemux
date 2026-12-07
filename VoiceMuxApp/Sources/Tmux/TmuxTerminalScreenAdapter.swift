@@ -1125,8 +1125,18 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
                 : nil
         )
         let titled = untitled.panes.map { pane in
-            var pane = pane
             let paneID = identities.paneID(for: pane.id)
+            // Another window's panes have no viewport, so take what they run and where from tmux's own list, or
+            // they show as "Pane 1" there and as "bash" once their window is current.
+            let info = paneID.flatMap { id in latestTopology?.panes.first { $0.id == id } }
+            var pane = GhosttyPaneSelectionSheetRenderProjection.Pane(
+                id: pane.id,
+                frame: pane.frame,
+                currentCommand: pane.currentCommand.isEmpty ? info?.currentCommand ?? "" : pane.currentCommand,
+                currentPath: pane.currentPath.isEmpty ? info?.currentPath ?? "" : pane.currentPath,
+                closeConfirmation: pane.closeConfirmation,
+                renameField: pane.renameField
+            )
             pane.title = paneID.flatMap { paneTitles[$0] }
             pane.agentState = paneID.flatMap { paneAgentStates[$0] }
             return pane

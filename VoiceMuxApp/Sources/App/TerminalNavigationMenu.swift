@@ -320,14 +320,21 @@ enum TerminalNavigationProjection {
         return rest.isEmpty ? "~" : "~/" + rest.joined(separator: "/")
     }
 
+    /// The window's panes, each named by its title, name or command. Panes that share a name (two shells, both
+    /// "zsh") take their place in the window after it, "zsh (2)", so the list, its labels and the terminal's title
+    /// tell them apart.
     static func panes(_ projection: GhosttyPaneSelectionSheetRenderProjection) -> [TerminalNavigationPane] {
-        projection.panes.enumerated().map { index, pane in
-            let command = pane.currentCommand.trimmingCharacters(in: .whitespaces)
+        let names = projection.panes.map { pane in
+            pane.title?.nonEmpty ?? pane.renameField?.name.nonEmpty
+                ?? pane.currentCommand.trimmingCharacters(in: .whitespaces).nonEmpty
+        }
+        let shared = Set(Dictionary(grouping: names.compactMap { $0 }, by: { $0 }).filter { $0.value.count > 1 }.keys)
+        return projection.panes.enumerated().map { index, pane in
             let folder = displayPath(pane.currentPath)
-            let name = pane.title?.nonEmpty ?? pane.renameField?.name.nonEmpty ?? command.nonEmpty
+            let name = names[index]
             return TerminalNavigationPane(
                 id: pane.id,
-                title: name ?? "Pane \(index + 1)",
+                title: name.map { shared.contains($0) ? "\($0) (\(index + 1))" : $0 } ?? "Pane \(index + 1)",
                 detail: folder,
                 isCurrent: pane.id == projection.selectedPaneID,
                 renameField: pane.renameField,
@@ -642,10 +649,13 @@ struct TerminalNavigationMenu: View {
         // Another window's active pane isn't where the user is, so only the current window's is marked.
         let isCurrentWindow = topology.windows.first(where: \.isCurrent)?.id == windowID
         ForEach(topology.panes(windowID)) { pane in
+            // Another window's active pane is where its window opens, so its detail says so.
+            let detail = [pane.detail.isEmpty ? nil : pane.detail, !isCurrentWindow && pane.isCurrent ? "active" : nil]
+                .compactMap { $0 }.joined(separator: " \u{00B7} ")
             TerminalNavigationRow(
                 identifier: "terminal.navigation.pane.\(pane.title)",
                 title: pane.title,
-                detail: pane.detail.isEmpty ? nil : pane.detail,
+                detail: detail.isEmpty ? nil : detail,
                 isCurrent: isCurrentWindow && pane.isCurrent,
                 indicator: pane.agentState.map { .agent($0) },
                 hasChildren: true,

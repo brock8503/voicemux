@@ -65,6 +65,22 @@ final class TerminalLocationTitleTests: XCTestCase {
             ["claude-lossy", "bash", "zsh", "Pane 4"]
         )
     }
+
+    /// Two shells in one window are both "zsh": each takes its place in the window, in the list and the title.
+    func testPanesThatShareANameTakeTheirPlace() {
+        func pane(_ command: String) -> GhosttyPaneSelectionSheetRenderProjection.Pane {
+            GhosttyPaneSelectionSheetRenderProjection.Pane(id: UUID(), frame: nil, currentCommand: command, currentPath: "")
+        }
+        let projection = GhosttyPaneSelectionSheetRenderProjection(
+            panes: [pane("zsh"), pane("vim"), pane("zsh")], selectedPaneID: nil, isServerZoomed: false
+        )
+        var panes = TerminalNavigationProjection.panes(projection)
+        XCTAssertEqual(panes.map(\.title), ["zsh (1)", "vim", "zsh (3)"])
+        panes = panes.enumerated().map {
+            TerminalNavigationPane(id: $1.id, title: $1.title, detail: $1.detail, isCurrent: $0 == 2, isNamed: $1.isNamed)
+        }
+        XCTAssertEqual(TerminalLocationTitle.make(sessionName: "main", window: window, panes: panes, showsPane: true).pane, "zsh (3)")
+    }
 }
 
 /// A window row's agent dots in the navigation menu.
