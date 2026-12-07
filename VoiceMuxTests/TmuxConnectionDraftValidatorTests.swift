@@ -43,7 +43,19 @@ final class TmuxConnectionDraftValidatorTests: XCTestCase {
 
         draft = validServerDraft()
         draft.port = "0"
-        XCTAssertEqual(TmuxConnectionDraftValidator.serverSubmitHint(draft), "Port must be between 1 and 65535.")
+        XCTAssertEqual(TmuxConnectionDraftValidator.serverSubmitHint(draft), "Port must be a number from 1 to 65535.")
+
+        // A bad port no longer hides the rest.
+        draft.username = ""
+        XCTAssertEqual(
+            TmuxConnectionDraftValidator.serverSubmitHint(draft),
+            "Enter a user. Port must be a number from 1 to 65535."
+        )
+
+        // A host that can't be one says so, not "Enter a host".
+        draft = validServerDraft()
+        draft.host = "bad host!!"
+        XCTAssertEqual(TmuxConnectionDraftValidator.serverSubmitHint(draft), TmuxConnectionDraft.hostHint)
 
         draft = validServerDraft()
         draft.tmuxExecutablePath = "tmux"
@@ -51,6 +63,22 @@ final class TmuxConnectionDraftValidatorTests: XCTestCase {
             TmuxConnectionDraftValidator.serverSubmitHint(draft),
             "Enter an absolute path beginning with /."
         )
+    }
+
+    func testHostsAreNamesOrAddresses() {
+        for host in ["example.com", "my-mac.local", "192.168.1.10", "fe80::1", "[fe80::1%en0]", "tail_scale"] {
+            XCTAssertTrue(TmuxConnectionDraft.isPlausibleHost(host), host)
+        }
+        for host in ["bad host", "host!", "me@example.com", "example.com:22/x", ""] {
+            XCTAssertFalse(TmuxConnectionDraft.isPlausibleHost(host), host)
+        }
+    }
+
+    /// The fields take what they can hold: no space in a host, nothing but digits in a port.
+    func testTheHostAndPortFieldsKeepOnlyWhatTheyCanHold() {
+        XCTAssertEqual(TmuxConnectionDraft.hostInput(" my host\t"), "myhost")
+        XCTAssertEqual(TmuxConnectionDraft.portInput("99999x"), "99999")
+        XCTAssertEqual(TmuxConnectionDraft.portInput("2-2\u{0662}"), "22", "ASCII digits only")
     }
 
     func testTmuxExecutablePathProblem() {

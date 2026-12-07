@@ -4041,135 +4041,146 @@ struct ConnectionSetupView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        Form(content: {
-            if showsEditableServerFields {
-                Section {
-                    textInputRow(
-                        title: "Name",
-                        placeholder: "Required",
-                        keyPath: \.displayName,
-                        field: .displayName,
-                        validationMessage: validation.displayName,
-                        textInputAutocapitalization: .never,
-                        autocorrectionDisabled: false,
-                        accessibilityIdentifier: "connection.name"
-                    )
+        ScrollViewReader { proxy in
+            Form(content: {
+                if showsEditableServerFields {
+                    Section {
+                        textInputRow(
+                            title: "Name",
+                            placeholder: "Required",
+                            keyPath: \.displayName,
+                            field: .displayName,
+                            validationMessage: validation.displayName,
+                            textInputAutocapitalization: .never,
+                            autocorrectionDisabled: false,
+                            accessibilityIdentifier: "connection.name"
+                        )
 
-                    textInputRow(
-                        title: "IP or Hostname",
-                        placeholder: "Required",
-                        keyPath: \.host,
-                        field: .host,
-                        validationMessage: validation.host,
-                        keyboardType: .URL,
-                        accessibilityIdentifier: "connection.host"
-                    )
+                        textInputRow(
+                            title: "IP or Hostname",
+                            placeholder: "Required",
+                            keyPath: \.host,
+                            field: .host,
+                            validationMessage: validation.host,
+                            keyboardType: .URL,
+                            accessibilityIdentifier: "connection.host"
+                        )
 
-                    textInputRow(
-                        title: "Port",
-                        placeholder: "22",
-                        keyPath: \.port,
-                        field: .port,
-                        validationMessage: validation.port,
-                        keyboardType: .numbersAndPunctuation,
-                        accessibilityIdentifier: "connection.port"
-                    )
+                        textInputRow(
+                            title: "Port",
+                            placeholder: "22",
+                            keyPath: \.port,
+                            field: .port,
+                            validationMessage: validation.port,
+                            keyboardType: .numbersAndPunctuation,
+                            accessibilityIdentifier: "connection.port"
+                        )
 
-                    textInputRow(
-                        title: "User",
-                        placeholder: "Required",
-                        keyPath: \.username,
-                        field: .username,
-                        validationMessage: validation.username,
-                        submitLabel: nextField(after: .username) == nil ? .go : .next,
-                        accessibilityIdentifier: "connection.username"
-                    )
+                        textInputRow(
+                            title: "User",
+                            placeholder: "Required",
+                            keyPath: \.username,
+                            field: .username,
+                            validationMessage: validation.username,
+                            submitLabel: nextField(after: .username) == nil ? .go : .next,
+                            accessibilityIdentifier: "connection.username"
+                        )
 
-                } header: {
-                    Text("Server")
-                        .font(VoiceMuxFont.footnote)
-                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                } footer: {
-                    if let serverSectionFooter {
-                        Text(serverSectionFooter)
+                    } header: {
+                        Text("Server")
                             .font(VoiceMuxFont.footnote)
                             .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                            .accessibilityIdentifier("connection.server.footer")
+                    } footer: {
+                        if let serverSectionFooter {
+                            Text(serverSectionFooter)
+                                .font(VoiceMuxFont.footnote)
+                                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                                .accessibilityIdentifier("connection.server.footer")
+                        }
                     }
+                    .connectionSetupListRowSurface()
                 }
-                .connectionSetupListRowSurface()
-            }
 
-            if showsServerSummary {
-                Section(voiceMuxHeader: "Server") {
-                    ConnectionServerSummaryRow(draft: draft)
-                }
-                .connectionSetupListRowSurface()
-            }
-
-            if showsAuthenticationFields {
-                Section {
-                    authenticationMethodPicker
-
-                    switch draft.authenticationKind {
-                    case .password:
-                        passwordInputRow(validationMessage: validation.password)
-                    case .privateKey:
-                        privateKeyInputRows()
-                    case .none:
-                        tailscaleAuthenticationRow()
+                if showsServerSummary {
+                    Section(voiceMuxHeader: "Server") {
+                        ConnectionServerSummaryRow(draft: draft)
                     }
-                } header: {
-                    Text("Authentication")
-                        .font(VoiceMuxFont.footnote)
-                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                    .connectionSetupListRowSurface()
                 }
-                .connectionSetupListRowSurface()
-            }
 
-            if showsEditableServerFields {
-                Section {
-                    Toggle("Use this server's tmux config", isOn: usesTmuxConfigBinding)
-                        .tint(VoiceMuxAccent.fill)
-                        .accessibilityIdentifier("server.usesTmuxConfig")
-                } footer: {
-                    Text(
-                        "Theme, font and other settings from the server's @voicemux tmux options. "
-                            + "What you change in Settings on this iPhone still wins."
-                    )
-                        .font(VoiceMuxFont.footnote)
-                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                }
-                .connectionSetupListRowSurface()
+                if showsAuthenticationFields {
+                    Section {
+                        authenticationMethodPicker
 
-                Section {
-                    advancedToggleRow
-                    if isAdvancedShown {
-                        tmuxExecutableInputRow()
-                    }
-                } footer: {
-                    if isAdvancedShown {
-                        Text("Leave the path empty to find it automatically.")
+                        switch draft.authenticationKind {
+                        case .password:
+                            passwordInputRow(validationMessage: validation.password)
+                        case .privateKey:
+                            privateKeyInputRows()
+                        case .none:
+                            tailscaleAuthenticationRow()
+                        }
+                    } header: {
+                        Text("Authentication")
                             .font(VoiceMuxFont.footnote)
                             .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     }
+                    .connectionSetupListRowSurface()
                 }
-                .connectionSetupListRowSurface()
-            } else if showsSessionFields {
-                Section {
-                    sessionNameInputRow(title: "Name")
-                } header: {
-                    Text("Session")
-                        .font(VoiceMuxFont.footnote)
-                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                } footer: {
-                    Text(sessionSectionFooter)
-                        .font(VoiceMuxFont.footnote)
-                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+
+                if showsEditableServerFields {
+                    Section {
+                        Toggle("Use this server's tmux config", isOn: usesTmuxConfigBinding)
+                            .tint(VoiceMuxAccent.fill)
+                            .accessibilityIdentifier("server.usesTmuxConfig")
+                    } footer: {
+                        Text(
+                            "Theme, font and other settings from the server's @voicemux tmux options. "
+                                + "What you change in Settings on this iPhone still wins."
+                        )
+                            .font(VoiceMuxFont.footnote)
+                            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                    }
+                    .connectionSetupListRowSurface()
+
+                    Section {
+                        advancedToggleRow
+                        if isAdvancedShown {
+                            tmuxExecutableInputRow()
+                                .id(Self.advancedPathRowID)
+                        }
+                    } footer: {
+                        if isAdvancedShown {
+                            Text("Leave the path empty to find it automatically.")
+                                .font(VoiceMuxFont.footnote)
+                                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                        }
+                    }
+                    .connectionSetupListRowSurface()
+                } else if showsSessionFields {
+                    Section {
+                        sessionNameInputRow(title: "Name")
+                    } header: {
+                        Text("Session")
+                            .font(VoiceMuxFont.footnote)
+                            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                    } footer: {
+                        Text(sessionSectionFooter)
+                            .font(VoiceMuxFont.footnote)
+                            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                    }
+                    .connectionSetupListRowSurface()
                 }
-                .connectionSetupListRowSurface()
+            })
+            // Advanced opens below the fold, the keyboard gone: its path is brought into view.
+            .onChange(of: isAdvancedShown) { _, isShown in
+                guard isShown else { return }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(250))
+                    withAnimation { proxy.scrollTo(Self.advancedPathRowID, anchor: .bottom) }
+                }
             }
-        })
+        }
         .disabled(isActionInProgress)
         .connectionSetupChrome(usesLibraryChrome: showsEditableServerFields)
         .onAppear {
@@ -4308,6 +4319,8 @@ struct ConnectionSetupView: View {
     /// fields; a disclosure group would indent them as if they were nested.
     private var advancedToggleRow: some View {
         Button {
+            // The keyboard goes, so what opens isn't under it; `body` scrolls it into view.
+            releaseKeyboard()
             withAnimation {
                 // A collapse is ignored while a path's problem holds Advanced open, so correcting the
                 // path doesn't close it mid-edit.
@@ -4581,6 +4594,14 @@ struct ConnectionSetupView: View {
         return FieldNote(text: "Using \(found)")
     }
 
+    static let advancedPathRowID = "connection.advanced.path"
+
+    /// A tap on a control rather than a field takes the keyboard down, so what it shows isn't under it.
+    private func releaseKeyboard() {
+        focusedField = nil
+        dismissKeyboard()
+    }
+
     private func tmuxExecutableInputRow() -> some View {
         textInputRow(
             title: "tmux Executable Path",
@@ -4674,8 +4695,24 @@ struct ConnectionSetupView: View {
         Binding(
             get: { draft[keyPath: keyPath] },
             set: { newValue in
+                // A host never has a space, nor a port a letter: they don't go in.
+                let kept = switch keyPath {
+                case \.host: TmuxConnectionDraft.hostInput(newValue)
+                case \.port: TmuxConnectionDraft.portInput(newValue)
+                default: newValue
+                }
                 onChange { draft in
                     draft[keyPath: keyPath] = newValue
+                }
+                // A field shows what was typed until its text changes: what was typed goes in first, then a frame
+                // later what is kept, so the field drops the space or the letter as well.
+                if kept != newValue {
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(50))
+                        onChange { draft in
+                            draft[keyPath: keyPath] = kept
+                        }
+                    }
                 }
             }
         )
@@ -4728,6 +4765,7 @@ struct ConnectionSetupView: View {
         Binding(
             get: { draft.usesTmuxConfig },
             set: { newValue in
+                releaseKeyboard()
                 onChange { draft in
                     draft.usesTmuxConfig = newValue
                 }
@@ -4741,6 +4779,8 @@ struct ConnectionSetupView: View {
             set: { newValue in
                 privateKeyImportError = nil
                 publicKeyCopyMessage = nil
+                // A control, not a field: the keyboard goes, so what the method shows below isn't under it.
+                releaseKeyboard()
                 onChange { draft in
                     draft.authenticationKind = newValue
                 }
@@ -5238,6 +5278,7 @@ struct ConnectionSetupView: View {
     private func copyPublicKey(_ publicKeyLine: String) {
         UIPasteboard.general.string = publicKeyLine
         publicKeyCopyMessage = "Copied"
+        releaseKeyboard()
         Haptic.tap()
     }
 

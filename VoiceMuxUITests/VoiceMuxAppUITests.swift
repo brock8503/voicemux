@@ -492,6 +492,42 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
+    /// Advanced, a control and not a field, takes the keyboard down as it opens, and its path comes into view rather
+    /// than opening under the keyboard. The port takes only digits and the host no spaces.
+    func testAdvancedOpensClearOfTheKeyboard() {
+        launchSimulatorApp()
+        openConnectionSetup()
+        let name = app.textFields["connection.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForKeyboardFocus(name), "New Server opened without the keyboard")
+
+        let host = app.textFields["connection.host"]
+        tapFormField(host)
+        host.typeText("bad host")
+        XCTAssertTrue(host.waitForValue("badhost", timeout: 3), "the host took a space: \(String(describing: host.value))")
+        let port = app.textFields["connection.port"]
+        tapFormField(port)
+        port.typeText("22x")
+        XCTAssertTrue(port.waitForValue("22", timeout: 3), "the port took a letter: \(String(describing: port.value))")
+
+        // Above the keyboard, where it can be tapped.
+        let advanced = app.buttons["Advanced"]
+        let keyboardTop = app.keyboards.firstMatch.frame.minY
+        for _ in 0..<6 where !advanced.exists || advanced.frame.maxY > keyboardTop - 8 {
+            app.swipeUp()
+        }
+        advanced.tap()
+        XCTAssertTrue(advanced.waitForValue("Expanded", timeout: 2), "Advanced didn't open")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "the keyboard stayed up over Advanced")
+        let executable = app.textFields["connection.tmux-executable"]
+        XCTAssertTrue(executable.waitForExistence(timeout: 2))
+        let inView = NSPredicate { _, _ in executable.isHittable && executable.frame.maxY <= self.app.windows.firstMatch.frame.maxY }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: inView, object: nil)], timeout: 3), .completed,
+            "Advanced's path isn't in view: \(executable.frame)"
+        )
+    }
+
     /// Save stays disabled while the tmux path is invalid, so the path's
     /// problem shows as it is typed and Advanced can't be collapsed over it.
     func testInvalidTmuxPathKeepsAdvancedOpen() {

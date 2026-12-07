@@ -618,6 +618,24 @@ struct TmuxConnectionDraft: Equatable, Sendable {
     static let defaultPort = 22
 
     /// The port the draft connects on: 22 while the field is empty, nil when it isn't a port.
+    /// What a host field holds: a host name, an IPv4 or IPv6 address (bracketed, with a zone), never a space.
+    static func isPlausibleHost(_ host: String) -> Bool {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: ".-_:[]%"))
+        return !host.isEmpty && host.unicodeScalars.allSatisfy(allowed.contains)
+    }
+
+    static let hostHint = "Enter a host name or IP address, such as example.com or 192.168.1.10."
+
+    /// The host field as typed, without the spaces a host never has.
+    static func hostInput(_ text: String) -> String {
+        text.filter { !$0.isWhitespace }
+    }
+
+    /// The port field as typed, digits only.
+    static func portInput(_ text: String) -> String {
+        text.filter(\.isASCII).filter(\.isNumber)
+    }
+
     var resolvedPort: Int? {
         let trimmed = port.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return Self.defaultPort }
@@ -835,13 +853,14 @@ enum TmuxConnectionDraftValidator {
         let keyIsMissing = key.privateKeyPEM.isEmpty && key.secureEnclaveKey == nil
         let needed = [
             validation.displayName.map { _ in "a name" },
-            validation.host.map { _ in "a host" },
+            draft.host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "a host" : nil,
             validation.username.map { _ in "a user" },
             validation.password.map { _ in "a password" },
             keyIsMissing ? validation.privateKey.map { _ in "a private key" } : nil,
             validation.privateKeyPassphrase.map { _ in "the key's passphrase" },
         ].compactMap { $0 }
         let problems = [
+            draft.host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : validation.host,
             validation.port,
             keyIsMissing ? nil : validation.privateKey,
             validation.tmuxExecutablePath,
@@ -878,11 +897,14 @@ enum TmuxConnectionDraftValidator {
 
         if host.isEmpty {
             validation.host = "IP or hostname is required."
+        } else if !TmuxConnectionDraft.isPlausibleHost(host) {
+            validation.host = TmuxConnectionDraft.hostHint
         }
 
-        guard let port = draft.resolvedPort else {
-            validation.port = "Port must be between 1 and 65535."
-            return .invalid(validation)
+        // The rest is checked too, so the form says everything that's missing, not only the port.
+        let port = draft.resolvedPort
+        if port == nil {
+            validation.port = "Port must be a number from 1 to 65535."
         }
 
         let serverID = existingServerID ?? draft.serverID
@@ -923,7 +945,7 @@ enum TmuxConnectionDraftValidator {
             credential = .none
         }
 
-        guard validation.isValid else {
+        guard validation.isValid, let port else {
             return .invalid(validation)
         }
 
