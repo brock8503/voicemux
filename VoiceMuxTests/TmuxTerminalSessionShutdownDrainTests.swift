@@ -567,6 +567,54 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// With a kit whose frames carry the scroll state they were drawn at (`GhosttyFrameRows.scroll`, version 2), a rest
+    /// in the grid moves only with a frame, by the rows it shows pushed into the history since the frame before it:
+    /// not on the terminal's newer state, not with a frame drawn before the rows, and not after a fallback's wait. A
+    /// frame that shows rows before the terminal's state is read moves it at once, rather than a frame or a fallback
+    /// later (the soak's forward catch-ups of 120 to 180 ms).
+    func testARestInTheGridMovesWithTheFrameWhoseScrollStateShowsTheRowsPushedIntoTheHistory() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow)
+        surface.updateGridScroll { grid in
+            grid.take(targetRows: 20)
+            return grid.rest(atRows: 10, targetRows: 20)
+        }
+        let before = surface.scrollState
+        XCTAssertFalse(surface.rendererShowedFrame(scroll: before))
+        XCTAssertEqual(surface.gridScroll.restRows, 10)
+
+        let output = (1...3).map { "%output %0 more \($0)\\015\\012\n" }.joined()
+        fixture.session.controller.pump(Data(output.utf8))
+        for _ in 0..<3 { await drain(fixture.session.controller) }
+        surface.terminalDidChange()
+        let after = surface.scrollState
+        XCTAssertEqual(after.maxRow, before.maxRow + 3)
+        XCTAssertEqual(surface.gridScroll.restRows, 10, "the terminal's state moved the rest")
+        XCTAssertFalse(surface.rendererShowedFrame(scroll: before), "a frame drawn before the rows moved the rest")
+        XCTAssertEqual(surface.gridScroll.restRows, 10)
+        try await Task.sleep(for: .seconds(GhosttyManagedSurface.historyFrameFallback * 3))
+        XCTAssertEqual(surface.gridScroll.restRows, 10, "a fallback moved the rest that a frame moves")
+        XCTAssertTrue(surface.rendererShowedFrame(scroll: after))
+        XCTAssertEqual(surface.gridScroll.restRows, 7, "the rest didn't go up with the rows the frame shows")
+        XCTAssertFalse(surface.rendererShowedFrame(scroll: after), "the same rows moved the rest again")
+
+        // The frame comes before the terminal's state is read: the rest moves with it, and the read moves it no more.
+        let ahead = GhosttySurfaceScrollState(total: after.total + 2, offset: after.offset + 2, len: after.len, cellOffset: 0)
+        XCTAssertTrue(surface.rendererShowedFrame(scroll: ahead))
+        XCTAssertEqual(surface.gridScroll.restRows, 5)
+        fixture.session.controller.pump(Data("%output %0 one\\015\\012\n%output %0 two\\015\\012\n".utf8))
+        for _ in 0..<3 { await drain(fixture.session.controller) }
+        surface.terminalDidChange()
+        XCTAssertEqual(surface.scrollState.maxRow, ahead.maxRow)
+        try await Task.sleep(for: .seconds(GhosttyManagedSurface.historyFrameFallback * 3))
+        XCTAssertEqual(surface.gridScroll.restRows, 5, "the terminal's state moved the rest the frame had moved")
+        await fixture.session.shutdown()
+    }
+
     /// Ink clears its screen and history before it reprints. A full clear of the pane on screen, at its bottom,
     /// holds the frame it showed over the reprint as a `clear` hold, logged as `pane.cleared`; ordinary output
     /// holds nothing. A pane scrolled up starts none (that is the held place's job), and neither does a clear that

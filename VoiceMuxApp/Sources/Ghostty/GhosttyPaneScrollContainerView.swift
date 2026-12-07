@@ -1546,9 +1546,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             }
         }
 #endif
-        // Rows pushed into the history move a rest in the grid with this frame, which draws them moved.
-        surface?.rendererShowedFrame()
         let data = layer.value(forKey: GhosttyFrameRows.layerKey) as? Data
+        // Rows pushed into the history move a rest in the grid with this frame, which draws them moved: by the scroll
+        // state it was drawn at, when the kit sends it with the frame's rows (set before the frame's contents).
+        surface?.rendererShowedFrame(scroll: data.flatMap { try? GhosttyFrameRows($0) }?.scroll)
         guard data != lastFrameRowsData else { return }
         lastFrameRowsData = data
         guard !isActiveViewportScrollInteraction else { return }

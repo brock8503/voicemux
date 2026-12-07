@@ -593,10 +593,11 @@ final class GhosttyManagedSurface {
         if routeChanged {
             // Another screen (the alternate one) or a mouse mode: the bottom is followed again.
             gridScroll.reset()
-        } else if scrollState.offset >= scrollState.maxRow, state.scrollState.offset >= state.scrollState.maxRow,
-                  state.scrollState.maxRow > scrollState.maxRow {
+        } else if shownFrameScroll == nil, scrollState.offset >= scrollState.maxRow,
+                  state.scrollState.offset >= state.scrollState.maxRow, state.scrollState.maxRow > scrollState.maxRow {
             // Rows went into the history from the grid's top: a rest in the grid goes up with what it showed, with
-            // the frame that shows them.
+            // the frame that shows them. A kit whose frames carry their scroll state moves it with the frame alone
+            // (`rendererShowedFrame(scroll:)`); this one's frames don't say which of them shows the rows.
             let generation = gridScroll.historyGrewBeforeFrame(byRows: state.scrollState.maxRow - scrollState.maxRow)
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.historyFrameFallback) { [weak self] in
                 MainActor.assumeIsolated {
@@ -1326,13 +1327,29 @@ final class GhosttyManagedSurface {
 
     /// A frame of the renderer's is on screen, in the main-thread step that set it: rows pushed into the history
     /// before it move a rest in the tall grid with it, and the pane's scroll container shows that in the same step.
-    /// True when the rest moved.
+    /// `scroll` is the scroll state the frame was drawn at (`GhosttyFrameRows.scroll`, nil from a kit that doesn't
+    /// send it): the rest then moves by the rows this frame shows pushed into the history since the frame before it,
+    /// neither before the frame that shows them nor after it. Without it, by the rows Ghostty's state had pushed
+    /// there when it was last read (`refreshInteractionState`). True when the rest moved.
     @discardableResult
-    func rendererShowedFrame() -> Bool {
-        guard gridScroll.frameShown() else { return false }
-        showGridRestMoved("frame")
+    func rendererShowedFrame(scroll: GhosttySurfaceScrollState? = nil) -> Bool {
+        guard let scroll else {
+            guard gridScroll.frameShown() else { return false }
+            showGridRestMoved("frame")
+            return true
+        }
+        let shown = shownFrameScroll
+        shownFrameScroll = scroll
+        guard let shown, scrollRoute == .viewport, shown.offset >= shown.maxRow, scroll.offset >= scroll.maxRow,
+              scroll.maxRow > shown.maxRow, gridScroll.historyGrew(byRows: scroll.maxRow - shown.maxRow)
+        else { return false }
+        showGridRestMoved("frameScroll")
         return true
     }
+
+    /// The scroll state of the last frame on screen that carried one. Once one has, only frames move a rest in the
+    /// grid for rows pushed into the history.
+    private var shownFrameScroll: GhosttySurfaceScrollState?
 
     /// How long rows pushed into the history wait for a frame to show them before a rest moves without one.
     static let historyFrameFallback: TimeInterval = 0.1
