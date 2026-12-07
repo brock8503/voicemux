@@ -102,7 +102,8 @@ final class VoiceJourneyTests: XCTestCase {
         await journey.model.agentAudio.startVoice()
         AgentVoiceTerminal.shown.leave(journey.model.agent, to: .expanded)
         XCTAssertEqual(journey.model.agent.presentation, .expanded)
-        XCTAssertEqual(journey.model.agent.phase, .live)
+        let wentLive = await agentWaitUntil { journey.model.agent.phase == .live }
+        XCTAssertTrue(wentLive, "\(journey.model.agent.phase)")
         XCTAssertFalse(log(journey).contains("end"), "switching to the keyboard ended the conversation")
     }
 

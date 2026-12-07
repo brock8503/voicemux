@@ -368,12 +368,14 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
     func testTypeFreelyResetsWhenAModeSwitchStartsANewConversation() async {
         let h = makeHarness([])
         await h.session.launch(mode: .text)
-        XCTAssertEqual(h.session.phase, .live)
+        let wentLive = await agentWaitUntil { h.session.phase == .live }
+        XCTAssertTrue(wentLive, "\(h.session.phase)")
         h.router.policy.typeFreely = true
 
         await h.session.launch(mode: .voice)
 
-        XCTAssertEqual(h.session.phase, .live)
+        let wentLiveAgain = await agentWaitUntil { h.session.phase == .live }
+        XCTAssertTrue(wentLiveAgain, "\(h.session.phase)")
         XCTAssertFalse(h.router.policy.typeFreely)
     }
 

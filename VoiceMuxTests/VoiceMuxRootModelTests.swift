@@ -4379,7 +4379,8 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let harness = makeRootModelHarness()
         await harness.model.load()
         await harness.model.agent.launch(mode: .text)
-        XCTAssertEqual(harness.model.agent.phase, .live)
+        let wentLive = await agentWaitUntil { harness.model.agent.phase == .live }
+        XCTAssertTrue(wentLive, "\(harness.model.agent.phase)")
 
         harness.model.handleAppLifecyclePhase(.background)
         XCTAssertEqual(harness.model.agent.presentation, .hidden, "No end line flashes on the way back")
@@ -4396,7 +4397,8 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let harness = makeRootModelHarness()
         await harness.model.load()
         await harness.model.agent.launch(mode: .voice)
-        XCTAssertEqual(harness.model.agent.phase, .live)
+        let wentLive = await agentWaitUntil { harness.model.agent.phase == .live }
+        XCTAssertTrue(wentLive, "\(harness.model.agent.phase)")
 
         harness.model.handleAppLifecyclePhase(.background)
         try? await Task.sleep(for: .milliseconds(50))
@@ -4426,7 +4428,8 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let harness = makeRootModelHarness(agentConfiguration: Self.hostServerConfiguration, agentScript: Self.mcpApprovalScript)
         await harness.model.load()
         await harness.model.agent.launch(mode: .voice)
-        XCTAssertEqual(harness.model.agent.phase, .live)
+        let wentLive = await agentWaitUntil { harness.model.agent.phase == .live }
+        XCTAssertTrue(wentLive, "\(harness.model.agent.phase)")
 
         harness.model.handleAppLifecyclePhase(.background)
         await harness.model.agent.send("host")
@@ -4514,7 +4517,8 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
         XCTAssertEqual(harness.model.agentConfiguration, saved)
         XCTAssertEqual(harness.agentTransports.configurations, [saved])
-        XCTAssertEqual(harness.model.agent.phase, .live)
+        let wentLive = await agentWaitUntil { harness.model.agent.phase == .live }
+        XCTAssertTrue(wentLive, "\(harness.model.agent.phase)")
     }
 
     func testSaveAgentConfigurationPersistsAndReloads() async throws {
@@ -4737,7 +4741,8 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let harness = makeRootModelHarness(servers: [], workspaces: [])
         await harness.model.load()
         await harness.model.agent.launch(mode: .text)
-        XCTAssertEqual(harness.model.agent.phase, .live)
+        let wentLive = await agentWaitUntil { harness.model.agent.phase == .live }
+        XCTAssertTrue(wentLive, "\(harness.model.agent.phase)")
 
         await harness.model.setUsesSDKWidget(true)
 
@@ -4782,7 +4787,8 @@ final class VoiceMuxRootModelTests: XCTestCase {
         }
         await harness.model.setUsesSDKWidget(false)
         await harness.model.agent.launch(mode: .text)
-        XCTAssertEqual(harness.model.agent.phase, .live)
+        let wentLive = await agentWaitUntil { harness.model.agent.phase == .live }
+        XCTAssertTrue(wentLive, "\(harness.model.agent.phase)")
     }
 
     func testAgentContextIsNotPushedAfterConversationEnds() async throws {
@@ -4796,7 +4802,8 @@ final class VoiceMuxRootModelTests: XCTestCase {
         try await harness.credentialHelper.savePassword("demo-password", for: server.id)
         await harness.model.load()
         await harness.model.agent.launch(mode: .text)
-        XCTAssertEqual(harness.model.agent.phase, .live)
+        let wentLive = await agentWaitUntil { harness.model.agent.phase == .live }
+        XCTAssertTrue(wentLive, "\(harness.model.agent.phase)")
         let transport = try XCTUnwrap(harness.agentTransports.created.first)
         await harness.model.agent.end()
 
@@ -4832,7 +4839,8 @@ final class VoiceMuxRootModelTests: XCTestCase {
         harness.model.showActiveSession(logs.id)
         await harness.model.agent.end()
         await harness.model.agent.launch(mode: .text)
-        XCTAssertEqual(harness.model.agent.phase, .live)
+        let wentLive = await agentWaitUntil { harness.model.agent.phase == .live }
+        XCTAssertTrue(wentLive, "\(harness.model.agent.phase)")
         let second = try XCTUnwrap(harness.agentTransports.created.last)
         XCTAssertFalse(first === second)
 

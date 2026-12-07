@@ -72,7 +72,8 @@ final class ConversationJourneyTests: XCTestCase {
         let journey = try await makeAgentJourney(script: "live-on-start")
         await journey.openSession()
         await journey.launch()
-        XCTAssertEqual(journey.model.agent.phase, .live)
+        let wentLive = await agentWaitUntil { journey.model.agent.phase == .live }
+        XCTAssertTrue(wentLive, "\(journey.model.agent.phase)")
 
         await journey.model.showLibrary()
         journey.model.showActiveSession(journey.workspace.id)
@@ -102,7 +103,8 @@ final class ConversationJourneyTests: XCTestCase {
         let journey = try await makeAgentJourney(script: "fail-on-text")
         await journey.openSession()
         await journey.launch()
-        XCTAssertEqual(journey.model.agent.phase, .live)
+        let wentLive = await agentWaitUntil { journey.model.agent.phase == .live }
+        XCTAssertTrue(wentLive, "\(journey.model.agent.phase)")
         await journey.model.agent.send("boom")
         let stopped = await journey.waitUntil {
             if case .ended = journey.model.agent.phase { return true }

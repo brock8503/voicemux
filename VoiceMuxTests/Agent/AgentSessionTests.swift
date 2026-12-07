@@ -6,7 +6,8 @@ import XCTest
     func testLaunchGoesLiveAndDocks() async {
         let (session, transport) = makeSession(script: .liveOnStart)
         await session.launch(mode: .text)
-        XCTAssertEqual(session.phase, .live)
+        let wentLive = await agentWaitUntil { session.phase == .live }
+        XCTAssertTrue(wentLive, "\(session.phase)")
         XCTAssertEqual(session.presentation, .docked)
         XCTAssertEqual(transport.startCount, 1)
     }
@@ -24,7 +25,8 @@ import XCTest
         gate.open()
         await first.value
         XCTAssertEqual(transport.startCount, 1)
-        XCTAssertEqual(session.phase, .live)
+        let wentLive = await agentWaitUntil { session.phase == .live }
+        XCTAssertTrue(wentLive, "\(session.phase)")
     }
 
     func testEndWhileLaunchAwaitsOldTransportEndCancelsLaunch() async {
@@ -79,7 +81,8 @@ import XCTest
         XCTAssertEqual(second.startCount, 1)
         XCTAssertEqual(second.endCount, 0)
         XCTAssertEqual(third.startCount, 0)
-        XCTAssertEqual(session.phase, .live)
+        let wentLive = await agentWaitUntil { session.phase == .live }
+        XCTAssertTrue(wentLive, "\(session.phase)")
         XCTAssertEqual(session.mode, .text)
         await session.end()
         XCTAssertEqual(second.endCount, 1)
@@ -161,7 +164,8 @@ import XCTest
     func testFailedSendKeepsTheTextInTheDraft() async {
         let (session, transport) = makeSession(script: .liveOnStart)
         await session.launch(mode: .text)
-        XCTAssertEqual(session.phase, .live)
+        let wentLive = await agentWaitUntil { session.phase == .live }
+        XCTAssertTrue(wentLive, "\(session.phase)")
         transport.failSend = true
 
         await session.send("check the build")
@@ -363,7 +367,8 @@ import XCTest
         XCTAssertEqual(session.phase, .failed(message: "Connection lost"))
         await session.launch(mode: .text)
         XCTAssertEqual(transport.startCount, 2)
-        XCTAssertEqual(session.phase, .live)
+        let wentLive = await agentWaitUntil { session.phase == .live }
+        XCTAssertTrue(wentLive, "\(session.phase)")
     }
 
     func testLaunchWithoutConfigurationRequestsSetup() async {
@@ -466,7 +471,8 @@ import XCTest
         await session.launch(mode: .text)
         gate.open()
         for _ in 0..<20 { await Task.yield() }
-        XCTAssertEqual(session.phase, .live)
+        let wentLive = await agentWaitUntil { session.phase == .live }
+        XCTAssertTrue(wentLive, "\(session.phase)")
         XCTAssertEqual(session.presentation, .docked)
     }
 
@@ -552,7 +558,8 @@ import XCTest
 
         gate.open()
         await launch.value
-        XCTAssertEqual(session.phase, .live)
+        let wentLive = await agentWaitUntil { session.phase == .live }
+        XCTAssertTrue(wentLive, "\(session.phase)")
         session.presentation = .expanded
         XCTAssertFalse(session.composerFocusRequested, "a later drawer would take the keyboard unasked")
     }

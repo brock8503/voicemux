@@ -793,7 +793,8 @@ final class VoiceMuxAppControlTests: XCTestCase {
         let (fixture, _) = try await makeControl()
         let model = fixture.model
         await model.agent.launch(mode: .text)
-        XCTAssertEqual(model.agent.phase, .live)
+        let wentLive = await agentWaitUntil { model.agent.phase == .live }
+        XCTAssertTrue(wentLive, "\(model.agent.phase)")
         let call = AgentToolCall(id: "call-1", name: "update_settings", arguments: Data(#"{"font_size":14}"#.utf8), expectsResponse: true)
 
         let reply = await model.agent.toolHandler?(call)

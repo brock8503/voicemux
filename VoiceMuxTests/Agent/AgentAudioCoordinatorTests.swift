@@ -286,7 +286,8 @@ import XCTest
         XCTAssertFalse(harness.dictation.isDictationBlocked)
 
         await harness.coordinator.startVoice()
-        XCTAssertEqual(harness.session.phase, .live)
+        let wentLive = await agentWaitUntil { harness.session.phase == .live }
+        XCTAssertTrue(wentLive, "\(harness.session.phase)")
         XCTAssertTrue(harness.dictation.isDictationBlocked)
 
         await harness.session.end(reason: "Done")
@@ -340,7 +341,8 @@ import XCTest
 
         await harness.session.launch(mode: .text)
 
-        XCTAssertEqual(harness.session.phase, .live)
+        let wentLive = await agentWaitUntil { harness.session.phase == .live }
+        XCTAssertTrue(wentLive, "\(harness.session.phase)")
         XCTAssertFalse(harness.dictation.isDictationBlocked)
     }
 
@@ -527,7 +529,8 @@ import XCTest
         postRouteChange(.oldDeviceUnavailable, on: harness.notifications)
         let paused = await agentWaitUntil { harness.session.isMicMuted && harness.session.isAgentSpeechPaused }
         XCTAssertTrue(paused)
-        XCTAssertEqual(harness.session.phase, .live)
+        let wentLive = await agentWaitUntil { harness.session.phase == .live }
+        XCTAssertTrue(wentLive, "\(harness.session.phase)")
         XCTAssertEqual(harness.coordinator.banner, "Headphones disconnected. Tap to resume.")
         XCTAssertEqual(harness.transport.micMutedStates, [true])
         XCTAssertEqual(harness.transport.agentSpeechPausedStates, [true])

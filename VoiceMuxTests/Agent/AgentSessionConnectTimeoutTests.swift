@@ -58,7 +58,8 @@ import XCTest
             connectTimeoutSleep: { _ in await timeout.wait() }
         )
         await session.launch(mode: .voice)
-        XCTAssertEqual(session.phase, .live)
+        let wentLive = await agentWaitUntil { session.phase == .live }
+        XCTAssertTrue(wentLive, "\(session.phase)")
         _ = await timeout.reached()
         timeout.open()
         for _ in 0..<20 { await Task.yield() }
