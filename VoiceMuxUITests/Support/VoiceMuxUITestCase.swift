@@ -146,10 +146,16 @@ class VoiceMuxUITestCase: XCTestCase {
         return reached()
     }
 
-    /// Where Settings' first row is, to tell whether a drag moved the form.
+    /// Where Settings' first row is, and the first and last text the form holds, to tell whether a drag moved the
+    /// form. The row alone can read the same after a drag that moved it: on iOS 18 a row has no identifier or
+    /// label, and the next one can sit where it was.
     private func settingsFormMark() -> String {
         let row = settingsForm.cells.firstMatch
         guard row.exists else { return "" }
-        return "\(row.identifier)|\(row.label)|\(Int(row.frame.minY))"
+        let texts = settingsForm.staticTexts
+        let count = texts.count
+        let first = count > 0 ? texts.element(boundBy: 0).label : ""
+        let last = count > 0 ? texts.element(boundBy: count - 1).label : ""
+        return "\(row.identifier)|\(row.label)|\(Int(row.frame.minY))|\(first)|\(last)"
     }
 }
