@@ -456,6 +456,85 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         XCTAssertFalse(grid.historyGrew(byRows: 3), "following, the rest is the bottom")
     }
 
+    /// Rows pushed into the history seen in Ghostty's state move a rest only with the next frame, which draws them
+    /// moved. A place the user or a reset sets before it stands; under a held redraw frame they wait for its end.
+    func testRowsPushedIntoTheHistoryMoveARestWithTheNextFrame() {
+        var grid = GhosttyPaneGridScroll()
+        grid.take(targetRows: 50)
+        grid.rest(atRows: 10, targetRows: 50)
+        grid.historyGrewBeforeFrame(byRows: 3)
+        XCTAssertEqual(grid.restRows, 10, "the rest moved before the frame")
+        grid.historyGrewBeforeFrame(byRows: 1)
+        XCTAssertTrue(grid.frameShown())
+        XCTAssertEqual(grid.restRows, 6)
+        XCTAssertFalse(grid.frameShown(), "a second frame moved the rest again")
+
+        var placed = grid
+        placed.historyGrewBeforeFrame(byRows: 2)
+        placed.rest(atRows: 4, targetRows: 50)
+        XCTAssertFalse(placed.frameShown())
+        XCTAssertEqual(placed.restRows, 4, "the frame moved the user's new place")
+
+        var reset = grid
+        reset.historyGrewBeforeFrame(byRows: 2)
+        reset.reset()
+        XCTAssertFalse(reset.frameShown())
+        XCTAssertNil(reset.restRows)
+
+        var held = grid
+        held.historyGrewBeforeFrame(byRows: 2)
+        held.freeze()
+        XCTAssertFalse(held.frameShown(), "a frame under the hold moved the rest")
+        XCTAssertEqual(held.restRows, 6)
+        XCTAssertTrue(held.thaw())
+        XCTAssertEqual(held.restRows, 4)
+
+        var following = GhosttyPaneGridScroll()
+        following.take(targetRows: 50)
+        following.historyGrewBeforeFrame(byRows: 2)
+        XCTAssertFalse(following.frameShown(), "following, the rest is the bottom")
+    }
+
+    /// The frame and the fallback for rows pushed into the history race on main. Whichever comes first moves the rest
+    /// once; the other moves nothing. An older growth's fallback leaves a later growth for its own frame, and drops
+    /// none of it.
+    func testTheFrameAndTheFallbackMoveARestOnceWhicheverComesFirst() {
+        var start = GhosttyPaneGridScroll()
+        start.take(targetRows: 50)
+        start.rest(atRows: 20, targetRows: 50)
+
+        var frameFirst = start
+        let first = frameFirst.historyGrewBeforeFrame(byRows: 3)
+        XCTAssertTrue(frameFirst.frameShown())
+        XCTAssertFalse(frameFirst.fallbackElapsed(generation: first))
+        XCTAssertEqual(frameFirst.restRows, 17)
+
+        var fallbackFirst = start
+        let only = fallbackFirst.historyGrewBeforeFrame(byRows: 3)
+        XCTAssertTrue(fallbackFirst.fallbackElapsed(generation: only))
+        XCTAssertFalse(fallbackFirst.frameShown())
+        XCTAssertEqual(fallbackFirst.restRows, 17)
+
+        var staleAfterFrame = start
+        let older = staleAfterFrame.historyGrewBeforeFrame(byRows: 3)
+        XCTAssertTrue(staleAfterFrame.frameShown())
+        let newer = staleAfterFrame.historyGrewBeforeFrame(byRows: 2)
+        XCTAssertFalse(staleAfterFrame.fallbackElapsed(generation: older), "an older fallback moved the later rows")
+        XCTAssertEqual(staleAfterFrame.restRows, 17)
+        XCTAssertTrue(staleAfterFrame.frameShown())
+        XCTAssertFalse(staleAfterFrame.fallbackElapsed(generation: newer))
+        XCTAssertEqual(staleAfterFrame.restRows, 15)
+
+        var twoBeforeAFrame = start
+        let one = twoBeforeAFrame.historyGrewBeforeFrame(byRows: 3)
+        let two = twoBeforeAFrame.historyGrewBeforeFrame(byRows: 2)
+        XCTAssertFalse(twoBeforeAFrame.fallbackElapsed(generation: one))
+        XCTAssertEqual(twoBeforeAFrame.restRows, 20)
+        XCTAssertTrue(twoBeforeAFrame.fallbackElapsed(generation: two))
+        XCTAssertEqual(twoBeforeAFrame.restRows, 15, "a growth was dropped or applied twice")
+        XCTAssertFalse(twoBeforeAFrame.frameShown())
+    }
+
     /// A clear or tmux's new size under a held redraw frame: the travel and the rest, which place the held picture,
     /// stay as they are until the hold ends, so the picture doesn't move under it. Then the reset applies and the
     /// next frame sets the travel.

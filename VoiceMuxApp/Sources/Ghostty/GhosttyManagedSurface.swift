@@ -595,8 +595,15 @@ final class GhosttyManagedSurface {
             gridScroll.reset()
         } else if scrollState.offset >= scrollState.maxRow, state.scrollState.offset >= state.scrollState.maxRow,
                   state.scrollState.maxRow > scrollState.maxRow {
-            // Rows went into the history from the grid's top: a rest in the grid goes up with what it showed.
-            gridScroll.historyGrew(byRows: state.scrollState.maxRow - scrollState.maxRow)
+            // Rows went into the history from the grid's top: a rest in the grid goes up with what it showed, with
+            // the frame that shows them.
+            let generation = gridScroll.historyGrewBeforeFrame(byRows: state.scrollState.maxRow - scrollState.maxRow)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.historyFrameFallback) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.gridScroll.fallbackElapsed(generation: generation) else { return }
+                    self.showGridRestMoved("fallback")
+                }
+            }
         }
         scrollState = state.scrollState
         scrollRoute = state.scrollRoute
@@ -1315,6 +1322,27 @@ final class GhosttyManagedSurface {
         let changed = change(&gridScroll)
         if changed { onScrollPositionChange?() }
         return changed
+    }
+
+    /// A frame of the renderer's is on screen, in the main-thread step that set it: rows pushed into the history
+    /// before it move a rest in the tall grid with it, and the pane's scroll container shows that in the same step.
+    /// True when the rest moved.
+    @discardableResult
+    func rendererShowedFrame() -> Bool {
+        guard gridScroll.frameShown() else { return false }
+        showGridRestMoved("frame")
+        return true
+    }
+
+    /// How long rows pushed into the history wait for a frame to show them before a rest moves without one.
+    static let historyFrameFallback: TimeInterval = 0.1
+
+    private func showGridRestMoved(_ by: String) {
+        VoiceMuxLog.debug(.terminal, "grid.restFollowedHistory", [
+            "surface": ghosttyDiagnosticShortID(id), "by": by, "rest": gridScroll.restRows.map(Int.init) ?? -1,
+        ])
+        onScrollStateChange?()
+        onScrollPositionChange?()
     }
 
     /// A clear or tmux's new size for the pane: it follows its bottom again, and the next frame's rows set how far

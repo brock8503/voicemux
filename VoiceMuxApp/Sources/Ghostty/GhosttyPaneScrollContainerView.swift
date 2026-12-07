@@ -343,6 +343,11 @@ struct GhosttyPaneGridScroll: Equatable {
     private var pendingReset = false
     /// Rows pushed into the history under the held frame, which move a rest in the grid at its end.
     private var pendingHistoryRows: UInt64 = 0
+    /// Rows pushed into the history that Ghostty's state has and the frame on screen doesn't yet show
+    /// (`historyGrewBeforeFrame`).
+    private var historyRowsAwaitingFrame: UInt64 = 0
+    /// Counts growths awaiting a frame, so a fallback knows its own.
+    private var historyGeneration: UInt64 = 0
     /// A frame under the held one asked for a travel (`take`): at its end the frame on screen's is taken, as a pane
     /// gone quiet (a shell back from the alternate screen) sends no frame after it.
     private var refusedTake = false
@@ -374,6 +379,7 @@ struct GhosttyPaneGridScroll: Equatable {
     /// reset it takes it.
     @discardableResult
     mutating func rest(atRows: UInt64?, targetRows: UInt64?) -> Bool {
+        historyRowsAwaitingFrame = 0
         let previous = self
         if let targetRows {
             travelRows = atRows == nil && !awaitsRows ? max(travelRows, targetRows) : targetRows
@@ -397,6 +403,7 @@ struct GhosttyPaneGridScroll: Equatable {
     @discardableResult
     mutating func userRest(atRows: UInt64?, targetRows: UInt64?) -> Bool {
         guard isFrozen else { return rest(atRows: atRows, targetRows: targetRows) }
+        historyRowsAwaitingFrame = 0
         let previous = self
         restRows = atRows
         if atRows != nil { slideRestRows = nil }
@@ -428,6 +435,7 @@ struct GhosttyPaneGridScroll: Equatable {
     /// Back to the followed bottom (the scroll to bottom button, input).
     @discardableResult
     mutating func follow() -> Bool {
+        historyRowsAwaitingFrame = 0
         guard restRows != nil || slideRestRows != nil else { return false }
         restRows = nil
         slideRestRows = nil
@@ -438,6 +446,7 @@ struct GhosttyPaneGridScroll: Equatable {
     /// A clear, an alternate screen or a resize: the bottom is followed, and the next frame's rows set the travel.
     @discardableResult
     mutating func reset() -> Bool {
+        historyRowsAwaitingFrame = 0
         let previous = self
         if isFrozen {
             pendingReset = true
@@ -453,6 +462,7 @@ struct GhosttyPaneGridScroll: Equatable {
     /// Back at today's size (the tall screen off, or a factor of 1): nothing travels or rests. True when it changed.
     @discardableResult
     mutating func stopTraveling() -> Bool {
+        historyRowsAwaitingFrame = 0
         let previous = self
         travelRows = 0
         restRows = nil
@@ -466,6 +476,9 @@ struct GhosttyPaneGridScroll: Equatable {
     /// A held redraw frame now covers the pane (`GhosttyManagedSurface`'s redraw hold).
     mutating func freeze() {
         isFrozen = true
+        let rows = historyRowsAwaitingFrame
+        historyRowsAwaitingFrame = 0
+        historyGrew(byRows: rows)
     }
 
     /// The held frame is gone: a reset that came under it applies, or else rows pushed into the history move a rest
@@ -489,6 +502,40 @@ struct GhosttyPaneGridScroll: Equatable {
         pendingReset = false
         pendingHistoryRows = 0
         return asked || previous != (travelRows, restRows, slideRestRows)
+    }
+
+    /// Rows went into the history from the grid's top, as read from Ghostty's state, which has them before its
+    /// renderer draws them: a rest in the grid moves with the next frame (`frameShown`), which shows them moved, or
+    /// when that frame doesn't come (`fallbackElapsed`). Under a held redraw frame they wait for its end, as
+    /// `historyGrew`'s do. Returns the growth's generation, for its fallback.
+    @discardableResult
+    mutating func historyGrewBeforeFrame(byRows rows: UInt64) -> UInt64 {
+        guard restRows != nil, rows > 0 else { return historyGeneration }
+        if isFrozen {
+            historyGrew(byRows: rows)
+        } else {
+            historyRowsAwaitingFrame += rows
+            historyGeneration &+= 1
+        }
+        return historyGeneration
+    }
+
+    /// A frame of the renderer's is on screen: rows pushed into the history before it move a rest now, once. True
+    /// when the rest moved.
+    @discardableResult
+    mutating func frameShown() -> Bool {
+        guard historyRowsAwaitingFrame > 0 else { return false }
+        let rows = historyRowsAwaitingFrame
+        historyRowsAwaitingFrame = 0
+        return historyGrew(byRows: rows)
+    }
+
+    /// No frame came for the growth of `generation`: its rows move a rest now. A later growth has its own fallback, so
+    /// an older one's does nothing, rather than move a rest before the frame that shows the later rows.
+    @discardableResult
+    mutating func fallbackElapsed(generation: UInt64) -> Bool {
+        guard generation == historyGeneration else { return false }
+        return frameShown()
     }
 
     /// Rows went into the history from the grid's top while the user rests in the grid region.
@@ -1454,6 +1501,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// A new frame is on screen. Most frames leave its rows as they were, and change nothing here.
     private func rendererDidPublishFrame() {
         guard let layer = observedRendererLayer else { return }
+        // Rows pushed into the history move a rest in the grid with this frame, which draws them moved.
+        surface?.rendererShowedFrame()
         let data = layer.value(forKey: GhosttyFrameRows.layerKey) as? Data
         guard data != lastFrameRowsData else { return }
         lastFrameRowsData = data

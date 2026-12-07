@@ -528,6 +528,45 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// Rows pushed into the history from the tall grid's top while the user rests in the grid region move the rest
+    /// up with what it showed, but only with the frame that shows them moved: Ghostty's state has them before its
+    /// renderer draws them, and a rest moved on the state alone takes the picture of the old rows up a row for a
+    /// frame (the scroll soak's one-row flash scrolled up under streaming output).
+    func testARestInTheGridMovesWithTheFrameThatShowsTheRowsPushedIntoTheHistory() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow)
+        surface.updateGridScroll { grid in
+            grid.take(targetRows: 20)
+            return grid.rest(atRows: 10, targetRows: 20)
+        }
+        let bottomBefore = surface.scrollState.maxRow
+
+        let output = (1...3).map { "%output %0 more \($0)\\015\\012\n" }.joined()
+        fixture.session.controller.pump(Data(output.utf8))
+        for _ in 0..<3 { await drain(fixture.session.controller) }
+        surface.terminalDidChange()
+        XCTAssertEqual(surface.scrollState.maxRow, bottomBefore + 3)
+        XCTAssertEqual(surface.gridScroll.restRows, 10, "the rest moved before a frame showed the rows moved")
+
+        XCTAssertTrue(surface.rendererShowedFrame())
+        XCTAssertEqual(surface.gridScroll.restRows, 7, "the rest didn't go up with the rows the frame shows")
+        XCTAssertFalse(surface.rendererShowedFrame(), "the next frame moved the rest again")
+
+        // With no frame for them, the rows move the rest after the fallback's wait, once.
+        fixture.session.controller.pump(Data("%output %0 one more\\015\\012\n".utf8))
+        for _ in 0..<3 { await drain(fixture.session.controller) }
+        surface.terminalDidChange()
+        XCTAssertEqual(surface.gridScroll.restRows, 7)
+        try await Task.sleep(for: .seconds(GhosttyManagedSurface.historyFrameFallback * 3))
+        XCTAssertEqual(surface.gridScroll.restRows, 6, "rows no frame showed never moved the rest")
+        XCTAssertFalse(surface.rendererShowedFrame())
+        await fixture.session.shutdown()
+    }
+
     /// Ink clears its screen and history before it reprints. A full clear of the pane on screen, at its bottom,
     /// holds the frame it showed over the reprint as a `clear` hold, logged as `pane.cleared`; ordinary output
     /// holds nothing. A pane scrolled up starts none (that is the held place's job), and neither does a clear that
