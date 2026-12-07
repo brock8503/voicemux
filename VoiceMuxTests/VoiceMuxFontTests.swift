@@ -81,10 +81,11 @@ final class VoiceMuxFontTests: XCTestCase {
         XCTAssertEqual(VoiceMuxFont.uiFont(.body).fontName, "JetBrainsMono-Regular")
     }
 
-    /// The navigation bar's title stops at the system's extra large size, so at the accessibility sizes it
-    /// doesn't truncate between the bar's buttons, while body text goes on growing.
+    /// Intended (user decision, 2026-12-07): the navigation bar's titles stop at the system's extra large size, so
+    /// at the accessibility sizes they don't truncate between the bar's buttons, while body text goes on growing.
+    /// Not a bug to make them scale.
     @MainActor
-    func testBarTitleStopsGrowingAtExtraLarge() {
+    func testNavTitlesStopGrowingAtExtraLarge() {
         VoiceMuxFontScale.shared.update(terminalFontSize: nil)
         let largest = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
         let extraLarge = UIFont.preferredFont(
@@ -101,5 +102,9 @@ final class VoiceMuxFontTests: XCTestCase {
             VoiceMuxFontAppearance.barFont(.headline, compatibleWith: regular).pointSize,
             VoiceMuxFont.uiFont(.headline, compatibleWith: regular).pointSize
         )
+        // The bars draw their titles in it.
+        VoiceMuxFontAppearance.apply()
+        let barTitle = UINavigationBar.appearance().standardAppearance.titleTextAttributes[.font] as? UIFont
+        XCTAssertEqual(barTitle, VoiceMuxFontAppearance.barFont(.headline, weight: .semibold))
     }
 }

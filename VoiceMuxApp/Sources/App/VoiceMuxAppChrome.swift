@@ -321,7 +321,8 @@ enum VoiceMuxFontAppearance {
 
     /// A navigation bar's inline title, subtitle and buttons stop growing at the system's extra large size, as
     /// UIKit's own do: past it, "New Server" and a server's name truncated between the bar's buttons. The large
-    /// content viewer shows them bigger on a long press.
+    /// content viewer shows them bigger on a long press. Deliberate (user decision, 2026-12-07), not a missed
+    /// Dynamic Type case: pinned by VoiceMuxFontTests.testNavTitlesStopGrowingAtExtraLarge.
     static func barFont(
         _ style: UIFont.TextStyle,
         weight: UIFont.Weight = .regular,
