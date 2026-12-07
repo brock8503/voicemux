@@ -1940,6 +1940,39 @@ extension RedrawSmoothnessUITests {
         }
     }
 
+    /// A full-screen program leaves its alternate screen with the keyboard up and the tall screen on: the resize back
+    /// to the tall rows holds the shell's frame where it was shown until the hold ends, and then the slide and the
+    /// travel move together. The slide used to follow the frames under the held picture, with no travel yet: their
+    /// cursor sat deep in the tall grid, so the held picture rose about 15 rows and the tall grid's top rows (old
+    /// history) showed under it for the whole hold (cut 17's htop video, any program).
+    @MainActor
+    func testLeavingTheAlternateScreenHoldsTheShellsFrameWhereItWasShown() throws {
+        app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "1"
+        launch(redraw: "alternate_after=20,alternate_exit_after=28", scrollback: 200)
+        showKeyboard()
+        _ = try waitForEvent("pane.resized", where: { $0["tall"] == "true" }, timeout: 15)
+        let entered = try waitForEvent("clientSize.policy", where: { $0["alt"] == "1" }, timeout: 20)
+        let left = try waitForEvent("clientSize.policy", since: entered.number, where: { $0["alt"] == "0" }, timeout: 20)
+        let sent = try waitForEvent("clientSize.sent", since: left.number, timeout: 10)
+        let settled = try waitForEvent("redraw.settled", since: sent.number, where: { $0["cause"] == "resize" },
+                                       timeout: 10)
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        let after = try waitForStillDocument()
+        // The hold's end slides, in the step that takes the travel: from a cursor in the window. Under the hold a
+        // slide took the cursor of a tall grid yet to travel, far below the window.
+        let window = try XCTUnwrap(after["window"], "no window in \(after)")
+        let held = try readEvents(since: sent.number).filter { $0.number < settled.number }
+        let slid = held.filter { $0.name == "pane.slid" }
+        let offTheWindow = slid.filter { Double($0["cursor_bottom"] ?? "") ?? 0 > window + 0.5 }
+        XCTAssertTrue(offTheWindow.isEmpty,
+                      "the held frame slid for a cursor below the \(window) pt window: \(offTheWindow.map(\.fields)) "
+                          + "(\(held.map(\.name)))")
+        attachScreenshot("left_held")
+        let cursor = onScreen(after, "cursorBottom")
+        XCTAssertLessThanOrEqual(cursor, coverTop() + 0.5, "the cursor's row is under the cover after the hold: \(after)")
+        XCTAssertGreaterThan(cursor, Double(after["screenY"] ?? 0), "the cursor is above the pane after the hold: \(after)")
+    }
+
     /// With the keyboard up, a full-screen program on its alternate screen is shown from its top: no slide and no tall
     /// grid travel lift its first rows behind the top bars (cut 17's video, any such program). It gets the rows above
     /// the keyboard's toolbar, the tall screen on or off: the one time the keyboard resizes tmux. With the tall screen

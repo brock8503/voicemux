@@ -420,6 +420,21 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         XCTAssertFalse(grid.thaw(), "an ask was reported again at the next hold's end")
     }
 
+    /// A frame under a held redraw frame that would move the slide (a shell back from its alternate screen, its
+    /// cursor deep in a tall grid yet to travel) leaves the held picture where it is; the hold's end reports it, so
+    /// the frame on screen's rows are taken then, with the travel. Outside a hold there is nothing to remember.
+    func testASlideAskedForUnderAHoldIsTakenAtItsEnd() {
+        var grid = GhosttyPaneGridScroll()
+        grid.refuseSlide()
+        grid.freeze()
+        XCTAssertFalse(grid.thaw(), "a slide asked for outside the hold was reported at its end")
+        grid.freeze()
+        grid.refuseSlide()
+        XCTAssertTrue(grid.thaw(), "the hold's end didn't report the slide a frame asked for")
+        grid.freeze()
+        XCTAssertFalse(grid.thaw(), "a slide was reported again at the next hold's end")
+    }
+
     /// The user's scroll resting in the slide's room, with the tall screen or without: it stays until the bottom is
     /// followed again (the scroll to bottom button, input) or a reset, and a rest in the grid takes its place. Under a
     /// held redraw frame a reset drops it at the hold's end, as it does a rest in the grid.

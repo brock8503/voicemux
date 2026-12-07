@@ -357,9 +357,9 @@ struct GhosttyPaneGridScroll: Equatable {
     private var historyRowsAwaitingFrame: UInt64 = 0
     /// Counts growths awaiting a frame, so a fallback knows its own.
     private var historyGeneration: UInt64 = 0
-    /// A frame under the held one asked for a travel (`take`): at its end the frame on screen's is taken, as a pane
-    /// gone quiet (a shell back from the alternate screen) sends no frame after it.
-    private var refusedTake = false
+    /// A frame under the held one asked for a travel (`take`) or a slide (`refuseSlide`): at its end the frame on
+    /// screen's is taken, as a pane gone quiet (a shell back from the alternate screen) sends no frame after it.
+    private var refusedFrame = false
 
     /// Rows the scroll rests above the followed bottom while Ghostty's viewport is at its own bottom.
     var rowsAboveFollowedBottom: UInt64 {
@@ -373,7 +373,7 @@ struct GhosttyPaneGridScroll: Equatable {
     @discardableResult
     mutating func take(targetRows: UInt64, usedRows: UInt64? = nil) -> Bool {
         guard !isFrozen else {
-            refusedTake = true
+            refusedFrame = true
             return false
         }
         let previous = self
@@ -485,6 +485,13 @@ struct GhosttyPaneGridScroll: Equatable {
         return self != previous
     }
 
+    /// A frame under the held one would move the pane's slide (`GhosttyPaneSlide`), which places the held picture as
+    /// the travel does: at the hold's end the frame on screen's rows are taken, as for a travel refused (`take`).
+    mutating func refuseSlide() {
+        guard isFrozen else { return }
+        refusedFrame = true
+    }
+
     /// A held redraw frame now covers the pane (`GhosttyManagedSurface`'s redraw hold).
     mutating func freeze() {
         isFrozen = true
@@ -501,8 +508,8 @@ struct GhosttyPaneGridScroll: Equatable {
     mutating func thaw() -> Bool {
         guard isFrozen else { return false }
         let previous = (travelRows, restRows, slideRestRows)
-        let asked = refusedTake
-        refusedTake = false
+        let asked = refusedFrame
+        refusedFrame = false
         isFrozen = false
         if pendingReset {
             restRows = nil
@@ -1524,22 +1531,36 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     // MARK: Slide
 
     /// Takes the cover and the latest frame's rows into the slide; true when it changed. While the pane is scrolled
-    /// up its frames show history, so only the cover counts then.
+    /// up its frames show history, so only the cover counts then. So it does under a held redraw frame: the slide
+    /// places the held picture, as the travel does, and the frames drawn under it (a shell back from the alternate
+    /// screen, its cursor deep in a tall grid that hasn't traveled yet) would lift the picture off its rows. The
+    /// hold's end takes the frame on screen's rows with its travel.
     @discardableResult
     private func updateSlide() -> Bool {
         guard let surface else { return false }
         observeRendererFrames()
         // The slide works in the window: with the tall grid's surface moved up by its travel, so are its rows.
         let travel = gridTravel(for: surface) ?? 0
-        let rows = isAtFollowedBottom(surface)
+        var rows = isAtFollowedBottom(surface)
             ? currentFrameRows().map { GhosttyPaneScrollGeometry.rowsInWindow($0, gridTranslate: travel) }
             : nil
         let previous = slide.offset
         let cellHeight = cellHeight(for: surface)
         // A full-screen program on its alternate screen is shown from its top: it doesn't slide.
+        let cover = surface.isOnAlternateScreen ? 0 : coverHeight
+        if rows != nil, surface.gridScroll.isFrozen {
+            var unheld = slide
+            if unheld.update(
+                rows: rows, cover: cover, visibleHeight: coverVisibleHeight, hiddenTop: coverHiddenTop,
+                cellHeight: cellHeight
+            ) {
+                _ = surface.updateGridScroll { $0.refuseSlide(); return false }
+            }
+            rows = nil
+        }
         guard slide.update(
             rows: rows,
-            cover: surface.isOnAlternateScreen ? 0 : coverHeight,
+            cover: cover,
             visibleHeight: coverVisibleHeight,
             hiddenTop: coverHiddenTop,
             cellHeight: cellHeight
