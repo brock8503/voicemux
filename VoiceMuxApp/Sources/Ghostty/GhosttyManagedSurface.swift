@@ -171,6 +171,9 @@ final class GhosttyManagedSurface {
     private var redrawSettleTimer: DispatchWorkItem?
     /// The hold's next terminal change is the pane taking tmux's new size (`beginRedrawSettleForTmuxSize`).
     private var awaitsResizeChange = false
+    /// When tmux last gave the pane a new size while it wasn't on screen, and its program hasn't been heard from
+    /// since (`noteTmuxSizeOffScreen`): a switch to the pane right after waits for its reprint.
+    private var offScreenResizeAt: ContinuousClock.Instant?
     /// For Instruments: each redraw hold, from its frame taken to its release, next to Ghostty's frame signposts.
     private static let signposter = OSSignposter(subsystem: "io.github.brock8503.voicemux", category: .pointsOfInterest)
     private var redrawHoldSignpost: OSSignpostIntervalState?
@@ -442,6 +445,8 @@ final class GhosttyManagedSurface {
     /// Holds `frame` over the terminal while the redraw a resize starts settles. A resize during a hold keeps
     /// the frame held and waits for quiet again; `frame` is read only when a hold starts. `now` is when the
     /// resize happened, so a hold started for a client size sent counts from that send.
+    /// A `paneSwitch` hold over a pane tmux resized off screen just before waits for its reprint
+    /// (`noteTmuxSizeOffScreen`).
     func beginRedrawSettle(
         _ cause: GhosttyRedrawSettle.Cause,
         isSceneActive: Bool = true,
@@ -450,6 +455,10 @@ final class GhosttyManagedSurface {
         frame: () -> CGImage?
     ) {
         guard isSceneActive else { return }
+        let awaitsReprint = cause == .paneSwitch && offScreenResizeAt.map {
+            now - $0 < GhosttyRedrawSettle.switchOutputWait
+        } == true
+        if cause == .paneSwitch { offScreenResizeAt = nil }
         if !redrawSettle.isHolding {
             guard let frame = frame() else { return }
             awaitsResizeChange = false
@@ -461,7 +470,28 @@ final class GhosttyManagedSurface {
                 "Redraw hold", id: Self.signposter.makeSignpostID(), "cause=\(cause.rawValue, privacy: .public)"
             )
         }
-        redrawSettle.begin(cause, at: now, isSceneActive: isSceneActive, awaitsLayout: awaitsLayout)
+        redrawSettle.begin(
+            cause, at: now, isSceneActive: isSceneActive, awaitsLayout: awaitsLayout, awaitsReprint: awaitsReprint
+        )
+        scheduleRedrawSettle()
+    }
+
+    /// tmux gave the pane a new size while it wasn't on screen, so held nothing: a hidden pane of a zoomed window,
+    /// which a switch to it resizes to the window just before the pane shows. Its program redraws for the size only
+    /// later, so a switch's hold over it soon after waits for that (`beginRedrawSettle`), unless the program's output
+    /// came first.
+    func noteTmuxSizeOffScreen(at now: ContinuousClock.Instant = .now) {
+        offScreenResizeAt = now
+    }
+
+    /// The pane's program sent output after a switch to the pane (`TmuxSwitchOutputScanner`): a switch's hold waiting
+    /// for its reprint counts the pane's changes from here, and a switch's hold yet to come doesn't wait.
+    func noteProgramOutput() {
+        guard redrawSettle.isHolding else {
+            offScreenResizeAt = nil
+            return
+        }
+        redrawSettle.noteProgramOutput(at: .now)
         scheduleRedrawSettle()
     }
 

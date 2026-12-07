@@ -543,6 +543,36 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertEqual(currentPaneIndex(), 1, "the switch didn't make pane 1 current")
     }
 
+    /// A switch to the hidden pane of a zoomed window, whose program draws its rows as wide as the pane and draws them
+    /// again 800 ms after tmux gives it a new width, as pi did on a phone. The hidden pane keeps its split
+    /// width, and the switch makes tmux widen it just before it shows: it used to show its rows at the split width,
+    /// half the screen, from 120 ms after the switch until its program drew again. Every screen of the pane shown
+    /// unheld after the switch has its rows as wide as the window, the first one included.
+    @MainActor
+    func testASwitchToAHiddenPaneShowsNoRowsAtItsSplitWidth() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
+        launch(redraw: "rulers=800", panes: [0, 1])
+        func ruler(_ row: String?) -> Int { row?.filter { $0 == "=" }.count ?? 0 }
+        let before = try readRows()
+        let width = ruler(before.rows.first)
+        XCTAssertGreaterThan(width, 20, "the zoomed pane didn't draw its rulers: \(before)")
+
+        goToPane(at: 1)
+        let switched = Date()
+        let samples = sampleScreens(for: 1.5)
+        attachScreenshot("after-switch")
+        let log = samples.map {
+            "\(Int($0.at.timeIntervalSince(switched) * 1000)) ms \($0.isHeld ? "held" : "shown") \(ruler($0.top))"
+        }
+        let attachment = XCTAttachment(string: log.joined(separator: "\n"))
+        attachment.name = "rows-after-switch"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let shown = samples.filter { !$0.isHeld }.map { ruler($0.top) }
+        XCTAssertEqual(shown.filter { $0 != width }, [], "the pane showed rows not \(width) wide: \(log)")
+        XCTAssertEqual(currentPaneIndex(), 1, "the switch didn't make pane 1 current")
+    }
+
     /// A reconnect while scrolled up, with a spinner redrawing 12 times a second: the restored place should hold
     /// with few reapplications and no visible jump.
     @MainActor

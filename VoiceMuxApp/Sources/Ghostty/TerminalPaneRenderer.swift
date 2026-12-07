@@ -747,7 +747,9 @@ final class TerminalPaneRenderer {
     /// and a hold already over it waits for that redraw too: one from the client size sent goes back to waiting
     /// for the reprint's first output, which only now can start. A hold starts here for a size the app didn't send
     /// (another client's, or a split pane's layout change), and for panes other than the focused one. Overscan rows
-    /// under the bars are the app's alone and never start one.
+    /// under the bars are the app's alone and never start one. A pane not on screen holds nothing, but a switch to it
+    /// soon after waits for its reprint (`GhosttyManagedSurface.noteTmuxSizeOffScreen`): a zoomed window's hidden pane
+    /// gets the window's size just before it shows.
     func noteTmuxSize(columns: UInt32, rows: UInt32) {
         let previous = tmuxSize
         tmuxSize = (columns, rows)
@@ -756,8 +758,17 @@ final class TerminalPaneRenderer {
         managedSurface.noteHistoryRewritten()
         // The tall grid follows the bottom again, after the hold below, if any, has its frame (`resetGridScroll`).
         defer { managedSurface.resetGridScroll() }
-        guard managedSurface.isHoldingRedraw || isOnScreenForRedrawHold else { return }
+        guard managedSurface.isHoldingRedraw || isOnScreenForRedrawHold else {
+            managedSurface.noteTmuxSizeOffScreen()
+            return
+        }
         managedSurface.beginRedrawSettleForTmuxSize(isSceneActive: sceneActive) { managedSurface.currentFrame() }
+    }
+
+    /// The pane's program sent output after a switch to the pane (`TmuxSwitchOutputScanner`): the reprint a switch's
+    /// hold over it waits for has begun.
+    func noteProgramOutput() {
+        managedSurface?.noteProgramOutput()
     }
 
     /// The app sent tmux a new client size at `sentAt`. The focused pane holds the frame it shows from then, rather

@@ -471,21 +471,98 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertEqual(streaming.expire(at: at(3000))?.ending, .cap)
     }
 
-    /// A pane switch's hold and a held place's search count quiet from their start, so tmux's size doesn't re-arm
-    /// them; nor does it start a hold.
+    /// A held place's search counts quiet from its start, so tmux's size doesn't re-arm it; nor does it start a
+    /// hold. (A pane switch's hold waits for the arriving pane's reprint instead: see the tests below.)
     func testARearmLeavesHoldsThatDontWaitForTheReprint() {
-        for cause in [GhosttyRedrawSettle.Cause.paneSwitch, .anchorSearch] {
-            var settle = GhosttyRedrawSettle()
-            settle.begin(cause, at: at(0))
-            settle.noteOutput(at: at(30))
-            let deadline = settle.deadline
-            XCTAssertFalse(settle.rearm(at: at(40)), "\(cause)")
-            XCTAssertEqual(settle.deadline, deadline, "\(cause)")
-            XCTAssertEqual(settle.expire(at: at(150))?.outputs, 1, "\(cause)")
-        }
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.anchorSearch, at: at(0))
+        settle.noteOutput(at: at(30))
+        let deadline = settle.deadline
+        XCTAssertFalse(settle.rearm(at: at(40)))
+        XCTAssertEqual(settle.deadline, deadline)
+        XCTAssertEqual(settle.expire(at: at(150))?.outputs, 1)
         var idle = GhosttyRedrawSettle()
         XCTAssertFalse(idle.rearm(at: at(0)))
         XCTAssertFalse(idle.isHolding)
+    }
+
+    // MARK: A switch to a pane tmux resized
+
+    /// A zoomed window's hidden pane keeps its split width, and its program drew its rows at that width. The switch
+    /// to it makes tmux resize it to the window, and the program redraws only once it has the size (pi took 800 ms
+    /// on a phone), so until then the pane shows its rows at the old width, wrapped at half the screen. The switch's
+    /// hold waits for that reprint, up to `switchOutputWait`, rather than counting quiet from its start; only the
+    /// program's output begins it, not the pane's recapture.
+    func testASwitchToAResizedPaneWaitsForItsReprint() {
+        var settle = GhosttyRedrawSettle()
+        XCTAssertTrue(settle.begin(.paneSwitch, at: at(0), awaitsReprint: true))
+        XCTAssertEqual(settle.deadline, at(0) + GhosttyRedrawSettle.switchOutputWait)
+        XCTAssertNil(settle.expire(at: at(120)), "quiet from its start doesn't end it")
+        settle.noteOutput(at: at(300))
+        XCTAssertEqual(
+            settle.deadline, at(0) + GhosttyRedrawSettle.switchOutputWait, "a recapture isn't the program's reprint"
+        )
+        XCTAssertNil(settle.expire(at: at(500)))
+
+        settle.noteProgramOutput(at: at(800))
+        settle.noteClear()
+        settle.noteOutput(at: at(850))
+        XCTAssertEqual(settle.deadline, at(850) + GhosttyRedrawSettle.quietWindow)
+        XCTAssertNil(settle.expire(at: at(960)))
+        XCTAssertEqual(settle.expire(at: at(970)), .init(
+            cause: .paneSwitch, ending: .quiet, duration: .milliseconds(970), outputs: 2,
+            firstOutput: .milliseconds(800), start: at(0)
+        ))
+    }
+
+    /// A program that never redraws for the size leaves the frame up for `switchOutputWait`, no longer.
+    func testASwitchWhoseReprintNeverComesEndsAfterTheWait() {
+        XCTAssertEqual(GhosttyRedrawSettle.switchOutputWait, .seconds(1))
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0), awaitsReprint: true)
+        settle.noteOutput(at: at(200))
+        XCTAssertNil(settle.expire(at: at(999)))
+        XCTAssertEqual(settle.expire(at: at(1000))?.ending, .noOutput)
+    }
+
+    /// tmux's size can reach the arriving pane after the switch's hold began: the hold then waits for the reprint
+    /// from that size on.
+    func testTmuxSizeDuringASwitchHoldWaitsForTheReprint() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0))
+        XCTAssertEqual(settle.deadline, at(120))
+        XCTAssertTrue(settle.rearm(at: at(50)))
+        XCTAssertEqual(settle.deadline, at(50) + GhosttyRedrawSettle.switchOutputWait)
+        settle.noteOutput(at: at(100))
+        XCTAssertEqual(settle.deadline, at(50) + GhosttyRedrawSettle.switchOutputWait)
+        settle.noteProgramOutput(at: at(400))
+        XCTAssertEqual(settle.expire(at: at(520))?.ending, .quiet)
+    }
+
+    /// Ink draws its reprint in a synchronized update: the switch's hold ends with it, not at quiet, which its spinner
+    /// keeps from coming.
+    func testASwitchReprintInASynchronizedUpdateEndsWithIt() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0), awaitsReprint: true)
+        settle.noteProgramOutput(at: at(300))
+        settle.noteClear()
+        for ms in stride(from: 350, through: 900, by: 50) { settle.noteOutput(at: at(ms)) }
+        XCTAssertTrue(settle.noteSynchronizedUpdateEnded(at: at(900)))
+        XCTAssertEqual(settle.deadline, at(900) + GhosttyRedrawSettle.placeDelay)
+        XCTAssertEqual(settle.expire(at: at(950))?.ending, .synced)
+    }
+
+    /// Only a switch's hold waiting for the reprint hears of the program's output: anywhere else the terminal's change
+    /// that brings it is what counts.
+    func testProgramOutputOutsideASwitchReprintChangesNothing() {
+        var idle = GhosttyRedrawSettle()
+        idle.noteProgramOutput(at: at(0))
+        XCTAssertFalse(idle.isHolding)
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0))
+        settle.noteProgramOutput(at: at(60))
+        XCTAssertEqual(settle.deadline, at(120))
+        XCTAssertEqual(settle.expire(at: at(120))?.outputs, 0)
     }
 
     /// A clear's hop to main holds the frame only while the frame on screen is surely from before the clear.

@@ -734,6 +734,53 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    // MARK: A switch to a pane tmux resized
+
+    /// A zoomed window's hidden pane keeps its split width, and a switch to it makes tmux resize it just before it
+    /// shows; its program redraws for the size only later (pi 800 ms on a phone). The switch's hold keeps the leaving
+    /// pane's frame up until the pane's program redraws: its first output after the switch, which the controller finds,
+    /// not a quiet moment, and not the pane's recapture. A switch to a pane tmux didn't resize, or whose program
+    /// redrew before the switch's hold, holds only for a quiet moment as before.
+    func testASwitchToAPaneResizedOffScreenHoldsUntilItsProgramRedraws() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 50)
+        try await Task.sleep(for: .milliseconds(100))
+        let managed = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        let controller = try XCTUnwrap(fixture.session.controller)
+
+        controller.pump(Data("%window-pane-changed @0 %0\n".utf8))
+        await drain(controller)
+        managed.noteTmuxSizeOffScreen()
+        managed.beginRedrawSettle(.paneSwitch) { managed.currentFrame() }
+        XCTAssertEqual(managed.redrawHoldCause, .paneSwitch)
+        // The pane's recapture changes its terminal, but isn't its program's redraw.
+        managed.terminalDidChange()
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertTrue(managed.isHoldingRedraw, "the hold let the pane show before its program redrew")
+        controller.pump(Data(#"%output %0 \033[2J\033[Hredrawn\015\012"#.utf8 + Data("\n".utf8)))
+        await drain(controller)
+        let redrawn = ContinuousClock.now
+        try await waitUntil { !managed.isHoldingRedraw }
+        XCTAssertLessThan(ContinuousClock.now - redrawn, .milliseconds(400), "the hold outlasted the redraw")
+
+        managed.beginRedrawSettle(.paneSwitch) { managed.currentFrame() }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(managed.isHoldingRedraw, "a switch to a pane tmux didn't resize waited for a redraw")
+
+        controller.pump(Data("%window-pane-changed @0 %0\n".utf8))
+        await drain(controller)
+        managed.noteTmuxSizeOffScreen()
+        controller.pump(Data("%output %0 redrawn already\n".utf8))
+        await drain(controller)
+        managed.beginRedrawSettle(.paneSwitch) { managed.currentFrame() }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(managed.isHoldingRedraw, "a pane whose program redrew before the switch's hold waited again")
+
+        await fixture.session.shutdown()
+    }
+
     // MARK: A scrolled-up place across a full clear
 
     /// Where a scroll comes to rest above the bottom is kept as the pane's place, with its top rows, and dropped

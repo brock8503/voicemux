@@ -231,6 +231,9 @@ final class TmuxSessionController: @unchecked Sendable {
         /// tmux paused a pane (`%pause`), found before that output is fed: the client recaptures it, which can rewrite
         /// its history in place.
         var onPanePaused: @Sendable (TmuxPaneID) -> Void = { _ in }
+        /// The first output of a pane since tmux made it its window's active one (`TmuxSwitchOutputScanner`), found
+        /// before it is fed: its program's redraw for the size the switch gave it begins.
+        var onPaneSwitchOutput: @Sendable (TmuxPaneID) -> Void = { _ in }
         /// Kitty image uploads and deletes the panes' output finished (`TmuxKittyUploadScanner`), before that output
         /// is fed, for the phone's own copy (`KittyImageDiskCache`). Called on the controller's queue, not main.
         var onKittyUploads: @Sendable ([TmuxKittyUploadScanner.Event]) -> Void = { _ in }
@@ -342,6 +345,7 @@ final class TmuxSessionController: @unchecked Sendable {
     private var loggedPassthroughBreaks: [TmuxPaneID: UInt32] = [:]
     /// Finds the full clears in the bytes `pump` feeds, across its chunks.
     private var clearScanner = TmuxClearScanner()
+    private var switchOutputScanner = TmuxSwitchOutputScanner()
     private var pauseScanner = TmuxPauseScanner()
     private var kittyUploadScanner = TmuxKittyUploadScanner()
     /// Takes other programs' sequences out of the panes' passthroughs before anything reads the stream.
@@ -779,6 +783,9 @@ final class TmuxSessionController: @unchecked Sendable {
             if !cleared.isEmpty {
                 let scannedAt = ContinuousClock.now
                 DispatchQueue.main.async { for paneID in cleared { self.callbacks.onPaneCleared(paneID, scannedAt) } }
+            }
+            if let paneID = switchOutputScanner.scan(data) {
+                DispatchQueue.main.async { self.callbacks.onPaneSwitchOutput(paneID) }
             }
             let paused = pauseScanner.scan(data)
             if !paused.isEmpty {

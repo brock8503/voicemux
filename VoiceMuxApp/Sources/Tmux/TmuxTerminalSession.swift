@@ -143,6 +143,9 @@ final class TmuxTerminalSession: ObservableObject {
             onPanePaused: { paneID in
                 MainActor.assumeIsolated { relay.target?.handlePanePaused(paneID) }
             },
+            onPaneSwitchOutput: { paneID in
+                MainActor.assumeIsolated { relay.target?.surfacesByPaneID[paneID]?.renderer.noteProgramOutput() }
+            },
             onPaneRenderHoldTimedOut: { paneID, endedAt, blockBegan in
                 MainActor.assumeIsolated {
                     relay.target?.handlePaneRenderHoldTimedOut(paneID, endedAt: endedAt, blockBegan: blockBegan)

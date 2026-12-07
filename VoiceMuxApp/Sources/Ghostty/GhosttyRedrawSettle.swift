@@ -11,6 +11,12 @@ import Foundation
 /// at `cap` once output has slowed, or after `burstCap` whatever output does. A `paneSwitch` or `anchorSearch`
 /// hold counts quiet from its start and ends after `shortCap` at most. Ordinary output never starts a hold.
 ///
+/// A `paneSwitch` hold over a pane tmux resized for the switch waits for that pane's reprint as a `resize` hold
+/// does: a zoomed window's hidden pane keeps its split width, and its program redraws its rows for the window's only
+/// once it has the size, so until then the pane shows them wrapped at the split width. It waits `switchOutputWait`
+/// for the program's first output, which the owner reports (`noteProgramOutput`): the pane's other changes then are
+/// its recapture, not the reprint.
+///
 /// A program that draws its reprint inside a synchronized update (DEC mode 2026), as Ink does, has drawn all of it
 /// when the update ends: a hold that waits for the reprint ends soon after (`noteSynchronizedUpdateEnded`), so
 /// output faster than the quiet window (a spinner) doesn't keep it to the cap. An update the fork's render hold cut
@@ -81,8 +87,11 @@ struct GhosttyRedrawSettle {
     /// opened, and the hold over the rest of it after the render hold's timeout. A hold whose caps a timeout moved
     /// ends by then (from the earlier of the block's begin and the hold's start), on every path (armed, quiet, synced, cap).
     static let totalFreezeCap: Duration = .seconds(3)
-    /// When a `paneSwitch` or `anchorSearch` hold ends at the latest.
+    /// When a `paneSwitch` or `anchorSearch` hold ends at the latest, unless the switch waits for the reprint.
     static let shortCap: Duration = .milliseconds(500)
+    /// How long a switch's hold waits for the reprint of a pane tmux resized for the switch to begin, counted from its
+    /// start or the size's arrival. pi's began 800 ms after the tap on a phone, later than a resize's usually does.
+    static let switchOutputWait: Duration = .seconds(1)
     /// How late a clear's hop to main may be and still hold the frame (`TerminalPaneRenderer.noteCleared`). The layer
     /// shows a frame from before the clear until main applies the renderer's next one, but the renderer reuses its
     /// three buffers once the GPU is done with them, so a main thread blocked for a few frames after the feed can
@@ -124,6 +133,11 @@ struct GhosttyRedrawSettle {
     private var awaitsLayout = false
     /// When the size the hold awaits the layout of was sent.
     private var layoutAwaitedSince: ContinuousClock.Instant?
+    /// A `paneSwitch` hold waits for the reprint of a pane tmux resized for the switch.
+    private var awaitsSwitchReprint = false
+    /// The pane's changes aren't counted until its program's first output (`noteProgramOutput`): a switch's
+    /// recapture of the pane isn't its reprint.
+    private var awaitsProgramOutput = false
 
     var isHolding: Bool { start != nil }
 
@@ -142,8 +156,12 @@ struct GhosttyRedrawSettle {
     /// What the current hold is for; nil when none is held.
     var holdCause: Cause? { start == nil ? nil : cause }
 
-    /// Whether the hold waits for the reprint (`resize` and `clear`) rather than counting quiet from its start.
-    private var waitsForReprint: Bool { cause == .resize || cause == .clear }
+    /// Whether the hold waits for the reprint (`resize` and `clear`, and a switch to a pane tmux resized) rather
+    /// than counting quiet from its start.
+    private var waitsForReprint: Bool { cause == .resize || cause == .clear || awaitsSwitchReprint }
+
+    /// How long an armed hold waits for its first output.
+    private var outputWait: Duration { awaitsSwitchReprint ? Self.switchOutputWait : Self.firstOutputWait }
 
     /// Whether a hold that waits for the reprint has seen none of it yet.
     private var isArmed: Bool { start != nil && waitsForReprint && outputs == 0 }
@@ -168,7 +186,7 @@ struct GhosttyRedrawSettle {
             let layoutBy = (layoutAwaitedSince ?? capsFrom) + Self.layoutWait
             return min(layoutBy, capsFrom + Self.cap)
         }
-        if isArmed { return min(lastActivity + Self.firstOutputWait, capsFrom + Self.cap) }
+        if isArmed { return min(lastActivity + outputWait, capsFrom + Self.cap) }
         let synced = syncedAt.map { $0 + Self.placeDelay }
         // Caps a render hold's timeout moved end at `cap` from it: the frame has already been up for the timeout.
         guard !capsMoved else {
@@ -195,9 +213,11 @@ struct GhosttyRedrawSettle {
     /// Nothing holds while the app isn't active: nobody sees the redraw, and a suspended app couldn't end the hold
     /// at its cap. A resize waits for its reprint's clear (`noteClear`); a clear is one. A resize from a client size
     /// the app sent `awaitsLayout`: the hold, new or already up, also waits for tmux's layout at that size (`rearm`).
+    /// A new `paneSwitch` hold `awaitsReprint` when tmux resized the arriving pane for the switch.
     @discardableResult
     mutating func begin(
-        _ cause: Cause, at now: ContinuousClock.Instant, isSceneActive: Bool = true, awaitsLayout: Bool = false
+        _ cause: Cause, at now: ContinuousClock.Instant, isSceneActive: Bool = true, awaitsLayout: Bool = false,
+        awaitsReprint: Bool = false
     ) -> Bool {
         guard isSceneActive else { return false }
         lastActivity = now
@@ -222,16 +242,28 @@ struct GhosttyRedrawSettle {
         firstOutput = nil
         placedAt = nil
         placeBy = nil
+        if cause == .paneSwitch, awaitsReprint { awaitSwitchReprint() }
         return true
+    }
+
+    /// The switch's hold waits for the arriving pane's reprint from now: armed, with none of the pane's changes
+    /// counted until its program's output.
+    private mutating func awaitSwitchReprint() {
+        awaitsSwitchReprint = true
+        awaitsProgramOutput = true
+        syncedAt = nil
+        sawClear = false
     }
 
     /// tmux's new size reached the pane during a hold that waits for the reprint: the hold goes back to armed, with
     /// no output seen, and waits `firstOutputWait` from now for the reprint, which the program starts only once it
     /// has the size. Output before it (a frame of the old screen, or the pane's own resize) isn't the reprint. The
-    /// hold keeps its start, so its caps still count from there. False, and nothing changes, for a hold that
-    /// doesn't wait for the reprint (`paneSwitch`, `anchorSearch`) or when none is held.
+    /// hold keeps its start, so its caps still count from there. A `paneSwitch` hold that didn't wait for the reprint
+    /// does from now: the size is the arriving pane's, come after the switch. False, and nothing changes, for an
+    /// `anchorSearch` hold or when none is held.
     @discardableResult
     mutating func rearm(at now: ContinuousClock.Instant) -> Bool {
+        if start != nil, cause == .paneSwitch, !awaitsSwitchReprint { awaitSwitchReprint() }
         guard start != nil, waitsForReprint else { return false }
         lastActivity = now
         outputs = 0
@@ -320,14 +352,23 @@ struct GhosttyRedrawSettle {
         placedAt = now
     }
 
-    /// The pane's terminal changed. Only a hold counts it; ordinary output never starts one.
+    /// The pane's terminal changed. Only a hold counts it; ordinary output never starts one. A switch's hold waiting
+    /// for the program's output doesn't count it yet.
     mutating func noteOutput(at now: ContinuousClock.Instant) {
-        guard let start else { return }
+        guard let start, !awaitsProgramOutput else { return }
         if firstOutput == nil { firstOutput = now - start }
         outputs += 1
         recentOutputs.append(now)
         if recentOutputs.count > Self.burstOutputs { recentOutputs.removeFirst() }
         lastActivity = now
+    }
+
+    /// The pane's program sent output after the switch to it: the reprint a switch's hold waits for begins, and the
+    /// pane's changes count from here. Nothing changes for any other hold, which counts the change that brings it.
+    mutating func noteProgramOutput(at now: ContinuousClock.Instant) {
+        guard start != nil, awaitsProgramOutput else { return }
+        awaitsProgramOutput = false
+        noteOutput(at: now)
     }
 
     /// Typing shows the live terminal at once, so the hold never delays an echo.
@@ -371,6 +412,8 @@ struct GhosttyRedrawSettle {
         sawClear = false
         awaitsLayout = false
         layoutAwaitedSince = nil
+        awaitsSwitchReprint = false
+        awaitsProgramOutput = false
         return summary
     }
 }
