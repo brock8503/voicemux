@@ -5062,6 +5062,61 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attach(app.screenshot(), named: "keyboard-up-at-the-cursor")
     }
 
+    /// Scrolled up, opening the composer (and its keyboard coming up) keeps the pane where it is: the user may be
+    /// reading what they reply to. Only the terminal's own keyboard goes to the cursor, and a send to the bottom.
+    @MainActor
+    func testOpeningTheComposerWhileScrolledUpKeepsThePlace() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_POSITION"] = "1"
+        let (_, button) = try launchScrolledUpSimulatedPane()
+        let position = app.otherElements["terminal.scroll.position"].firstMatch
+        XCTAssertTrue(position.waitForExistence(timeout: 5))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let before = try XCTUnwrap(position.value as? String)
+        XCTAssertGreaterThan(before.split(separator: "/").first.flatMap { Int($0) } ?? 0, 0, before)
+
+        app.buttons["terminal.composer.toggle"].tap()
+        let field = app.textViews["terminal.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let opened = position.value as? String
+        attach(app.screenshot(), named: "composer-open-\(opened ?? "?")")
+        XCTAssertEqual(opened, before, "opening the composer moved the pane")
+
+        field.tap()
+        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5), "the composer's keyboard didn't come up")
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        let typing = position.value as? String
+        attach(app.screenshot(), named: "composer-keyboard-\(typing ?? "?")")
+        XCTAssertEqual(typing, before, "the composer's keyboard moved the pane")
+        XCTAssertTrue(button.exists, "the pane isn't scrolled up with the composer's keyboard up")
+    }
+
+    /// With the terminal's keyboard already up, scrolling up and then opening the composer (the keyboard handed over
+    /// to it) keeps the pane where it is too.
+    @MainActor
+    func testOpeningTheComposerWithTheKeyboardUpWhileScrolledUpKeepsThePlace() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_POSITION"] = "1"
+        let (terminal, button) = try launchScrolledUpSimulatedPane()
+        app.buttons["terminal.keyboard"].tap()
+        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5), "the keyboard didn't come up")
+        XCTAssertTrue(button.waitForNonExistence(timeout: 3), "the keyboard didn't go to the cursor")
+        terminal.swipeDown(velocity: .slow)
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "scrolling up with the keyboard up did not show the button")
+        let position = app.otherElements["terminal.scroll.position"].firstMatch
+        XCTAssertTrue(position.waitForExistence(timeout: 5))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let before = try XCTUnwrap(position.value as? String)
+
+        app.buttons["terminal.composer.toggle"].tap()
+        XCTAssertTrue(app.textViews["terminal.composer.field"].waitForExistence(timeout: 3))
+        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5), "the keyboard went away")
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        let after = position.value as? String
+        attach(app.screenshot(), named: "composer-handover-\(after ?? "?")")
+        XCTAssertEqual(after, before, "opening the composer moved the pane")
+        XCTAssertTrue(button.exists, "the pane isn't scrolled up with the composer open")
+    }
+
     /// Settings' solid backdrop experiment covers the terminal under the keyboard, from the keyboard's top to the
     /// screen's bottom edge, only while it is on and the keyboard is up.
     @MainActor
