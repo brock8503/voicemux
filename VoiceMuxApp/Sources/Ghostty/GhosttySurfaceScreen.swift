@@ -456,9 +456,10 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                                 alignment: .topLeading
                             )
                             .allowsHitTesting(false)
+                            .modifier(HiddenWhile(isHidden: !isSelected))
 
                         GhosttyTerminalInputReadyAccessibilityMarker(
-                            isReady: TerminalReadinessProjector.uiTestInputReady(readiness)
+                            isReady: isSelected && TerminalReadinessProjector.uiTestInputReady(readiness)
                         )
                         .frame(width: 1, height: 1, alignment: .topLeading)
                         .allowsHitTesting(false)
@@ -559,6 +560,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             onCancel: onShowLibrary,
                             onTrustHostKey: onTrustHostKey
                         )
+                        .modifier(HiddenWhile(isHidden: !isSelected))
                     }
                     .overlay {
                         GhosttyKeyboardCursorTrackpadStick(feedback: trackpadDriver.feedback)
@@ -770,6 +772,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     .allowsHitTesting(topChromeOpacity > 0)
                     .accessibilityHidden(topChromeOpacity == 0)
                     .animation(.easeOut(duration: 0.15), value: isTopChromeCovered)
+                    // Out of VoiceOver's reach under Home, which covers the terminal: its title sat over Home's
+                    // Settings button there. `accessibilityHidden` alone leaves its elements in reach.
+                    .modifier(HiddenWhile(isHidden: !isSelected))
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Color.clear
@@ -802,7 +807,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         .animation(.easeOut(duration: 0.15), value: isBottomChromeCovered)
                         // The agent's drawer is the one non-modal sheet, so VoiceOver could reach the toolbar
                         // and the composer behind it otherwise. The other sheets are modal and keep it out.
-                        .modifier(HiddenWhile(isHidden: isAgentDrawerPresented))
+                        // And under Home, which covers the terminal.
+                        .modifier(HiddenWhile(isHidden: isAgentDrawerPresented || !isSelected))
                         .frame(maxWidth: .infinity, alignment: .bottom)
                         .background {
                             GeometryReader { chromeProxy in

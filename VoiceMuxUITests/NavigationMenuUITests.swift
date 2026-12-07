@@ -115,6 +115,38 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["library.active-session.show"].firstMatch.waitForExistence(timeout: 5), "Home didn’t go Home")
     }
 
+    /// Under Home, which covers the terminal, VoiceOver reaches none of the terminal's controls: its title sat over
+    /// Home's Settings button, and its toolbar keys and composer under Home's rows. Back in the terminal they are
+    /// all there again, its session still connected.
+    func testHomeHidesTheTerminalsControlsFromVoiceOver() {
+        launchSeededSimulatorTerminal()
+        let terminalControls = [
+            "terminal.navigation.title.session", "terminal.navigation", "terminal.toolbar-key.0",
+            "terminal.composer.toggle", "terminal.keyboard",
+        ]
+        let button = app.buttons["terminal.navigation"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        button.tap()
+        let home = app.buttons["terminal.navigation.home"]
+        XCTAssertTrue(home.waitForExistence(timeout: 3))
+        home.tap()
+        let session = app.buttons["library.active-session.show"].firstMatch
+        XCTAssertTrue(session.waitForExistence(timeout: 5), "Home didn't open")
+        for id in terminalControls {
+            XCTAssertTrue(
+                app.descendants(matching: .any)[id].firstMatch.waitForNonExistence(timeout: 2),
+                "\(id) is reachable under Home"
+            )
+        }
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Ask VoiceMux'")).count, 1)
+
+        session.tap()
+        for id in terminalControls {
+            XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 5), "\(id) didn't come back with the terminal")
+        }
+        XCTAssertTrue(app.staticTexts["terminal.status.ready"].waitForExistence(timeout: 5), "the session isn't ready")
+    }
+
     /// The Servers level has Settings at its top left, where the other levels have back, and a + as its last row
     /// that adds a server.
     /// Export Logs from Settings over a terminal whose composer holds a draft: the share sheet stays up, over Settings,
