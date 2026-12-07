@@ -1514,6 +1514,7 @@ final class AgentUITests: AgentUITestCase {
     /// With a software keyboard the composer lifts the drawer to its large height; dragging it to the middle
     /// drops the keyboard and leaves the drawer at medium, with `row` above it.
     private func bringDrawerToMedium(_ drawer: XCUIElement, below row: XCUIElement) {
+        dismissSystemKeyboardTutorialIfShown()
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         if drawer.frame.minY <= row.frame.maxY {
             drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
