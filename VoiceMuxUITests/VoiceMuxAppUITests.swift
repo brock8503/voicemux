@@ -5014,7 +5014,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     ) throws {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "\(lines)"
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "16"
+        // Long enough for the swipes into the history first.
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "30"
         app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_POSITION"] = "1"
         if let lineWidth { app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"] = "\(lineWidth)" }
         if let reconnectWidth { app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_RECONNECT_WIDTH"] = "\(reconnectWidth)" }
@@ -5027,11 +5028,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(terminal.waitForExistence(timeout: 10))
         RunLoop.current.run(until: Date().addingTimeInterval(4))
 
-        terminal.swipeDown(velocity: .slow)
         let position = app.otherElements["terminal.scroll.position"].firstMatch
-        XCTAssertTrue(position.waitForExistence(timeout: 5))
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        let before = try XCTUnwrap(position.value as? String)
+        let before = try swipeIntoHistory(terminal, position: position)
         let beforeTop = before.split(separator: "|", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
         let parts = (before.split(separator: "|").first ?? "").split(separator: "/").compactMap { Int($0) }
         XCTAssertEqual(parts.count, 2, before)
@@ -5059,9 +5057,16 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // below it as the line wraps to in the simulated window, 83 columns.
         let afterTop = after?.split(separator: "|", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
         XCTAssertFalse(beforeTop.isEmpty, before)
+        // Through a width change the rows can change (the reflow and recaptures), so only the lines count: the
+        // top row is of the same line, though which of the line's rows tops the screen is lost at the wider
+        // width, where the line takes one row.
+        guard reconnectWidth == nil else {
+            func line(_ row: String) -> String? { row.firstMatch(of: /line (\d+)/).map { String($0.1) } }
+            XCTAssertNotNil(line(beforeTop), before)
+            XCTAssertEqual(line(afterTop), line(beforeTop), "the reconnected pane isn't at the lines it showed (before \(before), after \(after ?? "?"))")
+            return
+        }
         XCTAssertEqual(afterTop, beforeTop, "the reconnected pane isn't at the lines it showed (before \(before), after \(after ?? "?"))")
-        // Through a width change the rows below can change (the reflow and recaptures), so only the lines count.
-        guard reconnectWidth == nil else { return }
         let rowsPerLine = lineWidth.map { ($0 + 82) / 83 } ?? 1
         let afterRows = (after?.split(separator: "|").first ?? "").split(separator: "/").first.flatMap { Int($0) }
         XCTAssertEqual(afterRows, (parts.first ?? 0) + printedWhileAway * rowsPerLine, "rows above the bottom: \(after ?? "?")")
@@ -5152,11 +5157,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     @MainActor
     func testOpeningTheComposerWhileScrolledUpKeepsThePlace() throws {
         app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_POSITION"] = "1"
-        let (_, button) = try launchScrolledUpSimulatedPane()
+        let (terminal, button) = try launchScrolledUpSimulatedPane()
         let position = app.otherElements["terminal.scroll.position"].firstMatch
-        XCTAssertTrue(position.waitForExistence(timeout: 5))
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        let before = try XCTUnwrap(position.value as? String)
+        let before = try swipeIntoHistory(terminal, position: position)
         XCTAssertGreaterThan(before.split(separator: "/").first.flatMap { Int($0) } ?? 0, 0, before)
 
         app.buttons["terminal.composer.toggle"].tap()
@@ -7134,6 +7137,22 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let button = app.buttons["terminal.scrollToBottom"]
         XCTAssertTrue(button.waitForExistence(timeout: 5), "scrolling up did not show the button")
         return (terminal, button)
+    }
+
+    /// Swipes the pane up until it shows its history, as `terminal.scroll.position` counts it (rows above the bottom
+    /// over 0), and returns the position then. tmux's screen is taller than the one shown, so a swipe or two goes
+    /// through the pane's own rows before any history; at most five swipes.
+    @MainActor
+    private func swipeIntoHistory(_ terminal: XCUIElement, position: XCUIElement) throws -> String {
+        var value = ""
+        for _ in 0..<5 {
+            terminal.swipeDown(velocity: .slow)
+            XCTAssertTrue(position.waitForExistence(timeout: 5))
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            value = try XCTUnwrap(position.value as? String)
+            if (value.split(separator: "/").first.flatMap { Int($0) } ?? 0) > 0 { break }
+        }
+        return value
     }
 
     private func hideKeyboardIfPresent() {
