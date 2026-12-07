@@ -16,6 +16,30 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertEqual(SimulatedTmuxServer.checksum("83x44,0,0{41x44,0,0,1,41x44,42,0,2}"), "9c1f")
     }
 
+    /// The canned attach most UI tests get (`uiTestingTmuxTranscript`) is at the size the client starts at, as tmux
+    /// sizes the window for its only client; without one it keeps 83x44.
+    func testTheCannedAttachIsAtTheClientsSize() async throws {
+        let fixed = String(decoding: VoiceMuxAppDependencies.uiTestingTmuxTranscript(), as: UTF8.self)
+        XCTAssertTrue(fixed.contains("$42 @0 1 %0 83 44 b7dd,83x44,0,0,0 b7dd,83x44,0,0,0 window-0\n"), fixed)
+        XCTAssertTrue(fixed.contains("%0;83;44;"), fixed)
+
+        let sized = String(decoding: VoiceMuxAppDependencies.uiTestingTmuxTranscript(columns: 50, rows: 30), as: UTF8.self)
+        let layout = SimulatedTmuxServer.checksum("50x30,0,0,0") + ",50x30,0,0,0"
+        XCTAssertTrue(sized.contains("$42 @0 1 %0 50 30 \(layout) \(layout) window-0\n"), sized)
+        XCTAssertTrue(sized.contains("%0;50;30;0;0;1;"), sized)
+        XCTAssertTrue(sized.contains(";29;8,16;zsh;"), "the cursor's row is the last: \(sized)")
+
+        let transport = DeterministicTmuxControlTransport { viewport in
+            [VoiceMuxAppDependencies.uiTestingTmuxTranscript(
+                columns: viewport?.columns ?? 83, rows: viewport?.rows ?? 44
+            )]
+        }
+        try await transport.start(initialViewport: TmuxControlViewport(columns: 50, rows: 30, pixelWidth: 0, pixelHeight: 0))
+        var iterator = transport.receivedBytes.makeAsyncIterator()
+        let first = try await iterator.next().map { String(decoding: $0, as: UTF8.self) }
+        XCTAssertEqual(first, sized)
+    }
+
     func testEachCommandOfALineGetsItsOwnReply() {
         var tmux = server()
         let answer = tmux.answer("display-message -p '#{version}' ; capture-pane -p -t %0")

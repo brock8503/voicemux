@@ -808,7 +808,7 @@ struct VoiceMuxAppDependencies: Sendable {
                     simulatedTmux.sessionName = target.workspace.sessionName
                     return SimulatedTmuxControlTransport(server: simulatedTmux)
                 }
-                return DeterministicTmuxControlTransport(chunks: uiTestingTransportChunks())
+                return DeterministicTmuxControlTransport { uiTestingTransportChunks(viewport: $0) }
             },
             sshConnectionPrewarmer: { _, _, _ in
             },
@@ -1036,24 +1036,32 @@ struct VoiceMuxAppDependencies: Sendable {
         }
     }
 
-    private static func uiTestingTransportChunks() -> [Data] {
+    /// The canned attach, in a window of the client's size, as tmux sizes the window for its only client;
+    /// `VOICEMUX_UI_TEST_TMUX_FIXED_SIZE=1` keeps it 83x44 whatever the client's size, as another client would.
+    private static func uiTestingTransportChunks(viewport: TmuxControlViewport?) -> [Data] {
         guard VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_INPUT_READY"] == "1" else {
             return []
         }
-        return [uiTestingTmuxTranscript()]
+        guard VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_TMUX_FIXED_SIZE"] != "1",
+              let viewport, viewport.columns > 0, viewport.rows > 0
+        else { return [uiTestingTmuxTranscript()] }
+        return [uiTestingTmuxTranscript(columns: viewport.columns, rows: viewport.rows)]
     }
 
     /// What the simulated server's tmux sends an attaching client with one
-    /// pane, at a prompt.
-    static func uiTestingTmuxTranscript() -> Data {
+    /// pane, at a prompt, in a window `columns` by `rows`.
+    static func uiTestingTmuxTranscript(columns: UInt16 = 83, rows: UInt16 = 44) -> Data {
         // tmux answers commands in the order they are sent: the version,
         // refresh-client, list-windows, the session controller's zoom-marks
         // query (its topology callback sends it ahead of the panes' loading),
         // then GhosttyKit's `list-panes -s -F` and its four captures. The pane
         // line needs every field of that format, through pane_current_command
         // and pane_current_path, or the client rejects the attach.
-        let paneState = "%0;83;44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;0;0;43;8,16;zsh;/home/demo\n"
-        let window = "$42 @0 1 %0 83 44 b7dd,83x44,0,0,0 b7dd,83x44,0,0,0 window-0\n"
+        let paneState = "%0;\(columns);\(rows);0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;0;0;"
+            + "\(max(rows, 1) - 1);8,16;zsh;/home/demo\n"
+        let body = "\(columns)x\(rows),0,0,0"
+        let layout = SimulatedTmuxServer.checksum(body) + "," + body
+        let window = "$42 @0 1 %0 \(columns) \(rows) \(layout) \(layout) window-0\n"
         let transcript = "%begin 1 1 0\n%end 1 1 0\n%session-changed $42 main\n"
             + "%begin 2 2 1\n3.1\n%end 2 2 1\n"
             + "%begin 3 3 1\n%end 3 3 1\n"
