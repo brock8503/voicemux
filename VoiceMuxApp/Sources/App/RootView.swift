@@ -330,6 +330,8 @@ private struct VoiceMuxWorkspaceShell: View {
                         }
                     }
             }
+            // The theme's accent, as the report sheet's Done and Markup's are, not the system's blue.
+            .tint(VoiceMuxAccent.fill)
             // A sheet doesn't see the environment set inside the view it is attached to, so without this the
             // agent's section was missing from Settings opened from a terminal, and its rows took the system's
             // colours rather than the theme's.
