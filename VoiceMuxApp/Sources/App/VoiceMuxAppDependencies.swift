@@ -778,6 +778,11 @@ struct VoiceMuxAppDependencies: Sendable {
                         .flatMap(TerminalTheme.init(rawValue:)) {
                         settings.theme = theme
                     }
+                    // A test that needs the terminal wider than the screen names its width, as a percent.
+                    if let width = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_TERMINAL_WIDTH"]
+                        .flatMap(Int.init) {
+                        settings.terminalWidthPercent = width
+                    }
                     return settings
                 }()
             ),

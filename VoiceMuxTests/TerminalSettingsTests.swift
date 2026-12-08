@@ -179,6 +179,37 @@ final class TerminalSettingsTests: XCTestCase {
         }
     }
 
+    /// The terminal's width is the screen's own unless set, also for settings saved before it.
+    func testTerminalWidthDefaultsToTheScreensWidth() throws {
+        XCTAssertEqual(TerminalSettings.default.terminalWidthPercent, 100)
+        XCTAssertEqual(TerminalSettings.default.terminalWidthFactor, 1)
+        let data = Data(#"{"fontSize":16,"theme":"voicemuxLight"}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(TerminalSettings.self, from: data).terminalWidthPercent, 100)
+    }
+
+    /// The width stays within 100...200 and snaps to the nearest 10 (a half rounds up), whether set or decoded.
+    func testTerminalWidthClampsAndSnapsToTenPercentSteps() throws {
+        for (stored, read) in [(95, 100), (250, 200), (144, 140), (146, 150), (145, 150), (-30, 100), (200, 200)] {
+            var settings = TerminalSettings.default
+            settings.terminalWidthPercent = stored
+            XCTAssertEqual(settings.terminalWidthPercent, read, "set \(stored)")
+
+            let data = Data(#"{"fontSize":16,"theme":"voicemuxLight","terminalWidthPercent":\#(stored)}"#.utf8)
+            XCTAssertEqual(try JSONDecoder().decode(TerminalSettings.self, from: data).terminalWidthPercent, read)
+        }
+    }
+
+    /// The width is saved with the settings, and only this device has it.
+    func testTerminalWidthDecodesAndDefaultsWhenMissing() throws {
+        var settings = TerminalSettings.default
+        settings.terminalWidthPercent = 170
+        XCTAssertEqual(settings.terminalWidthFactor, 1.7, accuracy: 0.0001)
+        let decoded = try JSONDecoder().decode(TerminalSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(decoded.terminalWidthPercent, 170)
+        XCTAssertTrue(decoded.overriddenKeys.isEmpty, "the width counted as a setting a server can set")
+        XCTAssertTrue(decoded.hasSameTerminalAppearance(as: .default))
+    }
+
     func testEachHapticsSwitchIsSavedOnItsOwn() throws {
         for (bells, keys) in [(false, true), (true, false), (false, false)] {
             var settings = TerminalSettings.default

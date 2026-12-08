@@ -557,6 +557,19 @@ struct TerminalSettings: Equatable, Codable, Sendable {
     /// settings.
     var usesTallTerminal: Bool
 
+    /// How wide tmux's screen is, as a percent of the screen's width, within `terminalWidthPercentRange` and in
+    /// steps of `terminalWidthPercentStep`; 100 is the screen's own width. Only this device has it. Defaults to
+    /// 100, also when absent from persisted settings.
+    var terminalWidthPercent: Int {
+        didSet { terminalWidthPercent = Self.clampedTerminalWidthPercent(terminalWidthPercent) }
+    }
+
+    static let terminalWidthPercentRange = 100...200
+    static let terminalWidthPercentStep = 10
+
+    /// `terminalWidthPercent` as a multiple of the screen's width.
+    var terminalWidthFactor: CGFloat { CGFloat(terminalWidthPercent) / 100 }
+
     /// The factor the tall screen uses: `tallScreenFactor`, or 1 (the screen's own size) with "Tall terminal" off.
     var effectiveTallScreenFactor: Double {
         usesTallTerminal ? tallScreenFactor : 1
@@ -599,6 +612,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         shellHistoryLimit: Int = ShellHistory.defaultLimit,
         tallScreenFactor: Double = TmuxClientSizePolicy.defaultFactor,
         usesTallTerminal: Bool = true,
+        terminalWidthPercent: Int = 100,
         overriddenKeys: Set<TerminalSettingKey> = [],
         toolbarAdditions: [String: [DeviceInputItem]] = [:],
         composerAdditions: [String: [DeviceInputItem]] = [:],
@@ -619,6 +633,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         self.shellHistoryLimit = Self.clampedShellHistoryLimit(shellHistoryLimit)
         self.tallScreenFactor = Self.clampedTallScreenFactor(tallScreenFactor)
         self.usesTallTerminal = usesTallTerminal
+        self.terminalWidthPercent = Self.clampedTerminalWidthPercent(terminalWidthPercent)
         self.overriddenKeys = overriddenKeys
         self.toolbarAdditions = toolbarAdditions
         self.composerAdditions = composerAdditions
@@ -648,6 +663,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         case shellHistoryLimit
         case tallScreenFactor
         case usesTallTerminal
+        case terminalWidthPercent
         case overriddenKeys
         case toolbarAdditions
         case composerAdditions
@@ -689,6 +705,7 @@ struct TerminalSettings: Equatable, Codable, Sendable {
             tallScreenFactor: try container.decodeIfPresent(Double.self, forKey: .tallScreenFactor)
                 ?? TmuxClientSizePolicy.defaultFactor,
             usesTallTerminal: try container.decodeIfPresent(Bool.self, forKey: .usesTallTerminal) ?? true,
+            terminalWidthPercent: try container.decodeIfPresent(Int.self, forKey: .terminalWidthPercent) ?? 100,
             toolbarAdditions: try container.decodeIfPresent(
                 [String: [DeviceInputItem]].self,
                 forKey: .toolbarAdditions
@@ -757,6 +774,13 @@ struct TerminalSettings: Equatable, Codable, Sendable {
 
     private static func clampedShellHistoryLimit(_ value: Int) -> Int {
         min(max(value, shellHistoryLimits.lowerBound), shellHistoryLimits.upperBound)
+    }
+
+    /// Within the range first, then the nearest step (a half rounds up).
+    private static func clampedTerminalWidthPercent(_ value: Int) -> Int {
+        let clamped = min(max(value, terminalWidthPercentRange.lowerBound), terminalWidthPercentRange.upperBound)
+        let step = terminalWidthPercentStep
+        return (clamped + step / 2) / step * step
     }
 
     private static func clampedTallScreenFactor(_ value: Double) -> Double {
