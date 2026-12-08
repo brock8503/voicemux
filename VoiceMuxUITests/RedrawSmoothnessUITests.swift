@@ -2211,6 +2211,71 @@ extension RedrawSmoothnessUITests {
         XCTAssertGreaterThanOrEqual(newLines(button), 20, "the button doesn't count the lines: \(button.label)")
     }
 
+    /// tmux holds the window at its own size (83x44 on the simulated server) and takes the client's tall size late,
+    /// after the pane has drawn, as a phone saw a layout change 3.4 s after the size it sent. The pane goes on drawing
+    /// its text, before the late size and after it (it went blank for good).
+    @MainActor
+    func testAWindowTakingTheClientsSizeLateStaysDrawn() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_SIZE"] = "8"
+        launch(redraw: "", scrollback: 40, settle: 3)
+        try assertPaneDrawn("before the late size")
+        RunLoop.current.run(until: Date().addingTimeInterval(7))
+        try assertPaneDrawn("after the late size")
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        try assertPaneDrawn("3 s after the late size")
+    }
+
+    /// The same with only the rows held: the width follows the client at once, the height (44 rows for the client's
+    /// 83) late. The pane draws its text throughout (it was blank from the start).
+    @MainActor
+    func testAWindowHoldingOnlyItsRowsStaysDrawn() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_SIZE"] = "8"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_ROWS_ONLY"] = "1"
+        launch(redraw: "", scrollback: 40, settle: 3)
+        try assertPaneDrawn("while the rows are held")
+        RunLoop.current.run(until: Date().addingTimeInterval(7))
+        try assertPaneDrawn("after the late rows")
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        try assertPaneDrawn("3 s after the late rows")
+    }
+
+    /// The pane shows text: bright pixels, the theme's ink, make up more than 0.5% of its text area (left of the middle
+    /// and between its top chrome and its toolbar), as a screenshot shows it. A blank pane has none.
+    @MainActor
+    private func assertPaneDrawn(_ when: String) throws {
+        let shot = terminal.screenshot()
+        let shown = XCTAttachment(screenshot: shot)
+        shown.name = when
+        shown.lifetime = .keepAlways
+        add(shown)
+        let ink = try XCTUnwrap(Self.inkFraction(shot.image), "no pixels in the screenshot")
+        let rows = try readRows()
+        let document = try readDocument()
+        XCTAssertGreaterThan(ink, 0.005, "\(when): the pane drew nothing (ink \(ink)); its rows: \(rows) \(document)")
+    }
+
+    /// The share of bright pixels (any channel over 120 of 255) in `image`'s text area: its left 60%, from 15% to 55%
+    /// of its height.
+    static func inkFraction(_ image: UIImage) -> Double? {
+        guard let cg = image.cgImage else { return nil }
+        let width = cg.width, height = cg.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        guard let context = CGContext(
+            data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var bright = 0, total = 0
+        for y in Int(Double(height) * 0.15)..<Int(Double(height) * 0.55) {
+            for x in 0..<Int(Double(width) * 0.6) {
+                let offset = (y * width + x) * 4
+                total += 1
+                if max(pixels[offset], pixels[offset + 1], pixels[offset + 2]) > 120 { bright += 1 }
+            }
+        }
+        return total > 0 ? Double(bright) / Double(total) : nil
+    }
+
     /// A slow drag down the terminal, left of the middle, held before the finger lifts so it doesn't coast.
     @MainActor
     private func dragRows(from: CGFloat, to: CGFloat) {
