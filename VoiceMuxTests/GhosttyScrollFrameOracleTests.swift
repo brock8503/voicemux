@@ -243,6 +243,22 @@ final class GhosttyScrollFrameOracleTests: XCTestCase {
         XCTAssertEqual(pane.viewportRows(["line 1", "line 2"], count: 1), ["line 1", "line 2"])
     }
 
+    /// At rest the picture's top sits on a row's edge, and the point math puts it a hair above or below it from one
+    /// frame to the next. A row showing less than a sliver isn't the picture's top line, nor its last row: reading it
+    /// as one counted a line's move that the screen never made (soak seed 3, 2026-12-08, top/cell 50.000).
+    func testARowShowingOnlyAHairIsNotOnThePicture() {
+        let pane = GhosttyPaneScrollContainerView.self
+        let cell: CGFloat = 52.5
+        for noise: CGFloat in [-0.0001, 0, 0.0001] {
+            XCTAssertEqual(pane.visibleRows(top: 50 * cell + noise, bottom: 83 * cell + noise, cell: cell, count: 100), 50...82,
+                           "noise \(noise)")
+        }
+        XCTAssertEqual(pane.visibleRows(top: 50.5 * cell, bottom: 82.5 * cell, cell: cell, count: 100), 50...82)
+        XCTAssertEqual(pane.visibleRows(top: 49.9 * cell, bottom: 83.1 * cell, cell: cell, count: 100), 49...83)
+        XCTAssertEqual(pane.visibleRows(top: -3 * cell, bottom: 120 * cell, cell: cell, count: 100), 0...99)
+        XCTAssertEqual(pane.visibleRows(top: 99.5 * cell, bottom: 99.5 * cell, cell: cell, count: 100), 99...99)
+    }
+
     /// The probe reads the rows of the frame on screen, not the terminal's newer ones: they're read once, at the first
     /// read after the renderer publishes the frame, and kept until the next one, however the terminal moves on.
     @MainActor

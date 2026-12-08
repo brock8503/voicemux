@@ -997,9 +997,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         let rows = shown.rows
         // Where the frame's rows start, not the terminal's newer viewport, which the frame may not show yet.
         frame.fromTop = Double(shown.offset) + Double(top / cell)
-        let first = min(max(Int(floor(top / cell)), 0), rows.count - 1)
-        let last = min(max(Int(ceil(bottom / cell)) - 1, first), rows.count - 1)
-        let visible = rows[first...last]
+        let visible = rows[Self.visibleRows(top: top, bottom: bottom, cell: cell, count: rows.count)]
+        let first = visible.startIndex
+        let last = visible.endIndex - 1
         frame.visibleRows = visible.count
         frame.blankRows = visible.filter { $0.allSatisfy(\.isWhitespace) }.count
         frame.topLine = Self.lineNumber(in: rows[first])
@@ -1011,6 +1011,18 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         frame.region = inHistory ? .history : (last >= lastContent ? .bottom : .grid)
         return (frame, true, layout)
     }
+
+    /// The rows of a viewport of `count` rows that the picture shows, from its top and bottom in the surface's points.
+    /// A row showing less than `sliver` of itself isn't on the picture: at rest the top sits on a row's edge, and the
+    /// point math puts it a hair either side of it from frame to frame.
+    nonisolated static func visibleRows(top: CGFloat, bottom: CGFloat, cell: CGFloat, count: Int) -> ClosedRange<Int> {
+        let first = min(max(Int(floor(top / cell + sliver)), 0), count - 1)
+        let last = min(max(Int(ceil(bottom / cell - sliver)) - 1, first), count - 1)
+        return first...last
+    }
+
+    /// The part of a row, under a pixel, below which the picture doesn't show it.
+    nonisolated static let sliver: CGFloat = 0.01
 
     /// Every row of a viewport of `count` rows from Ghostty's text of it, which leaves out the blank rows at its end:
     /// a blank history line on the bottom row is still a row the screen shows.
