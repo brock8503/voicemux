@@ -34,10 +34,15 @@ final class TmuxPaneChangeCoalescer: @unchecked Sendable {
         self.deliver = deliver
     }
 
-    convenience init(queue: DispatchQueue, deliver: @escaping @Sendable (TmuxPaneID) -> Void) {
+    /// `now` lets a test stop the clock, so a burst on the real queues coalesces whatever the machine's load.
+    convenience init(
+        queue: DispatchQueue,
+        now: @escaping () -> DispatchTime = { .now() },
+        deliver: @escaping @Sendable (TmuxPaneID) -> Void
+    ) {
         self.init(
             scheduler: Scheduler(
-                now: { .now() },
+                now: now,
                 schedule: { deadline, work in
                     let item = DispatchWorkItem(block: work)
                     queue.asyncAfter(deadline: deadline, execute: item)

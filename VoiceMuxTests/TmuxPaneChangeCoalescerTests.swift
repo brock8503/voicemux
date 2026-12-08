@@ -104,24 +104,29 @@ final class TmuxPaneChangeCoalescerTests: XCTestCase {
         XCTAssertEqual(harness.delivered, [TmuxPaneID(1)])
     }
 
-    /// The real queues: a burst on the writer queue reaches main as one delivery.
+    /// The real queues: a burst on the writer queue reaches main as one delivery after the first. The clock stands
+    /// still, so a writer thread held up mid-burst (as under a loaded full run, here for 20 ms) doesn't outlast the
+    /// interval and hop again; and nothing follows once the coalescer stops and main drains, however late main runs.
     func testRealQueuesDeliverABurstOnce() {
         let queue = DispatchQueue(label: "TmuxPaneChangeCoalescerTests")
+        let start = DispatchTime.now()
         let delivered = expectation(description: "delivered")
         delivered.expectedFulfillmentCount = 2
         delivered.assertForOverFulfill = true
-        let coalescer = TmuxPaneChangeCoalescer(queue: queue) { _ in
+        let coalescer = TmuxPaneChangeCoalescer(queue: queue, now: { start }) { _ in
             XCTAssertTrue(Thread.isMainThread)
             delivered.fulfill()
         }
         queue.async {
+            coalescer.paneChanged(TmuxPaneID(7))
+            Thread.sleep(forTimeInterval: 0.02)
             for _ in 0..<500 { coalescer.paneChanged(TmuxPaneID(7)) }
         }
-        wait(for: [delivered], timeout: 2)
-        let settled = expectation(description: "no more")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { settled.fulfill() }
-        wait(for: [settled], timeout: 1)
+        wait(for: [delivered], timeout: 10)
         queue.sync { coalescer.stop() }
+        let drained = expectation(description: "main drained")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 10)
     }
 
     func testOutputSyncSummaryIsWrittenAtMostOnceASecond() {
