@@ -1375,9 +1375,10 @@ final class AgentUITests: AgentUITestCase {
     /// `open_session · connecting`.
     func testHomeRowShowsOpeningWhileTheAgentOpensIt() {
         app.launchEnvironment["VOICEMUX_UI_TEST_INPUT_READY"] = "1"
+        // The open stays running long enough for every check below, two drags on iOS 18 included, on a slow runner.
         launchWithAgentScript(
             "open-session-from-home", opensTerminal: false, recordControl: true,
-            controlReplies: ["openSession": [String: Any]()], controlReplyDelayMs: 15000
+            controlReplies: ["openSession": [String: Any]()], controlReplyDelayMs: 30000
         )
         askFromHome("open my ui-test session")
         XCTAssertTrue(waitForRecordedControlCall(prefix: "openSession(UI Test Server, ui-test)", timeout: 3))
@@ -1387,17 +1388,26 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(row.label.contains("\u{00B7} opening\u{2026}"), row.label)
         XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "connecting", timeout: 2))
 
-        // Down to the Ask bar, where the call's card sits above it.
+        // Down to the Ask bar, where the call's card sits above it. The composer still has the keyboard: on iOS 18
+        // the first drag drops it and keeps the drawer, and the next one closes it.
         let drawer = element("agent.drawer")
-        drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
+        let dragAllTheWayDown = {
+            drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
+                .press(forDuration: 0.05, thenDragTo: self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
+        }
+        dragAllTheWayDown()
+        if #unavailable(iOS 26), !drawer.waitForNonExistence(timeout: 1) {
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "the first drag left the keyboard up")
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            dragAllTheWayDown()
+        }
         XCTAssertTrue(drawer.waitForNonExistence(timeout: 3))
         let card = element("agent.ask-bar.tool")
         XCTAssertTrue(card.waitForExistence(timeout: 2))
         XCTAssertEqual(card.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Open session")).firstMatch.exists, true)
         XCTAssertTrue(card.staticTexts["agent.tool.t1.status"].label == "connecting")
 
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 35))
     }
 
     /// An open that fails (no such server) never outlines a row.
