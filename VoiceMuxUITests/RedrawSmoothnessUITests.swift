@@ -1973,6 +1973,29 @@ extension RedrawSmoothnessUITests {
         XCTAssertGreaterThan(cursor, Double(after["screenY"] ?? 0), "the cursor is above the pane after the hold: \(after)")
     }
 
+    /// Full-screen programs start over a slow link with the tall screen on: the shell's frame keeps its travel until the
+    /// program's first frame is on screen. Ghostty's route says alternate screen a frame before the renderer draws it,
+    /// and dropping the travel then showed the tall grid's top rows for a frame or two (htop's entry). The scroll probe
+    /// watches every frame (`GhosttyScrollFrameOracle`'s `altEntry`), as the scroll soak's #4 does, at rest.
+    @MainActor
+    func testAFullScreenProgramsEntryKeepsTheShellsFrameInPlaceUntilItsFirstFrame() throws {
+        app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "1"
+        app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_PROBE"] = "1"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_NETWORK"] = "seed=4,latency=50-400,coalesce=0.3,stall=0.03:1000-2000"
+        launch(redraw: "alt=repaint,alt_fps=1,alt_toggle=6", scrollback: 600)
+        let entered = try waitForEvent("clientSize.policy", where: { $0["alt"] == "1" }, timeout: 30)
+        // Three more entries, each a toggle's 12 s apart.
+        _ = try waitForEvent("clientSize.policy", since: entered.number, where: { $0["alt"] == "0" }, timeout: 30)
+        RunLoop.current.run(until: Date().addingTimeInterval(36))
+        attachScreenshot("entries")
+        let oracle = app.descendants(matching: .any)["terminal.scroll.oracle"].firstMatch
+        XCTAssertTrue(oracle.waitForExistence(timeout: 5), "no scroll oracle probe")
+        let report = (oracle.value as? String) ?? ""
+        let summary = report.split(separator: "\n").first.map(String.init) ?? ""
+        XCTAssertTrue(summary.contains(" altEntry="), "the oracle's report couldn't be read: \(summary)")
+        XCTAssertTrue(summary.contains(" altEntry=0 "), "the shell's frame moved before the program's first frame:\n\(report)")
+    }
+
     /// With the keyboard up, a full-screen program on its alternate screen is shown from its top: no slide and no tall
     /// grid travel lift its first rows behind the top bars (cut 17's video, any such program). It gets the rows above
     /// the keyboard's toolbar, the tall screen on or off: the one time the keyboard resizes tmux. With the tall screen

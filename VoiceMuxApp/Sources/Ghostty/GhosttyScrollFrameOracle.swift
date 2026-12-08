@@ -78,12 +78,14 @@ struct GhosttyScrollFrame: Equatable, Sendable {
 /// - `jumpUp`: from the bottom or the live grid into the history with the user idle;
 /// - `altMislaid`: a full-screen program's screen not at the picture's top for `mislaidFrames` frames or more, from
 ///   its first frame (no slide or travel on the alternate screen);
+/// - `altEntry`: in the `entryFrames` frames before a full-screen program's first frame, the screen before moved by
+///   its travel or slide with the user idle: dropped a frame early, they show the tall grid's top rows under it;
 /// - `altExit`: the first frames after a full-screen program leaves aren't at the bottom, with the cursor's row in
 ///   view, within `exitFrames` frames.
 /// All but `gridDrift` and `settle` fail a run (`isFailing`).
 struct GhosttyScrollFrameOracle: Sendable {
     enum Kind: String, CaseIterable, Sendable {
-        case unsolicited, gridDrift, settle, flicker, bounce, dragJitter, blankFlash, jumpToBottom, jumpUp, altMislaid, altExit
+        case unsolicited, gridDrift, settle, flicker, bounce, dragJitter, blankFlash, jumpToBottom, jumpUp, altMislaid, altEntry, altExit
 
         var isFailing: Bool { ![.gridDrift, .settle].contains(self) }
     }
@@ -112,6 +114,8 @@ struct GhosttyScrollFrameOracle: Sendable {
     /// How many frames a mislaid alternate screen lasts before it is reported: two, so a frame caught between the
     /// entry and its first repaint is no failure.
     var mislaidFrames = 2
+    /// How many frames before a full-screen program's first frame the screen before must keep its place.
+    var entryFrames = 3
     /// How many frames after a full-screen program leaves the picture may take to reach the bottom.
     var exitFrames = 1
     /// How many frames before and after a violation its window keeps.
@@ -273,6 +277,7 @@ struct GhosttyScrollFrameOracle: Sendable {
     /// A full-screen program's screen kept off the picture's top: reported once per run of frames that long.
     private mutating func checkAlternate(_ frame: GhosttyScrollFrame, index: Int, _ eventNumber: Int?) {
         if frame.alternateTopRow == nil, wasAlternate { framesSinceExit = 0 }
+        if frame.alternateTopRow != nil, !wasAlternate { checkAlternateEntry(index: index, eventNumber) }
         wasAlternate = frame.alternateTopRow != nil
         if let since = framesSinceExit {
             if frame.region == .bottom || frame.isUserActive {
@@ -294,6 +299,20 @@ struct GhosttyScrollFrameOracle: Sendable {
         guard mislaidRun >= mislaidFrames, !mislaidReported else { return }
         mislaidReported = true
         add(.altMislaid, index, frame, eventNumber, "the alternate screen's first row is \(row) rows below the top")
+    }
+
+    /// A full-screen program's first frame came: the frames just before it, still the screen before, kept its travel
+    /// and slide, unless the user moved them.
+    private mutating func checkAlternateEntry(index: Int, _ eventNumber: Int?) {
+        let before = Array(recent.dropLast().suffix(entryFrames + 1))
+        for (offset, pair) in zip(before, before.dropFirst()).enumerated() {
+            let (previous, frame) = pair
+            let moved = (frame.travel + frame.slide) - (previous.travel + previous.slide)
+            guard !frame.isUserActive, frame.alternateTopRow == nil, abs(moved) >= 0.5 else { continue }
+            add(.altEntry, index - before.count + 1 + offset, frame, eventNumber,
+                String(format: "the screen before moved %.1f pt by its travel and slide before the program's first frame", moved))
+            return
+        }
     }
 
     /// Blank rows rose above the frames before and after, for at most `flickerFrames` frames, with the picture in

@@ -22,6 +22,17 @@ enum GhosttyPaneScrollGeometry {
         return GhosttyPaneScrollPosition(row: row, cellOffset: cellOffset)
     }
 
+    /// Whether a full-screen program's screen is on screen, so the pane is shown from its top: tmux or Ghostty's route
+    /// says the pane is on its alternate screen, and the frame on screen was drawn there. The route changes a frame
+    /// before the renderer draws the new screen, and the tall grid's frame keeps its travel and slide until then. The
+    /// alternate screen keeps no history, so a frame drawn on it has a scroll total of its rows. A frame with no
+    /// scroll state (an older kit), or no frame yet, goes by the route.
+    static func showsAlternateScreen(isOnAlternateScreen: Bool, frame: GhosttyFrameRows?) -> Bool {
+        guard isOnAlternateScreen else { return false }
+        guard let scroll = frame?.scroll else { return true }
+        return scroll.total == scroll.len && scroll.offset == 0
+    }
+
     static func displayViewportSize(for bounds: CGRect) -> CGSize? {
         guard bounds.width.isFinite, bounds.height.isFinite else { return nil }
         guard bounds.width > 0, bounds.height > 0 else { return nil }
@@ -1472,8 +1483,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             else { return false }
             return surface.updateGridScroll { $0.stopTraveling() }
         }
-        // A full-screen program's screen, until the client's rows for it arrive, is shown from its top too.
-        guard !surface.isOnAlternateScreen else {
+        // A full-screen program's screen, until the client's rows for it arrive, is shown from its top too, from its
+        // first frame.
+        guard !showsAlternateScreen(surface) else {
             guard surface.gridScroll.travelRows > 0 || surface.gridScroll.restRows != nil else { return false }
             // Under a held frame the travel places the held picture: asking for none is remembered for its end.
             guard !surface.gridScroll.isFrozen else { return surface.updateGridScroll { $0.take(targetRows: 0) } }
@@ -1546,8 +1558,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             : nil
         let previous = slide.offset
         let cellHeight = cellHeight(for: surface)
-        // A full-screen program on its alternate screen is shown from its top: it doesn't slide.
-        let cover = surface.isOnAlternateScreen ? 0 : coverHeight
+        // A full-screen program on its alternate screen is shown from its top: it doesn't slide, from its first frame.
+        let cover = showsAlternateScreen(surface) ? 0 : coverHeight
         if rows != nil, surface.gridScroll.isFrozen {
             var unheld = slide
             if unheld.update(
@@ -1693,6 +1705,13 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             container.redrawSettleImageView.frame = held
             container.rendererRecoveryImageView.frame = recovery
         }
+    }
+
+    /// Whether the pane shows a full-screen program's screen (`GhosttyPaneScrollGeometry.showsAlternateScreen`).
+    private func showsAlternateScreen(_ surface: GhosttyManagedSurface) -> Bool {
+        GhosttyPaneScrollGeometry.showsAlternateScreen(
+            isOnAlternateScreen: surface.isOnAlternateScreen, frame: currentFrameRows()
+        )
     }
 
     /// The rows of the frame on screen, in points; nil before the first frame or when they can't be read, which

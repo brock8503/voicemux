@@ -195,6 +195,27 @@ final class GhosttyScrollFrameOracleTests: XCTestCase {
         XCTAssertEqual(run(brief).counts[.altMislaid, default: 0], 0, "one frame before the first repaint is fine")
     }
 
+    /// The travel and the slide drop for a full-screen program's screen in its first frame: a frame or two early, the
+    /// screen before shows the tall grid's top rows under it (the htop entry flash).
+    func testThePictureKeepsItsPlaceUntilTheProgramsFirstFrame() {
+        func entry(droppedAt drop: Int) -> [Frame] {
+            var shown = frames(Array(repeating: 900, count: 40), region: .bottom)
+            for index in shown.indices {
+                (shown[index].travel, shown[index].slide) = index < drop ? (318, 53) : (0, 0)
+                if index >= 20 { shown[index].alternateTopRow = 0 }
+            }
+            return shown
+        }
+        let early = run(entry(droppedAt: 18))
+        XCTAssertEqual(early.counts[.altEntry], 1, early.report)
+        XCTAssertEqual(early.violations.first?.frame, 18)
+        XCTAssertEqual(run(entry(droppedAt: 20)).counts[.altEntry, default: 0], 0, "dropped with the first frame")
+        XCTAssertEqual(run(entry(droppedAt: 10)).counts[.altEntry, default: 0], 0, "long before the program")
+        var typed = entry(droppedAt: 19)
+        typed[19].userMoving = true
+        XCTAssertEqual(run(typed).counts[.altEntry, default: 0], 0, "the user moved it")
+    }
+
     func testAfterTheProgramLeavesThePictureIsAtTheBottomAtOnce() {
         var left = frames(Array(repeating: nil, count: 40), region: .bottom)
         for index in 0..<20 { left[index].alternateTopRow = 0 }

@@ -384,6 +384,29 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         XCTAssertNil(GhosttyPaneScrollGeometry.usedRows(rows, cellHeight: 0))
     }
 
+    /// A full-screen program is shown from its top only once a frame of its screen is on screen: Ghostty's route says
+    /// alternate screen a frame before the renderer draws it, and the tall grid's frame still on screen keeps its
+    /// travel and slide until then, or its top rows show. The alternate screen keeps no history, so a frame drawn on it
+    /// has a scroll total of its rows. A frame with no scroll state (an older kit) or no frame yet goes by the route.
+    func testAFullScreenProgramIsShownFromItsTopOnceAFrameOfItsScreenIsOnScreen() {
+        func shows(_ isOnAlternateScreen: Bool, _ scroll: GhosttySurfaceScrollState?, frame: Bool = true) -> Bool {
+            var rows = rows(lines: 40)
+            rows.scroll = scroll
+            return GhosttyPaneScrollGeometry.showsAlternateScreen(
+                isOnAlternateScreen: isOnAlternateScreen, frame: frame ? rows : nil
+            )
+        }
+        let primary = state(history: 617)
+        let alternate = state(history: 0)
+        XCTAssertFalse(shows(true, primary), "the tall grid's frame is still on screen")
+        XCTAssertTrue(shows(true, alternate))
+        XCTAssertFalse(shows(true, state(history: 617, offset: 300)), "a frame scrolled into the history")
+        XCTAssertTrue(shows(true, nil), "an older kit's frame has no scroll state")
+        XCTAssertTrue(shows(true, nil, frame: false), "no frame yet")
+        XCTAssertFalse(shows(false, alternate), "a pane with no history isn't a full-screen program")
+        XCTAssertFalse(shows(false, primary))
+    }
+
     /// Back at today's size (a factor of 1): nothing travels or rests, whatever the travel was.
     func testLeavingTheTallScreenStopsTheTravel() {
         var grid = GhosttyPaneGridScroll()
