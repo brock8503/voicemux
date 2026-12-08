@@ -250,6 +250,72 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertTrue(tmux.answer("list-windows -F '#{window_layout}'").contains("$42 @1 0 %4 83 44 "))
     }
 
+    /// `VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_SIZE`: the windows keep their own size, and take the client's last one only
+    /// when `takeClientSize` gives it them (the transport does, that long after the attach), with a layout change.
+    func testALateClientSizeIsHeldUntilItIsTaken() throws {
+        var tmux = try XCTUnwrap(SimulatedTmuxServer(environment: [
+            "VOICEMUX_UI_TEST_TMUX_WINDOWS": #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#,
+            "VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_SIZE": "2.5",
+        ]))
+        XCTAssertEqual(tmux.lateClientSize, .milliseconds(2500))
+        XCTAssertFalse(tmux.answer("refresh-client -C 50x33").contains("%layout-change"))
+        XCTAssertFalse(tmux.answer("refresh-client -C 50x83").contains("%layout-change"))
+        XCTAssertEqual(tmux.columns, 83)
+        XCTAssertEqual(tmux.rows, 44)
+
+        let single = SimulatedTmuxServer.checksum("50x83,0,0,0") + ",50x83,0,0,0"
+        XCTAssertEqual(tmux.takeClientSize(), "%layout-change @0 \(single) \(single) *\n")
+        XCTAssertEqual(tmux.resizes, 1)
+        // From then on the client's size is taken as it comes.
+        XCTAssertTrue(tmux.answer("refresh-client -C 50x40").contains("%layout-change"))
+        XCTAssertEqual(tmux.rows, 40)
+        XCTAssertEqual(tmux.takeClientSize(), "")
+    }
+
+    /// A pane grown taller late keeps its cursor under its last line, as tmux does, not on the new bottom row with
+    /// the lines above the screen.
+    func testAPaneGrownLateKeepsItsCursorUnderItsLastLine() throws {
+        var tmux = try XCTUnwrap(SimulatedTmuxServer(environment: [
+            "VOICEMUX_UI_TEST_TMUX_WINDOWS": #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#,
+            "VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES": "40",
+            "VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_SIZE": "2",
+        ]))
+        tmux.hasPrinted = true
+        _ = tmux.answer("refresh-client -C 83x83")
+        XCTAssertTrue(tmux.answer("list-panes -t @0").contains("%0;83;44;0;40;1;"))
+        XCTAssertFalse(tmux.takeClientSize().isEmpty)
+        XCTAssertTrue(tmux.answer("list-panes -t @0").contains("%0;83;83;0;40;1;"))
+
+        // Lines that fill the pane leave the cursor on its bottom row, the rest history.
+        _ = tmux.answer("refresh-client -C 83x30")
+        XCTAssertTrue(tmux.answer("list-panes -t @0").contains("%0;83;30;0;29;1;"))
+    }
+
+    /// With `VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_ROWS_ONLY=1` the width follows the client at once, and the height late.
+    func testALateClientHeightKeepsOnlyTheRows() throws {
+        var tmux = try XCTUnwrap(SimulatedTmuxServer(environment: [
+            "VOICEMUX_UI_TEST_TMUX_WINDOWS": #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#,
+            "VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_SIZE": "3",
+            "VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_ROWS_ONLY": "1",
+        ]))
+        XCTAssertTrue(tmux.answer("refresh-client -C 50x83").contains("%layout-change"))
+        XCTAssertEqual(tmux.columns, 50)
+        XCTAssertEqual(tmux.rows, 44)
+        XCTAssertFalse(tmux.answer("refresh-client -C 50x80").contains("%layout-change"))
+        XCTAssertTrue(tmux.takeClientSize().contains("%layout-change"))
+        XCTAssertEqual(tmux.rows, 80)
+    }
+
+    /// Without the option the client's size is never held.
+    func testWithoutALateClientSizeNothingIsHeld() throws {
+        let tmux = try XCTUnwrap(SimulatedTmuxServer(environment: [
+            "VOICEMUX_UI_TEST_TMUX_WINDOWS": #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#,
+            "VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_ROWS_ONLY": "1",
+        ]))
+        XCTAssertNil(tmux.lateClientSize)
+        XCTAssertNil(tmux.clientSizeHold)
+    }
+
     func testAResizeReprintsEveryPaneAfterAClearOfItsScreenAndHistory() {
         var tmux = redrawingServer("reprint_on_resize", lines: 30, reprintMilliseconds: 300)
         _ = tmux.answer("refresh-client -C 100x30")

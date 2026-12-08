@@ -101,6 +101,13 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
             }
         }
         scheduleTimedRedraws()
+        if let late = server.lateClientSize {
+            Task {
+                try? await Task.sleep(for: late)
+                guard !self.finished else { return }
+                self.yield(self.server.takeClientSize())
+            }
+        }
         // Output tmux would send once the panes are on screen; sent late, as a shell's would be, so the
         // client has a terminal for each pane by then. Only the first connection's panes print it.
         guard !server.scrollbackOutput.isEmpty, !connection.hasPrinted else {
@@ -594,6 +601,14 @@ struct SimulatedTmuxServer: Sendable {
     /// The windows keep their size until the copy of the lost picture waits to go in, and take the client's in the
     /// same read as what it waits for (`VOICEMUX_UI_TEST_TMUX_LOST_PICTURE_RACE`).
     var racesPictureRestore = false
+    /// What of the client's size the windows don't take yet, as tmux keeps a window's size until something gives it
+    /// the client's (`takeClientSize`); nil, they take it as it comes.
+    var clientSizeHold: ClientSizeHold?
+    enum ClientSizeHold { case whole, rows }
+    /// How long after the attach the windows take the client's size (`VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_SIZE`, in
+    /// seconds): until then they keep their own, or with `VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_ROWS_ONLY=1` only their
+    /// height, so a pane hydrates at a size other than the client's and changes it late.
+    var lateClientSize: Duration?
 
     /// The server's pid and session (`$42`, as `greeting` names it).
     static let identity = TmuxServerIdentity(serverPID: 4242, sessionID: 42, sessionCreated: 1_765_000_000)
@@ -736,6 +751,10 @@ struct SimulatedTmuxServer: Sendable {
         wrapsPathBare = environment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"] == "bare"
         lostPictureID = environment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE"].flatMap(UInt8.init)
         racesPictureRestore = environment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE_RACE"] == "1"
+        lateClientSize = environment["VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_SIZE"].flatMap(Double.init).map { .seconds($0) }
+        if racesPictureRestore || lateClientSize != nil {
+            clientSizeHold = environment["VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_ROWS_ONLY"] == "1" ? .rows : .whole
+        }
         if let picture = environment["VOICEMUX_UI_TEST_TMUX_PICTURE"].flatMap(UInt8.init) {
             lostPictureID = picture
             uploadsPicture = true
@@ -994,12 +1013,14 @@ struct SimulatedTmuxServer: Sendable {
             + (1...12).flatMap { wrapped("after \($0)") }
     }
 
-    /// Every window to the size the client last sent, which `racesPictureRestore` held back until now, with the
-    /// `%layout-change` tmux sends for each.
+    /// Every window to the size the client last sent, which `clientSizeHold` held back until now, with the
+    /// `%layout-change` tmux sends for each. Nothing is printed again: the panes' programs draw nothing for it.
     mutating func takeClientSize() -> String {
-        racesPictureRestore = false
-        guard let clientSize, clientSize.columns != columns || clientSize.rows != rows else { return "" }
-        columns = clientSize.columns
+        clientSizeHold = nil
+        guard let clientSize else { return "" }
+        let width = max(clientSize.columns, wideClientColumns ?? 0)
+        guard width != columns || clientSize.rows != rows else { return "" }
+        columns = width
         rows = clientSize.rows
         resizes += 1
         return windows.map(layoutChange).joined()
@@ -1020,9 +1041,11 @@ struct SimulatedTmuxServer: Sendable {
         guard size.count == 2, size[0] > 0, size[1] > 0 else { return "" }
         clientSize = (size[0], size[1])
         let width = max(size[0], wideClientColumns ?? 0)
-        guard followsClientSize, !racesPictureRestore, width != columns || size[1] != rows else { return "" }
+        guard followsClientSize, clientSizeHold != .whole else { return "" }
+        let height = clientSizeHold == .rows ? rows : size[1]
+        guard width != columns || height != rows else { return "" }
         columns = width
-        rows = size[1]
+        rows = height
         resizes += 1
         return windows.map(layoutChange).joined()
     }
@@ -1153,10 +1176,11 @@ struct SimulatedTmuxServer: Sendable {
     private func paneRecord(_ pane: UInt64, in window: Window) -> String {
         let width = width(of: pane, in: window)
         let alternate = alternatePanes.contains(pane)
-        // After printing its scrollback, the cursor waits on the bottom row and the rest is history. A full-screen
-        // program leaves it on its last row too.
+        // After printing its scrollback, the cursor waits under the last line, on the bottom row once the lines
+        // fill the pane, and the rest is history. Grown taller, tmux keeps it under the last line. A full-screen
+        // program leaves it on its last row.
         let printed = hasPrinted && scrollbackLines > 0
-        let cursorY = printed || alternate ? rows - 1 : 0
+        let cursorY = alternate ? rows - 1 : printed ? min(printedRows(of: pane).count, rows - 1) : 0
         let history = printed ? max(windows.isEmpty ? 0 : printedRows(of: pane).count - (rows - 1), 0) : 0
         return "%\(pane);\(width);\(rows);0;\(cursorY);1;;;;\(alternate ? 1 : 0);4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;\(history);0;\(rows - 1);8,16;\(paneCommand(of: pane));/home/demo\n"
     }
