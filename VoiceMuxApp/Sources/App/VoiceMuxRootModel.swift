@@ -2138,9 +2138,11 @@ final class VoiceMuxRootModel: ObservableObject {
         ]
         switch decision {
         case .discard:
-            // A restart's new, empty session has no use for the old screen or what was typed for it.
+            // A restart's new, empty session has no use for the old screen, what was typed for it or where it was
+            // panned.
             carryover.thaw()
             _ = carryover.takeHeldInput()
+            carryover.horizontalPan.reset()
         case .keep:
             fields.append(("kept", carryover.liveTerminal != nil ? "live" : carryover.hasFrozenFrame ? "snapshot" : "nothing"))
         case .freeze:

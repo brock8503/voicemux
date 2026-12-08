@@ -131,6 +131,11 @@ final class GhosttyReconnectCarryover: ObservableObject {
     /// Whether a last screen is kept, as a picture or as the live terminal.
     var hasFrozenFrame: Bool { frozenFrame != nil || liveTerminal != nil }
 
+    /// Where the session's terminal sits sideways when it is wider than the screen. It is the session's, not a
+    /// screen's, so the screen a reconnect builds, and the kept terminal shown over it, show the window where the
+    /// last screen had it.
+    let horizontalPan = GhosttyTerminalHorizontalPan()
+
     func hold(_ bytes: Data) {
         heldInput.append(bytes)
     }

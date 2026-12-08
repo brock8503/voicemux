@@ -202,6 +202,29 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertLessThan(cursorX, width, "the cursor is right of the view: \(cursorX) at \(shown)")
     }
 
+    /// A reconnect builds the terminal's screen again; the wide window comes back where the user panned it, not at
+    /// its left edge.
+    @MainActor
+    func testAReconnectKeepsThePan() throws {
+        // The connection drops this long after the attach, once the drag below has panned.
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "20"
+        launch(widthPercent: 200)
+        _ = try waitForPan { $0.maxOffset > 0 }
+        terminal.swipeLeft(velocity: .slow)
+        let before = try waitForPan { $0.offset > 0 }
+        XCTAssertGreaterThan(before.offset, 0, "the drag didn't pan: \(before)")
+        XCTAssertFalse(app.descendants(matching: .any)["terminal.status.reconnecting"].exists, "dropped before the drag")
+
+        let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
+        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        let after = try readPan()
+        attachScreenshot("after-reconnect")
+        XCTAssertEqual(after.maxOffset, before.maxOffset, accuracy: 1, "the reconnected window isn't as wide: \(after)")
+        XCTAssertEqual(after.offset, before.offset, accuracy: 1, "the reconnect moved the pan from \(before) to \(after)")
+    }
+
     /// Panning shows the position bar, and it fades away once the window rests.
     @MainActor
     func testThePositionBarShowsWhilePanningThenFades() throws {

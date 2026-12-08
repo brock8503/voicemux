@@ -40,6 +40,52 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         XCTAssertTrue(carryover.heldInput.isEmpty)
     }
 
+    // MARK: The wide terminal's pan
+
+    /// A reconnect gives the session a new instance, which builds its screen again; the new screen's entry has
+    /// the session's pan, so a wide window stays where the user panned it.
+    func testAReconnectKeepsThePan() async throws {
+        let (harness, a, _) = try await connectedPair()
+        let before = try XCTUnwrap(harness.model.activeTerminalScreenEntries.first { $0.id == a.id })
+        before.reconnectCarryover.horizontalPan.setRange(maxOffset: 400)
+        before.reconnectCarryover.horizontalPan.pan(by: -150)
+
+        harness.model.reconnectActiveSession(a.id, source: .transportLoss)
+
+        let after = try XCTUnwrap(harness.model.activeTerminalScreenEntries.first { $0.id == a.id })
+        XCTAssertNotEqual(after.instanceID, before.instanceID, "the reconnect didn't build a new screen")
+        XCTAssertTrue(after.reconnectCarryover.horizontalPan === before.reconnectCarryover.horizontalPan)
+        XCTAssertEqual(after.reconnectCarryover.horizontalPan.offset, 150)
+    }
+
+    /// Another session's window starts at its left edge, and so does a restart's new, empty session.
+    func testAnotherSessionAndARestartStartAtTheLeftEdge() async throws {
+        let (harness, a, b) = try await connectedPair()
+        let pan = harness.model.reconnectCarryover(for: a.id).horizontalPan
+        pan.setRange(maxOffset: 400)
+        pan.pan(by: -150)
+
+        XCTAssertFalse(harness.model.reconnectCarryover(for: b.id).horizontalPan === pan)
+        XCTAssertEqual(harness.model.reconnectCarryover(for: b.id).horizontalPan.offset, 0)
+
+        harness.model.reconnectActiveSession(a.id, source: .restart)
+
+        XCTAssertEqual(harness.model.reconnectCarryover(for: a.id).horizontalPan.offset, 0)
+    }
+
+    /// A closed session's pan goes with it: opened again, its window starts at the left edge.
+    func testClosingTheSessionDropsThePan() async throws {
+        let (harness, a, _) = try await connectedPair()
+        let pan = harness.model.reconnectCarryover(for: a.id).horizontalPan
+        pan.setRange(maxOffset: 400)
+        pan.pan(by: -150)
+
+        harness.model.disconnectActiveSession(a.id)
+
+        XCTAssertFalse(harness.model.reconnectCarryover(for: a.id).horizontalPan === pan)
+        XCTAssertEqual(harness.model.reconnectCarryover(for: a.id).horizontalPan.offset, 0)
+    }
+
     // MARK: Offer on connected
 
     func testHeldInputIsOfferedWhenTheSelectedSessionConnects() async throws {

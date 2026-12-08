@@ -138,9 +138,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var keyboardViewportTransitionCoordinator = GhosttyKeyboardViewportTransitionCoordinator()
     @State private var topologyActionInputRefocusCoordinator = GhosttyTopologyActionInputRefocusCoordinator()
     @State private var trackpadDriver = GhosttyKeyboardCursorTrackpadDriver()
-    /// Where a terminal wider than the screen sits sideways, shared by the viewport, the kept terminal and the
-    /// agent's highlights.
-    @State private var horizontalPan = GhosttyTerminalHorizontalPan()
     @State private var isShortcutPalettePresented = false
     @State private var isShortcutsSettingsPresented = false
     /// The shake-to-report sheet is up: its note field uses the keyboard, so the terminal and composer stay off it.
@@ -177,6 +174,10 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     private let shellHistory: ShellHistorySource?
     private let onPreviewSelection: ((UUID, TerminalPreviewCandidate) -> Void)?
     private static var maxAttachmentPhotoSelectionCount: Int { 10 }
+
+    /// Where a terminal wider than the screen sits sideways, shared by the viewport, the kept terminal and the
+    /// agent's highlights. The session keeps it across reconnects, which build this screen again.
+    private var horizontalPan: GhosttyTerminalHorizontalPan { reconnectCarryover.horizontalPan }
     private static var tmuxPrefixFlushDelay: Duration { .milliseconds(750) }
 
     init(
