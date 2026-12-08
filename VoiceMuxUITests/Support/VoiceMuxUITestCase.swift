@@ -128,18 +128,20 @@ class VoiceMuxUITestCase: XCTestCase {
         return app.otherElements["settings.form"]
     }
 
-    /// Drags Settings' form up until `reached` holds, and says whether it did. Each drag starts at the form's leading
-    /// edge, beside its rows' toggles, sliders and steppers, and ends without a fling. It gives up after `maxDrags`, or
-    /// once two drags in a row leave the form where it was: its end, or a busy simulator that took no gesture twice.
+    /// Drags Settings' form up (or, `back`, down, toward its top) until `reached` holds, and says whether it did.
+    /// Each drag starts at the form's leading edge, beside its rows' toggles, sliders and steppers, and ends without a
+    /// fling. It gives up after `maxDrags`, or once two drags in a row leave the form where it was: its end, or a busy
+    /// simulator that took no gesture twice.
     @discardableResult
-    func scrollSettings(maxDrags: Int = 30, until reached: () -> Bool) -> Bool {
+    func scrollSettings(back: Bool = false, maxDrags: Int = 30, until reached: () -> Bool) -> Bool {
+        let (start, end): (CGFloat, CGFloat) = back ? (0.3, 0.8) : (0.8, 0.3)
         var unmoved = 0
         for _ in 0..<maxDrags {
             if reached() { return true }
             let form = settingsForm
             let before = settingsFormMark()
-            form.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.8))
-                .press(forDuration: 0.05, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.3)))
+            form.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: start))
+                .press(forDuration: 0.05, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: end)))
             unmoved = settingsFormMark() == before ? unmoved + 1 : 0
             if unmoved == 2 { break }
         }
@@ -151,6 +153,16 @@ class VoiceMuxUITestCase: XCTestCase {
     /// lands and does nothing.
     func isTappableInSettings(_ row: XCUIElement) -> Bool {
         row.exists && row.isHittable && row.frame.maxY <= app.windows.firstMatch.frame.maxY - 34
+    }
+
+    /// Scrolls Settings' form, down then back up, until `element` is wholly on screen, and says whether it is. Rows
+    /// below the fold, or scrolled past, aren't made until they're near.
+    @discardableResult
+    func revealInSettings(_ element: XCUIElement) -> Bool {
+        let shown = { element.exists && self.settingsForm.frame.contains(element.frame) }
+        if shown() { return true }
+        let above = element.exists && element.frame.minY < settingsForm.frame.minY
+        return scrollSettings(back: above, until: shown) || scrollSettings(back: !above, until: shown)
     }
 
     /// Where Settings' first row is, and the first and last text the form holds, to tell whether a drag moved the

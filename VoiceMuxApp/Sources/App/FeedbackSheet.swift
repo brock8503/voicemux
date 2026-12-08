@@ -444,7 +444,7 @@ struct FeedbackSheet: View {
                     .accessibilityLabel("What happened?")
                     .accessibilityIdentifier("feedback.note")
             } header: {
-                sectionHeader("Note")
+                VoiceMuxSectionHeader("Note")
             }
             .homeListRowSurface()
 
@@ -470,7 +470,7 @@ struct FeedbackSheet: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("feedback.info")
             } header: {
-                sectionHeader("Sent With the Report")
+                VoiceMuxSectionHeader("Sent With the Report")
             }
             .homeListRowSurface()
         }
@@ -586,7 +586,7 @@ struct FeedbackSheet: View {
                     .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
         } header: {
-            sectionHeader("Screenshot")
+            VoiceMuxSectionHeader("Screenshot")
         } footer: {
             Text(Self.publicFootnote)
                 .font(VoiceMuxFont.footnote)
@@ -616,12 +616,6 @@ struct FeedbackSheet: View {
                 .disabled(!canSend)
                 .accessibilityIdentifier("feedback.send")
         }
-    }
-
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title)
-            .font(VoiceMuxFont.footnote)
-            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
     }
 
     private var trimmedNote: String {

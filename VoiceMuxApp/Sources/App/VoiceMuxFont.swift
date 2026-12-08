@@ -165,12 +165,27 @@ final class VoiceMuxFontScale: @unchecked Sendable {
     }
 }
 
-extension Section where Parent == Text, Footer == EmptyView, Content: View {
-    /// A section titled in VoiceMux's face; `Section("Title")` would draw its header in the system font.
+/// A list section's header, the same everywhere: Home's, in VoiceMux's face at subheadline, semibold, in the theme's
+/// secondary text (the system's grey reads at 3.3:1 on a light theme's page), and as written: iOS 18 would capitalize
+/// it where iOS 26 doesn't.
+struct VoiceMuxSectionHeader: View {
+    private let title: String
+
+    init(_ title: String) {
+        self.title = title
+    }
+
+    var body: some View {
+        Text(title)
+            .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
+            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            .textCase(nil)
+    }
+}
+
+extension Section where Parent == VoiceMuxSectionHeader, Footer == EmptyView, Content: View {
+    /// A section titled with `VoiceMuxSectionHeader`; `Section("Title")` would draw its header in the system font.
     init(voiceMuxHeader title: String, @ViewBuilder content: () -> Content) {
-        self.init(content: content, header: {
-            // The theme's secondary text, not the system's grey: that reads at 3.3:1 on a light theme's page.
-            Text(title).font(VoiceMuxFont.footnote).foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-        })
+        self.init(content: content, header: { VoiceMuxSectionHeader(title) })
     }
 }

@@ -82,11 +82,7 @@ struct ShortcutsSettingsView: View {
                     store.update { $0.moveCollections(from: source, to: destination) }
                 }
             } header: {
-                Text("Collections")
-                    .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                    // As Home's headers: iOS 18 capitalizes a list's headers, iOS 26 doesn't.
-                    .textCase(nil)
+                VoiceMuxSectionHeader("Collections")
             }
 
             if store.snapshot.hasMissingStarterCollections {
@@ -192,10 +188,7 @@ struct ShortcutsSettingsView: View {
                 .shortcutSettingsListRowSurface()
             }
         } header: {
-            Text("From tmux")
-                .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
-                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                .textCase(nil)
+            VoiceMuxSectionHeader("From tmux")
         } footer: {
             Text(duplicateNote ?? "Set in this server's tmux config. Duplicate one to edit a copy on this iPhone.")
                 .font(VoiceMuxFont.footnote)

@@ -55,9 +55,7 @@ struct TmuxAliasDetailView: View {
                     .textSelection(.enabled)
                     .accessibilityIdentifier("tmuxAlias.text")
             } header: {
-                Text(alias.sends ? "Sends" : "Inserts")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                VoiceMuxSectionHeader(alias.sends ? "Sends" : "Inserts")
             } footer: {
                 Text(
                     alias.sends

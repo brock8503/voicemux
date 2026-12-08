@@ -23,7 +23,7 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         let settings = app.buttons["terminal.navigation.settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 2), "no Settings on the servers", file: file, line: line)
         settings.tap()
-        XCTAssertTrue(element("settings.theme").waitForExistence(timeout: 5), "Settings didn't open", file: file, line: line)
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5), "Settings didn't open", file: file, line: line)
     }
 
     private func closeSettings() {
@@ -39,7 +39,8 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         line: UInt = #line
     ) {
         let source = element("settings.source.\(key)")
-        XCTAssertTrue(source.waitForExistence(timeout: 5), "no source for \(key)", file: file, line: line)
+        _ = source.waitForExistence(timeout: 2)
+        XCTAssertTrue(revealInSettings(source), "no source for \(key)", file: file, line: line)
         let matches = expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: source)
         if XCTWaiter().wait(for: [matches], timeout: 5) != .completed {
             XCTFail("\(key) source is \(String(describing: source.value)), not \(value)", file: file, line: line)
@@ -53,6 +54,7 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
+        revealInSettings(element("settings.source.\(key)"))
         let row = app.cells.containing(.any, identifier: "settings.source.\(key)").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5), "no row holds the \(key) source", file: file, line: line)
         XCTAssertTrue(
@@ -79,6 +81,8 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         waitForSource("theme", "tmux")
         assertSourceInRow("theme", control: "settings.theme")
         assertSourceInRow("font", control: "settings.typeface")
+        // The font row is above the theme's; back to the theme, which can be below the fold again.
+        XCTAssertTrue(revealInSettings(element("settings.theme")), "no theme row")
         XCTAssertTrue(app.buttons["Latte"].isSelected, "the theme shown is the one tmux sets")
         XCTAssertFalse(app.buttons["settings.useTmux.theme"].exists, "nothing to go back to")
         saveScreenshot(named: "settings-theme-from-tmux")
@@ -175,7 +179,8 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         openSettingsFromTerminal()
 
         let message = "Your tmux config uses a newer VoiceMux config format. Update the app."
-        XCTAssertTrue(app.staticTexts[message].waitForExistence(timeout: 5), "no update message in Settings")
+        _ = app.staticTexts[message].waitForExistence(timeout: 5)
+        XCTAssertTrue(revealInSettings(app.staticTexts[message]), "no update message in Settings")
         element("settings.tmuxProblems").tap()
         XCTAssertTrue(element("tmuxProblems.list").waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts[message].exists, "no update message with the problems")
@@ -189,6 +194,7 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         setServerUsesTmuxConfig(false)
         openSettingsFromTerminal()
         XCTAssertFalse(element("settings.tmux.header").exists, "no tmux config is in use")
+        XCTAssertTrue(revealInSettings(element("settings.theme")), "no theme row")
         XCTAssertTrue(app.buttons["Dracula"].isSelected)
         closeSettings()
 

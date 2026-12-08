@@ -1948,8 +1948,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
         app.buttons["library.settings"].tap()
 
+        // Below the fold on a smaller phone, where the form makes no row until it is scrolled to.
         let zoom = app.switches["settings.zoom-multipane-windows-by-default"]
-        XCTAssertTrue(zoom.waitForExistence(timeout: 2))
+        XCTAssertTrue(scrollSettings { zoom.exists })
         XCTAssertEqual(zoom.value as? String, "1")
     }
 

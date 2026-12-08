@@ -32,9 +32,7 @@ struct ShellHistorySetUpView: View {
                     }
                     .accessibilityIdentifier("settings.shell-history.setup.\(shell.rawValue).copy")
                 } header: {
-                    Text(shell.rawValue)
-                        .font(VoiceMuxFont.footnote)
-                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                    VoiceMuxSectionHeader(shell.rawValue)
                 } footer: {
                     if shell == ShellHistoryShell.allCases.last {
                         Text(Self.footnote)

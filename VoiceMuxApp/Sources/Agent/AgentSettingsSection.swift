@@ -147,7 +147,7 @@ struct AgentSettingsSection: View {
                     .accessibilityIdentifier("agent.settings.type-freely")
                 }
             } header: {
-                Text("Agent").font(VoiceMuxFont.footnote).foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                VoiceMuxSectionHeader("Agent")
             } footer: {
                 Text(
                     "VoiceMux asks your token endpoint for a short-lived token each time a conversation starts. "
@@ -274,7 +274,7 @@ struct AgentDeveloperSection: View {
                 .tint(VoiceMuxAccent.fill)
                 .accessibilityIdentifier("agent.debug.widget")
             } header: {
-                Text("Developer").font(VoiceMuxFont.footnote).foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                VoiceMuxSectionHeader("Developer")
             } footer: {
                 Text("Overlays the ElevenLabs SDK widget wired to VoiceMux's tools, to compare with the VoiceMux agent UI. Remembered until you turn it off.")
                     .font(VoiceMuxFont.font(.footnote))

@@ -1578,7 +1578,7 @@ private struct ConnectionLibraryView: View {
                     .homeListRowSurface()
                 }
             } header: {
-                LibraryHomeSectionHeader("Active Sessions")
+                VoiceMuxSectionHeader("Active Sessions")
             }
         }
     }
@@ -1629,7 +1629,7 @@ private struct ConnectionLibraryView: View {
                     .homeListRowSurface()
                 }
             } header: {
-                LibraryHomeSectionHeader("Recent Sessions")
+                VoiceMuxSectionHeader("Recent Sessions")
             }
         }
     }
@@ -1710,7 +1710,7 @@ private struct ConnectionLibraryView: View {
                 .homeListRowSurface()
             }
         } header: {
-            LibraryHomeSectionHeader("Servers")
+            VoiceMuxSectionHeader("Servers")
         }
     }
 
@@ -1815,21 +1815,6 @@ private extension View {
         } else {
             scrollContentBackground(.hidden)
         }
-    }
-}
-
-private struct LibraryHomeSectionHeader: View {
-    private let title: String
-
-    init(_ title: String) {
-        self.title = title
-    }
-
-    var body: some View {
-        Text(title)
-            .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
-            .foregroundStyle(LibraryHomePalette.sectionHeader)
-            .textCase(nil)
     }
 }
 
@@ -2865,9 +2850,7 @@ private struct TerminalSettingsView: View {
                 .accessibilityIdentifier("settings.font-size.stepper")
                 .settingSourceLine(sourceLine(.fontSize, title: "Font size"))
             } header: {
-                Text("Font")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                VoiceMuxSectionHeader("Font")
             } footer: {
                 if fontImportFailed {
                     Text("That file isn't a font VoiceMux can use.")
@@ -2917,9 +2900,7 @@ private struct TerminalSettingsView: View {
                     .accessibilityHidden(true)
                 }
             } header: {
-                Text("Width")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                VoiceMuxSectionHeader("Width")
             } footer: {
                 Text(
                     "Wider than the screen, the terminal scrolls left and right, and swiping no longer switches "
@@ -2949,9 +2930,7 @@ private struct TerminalSettingsView: View {
                 .accessibilityIdentifier("settings.zoom-multipane-windows-by-default")
                 .settingSourceLine(sourceLine(.zoomMultipane, title: "Zoom multipane windows"))
             } header: {
-                Text("Windows & Panes")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                VoiceMuxSectionHeader("Windows & Panes")
             } footer: {
                 Text(
                     "tmux windows with more than one pane show one pane at a time. "
@@ -2969,9 +2948,7 @@ private struct TerminalSettingsView: View {
                     .accessibilityIdentifier("settings.predict-typing")
                     .settingSourceLine(sourceLine(.predictsTyping, title: "Predict typing"))
             } header: {
-                Text("Typing")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                VoiceMuxSectionHeader("Typing")
             } footer: {
                 Text(
                     "On a slow connection, show what you type at the command line before the server echoes it. "
@@ -2987,9 +2964,7 @@ private struct TerminalSettingsView: View {
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("settings.tall-terminal")
             } header: {
-                Text("Scrolling")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                VoiceMuxSectionHeader("Scrolling")
             } footer: {
                 Text("Keeps more rows above the screen, for smoother scrolling.")
                     .font(VoiceMuxFont.footnote)
@@ -3002,9 +2977,7 @@ private struct TerminalSettingsView: View {
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("settings.keep-screen-on")
             } header: {
-                Text("Screen")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                VoiceMuxSectionHeader("Screen")
             } footer: {
                 Text("While VoiceMux is open, the screen doesn't dim or lock. This uses more battery.")
                     .font(VoiceMuxFont.footnote)
@@ -3092,9 +3065,7 @@ private struct TerminalSettingsView: View {
                     .accessibilityIdentifier("settings.shell-history.setup")
                 }
             } header: {
-                Text("Keyboard")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                VoiceMuxSectionHeader("Keyboard")
             } footer: {
                 Text("How many of the shell's recent commands the hist key and the palette list.")
                     .font(VoiceMuxFont.footnote)
@@ -3145,9 +3116,7 @@ private struct TerminalSettingsView: View {
                     .accessibilityIdentifier("settings.debug.tall-screen-factor")
                 }
             } header: {
-                Text("Developer: Terminal")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                VoiceMuxSectionHeader("Developer: Terminal")
             } footer: {
                 Text(
                     "How many times taller than the screen tmux's screen is; 1 is the screen's own size. "
@@ -3168,9 +3137,7 @@ private struct TerminalSettingsView: View {
                             + "host identity is still verified."
                     )
             } header: {
-                Text("Security")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                VoiceMuxSectionHeader("Security")
             } footer: {
                 Text(
                     "For servers that only support ssh-rsa (SHA-1). Enabling takes effect "
@@ -3210,9 +3177,7 @@ private struct TerminalSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.clear-logs")
             } header: {
-                Text("Diagnostics")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                VoiceMuxSectionHeader("Diagnostics")
             } footer: {
                 Text(
                     "Export Logs saves the recent logs, from this launch and those before it, to share. They name "
@@ -3545,9 +3510,7 @@ private struct TerminalInputSurfaceSettingsView: View {
                 }
                 profileLink(InputSurfaceResolver.everyProfile, title: "All apps")
             } header: {
-                Text("Apps")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                VoiceMuxSectionHeader("Apps")
             } footer: {
                 Text(
                     tmuxSetsKind
@@ -3622,9 +3585,7 @@ private struct TerminalInputSurfaceSettingsView: View {
             }
             .accessibilityIdentifier("settings.toolbar-keys.add")
         } header: {
-            Text(baseHeader)
-                .font(VoiceMuxFont.footnote)
-                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            VoiceMuxSectionHeader(baseHeader)
         } footer: {
             Text(
                 "The toolbar shows as many keys as fit; swipe it for the rest. Touch and hold the first key "
@@ -3729,9 +3690,7 @@ private struct TerminalInputProfileSettingsView: View {
                             .accessibilityIdentifier("\(identifierPrefix).tmux.\(index)")
                     }
                 } header: {
-                    Text("From tmux")
-                        .font(VoiceMuxFont.footnote)
-                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                    VoiceMuxSectionHeader("From tmux")
                 } footer: {
                     Text(tmuxFooter)
                         .font(VoiceMuxFont.footnote)
@@ -3875,9 +3834,7 @@ private struct DeviceInputItemsSection: View {
             }
             .accessibilityIdentifier("\(identifier).add")
         } header: {
-            Text(header)
-                .font(VoiceMuxFont.footnote)
-                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            VoiceMuxSectionHeader(header)
         } footer: {
             Text(footer)
                 .font(VoiceMuxFont.footnote)
@@ -4179,9 +4136,7 @@ struct ConnectionSetupView: View {
                         )
 
                     } header: {
-                        Text("Server")
-                            .font(VoiceMuxFont.footnote)
-                            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                        VoiceMuxSectionHeader("Server")
                     } footer: {
                         if let serverSectionFooter {
                             Text(serverSectionFooter)
@@ -4213,9 +4168,7 @@ struct ConnectionSetupView: View {
                             tailscaleAuthenticationRow()
                         }
                     } header: {
-                        Text("Authentication")
-                            .font(VoiceMuxFont.footnote)
-                            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                        VoiceMuxSectionHeader("Authentication")
                     }
                     .connectionSetupListRowSurface()
                 }
@@ -4253,9 +4206,7 @@ struct ConnectionSetupView: View {
                     Section {
                         sessionNameInputRow(title: "Name")
                     } header: {
-                        Text("Session")
-                            .font(VoiceMuxFont.footnote)
-                            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                        VoiceMuxSectionHeader("Session")
                     } footer: {
                         Text(sessionSectionFooter)
                             .font(VoiceMuxFont.footnote)
