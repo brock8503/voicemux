@@ -14,13 +14,42 @@ final class TerminalThemePreviewRendererTests: XCTestCase {
             XCTAssertTrue(output.contains("\u{1B}[34m#include "))
             XCTAssertTrue(output.contains("\u{1B}[32m<iostream>"))
             XCTAssertTrue(output.contains("\u{1B}[33mint"))
-            XCTAssertTrue(output.contains("\u{1B}[44;30m NORMAL "))
-            XCTAssertTrue(output.contains("\u{1B}[48;5;8;37m test.cpp "))
+            XCTAssertTrue(output.contains("\u{1B}[0;1;7;34m NORMAL "))
+            XCTAssertTrue(output.contains("\u{1B}[0;7m [No Name] \u{1B}[0;48;5;8m\u{1B}[K"))
             XCTAssertTrue(output.contains("\u{1B}[K"))
             XCTAssertTrue(output.contains("\u{1B}[4;28H"))
             XCTAssertTrue(output.contains("std"))
             XCTAssertTrue(output.contains("cout"))
             XCTAssertTrue(output.contains(#""voicemux""#))
+        }
+    }
+
+    /// The status line reads in every theme: the mode is the background on palette 4 (bold, so 4.3:1 is enough, as
+    /// in Latte), the file name the background on the text.
+    /// The status line's file isn't a path: a path is drawn in the link colour, which reverse video turns into the
+    /// cell's fill, and the contrast below would no longer hold.
+    func testPreviewStatusLineFileIsNoLink() {
+        XCTAssertFalse(TerminalPreviewTapTarget.looksLikePath("[No Name]"))
+        XCTAssertTrue(TerminalPreviewTapTarget.looksLikePath("test.cpp"), "the rule changed: recheck what this guards")
+    }
+
+    func testPreviewStatusLineReadsInEveryTheme() {
+        func luminance(_ hex: UInt32) -> Double {
+            func channel(_ shift: UInt32) -> Double {
+                let v = Double((hex >> shift) & 0xFF) / 255
+                return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+        }
+        func contrast(_ a: UInt32, _ b: UInt32) -> Double {
+            let (l1, l2) = (luminance(a), luminance(b))
+            return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+        }
+        for theme in TerminalTheme.allCases {
+            XCTAssertGreaterThanOrEqual(contrast(theme.terminalBackgroundHex, theme.paletteHex(4)), 4.3, "\(theme) mode")
+            XCTAssertGreaterThanOrEqual(
+                contrast(theme.terminalBackgroundHex, theme.terminalForegroundHex), 4.5, "\(theme) file name"
+            )
         }
     }
 

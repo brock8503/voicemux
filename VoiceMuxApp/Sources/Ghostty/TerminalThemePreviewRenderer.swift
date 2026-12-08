@@ -12,6 +12,13 @@ enum TerminalThemePreviewSample {
     private static let esc = "\u{1B}["
     private static let reset = "\(esc)0m"
 
+    /// The status line's mode: bold, in reverse on palette 4, so the theme's background on its blue.
+    static let statusMode = "\(esc)0;1;7;34m"
+    /// The status line's file name: in reverse, so the theme's background on its text.
+    static let statusFile = "\(esc)0;7m"
+    /// The rest of the status line, filled with palette 8.
+    static let statusFill = "\(esc)0;48;5;8m"
+
     private static func sample(for _: TerminalTheme) -> String {
         [
             "\(esc)2J\(esc)H\(esc)?25h",
@@ -30,7 +37,11 @@ enum TerminalThemePreviewSample {
                 Run(";", reset),
             ]),
             codeLine(number: 5, segments: [Run("}", reset)], terminator: ""),
-            "\(esc)6;1H\(esc)44;30m NORMAL \(esc)48;5;8;37m test.cpp \(esc)K\(reset)",
+            // vim's status line in reverse video, as vim draws it by default: the mode in the theme's background on its
+            // blue, the file in the background on the text. Black on blue and white on grey vanished in Latte. The
+            // file is vim's unnamed buffer: a name like `test.cpp` is a path, which the terminal draws in the link
+            // colour, and in reverse that colour fills the cell.
+            "\(esc)6;1H\(statusMode) NORMAL \(statusFile) [No Name] \(statusFill)\(esc)K\(reset)",
             "\(esc)4;28H",
         ].joined()
     }
