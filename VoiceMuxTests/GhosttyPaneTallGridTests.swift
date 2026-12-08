@@ -513,16 +513,24 @@ final class GhosttyPaneTallGridTests: XCTestCase {
     }
 
     /// Rows pushed into the history while the user rests in the grid region: the rows they read moved up that many
-    /// rows of the grid, and the rest goes with them, as far as the grid's top row.
+    /// rows of the grid, and the rest goes with them. Past the grid's top row the place goes on up into the history
+    /// (`rowsPastTop`), for Ghostty's viewport to go up by, rather than following the output from there.
     func testARestInTheGridGoesUpWithRowsPushedIntoTheHistory() {
         var grid = GhosttyPaneGridScroll()
         grid.take(targetRows: 50)
         grid.rest(atRows: 10, targetRows: 50)
         XCTAssertTrue(grid.historyGrew(byRows: 3))
         XCTAssertEqual(grid.restRows, 7)
+        XCTAssertEqual(grid.takeRowsPastTop(), 0)
         XCTAssertTrue(grid.historyGrew(byRows: 30))
-        XCTAssertEqual(grid.restRows, 0)
-        XCTAssertFalse(grid.historyGrew(byRows: 3))
+        XCTAssertNil(grid.restRows, "the place is in the history now")
+        XCTAssertEqual(grid.takeRowsPastTop(), 23, "the rows past the grid's top were lost")
+        XCTAssertEqual(grid.takeRowsPastTop(), 0, "taken once")
+        XCTAssertFalse(grid.historyGrew(byRows: 3), "Ghostty's viewport keeps the place in the history")
+
+        grid.rest(atRows: 0, targetRows: 50)
+        XCTAssertTrue(grid.historyGrew(byRows: 4), "a rest at the grid's top row goes on up")
+        XCTAssertEqual(grid.takeRowsPastTop(), 4)
         grid.follow()
         XCTAssertFalse(grid.historyGrew(byRows: 3), "following, the rest is the bottom")
     }

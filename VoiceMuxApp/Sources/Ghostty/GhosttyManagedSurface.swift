@@ -1440,7 +1440,7 @@ final class GhosttyManagedSurface {
         guard let shown, scrollRoute == .viewport, shown.offset >= shown.maxRow, scroll.offset >= scroll.maxRow,
               scroll.maxRow > shown.maxRow, gridScroll.historyGrew(byRows: scroll.maxRow - shown.maxRow)
         else { return false }
-        showGridRestMoved("frameScroll")
+        showGridRestMoved("frameScroll", maxRow: scroll.maxRow)
         return true
     }
 
@@ -1454,12 +1454,24 @@ final class GhosttyManagedSurface {
     /// How long rows pushed into the history wait for a frame to show them before a rest moves without one.
     static let historyFrameFallback: TimeInterval = 0.1
 
-    private func showGridRestMoved(_ by: String) {
+    /// `maxRow` is Ghostty's bottom row in the frame that showed the rows pushed into the history: a place pushed past
+    /// the grid's top goes up from there, as the rows after it aren't on screen yet.
+    private func showGridRestMoved(_ by: String, maxRow: UInt64? = nil) {
         VoiceMuxLog.debug(.terminal, "grid.restFollowedHistory", [
             "surface": ghosttyDiagnosticShortID(id), "by": by, "rest": gridScroll.restRows.map(Int.init) ?? -1,
+            "pastTop": Int(gridScroll.rowsPastTop),
         ])
+        takeRowsPastGridTop(maxRow: maxRow ?? scrollState.maxRow)
         onScrollStateChange?()
         onScrollPositionChange?()
+    }
+
+    /// A rest at the grid's top row pushed on past it into the history: Ghostty's viewport goes up by those rows from
+    /// `maxRow`, and keeps its place there by itself as more come.
+    private func takeRowsPastGridTop(maxRow: UInt64) {
+        let rows = gridScroll.takeRowsPastTop()
+        guard rows > 0 else { return }
+        scrollToPosition(row: maxRow - min(rows, maxRow), cellOffset: 0)
     }
 
     /// A clear or tmux's new size for the pane: it follows its bottom again, and the next frame's rows set how far
@@ -1477,6 +1489,7 @@ final class GhosttyManagedSurface {
     /// applies, and the pane's scroll container shows it, taking the travel from the frame on screen.
     private func thawGridScroll() {
         guard gridScroll.thaw() else { return }
+        takeRowsPastGridTop(maxRow: scrollState.maxRow)
         onScrollStateChange?()
         onScrollPositionChange?()
     }

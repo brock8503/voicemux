@@ -2098,6 +2098,13 @@ extension RedrawSmoothnessUITests {
         try assertOutputDuringADragWaitsBelowTheFinger(keyboard: true)
     }
 
+    /// The same in the tall grid, the keyboard down.
+    @MainActor
+    func testOutputDuringADragInTheTallGridWaitsBelowTheFinger() throws {
+        app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "1"
+        try assertOutputDuringADragWaitsBelowTheFinger(keyboard: false)
+    }
+
     /// Scrolled up while lines come, the scroll to bottom button says how many came ("8 new"), not how far up the
     /// view is. Tapping it goes to the bottom, and the count goes; a toolbar key, as typing does, goes there too.
     @MainActor

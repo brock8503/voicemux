@@ -383,6 +383,9 @@ struct GhosttyPaneGridScroll: Equatable {
     private var pendingReset = false
     /// Rows pushed into the history under the held frame, which move a rest in the grid at its end.
     private var pendingHistoryRows: UInt64 = 0
+    /// Rows pushed into the history past a rest at the grid's top row (`historyGrew`): the place went on up into the
+    /// history by them, and Ghostty's viewport goes up by them (`takeRowsPastTop`).
+    private(set) var rowsPastTop: UInt64 = 0
     /// Rows pushed into the history that Ghostty's state has and the frame on screen doesn't yet show
     /// (`historyGrewBeforeFrame`).
     private var historyRowsAwaitingFrame: UInt64 = 0
@@ -588,16 +591,30 @@ struct GhosttyPaneGridScroll: Equatable {
         return frameShown()
     }
 
-    /// Rows went into the history from the grid's top while the user rests in the grid region.
+    /// Rows went into the history from the grid's top while the user rests in the grid region: the rest goes up with
+    /// what it showed. Rows past the grid's top row take the place on up into the history (`rowsPastTop`), so the
+    /// lines on screen stay there and don't follow the output.
     @discardableResult
     mutating func historyGrew(byRows rows: UInt64) -> Bool {
-        guard let rest = restRows, rows > 0, rest > 0 else { return false }
+        guard let rest = restRows, rows > 0 else { return false }
         guard !isFrozen else {
             if !pendingReset { pendingHistoryRows += rows }
             return false
         }
-        restRows = rest - min(rest, rows)
+        if rows > rest {
+            restRows = nil
+            rowsPastTop += rows - rest
+        } else {
+            restRows = rest - rows
+        }
         return true
+    }
+
+    /// The rows the place went up into the history past the grid's top (`rowsPastTop`), for Ghostty's viewport to
+    /// go up by, once.
+    mutating func takeRowsPastTop() -> UInt64 {
+        defer { rowsPastTop = 0 }
+        return rowsPastTop
     }
 
     /// Where a place `rowsAboveFollowedBottom` rows up, `cellOffset` into its row, goes in a history of `maxRow`
