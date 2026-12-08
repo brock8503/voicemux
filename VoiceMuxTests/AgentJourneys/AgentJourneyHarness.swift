@@ -69,8 +69,15 @@ struct AgentJourney {
         XCTAssertTrue(shown, "the session never listed its windows", file: file, line: line)
     }
 
-    func launch(_ mode: AgentMode = .text, presentation: AgentPresentation? = nil) async {
+    /// Launches the agent and waits for its script's live, which comes through the transport's events task a moment
+    /// later: text sent before then is kept unsent, so the script never answers it.
+    func launch(
+        _ mode: AgentMode = .text, presentation: AgentPresentation? = nil,
+        file: StaticString = #filePath, line: UInt = #line
+    ) async {
         await model.agent.launch(mode: mode, presentation: presentation)
+        let live = await agentWaitUntil { model.agent.phase == .live }
+        XCTAssertTrue(live, "\(model.agent.phase)", file: file, line: line)
     }
 }
 
