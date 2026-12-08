@@ -69,14 +69,42 @@ final class GhosttyPaneSlideTests: XCTestCase {
         XCTAssertEqual(pane.offset, 180)
     }
 
-    /// A screen that fills the pane with its cursor parked high (a full-screen program, or one that hides its
-    /// cursor) keeps its top rows in view.
+    /// A screen that fills the pane with its cursor parked high (a full-screen program) keeps its top rows in view.
     func testTheSlideDoesNotGrowForACursorAboveTheCover() {
         var pane = GhosttyPaneSlide()
         XCTAssertFalse(pane.update(rows: rows(cursor: 300, content: 800), cover: 300, visibleHeight: height, cellHeight: cell))
         XCTAssertEqual(pane.offset, 0)
+    }
+
+    /// A program that hides the terminal's cursor and draws its own (an input row with a mode and status row under
+    /// it): its frames show no cursor, so its lowest drawn row stands in for one, and what it draws at the bottom
+    /// comes clear of the cover as a cursor's rows would.
+    func testAProgramThatDrawsItsOwnCursorSlidesItsLowestDrawnRowClear() {
+        var pane = GhosttyPaneSlide()
+        XCTAssertTrue(pane.update(rows: rows(cursor: nil, content: 640), cover: 300, visibleHeight: height, cellHeight: cell))
+        XCTAssertEqual(pane.offset, 160)
+        // Filling the pane, it slides the whole cover.
         pane.update(rows: rows(cursor: nil, content: 800), cover: 300, visibleHeight: height, cellHeight: cell)
-        XCTAssertEqual(pane.offset, 0)
+        XCTAssertEqual(pane.offset, 300)
+        // Drawn above the cover, it needs none.
+        var short = GhosttyPaneSlide()
+        XCTAssertFalse(short.update(rows: rows(cursor: nil, content: 300), cover: 300, visibleHeight: height, cellHeight: cell))
+        XCTAssertEqual(short.offset, 0)
+    }
+
+    /// The program shows its cursor again mid-slide, on its input row or parked higher up: the slide stays where
+    /// it was rather than jumping down and back.
+    func testACursorShownAgainMidSlideLeavesTheSlide() {
+        var pane = GhosttyPaneSlide()
+        pane.update(rows: rows(cursor: nil, content: 640), cover: 300, visibleHeight: height, cellHeight: cell)
+        XCTAssertEqual(pane.offset, 160)
+        XCTAssertFalse(pane.update(rows: rows(cursor: 600, content: 640), cover: 300, visibleHeight: height, cellHeight: cell))
+        XCTAssertEqual(pane.offset, 160)
+        XCTAssertFalse(pane.update(rows: rows(cursor: 300, content: 640), cover: 300, visibleHeight: height, cellHeight: cell))
+        XCTAssertEqual(pane.offset, 160)
+        // And hidden again.
+        XCTAssertFalse(pane.update(rows: rows(cursor: nil, content: 640), cover: 300, visibleHeight: height, cellHeight: cell))
+        XCTAssertEqual(pane.offset, 160)
     }
 
     func testAShrinkingCoverShrinksTheSlide() {
@@ -136,6 +164,11 @@ final class GhosttyPaneSlideTests: XCTestCase {
         // The prompt on the second row, after a banner line.
         XCTAssertTrue(pane.update(rows: rows(cursor: 40, content: 40), cover: 300, visibleHeight: height, cellHeight: cell))
         XCTAssertEqual(pane.offset, 0)
+        // A program drawing its own cursor clears to its top row.
+        pane.update(rows: rows(cursor: nil, content: 640), cover: 300, visibleHeight: height, cellHeight: cell)
+        XCTAssertEqual(pane.offset, 160)
+        XCTAssertTrue(pane.update(rows: rows(cursor: nil, content: 20), cover: 300, visibleHeight: height, cellHeight: cell))
+        XCTAssertEqual(pane.offset, 0)
     }
 
     /// A full-screen program (vim) draws to the bottom whatever its cursor does. After `G` the slide follows the
@@ -175,6 +208,10 @@ final class GhosttyPaneSlideTests: XCTestCase {
         XCTAssertEqual(pane.offset, 160)
         pane.update(rows: nil, cover: 100, visibleHeight: height, cellHeight: cell)
         XCTAssertEqual(pane.offset, 100)
+        // So a pane scrolled up with no slide doesn't start one, whatever its program draws at the bottom.
+        var scrolledUp = GhosttyPaneSlide()
+        XCTAssertFalse(scrolledUp.update(rows: nil, cover: 300, visibleHeight: height, cellHeight: cell))
+        XCTAssertEqual(scrolledUp.offset, 0)
     }
 
     // MARK: Each pane's cover

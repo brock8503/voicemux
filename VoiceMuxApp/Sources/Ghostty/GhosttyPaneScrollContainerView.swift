@@ -670,7 +670,8 @@ struct GhosttyPaneGridScroll: Equatable {
 /// A pane's slide (`GhosttyPaneScrollGeometry.slide`) as frames come and go.
 ///
 /// - It grows only while the cursor is in the rows the cover hides when nothing slides, so a screen that fills the
-///   pane with its cursor parked higher up keeps its top rows.
+///   pane with its cursor parked higher up keeps its top rows. A program that hides the terminal's cursor and draws
+///   its own shows none, so its lowest drawn row counts as the cursor's.
 /// - It never lifts the cursor's row above the pane's visible top: a full-screen program whose cursor goes back up
 ///   (vim's `gg`) brings its top rows back, even though what it draws still reaches the bottom.
 /// - It shrinks to what is needed when the cover does (the keyboard going down), and to nothing when the pane
@@ -718,7 +719,12 @@ struct GhosttyPaneSlide: Equatable {
     ) -> CGFloat {
         guard cellHeight.isFinite, cellHeight > 0, cover.isFinite, cover > 0, visibleHeight.isFinite else { return 0 }
         let capped = min(offset, GhosttyPaneScrollGeometry.coverRows(cover, cellHeight: cellHeight) * cellHeight)
-        guard let rows, let cursorTop = rows.cursorTop, let cursorBottom = rows.cursorBottom,
+        guard let rows else { return capped }
+        // A program that hides the terminal's cursor and draws its own publishes none: its lowest drawn row, where
+        // such a program keeps its input, stands in for the cursor's.
+        let ownCursor = rows.cursorBottom == nil ? rows.contentBottom : nil
+        guard let cursorTop = rows.cursorTop ?? ownCursor.map({ $0 - cellHeight }),
+              let cursorBottom = rows.cursorBottom ?? ownCursor,
               cursorTop.isFinite, cursorBottom.isFinite
         else { return capped }
         let target = GhosttyPaneScrollGeometry.slide(

@@ -236,22 +236,14 @@ extension VoiceMuxAppUITests {
         var mark = layoutMark()
         app.buttons["terminal.keyboard"].tap()
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 8), "the keyboard didn't come up")
-        // Until the slide takes a frame without a cursor: it stays at 0, and the lowest drawn row under the cover.
-        let unslid = "the slide needs a cursor: a frame without one leaves the pane's bottom rows under the cover"
-        check(
-            "keyboard_up_own_cursor", mark, composerOpen: false, keyboardUp: true, allowedViewportMoves: nil,
-            known: [.cursorVisible: unslid]
-        )
+        check("keyboard_up_own_cursor", mark, composerOpen: false, keyboardUp: true, allowedViewportMoves: nil)
 
         hideKeyboardIfPresent()
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "keyboard down before the composer", timeout: 5))
         mark = layoutMark()
         openTerminalComposer()
         focusComposer(.terminal)
-        check(
-            "composer_up_own_cursor", mark, composerOpen: true, keyboardUp: true, allowedViewportMoves: nil,
-            known: [.cursorVisible: unslid]
-        )
+        check("composer_up_own_cursor", mark, composerOpen: true, keyboardUp: true, allowedViewportMoves: nil)
     }
 
     // MARK: Helpers
