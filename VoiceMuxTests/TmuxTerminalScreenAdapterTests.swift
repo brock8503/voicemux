@@ -6,6 +6,15 @@ import XCTest
 
 @MainActor
 final class TmuxTerminalScreenAdapterTests: XCTestCase {
+    /// Close closes the terminal only once its session is gone: a kill tmux answered by closing this client counts;
+    /// a refused one leaves the session, and its terminal, as they were.
+    func testCloseSessionClosesTheTerminalOnlyOnceTheSessionIsGone() {
+        XCTAssertTrue(TmuxTerminalScreenAdapter.sessionIsGone(after: TmuxCommandError.sessionUnavailable))
+        XCTAssertFalse(TmuxTerminalScreenAdapter.sessionIsGone(after: TmuxCommandError.commandFailed("can't find session")))
+        XCTAssertFalse(TmuxTerminalScreenAdapter.sessionIsGone(after: TmuxCommandError.connectionLost))
+        XCTAssertFalse(TmuxTerminalScreenAdapter.sessionIsGone(after: TmuxCommandError.invalidCommand))
+    }
+
     func testIdentityRegistryKeepsPaneRoundTripStable() {
         var registry = TmuxTerminalIdentityRegistry()
         let paneID = TmuxPaneID(41)

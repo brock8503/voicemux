@@ -210,6 +210,8 @@ struct TerminalLocationTitle: Equatable {
 enum TerminalNavigationMenuLevel: Hashable {
     case servers
     case sessions(SavedServer.ID)
+    /// A session's actions, which Edit on its row opens.
+    case session(SavedServer.ID, TerminalNavigationSession.Route)
     case windows
     case panes(windowID: UUID)
     case pane(windowID: UUID, paneID: UUID)
@@ -223,6 +225,7 @@ enum TerminalNavigationMenuLevel: Hashable {
         switch self {
         case .servers: nil
         case .sessions: .servers
+        case .session(let serverID, _): .sessions(serverID)
         case .windows: nil
         case .panes: .windows
         case .pane(let windowID, _): .panes(windowID: windowID)
@@ -239,6 +242,8 @@ struct TerminalNavigationContext {
     var sessions: (SavedServer.ID) -> [TerminalNavigationSession] = { _ in [] }
     var refreshSessions: (SavedServer.ID) -> Void = { _ in }
     var openSession: (TerminalNavigationSession.Route) -> Void = { _ in }
+    /// tmux renamed the session to the name given: the app saves it, so the session reattaches by it.
+    var sessionRenamed: (TerminalNavigationSession.Route, String) -> Void = { _, _ in }
     var connectServer: (SavedServer.ID) -> Void = { _ in }
     var newSession: (SavedServer.ID) -> Void = { _ in }
     var addServer: () -> Void = {}
@@ -273,6 +278,14 @@ struct TerminalNavigationTopology {
     var movePane: (_ paneID: UUID, _ besidePaneID: UUID) -> Void
     var selectLayout: (UUID, TmuxSessionController.LayoutPreset) -> Void
     var moveWindow: (UUID, TerminalNavigationWindowMove) -> Void
+    /// Renames the session on screen and returns the name tmux gave it; nil if tmux refused.
+    var renameSession: (String) async -> String? = { _ in nil }
+    /// How many other clients are attached to the session on screen; nil when tmux didn't say.
+    var otherClientCount: () async -> Int? = { nil }
+    /// Detaches the session's other clients, one by one.
+    var detachOtherClients: () async -> Void = {}
+    /// Kills the session on screen and, once it is gone, closes its terminal.
+    var closeSession: () -> Void = {}
     /// How many pane moves tmux has refused this session; a rise while a Move is pending is that Move's.
     var paneMoveFailures = 0
 }
@@ -423,6 +436,8 @@ struct TerminalNavigationMenu: View {
     @State private var move: MoveRequest?
     @State private var windowMove: WindowMoveRequest?
     @State private var moveText = ""
+    /// How many other clients the session grid's session has, as tmux last said; nil until it has.
+    @State private var otherClients: Int?
     /// The row swiped open on its Edit button; one at a time.
     @State private var editingRowID: String?
     /// A moved pane on its way to its new window: the menu shows that window's panes until the pane is in it,
@@ -438,7 +453,7 @@ struct TerminalNavigationMenu: View {
     private var isPresentingTextInput: Bool { rename != nil || move != nil || windowMove != nil }
 
     private struct RenameRequest: Identifiable {
-        enum Target { case window(UUID), pane(UUID) }
+        enum Target { case window(UUID), pane(UUID), session(TerminalNavigationSession.Route) }
         let id = UUID()
         let target: Target
         let title: String
@@ -461,7 +476,7 @@ struct TerminalNavigationMenu: View {
     }
 
     private struct CloseRequest: Identifiable {
-        enum Target { case window(UUID), pane(UUID, windowID: UUID) }
+        enum Target { case window(UUID), pane(UUID, windowID: UUID), session }
         let id = UUID()
         let target: Target
         let confirmation: GhosttyCloseConfirmation
@@ -638,9 +653,14 @@ struct TerminalNavigationMenu: View {
         }
     }
 
-    /// The level to go to when the menu shows a pane's grid in a window the pane has left; nil while it's in it.
+    /// The level to go to when the menu shows a pane's grid in a window the pane has left, or a session's grid for a
+    /// session gone from its server's list; nil while it's where it was.
     private var correctedLevel: TerminalNavigationMenuLevel? {
-        TerminalNavigationMove.correctedLevel(level, windows: topology.windows, panes: topology.panes)
+        // A session's grid whose session is gone: its server's sessions.
+        if case .session(let serverID, let route) = level {
+            return context.sessions(serverID).contains { $0.id == route } ? nil : .sessions(serverID)
+        }
+        return TerminalNavigationMove.correctedLevel(level, windows: topology.windows, panes: topology.panes)
     }
 
     private func applyPendingMoveStep(_ step: TerminalNavigationMove.PendingStep?) {
@@ -728,6 +748,9 @@ struct TerminalNavigationMenu: View {
             return (topology.windows.first { $0.id == windowID }?.index, windowName(windowID))
         case .layout(let windowID):
             return (topology.windows.first { $0.id == windowID }?.index, "Layout")
+        case .session(let serverID, let route):
+            // Sessions have no number: the header is the name alone.
+            return (nil, session(route, on: serverID)?.name ?? "Session")
         default:
             return nil
         }
@@ -770,6 +793,8 @@ struct TerminalNavigationMenu: View {
             return nil
         case .sessions:
             return ("Servers", { level = .servers })
+        case .session(let serverID, _):
+            return ("Sessions", { level = .sessions(serverID) })
         case .windows:
             return (context.currentServer?.name ?? "Sessions", {
                 if let id = context.currentServerID { level = .sessions(id) } else { level = .servers }
@@ -789,6 +814,7 @@ struct TerminalNavigationMenu: View {
         switch level {
         case .servers: "Servers"
         case .sessions: "Sessions"
+        case .session: "Session"
         case .windows: topology.windowNoun.plural
         case .panes: "Panes"
         case .pane: "Pane"
@@ -806,6 +832,8 @@ struct TerminalNavigationMenu: View {
             serverRows
         case .sessions(let serverID):
             sessionRows(serverID)
+        case .session(let serverID, let route):
+            sessionGrid(serverID, route)
         case .windows:
             windowRows
         case .panes(let windowID):
@@ -845,8 +873,9 @@ struct TerminalNavigationMenu: View {
     private func sessionRows(_ serverID: SavedServer.ID) -> some View {
         let sessions = context.sessions(serverID)
         ForEach(sessions) { session in
+            let identifier = "terminal.navigation.session.\(session.name)"
             TerminalNavigationRow(
-                identifier: "terminal.navigation.session.\(session.name)",
+                identifier: identifier,
                 title: session.name,
                 detail: sessionWindowCount(session).map { "\($0) \(windowNounWord($0))" },
                 isCurrent: session.isCurrent,
@@ -856,8 +885,12 @@ struct TerminalNavigationMenu: View {
                 onConnect: { onClose(); if !session.isCurrent { context.openSession(session.id) } },
                 onOpen: {
                     if session.isCurrent { level = .windows } else { onClose(); context.openSession(session.id) }
-                }
+                },
+                onEdit: { level = .session(serverID, session.id) }
             )
+            .terminalNavigationSwipe(identifier: identifier, editingRowID: $editingRowID) {
+                level = .session(serverID, session.id)
+            }
         }
         if sessions.isEmpty {
             Text("No sessions found")
@@ -993,6 +1026,46 @@ struct TerminalNavigationMenu: View {
         }
     }
 
+    private func sessionGrid(_ serverID: SavedServer.ID, _ route: TerminalNavigationSession.Route) -> some View {
+        let session = session(route, on: serverID)
+        let tiles = session.map { TerminalNavigationGrids.sessionTiles($0, otherClients: otherClients) } ?? []
+        return TerminalNavigationTileGrid(tiles: tiles, menuWidth: width) { action in
+            guard let session else { return }
+            switch action {
+            case .goTo:
+                onClose(); if !session.isCurrent { context.openSession(route) }
+            case .rename:
+                renameText = session.name
+                rename = RenameRequest(target: .session(route), title: "Rename Session", placeholder: "Session name")
+            case .newWindow:
+                onClose(); topology.createWindow()
+            case .detachOthers:
+                Task {
+                    await topology.detachOtherClients()
+                    otherClients = await topology.otherClientCount()
+                }
+            case .close:
+                close = CloseRequest(target: .session, confirmation: GhosttyCloseConfirmation(
+                    title: "Close Session?",
+                    message: "This will close \(session.name) and every window in it.",
+                    action: "Close Session"
+                ))
+            default:
+                break
+            }
+        }
+        // Detach Others waits on tmux's count of the session's other clients; only the session on screen has any.
+        .task(id: route) {
+            otherClients = nil
+            guard session?.isCurrent == true else { return }
+            otherClients = await topology.otherClientCount()
+        }
+    }
+
+    private func session(_ route: TerminalNavigationSession.Route, on serverID: SavedServer.ID) -> TerminalNavigationSession? {
+        context.sessions(serverID).first { $0.id == route }
+    }
+
     private func layoutGrid(_ windowID: UUID) -> some View {
         TerminalNavigationTileGrid(tiles: TerminalNavigationGrids.layoutTiles, menuWidth: width) { action in
             guard case .preset(let preset) = action else { return }
@@ -1031,6 +1104,9 @@ struct TerminalNavigationMenu: View {
         case .pane(let id, let windowID):
             topology.closePane(id, windowID)
             level = .panes(windowID: windowID)
+        case .session:
+            // Its terminal closes with it, and the menu with the terminal.
+            onClose(); topology.closeSession()
         }
     }
 
@@ -1080,6 +1156,11 @@ struct TerminalNavigationMenu: View {
         switch request.target {
         case .window(let id): topology.renameWindow(id, name)
         case .pane(let id): topology.renamePane(id, name)
+        case .session(let route):
+            Task {
+                guard let renamed = await topology.renameSession(name) else { return }
+                context.sessionRenamed(route, renamed)
+            }
         }
     }
 }

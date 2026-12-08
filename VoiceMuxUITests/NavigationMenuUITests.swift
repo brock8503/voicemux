@@ -667,6 +667,111 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
                       "a layout didn't close the menu")
     }
 
+    /// A swipe left on the session on screen shows Edit, which opens its grid; New Window there opens a window and
+    /// closes the menu. Detach Others stays off with this the session's only client.
+    func testSwipingASessionShowsEditAndItsGrid() {
+        // A simulated server, which makes the window New Window asks for.
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        launchSeededSimulatorTerminal()
+        let title = app.buttons["terminal.navigation.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        let titleBefore = title.label
+        app.buttons["terminal.navigation"].tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitForExistence(timeout: 3))
+        app.buttons["terminal.navigation.back"].tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.new-session"].waitForExistence(timeout: 3))
+
+        let row = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'terminal.navigation.session.' AND NOT identifier ENDSWITH '.connect' AND NOT identifier ENDSWITH '.edit'"
+        )).firstMatch
+        XCTAssertTrue(row.exists, "no session rows")
+        let identifier = row.identifier
+        XCTAssertFalse(app.buttons["\(identifier).edit"].exists, "Edit shows before a swipe")
+        row.swipeLeft()
+        let edit = app.buttons["\(identifier).edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 3), "a swipe left didn't show Edit")
+        attach(app.screenshot(), name: "session-edit")
+        edit.tap()
+
+        let header = app.descendants(matching: .any)["terminal.navigation.menu.header"]
+        XCTAssertTrue(header.waitForExistence(timeout: 3), "Edit didn't open a grid")
+        XCTAssertEqual(header.label, String(identifier.dropFirst("terminal.navigation.session.".count)), "the header isn't the name")
+        for action in ["open", "rename", "new-window", "detach-others", "close"] {
+            XCTAssertTrue(app.buttons["terminal.navigation.session-action.\(action)"].exists, "no \(action) tile")
+        }
+        XCTAssertFalse(app.buttons["terminal.navigation.session-action.detach-others"].isEnabled, "no other client to detach")
+        XCTAssertTrue(app.buttons["terminal.navigation.session-action.new-window"].isEnabled)
+        attach(app.screenshot(), name: "session-grid")
+
+        app.buttons["terminal.navigation.session-action.new-window"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["terminal.navigation.menu"].waitForNonExistence(timeout: 3),
+                      "New Window didn't close the menu")
+        let changed = NSPredicate(format: "label != %@", titleBefore)
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: changed, evaluatedWith: title)], timeout: 5), .completed,
+                       "the title's window didn't change: \(title.label)")
+    }
+
+    /// Opens the menu on the sessions and the session on screen's grid, from its row's Edit.
+    private func openTheCurrentSessionsGrid() {
+        app.buttons["terminal.navigation"].tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitForExistence(timeout: 3))
+        app.buttons["terminal.navigation.back"].tap()
+        let row = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'terminal.navigation.session.' AND NOT identifier ENDSWITH '.connect' AND NOT identifier ENDSWITH '.edit'"
+        )).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 3), "no session rows")
+        row.swipeLeft()
+        let edit = app.buttons["\(row.identifier).edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 3), "a swipe left didn't show Edit")
+        edit.tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.session-action.rename"].waitForExistence(timeout: 3), "no session grid")
+    }
+
+    /// Rename on the session's grid renames it in tmux; the grid's header and the title's session take the new name.
+    func testRenameSessionFromItsGrid() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        launchSeededSimulatorTerminal()
+        openTheCurrentSessionsGrid()
+        app.buttons["terminal.navigation.session-action.rename"].tap()
+
+        let alert = app.alerts["Rename Session"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "Rename didn't ask for a name")
+        let field = alert.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 2))
+        field.tap()
+        let current = (field.value as? String) ?? ""
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        field.typeText("work")
+        alert.buttons["terminal.navigation.rename.save"].firstMatch.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+
+        let header = app.descendants(matching: .any)["terminal.navigation.menu.header"]
+        let renamed = NSPredicate { _, _ in header.label == "work" }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: renamed, object: nil)], timeout: 8), .completed,
+                       "the header still reads \(header.label)")
+        XCTAssertTrue(app.buttons["terminal.navigation.session-action.close"].exists, "the menu left the session's grid")
+        attach(app.screenshot(), name: "session-renamed")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)).tap()
+        XCTAssertEqual(app.buttons["terminal.navigation.title.session"].label, "work", "the title kept the old name")
+    }
+
+    /// With another client on the session, Detach Others is on; it detaches that client and turns off again.
+    func testDetachOthersDetachesTheSessionsOtherClients() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OTHER_CLIENTS"] = "1"
+        launchSeededSimulatorTerminal()
+        openTheCurrentSessionsGrid()
+        let detach = app.buttons["terminal.navigation.session-action.detach-others"]
+        let enabled = NSPredicate(format: "isEnabled == true")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: enabled, evaluatedWith: detach)], timeout: 5), .completed,
+                       "Detach Others is off with another client attached")
+        detach.tap()
+        let disabled = NSPredicate(format: "isEnabled == false")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: disabled, evaluatedWith: detach)], timeout: 5), .completed,
+                       "Detach Others is still on with no other client left")
+        XCTAssertTrue(app.buttons["terminal.navigation.session-action.close"].exists, "the menu left the session's grid")
+    }
+
     /// A drag up a long list of windows scrolls it and never shows a row's Edit.
     func testAVerticalDragScrollsTheWindowsWithoutShowingEdit() {
         let windows = (0..<12).map { #"{"id":\#($0),"index":\#($0),"name":"window-\#($0)","panes":[\#($0)]}"# }

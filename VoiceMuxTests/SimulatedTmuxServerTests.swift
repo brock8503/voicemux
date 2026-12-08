@@ -55,6 +55,29 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertEqual(listed, "%begin 1 4 1\n/dev/pts/0\t$42\n%end 1 4 1\n")
     }
 
+    /// The menu's session Rename reads back tmux's name for the session; Detach Others lists this session's clients.
+    func testRenameSessionAndListClients() {
+        var tmux = server()
+        XCTAssertEqual(tmux.answer("rename-session -- 'work'"), "%begin 1 2 1\n%end 1 2 1\n")
+        XCTAssertEqual(tmux.answer("display-message -p '#{session_name}'"), "%begin 1 3 1\nwork\n%end 1 3 1\n")
+        XCTAssertEqual(
+            tmux.answer("list-clients -F '#{client_name}\t#{session_id}'"), "%begin 1 4 1\n/dev/pts/0\t$42\n%end 1 4 1\n"
+        )
+    }
+
+    /// A test that needs other clients on the session names how many; Detach Others detaches them by name.
+    func testOtherClientsAreListedUntilDetached() throws {
+        var tmux = try XCTUnwrap(SimulatedTmuxServer(environment: [
+            "VOICEMUX_UI_TEST_TMUX_WINDOWS": #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#,
+            "VOICEMUX_UI_TEST_TMUX_OTHER_CLIENTS": "1",
+        ]))
+        let list = "list-clients -F '#{client_name}\t#{session_id}'"
+        XCTAssertEqual(tmux.answer(list), "%begin 1 2 1\n/dev/pts/0\t$42\n/dev/pts/1\t$42\n%end 1 2 1\n")
+        _ = tmux.answer("detach-client -t '/dev/pts/1'")
+        XCTAssertEqual(tmux.answer(list), "%begin 1 4 1\n/dev/pts/0\t$42\n%end 1 4 1\n")
+        XCTAssertEqual(tmux.answer("display-message -p '#{session_id}'"), "%begin 1 5 1\n$42\n%end 1 5 1\n")
+    }
+
     func testListsWindowsAndIndexes() {
         var tmux = server()
         let windows = tmux.answer("list-windows -F '#{session_id} #{window_id} #{window_active} #{pane_id} #{window_width} #{window_height} #{window_layout} #{window_visible_layout} #{window_name}'")

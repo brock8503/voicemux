@@ -41,6 +41,8 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     /// `willSet`, so reading the property inside a sink returns the previous
     /// snapshot and the projection lags one topology update behind.
     private var latestTopology: TmuxSessionController.TopologySnapshot?
+    /// The menu's other-clients query has failed and been logged; later failures aren't.
+    private var hasLoggedOtherClientsFailure = false
     private var identities = TmuxTerminalIdentityRegistry()
 
     private var managedSurfacesByPaneID: [TmuxPaneID: GhosttyManagedSurface] = [:]
@@ -1096,6 +1098,75 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
               let controller
         else { return false }
         return controller.requestRenameWindow(windowID: windowID, name: name)
+    }
+
+    // MARK: The session
+
+    /// Renames the session from the menu's Rename, and returns the name tmux read back: tmux turns `.` and `:` into `_`.
+    func renameSession(to name: String) async -> String? {
+        guard let controller else { return nil }
+        do {
+            return try await controller.renameSession(to: name)
+        } catch {
+            sessionActionFailed(error, event: "menu.renameSession.failed", label: "rename session")
+            return nil
+        }
+    }
+
+    /// How many other clients share this session, for the menu's Detach Others. The grid asks each time it opens,
+    /// so a failure leaves Detach Others off without a notice, and is logged once for the session.
+    func otherClientCount() async -> Int? {
+        guard let controller else { return nil }
+        do {
+            return try await controller.otherClientNames().count
+        } catch {
+            if !hasLoggedOtherClientsFailure {
+                hasLoggedOtherClientsFailure = true
+                let nsError = error as NSError
+                VoiceMuxLog.error(.tmux, "menu.otherClients.failed", ["domain": nsError.domain, "code": nsError.code])
+            }
+            return nil
+        }
+    }
+
+    /// Detaches this session's other clients by name, one by one: `detach-client -a` would detach every client
+    /// of the server, this phone's other sessions too.
+    func detachOtherClients() async {
+        guard let controller else { return }
+        do {
+            for name in try await controller.otherClientNames() {
+                try await controller.detachClient(named: name)
+            }
+        } catch {
+            sessionActionFailed(error, event: "menu.detachOthers.failed", label: "detach clients")
+        }
+    }
+
+    /// Kills the session on screen, from the menu's Close, by its id, which a rename doesn't change. True once it
+    /// is gone, so its terminal closes; false, with a notice, while it lives on, so the terminal stays.
+    func closeSession() async -> Bool {
+        guard let controller else { return false }
+        do {
+            try await controller.killCurrentSession()
+            return true
+        } catch {
+            guard !Self.sessionIsGone(after: error) else { return true }
+            sessionActionFailed(error, event: "menu.closeSession.failed", label: "close session")
+            return false
+        }
+    }
+
+    /// Whether a kill that threw `error` killed the session all the same: tmux closes this client before it replies,
+    /// which `run` reports as `.sessionUnavailable`.
+    nonisolated static func sessionIsGone(after error: any Error) -> Bool {
+        (error as? TmuxCommandError) == .sessionUnavailable
+    }
+
+    /// Logs a session action's failure by its error's domain and code alone, and tells the user.
+    private func sessionActionFailed(_ error: any Error, event: StaticString, label: String) {
+        let nsError = error as NSError
+        VoiceMuxLog.error(.tmux, event, ["domain": nsError.domain, "code": nsError.code])
+        commandFailure.presentFailure("tmux: \(label) failed")
     }
 
     /// Titles a tmux pane (`select-pane -T`), from the menu's Rename, and reads the titles again so the menu shows it.

@@ -94,6 +94,142 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
         XCTAssertEqual(name, "a_b")
     }
 
+    /// GhosttyKit never reports a rename, so the controller's topology takes the new name itself: the title and the
+    /// composer's drafts follow it while the session stays attached.
+    func testRenameSessionPublishesTheTopologyUnderTheNewName() async throws {
+        let topologies = RenameTopologyRecorder()
+        let h = try await readyController(
+            listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3,
+            callbacks: .init(onTopology: { topologies.append($0) })
+        )
+        XCTAssertEqual(topologies.latest?.sessionName, "main")
+        var n = h.nextCommandNumber
+        let reply = Task { try await h.controller.renameSession(to: "work") }
+        try await expectWrite(h, "rename-session -- 'work'\n")
+        h.controller.pump(Data(responseBlock(commandNumber: &n, body: "").utf8))
+        try await expectWrite(h, "display-message -p '#{session_name}'\n")
+        h.controller.pump(Data(responseBlock(commandNumber: &n, body: "work\n").utf8))
+        _ = try await withTimeout { try await reply.value }
+        try await waitUntil("the topology kept the old name") { topologies.latest?.sessionName == "work" }
+        XCTAssertEqual(topologies.latest?.panes.count, 3, "the rename changed more than the name")
+    }
+
+    /// Renames the ready session to `name`, tmux reading it back as asked, and waits for the renamed topology.
+    private func rename(_ h: ReadyControllerHarness, to name: String, _ n: inout Int, topologies: RenameTopologyRecorder) async throws {
+        let controller = h.controller
+        let reply = Task { try await controller.renameSession(to: name) }
+        try await expectWrite(h, "rename-session -- '\(name)'\n")
+        h.controller.pump(Data(responseBlock(commandNumber: &n, body: "").utf8))
+        try await expectWrite(h, "display-message -p '#{session_name}'\n")
+        h.controller.pump(Data(responseBlock(commandNumber: &n, body: "\(name)\n").utf8))
+        _ = try await withTimeout { try await reply.value }
+        try await waitUntil("no renamed topology") { topologies.latest?.sessionName == name }
+    }
+
+    /// Answers every command the controller has written, `list-windows` with `windows`, the rest with empty replies,
+    /// until it writes no more.
+    private func answerEverything(_ h: ReadyControllerHarness, _ n: inout Int, windows: String, panes: String = "") async {
+        for _ in 0..<10 {
+            await drain(h.controller)
+            let commands = h.recorder.takeStrings().joined()
+                .split(separator: "\n").flatMap { $0.components(separatedBy: " ; ") }
+            guard !commands.isEmpty else { return }
+            let replies = commands.map { command in
+                if command.hasPrefix("list-windows -F '#{session_id}") { return responseBlock(commandNumber: &n, body: windows) }
+                if command.hasPrefix("list-panes -s -F") { return responseBlock(commandNumber: &n, body: panes) }
+                return responseBlock(commandNumber: &n, body: "")
+            }
+            h.controller.pump(Data(replies.joined().utf8))
+        }
+    }
+
+    private static let renamedWindow = windowRecord(
+        id: 0, active: true, paneID: 0, layout: "b7dd,83x44,0,0,0", visibleLayout: "b7dd,83x44,0,0,0", name: "editor"
+    )
+
+    /// GhosttyKit goes on reporting the session's old name after a rename: each later topology of the same session
+    /// still comes out under the new one, so a window change doesn't send the title and the drafts back.
+    func testALaterTopologyOfTheRenamedSessionKeepsTheNewName() async throws {
+        let topologies = RenameTopologyRecorder()
+        let h = try await readyController(
+            listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3,
+            callbacks: .init(onTopology: { topologies.append($0) })
+        )
+        var n = h.nextCommandNumber
+        try await rename(h, to: "work", &n, topologies: topologies)
+
+        h.controller.pump(Data("%window-renamed @0 editor\n".utf8))
+        await answerEverything(h, &n, windows: Self.renamedWindow)
+        try await waitUntil("no topology after the window change") { topologies.latest?.windows.first?.name == "editor" }
+        XCTAssertEqual(topologies.latest?.sessionName, "work", "a later topology went back to the old name")
+    }
+
+    /// Once GhosttyKit reports another name for the session, that name stands: the rename no longer applies.
+    func testTheRenameStopsOnceTmuxReportsAnotherName() async throws {
+        let topologies = RenameTopologyRecorder()
+        let h = try await readyController(
+            listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3,
+            callbacks: .init(onTopology: { topologies.append($0) })
+        )
+        var n = h.nextCommandNumber
+        try await rename(h, to: "work", &n, topologies: topologies)
+
+        h.controller.pump(Data("%session-changed $42 later\n".utf8))
+        await answerEverything(h, &n, windows: Self.threePaneZoomedWindow)
+        try await waitUntil("the session's new name never came") { topologies.latest?.sessionName == "later" }
+        h.controller.pump(Data("%window-renamed @0 editor\n".utf8))
+        await answerEverything(h, &n, windows: Self.renamedWindow)
+        try await waitUntil("no topology after the window change") { topologies.latest?.windows.first?.name == "editor" }
+        XCTAssertEqual(topologies.latest?.sessionName, "later", "the old rename came back")
+    }
+
+    /// Another session that happens to have the renamed session's old name keeps it: it shares none of its windows.
+    func testAnotherSessionWithTheOldNameIsntRelabelled() async throws {
+        let topologies = RenameTopologyRecorder()
+        let h = try await readyController(
+            listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3,
+            callbacks: .init(onTopology: { topologies.append($0) })
+        )
+        var n = h.nextCommandNumber
+        try await rename(h, to: "work", &n, topologies: topologies)
+
+        let layout = SimulatedTmuxServer.checksum("83x44,0,0,9") + ",83x44,0,0,9"
+        let otherSession = "$43 @7 1 %9 83 44 \(layout) \(layout) shell\n"
+        h.controller.pump(Data("%session-changed $43 main\n".utf8))
+        // The new session's one pane, with every field GhosttyKit's pane scan asks for.
+        let pane = "%9;83;44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;0;0;43;8,16;zsh;/home/demo\n"
+        await answerEverything(h, &n, windows: otherSession, panes: pane)
+        try await waitUntil("the other session's topology never came") {
+            topologies.latest?.windows.map(\.id.rawValue) == [7]
+        }
+        XCTAssertEqual(topologies.latest?.sessionName, "main", "another session took the renamed one's name")
+    }
+
+    /// The rename went through, so a read-back that fails still saves it: under the name asked for, as tmux keeps it.
+    func testRenameSessionFallsBackToTheNameAskedForWhenTheReadBackFails() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        var n = h.nextCommandNumber
+        let reply = Task { try await h.controller.renameSession(to: "a.b:c") }
+        try await expectWrite(h, "rename-session -- 'a.b:c'\n")
+        h.controller.pump(Data(responseBlock(commandNumber: &n, body: "").utf8))
+        try await expectWrite(h, "display-message -p '#{session_name}'\n")
+        h.controller.pump(Data(errorBlock(commandNumber: &n, body: "no current client").utf8))
+        let name = try await withTimeout { try await reply.value }
+        XCTAssertEqual(name, "a_b_c")
+    }
+
+    /// Close kills the session by its id, which a rename leaves as it was, not by a name that may be stale.
+    func testKillCurrentSessionKillsByTheSessionsID() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        var n = h.nextCommandNumber
+        let reply = Task { try await h.controller.killCurrentSession() }
+        try await expectWrite(h, "display-message -p '#{session_id}'\n")
+        h.controller.pump(Data(responseBlock(commandNumber: &n, body: "$42\n").utf8))
+        try await expectWrite(h, "kill-session -t '$42'\n")
+        h.controller.pump(Data(responseBlock(commandNumber: &n, body: "").utf8))
+        try await withTimeout { try await reply.value }
+    }
+
     func testRenameSessionRefusesControlCharactersUnsent() async throws {
         let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
         let controller = h.controller
@@ -449,5 +585,22 @@ private func XCTAssertThrowsErrorAsync<T>(
         XCTFail("expected error", file: file, line: line)
     } catch {
         verify(error)
+    }
+}
+
+private final class RenameTopologyRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var snapshots: [TmuxSessionController.TopologySnapshot] = []
+
+    func append(_ snapshot: TmuxSessionController.TopologySnapshot) {
+        lock.withLock { snapshots.append(snapshot) }
+    }
+
+    var latest: TmuxSessionController.TopologySnapshot? {
+        lock.withLock { snapshots.last }
+    }
+
+    var all: [TmuxSessionController.TopologySnapshot] {
+        lock.withLock { snapshots }
     }
 }

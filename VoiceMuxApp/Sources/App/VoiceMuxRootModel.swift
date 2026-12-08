@@ -1789,6 +1789,21 @@ final class VoiceMuxRootModel: ObservableObject {
         }
     }
 
+    /// The menu renamed a session in tmux: its saved workspace takes tmux's name for it, so the session reattaches
+    /// by that name, and so does the open session's target. A save that fails leaves the old name, logged.
+    func recordRenamedSession(_ id: SavedWorkspace.ID, to name: String) async {
+        guard var workspace = library.workspace(id: id), workspace.sessionName != name else { return }
+        workspace.sessionName = name
+        do {
+            try await dependencies.profileRepository.saveWorkspace(workspace)
+            updateLibrary(try await dependencies.profileRepository.loadSnapshot())
+            VoiceMuxActiveSessionCollection.refreshWorkspace(workspace, in: &activeSessions)
+        } catch {
+            let nsError = error as NSError
+            VoiceMuxLog.error(.app, "menu.renameSession.saveFailed", ["domain": nsError.domain, "code": nsError.code])
+        }
+    }
+
     private func saveWorkspace(
         _ setup: ConnectionSetupState,
         serverID: SavedServer.ID,

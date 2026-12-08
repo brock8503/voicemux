@@ -352,6 +352,18 @@ final class TmuxSessionController: @unchecked Sendable {
     private var isHeldForSuccessor = false
     private var state: SessionState = .detached(nil)
     private var topology: TopologySnapshot?
+    /// This client's rename of its session: tmux's `%session-renamed` never reaches the topology GhosttyKit
+    /// reports, so while GhosttyKit still says `from` the topology carries `to`, as the title and the composer's
+    /// drafts need. GhosttyKit's topology has no session id, so `windowIDs`, the renamed session's windows (tmux
+    /// numbers windows across the server), stand in for it: a session that shares none of them is another one,
+    /// even one named `from`. Cleared once GhosttyKit reports another session or another name.
+    private var sessionRename: SessionRename?
+
+    private struct SessionRename {
+        let from: String
+        let to: String
+        var windowIDs: Set<TmuxWindowID>
+    }
     private var clientSize: ClientSize?
     private var retainedPaneIDs: Set<TmuxPaneID> = []
     private var surfacesByPaneID: [TmuxPaneID: TerminalSurfaceHandle] = [:]
@@ -1082,8 +1094,17 @@ final class TmuxSessionController: @unchecked Sendable {
             return
         }
 
+        let reportedSessionName = decodeTmuxString(action.session_name)
+        let reportedWindowIDs = Set(accumulator.windows.map(\.id))
+        if let rename = sessionRename {
+            if rename.from == reportedSessionName, !rename.windowIDs.isDisjoint(with: reportedWindowIDs) {
+                sessionRename?.windowIDs = reportedWindowIDs
+            } else {
+                sessionRename = nil
+            }
+        }
         let snapshot = TopologySnapshot(
-            sessionName: decodeTmuxString(action.session_name),
+            sessionName: sessionRename?.to ?? reportedSessionName,
             windows: accumulator.windows,
             panes: accumulator.panes,
             activeWindowID: accumulator.windows.first(where: \.active)?.id
@@ -2121,10 +2142,53 @@ final class TmuxSessionController: @unchecked Sendable {
     /// Renames the session this client is attached to, and returns the name tmux gave it: tmux may
     /// change characters it can't keep (`.` and `:` become `_`). Throws `.invalidCommand`, with nothing
     /// sent, for a name that can't be one tmux word on one line.
+    /// The session is renamed once `rename-session` succeeds: a read-back that fails then gives the name asked
+    /// for as tmux keeps it. The topology takes the new name at once.
     func renameSession(to name: String) async throws -> String {
         guard Self.isValidWindowName(name) else { throw TmuxCommandError.invalidCommand }
         _ = try await run("rename-session -- \(Self.literalName(name))")
-        return try await run("display-message -p '#{session_name}'").trimmingCharacters(in: .whitespacesAndNewlines)
+        var renamed = Self.sessionName(keeping: name)
+        do {
+            let readBack = try await run("display-message -p '#{session_name}'")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !readBack.isEmpty { renamed = readBack }
+        } catch {
+            let nsError = error as NSError
+            VoiceMuxLog.warning(.tmux, "renameSession.readBackFailed", ["domain": nsError.domain, "code": nsError.code])
+        }
+        adoptSessionRename(to: renamed)
+        return renamed
+    }
+
+    /// `name` as tmux keeps a session's name: a `.` or `:` in it becomes `_`.
+    nonisolated static func sessionName(keeping name: String) -> String {
+        String(name.map { $0 == "." || $0 == ":" ? "_" : $0 })
+    }
+
+    /// Republishes the topology under the session's new name, which GhosttyKit doesn't report.
+    private func adoptSessionRename(to name: String) {
+        queue.async { [self] in
+            guard let current = topology, current.sessionName != name else { return }
+            sessionRename = SessionRename(
+                from: sessionRename?.from ?? current.sessionName, to: name, windowIDs: Set(current.windows.map(\.id))
+            )
+            let snapshot = TopologySnapshot(
+                sessionName: name, windows: current.windows, panes: current.panes, activeWindowID: current.activeWindowID
+            )
+            topology = snapshot
+            topologyRevision &+= 1
+            DispatchQueue.main.async { self.callbacks.onTopology(snapshot) }
+        }
+    }
+
+    /// Kills the session this client is attached to by its id (`$N`), which a rename leaves as it was. Like
+    /// `killSession(named:)` it may throw `.sessionUnavailable` though the kill succeeded.
+    func killCurrentSession() async throws {
+        let id = try await currentSessionID()
+        guard id.count > 1, id.first == "$", id.dropFirst().allSatisfy(\.isNumber) else {
+            throw TmuxCommandError.invalidCommand
+        }
+        _ = try await run("kill-session -t '\(id)'")
     }
 
     /// The names of the other clients attached to this client's session.

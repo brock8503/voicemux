@@ -152,6 +152,48 @@ final class TerminalNavigationGridTests: XCTestCase {
         XCTAssertEqual(tiles.map(\.accessibilityLabel), tiles.map(\.title), "a preset reads its name")
     }
 
+    // MARK: The session grid
+
+    func testSessionTilesInOrder() {
+        let tiles = TerminalNavigationGrids.sessionTiles(Self.session(), otherClients: 1)
+        XCTAssertEqual(tiles.map(\.title), ["Go to", "Rename", "New Window", "Detach Others", "Close"])
+        XCTAssertEqual(tiles.map(\.action), [.goTo, .rename, .newWindow, .detachOthers, .close])
+        XCTAssertEqual(
+            tiles.map(\.identifier),
+            ["open", "rename", "new-window", "detach-others", "close"].map { "terminal.navigation.session-action.\($0)" }
+        )
+        XCTAssertEqual(tiles.filter(\.isDestructive).map(\.title), ["Close"])
+        XCTAssertTrue(tiles.allSatisfy(\.isEnabled), "the current session with another client can do everything")
+        XCTAssertEqual(tiles[2].systemImage, "plus.square")
+        XCTAssertEqual(tiles[3].systemImage, "rectangle.portrait.and.arrow.right")
+    }
+
+    /// VoiceOver names what a session tile acts on.
+    func testSessionTilesReadTheirObject() {
+        XCTAssertEqual(
+            TerminalNavigationGrids.sessionTiles(Self.session(), otherClients: 1).map(\.accessibilityLabel),
+            ["Go to session", "Rename session", "New window", "Detach other clients", "Close session"]
+        )
+    }
+
+    /// The menu reaches only the session on screen, so another session offers Go to alone, its other tiles in place.
+    func testSessionTilesDisableAllButGoToOffTheCurrentSession() {
+        let recent = TerminalNavigationSession(id: .recent(UUID()), name: "work", isConnected: false, isCurrent: false)
+        let tiles = TerminalNavigationGrids.sessionTiles(recent, otherClients: 2)
+        XCTAssertEqual(tiles.count, 5)
+        XCTAssertEqual(tiles.filter(\.isEnabled).map(\.action), [.goTo])
+    }
+
+    /// Detach Others is off with no other client to detach, or while their number isn't known.
+    func testDetachOthersNeedsAnotherClient() {
+        func detachOthers(_ count: Int?) -> Bool {
+            TerminalNavigationGrids.sessionTiles(Self.session(), otherClients: count)[3].isEnabled
+        }
+        XCTAssertFalse(detachOthers(0))
+        XCTAssertFalse(detachOthers(nil))
+        XCTAssertTrue(detachOthers(1))
+    }
+
     // MARK: The swipe
 
     func testSettledOffsetOpensOnALeftwardHorizontalDrag() {
@@ -204,12 +246,26 @@ final class TerminalNavigationGridTests: XCTestCase {
         }
     }
 
+    /// Every label takes two lines' height, so the icons line up; at the largest label size the icon, the gap and
+    /// the two lines still fit the tile.
+    func testTwoLinesOfTheLargestLabelFitUnderTheIcon() {
+        let small = TerminalNavigationTile.labelHeight(pointSize: 11)
+        XCTAssertGreaterThan(small, VoiceMuxFont.uiFixed(11, weight: .medium).lineHeight * 1.5, "not two lines tall")
+        let largest = TerminalNavigationTile.labelHeight(pointSize: TerminalNavigationTile.maxLabelPointSize)
+        XCTAssertLessThanOrEqual(24 + 2 + largest, TerminalNavigationTile.size)
+    }
+
     private static var everyTile: [TerminalNavigationTile] {
         let pane = pane(renameField: nil)
         return TerminalNavigationGrids.paneTiles(pane, isZoomed: false, canMove: true)
             + TerminalNavigationGrids.paneTiles(pane, isZoomed: true, canMove: false)
             + TerminalNavigationGrids.windowTiles(window())
             + TerminalNavigationGrids.layoutTiles
+            + TerminalNavigationGrids.sessionTiles(session(), otherClients: 1)
+    }
+
+    private static func session() -> TerminalNavigationSession {
+        TerminalNavigationSession(id: .active(UUID()), name: "main", isConnected: true, isCurrent: true)
     }
 
     private static func window(

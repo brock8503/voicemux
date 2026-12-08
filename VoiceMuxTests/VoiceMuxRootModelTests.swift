@@ -341,6 +341,29 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(retryCount, 2)
     }
 
+    /// A session renamed from the menu reattaches by its new name: its saved workspace and the open session's target
+    /// both take it.
+    func testRecordRenamedSessionSavesTheNewNameToItsWorkspace() async throws {
+        let pair = makePasswordBackedServer()
+        let workspace = SavedWorkspace(serverID: pair.server.id, sessionName: "main")
+        let harness = makeRootModelHarness(
+            servers: [pair.server], workspaces: [workspace], identities: [pair.identity]
+        )
+        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
+        await harness.model.load()
+        await harness.model.connect(to: workspace.id)
+        XCTAssertNotNil(harness.model.activeSessions.first { $0.id == workspace.id })
+
+        await harness.model.recordRenamedSession(workspace.id, to: "renamed")
+
+        XCTAssertEqual(harness.model.library.workspace(id: workspace.id)?.sessionName, "renamed")
+        XCTAssertEqual(
+            harness.model.activeSessions.first { $0.id == workspace.id }?.target.workspace.sessionName, "renamed"
+        )
+        let saved = try await harness.profileRepository.loadSnapshot()
+        XCTAssertEqual(saved.workspace(id: workspace.id)?.sessionName, "renamed")
+    }
+
     func testConnectedRuntimeRetriesFailedDiscoveryForItsServer() async throws {
         enum DiscoveryFailure: Error {
             case unavailable
@@ -602,6 +625,65 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(harness.model.composer.draft, "typed in the first pane")
         persistence.waitForWrites()
         XCTAssertNil(drafts.load(second))
+    }
+
+    /// A session renamed from the menu keeps its half-typed draft: the live key takes the new name with the topology,
+    /// and a relaunch into the session under that name brings the draft back.
+    func testADraftFollowsItsSessionThroughARenameAndARelaunch() async throws {
+        let server = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
+        let main = SavedWorkspace(serverID: server.id, sessionName: "main")
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("RootModelComposerDrafts-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let drafts = ComposerDraftStore(directory: directory)
+        let identity = TmuxServerIdentity(serverPID: 77, sessionID: 2, sessionCreated: 1_765_000_000)
+        func harness(_ workspace: SavedWorkspace) -> VoiceMuxRootModelHarness {
+            makeRootModelHarness(
+                servers: [server],
+                workspaces: [workspace],
+                transportFactory: { _, _, _ in
+                    DeterministicTmuxControlTransport(
+                        chunks: [VoiceMuxAppDependencies.uiTestingTmuxTranscript(sessionName: workspace.sessionName)],
+                        serverIdentity: identity
+                    )
+                },
+                composerDraftStore: drafts
+            )
+        }
+
+        let first = harness(main)
+        try await first.credentialHelper.savePassword("demo-password", for: server.id)
+        await first.model.load()
+        await first.model.connect(to: main.id)
+        let persistence = try XCTUnwrap(first.model.composerDrafts)
+        let followed = await waitUntil(timeout: 5) { persistence.currentKey != nil }
+        XCTAssertTrue(followed)
+        first.model.composer.draft = "half typed before the rename"
+
+        // The controller republishes its topology under the name tmux gave the session.
+        let active = try XCTUnwrap(first.model.activeSessions.first)
+        let tmux = try XCTUnwrap(first.model.terminalRuntime(for: active).tmuxModel.session)
+        // Once the attach is done, so its last topology, which still says the old name, doesn't follow this one.
+        let attached = await waitUntil(timeout: 5) { !tmux.livePaneIDs.isEmpty }
+        XCTAssertTrue(attached)
+        let topology = try XCTUnwrap(tmux.topology)
+        tmux.handleTopology(TmuxSessionController.TopologySnapshot(
+            sessionName: "work", windows: topology.windows, panes: topology.panes, activeWindowID: topology.activeWindowID
+        ))
+        await first.model.recordRenamedSession(main.id, to: "work")
+        let renamed = await waitUntil(timeout: 5) { persistence.currentKey?.sessionName == "work" }
+        XCTAssertTrue(renamed, "the draft's key kept the old name")
+        XCTAssertEqual(first.model.composer.draft, "half typed before the rename")
+        persistence.flush()
+
+        var work = main
+        work.sessionName = "work"
+        let second = harness(work)
+        try await second.credentialHelper.savePassword("demo-password", for: server.id)
+        await second.model.load()
+        await second.model.connect(to: work.id)
+        let restored = await waitUntil(timeout: 5) { second.model.composer.draft == "half typed before the rename" }
+        XCTAssertTrue(restored, "the draft didn't come back under the new name")
     }
 
     /// The focused pane closes and focus moves to another: what was typed in it stays in the composer.

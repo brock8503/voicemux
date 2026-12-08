@@ -2647,6 +2647,15 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             movePane: { id, besideID in _ = model.joinPane(id, beside: besideID) },
             selectLayout: { id, layout in _ = model.selectLayout(id, layout) },
             moveWindow: { id, move in _ = model.moveTopLevel(id, move) },
+            renameSession: { name in await model.renameSession(to: name) },
+            otherClientCount: { await model.otherClientCount() },
+            detachOtherClients: { await model.detachOtherClients() },
+            closeSession: { [onCloseSession] in
+                // Its terminal closes only once the session is gone; a session tmux kept stays on screen.
+                Task { @MainActor in
+                    if await model.closeSession() { onCloseSession() }
+                }
+            },
             paneMoveFailures: model.paneMoveFailures
         )
     }

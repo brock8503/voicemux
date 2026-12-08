@@ -1072,7 +1072,7 @@ struct VoiceMuxAppDependencies: Sendable {
 
     /// What the simulated server's tmux sends an attaching client with one
     /// pane, at a prompt, in a window `columns` by `rows`.
-    static func uiTestingTmuxTranscript(columns: UInt16 = 83, rows: UInt16 = 44) -> Data {
+    static func uiTestingTmuxTranscript(columns: UInt16 = 83, rows: UInt16 = 44, sessionName: String = "main") -> Data {
         // tmux answers commands in the order they are sent: the version,
         // refresh-client, list-windows, the session controller's zoom-marks
         // query (its topology callback sends it ahead of the panes' loading),
@@ -1084,7 +1084,7 @@ struct VoiceMuxAppDependencies: Sendable {
         let body = "\(columns)x\(rows),0,0,0"
         let layout = SimulatedTmuxServer.checksum(body) + "," + body
         let window = "$42 @0 1 %0 \(columns) \(rows) \(layout) \(layout) window-0\n"
-        let transcript = "%begin 1 1 0\n%end 1 1 0\n%session-changed $42 main\n"
+        let transcript = "%begin 1 1 0\n%end 1 1 0\n%session-changed $42 \(sessionName)\n"
             + "%begin 2 2 1\n3.1\n%end 2 2 1\n"
             + "%begin 3 3 1\n%end 3 3 1\n"
             + "%begin 4 4 1\n\(window)%end 4 4 1\n"

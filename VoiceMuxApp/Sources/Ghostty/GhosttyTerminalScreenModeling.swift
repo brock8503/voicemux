@@ -292,6 +292,18 @@ protocol GhosttyTerminalActionModeling: ObservableObject {
     @discardableResult
     func renamePane(_ id: UUID, to name: String) -> Bool
 
+    /// Renames the session on screen and returns the name tmux gave it; nil, with a notice, if tmux refused.
+    func renameSession(to name: String) async -> String?
+
+    /// How many other clients are attached to the session on screen; nil if tmux didn't say.
+    func otherClientCount() async -> Int?
+
+    /// Detaches the session's other clients one by one, never every client of the server.
+    func detachOtherClients() async
+
+    /// Kills the session on screen: true once it is gone, false, with a notice, while it lives on.
+    func closeSession() async -> Bool
+
     @discardableResult
     func enterFocusedTmuxCopyMode() -> GhosttyTerminalActionOutcome
 

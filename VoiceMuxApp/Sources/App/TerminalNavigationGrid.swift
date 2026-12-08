@@ -48,6 +48,12 @@ struct TerminalNavigationTile: Identifiable, Equatable {
     /// a 72 point tile; past it the label would break words or spill out of the tile.
     static let maxLabelPointSize: CGFloat = 17
 
+    /// The height of `maxLines` lines of the label's font at `pointSize`, which every tile's label takes so the
+    /// icons above share a line.
+    static func labelHeight(pointSize: CGFloat) -> CGFloat {
+        (VoiceMuxFont.uiFixed(pointSize, weight: .medium).lineHeight * CGFloat(maxLines)).rounded(.up)
+    }
+
     /// The label's size for caption2 at `size`: the text size's, up to `maxLabelPointSize`.
     static func labelPointSize(_ size: CGFloat) -> CGFloat {
         min(size, maxLabelPointSize)
@@ -133,6 +139,37 @@ extension TerminalNavigationGrids {
         ]
     }
 
+    /// A session's actions: Go to, Rename, New Window, Detach Others and Close. The menu reaches only the session
+    /// on screen, so another session offers Go to alone, its other tiles in place and off; Detach Others is off too
+    /// while no other client is attached to it, or while that isn't known (`otherClients` nil).
+    static func sessionTiles(_ session: TerminalNavigationSession, otherClients: Int?) -> [TerminalNavigationTile] {
+        func id(_ name: String) -> String { "terminal.navigation.session-action.\(name)" }
+        let current = session.isCurrent
+        return [
+            TerminalNavigationTile(
+                action: .goTo, title: "Go to", systemImage: "arrow.right.to.line", identifier: id("open"),
+                accessibilityLabel: "Go to session"
+            ),
+            TerminalNavigationTile(
+                action: .rename, title: "Rename", systemImage: "pencil", identifier: id("rename"),
+                isEnabled: current, accessibilityLabel: "Rename session"
+            ),
+            TerminalNavigationTile(
+                action: .newWindow, title: "New Window", systemImage: "plus.square", identifier: id("new-window"),
+                isEnabled: current, accessibilityLabel: "New window"
+            ),
+            TerminalNavigationTile(
+                action: .detachOthers, title: "Detach Others", systemImage: "rectangle.portrait.and.arrow.right",
+                identifier: id("detach-others"), isEnabled: current && (otherClients ?? 0) > 0,
+                accessibilityLabel: "Detach other clients"
+            ),
+            TerminalNavigationTile(
+                action: .close, title: "Close", systemImage: "xmark", identifier: id("close"),
+                isEnabled: current, isDestructive: true, accessibilityLabel: "Close session"
+            ),
+        ]
+    }
+
     /// tmux's five layouts, in `select-layout`'s order, each named for what it does to the panes.
     static let layoutTiles: [TerminalNavigationTile] = TmuxSessionController.LayoutPreset.allCases.map { preset in
         let (title, systemImage): (String, String) = switch preset {
@@ -186,6 +223,11 @@ private struct TerminalNavigationTileView: View {
         return TerminalNavigationTile.labelPointSize(VoiceMuxFont.uiFont(.caption2, compatibleWith: traits).pointSize)
     }
 
+    /// The label's height: `maxLines` lines of its font.
+    private var labelHeight: CGFloat {
+        TerminalNavigationTile.labelHeight(pointSize: labelSize)
+    }
+
     var body: some View {
         Button(action: action) {
             VStack(spacing: 2) {
@@ -197,7 +239,9 @@ private struct TerminalNavigationTileView: View {
                     .lineLimit(TerminalNavigationTile.maxLines)
                     .minimumScaleFactor(0.7)
                     .multilineTextAlignment(.center)
-                    .frame(width: TerminalNavigationTile.labelWidth)
+                    // Two lines tall whatever the title, from the top, so a one-line title's icon sits level with a
+                    // two-line title's ("Detach Others").
+                    .frame(width: TerminalNavigationTile.labelWidth, height: labelHeight, alignment: .top)
             }
             .foregroundStyle(tile.isDestructive ? AnyShapeStyle(Color.red) : AnyShapeStyle(.tint))
             .frame(width: TerminalNavigationTile.size, height: TerminalNavigationTile.size)

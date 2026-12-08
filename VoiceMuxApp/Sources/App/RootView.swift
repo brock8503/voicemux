@@ -802,6 +802,11 @@ private struct VoiceMuxWorkspaceShell: View {
             },
             refreshSessions: { model.refreshSessions(for: $0) },
             openSession: openNavigationSession,
+            sessionRenamed: { route, name in
+                // Only the session on screen can be renamed, and it is always an open one.
+                guard case .active(let id) = route else { return }
+                Task { await model.recordRenamedSession(id, to: name) }
+            },
             connectServer: connectNavigationServer,
             // These leave the terminal, or present a sheet of their own, so the agent's sheet docks first; choosing
             // a session, window or pane keeps it up over the terminal they switch.

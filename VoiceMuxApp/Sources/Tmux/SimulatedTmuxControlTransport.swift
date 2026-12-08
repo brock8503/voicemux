@@ -521,6 +521,9 @@ struct SimulatedTmuxServer: Sendable {
     private(set) var windows: [Window]
     /// This client's name, as `#{client_name}` gives it: a control client's tty.
     var clientName = "/dev/pts/0"
+    /// The other clients attached to the session, which Detach Others detaches; `VOICEMUX_UI_TEST_TMUX_OTHER_CLIENTS`
+    /// gives how many.
+    var otherClientNames: [String] = []
     /// The server's environment and server options, shared by every client given the same store.
     var store = SimulatedTmuxServerStore()
     /// The session's name, as tmux reports it on attach.
@@ -734,6 +737,8 @@ struct SimulatedTmuxServer: Sendable {
         self.options = options ?? [:]
         scrollbackLines = environment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"].flatMap(Int.init) ?? 0
         zoomsMultipaneWindows = environment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] == "1"
+        let otherClients = environment["VOICEMUX_UI_TEST_TMUX_OTHER_CLIENTS"].flatMap(Int.init) ?? 0
+        otherClientNames = (0..<max(0, otherClients)).map { "/dev/pts/\($0 + 1)" }
         // As tmux does for its only client; `VOICEMUX_UI_TEST_TMUX_FIXED_SIZE=1` holds the windows at their own
         // size whatever the client sends, as another client would.
         followsClientSize = environment["VOICEMUX_UI_TEST_TMUX_FIXED_SIZE"] != "1"
@@ -870,10 +875,23 @@ struct SimulatedTmuxServer: Sendable {
             // The menu's own client and session, as the other-clients query reads them.
             return ("", "\(clientName)\t$42\n")
         case "list-clients" where command.contains("#{client_name}") && command.contains("#{session_id}"):
-            // Only this client is attached.
-            return ("", "\(clientName)\t$42\n")
+            // This client and any others, all on the one session.
+            return ("", ([clientName] + otherClientNames).map { "\($0)\t$42\n" }.joined())
         case "display-message" where command.contains("#{client_name}"):
             return ("", clientName + "\n")
+        case "display-message" where command.contains("#{session_name}"):
+            return ("", sessionName + "\n")
+        case "rename-session":
+            if let name = name(in: command) { sessionName = name }
+            return ("", "")
+        case "detach-client":
+            if let name = name(in: command) { otherClientNames.removeAll { $0 == name } }
+            return ("", "")
+        case "kill-session":
+            // A simulated session goes on; tmux answers all the same.
+            return ("", "")
+        case "display-message" where command.contains("#{session_id}"):
+            return ("", "$42\n")
         case "set-environment" where words.count >= 4 && words[1] == "-g":
             store.setEnvironment(words[2], unquoted(words.dropFirst(3).joined(separator: " ")))
             return ("", "")
