@@ -91,7 +91,7 @@ import XCTest
     func testEndFailsToolsAwaitingApproval() async {
         let (session, transport) = makeSession(script: .toolOnText(name: "close_window"))
         session.toolHandler = { _ in .pending }
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("go")
         _ = await agentWaitUntil { session.toolRecord("t1")?.status == .awaitingApproval }
         XCTAssertEqual(session.toolRecord("t1")?.status, .awaitingApproval)
@@ -122,7 +122,7 @@ import XCTest
         var handed: [AgentApprovalRequest] = []
         session.mcpApprovalHandler = { handed.append($0) }
         session.hostServerName = { " mac-mini " }
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("go")
 
         _ = await agentWaitUntil { session.toolRecord("mcp:t9")?.status == .awaitingApproval }
@@ -143,10 +143,11 @@ import XCTest
         var handed: [AgentApprovalRequest] = []
         session.mcpApprovalHandler = { handed.append($0) }
         session.hostServerName = { "  " }
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("go")
 
-        XCTAssertEqual(handed.count, 1)
+        let handedOver = await agentWaitUntil { handed.count == 1 }
+        XCTAssertTrue(handedOver, "\(handed)")
         XCTAssertNil(handed.first?.hostServer)
     }
 
@@ -180,7 +181,7 @@ import XCTest
     func testAnswerMCPApprovalForwardsToTransport() async {
         let (session, transport) = makeSession(script: Self.mcpAndClientT9)
         session.toolHandler = { _ in .pending }
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("go")
         let arrived = await agentWaitUntil { session.toolRecord("mcp:t9") != nil && session.toolRecord("t9") != nil }
         XCTAssertTrue(arrived, "the scripted call never arrived")
@@ -197,7 +198,7 @@ import XCTest
     func testResolvePendingToolIgnoresMCPRecords() async {
         let (session, transport) = makeSession(script: Self.mcpAndClientT9)
         session.toolHandler = { _ in .pending }
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("go")
         let arrived = await agentWaitUntil { session.toolRecord("mcp:t9") != nil }
         XCTAssertTrue(arrived, "the scripted call never arrived")
@@ -212,7 +213,7 @@ import XCTest
     func testEndFailsMCPApprovalsWithoutAnswering() async {
         let (session, transport) = makeSession(script: Self.mcpAndClientT9)
         session.toolHandler = { _ in .pending }
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("go")
         let arrived = await agentWaitUntil { session.toolRecord("mcp:t9") != nil }
         XCTAssertTrue(arrived, "the scripted call never arrived")
@@ -231,7 +232,7 @@ import XCTest
             await session?.end()
             return .pending
         }
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("go")
         _ = await agentWaitUntil { session.toolRecord("t1")?.status == .awaitingApproval }
         XCTAssertEqual(session.toolRecord("t1")?.status, .awaitingApproval)
@@ -256,15 +257,17 @@ import XCTest
 
     func testSendAppendsUserAndAgentItems() async {
         let (session, _) = makeSession(script: .echo)
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("hello")
+        let echoed = await agentWaitUntil { session.transcript.count == 2 }
+        XCTAssertTrue(echoed, "\(session.transcript.map(\.plainText))")
         XCTAssertEqual(session.transcript.map(\.plainText), ["hello", "echo: hello"])
     }
 
     func testToolCallReachesHandlerAndRecordsResult() async {
         let (session, transport) = makeSession(script: .toolOnText(name: "list_servers"))
         session.toolHandler = { _ in .result(#"{"servers":[]}"#) }
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("what servers")
         _ = await agentWaitUntil { session.toolRecord("t1")?.status == .done }
         XCTAssertEqual(transport.toolReplies["t1"], .result(#"{"servers":[]}"#))
@@ -275,7 +278,7 @@ import XCTest
     func testImmediateReplyIsReturnedNotSent() async {
         let (session, transport) = makeSession(script: .toolOnText(name: "list_servers"))
         session.toolHandler = { _ in .result("ok") }
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("go")
         let replied = await agentWaitUntil { transport.toolReplies["t1"] != nil }
         XCTAssertTrue(replied, "the scripted call was never answered")
@@ -286,7 +289,7 @@ import XCTest
     func testPendingThenResolveSendsOnce() async {
         let (session, transport) = makeSession(script: .toolOnText(name: "close_window"))
         session.toolHandler = { _ in .pending }
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("go")
         let arrived = await agentWaitUntil { session.toolRecord("t1") != nil }
         XCTAssertTrue(arrived, "the scripted call never arrived")
@@ -298,7 +301,7 @@ import XCTest
     func testDoubleResolveSendsOnce() async {
         let (session, transport) = makeSession(script: .toolOnText(name: "close_window"))
         session.toolHandler = { _ in .pending }
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("go")
         let arrived = await agentWaitUntil { session.toolRecord("t1") != nil }
         XCTAssertTrue(arrived, "the scripted call never arrived")
@@ -311,7 +314,7 @@ import XCTest
     func testResolveSendFailureMarksFailed() async {
         let (session, transport) = makeSession(script: .toolOnText(name: "close_window"))
         session.toolHandler = { _ in .pending }
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("go")
         let arrived = await agentWaitUntil { session.toolRecord("t1") != nil }
         XCTAssertTrue(arrived, "the scripted call never arrived")
@@ -360,7 +363,7 @@ import XCTest
     func testFailedToolReplyMarksRecordFailed() async {
         let (session, transport) = makeSession(script: .toolOnText(name: "list_servers"))
         session.toolHandler = { _ in .failure(message: "No such server", userRejected: false) }
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("go")
         _ = await agentWaitUntil { session.toolRecord("t1")?.status == .failed("No such server") }
         XCTAssertEqual(session.toolRecord("t1")?.status, .failed("No such server"))
@@ -370,7 +373,7 @@ import XCTest
     func testPendingToolStaysAwaitingUntilResolved() async {
         let (session, transport) = makeSession(script: .toolOnText(name: "close_window"))
         session.toolHandler = { _ in .pending }
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("close it")
         _ = await agentWaitUntil { session.toolRecord("t1")?.status == .awaitingApproval }
         XCTAssertEqual(session.toolRecord("t1")?.status, .awaitingApproval)
@@ -382,9 +385,10 @@ import XCTest
 
     func testTransportFailureThenRelaunchStartsNewConversation() async {
         let (session, transport) = makeSession(script: .failOnText)
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("boom")
-        XCTAssertEqual(session.phase, .failed(message: "Connection lost"))
+        let failed = await agentWaitUntil { session.phase == .failed(message: "Connection lost") }
+        XCTAssertTrue(failed, "\(session.phase)")
         await session.launch(mode: .text)
         XCTAssertEqual(transport.startCount, 2)
         let wentLive = await agentWaitUntil { session.phase == .live }
@@ -461,9 +465,10 @@ import XCTest
                 requested.append(duration)
                 await gate.wait()
             })
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("boom")
-        XCTAssertEqual(session.phase, .failed(message: "Connection lost"))
+        let failed = await agentWaitUntil { session.phase == .failed(message: "Connection lost") }
+        XCTAssertTrue(failed, "\(session.phase)")
 
         // The dock keeps the error on screen until the clock runs out.
         let reached = await gate.reached()
@@ -502,7 +507,7 @@ import XCTest
             .init(on: .text, emit: [.audioLevel(0.4), .audioLevel(0.7)]),
         ])
         let (session, transport) = makeSession(script: script)
-        await session.launch(mode: .text)
+        await launchLive(session)
         var sessionChanges = 0
         var meterChanges = 0
         let sessionObservation = session.objectWillChange.sink { sessionChanges += 1 }
@@ -616,7 +621,7 @@ import XCTest
 
     func testVoiceFromALiveTextConversationKeepsItsTranscriptAndDraft() async {
         let (session, transports) = makeSessionWithTransports(2)
-        await session.launch(mode: .text)
+        await launchLive(session)
         for n in 1...6 {
             await session.send("message \(n)")
             let echoed = await agentWaitUntil { session.transcript.last?.plainText == "echo: message \(n)" }
@@ -637,6 +642,8 @@ import XCTest
         }
 
         // The voice conversation's own items come after the divider and replace nothing that was kept.
+        let voiceLive = await agentWaitUntil { session.phase == .live }
+        XCTAssertTrue(voiceLive, "\(session.phase)")
         await session.send("after the switch")
         let echoed = await agentWaitUntil { session.transcript.last?.plainText == "echo: after the switch" }
         XCTAssertTrue(echoed, "\(session.transcript.map(\.plainText))")
@@ -648,7 +655,7 @@ import XCTest
 
     func testVoiceFromALiveTextConversationIsToldItsLastTenMessagesOnceLive() async {
         let (session, transports) = makeSessionWithTransports(2)
-        await session.launch(mode: .text)
+        await launchLive(session)
         for n in 1...6 {
             await session.send("message \(n)")
             let echoed = await agentWaitUntil { session.transcript.last?.plainText == "echo: message \(n)" }
@@ -676,7 +683,7 @@ import XCTest
     func testVoiceFromALiveTextConversationFailsItsWaitingApprovals() async {
         let (session, transport) = makeSession(script: .toolOnText(name: "close_window"))
         session.toolHandler = { _ in .pending }
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("go")
         _ = await agentWaitUntil { session.toolRecord("t1")?.status == .awaitingApproval }
         XCTAssertEqual(session.toolRecord("t1")?.status, .awaitingApproval)
@@ -709,7 +716,7 @@ import XCTest
             await gate.wait()
             return .result("closed")
         }
-        await session.launch(mode: .text)
+        await launchLive(session)
         let sending = Task { await session.send("go") }
         let reached = await gate.reached()
         XCTAssertTrue(reached, "the call never reached the handler")
@@ -751,12 +758,12 @@ import XCTest
             }
             return .pending
         }
-        await session.launch(mode: .text)
+        await launchLive(session)
         let sending = Task { await session.send("go") }
         let reached = await first.reached()
         XCTAssertTrue(reached)
         await session.end()
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("again")
         _ = await agentWaitUntil { session.toolRecord("t1")?.status == .awaitingApproval }
         XCTAssertEqual(session.toolRecord("t1")?.status, .awaitingApproval)
@@ -769,7 +776,7 @@ import XCTest
 
     func testVoiceAfterAnEndedTextConversationStartsClean() async {
         let (session, transports) = makeSessionWithTransports(2)
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.send("hello")
         session.composerDraft = "half a thought"
         await session.end()

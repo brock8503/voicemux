@@ -1,4 +1,5 @@
 import Foundation
+import XCTest
 @testable import VoiceMux
 
 extension AgentTranscriptItem {
@@ -56,6 +57,17 @@ func makeSession(script: AgentScript) -> (AgentSession, ScriptedAgentTransport) 
         }
         return arrivals >= count
     }
+}
+
+/// Launches `session` and waits for its script's `.live`, which comes through the transport's events task a moment
+/// later: text sent before then is kept unsent, so the script never answers it.
+@MainActor
+func launchLive(
+    _ session: AgentSession, mode: AgentMode = .text, file: StaticString = #filePath, line: UInt = #line
+) async {
+    await session.launch(mode: mode)
+    let live = await agentWaitUntil { session.phase == .live }
+    XCTAssertTrue(live, "\(session.phase)", file: file, line: line)
 }
 
 /// Polls `condition` on the main actor for up to five seconds, which a loaded serial run of the full suite can take;
