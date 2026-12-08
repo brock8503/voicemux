@@ -4851,7 +4851,9 @@ final class VoiceMuxRootModelTests: XCTestCase {
         try await harness.credentialHelper.savePassword("demo-password", for: server.id)
         await harness.model.load()
         await harness.model.connect(to: main.id)
-        let followed = await waitUntil(timeout: 5) { harness.model.agentContext.pane != nil }
+        // The pane shows up before its command does, and the topology that brings the command would put the
+        // shown window back in front of the one focused below: wait for the whole context.
+        let followed = await waitUntil(timeout: 5) { harness.model.agentContext.paneCommand != nil }
         XCTAssertTrue(followed, "context is \(harness.model.agentContext)")
 
         let active = try XCTUnwrap(harness.model.activeSessions.first)
