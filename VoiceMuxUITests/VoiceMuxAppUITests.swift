@@ -5158,6 +5158,59 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(afterRows, (parts.first ?? 0) + printedWhileAway * rowsPerLine, "rows above the bottom: \(after ?? "?")")
     }
 
+    /// Another client (a Mac at 158 columns) holds the window while this one is away. The reconnect keeps the last
+    /// screen until the window is back at this client's width and drawn there, then fades it out, so the window
+    /// is never seen fitted small or redrawing.
+    @MainActor
+    func testAReconnectAtAnotherClientsWidthKeepsTheLastScreenUntilTheWindowIsBack() throws {
+        launchReconnectingAtAnotherClientsWidth()
+        let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
+        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        attachLogEvents()
+
+        XCTAssertEqual(logLines(of: "fit.held").count, 1, "the last screen wasn't held for the window")
+        XCTAssertTrue(logLines(of: "fit.held").first?.hasSuffix(" reason=wide") == true, "\(logLines(of: "fit.held"))")
+        XCTAssertEqual(logLines(of: "fit.released").count, 1, "the hold didn't end as the window fit")
+        XCTAssertEqual(logLines(of: "fit.timeout"), [], "the hold ran out")
+        // The window was back at full size, and redrawn there, before the last screen gave way.
+        func number(_ line: String?) -> Int? { line?.split(separator: " ").first.flatMap { Int($0) } }
+        let fullSize = number(logLines(of: "pane.scaled").last { $0.contains(" scale=1.000 ") })
+        let settled = number(logLines(of: "redraw.settled").last)
+        let released = number(logLines(of: "fit.released").first)
+        XCTAssertNotNil(fullSize, "never back at full size")
+        XCTAssertLessThan(fullSize ?? .max, released ?? 0, "the last screen gave way before the window was back")
+        XCTAssertLessThan(settled ?? .max, released ?? 0, "the last screen gave way before the window was redrawn")
+    }
+
+    /// A Claude-like pane (a live region drawn in synchronized updates, reprinted on a resize) whose connection
+    /// drops after 12 seconds; the reconnect finds the window at 158 columns, another client's.
+    @MainActor
+    private func launchReconnectingAtAnotherClientsWidth() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "200"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"] = "120"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] =
+            "ink_live=8,ink_fps=10,ink_stream=1,sync,reprint_on_resize,sync_block=300"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "12"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_RECONNECT_WIDTH"] = "158"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        XCTAssertTrue(app.otherElements["terminal.screen"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    /// Every event the app logged, for whoever reads a failure.
+    @MainActor
+    private func attachLogEvents() {
+        let events = XCTAttachment(
+            string: (app.descendants(matching: .any)["terminal.log.events"].firstMatch.value as? String) ?? ""
+        )
+        events.name = "log-events"
+        events.lifetime = .keepAlways
+        add(events)
+    }
+
     /// The pane's history comes back late after a reconnect, so the lines the pane was scrolled to aren't there
     /// when the new terminal first draws: the last screen stays until they are, so the user sees those lines
     /// first and no jump to them.

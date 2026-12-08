@@ -722,6 +722,12 @@ final class TmuxScreenModel: ObservableObject {
         )
     }
 
+    /// Calls `fitted` once the window on screen is at this client's width and drawn there, and returns why it
+    /// isn't yet; nil, calling nothing, when it is now or there is no session.
+    func whenFitted(_ fitted: @escaping () -> Void) -> TmuxScreenFit? {
+        session?.whenFitted(fitted)
+    }
+
     /// Whether `keepScreenForReconnect` kept this runtime's surfaces and they are not released yet.
     private(set) var isKeepingScreen = false
 

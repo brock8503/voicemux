@@ -227,7 +227,7 @@ final class VoiceMuxLogTestTap: @unchecked Sendable {
         "anchor.awaiting", "anchor.stable",
         "pane.slid", "pane.slideAnimated",
         "clientSize.policy",
-        "kittyImage.notReceived", "kittyImage.restoreLost", "kittyImages.carried", "kittyImages.carrySkipped",
+        "kittyImage.notReceived", "kittyImage.restoreLost", "fit.held", "fit.released", "fit.timeout", "kittyImages.carried", "kittyImages.carrySkipped",
         "kittyImages.restoredFromDisk", "kittyImages.restoreSkipped", "passthrough.foreignCut",
         "pane.paused",
     ]

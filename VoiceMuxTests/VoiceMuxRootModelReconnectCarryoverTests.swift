@@ -439,6 +439,45 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         XCTAssertEqual(releases, 1, "a kept terminal is released once")
     }
 
+    /// A last screen held for the fit fades out as it gives way, so its kept terminal is released only after the
+    /// fade; the next reconnect's last screen gives way at once again.
+    func testAScreenHeldForTheFitIsReleasedAfterItsFade() {
+        let carryover = GhosttyReconnectCarryover()
+        var releases = 0
+        carryover.keep(live: keptTerminal { releases += 1 })
+        carryover.fadeOutOnThaw()
+
+        carryover.thaw()
+
+        XCTAssertFalse(carryover.hasFrozenFrame, "the screen gives way at once, fading")
+        XCTAssertEqual(releases, 0, "released before its fade ended")
+        let faded = expectation(description: "released after the fade")
+        DispatchQueue.main.asyncAfter(deadline: .now() + GhosttyReconnectCarryover.fadeDuration + 0.2) {
+            faded.fulfill()
+        }
+        wait(for: [faded], timeout: 2)
+        XCTAssertEqual(releases, 1)
+
+        carryover.keep(live: keptTerminal { releases += 1 })
+        XCTAssertFalse(carryover.fadesOut, "the next reconnect's screen kept the fade")
+        carryover.thaw()
+        XCTAssertEqual(releases, 2)
+    }
+
+    /// A reconnect that follows another ends the first one's wait for its window to fit, so the first wait's
+    /// limit can't drop the screen the second one kept.
+    func testAReconnectEndsAnEarlierWaitForTheWindowToFit() async throws {
+        let (harness, a, _) = try await connectedPair()
+        let carryover = harness.model.reconnectCarryover(for: a.id)
+        let wait = carryover.fitWait
+        carryover.isAwaitingFit = true
+
+        harness.model.reconnectActiveSession(a.id, source: .transportLoss)
+
+        XCTAssertFalse(carryover.isAwaitingFit)
+        XCTAssertGreaterThan(carryover.fitWait, wait, "the earlier wait could still end")
+    }
+
     func testKeepingAnotherLiveTerminalReleasesTheFirst() {
         let carryover = GhosttyReconnectCarryover()
         var released: [String] = []

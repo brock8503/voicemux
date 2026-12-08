@@ -535,26 +535,36 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             .allowsHitTesting(false)
                     }
                     .overlay(alignment: .topLeading) {
-                        if isHoldingInput, let liveTerminal = reconnectCarryover.liveTerminal {
-                            GhosttyKeptTerminalView(
-                                terminal: liveTerminal,
-                                terminalTheme: presentation.terminalTheme,
-                                onTap: handleKeptTerminalTap,
-                                coverHeight: paneCover,
-                                widthFactor: presentation.terminalWidthFactor,
-                                horizontalPan: horizontalPan
-                            )
-                            .frame(
-                                width: terminalViewportSize.width,
-                                height: terminalViewportSize.height,
-                                alignment: .topLeading
-                            )
-                            .accessibilityHidden(true)
-                        } else if isHoldingInput, let frozenFrame = reconnectCarryover.frozenFrame {
-                            GhosttyFrozenFrameView(frame: frozenFrame)
-                                .allowsHitTesting(false)
+                        // A last screen held for the fit fades into the reconnected one as it gives way.
+                        ZStack(alignment: .topLeading) {
+                            if isHoldingInput, let liveTerminal = reconnectCarryover.liveTerminal {
+                                GhosttyKeptTerminalView(
+                                    terminal: liveTerminal,
+                                    terminalTheme: presentation.terminalTheme,
+                                    onTap: handleKeptTerminalTap,
+                                    coverHeight: paneCover,
+                                    widthFactor: presentation.terminalWidthFactor,
+                                    horizontalPan: horizontalPan
+                                )
+                                .frame(
+                                    width: terminalViewportSize.width,
+                                    height: terminalViewportSize.height,
+                                    alignment: .topLeading
+                                )
                                 .accessibilityHidden(true)
+                                .transition(.opacity)
+                            } else if isHoldingInput, let frozenFrame = reconnectCarryover.frozenFrame {
+                                GhosttyFrozenFrameView(frame: frozenFrame)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                                    .transition(.opacity)
+                            }
                         }
+                        .animation(
+                            reconnectCarryover.fadesOut
+                                ? .easeOut(duration: GhosttyReconnectCarryover.fadeDuration) : nil,
+                            value: isHoldingInput
+                        )
                     }
                     .overlay(alignment: .bottomLeading) {
                         if isHoldingInput, !reconnectCarryover.heldInput.isEmpty {
@@ -3537,7 +3547,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             overlay,
             sessionRuntimeState: presentation.runtimeState,
             hasPriorFrame: reconnectCarryover.hasFrozenFrame,
-            isAwaitingAnchor: reconnectCarryover.isAwaitingAnchor
+            isAwaitingAnchor: reconnectCarryover.isAwaitingAnchor || reconnectCarryover.isAwaitingFit
         )
     }
 

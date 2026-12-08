@@ -69,6 +69,61 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         )
     }
 
+    /// Another client holds the window wider than this one while it is away: a reconnect's kept screen waits
+    /// until the window is back at this client's width, and is told once it is.
+    func testAWindowWiderThanThisClientIsWaitedForUntilItIsBack() throws {
+        let runtime = try GhosttyKitRuntime()
+        let session = makeSession(runtime: runtime)
+        session.noteClientSizeSent(.init(cols: 50, rows: 83))
+        session.handleTopology(fitTopology(windowWidth: 158))
+
+        var fitted = 0
+        XCTAssertEqual(session.whenFitted { fitted += 1 }, .wide)
+        session.handleTopology(fitTopology(windowWidth: 158))
+        XCTAssertEqual(fitted, 0, "told while the window was still wide")
+
+        session.handleTopology(fitTopology(windowWidth: 50))
+        XCTAssertEqual(fitted, 1)
+        XCTAssertNil(session.whenFitted { fitted += 1 }, "a window back at this client's width fits at once")
+        session.handleTopology(fitTopology(windowWidth: 50))
+        XCTAssertEqual(fitted, 1, "told more than once")
+    }
+
+    /// A window at this client's width, or narrower, or before any size was sent, has nothing to wait for.
+    func testAWindowNoWiderThanThisClientFitsAtOnce() throws {
+        let runtime = try GhosttyKitRuntime()
+        let session = makeSession(runtime: runtime)
+        session.handleTopology(fitTopology(windowWidth: 158))
+        XCTAssertNil(session.pendingFit, "no size sent yet")
+        session.noteClientSizeSent(.init(cols: 50, rows: 83))
+        session.handleTopology(fitTopology(windowWidth: 40))
+        XCTAssertNil(session.whenFitted { XCTFail("called though it fit") })
+    }
+
+    /// A window is wide before anything else; at this client's width, a pane still holding its frame over its
+    /// redraw is waited for.
+    func testAScreenFitsOnceItIsAtThisClientsWidthAndDrawnThere() {
+        XCTAssertEqual(TmuxScreenFit.pending(windowColumns: 158, clientColumns: 50, isRedrawing: false), .wide)
+        XCTAssertEqual(TmuxScreenFit.pending(windowColumns: 158, clientColumns: 50, isRedrawing: true), .wide)
+        XCTAssertEqual(TmuxScreenFit.pending(windowColumns: 50, clientColumns: 50, isRedrawing: true), .redrawing)
+        XCTAssertNil(TmuxScreenFit.pending(windowColumns: 50, clientColumns: 50, isRedrawing: false))
+        XCTAssertNil(TmuxScreenFit.pending(windowColumns: 158, clientColumns: nil, isRedrawing: false))
+    }
+
+    private func fitTopology(windowWidth: UInt32) -> TmuxSessionController.TopologySnapshot {
+        TmuxSessionController.TopologySnapshot(
+            sessionName: "fit",
+            windows: [
+                TmuxSessionController.WindowInfo(
+                    id: 1, name: "claude", active: true, zoomed: false, width: windowWidth, height: 44,
+                    activePaneID: 10
+                )
+            ],
+            panes: [pane(id: 10, windowID: 1, width: windowWidth, height: 44)],
+            activeWindowID: 1
+        )
+    }
+
     private func makeSession(runtime: GhosttyKitRuntime) -> TmuxTerminalSession {
         TmuxTerminalSession(
             app: runtime.appHandleForTesting,

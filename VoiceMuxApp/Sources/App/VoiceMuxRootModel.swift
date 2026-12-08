@@ -198,6 +198,14 @@ enum TerminalRuntime {
         case .tmux(let model): model.restoreScrollPositions(positions, whenSettled: whenSettled)
         }
     }
+
+    /// Calls `fitted` once the window on screen is at this client's width and drawn there, and returns why it
+    /// isn't yet; nil, calling nothing, when it is now.
+    func whenFitted(_ fitted: @escaping () -> Void) -> TmuxScreenFit? {
+        switch self {
+        case .tmux(let model): model.whenFitted(fitted)
+        }
+    }
 }
 
 struct ActiveTerminalScreenEntry: Identifiable {
@@ -2140,6 +2148,9 @@ final class VoiceMuxRootModel: ObservableObject {
         reconnectingFrom source: TerminalReconnectSource
     ) {
         let carryover = reconnectCarryover(for: session.id)
+        // A wait for an earlier reconnect's window to fit ends with this reconnect.
+        carryover.fitWait += 1
+        carryover.isAwaitingFit = false
         let decision = Self.lastScreenDecision(
             runtimeState: session.runtimeState,
             source: source,
@@ -2202,7 +2213,55 @@ final class VoiceMuxRootModel: ObservableObject {
             reconnectLog.record("screenDrawn", [("session", VoiceMuxReconnectLog.sessionTag(id))])
         }
         guard !carryKeptScrollPositions(id) else { return }
-        thawLastScreen(id, reason: "screen_drawn")
+        thawLastScreenOnceFitted(id, reason: "screen_drawn")
+    }
+
+    /// The last screen gives way, but while another client holds the reconnected window wider than this one it
+    /// stays until the window is back at this client's width and drawn there (`TmuxScreenFit`), so the user never
+    /// sees it fitted small and redrawing. Past `TmuxScreenFit.limit` it gives way regardless.
+    private func thawLastScreenOnceFitted(_ id: SavedWorkspace.ID, reason: String) {
+        guard let carryover = reconnectCarryovers[id], carryover.hasFrozenFrame,
+              let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions),
+              let runtime = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]
+        else {
+            thawLastScreen(id, reason: reason)
+            offerHeldInputIfSelected(id)
+            return
+        }
+        carryover.fitWait += 1
+        let wait = carryover.fitWait
+        let pending = runtime.whenFitted { [weak self] in self?.finishAwaitingFit(id, wait: wait, timedOut: false) }
+        // Only a window another client holds wider is waited for; a reconnect at this client's width gives way at
+        // once, as it always has.
+        guard pending == .wide else {
+            thawLastScreen(id, reason: reason)
+            offerHeldInputIfSelected(id)
+            return
+        }
+        carryover.isAwaitingFit = true
+        carryover.fadeOutOnThaw()
+        reconnectLog.record("fitHeld", [("session", VoiceMuxReconnectLog.sessionTag(id)), ("reason", "wide")])
+        VoiceMuxLog.info(.reconnect, "fit.held", ["reason": "wide"])
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: TmuxScreenFit.limit)
+            self?.finishAwaitingFit(id, wait: wait, timedOut: true)
+        }
+    }
+
+    /// The reconnected window fits, or the wait for it ran out: the last screen gives way.
+    private func finishAwaitingFit(_ id: SavedWorkspace.ID, wait: Int, timedOut: Bool) {
+        guard let carryover = reconnectCarryovers[id], carryover.fitWait == wait, carryover.isAwaitingFit else { return }
+        carryover.isAwaitingFit = false
+        if timedOut {
+            let runtime = VoiceMuxActiveSessionCollection.session(id, in: activeSessions)
+                .flatMap { terminalRuntimes[TerminalRuntimeAttemptKey(session: $0)] }
+            let field = runtime?.whenFitted {}?.rawValue ?? "none"
+            reconnectLog.record("fitTimeout", [("session", VoiceMuxReconnectLog.sessionTag(id)), ("reason", field)])
+            VoiceMuxLog.info(.reconnect, "fit.timeout", ["reason": field])
+        } else {
+            VoiceMuxLog.info(.reconnect, "fit.released", ["reason": "fitted"])
+        }
+        thawLastScreen(id, reason: timedOut ? "fit_timeout" : "fitted")
         offerHeldInputIfSelected(id)
     }
 
@@ -2246,8 +2305,7 @@ final class VoiceMuxRootModel: ObservableObject {
         case .found: "anchor_found"
         case .released(let why): "anchor_\(why)"
         }
-        thawLastScreen(id, reason: reason)
-        offerHeldInputIfSelected(id)
+        thawLastScreenOnceFitted(id, reason: reason)
     }
 
     /// What was typed while a session reconnected goes to the composer, which every session shares, only

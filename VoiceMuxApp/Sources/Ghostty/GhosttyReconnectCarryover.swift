@@ -124,6 +124,24 @@ final class GhosttyReconnectCarryover: ObservableObject {
     /// until they are.
     @Published var isAwaitingAnchor = false
 
+    /// The new terminal has drawn, but its window isn't at this client's width and drawn there yet
+    /// (`TmuxScreenFit`): the last screen stays over it until it is, or the wait runs out.
+    @Published var isAwaitingFit = false
+
+    /// Counts the waits for a fit, so a late end of an earlier one does nothing.
+    var fitWait = 0
+
+    /// How long the last screen takes to fade into the reconnected one, in seconds.
+    static let fadeDuration = 0.2
+
+    /// The last screen fades into the reconnected one as it gives way, and a kept terminal is released only once
+    /// it has: set for a screen held for the fit (`TmuxScreenFit`). Any other gives way at once, as it always has.
+    @Published private(set) var fadesOut = false
+
+    func fadeOutOnThaw() {
+        fadesOut = true
+    }
+
     /// The previous terminal, live and scrollable, shown in place of `frozenFrame` until the new runtime
     /// draws.
     @Published private(set) var liveTerminal: GhosttyKeptTerminal?
@@ -193,6 +211,7 @@ final class GhosttyReconnectCarryover: ObservableObject {
 
     /// Keeps `frame` as the last screen, as `freeze()` does with the one it takes.
     func keep(_ frame: UIView) {
+        fadesOut = false
         frozenFrame = frame
     }
 
@@ -200,6 +219,7 @@ final class GhosttyReconnectCarryover: ObservableObject {
     /// never more than one.
     func keep(live terminal: GhosttyKeptTerminal) {
         let previous = liveTerminal
+        fadesOut = false
         frozenFrame = nil
         liveTerminal = terminal
         if previous !== terminal { previous?.release() }
@@ -208,12 +228,21 @@ final class GhosttyReconnectCarryover: ObservableObject {
     /// Drops the last screen, releasing a kept terminal.
     func thaw() {
         if isAwaitingAnchor { isAwaitingAnchor = false }
+        if isAwaitingFit { isAwaitingFit = false }
         if frozenFrame != nil { frozenFrame = nil }
         guard let liveTerminal else { return }
         self.liveTerminal = nil
-        liveTerminal.release()
+        guard fadesOut else {
+            liveTerminal.release()
+            return
+        }
+        // Released once its fade has taken it off screen, so it draws until then.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.fadeDuration + 0.05) {
+            liveTerminal.release()
+        }
     }
 }
+
 
 /// Marks the terminal area for `GhosttyReconnectCarryover.freeze()`.
 struct GhosttyReconnectFrameAnchor: UIViewRepresentable {

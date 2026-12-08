@@ -753,6 +753,9 @@ final class TerminalPaneRenderer {
     /// under the bars are the app's alone and never start one. A pane not on screen holds nothing, but a switch to it
     /// soon after waits for its reprint (`GhosttyManagedSurface.noteTmuxSizeOffScreen`): a zoomed window's hidden pane
     /// gets the window's size just before it shows.
+    /// Whether the pane holds its frame over a redraw (`GhosttyManagedSurface.isHoldingRedraw`).
+    var isHoldingRedraw: Bool { managedSurface?.isHoldingRedraw ?? false }
+
     func noteTmuxSize(columns: UInt32, rows: UInt32) {
         let previous = tmuxSize
         tmuxSize = (columns, rows)

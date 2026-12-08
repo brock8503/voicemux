@@ -111,6 +111,8 @@ final class TmuxTerminalSession: ObservableObject {
     private(set) var bottomOverscanObserver: NSObjectProtocol?
     private(set) var topOverscanObserver: NSObjectProtocol?
     private var closesDrainedContinuation: CheckedContinuation<Void, Never>?
+    /// What waits for the screen to fit (`whenFitted`), each called once it does.
+    private var fitWaiters: [() -> Void] = []
 
     private final class Relay: @unchecked Sendable {
         weak var target: TmuxTerminalSession?
@@ -274,6 +276,7 @@ final class TmuxTerminalSession: ObservableObject {
     func shutdown() async {
         guard !isShutDown else { return }
         isShutDown = true
+        fitWaiters = []
         for observer in [bottomOverscanObserver, topOverscanObserver].compactMap({ $0 }) {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -345,6 +348,7 @@ final class TmuxTerminalSession: ObservableObject {
             createSurfaceIfPossible(paneID: paneID)
         }
         reconcilePresentationActivity()
+        notifyFitWaitersIfFitted()
     }
 
     private func handlePaneRemoved(_ paneID: TmuxPaneID) {
@@ -501,6 +505,35 @@ final class TmuxTerminalSession: ObservableObject {
         for surface in surfacesByPaneID.values {
             surface.renderer.noteClientSizeSent(at: sentAt)
         }
+        notifyFitWaitersIfFitted()
+    }
+
+    /// Why the window on screen isn't at this client's width and drawn there yet, or nil once it is.
+    var pendingFit: TmuxScreenFit? {
+        guard let topology, let windowID = topology.activeWindowID,
+              let window = topology.windows.first(where: { $0.id == windowID })
+        else { return nil }
+        let isRedrawing = topology.panes.contains { pane in
+            pane.windowID == windowID && surfacesByPaneID[pane.id]?.renderer.isHoldingRedraw == true
+        }
+        return TmuxScreenFit.pending(
+            windowColumns: window.width, clientColumns: sentClientSize?.cols, isRedrawing: isRedrawing
+        )
+    }
+
+    /// Calls `fitted` once the window on screen fits (`pendingFit`), and returns why it doesn't yet; when it fits
+    /// now, returns nil and calls nothing.
+    func whenFitted(_ fitted: @escaping () -> Void) -> TmuxScreenFit? {
+        guard !isShutDown, let pending = pendingFit else { return nil }
+        fitWaiters.append(fitted)
+        return pending
+    }
+
+    private func notifyFitWaitersIfFitted() {
+        guard !fitWaiters.isEmpty, pendingFit == nil else { return }
+        let waiters = fitWaiters
+        fitWaiters = []
+        waiters.forEach { $0() }
     }
 
     /// The screen model chose the client size by `policy`: each pane's size log says whether it is tall.
@@ -588,6 +621,7 @@ final class TmuxTerminalSession: ObservableObject {
                         "from_send_ms": fromSend.map { "\($0)" } ?? "none",
                         "from_sync_end_ms": fromSyncEnd.map { "\($0)" } ?? "none",
                     ])
+                    self?.notifyFitWaitersIfFitted()
                 }
                 surfacesByPaneID[paneID] = surface
                 // Registration crosses the writer queue. Geometry and settings
@@ -1019,4 +1053,21 @@ final class TmuxTerminalSession: ObservableObject {
         markPaneLiveAfterTerminalHandoff(paneID)
     }
     #endif
+}
+
+/// Why a session's window on screen isn't at this client's width and drawn there yet. A reconnect's kept screen
+/// waits for it before it gives way, so the window is never seen at another client's width, or redrawing back.
+enum TmuxScreenFit: String, Equatable, Sendable {
+    /// Another client holds the window wider than the width this client sent.
+    case wide
+    /// A pane on screen still holds its frame over its redraw after a size change.
+    case redrawing
+
+    /// How long a kept screen waits for the fit before it gives way regardless.
+    static let limit: Duration = .milliseconds(2500)
+
+    static func pending(windowColumns: UInt32, clientColumns: UInt32?, isRedrawing: Bool) -> TmuxScreenFit? {
+        if let clientColumns, windowColumns > clientColumns { return .wide }
+        return isRedrawing ? .redrawing : nil
+    }
 }
