@@ -24,6 +24,18 @@ final class TerminalSettingsResolverTests: XCTestCase {
         return value
     }
 
+    /// A UI test's theme is the screen's theme, in the library and over a server with no theme of its own: the
+    /// light screenshots were Dracula while it lost to the built-in default.
+    func testAUITestsThemeWinsOverTheBuiltInDefault() {
+        let settings = VoiceMuxAppDependencies.uiTestingSettings(.default, theme: "voicemuxLight")
+        XCTAssertEqual(TerminalSettingsResolver.resolve(device: settings, tmux: nil, builtIn: builtIn).settings.theme, .voicemuxLight)
+        XCTAssertEqual(
+            TerminalSettingsResolver.resolve(device: settings, tmux: scalars(), builtIn: builtIn).settings.theme, .voicemuxLight
+        )
+        XCTAssertEqual(VoiceMuxAppDependencies.uiTestingSettings(.default, theme: nil), .default)
+        XCTAssertEqual(VoiceMuxAppDependencies.uiTestingSettings(.default, theme: "nope"), .default)
+    }
+
     private let mono = TerminalFontChoice(postScriptName: "Menlo-Regular", familyName: "Menlo", fileName: "m.ttf")
 
     private func device(overridden: Set<TerminalSettingKey>) -> TerminalSettings {

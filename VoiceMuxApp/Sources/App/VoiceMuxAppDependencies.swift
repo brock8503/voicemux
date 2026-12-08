@@ -782,10 +782,7 @@ struct VoiceMuxAppDependencies: Sendable {
                     settings.zoomMultipaneWindowsByDefault = defaultZoomMultipaneWindows
                     if let toolbarKeys = uiTestingToolbarKeys() { settings.toolbarKeys = toolbarKeys }
                     // A test or screenshot that needs a theme other than the default names it.
-                    if let theme = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_THEME"]
-                        .flatMap(TerminalTheme.init(rawValue:)) {
-                        settings.theme = theme
-                    }
+                    settings = uiTestingSettings(settings, theme: VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_THEME"])
                     // A test that needs the terminal wider than the screen names its width, as a percent.
                     if let width = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_TERMINAL_WIDTH"]
                         .flatMap(Int.init) {
@@ -961,6 +958,16 @@ struct VoiceMuxAppDependencies: Sendable {
 
     /// The toolbar's keys from the comma-separated raw values in `VOICEMUX_UI_TEST_TOOLBAR_KEYS`, so a test can
     /// start with more keys than fit.
+    /// `settings` with the theme a UI test names by its raw value, chosen on this device as Settings would choose it,
+    /// so it wins over the built-in default; unchanged for no name or an unknown one.
+    static func uiTestingSettings(_ settings: TerminalSettings, theme name: String?) -> TerminalSettings {
+        guard let theme = name.flatMap(TerminalTheme.init(rawValue:)) else { return settings }
+        var chosen = settings
+        chosen.theme = theme
+        chosen.overriddenKeys.insert(.theme)
+        return chosen
+    }
+
     private static func uiTestingToolbarKeys() -> TerminalToolbarKeys? {
         let keys = (VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_TOOLBAR_KEYS"] ?? "")
             .split(separator: ",")
