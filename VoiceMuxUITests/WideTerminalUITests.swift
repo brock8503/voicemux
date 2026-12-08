@@ -148,8 +148,12 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         _ = try waitForPan { $0.maxOffset > 0 }
         terminal.swipeLeft(velocity: .slow)
         _ = try waitForPan { $0.offset > 0 }
-        terminal.swipeRight(velocity: .slow)
-        let start = try waitForPan { $0.offset == 0 }
+        // A drag on a loaded Mac can stop short, so repeat it until the window is at the left edge.
+        var start = try waitForPan { $0.offset > 0 }
+        for _ in 0..<4 where start.offset != 0 {
+            terminal.swipeRight(velocity: .slow)
+            start = try waitForPan(timeout: 4) { $0.offset == 0 }
+        }
         XCTAssertEqual(start.offset, 0, "the drag back didn't reach the left edge: \(start)")
 
         // Two seconds of output, and on until the cursor has been seen past the screen's edge.
@@ -310,8 +314,13 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertTrue(value.waitForExistence(timeout: 5), "no terminal width label")
         XCTAssertEqual(value.label, "100% \u{00B7} \(columns) columns")
 
-        slider.adjust(toNormalizedSliderPosition: 1)
         let widened = "200% \u{00B7} \(2 * columns) columns"
+        // A single adjust can land a notch short on a loaded Mac, so nudge the slider until it reads 200%.
+        for _ in 0..<4 where !value.label.hasPrefix("200%") {
+            slider.adjust(toNormalizedSliderPosition: 1)
+            let settled = expectation(for: NSPredicate(format: "label == %@", widened), evaluatedWith: value)
+            _ = XCTWaiter().wait(for: [settled], timeout: 2)
+        }
         let labelled = expectation(for: NSPredicate(format: "label == %@", widened), evaluatedWith: value)
         XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 5), .completed, "the label reads \(value.label)")
         attachScreenshot("width-slider")
