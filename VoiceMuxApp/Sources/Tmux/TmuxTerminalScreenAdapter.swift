@@ -1134,12 +1134,27 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
     func detachOtherClients() async {
         guard let controller else { return }
         do {
-            for name in try await controller.otherClientNames() {
-                try await controller.detachClient(named: name)
+            let names = try await controller.otherClientNames()
+            if let error = await Self.detachEach(names, detach: { try await controller.detachClient(named: $0) }) {
+                throw error
             }
         } catch {
             sessionActionFailed(error, event: "menu.detachOthers.failed", label: "detach clients")
         }
+    }
+
+    /// Detaches each of `names`, going on past one that fails, as a client can detach by itself between the list and
+    /// its turn; the first failure, if any, to report once.
+    static func detachEach(_ names: [String], detach: (String) async throws -> Void) async -> (any Error)? {
+        var firstError: (any Error)?
+        for name in names {
+            do {
+                try await detach(name)
+            } catch {
+                if firstError == nil { firstError = error }
+            }
+        }
+        return firstError
     }
 
     /// Kills the session on screen, from the menu's Close, by its id, which a rename doesn't change. True once it

@@ -1227,6 +1227,21 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         await session.shutdown()
     }
 
+    /// Detach Others goes on past a client tmux can't find, one that detached by itself after the list, and reports
+    /// the first failure once at the end.
+    func testDetachOthersGoesOnPastAClientThatFails() async {
+        struct Gone: Error {}
+        var tried: [String] = []
+        let error = await TmuxTerminalScreenAdapter.detachEach(["/dev/a", "/dev/b", "/dev/c", "/dev/d"]) { name in
+            tried.append(name)
+            if name == "/dev/b" || name == "/dev/c" { throw Gone() }
+        }
+        XCTAssertEqual(tried, ["/dev/a", "/dev/b", "/dev/c", "/dev/d"], "it stopped at the first failure")
+        XCTAssertTrue(error is Gone)
+        let none = await TmuxTerminalScreenAdapter.detachEach(["/dev/a"]) { _ in }
+        XCTAssertNil(none)
+    }
+
     /// The menu's window Move: to a free number, move-window; to a taken one, swap-window with its window.
     func testAWindowMoveIsMoveWindowOrSwapWindow() async throws {
         let runtime = try GhosttyKitRuntime()
