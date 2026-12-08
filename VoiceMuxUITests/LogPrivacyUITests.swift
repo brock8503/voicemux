@@ -74,7 +74,7 @@ final class LogPrivacyUITests: AgentUITestCase {
         while back.waitForExistence(timeout: 1) { back.tap() }
         app.buttons["terminal.navigation.settings"].tap()
         let export = app.buttons["settings.export-logs"]
-        scrollSettings { export.isHittable }
+        XCTAssertTrue(scrollSettings { isTappableInSettings(export) }, "Export Logs isn't whole on screen")
         export.tap()
         XCTAssertEqual(export.value as? String, "VoiceMux logs; launch; 0 markers")
     }

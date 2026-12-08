@@ -177,7 +177,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertTrue(theme.waitForExistence(timeout: 5), "Settings didn't open")
 
         let export = app.buttons["settings.export-logs"]
-        scrollSettings { export.isHittable }
+        scrollSettings { isTappableInSettings(export) }
         XCTAssertTrue(export.isHittable, "Export Logs isn't on screen")
         export.tap()
 

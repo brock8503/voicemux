@@ -1930,7 +1930,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.buttons["library.settings"].tap()
 
         let export = app.buttons["settings.export-logs"]
-        scrollSettings { export.isHittable }
+        scrollSettings { isTappableInSettings(export) }
         XCTAssertTrue(export.waitForExistence(timeout: 2))
         export.tap()
 

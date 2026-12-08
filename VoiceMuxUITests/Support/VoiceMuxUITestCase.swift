@@ -146,6 +146,13 @@ class VoiceMuxUITestCase: XCTestCase {
         return reached()
     }
 
+    /// Whether a tap on Settings' `row` reaches it: whole on screen, clear of the home indicator. Hittable isn't
+    /// enough: a row counts as hittable while its middle is still under the screen's bottom edge, where the tap
+    /// lands and does nothing.
+    func isTappableInSettings(_ row: XCUIElement) -> Bool {
+        row.exists && row.isHittable && row.frame.maxY <= app.windows.firstMatch.frame.maxY - 34
+    }
+
     /// Where Settings' first row is, and the first and last text the form holds, to tell whether a drag moved the
     /// form. The row alone can read the same after a drag that moved it: on iOS 18 a row has no identifier or
     /// label, and the next one can sit where it was.
