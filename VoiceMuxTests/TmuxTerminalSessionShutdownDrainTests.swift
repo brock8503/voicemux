@@ -371,6 +371,8 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         // The output's last change reaches main up to a display frame later.
         try await Task.sleep(for: .milliseconds(100))
         let renderer = fixture.surface.renderer
+        // The clear below is heard of too late by the app's own limit.
+        renderer.clearHopLimit = GhosttyRedrawSettle.clearHopLimit
         let managed = try XCTUnwrap(renderer.managedSurface)
         let store = VoiceMuxLogger.shared.store
         store.clear()
@@ -670,6 +672,7 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         let settled = try XCTUnwrap(lines.first { $0.contains(" redraw.settled ") }, "\(lines)")
         XCTAssertTrue(settled.contains("cause=clear"), settled)
 
+        fixture.surface.renderer.clearHopLimit = GhosttyRedrawSettle.clearHopLimit
         let scannedAt = ContinuousClock.now
         XCTAssertEqual(
             fixture.surface.renderer.noteCleared(scannedAt: scannedAt, now: scannedAt + .milliseconds(13)), .late
@@ -890,13 +893,18 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         store.clear()
 
         controller.pump(Data(#"%output %0 \033[2J\033[3J\033[H"#.utf8 + Data("\n".utf8)))
+        // Main busy as the clear crosses to it, as a loaded simulator's can be: the clear's hop runs past the app's
+        // limit (`GhosttyRedrawSettle.clearHopLimit`), which these tests widen.
+        let busyUntil = Date().addingTimeInterval(0.03)
+        while Date() < busyUntil {}
         await drain(controller)
         let other = (1...200).map { "%output %0 other \($0)\\015\\012\n" }.joined()
         controller.pump(Data(other.utf8))
         for _ in 0..<3 { await drain(controller) }
         try await waitUntil { !managed.isHoldingRedraw }
 
-        XCTAssertEqual(managed.scrollState.rowsAboveBottom, 60)
+        let cleared = logLines(store).first { $0.contains(" pane.cleared ") } ?? "no pane.cleared"
+        XCTAssertEqual(managed.scrollState.rowsAboveBottom, 60, cleared)
         XCTAssertEqual(moves.unheld, 0, "the viewport moved with no frame held")
         XCTAssertTrue(managed.redrawSettleEndsWithCut, "the frame was crossfaded")
         let place = logLines(store).first { $0.contains(" redraw.place ") } ?? "no redraw.place"
@@ -1188,6 +1196,7 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         let renderer = fixture.surface.renderer
         let managed = try XCTUnwrap(renderer.managedSurface)
 
+        renderer.clearHopLimit = GhosttyRedrawSettle.clearHopLimit
         let endedAt = ContinuousClock.now
         XCTAssertEqual(renderer.noteRenderHoldTimedOut(endedAt: endedAt, blockBegan: endedAt - .milliseconds(2500), now: endedAt + .milliseconds(13)), .late)
         XCTAssertNil(managed.redrawHoldCause, "a late timeout held a frame")
@@ -2059,6 +2068,9 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         session.updateViewportMeasurement(measurement)
         try await hydrateNativePane(in: session)
         let surface = try XCTUnwrap(session.surfacesByPaneID[0])
+        // A clear fed through the controller crosses to main within the app's limit with main idle, but a loaded
+        // simulator's main can take longer; the limit's own tests put it back.
+        surface.renderer.clearHopLimit = .seconds(1)
         let managed = surface.screenSurface(id: UUID())
         XCTAssertFalse(managed.rendererIsAvailable, "native allocation alone must not enable input")
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 600))

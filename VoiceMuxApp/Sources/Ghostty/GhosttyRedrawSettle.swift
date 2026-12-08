@@ -204,8 +204,12 @@ struct GhosttyRedrawSettle {
 
     /// Whether a clear found at `scannedAt`, on the controller's queue, reached main at `now` soon enough that the
     /// frame on screen is still from before it.
-    static func isClearHopOnTime(scannedAt: ContinuousClock.Instant, at now: ContinuousClock.Instant) -> Bool {
-        now - scannedAt <= clearHopLimit
+    static func isClearHopOnTime(
+        scannedAt: ContinuousClock.Instant,
+        at now: ContinuousClock.Instant,
+        limit: Duration = clearHopLimit
+    ) -> Bool {
+        now - scannedAt <= limit
     }
 
     /// Holds from a resize or a pane switch. True when this starts a hold, so its frame should be taken; a

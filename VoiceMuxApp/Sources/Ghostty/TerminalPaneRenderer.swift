@@ -821,6 +821,11 @@ final class TerminalPaneRenderer {
         case late
     }
 
+    /// How late a clear's or a render hold timeout's hop to main may be and still hold the frame: the app's
+    /// `GhosttyRedrawSettle.clearHopLimit`. Tests that feed a clear through the controller on a loaded simulator, whose
+    /// main can be busy for longer, widen it.
+    var clearHopLimit = GhosttyRedrawSettle.clearHopLimit
+
     /// tmux paused the pane (`TmuxPauseScanner`): the client's recapture of it follows, and can rewrite its history in
     /// place (`GhosttyManagedSurface.noteHistoryRewritten`).
     func notePanePaused() {
@@ -888,7 +893,7 @@ final class TerminalPaneRenderer {
         }
         let isAtBottom = managedSurface.followedScrollPosition == .bottom
         guard isAtBottom || (keepsPlace && managedSurface.scrolledAnchor != nil) else { return .scrolledUp }
-        guard GhosttyRedrawSettle.isClearHopOnTime(scannedAt: foundAt, at: now) else { return .late }
+        guard GhosttyRedrawSettle.isClearHopOnTime(scannedAt: foundAt, at: now, limit: clearHopLimit) else { return .late }
         if isAtBottom {
             managedSurface.beginRedrawSettle(.clear, isSceneActive: sceneActive) { managedSurface.currentFrame() }
         } else {
