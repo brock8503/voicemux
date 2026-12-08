@@ -37,6 +37,13 @@ struct TerminalPreviewWebView: View {
     let reloadGeneration: UInt
     let onReload: () -> Void
 
+    /// A web view for a page, in the store every web page in the drawer shares.
+    static func makeWebView() -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = TerminalPreviewWebsiteData.store
+        return WKWebView(frame: .zero, configuration: configuration)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             TerminalPreviewAddressBar(text: state.url?.absoluteString ?? match.printed, onReload: onReload)
@@ -78,8 +85,17 @@ struct TerminalPreviewAddressBar: View {
     }
 }
 
-/// The page itself, kept apart from the app's other web views: no cookies or storage outlive it, and only web
-/// links are followed.
+/// The cookies and storage of the web pages the drawer shows, kept in memory for the app's run and shared by every
+/// one of them: a sign-in that sets a cookie on one page, then checks it after a redirect, a reload or a reopened
+/// drawer, still finds it. Nothing is written to disk. Live and static previews keep a store each, since a forward's
+/// `127.0.0.1` cookies would otherwise reach another server's page on any port.
+@MainActor
+enum TerminalPreviewWebsiteData {
+    static let store: WKWebsiteDataStore = .nonPersistent()
+}
+
+/// The page itself, kept apart from the app's other web views: no cookies or storage outlive the app's run, and only
+/// web links are followed.
 private struct TerminalPreviewWebPage: UIViewRepresentable {
     let url: URL
     let state: TerminalPreviewWebState
@@ -88,9 +104,7 @@ private struct TerminalPreviewWebPage: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(state: state, reloadGeneration: reloadGeneration) }
 
     func makeUIView(context: Context) -> WKWebView {
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        let webView = WKWebView(frame: .zero, configuration: configuration)
+        let webView = TerminalPreviewWebView.makeWebView()
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         context.coordinator.observe(webView)
