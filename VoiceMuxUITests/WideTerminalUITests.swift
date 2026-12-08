@@ -226,6 +226,36 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "the position bar didn't fade away")
     }
 
+    /// Settings' slider widens the terminal that is open: at its far end the label reads 200% and twice the
+    /// screen's columns, and back on the terminal the window runs past the screen.
+    @MainActor
+    func testTheWidthSliderWidensTheOpenTerminal() throws {
+        launch(widthPercent: 100)
+        let columns = try screenColumns()
+        _ = try waitForPan { $0.maxOffset == 0 }
+
+        openSettingsFromTerminal()
+        let slider = app.sliders["settings.terminal-width"]
+        XCTAssertTrue(scrollSettings { slider.isHittable }, "no terminal width slider in Settings")
+        let value = element("settings.terminal-width.value")
+        XCTAssertTrue(value.waitForExistence(timeout: 5), "no terminal width label")
+        XCTAssertEqual(value.label, "100% \u{00B7} \(columns) columns")
+
+        slider.adjust(toNormalizedSliderPosition: 1)
+        let widened = "200% \u{00B7} \(2 * columns) columns"
+        let labelled = expectation(for: NSPredicate(format: "label == %@", widened), evaluatedWith: value)
+        XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 5), .completed, "the label reads \(value.label)")
+        attachScreenshot("width-slider")
+
+        app.buttons["terminal.settings.done"].tap()
+        XCTAssertTrue(slider.waitForNonExistence(timeout: 5), "Settings didn't close")
+        let sent = try waitForEvent("clientSize.sent") { $0["cols"] == "\(2 * columns)" }
+        XCTAssertEqual(sent["cols"], "\(2 * columns)", "tmux wasn't sent twice the screen's columns")
+        let pan = try waitForPan { $0.maxOffset > 0 }
+        attachScreenshot("widened-by-the-slider")
+        XCTAssertGreaterThan(pan.maxOffset, 0, "the open terminal didn't widen: \(pan)")
+    }
+
     // MARK: Launch
 
     /// Opens the seeded session on the simulated server, which follows the app's size, at the terminal width
@@ -265,6 +295,20 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertTrue(button.waitForExistence(timeout: 5), "no keyboard button")
         button.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard didn't come up")
+    }
+
+    /// Opens Settings from the terminal's navigation, over the open session.
+    @MainActor
+    private func openSettingsFromTerminal() {
+        let button = app.buttons["terminal.navigation"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "no terminal navigation")
+        button.tap()
+        let back = app.buttons["terminal.navigation.back"]
+        while back.waitForExistence(timeout: 1) { back.tap() }
+        let settings = app.buttons["terminal.navigation.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 2), "no Settings on the servers")
+        settings.tap()
+        XCTAssertTrue(settingsForm.waitForExistence(timeout: 5), "Settings didn't open")
     }
 
     // MARK: Instruments

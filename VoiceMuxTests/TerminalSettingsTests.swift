@@ -210,6 +210,12 @@ final class TerminalSettingsTests: XCTestCase {
         XCTAssertTrue(decoded.hasSameTerminalAppearance(as: .default))
     }
 
+    /// Settings' width row: the percent and the columns tmux gets at it, or the percent alone with no session.
+    func testTheWidthLabel() {
+        XCTAssertEqual(TerminalSettings.terminalWidthLabel(percent: 150, screenColumns: 64), "150% \u{00B7} 96 columns")
+        XCTAssertEqual(TerminalSettings.terminalWidthLabel(percent: 100, screenColumns: nil), "100%")
+    }
+
     func testEachHapticsSwitchIsSavedOnItsOwn() throws {
         for (bells, keys) in [(false, true), (true, false), (false, false)] {
             var settings = TerminalSettings.default

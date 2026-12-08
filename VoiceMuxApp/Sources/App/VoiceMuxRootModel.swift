@@ -3682,6 +3682,13 @@ final class VoiceMuxRootModel: ObservableObject {
         )
     }
 
+    /// The columns of the shown session's screen, before the terminal width widens them; nil with no session on
+    /// screen, or before its screen is measured.
+    var focusedScreenColumns: Int? {
+        guard case .tmux(let model)? = shownTerminal()?.runtime else { return nil }
+        return model.screenColumns
+    }
+
     private func shownTerminal() -> (session: ActiveTerminalSession, runtime: TerminalRuntime?)? {
         guard case .terminal(let id) = state,
               let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions)

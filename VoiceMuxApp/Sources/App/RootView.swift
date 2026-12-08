@@ -2609,6 +2609,16 @@ private func serverSummary(
     return parts.joined(separator: " · ")
 }
 
+extension TerminalSettings {
+    /// Settings' terminal width value: the percent, and the columns tmux gets at it when a session's screen has
+    /// been measured ("150% \u{00B7} 96 columns"), else the percent alone.
+    static func terminalWidthLabel(percent: Int, screenColumns: Int?) -> String {
+        guard let screenColumns else { return "\(percent)%" }
+        let columns = TmuxClientSizePolicy.widenedColumns(UInt32(clamping: screenColumns), percent: percent)
+        return "\(percent)% \u{00B7} \(columns) columns"
+    }
+}
+
 /// The settings as a server's sessions see them: each setting its tmux config can set says where its value comes
 /// from, and an edit becomes this iPhone's override. The server is the session on screen's, else the one last on
 /// screen, and the header can pick another whose config sets something; with none, this iPhone's settings.
@@ -2636,6 +2646,10 @@ private struct TerminalSettingsView: View {
         let url: URL
         var id: URL { url }
     }
+
+    /// The terminal width's percents, as the slider takes them.
+    private static let terminalWidthPercentSliderRange = Double(TerminalSettings.terminalWidthPercentRange.lowerBound)
+        ... Double(TerminalSettings.terminalWidthPercentRange.upperBound)
 
     private static let fontContentTypes: [UTType] = ["otf", "ttf"].compactMap { UTType(filenameExtension: $0) }
 
@@ -2862,6 +2876,55 @@ private struct TerminalSettingsView: View {
                 allowedContentTypes: Self.fontContentTypes,
                 onCompletion: handleFontImport
             )
+
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Terminal width")
+                        Spacer()
+                        Text(
+                            TerminalSettings.terminalWidthLabel(
+                                percent: settings.terminalWidthPercent,
+                                screenColumns: model.focusedScreenColumns
+                            )
+                        )
+                        .monospacedDigit()
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                        .accessibilityIdentifier("settings.terminal-width.value")
+                    }
+                    Slider(
+                        value: terminalWidthPercentBinding,
+                        in: Self.terminalWidthPercentSliderRange,
+                        step: Double(TerminalSettings.terminalWidthPercentStep)
+                    )
+                    .tint(VoiceMuxAccent.fill)
+                    // The title above is a separate text, so VoiceOver would read the slider unnamed.
+                    .accessibilityLabel("Terminal width")
+                    .accessibilityValue("\(settings.terminalWidthPercent)%")
+                    .accessibilityIdentifier("settings.terminal-width")
+                    HStack {
+                        Text("Screen")
+                        Spacer()
+                        Text("2\u{00D7} screen")
+                    }
+                    .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                    .accessibilityHidden(true)
+                }
+            } header: {
+                Text("Width")
+                    .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            } footer: {
+                Text(
+                    "Wider than the screen, the terminal scrolls left and right, and swiping no longer switches "
+                        + "windows; use the title menu to change windows. tmux sees the wider size, so programs lay "
+                        + "out for it."
+                )
+                .font(VoiceMuxFont.footnote)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            }
+            .homeListRowSurface()
 
             Section(voiceMuxHeader: "Theme") {
                 themePicker
@@ -3358,6 +3421,17 @@ private struct TerminalSettingsView: View {
         Binding(
             get: { settings.usesTallTerminal },
             set: { value in setDeviceOnly { $0.usesTallTerminal = value } }
+        )
+    }
+
+    private var terminalWidthPercentBinding: Binding<Double> {
+        Binding(
+            get: { Double(settings.terminalWidthPercent) },
+            set: { value in
+                let percent = Int(value.rounded())
+                guard percent != settings.terminalWidthPercent else { return }
+                setDeviceOnly { $0.terminalWidthPercent = percent }
+            }
         )
     }
 
