@@ -823,8 +823,10 @@ struct SimulatedTmuxServer: Sendable {
         case "list-panes" where command.contains("#{pane_title}"):
             // The navigation menu's titles query: each pane at a shell prompt, or running its `paneCommands` program,
             // with its `paneAgentStates` state, if any.
-            return ("", windows.flatMap(\.panes).map {
-                "%\($0)\t\(paneAgentStates[$0] ?? "")\t\(paneCommand(of: $0))\t\(paneCommand(of: $0))\n"
+            return ("", windows.flatMap { window in
+                window.panes.enumerated().map { position, pane in
+                    "%\(pane) \(window.index) \(position)\t\(paneAgentStates[pane] ?? "")\t\(paneCommand(of: pane))\t\(paneCommand(of: pane))\n"
+                }
             }.joined())
         case "list-panes" where command.contains("-F '#{pane_id};#{pane_current_command};#{pane_current_path}'"):
             // GhosttyKit's metadata refresh for a window's panes: each at a shell prompt in the home folder.

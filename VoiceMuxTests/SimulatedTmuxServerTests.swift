@@ -67,8 +67,8 @@ final class SimulatedTmuxServerTests: XCTestCase {
     func testPaneTitlesNameEveryPaneItsShell() {
         var tmux = server()
         let answer = tmux.answer(TmuxTerminalScreenAdapter.paneTitlesCommand)
-        XCTAssertEqual(answer, "%begin 1 2 1\n%0\t\tzsh\tzsh\n%1\t\tzsh\tzsh\n%4\t\tzsh\tzsh\n%end 1 2 1\n")
-        let reply = "%0\t\tzsh\tzsh\n%1\t\tzsh\tzsh\n%4\t\tzsh\tzsh\n"
+        XCTAssertEqual(answer, "%begin 1 2 1\n%0 0 0\t\tzsh\tzsh\n%1 0 1\t\tzsh\tzsh\n%4 3 0\t\tzsh\tzsh\n%end 1 2 1\n")
+        let reply = "%0 0 0\t\tzsh\tzsh\n%1 0 1\t\tzsh\tzsh\n%4 3 0\t\tzsh\tzsh\n"
         XCTAssertEqual(TmuxTerminalScreenAdapter.parsePaneTitles(reply).count, 3)
         XCTAssertEqual(TmuxTerminalScreenAdapter.parsePaneTitles(reply)[TmuxPaneID(rawValue: 0)], "zsh")
         XCTAssertTrue(TmuxTerminalScreenAdapter.parsePaneAgentStates(reply).isEmpty)

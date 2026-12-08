@@ -20,6 +20,8 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     @Published private(set) var paneAgentStates: [TmuxPaneID: TerminalPaneAgentState] = [:]
     /// Each pane's app (`@voicemux-app-format`, else `#{pane_current_command}`), lowercased and trimmed; it picks
     /// the pane's toolbar profile.
+    /// Each pane's window and pane number in tmux, as the menu shows them.
+    @Published private(set) var paneIndexes: [TmuxPaneID: TmuxPaneIndex] = [:]
     @Published private(set) var paneApps: [TmuxPaneID: String] = [:]
     /// The server's `@voicemux-app-format`, set from its tmux config; the caller refreshes the titles after.
     var appFormat: String?
@@ -763,6 +765,8 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
             if let reply {
                 let apps = Self.parsePaneApps(reply)
                 if apps != self.paneApps { self.paneApps = apps }
+                let indexes = Self.parsePaneIndexes(reply)
+                if indexes != self.paneIndexes { self.paneIndexes = indexes }
                 let titles = Self.parsePaneTitles(reply)
                 if titles != self.paneTitles { self.paneTitles = titles }
                 let states = Self.parsePaneAgentStates(reply)
@@ -780,7 +784,7 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
     /// ignored.
     nonisolated static func paneTitlesCommand(appFormat: String?) -> String {
         let app = TmuxPaneAppMonitor.format(appFormat)
-        return "list-panes -s -F '#{pane_id}\t#{@agent_active}\t\(app)\t#{pane_title}'"
+        return "list-panes -s -F '#{pane_id} #{window_index} #{pane_index}\t#{@agent_active}\t\(app)\t#{pane_title}'"
     }
 
     nonisolated static let paneTitlesCommand = paneTitlesCommand(appFormat: nil)
@@ -791,23 +795,36 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         paneApps[paneID] = app
     }
 
-    /// `%12<tab>agent state<tab>app<tab>name` lines from `paneTitlesCommand`; the name may hold tabs.
-    nonisolated private static func paneLines(_ reply: String) -> [(TmuxPaneID, Substring, Substring, Substring)] {
+    /// `%12 window pane<tab>agent state<tab>app<tab>name` lines from `paneTitlesCommand`; the two numbers may be
+    /// missing, and the name may hold tabs.
+    nonisolated private static func paneLines(
+        _ reply: String
+    ) -> [(TmuxPaneID, TmuxPaneIndex?, Substring, Substring, Substring)] {
         reply.split(whereSeparator: \.isNewline).compactMap { line in
             let parts = line.split(separator: "\t", maxSplits: 3, omittingEmptySubsequences: false)
-            guard parts.count == 4, parts[0].hasPrefix("%"), let raw = UInt64(parts[0].dropFirst()) else { return nil }
-            return (TmuxPaneID(rawValue: raw), parts[1], parts[2], parts[3])
+            guard parts.count == 4 else { return nil }
+            let head = parts[0].split(separator: " ")
+            guard let first = head.first, first.hasPrefix("%"), let raw = UInt64(first.dropFirst()) else { return nil }
+            let index = head.count == 3
+                ? Int(head[1]).flatMap { window in Int(head[2]).map { TmuxPaneIndex(window: window, pane: $0) } }
+                : nil
+            return (TmuxPaneID(rawValue: raw), index, parts[1], parts[2], parts[3])
         }
     }
 
+    /// The window and pane number of each pane the reply numbers.
+    nonisolated static func parsePaneIndexes(_ reply: String) -> [TmuxPaneID: TmuxPaneIndex] {
+        Dictionary(paneLines(reply).compactMap { id, index, _, _, _ in index.map { (id, $0) } }, uniquingKeysWith: { $1 })
+    }
+
     nonisolated static func parsePaneTitles(_ reply: String) -> [TmuxPaneID: String] {
-        Dictionary(paneLines(reply).map { ($0.0, String($0.3)) }, uniquingKeysWith: { $1 })
+        Dictionary(paneLines(reply).map { ($0.0, String($0.4)) }, uniquingKeysWith: { $1 })
     }
 
     /// Panes whose app is not blank, lowercased and trimmed.
     nonisolated static func parsePaneApps(_ reply: String) -> [TmuxPaneID: String] {
         Dictionary(
-            paneLines(reply).compactMap { id, _, app, _ in
+            paneLines(reply).compactMap { id, _, _, app, _ in
                 let value = app.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 return value.isEmpty ? nil : (id, value)
             },
@@ -818,7 +835,7 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
     /// Panes whose agent state is set; a pane without an agent has none.
     nonisolated static func parsePaneAgentStates(_ reply: String) -> [TmuxPaneID: TerminalPaneAgentState] {
         Dictionary(
-            paneLines(reply).compactMap { id, state, _, _ in TerminalPaneAgentState(tmuxValue: state).map { (id, $0) } },
+            paneLines(reply).compactMap { id, _, state, _, _ in TerminalPaneAgentState(tmuxValue: state).map { (id, $0) } },
             uniquingKeysWith: { $1 }
         )
     }
@@ -1096,14 +1113,21 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         let projection = GhosttyTerminalPresentationProjector.windowSelectionSheetRenderProjection(
             snapshot: topologySnapshot
         )
+        let leaves = Dictionary(
+            uniqueKeysWithValues: topologySnapshot.topLevels.map { ($0.id, $0.leafIDs) }
+        )
         return GhosttyWindowSelectionSheetRenderProjection(
             windows: projection.windows.map { window in
                 var window = window
+                // Any of its panes knows the window's number.
+                window.tmuxIndex = (leaves[window.id] ?? []).lazy
+                    .compactMap { self.identities.paneID(for: $0).flatMap { self.paneIndexes[$0] } }.first?.window
+                let number = window.tmuxIndex ?? window.displayIndex
                 let panes = window.paneCount == 1 ? "1 pane" : "\(window.paneCount) panes"
                 window.closeConfirmation = GhosttyCloseConfirmation(
                     title: "Close Window?",
-                    message: "This will close Window \(window.displayIndex) and \(panes).",
-                    action: "Close Window \(window.displayIndex)"
+                    message: "This will close Window \(number) and \(panes).",
+                    action: "Close Window \(number)"
                 )
                 return window
             },
@@ -1146,6 +1170,7 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
                 renameField: pane.renameField
             )
             pane.title = paneID.flatMap { paneTitles[$0] }
+            pane.tmuxIndex = paneID.flatMap { paneIndexes[$0]?.pane }
             pane.agentState = paneID.flatMap { paneAgentStates[$0] }
             return pane
         }

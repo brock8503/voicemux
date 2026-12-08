@@ -33,6 +33,8 @@ struct TerminalNavigationWindow: Identifiable, Equatable {
     let isCurrent: Bool
     var renameField: TerminalRenameField?
     var closeConfirmation: GhosttyCloseConfirmation?
+    /// The window's number in tmux, when known.
+    var index: Int? = nil
 }
 
 struct TerminalNavigationPane: Identifiable, Equatable {
@@ -46,6 +48,31 @@ struct TerminalNavigationPane: Identifiable, Equatable {
     /// until the server has said what the pane is.
     var isNamed = true
     var agentState: TerminalPaneAgentState? = nil
+    /// The pane's number in its tmux window, when known.
+    var index: Int? = nil
+}
+
+/// The column of tmux numbers before each title: right-aligned on the colon so titles never move.
+enum TerminalNavigationIndexColumn {
+    /// The column's digits: at least two, so a list crossing from 9 to 10 doesn't move its titles, and more only
+    /// when a number needs them. 0 when no number is known, and no column is drawn.
+    static func digits(_ indexes: [Int?]) -> Int {
+        guard let widest = indexes.compactMap({ $0 }).map({ String($0).count }).max() else { return 0 }
+        return max(2, widest)
+    }
+
+    /// A row's label in the column: its number, or for a row with none an invisible one as wide, so every title in
+    /// the list starts at the same x. Nil when the list draws no column.
+    static func cell(_ index: Int?, digits: Int) -> (text: String, isBlank: Bool)? {
+        guard digits > 0 else { return nil }
+        return index.map { (label($0, digits: digits), false) } ?? (label(0, digits: digits), true)
+    }
+
+    /// "9:" padded with figure spaces to `digits`, which a monospaced-digit font sets as wide as a digit.
+    static func label(_ index: Int, digits: Int) -> String {
+        let number = String(index)
+        return String(repeating: "\u{2007}", count: max(0, digits - number.count)) + number + ":"
+    }
 }
 
 /// A coding agent's state in a pane, as `tmux-agent-status` records it in `@agent_active`.
@@ -296,16 +323,20 @@ enum TerminalNavigationProjection {
     }
 
     static func windows(_ projection: GhosttyWindowSelectionSheetRenderProjection) -> [TerminalNavigationWindow] {
-        projection.windows.map {
+        let windows = projection.windows.map {
             TerminalNavigationWindow(
                 id: $0.id,
                 name: $0.displayName,
                 paneCount: $0.paneCount,
                 isCurrent: $0.isSelected,
                 renameField: $0.renameField,
-                closeConfirmation: $0.closeConfirmation
+                closeConfirmation: $0.closeConfirmation,
+                index: $0.tmuxIndex
             )
         }
+        // tmux numbers its windows in order, once it has said every window's number.
+        guard windows.allSatisfy({ $0.index != nil }) else { return windows }
+        return windows.sorted { ($0.index ?? 0) < ($1.index ?? 0) }
     }
 
     /// A pane's directory as a path the user recognizes: a home directory (`/Users/<name>`, `/home/<name>`,
@@ -340,7 +371,8 @@ enum TerminalNavigationProjection {
                 renameField: pane.renameField,
                 closeConfirmation: pane.closeConfirmation,
                 isNamed: name != nil,
-                agentState: pane.agentState
+                agentState: pane.agentState,
+                index: pane.tmuxIndex
             )
         }
     }
@@ -621,10 +653,14 @@ struct TerminalNavigationMenu: View {
 
     @ViewBuilder
     private var windowRows: some View {
+        let windowDigits = TerminalNavigationIndexColumn.digits(topology.windows.map(\.index))
         ForEach(topology.windows) { window in
             TerminalNavigationRow(
                 identifier: "terminal.navigation.window.\(window.name)",
                 title: window.name,
+                index: TerminalNavigationIndexColumn.cell(window.index, digits: windowDigits)?.text,
+                indexIsBlank: window.index == nil,
+                number: window.index,
                 detail: "\(window.paneCount) \(window.paneCount == 1 ? "pane" : "panes")",
                 isCurrent: window.isCurrent,
                 indicator: nil,
@@ -656,13 +692,18 @@ struct TerminalNavigationMenu: View {
     private func paneRows(_ windowID: UUID) -> some View {
         // Another window's active pane isn't where the user is, so only the current window's is marked.
         let isCurrentWindow = topology.windows.first(where: \.isCurrent)?.id == windowID
-        ForEach(topology.panes(windowID)) { pane in
+        let panes = topology.panes(windowID)
+        let paneDigits = TerminalNavigationIndexColumn.digits(panes.map(\.index))
+        ForEach(panes) { pane in
             // Another window's active pane is where its window opens, so its detail says so.
             let detail = [pane.detail.isEmpty ? nil : pane.detail, !isCurrentWindow && pane.isCurrent ? "active" : nil]
                 .compactMap { $0 }.joined(separator: " \u{00B7} ")
             TerminalNavigationRow(
                 identifier: "terminal.navigation.pane.\(pane.title)",
                 title: pane.title,
+                index: TerminalNavigationIndexColumn.cell(pane.index, digits: paneDigits)?.text,
+                indexIsBlank: pane.index == nil,
+                number: pane.index,
                 detail: detail.isEmpty ? nil : detail,
                 isCurrent: isCurrentWindow && pane.isCurrent,
                 indicator: pane.agentState.map { .agent($0) },
@@ -760,6 +801,12 @@ enum TerminalNavigationIndicator: Equatable {
 private struct TerminalNavigationRow: View {
     let identifier: String
     let title: String
+    /// tmux's number for the row, padded to its list's column ("\u{2007}9:"); nil draws no column.
+    var index: String? = nil
+    /// The row has no number, so `index` is an invisible stand-in that keeps the column's width.
+    var indexIsBlank = false
+    /// The same number, unpadded, for the accessibility label.
+    var number: Int? = nil
     let detail: String?
     let isCurrent: Bool
     let indicator: TerminalNavigationIndicator?
@@ -791,11 +838,22 @@ private struct TerminalNavigationRow: View {
             // Always laid out, so every title starts at the same x with or without an indicator.
             // Centered between the go-to arrow's glyph and the title (which starts 6 pt in), not in its column.
             indicatorView
-                .frame(width: TerminalNavigationMenu.indicatorColumn)
+                .frame(width: index == nil ? TerminalNavigationMenu.indicatorColumn : Self.indicatorColumnBesideIndex)
                 .offset(x: -5)
 
             // The detail sits under the name. The indicator before them and the chevron after them stay put.
             HStack(spacing: 4) {
+                if let index {
+                    Text(index)
+                        .font(VoiceMuxFont.font(.body, weight: isCurrent ? .semibold : .regular))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .opacity(indexIsBlank ? 0 : 0.7)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.leading, -3)
+                        .accessibilityHidden(true)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(VoiceMuxFont.font(.body, weight: isCurrent ? .semibold : .regular))
@@ -822,7 +880,7 @@ private struct TerminalNavigationRow: View {
                             .truncationMode(.middle)
                     }
                 }
-                .padding(.leading, 6)
+                .padding(.leading, index == nil ? 6 : 4)
                 .padding(.trailing, 4)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -855,8 +913,9 @@ private struct TerminalNavigationRow: View {
     /// The name, and with agents, the detail and what the agents are doing: "logs, 4 panes, 1 agent needs
     /// attention, 2 working, 1 idle".
     private var accessibilityTitle: String {
-        guard let agentDots else { return title }
-        return [title, detail, agentDots.accessibilityText].compactMap { $0 }.joined(separator: ", ")
+        let name = number.map { "\($0): \(title)" } ?? title
+        guard let agentDots else { return name }
+        return [name, detail, agentDots.accessibilityText].compactMap { $0 }.joined(separator: ", ")
     }
 
     @ViewBuilder
@@ -876,6 +935,8 @@ private struct TerminalNavigationRow: View {
 }
 
 extension TerminalNavigationRow {
+    /// The indicator's column when a number follows it, narrower so the number sits near the go-to arrow.
+    static let indicatorColumnBesideIndex: CGFloat = 12
     /// The scroll anchor on the current row, which the menu scrolls into view.
     static let currentAnchor = "terminal.navigation.current"
 

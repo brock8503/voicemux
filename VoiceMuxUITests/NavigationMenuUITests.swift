@@ -374,6 +374,37 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
 
     /// A window's row shows a dot for each pane running an agent after its pane count, most urgent first, four at
     /// most, and reads them out; a window with no agent has none. In Dracula and in Latte.
+    /// Rows carry tmux's own numbers: windows their window index, panes their pane index, in one column.
+    func testRowsShowTmuxsOwnIndexes() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":8,"name":"zsh","panes":[0,1]},{"id":1,"index":9,"name":"build","panes":[2]},{"id":2,"index":10,"name":"editor","panes":[3,4]}]"#
+        launchSeededSimulatorTerminal()
+        app.buttons["terminal.navigation"].tap()
+        for (name, label) in [("build", "9: build"), ("editor", "10: editor")] {
+            let row = app.buttons["terminal.navigation.window.\(name)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 3))
+            let read = NSPredicate(format: "label BEGINSWITH %@", label)
+            XCTAssertEqual(
+                XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: read, object: row)], timeout: 5), .completed,
+                "read as \(row.label)"
+            )
+        }
+        attach(app.screenshot(), name: "menu-indexes")
+        app.buttons["terminal.navigation.window.editor"].tap()
+        let rows = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
+        ))
+        XCTAssertTrue(rows.element(boundBy: 1).waitForExistence(timeout: 3), "no panes in the menu")
+        for (position, prefix) in ["0: ", "1: "].enumerated() {
+            let row = rows.element(boundBy: position)
+            let read = NSPredicate(format: "label BEGINSWITH %@", prefix)
+            XCTAssertEqual(
+                XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: read, object: row)], timeout: 5), .completed,
+                "read as \(row.label)"
+            )
+        }
+    }
+
     func testWindowRowsShowTheirAgentsMostUrgentFirst() {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
             #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":1,"name":"agents","panes":[2,3,4,5,6,7]},{"id":2,"index":2,"name":"claude","panes":[8]}]"#
@@ -387,13 +418,13 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
             app.buttons["terminal.navigation"].tap()
             let agents = app.buttons["terminal.navigation.window.agents"]
             XCTAssertTrue(agents.waitForExistence(timeout: 3))
-            let read = NSPredicate(format: "label == %@", "agents, 6 panes, 1 agent needs attention, 2 working, 3 idle")
+            let read = NSPredicate(format: "label == %@", "1: agents, 6 panes, 1 agent needs attention, 2 working, 3 idle")
             XCTAssertEqual(
                 XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: read, object: agents)], timeout: 5), .completed,
                 "read as \(agents.label)"
             )
-            XCTAssertEqual(app.buttons["terminal.navigation.window.claude"].label, "claude, 1 pane, 1 agent working")
-            XCTAssertEqual(app.buttons["terminal.navigation.window.window-0"].label, "window-0", "a window with no agent")
+            XCTAssertEqual(app.buttons["terminal.navigation.window.claude"].label, "2: claude, 1 pane, 1 agent working")
+            XCTAssertEqual(app.buttons["terminal.navigation.window.window-0"].label, "0: window-0", "a window with no agent")
             attach(app.screenshot(), name: "window-agent-dots-\(theme)")
         }
     }

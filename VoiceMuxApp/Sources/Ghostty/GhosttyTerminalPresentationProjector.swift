@@ -805,6 +805,8 @@ struct GhosttyWindowSelectionSheetRenderProjection: Equatable, Sendable {
         var closeConfirmation: GhosttyCloseConfirmation?
         /// Nil when this backend does not offer Rename.
         var renameField: TerminalRenameField? = nil
+        /// The window's number in tmux; nil until the server has said.
+        var tmuxIndex: Int? = nil
     }
 
     let windows: [Window]
@@ -826,6 +828,8 @@ struct GhosttyPaneSelectionSheetRenderProjection: Equatable, Sendable {
         var title: String? = nil
         /// The coding agent's state in the pane, when one runs there; nil otherwise or until known.
         var agentState: TerminalPaneAgentState? = nil
+        /// The pane's number in its tmux window; nil until the server has said.
+        var tmuxIndex: Int? = nil
     }
 
     let panes: [Pane]

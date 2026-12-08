@@ -403,6 +403,60 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         await session.shutdown()
     }
 
+    /// The menu's numbers are tmux's own, and follow each newest reply.
+    func testPaneIndexesFollowTheNewestReply() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let session = makeSession(runtime: runtime)
+        let adapter = TmuxTerminalScreenAdapter()
+        var replies = ["%10 1 0\t\tzsh\tone\n", "%10 3 1\t\tzsh\tone\n"]
+        adapter.paneTitlesQuery = { _ in replies.isEmpty ? "" : replies.removeFirst() }
+        adapter.activate(session: session, initialViewportHandler: { _, _, _ in }, viewportStabilityHandler: { _ in })
+        func settle() async { for _ in 0..<20 { await Task.yield() } }
+        func indexes() -> (window: Int?, pane: Int?) {
+            let windows = adapter.windowSelectionSheetRenderProjection().windows
+            let panes = windows.first.map { adapter.paneSelectionSheetRenderProjection(topLevelID: $0.id).panes } ?? []
+            return (windows.first?.tmuxIndex, panes.first?.tmuxIndex)
+        }
+        let snapshot = TmuxSessionController.TopologySnapshot(
+            sessionName: "init",
+            windows: [window(id: 1, active: true, paneID: 10, name: "voiceterm")],
+            panes: [pane(id: 10, windowID: 1, currentCommand: "zsh")],
+            activeWindowID: 1
+        )
+        session.handleTopology(snapshot)
+        await settle()
+        XCTAssertEqual(indexes().window, 1)
+        XCTAssertEqual(indexes().pane, 0)
+        session.handleTopology(snapshot)
+        await settle()
+        XCTAssertEqual(indexes().window, 3)
+        XCTAssertEqual(indexes().pane, 1)
+
+        await session.shutdown()
+    }
+
+    /// A window none of whose panes tmux has numbered shows no number, and its close copy falls back to its position.
+    func testAWindowWithoutPaneIndexesHasNoNumber() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let session = makeSession(runtime: runtime)
+        let adapter = TmuxTerminalScreenAdapter()
+        adapter.paneTitlesQuery = { _ in "" }
+        adapter.activate(session: session, initialViewportHandler: { _, _, _ in }, viewportStabilityHandler: { _ in })
+        session.handleTopology(TmuxSessionController.TopologySnapshot(
+            sessionName: "init",
+            windows: [window(id: 1, active: true, paneID: 10, name: "voiceterm")],
+            panes: [pane(id: 10, windowID: 1, currentCommand: "zsh")],
+            activeWindowID: 1
+        ))
+        for _ in 0..<20 { await Task.yield() }
+        let projection = adapter.windowSelectionSheetRenderProjection()
+        XCTAssertNil(projection.windows.first?.tmuxIndex)
+        XCTAssertEqual(TerminalNavigationProjection.windows(projection).map(\.index), [nil])
+        XCTAssertEqual(projection.windows.first?.closeConfirmation?.action, "Close Window 1")
+
+        await session.shutdown()
+    }
+
     /// The overview is an unzoomed window showing more than one pane: not a zoomed window, nor one pane.
     func testZoomedWindowIsNotAnOverview() async throws {
         let runtime = try GhosttyKitRuntime()

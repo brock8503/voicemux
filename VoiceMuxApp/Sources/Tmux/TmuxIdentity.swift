@@ -94,3 +94,9 @@ struct TmuxTerminalIdentityRegistry {
         windowTmuxIDsBySurfaceID[surfaceID]
     }
 }
+
+/// A pane's window number and its own number in that window, as tmux counts them.
+struct TmuxPaneIndex: Equatable, Sendable {
+    let window: Int
+    let pane: Int
+}

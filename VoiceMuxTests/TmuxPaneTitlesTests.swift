@@ -12,6 +12,17 @@ final class TmuxPaneTitlesTests: XCTestCase {
         XCTAssertEqual(titles.count, 4)
     }
 
+    func testParsesEachPanesWindowAndPaneIndex() {
+        let reply = "%0 8 0\t\tzsh\ta\n%4 10 1\t1\tvim\tb\n%5\t\tzsh\tc\n"
+        XCTAssertEqual(TmuxTerminalScreenAdapter.parsePaneIndexes(reply), [
+            TmuxPaneID(rawValue: 0): TmuxPaneIndex(window: 8, pane: 0),
+            TmuxPaneID(rawValue: 4): TmuxPaneIndex(window: 10, pane: 1),
+        ])
+        XCTAssertEqual(TmuxTerminalScreenAdapter.parsePaneTitles(reply), [
+            TmuxPaneID(rawValue: 0): "a", TmuxPaneID(rawValue: 4): "b", TmuxPaneID(rawValue: 5): "c",
+        ])
+    }
+
     func testParsesEachAgentPanesState() {
         let reply = "%0\t\tzsh\tzsh\n%1\t0\tzsh\ta\n%2\t1\tzsh\tb\n%3\t2\tzsh\tc\n%4\tx\tzsh\td\n"
         let states = TmuxTerminalScreenAdapter.parsePaneAgentStates(reply)
@@ -23,14 +34,14 @@ final class TmuxPaneTitlesTests: XCTestCase {
     func testAsksForEveryPaneInTheSession() {
         XCTAssertEqual(
             TmuxTerminalScreenAdapter.paneTitlesCommand,
-            "list-panes -s -F '#{pane_id}\t#{@agent_active}\t#{pane_current_command}\t#{pane_title}'"
+            "list-panes -s -F '#{pane_id} #{window_index} #{pane_index}\t#{@agent_active}\t#{pane_current_command}\t#{pane_title}'"
         )
     }
 
     func testCommandUsesAppFormat() {
         XCTAssertEqual(
             TmuxTerminalScreenAdapter.paneTitlesCommand(appFormat: "#{@pane_app}"),
-            "list-panes -s -F '#{pane_id}\t#{@agent_active}\t#{@pane_app}\t#{pane_title}'"
+            "list-panes -s -F '#{pane_id} #{window_index} #{pane_index}\t#{@agent_active}\t#{@pane_app}\t#{pane_title}'"
         )
         XCTAssertEqual(
             TmuxTerminalScreenAdapter.paneTitlesCommand(appFormat: nil), TmuxTerminalScreenAdapter.paneTitlesCommand
