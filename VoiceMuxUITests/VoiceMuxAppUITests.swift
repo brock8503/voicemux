@@ -769,7 +769,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
     /// Taps the middle of character `index` of the composer's single, monospaced line: about 46 characters
     /// across the field at the default font size.
-    private func tapCharacter(_ index: Int, in field: XCUIElement) {
+    func tapCharacter(_ index: Int, in field: XCUIElement) {
         let characterWidth = field.frame.width / 46
         field.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
             .withOffset(CGVector(dx: 4 + characterWidth * (CGFloat(index) + 0.5), dy: 0)).tap()
@@ -7316,7 +7316,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         return value
     }
 
-    private func hideKeyboardIfPresent() {
+    func hideKeyboardIfPresent() {
         guard app.keyboards.firstMatch.exists else { return }
 
         let keyboard = app.buttons["terminal.keyboard"]
@@ -7325,7 +7325,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         _ = waitForKeyboardPresence(false, label: "selection copy hide", timeout: 5)
     }
 
-    private func waitForSoftwareKeyboardOnScreen(timeout: TimeInterval) -> Bool {
+    func waitForSoftwareKeyboardOnScreen(timeout: TimeInterval) -> Bool {
         let keyboard = app.keyboards.firstMatch
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
