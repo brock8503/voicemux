@@ -1151,6 +1151,15 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         finishUserViewportScroll()
     }
 
+    /// Ends this drag's scroll of the history, where it is, as a drag over a wide window locks sideways to pan.
+    /// Turning the pans off and on cancels them, or drops a touch they are yet to take, without moving the content.
+    func cancelVerticalScrollForHorizontalPan() {
+        for pan in [scrollView.panGestureRecognizer, physicsScrollView.panGestureRecognizer] {
+            pan.isEnabled = false
+            pan.isEnabled = true
+        }
+    }
+
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer === physicsScrollView.panGestureRecognizer else { return true }
         guard surface?.scrollRoute != .viewport else { return false }

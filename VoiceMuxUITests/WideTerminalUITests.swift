@@ -41,23 +41,104 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertEqual(pan.maxOffset, 0, "the window can pan at 100%: \(pan)")
     }
 
+    /// Over 100% a sideways drag pans the wide window and stays on it, though there is another window to go to.
+    @MainActor
+    func testOverTheScreensWidthASidewaysDragPansAndKeepsTheWindow() throws {
+        launch(widthPercent: 150, windows: 2)
+        let title = app.buttons["terminal.navigation.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.label.hasSuffix("window-0"), title.label)
+        _ = try waitForPan { $0.maxOffset > 0 }
+
+        terminal.swipeLeft(velocity: .slow)
+        let pan = try waitForPan { $0.offset > 0 }
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        attachScreenshot("sideways-drag-over-the-width")
+        XCTAssertGreaterThan(pan.offset, 0, "the sideways drag didn't pan: \(pan)")
+        XCTAssertTrue(title.label.hasSuffix("window-0"), "the sideways drag switched windows: \(title.label)")
+    }
+
+    /// At 100% the same drag switches to the next window, as before the setting.
+    @MainActor
+    func testAtTheScreensWidthASidewaysDragStillSwitchesWindows() throws {
+        launch(widthPercent: 100, windows: 2)
+        let title = app.buttons["terminal.navigation.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.label.hasSuffix("window-0"), title.label)
+
+        terminal.swipeLeft(velocity: .slow)
+        let moved = NSPredicate { _, _ in title.label.hasSuffix("window-1") }
+        let result = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: moved, object: nil)], timeout: 10)
+        attachScreenshot("sideways-drag-at-the-width")
+        XCTAssertEqual(result, .completed, "the sideways drag didn't switch windows: \(title.label)")
+        let pan = try readPan()
+        XCTAssertEqual(pan.offset, 0, "the window panned at 100%: \(pan)")
+    }
+
+    /// A drag that starts down the history and drifts sideways scrolls the history and doesn't pan.
+    @MainActor
+    func testADiagonalDragInTheHistoryDoesNotPan() throws {
+        launch(widthPercent: 200, scrollback: 300)
+        _ = try waitForPan { $0.maxOffset > 0 }
+        let before = try scrollIntoHistory()
+
+        let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        start.press(
+            forDuration: 0.05,
+            thenDragTo: start.withOffset(CGVector(dx: -20, dy: 200)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.3
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        let after = try readScrollPosition()
+        let pan = try readPan()
+        attachScreenshot("diagonal-drag-in-the-history")
+        XCTAssertNotEqual(after, before, "the mostly vertical drag didn't scroll the history")
+        XCTAssertEqual(pan.offset, 0, "the mostly vertical drag panned: \(pan)")
+    }
+
+    /// A drag that starts sideways and drifts down pans and leaves the history where it was.
+    @MainActor
+    func testASidewaysDragDoesNotScrollTheHistory() throws {
+        launch(widthPercent: 200, scrollback: 300)
+        _ = try waitForPan { $0.maxOffset > 0 }
+        let before = try scrollIntoHistory()
+
+        let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.4))
+        start.press(
+            forDuration: 0.05,
+            thenDragTo: start.withOffset(CGVector(dx: -200, dy: 20)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.3
+        )
+        let pan = try waitForPan { $0.offset > 0 }
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        let after = try readScrollPosition()
+        attachScreenshot("sideways-drag-in-the-history")
+        XCTAssertGreaterThan(pan.offset, 0, "the mostly sideways drag didn't pan: \(pan)")
+        XCTAssertEqual(after, before, "the mostly sideways drag scrolled the history")
+    }
+
     // MARK: Launch
 
-    /// Opens the seeded session on a one-pane window of the simulated server, which follows the app's size, at
-    /// the terminal width `widthPercent`, with lines that run past the widest screen.
+    /// Opens the seeded session on the simulated server, which follows the app's size, at the terminal width
+    /// `widthPercent`: `windows` one-pane windows ("window-0" on, then "window-1"), each with `scrollback` lines
+    /// that run past the widest screen.
     @MainActor
-    private func launch(widthPercent: Int) {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+    private func launch(widthPercent: Int, windows: Int = 1, scrollback: Int = 40) {
+        let windowList = (0..<windows).map { #"{"id":\#($0),"index":\#($0),"name":"window-\#($0)","panes":[\#($0)]}"# }
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = "[\(windowList.joined(separator: ","))]"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "40"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "\(scrollback)"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"] = "400"
         app.launchEnvironment["VOICEMUX_UI_TEST_TERMINAL_WIDTH"] = "\(widthPercent)"
+        app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_POSITION"] = "1"
         launchSeededSimulatorTerminal()
         if app.keyboards.firstMatch.exists {
             app.buttons["terminal.keyboard"].tap()
             _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 5)
         }
-        XCTAssertTrue(app.otherElements["terminal.screen"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
         RunLoop.current.run(until: Date().addingTimeInterval(3))
         XCTAssertTrue(element("terminal.log.events").waitForExistence(timeout: 5), "no log events probe")
     }
@@ -66,6 +147,39 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
 
     private func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any)[identifier].firstMatch
+    }
+
+    private var terminal: XCUIElement { app.otherElements["terminal.screen"].firstMatch }
+
+    /// `terminal.scroll.position`: where the pane is scrolled, "<rows above the bottom>/<rows>|<top row>".
+    @MainActor
+    private func readScrollPosition() throws -> String {
+        let probe = element("terminal.scroll.position")
+        XCTAssertTrue(probe.waitForExistence(timeout: 5), "no scroll position probe")
+        return try XCTUnwrap(probe.value as? String, "the scroll position probe has no value")
+    }
+
+    /// Drags the pane down slowly until it shows its history (rows above the bottom over 0), at most five times,
+    /// and returns the position once it rests.
+    @MainActor
+    private func scrollIntoHistory() throws -> String {
+        var position = ""
+        for _ in 0..<5 {
+            let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+            start.press(
+                forDuration: 0.05,
+                thenDragTo: start.withOffset(CGVector(dx: 0, dy: 250)),
+                withVelocity: .slow,
+                thenHoldForDuration: 0.3
+            )
+            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+            position = try readScrollPosition()
+            if (position.split(separator: "/").first.flatMap { Int($0) } ?? 0) > 0 { break }
+        }
+        XCTAssertGreaterThan(
+            position.split(separator: "/").first.flatMap { Int($0) } ?? 0, 0, "the drags didn't reach the history: \(position)"
+        )
+        return position
     }
 
     /// `terminal.pan`: the pan's offset and how far it can go.

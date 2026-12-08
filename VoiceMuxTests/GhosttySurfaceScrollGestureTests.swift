@@ -76,6 +76,12 @@ final class GhosttySurfaceScrollGestureTests: XCTestCase {
         )
     }
 
+    /// Over the screen's width a sideways drag pans the wide window; at it, the drag still switches windows.
+    func testAHorizontalDragPansOnlyOverTheScreensWidth() {
+        XCTAssertFalse(GhosttySurfacePanGesture.horizontalDragPans(widthFactor: 1))
+        XCTAssertTrue(GhosttySurfacePanGesture.horizontalDragPans(widthFactor: 1.1))
+    }
+
     func testZeroVelocityDoesNotCommitPanAxis() {
         XCTAssertFalse(GhosttySurfacePanGesture.horizontalNavigationShouldBegin(forVelocity: .zero))
         XCTAssertFalse(GhosttySurfacePanGesture.verticalScrollShouldBegin(forVelocity: .zero))

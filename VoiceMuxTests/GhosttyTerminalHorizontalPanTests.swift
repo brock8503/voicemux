@@ -42,6 +42,17 @@ final class GhosttyTerminalHorizontalPanTests: XCTestCase {
         XCTAssertEqual(pan.maxOffset, 0)
     }
 
+    /// A movement that isn't a number, as a broken touch might give, leaves the offset where it is.
+    func testPanningByANonFiniteDeltaLeavesTheOffset() {
+        let pan = GhosttyTerminalHorizontalPan()
+        pan.setRange(maxOffset: 400)
+        pan.pan(by: -100)
+        pan.pan(by: .nan)
+        pan.pan(by: .infinity)
+        pan.pan(by: -.infinity)
+        XCTAssertEqual(pan.offset, 100)
+    }
+
     func testResetReturnsToTheLeftEdge() {
         let pan = GhosttyTerminalHorizontalPan()
         pan.setRange(maxOffset: 400)

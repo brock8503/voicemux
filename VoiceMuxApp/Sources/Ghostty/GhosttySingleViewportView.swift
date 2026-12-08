@@ -497,7 +497,9 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         self.submitMouseScroll = submitMouseScroll
         self.selectionSource = selectionSource
 
-        if activePanAxis == .horizontal, !projection.canNavigateWindows {
+        // A wide window pans on one window as on many; only a window swipe needs another window to go to.
+        if activePanAxis == .horizontal, !projection.canNavigateWindows,
+           !GhosttySurfacePanGesture.horizontalDragPans(widthFactor: widthFactor) {
             resetActivePanState()
         }
         syncVisibleSurfaces()
@@ -1292,7 +1294,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         }
         defer { resetActivePanStateIfEnded(phase) }
 
-        guard visibleSurface(at: recognizer.location(in: self)) != nil
+        guard let (_, _, container) = visibleSurface(at: recognizer.location(in: self))
         else { return }
 
         if longPressOriginalPoint != nil {
@@ -1300,11 +1302,19 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         }
 
         let translation = recognizer.translation(in: self)
+        let wasLocked = activePanAxis != nil
         activePanAxis = GhosttySurfacePanGesture.axis(
             forTranslation: translation,
             currentAxis: activePanAxis
         )
-        if activePanAxis == .horizontal {
+        guard activePanAxis == .horizontal else { return }
+        if GhosttySurfacePanGesture.horizontalDragPans(widthFactor: widthFactor) {
+            // A wide window pans by the finger's movement since the last change, and the drag never scrolls the
+            // pane's history once it is sideways.
+            if !wasLocked { container.cancelVerticalScrollForHorizontalPan() }
+            horizontalPan.pan(by: translation.x)
+            recognizer.setTranslation(.zero, in: self)
+        } else {
             routeHorizontalNavigation(
                 translation: translation,
                 velocity: recognizer.velocity(in: self)
@@ -1579,6 +1589,9 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         }
         guard gestureRecognizer === panRecognizer else { return true }
         if pinchRecognizer.state == .began || pinchRecognizer.state == .changed { return false }
+        if GhosttySurfacePanGesture.horizontalDragPans(widthFactor: widthFactor) {
+            return GhosttySurfacePanGesture.sidewaysPanShouldBegin(forVelocity: panRecognizer.velocity(in: self))
+        }
         return projection.canNavigateWindows && GhosttySurfacePanGesture.surfaceContainerPanShouldBegin(
             topLevelCount: projection.windowCount,
             velocity: panRecognizer.velocity(in: self)

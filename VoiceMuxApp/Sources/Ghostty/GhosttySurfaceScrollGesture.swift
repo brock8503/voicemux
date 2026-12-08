@@ -46,7 +46,18 @@ struct GhosttySurfacePanGesture {
         velocity: CGPoint
     ) -> Bool {
         guard topLevelCount > 1 else { return false }
-        return dominantAxis(forVelocity: velocity) != .vertical
+        return sidewaysPanShouldBegin(forVelocity: velocity)
+    }
+
+    /// A drag that may yet lock sideways: anything but a plainly vertical start.
+    static func sidewaysPanShouldBegin(forVelocity velocity: CGPoint) -> Bool {
+        dominantAxis(forVelocity: velocity) != .vertical
+    }
+
+    /// Whether a sideways drag pans the window rather than switching windows: only when the terminal is wider
+    /// than the screen.
+    static func horizontalDragPans(widthFactor: CGFloat) -> Bool {
+        widthFactor > 1
     }
 
     static func verticalScrollShouldBegin(forVelocity velocity: CGPoint) -> Bool {

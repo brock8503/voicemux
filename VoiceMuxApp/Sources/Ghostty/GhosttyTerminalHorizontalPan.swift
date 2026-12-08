@@ -25,8 +25,9 @@ final class GhosttyTerminalHorizontalPan {
     }
 
     /// Pans by a finger's movement: a finger moving right shows more of the canvas's left. The user's pan
-    /// ends the following of the cursor.
+    /// ends the following of the cursor. A movement that isn't finite leaves the offset be.
     func pan(by delta: CGFloat) {
+        guard delta.isFinite else { return }
         followsCursorUntil = -.infinity
         offset = clamped(offset - delta)
     }
