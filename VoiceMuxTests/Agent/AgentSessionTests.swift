@@ -516,8 +516,10 @@ import XCTest
         // Straight to the transport, so the session's own send doesn't add a transcript item.
         try? await transport.send(text: "levels")
 
+        // The ticks come through the transport's events task a moment later.
+        let ticked = await agentWaitUntil { meterChanges == 2 }
+        XCTAssertTrue(ticked, "meter changes: \(meterChanges)")
         XCTAssertEqual(session.audioLevel, 0.7)
-        XCTAssertEqual(meterChanges, 2)
         XCTAssertEqual(sessionChanges, 0)
         sessionObservation.cancel()
         meterObservation.cancel()
