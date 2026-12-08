@@ -5145,6 +5145,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             func line(_ row: String) -> String? { row.firstMatch(of: /line (\d+)/).map { String($0.1) } }
             XCTAssertNotNil(line(beforeTop), before)
             XCTAssertEqual(line(afterTop), line(beforeTop), "the reconnected pane isn't at the lines it showed (before \(before), after \(after ?? "?"))")
+            // The other client's width came first, fitted to the screen, and this client's width came back after
+            // it, at full size.
+            let scales = logLines(of: "pane.scaled")
+            XCTAssertTrue(scales.contains { $0.contains(" columns=\(reconnectWidth ?? 0) ") }, "never at the other client's width: \(scales)")
+            XCTAssertTrue(scales.last?.contains(" scale=1.000 ") == true, "not back at this client's width: \(scales)")
             return
         }
         XCTAssertEqual(afterTop, beforeTop, "the reconnected pane isn't at the lines it showed (before \(before), after \(after ?? "?"))")

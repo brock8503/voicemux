@@ -57,16 +57,17 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
             server.scrollbackLines += server.linesPrintedWhileAway
             try? await Task.sleep(for: .seconds(3))
         }
-        continuation.yield(Data(server.greeting.utf8))
         if connection.number > 1, let wide = server.reconnectColumns {
-            // Another client owns the window's size when this one comes back, then this one's size returns.
-            let columns = server.columns
+            // Another client owns the window's size when this one comes back, so it attaches at that width. The
+            // size this client sends is held a moment, then taken, as tmux does once this client is the latest.
             server.columns = wide
+            server.clientSizeHold = .whole
             Task {
-                try? await Task.sleep(for: .milliseconds(600))
-                self.yield(self.resize(to: columns))
+                try? await Task.sleep(for: SimulatedTmuxServer.reconnectSizeReturn)
+                self.takeClientSize()
             }
         }
+        continuation.yield(Data(server.greeting.utf8))
         if connection.number > 1, server.historyComesLate {
             server.isHistoryShort = true
         }
@@ -105,7 +106,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
             Task {
                 try? await Task.sleep(for: late)
                 guard !self.finished else { return }
-                self.yield(self.server.takeClientSize())
+                self.takeClientSize()
             }
         }
         // Output tmux would send once the panes are on screen; sent late, as a shell's would be, so the
@@ -244,6 +245,13 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         }
     }
 
+    /// The windows take the size the client last sent, held until now, and the panes redraw for it.
+    private func takeClientSize() {
+        let resizes = server.resizes
+        yield(server.takeClientSize())
+        if server.resizes != resizes { redrawAfterResize() }
+    }
+
     /// The panes redraw for the windows' new size (`SimulatedTmuxServer.redrawAfterResize()`), unless they
     /// have not printed yet or the size changes again first.
     private func redrawAfterResize() {
@@ -292,10 +300,6 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
             guard !finished, generation.map({ $0 == resizeGeneration }) ?? true else { return }
             if !text.isEmpty { yield(text) }
         }
-    }
-
-    private func resize(to columns: Int) -> String {
-        server.resizeWindows(to: columns)
     }
 
     /// The connection goes, as a network drop does: the stream ends with an error and tmux keeps running.
@@ -578,6 +582,8 @@ struct SimulatedTmuxServer: Sendable {
     private(set) var alternatePanes: Set<UInt64> = []
     /// The width the windows have when a client reconnects (another client's), until this one's returns.
     var reconnectColumns: Int?
+    /// How long after a reconnect at `reconnectColumns` the windows take this client's size.
+    static let reconnectSizeReturn: Duration = .milliseconds(600)
     /// How long each printed line is; longer than `columns`, it wraps.
     var lineWidth: Int?
     /// What each line run to `lineWidth` ends with, so a test can find its last columns
