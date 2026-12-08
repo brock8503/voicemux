@@ -103,6 +103,18 @@ final class TerminalNavigationMoveTests: XCTestCase {
         XCTAssertNil(TerminalNavigationMove.correctedLevel(.panes(windowID: window8), windows: windows, panes: gone))
     }
 
+    /// Closing a window's last pane from its grid takes the window with it: the menu goes to the windows, not to a
+    /// pane list whose Split has no window to split.
+    func testClosingAWindowsLastPaneGoesToTheWindows() {
+        let grid = TerminalNavigationMenuLevel.pane(windowID: window10, paneID: pane10x1)
+        let windowGone = threeWindows.filter { $0.id != window10 }
+        let panes = layout([window8: [pane8x0]])
+        XCTAssertEqual(TerminalNavigationMove.correctedLevel(grid, windows: windowGone, panes: panes), .windows)
+        XCTAssertEqual(
+            TerminalNavigationMove.correctedLevel(.panes(windowID: window10), windows: windowGone, panes: panes), .windows
+        )
+    }
+
     // MARK: Window Move
 
     private let window9 = UUID()
@@ -143,10 +155,13 @@ final class TerminalNavigationMoveTests: XCTestCase {
         XCTAssertNil(windowTarget("4", windows: unnumbered), "a window whose own number isn't known doesn't move")
     }
 
-    /// A window's grid, or its layouts, falls back to the windows once the window is gone.
+    /// A window's grid, its layouts, or its pane list falls back to the windows once the window is gone.
     func testAWindowsGridFallsBackToTheWindowsWhenItIsGone() {
         let panes = layout([:])
-        for level in [TerminalNavigationMenuLevel.window(windowID: window10), .layout(windowID: window10)] {
+        let levels: [TerminalNavigationMenuLevel] = [
+            .window(windowID: window10), .layout(windowID: window10), .panes(windowID: window10),
+        ]
+        for level in levels {
             XCTAssertNil(TerminalNavigationMove.correctedLevel(level, windows: threeWindows, panes: panes), "\(level)")
             let gone = threeWindows.filter { $0.id != window10 }
             XCTAssertEqual(TerminalNavigationMove.correctedLevel(level, windows: gone, panes: panes), .windows, "\(level)")

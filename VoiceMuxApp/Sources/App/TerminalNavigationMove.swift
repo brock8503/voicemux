@@ -50,15 +50,16 @@ enum TerminalNavigationMove {
     }
 
     /// Where the menu belongs when it shows the grid of a pane that isn't in that window: the pane's grid in the
-    /// window it is in now, or the window's pane list when the pane is gone. A window's grid, or its layouts, goes
-    /// back to the windows once the window is gone. Nil when `level` is fine as it is.
+    /// window it is in now, or the window's pane list when the pane is gone. A window's grid, its layouts, or its pane
+    /// list goes back to the windows once the window is gone, as closing a window's last pane takes the window too.
+    /// Nil when `level` is fine as it is.
     static func correctedLevel(
         _ level: TerminalNavigationMenuLevel,
         windows: [TerminalNavigationWindow],
         panes: (UUID) -> [TerminalNavigationPane]
     ) -> TerminalNavigationMenuLevel? {
         switch level {
-        case .window(let windowID), .layout(let windowID):
+        case .window(let windowID), .layout(let windowID), .panes(let windowID):
             return windows.contains(where: { $0.id == windowID }) ? nil : .windows
         default:
             break
@@ -69,7 +70,7 @@ enum TerminalNavigationMove {
         if let home = windows.first(where: { window in panes(window.id).contains { $0.id == paneID } }) {
             return .pane(windowID: home.id, paneID: paneID)
         }
-        return .panes(windowID: windowID)
+        return windows.contains(where: { $0.id == windowID }) ? .panes(windowID: windowID) : .windows
     }
 
     /// The window and pane numbers in `text`: "W:P" or "W.P", digits only, around any whitespace. Nil for anything
