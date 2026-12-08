@@ -1056,18 +1056,21 @@ extension View {
     func ghosttyChromeGlass<S: InsettableShape>(in shape: S, isInteractive: Bool) -> some View {
         if #available(iOS 26.0, *) {
             self
-                .glassEffect(
-                    .regular
-                        .tint(GhosttyPhoneChromePalette.toolbarGlassTint)
-                        .interactive(isInteractive),
-                    in: shape
-                )
+                // The hairline is the glass's content, under the glass effect, so it grows with the glass while
+                // interactive glass is pressed. Drawn over the glass it stayed at the resting size, a second
+                // outline inside the grown edge.
                 .overlay {
                     shape.strokeBorder(
                         GhosttyPhoneChromePalette.toolbarGlassStroke,
                         lineWidth: 0.75
                     )
                 }
+                .glassEffect(
+                    .regular
+                        .tint(GhosttyPhoneChromePalette.toolbarGlassTint)
+                        .interactive(isInteractive),
+                    in: shape
+                )
                 .shadow(color: GhosttyPhoneChromePalette.toolbarGlassShadow, radius: 13, y: 7)
         } else {
             self
