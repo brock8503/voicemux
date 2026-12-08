@@ -227,8 +227,13 @@ struct PaneDocumentProbe: Equatable, CustomStringConvertible {
 
     /// The cursor row's bottom on the screen: the pane's top, the surface's place in the scroll view, the row in
     /// the surface. Nil when the frame shows no cursor.
-    var cursorBottomOnScreen: Double? {
-        guard let row = values["cursorBottom"], row >= 0 else { return nil }
+    var cursorBottomOnScreen: Double? { onScreen("cursorBottom") }
+
+    /// The bottom of the frame's lowest drawn row on the screen, nil when nothing is drawn.
+    var contentBottomOnScreen: Double? { onScreen("contentBottom") }
+
+    private func onScreen(_ key: String) -> Double? {
+        guard let row = values[key], row >= 0 else { return nil }
         return (values["screenY"] ?? 0) + (values["surfaceY"] ?? 0) - (values["offsetY"] ?? 0) + row
     }
 }
@@ -548,15 +553,20 @@ enum ComposerLayoutChecker {
     }
 
     /// 4. The cursor's row ends at or above `coverTop` (the composer's top, or the toolbar's with it closed, and
-    /// the agent's bar's).
+    /// the agent's bar's). A program that hides the terminal's cursor and draws its own has none in its frames, so
+    /// its lowest drawn row stands in for it.
     static func checkCursorVisible(document: PaneDocumentProbe, coverTop: CGFloat) -> LayoutViolation? {
-        guard let cursor = document.cursorBottomOnScreen else {
-            return LayoutViolation(invariant: .cursorVisible, detail: "the pane's frame shows no cursor: \(document)")
+        let cursor = document.cursorBottomOnScreen
+        guard let bottom = cursor ?? document.contentBottomOnScreen else {
+            return LayoutViolation(
+                invariant: .cursorVisible, detail: "the pane's frame shows no cursor and nothing drawn: \(document)"
+            )
         }
-        guard CGFloat(cursor) > coverTop + tolerance else { return nil }
+        guard CGFloat(bottom) > coverTop + tolerance else { return nil }
+        let row = cursor == nil ? "the lowest drawn row (no cursor shown)" : "the cursor's row"
         return LayoutViolation(
             invariant: .cursorVisible,
-            detail: "the cursor's row ends at \(points(cursor)), \(points(CGFloat(cursor) - coverTop)) pt under "
+            detail: "\(row) ends at \(points(bottom)), \(points(CGFloat(bottom) - coverTop)) pt under "
                 + "the cover's top \(points(coverTop)): \(document)"
         )
     }

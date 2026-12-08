@@ -1427,6 +1427,9 @@ extension SimulatedTmuxServer {
         /// does: every frame goes up over the region erasing each row, prints the lines streamed since the last frame,
         /// and draws the region again (a spinner, a box, a hint), `inkFPS` times a second.
         var inkRows: Int?
+        /// `ink_hidden_cursor`: every live region frame hides the terminal's cursor, as a program that draws its own
+        /// input line's cursor does, so the pane's frames show no cursor at all.
+        var inkHidesCursor = false
         /// `ink_fps=<n>`: the live region's frames a second.
         var inkFPS = 15
         /// `ink_stream=<n>`: numbered lines a second the live region's frames print above it.
@@ -1491,6 +1494,7 @@ extension SimulatedTmuxServer {
                 case "alternate_exit_after": alternateExitAfter = value.map { .seconds($0) }
                 case "wide_client_after": wideClientAfter = value.map { .seconds($0) }
                 case "ink_live": inkRows = value.map { max(Int($0), 5) }
+                case "ink_hidden_cursor": inkHidesCursor = true
                 case "ink_fps": inkFPS = value.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil } ?? inkFPS
                 case "ink_stream": inkStream = value ?? inkStream
                 case "alt": altProgram = parts.count > 1 ? AlternateProgram(rawValue: parts[1]) : nil
@@ -1640,7 +1644,8 @@ extension SimulatedTmuxServer {
         }
         let region = inkRegion(tick, rows: regionRows)
         liveRegions[pane] = region
-        return "%output %\(pane) " + synchronized(erase + printed + region.joined(separator: "\\015\\012")) + "\n"
+        let hide = redraw.inkHidesCursor ? "\\033[?25l" : ""
+        return "%output %\(pane) " + synchronized(hide + erase + printed + region.joined(separator: "\\015\\012")) + "\n"
     }
 
     /// The rows of a live region like Claude Code's, `rows` of them, each shorter than the windows' width so none

@@ -195,8 +195,14 @@ final class ComposerLayoutCheckerGeometryTests: XCTestCase {
         XCTAssertNil(ComposerLayoutChecker.checkCursorVisible(document: document, coverTop: 397))
         let hidden = ComposerLayoutChecker.checkCursorVisible(document: document, coverTop: 340)
         XCTAssertEqual(hidden?.invariant, .cursorVisible)
+        // A program that hides the terminal's cursor: its lowest drawn row (344 on screen) stands in for it.
         let noCursor = try XCTUnwrap(PaneDocumentProbe(documentKeyboardUp.replacingOccurrences(of: "cursorBottom=724.3", with: "cursorBottom=-1.0")))
-        XCTAssertNotNil(ComposerLayoutChecker.checkCursorVisible(document: noCursor, coverTop: 397))
+        XCTAssertNil(ComposerLayoutChecker.checkCursorVisible(document: noCursor, coverTop: 397))
+        let covered = ComposerLayoutChecker.checkCursorVisible(document: noCursor, coverTop: 330)
+        XCTAssertEqual(covered?.invariant, .cursorVisible)
+        XCTAssertTrue(covered?.detail.contains("the lowest drawn row") == true, "\(String(describing: covered))")
+        let empty = try XCTUnwrap(PaneDocumentProbe(noCursor.text.replacingOccurrences(of: "contentBottom=706.7", with: "contentBottom=-1.0")))
+        XCTAssertNotNil(ComposerLayoutChecker.checkCursorVisible(document: empty, coverTop: 397))
 
         var snapshot = cleanKeyboardUp()
         snapshot.document = PaneDocumentProbe(documentKeyboardUp.replacingOccurrences(of: "offsetY=1554.7", with: "offsetY=1484.0"))

@@ -73,6 +73,16 @@ final class SimulatedTmuxSoakConditionsTests: XCTestCase {
         XCTAssertFalse(tmux.inkRegion(1, rows: 7).joined().contains("line "), "the probe reads `line` as numbered")
     }
 
+    func testALiveRegionThatDrawsItsOwnCursorHidesTheTerminals() {
+        var tmux = server("ink_live=6,ink_fps=10,ink_stream=10,ink_hidden_cursor")
+        for tick in 0..<2 {
+            let frame = tmux.inkFrame(tick)
+            XCTAssertTrue(frame.hasPrefix("%output %0 \\033[?25l"), "frame \(tick) shows the cursor: \(frame)")
+        }
+        var shown = server("ink_live=6,ink_fps=10,ink_stream=10")
+        XCTAssertFalse(shown.inkFrame(0).contains("?25l"), "a plain live region hid the cursor")
+    }
+
     func testALiveRegionIsInItsRecaptureBelowTheLines() throws {
         var tmux = server("ink_live=6,ink_fps=10,ink_stream=10", lines: 30)
         tmux.hasPrinted = true
