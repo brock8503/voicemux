@@ -1958,11 +1958,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
         app.buttons["library.settings"].tap()
 
+        // Wholly on screen: Settings is long enough now that the row can exist half under the bottom edge, where a
+        // tap lands on the home indicator.
         let shortcuts = app.buttons["settings.shortcuts"]
-        if !shortcuts.waitForExistence(timeout: 1) {
-            scrollSettings { shortcuts.exists }
-        }
-        XCTAssertTrue(shortcuts.waitForExistence(timeout: 2))
+        XCTAssertTrue(scrollSettings { shortcuts.exists && settingsForm.frame.contains(shortcuts.frame) }, "\(shortcuts.frame)")
         shortcuts.tap()
 
         XCTAssertTrue(app.navigationBars["Shortcuts"].waitForExistence(timeout: 2))
