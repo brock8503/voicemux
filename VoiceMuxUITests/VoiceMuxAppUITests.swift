@@ -7266,7 +7266,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
     /// Goes to the current window's pane at `index` (in the menu's order) through the navigation menu.
     @MainActor
-    private func goToPane(at index: Int, file: StaticString = #filePath, line: UInt = #line) {
+    func goToPane(at index: Int, file: StaticString = #filePath, line: UInt = #line) {
         app.buttons["terminal.navigation"].tap()
         let window = app.buttons["terminal.navigation.window.window-0"]
         XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu", file: file, line: line)
