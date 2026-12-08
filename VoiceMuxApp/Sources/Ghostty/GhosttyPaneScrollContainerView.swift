@@ -14,6 +14,20 @@ struct GhosttyPaneScrollPosition: Equatable {
 }
 
 enum GhosttyPaneScrollGeometry {
+    /// The scroll state a drag's document is laid out from: the frame on screen's (`shownFrame`, the kit's
+    /// `GhosttyFrameRows.scroll`) while it and Ghostty's `live` state are both at their bottom, so rows pushed into
+    /// the history enter the document with the frame that shows them. From the live state they came a frame early
+    /// when the state had them first, or a frame late when the renderer drew them before the state was read again,
+    /// and either way the picture moved a row against the drag for a frame (soak #3/#4). Otherwise `live`: no frame's
+    /// scroll, a viewport up in the history (whose rows keep their numbers), or a resize.
+    static func dragState(
+        live: GhosttySurfaceScrollState, shownFrame: GhosttySurfaceScrollState?
+    ) -> GhosttySurfaceScrollState {
+        guard let frame = shownFrame, frame.len == live.len, live.offset >= live.maxRow, frame.offset >= frame.maxRow
+        else { return live }
+        return frame
+    }
+
     static func position(for state: GhosttySurfaceScrollState) -> GhosttyPaneScrollPosition {
         let row = min(state.offset, state.maxRow)
         let cellOffset = row == state.maxRow
@@ -726,6 +740,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 #endif
     private var rendererFrameObservation: NSKeyValueObservation?
     private var lastFrameRowsData: Data?
+    /// The scroll state the document was last laid out from mid-drag (`GhosttyPaneScrollGeometry.dragState`).
+    private var dragDocumentState: GhosttySurfaceScrollState?
     /// The reasons already logged, each once a launch, and whether any frame's rows have decoded yet: before the
     /// first does, a layer without them is a renderer that hasn't published yet, not a failure.
     private static var loggedFrameRowsFailures: Set<String> = []
@@ -1281,10 +1297,16 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         let cellHeight = cellHeight(for: surface)
         if !isActiveViewportScrollInteraction { updateGridTravel() }
         let travel = gridTravel(for: surface)
+        // Mid-drag in the tall grid, rows pushed into the history come into the document with the frame that shows
+        // them.
+        let documentState = isActiveViewportScrollInteraction && travel != nil
+            ? GhosttyPaneScrollGeometry.dragState(live: surface.scrollState, shownFrame: surface.shownFrameScrollState)
+            : surface.scrollState
+        dragDocumentState = isActiveViewportScrollInteraction ? documentState : nil
         let contentHeight = GhosttyPaneScrollGeometry.documentHeight(
             viewportHeight: viewportHeight,
             cellHeight: cellHeight,
-            state: surface.scrollState,
+            state: documentState,
             gridTravel: travel
         )
         let contentSize = CGSize(width: max(bounds.width, 1), height: contentHeight)
@@ -1630,6 +1652,13 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         // Rows pushed into the history move a rest in the grid with this frame, which draws them moved: by the scroll
         // state it was drawn at, when the kit sends it with the frame's rows (set before the frame's contents).
         surface?.rendererShowedFrame(scroll: drawnAt)
+        // Mid-drag, the frame that shows rows pushed into the history brings them into the document in its own step.
+        if isActiveViewportScrollInteraction, let surface, let laidOut = dragDocumentState,
+           tallWindowHeight != nil,
+           GhosttyPaneScrollGeometry.dragState(live: surface.scrollState, shownFrame: surface.shownFrameScrollState)
+               != laidOut {
+            synchronizeFromSurface()
+        }
         guard data != lastFrameRowsData else { return }
         lastFrameRowsData = data
         guard !isActiveViewportScrollInteraction else { return }

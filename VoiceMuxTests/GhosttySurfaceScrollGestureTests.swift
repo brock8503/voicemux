@@ -323,6 +323,30 @@ final class GhosttySurfaceScrollGestureTests: XCTestCase {
         XCTAssertEqual(events.first?.mods, .init(precision: true, momentum: .began))
     }
 
+    /// Mid-drag at the bottom, the document is laid out from the frame on screen's scroll state, so rows a streamed
+    /// line pushes into the history enter it with the frame that shows them: not before, when Ghostty's state has them
+    /// first (the old picture moved a row against the drag for a frame, soak #3/#4), and not after, when the renderer
+    /// drew them before the state was read again (the new picture did). Anything else is the live state: no frame's
+    /// scroll to go by, a viewport up in the history (its rows keep their numbers), or a resize.
+    func testADragsDocumentTakesRowsPushedIntoTheHistoryWithTheFrameThatShowsThem() {
+        let shown = GhosttySurfaceScrollState(total: 600, offset: 550, len: 50, cellOffset: 0)
+        let grown = GhosttySurfaceScrollState(total: 601, offset: 551, len: 50, cellOffset: 0)
+        XCTAssertEqual(GhosttyPaneScrollGeometry.dragState(live: grown, shownFrame: shown), shown,
+                       "the document took the pushed row before the frame that shows it")
+        XCTAssertEqual(GhosttyPaneScrollGeometry.dragState(live: shown, shownFrame: grown), grown,
+                       "the document waited for the state to take a row the frame on screen shows")
+        XCTAssertEqual(GhosttyPaneScrollGeometry.dragState(live: grown, shownFrame: grown), grown)
+        XCTAssertEqual(GhosttyPaneScrollGeometry.dragState(live: grown, shownFrame: nil), grown)
+
+        let upInTheHistory = GhosttySurfaceScrollState(total: 601, offset: 300, len: 50, cellOffset: 0.25)
+        XCTAssertEqual(GhosttyPaneScrollGeometry.dragState(live: upInTheHistory, shownFrame: shown), upInTheHistory)
+        let resized = GhosttySurfaceScrollState(total: 601, offset: 561, len: 40, cellOffset: 0)
+        XCTAssertEqual(GhosttyPaneScrollGeometry.dragState(live: resized, shownFrame: shown), resized)
+        let shownUp = GhosttySurfaceScrollState(total: 600, offset: 500, len: 50, cellOffset: 0)
+        XCTAssertEqual(GhosttyPaneScrollGeometry.dragState(live: grown, shownFrame: shownUp), grown,
+                       "a frame of the history says nothing of the bottom's rows")
+    }
+
     func testPaneScrollGeometryMapsScrollbarStateToUIKitOffset() {
         let state = GhosttySurfaceScrollState(
             total: 100,

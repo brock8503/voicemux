@@ -1410,6 +1410,9 @@ final class GhosttyManagedSurface {
     /// grid for rows pushed into the history.
     private var shownFrameScroll: GhosttySurfaceScrollState?
 
+    /// The scroll state the frame on screen was drawn at, when the kit sends it (`GhosttyFrameRows.scroll`).
+    var shownFrameScrollState: GhosttySurfaceScrollState? { shownFrameScroll }
+
     /// How long rows pushed into the history wait for a frame to show them before a rest moves without one.
     static let historyFrameFallback: TimeInterval = 0.1
 
