@@ -72,18 +72,24 @@ describe("redaction scales linearly", () => {
   ];
   const probe = (unit: string, tail: string | undefined, length: number) =>
     tail === undefined ? unit.repeat(Math.ceil(length / unit.length)) : unit + tail.repeat(length);
+  // The process's CPU time in milliseconds: a loaded machine preempts a longer scrub more often, so wall time can
+  // make a linear rule look quadratic.
+  const cpuTime = () => {
+    const { user, system } = process.cpuUsage();
+    return (user + system) / 1000;
+  };
   const best = (text: string) => {
     scrub(text);
     let fastest = Infinity;
     for (let i = 0; i < 3; i++) {
-      const started = performance.now();
+      const started = cpuTime();
       scrub(text);
-      fastest = Math.min(fastest, performance.now() - started);
+      fastest = Math.min(fastest, cpuTime() - started);
     }
     return fastest;
   };
 
-  // Four times the text in under eight times the time, where a rule that tries again from every start would
+  // Four times the text in under eight times the CPU time, where a rule that tries again from every start would
   // take sixteen; best of three, with a millisecond's floor for timer noise.
   it.each(probes.map((p) => [p[0], p] as const))("%s", (_rule, [, unit, tail]) => {
     const once = best(probe(unit, tail, 4096));
