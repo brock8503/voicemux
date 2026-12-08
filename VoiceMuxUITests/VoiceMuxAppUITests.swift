@@ -1907,7 +1907,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.buttons["library.settings"].tap()
 
         let keepScreenOn = app.switches["settings.keep-screen-on"]
-        scrollSettings { keepScreenOn.isHittable }
+        scrollSettings { isTappableInSettings(keepScreenOn) }
         XCTAssertTrue(keepScreenOn.waitForExistence(timeout: 2))
         XCTAssertEqual(keepScreenOn.label, "Keep screen on")
         XCTAssertEqual(keepScreenOn.value as? String, "0")

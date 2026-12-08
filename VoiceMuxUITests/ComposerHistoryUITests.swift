@@ -27,7 +27,7 @@ final class ComposerHistoryUITests: AgentUITestCase {
         app.buttons["library.settings"].tap()
         let link = app.buttons["settings.composer-history"]
         XCTAssertTrue(settingsForm.waitForExistence(timeout: 3))
-        scrollSettings { link.exists && link.isHittable }
+        scrollSettings { isTappableInSettings(link) }
         link.tap()
 
         let entry = app.buttons.matching(identifier: "composer-history.entry")

@@ -309,7 +309,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
 
         openSettingsFromTerminal()
         let slider = app.sliders["settings.terminal-width"]
-        XCTAssertTrue(scrollSettings { slider.isHittable }, "no terminal width slider in Settings")
+        XCTAssertTrue(scrollSettings { isTappableInSettings(slider) }, "no terminal width slider in Settings")
         let value = element("settings.terminal-width.value")
         XCTAssertTrue(value.waitForExistence(timeout: 5), "no terminal width label")
         XCTAssertEqual(value.label, "100% \u{00B7} \(columns) columns")

@@ -207,7 +207,7 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         openSettingsFromTerminal()
 
         let row = app.buttons["settings.toolbar-keys"]
-        scrollSettings { row.isHittable }
+        scrollSettings { isTappableInSettings(row) }
         row.tap()
         XCTAssertTrue(app.navigationBars["Toolbar & Composer"].waitForExistence(timeout: 3))
         XCTAssertFalse(element("settings.toolbar-keys.slot.0").exists, "tmux sets the toolbar, so no device base set")
@@ -254,7 +254,7 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         openSettingsFromTerminal()
 
         let row = app.buttons["settings.toolbar-keys"]
-        scrollSettings { row.isHittable }
+        scrollSettings { isTappableInSettings(row) }
         row.tap()
         let profile = app.buttons["settings.inputs.profile.default"]
         XCTAssertTrue(profile.waitForExistence(timeout: 3))
