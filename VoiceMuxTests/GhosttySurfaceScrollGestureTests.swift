@@ -387,6 +387,47 @@ final class GhosttySurfaceScrollGestureTests: XCTestCase {
         XCTAssertEqual(GhosttyPaneScrollGeometry.dragState(live: grown, shownFrame: shown, laidOut: shown), shown)
     }
 
+    /// Mid-drag the surface goes where the frame on screen drew its rows, not where the row the drag asked Ghostty
+    /// for would put them, when that frame was drawn a row or more away and, put there, still covers the window. A
+    /// drag crossing from the tall grid into the history asks for a row the renderer draws a frame or more later, and
+    /// the frame before it, put where the new row's would go, moved the picture 3 to 12 rows for a frame (soak seed 5,
+    /// 2026-12-08). Otherwise the surface stays where the drag puts it.
+    func testMidDragTheSurfaceGoesWhereTheFrameOnScreenDrewItsRows() {
+        let cell: CGFloat = 20
+        let surface = 100 * cell
+        let live = GhosttySurfaceScrollState(total: 967, offset: 884, len: 83, cellOffset: 0)
+        let windowTop = 899.5 * cell
+        func top(layout: CGFloat, frame: GhosttySurfaceScrollState?, live: GhosttySurfaceScrollState = live,
+                 windowTop: CGFloat = windowTop, windowRows: CGFloat = 68) -> CGFloat {
+            GhosttyPaneScrollGeometry.surfaceTop(
+                layoutTop: layout, shownFrame: frame, live: live, cellHeight: cell, surfaceHeight: surface,
+                windowTop: windowTop, windowBottom: windowTop + windowRows * cell
+            )
+        }
+        // The grid's top row is 884; the frame on screen was drawn 12 rows up, at 872, and covers the window there.
+        let drawnUp = GhosttySurfaceScrollState(total: 967, offset: 872, len: 83, cellOffset: 0)
+        XCTAssertEqual(top(layout: 884 * cell, frame: drawnUp), 872 * cell, "the frame's rows moved 12 rows for a frame")
+        // Drawn in the history part way down a row: its part of a row too.
+        let partWay = GhosttySurfaceScrollState(total: 967, offset: 872, len: 83, cellOffset: 0.5)
+        XCTAssertEqual(top(layout: 884 * cell, frame: partWay), 872.5 * cell)
+
+        // The frame on screen is the one the drag asked for, or within a row of it: where the drag puts it.
+        XCTAssertEqual(top(layout: 884 * cell, frame: live), 884 * cell)
+        let nearly = GhosttySurfaceScrollState(total: 967, offset: 883, len: 83, cellOffset: 0.6)
+        XCTAssertEqual(top(layout: 883.9 * cell, frame: nearly), 883.9 * cell)
+        // Put where its rows belong it would leave part of the window bare: where the drag puts it.
+        let followed = GhosttySurfaceScrollState(total: 979, offset: 896, len: 83, cellOffset: 0)
+        let upInTheHistory = GhosttySurfaceScrollState(total: 979, offset: 888, len: 83, cellOffset: 0)
+        XCTAssertEqual(top(layout: 888 * cell, frame: followed, live: upInTheHistory, windowTop: 888 * cell), 888 * cell,
+                       "the window's top rows were left bare")
+        // No frame's scroll, a resize, or a frame with rows the terminal no longer has (a clear): where the drag puts it.
+        XCTAssertEqual(top(layout: 884 * cell, frame: nil), 884 * cell)
+        let resized = GhosttySurfaceScrollState(total: 967, offset: 872, len: 80, cellOffset: 0)
+        XCTAssertEqual(top(layout: 884 * cell, frame: resized), 884 * cell)
+        let beforeAClear = GhosttySurfaceScrollState(total: 1200, offset: 872, len: 83, cellOffset: 0)
+        XCTAssertEqual(top(layout: 884 * cell, frame: beforeAClear), 884 * cell)
+    }
+
     func testPaneScrollGeometryMapsScrollbarStateToUIKitOffset() {
         let state = GhosttySurfaceScrollState(
             total: 100,

@@ -34,6 +34,33 @@ enum GhosttyPaneScrollGeometry {
         return frame
     }
 
+    /// Where the surface's top goes in the document mid-drag: `layoutTop`, where the drag puts it (`surfaceOrigin`, for
+    /// the row it asked Ghostty for), unless the frame on screen (`shownFrame`) was drawn a row or more from that row
+    /// and, put where its rows belong, still covers the window (`windowTop` to `windowBottom`); then there. The renderer
+    /// draws a row the drag asks for a frame or more later, and as the drag crosses from the tall grid into the history
+    /// the frame before it, put where the new row's would go, moved the picture rows for a frame. Not for a frame of
+    /// another size, or with more rows than the terminal has now: rows renumbered since it was drawn.
+    static func surfaceTop(
+        layoutTop: CGFloat,
+        shownFrame: GhosttySurfaceScrollState?,
+        live: GhosttySurfaceScrollState,
+        cellHeight: CGFloat,
+        surfaceHeight: CGFloat,
+        windowTop: CGFloat,
+        windowBottom: CGFloat
+    ) -> CGFloat {
+        guard let frame = shownFrame, frame.len == live.len, frame.total <= live.total,
+              cellHeight.isFinite, cellHeight > 0, layoutTop.isFinite
+        else { return layoutTop }
+        let drawn = position(for: frame)
+        let frameTop = (CGFloat(drawn.row) + CGFloat(drawn.cellOffset)) * cellHeight
+        let tolerance = cellHeight / 100
+        guard abs(frameTop - layoutTop) >= cellHeight - tolerance,
+              frameTop <= windowTop + tolerance, frameTop + surfaceHeight >= windowBottom - tolerance
+        else { return layoutTop }
+        return frameTop
+    }
+
     static func position(for state: GhosttySurfaceScrollState) -> GhosttyPaneScrollPosition {
         let row = min(state.offset, state.maxRow)
         let cellOffset = row == state.maxRow
@@ -1469,9 +1496,18 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         )
         // In the tall grid's region the surface stays at the grid's top row while the offset moves the window down
         // it; the slide's lift comes off on top of that.
-        let surfaceTop = GhosttyPaneScrollGeometry.surfaceOrigin(
+        var surfaceTop = GhosttyPaneScrollGeometry.surfaceOrigin(
             forContentOffsetY: offsetY, maxContentOffsetY: maxOffsetY, gridTravel: gridTravel(for: surface) ?? 0
         )
+        // Mid-drag, where the frame on screen drew its rows, when it drew them a row or more from the row the drag
+        // asked for and still covers the window there.
+        if isActiveViewportScrollInteraction, lift == 0 {
+            surfaceTop = GhosttyPaneScrollGeometry.surfaceTop(
+                layoutTop: surfaceTop, shownFrame: surface.shownFrameScrollState, live: surface.scrollState,
+                cellHeight: cellHeight(for: surface), surfaceHeight: viewportSize.height,
+                windowTop: offsetY, windowBottom: offsetY + min(max(bounds.height - coverHeight, 0), scrollWindowHeight)
+            )
+        }
         // The held redraw frame and the recovery picture stand in for the surface, so they sit where it does.
         let shown = GhosttyPaneScrollGeometry.surfaceFrameInPane(
             viewportSize: viewportSize, lift: lift + (offsetY - surfaceTop)
@@ -1739,6 +1775,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         // Rows pushed into the history move a rest in the grid with this frame, which draws them moved: by the scroll
         // state it was drawn at, when the kit sends it with the frame's rows (set before the frame's contents).
         surface?.rendererShowedFrame(scroll: drawnAt)
+        // Mid-drag the surface goes where this frame drew its rows (`GhosttyPaneScrollGeometry.surfaceTop`), with it.
+        if isActiveViewportScrollInteraction { pinSurfaceToVisibleBounds() }
         // Mid-drag, the frame that shows rows pushed into the history brings them into the document in its own step.
         if isActiveViewportScrollInteraction, let surface, let laidOut = dragDocumentState,
            GhosttyPaneScrollGeometry.dragState(
