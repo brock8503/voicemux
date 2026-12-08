@@ -54,7 +54,7 @@ struct AgentSettingsSection: View {
         if let actions {
             Section {
                 labeled("Agent ID", field: .agentID) {
-                    TextField("Agent ID", text: edited($agentID))
+                    TextField("Agent ID", text: edited($agentID), prompt: VoiceMuxAppPalette.placeholderText("Agent ID"))
                         .focused($focusedField, equals: .agentID)
                         .font(VoiceMuxFont.body)
                         .textInputAutocapitalization(.never)
@@ -64,7 +64,7 @@ struct AgentSettingsSection: View {
                 }
 
                 labeled("Token Endpoint", field: .tokenEndpoint) {
-                    TextField("https://", text: edited($tokenEndpoint))
+                    TextField("https://", text: edited($tokenEndpoint), prompt: VoiceMuxAppPalette.placeholderText("https://"))
                         .focused($focusedField, equals: .tokenEndpoint)
                         .font(VoiceMuxFont.body)
                         .keyboardType(.URL)
@@ -82,7 +82,10 @@ struct AgentSettingsSection: View {
                 }
 
                 labeled("App Secret", field: .appSecret) {
-                    SecureField(hasStoredSecret ? "Saved" : "Not set", text: edited($appSecret))
+                    SecureField(
+                        hasStoredSecret ? "Saved" : "Not set", text: edited($appSecret),
+                        prompt: VoiceMuxAppPalette.placeholderText(hasStoredSecret ? "Saved" : "Not set")
+                    )
                         .focused($focusedField, equals: .appSecret)
                         .font(VoiceMuxFont.body)
                         .textInputAutocapitalization(.never)
@@ -92,7 +95,7 @@ struct AgentSettingsSection: View {
                 }
 
                 labeled("Host Server Name", field: .hostServerName) {
-                    TextField("mac-mini", text: edited($hostServerName))
+                    TextField("mac-mini", text: edited($hostServerName), prompt: VoiceMuxAppPalette.placeholderText("mac-mini"))
                         .focused($focusedField, equals: .hostServerName)
                         .font(VoiceMuxFont.body)
                         .textInputAutocapitalization(.never)

@@ -63,4 +63,25 @@ final class ThemeShadeTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(AgentCaptionInk.contrastRatio(onShade, shade), 4.5, "\(theme) on its row shade")
         }
     }
+
+    /// A field's placeholder is plainly there on the page and on a field's darker fill, at 3:1 or more in every theme,
+    /// and still fainter than typed text, the theme's own foreground.
+    func testPlaceholdersAreVisibleAndFainterThanTextInEveryTheme() {
+        func drawn(_ color: UIColor, on surface: UIColor) -> UIColor {
+            var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+            var (sr, sg, sb, sa): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+            color.getRed(&r, green: &g, blue: &b, alpha: &a)
+            surface.getRed(&sr, green: &sg, blue: &sb, alpha: &sa)
+            return UIColor(red: r * a + sr * (1 - a), green: g * a + sg * (1 - a), blue: b * a + sb * (1 - a), alpha: 1)
+        }
+        for theme in TerminalTheme.allCases {
+            let placeholder = VoiceMuxAppPalette.placeholder.uiColor(for: theme)
+            let text = UIColor(voicemuxHex: theme.terminalForegroundHex)
+            for surface in [theme.terminalBackgroundUIColor, UIColor(voicemuxHex: ThemeShade.darker(theme.terminalBackgroundHex))] {
+                let ratio = AgentCaptionInk.contrastRatio(drawn(placeholder, on: surface), surface)
+                XCTAssertGreaterThanOrEqual(ratio, 3, "\(theme)")
+                XCTAssertLessThan(ratio, AgentCaptionInk.contrastRatio(text, surface), "\(theme): as strong as text")
+            }
+        }
+    }
 }

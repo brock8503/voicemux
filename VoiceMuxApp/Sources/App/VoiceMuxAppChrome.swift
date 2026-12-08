@@ -13,6 +13,14 @@ enum VoiceMuxAppPalette {
     static let sectionHeader = VoiceMuxAppPaletteStyle(.sectionHeader)
     static let rowIconForeground = VoiceMuxAppPaletteStyle(.rowIconForeground)
     static let rowIconSurface = VoiceMuxAppPaletteStyle(.rowIconSurface)
+    /// A field's placeholder: the theme's text, faded, where the system's placeholder grey all but vanished on a
+    /// light theme's fields (1.4 to 1.7:1 in Latte).
+    static let placeholder = VoiceMuxAppPaletteStyle(.placeholder)
+
+    /// `text` as a field's placeholder, in the theme's placeholder ink.
+    static func placeholderText(_ text: String) -> Text {
+        Text(text).foregroundStyle(placeholder)
+    }
 }
 
 struct VoiceMuxAppPaletteStyle: ShapeStyle {
@@ -24,6 +32,7 @@ struct VoiceMuxAppPaletteStyle: ShapeStyle {
         case sectionHeader
         case rowIconForeground
         case rowIconSurface
+        case placeholder
     }
 
     let role: Role
@@ -63,6 +72,9 @@ struct VoiceMuxAppPaletteStyle: ShapeStyle {
             return foreground.withAlphaComponent(0.85)
         case .rowIconSurface:
             return foreground.withAlphaComponent(0.08)
+        case .placeholder:
+            // About 3.4:1 on a field in Latte and in Mocha: plainly there, and still unlike typed text.
+            return foreground.withAlphaComponent(theme.isLight ? 0.7 : 0.5)
         }
     }
 
@@ -74,6 +86,7 @@ struct VoiceMuxAppPaletteStyle: ShapeStyle {
         case .sectionHeader: .voicemuxAppSectionHeader
         case .rowIconForeground: .voicemuxAppRowIconForeground
         case .rowIconSurface: .voicemuxAppRowIconSurface
+        case .placeholder: .placeholderText
         }
     }
 }

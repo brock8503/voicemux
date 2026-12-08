@@ -769,7 +769,7 @@ struct GhosttyComposeBar: View {
         } else if composer.draft.isEmpty {
             Text(composerPlaceholder)
                 .font(VoiceMuxFont.terminalInput)
-                .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
+                .foregroundStyle(VoiceMuxAppPalette.placeholder)
                 .padding(.leading, 4)
                 .padding(.top, 8)
                 .allowsHitTesting(false)

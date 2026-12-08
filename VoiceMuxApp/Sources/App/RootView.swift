@@ -4618,7 +4618,7 @@ struct ConnectionSetupView: View {
                 .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
 
             HStack(spacing: 8) {
-                TextField(placeholder, text: binding(for: keyPath))
+                TextField(placeholder, text: binding(for: keyPath), prompt: VoiceMuxAppPalette.placeholderText(placeholder))
                     .textInputAutocapitalization(textInputAutocapitalization)
                     .autocorrectionDisabled(autocorrectionDisabled)
                     .keyboardType(keyboardType)
@@ -4734,7 +4734,10 @@ struct ConnectionSetupView: View {
                 .font(VoiceMuxFont.font(.footnote, weight: .semibold))
                 .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
 
-            SecureField(isClosing ? "" : "Required", text: secureBinding(for: \.password))
+            SecureField(
+                isClosing ? "" : "Required", text: secureBinding(for: \.password),
+                prompt: VoiceMuxAppPalette.placeholderText(isClosing ? "" : "Required")
+            )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .multilineTextAlignment(.leading)
@@ -5181,7 +5184,8 @@ struct ConnectionSetupView: View {
 
             SecureField(
                 isClosing ? "" : "Required for encrypted keys",
-                text: secureBinding(for: \.privateKeyPassphrase)
+                text: secureBinding(for: \.privateKeyPassphrase),
+                prompt: VoiceMuxAppPalette.placeholderText(isClosing ? "" : "Required for encrypted keys")
             )
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
