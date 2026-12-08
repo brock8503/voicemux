@@ -1,5 +1,6 @@
+import CoreGraphics
+import Foundation
 import Observation
-import SwiftUI
 
 /// Where the wide terminal's window sits sideways on its canvas, which is the screen's width times the
 /// terminal width setting. The offset is in canvas points from the canvas's left edge.
@@ -32,8 +33,9 @@ final class GhosttyTerminalHorizontalPan {
     }
 
     /// Pans the least that puts the cursor's span, in canvas points, inside the view. A span wider than
-    /// the view shows its leading edge.
+    /// the view shows its leading edge. A call with a value that isn't finite leaves the offset be.
     func show(cursorMinX: CGFloat, cursorMaxX: CGFloat, viewWidth: CGFloat) {
+        guard cursorMinX.isFinite, cursorMaxX.isFinite, viewWidth.isFinite else { return }
         if cursorMaxX - cursorMinX > viewWidth || cursorMinX < offset {
             offset = clamped(cursorMinX)
         } else if cursorMaxX > offset + viewWidth {
@@ -51,9 +53,12 @@ final class GhosttyTerminalHorizontalPan {
 
     /// The part of the canvas, from 0 to 1, the view shows, for the position bar.
     func shownFraction(viewWidth: CGFloat) -> ClosedRange<CGFloat> {
-        let canvasWidth = maxOffset + viewWidth
+        let width = viewWidth.isFinite ? max(0, viewWidth) : 0
+        let canvasWidth = maxOffset + width
         guard maxOffset > 0, canvasWidth > 0 else { return 0...1 }
-        return (offset / canvasWidth)...((offset + viewWidth) / canvasWidth)
+        let lower = min(max(offset / canvasWidth, 0), 1)
+        let upper = min(max((offset + width) / canvasWidth, lower), 1)
+        return lower...upper
     }
 
     private func clamped(_ value: CGFloat) -> CGFloat {

@@ -100,4 +100,24 @@ final class GhosttyTerminalHorizontalPanTests: XCTestCase {
         let pan = GhosttyTerminalHorizontalPan()
         XCTAssertEqual(pan.shownFraction(viewWidth: 390), 0...1)
     }
+
+    func testShownFractionWithAnInvalidWidthIsAValidRange() {
+        let pan = GhosttyTerminalHorizontalPan()
+        pan.setRange(maxOffset: 390)
+        pan.pan(by: -195)
+        for width: CGFloat in [-100, .nan, .infinity] {
+            let fraction = pan.shownFraction(viewWidth: width)
+            XCTAssertEqual(fraction, 0.5...0.5)
+        }
+    }
+
+    func testShowingAnUnplaceableCursorLeavesTheOffset() {
+        let pan = GhosttyTerminalHorizontalPan()
+        pan.setRange(maxOffset: 600)
+        pan.show(cursorMinX: 500, cursorMaxX: 509, viewWidth: 390)
+        pan.show(cursorMinX: .nan, cursorMaxX: 509, viewWidth: 390)
+        pan.show(cursorMinX: 0, cursorMaxX: .infinity, viewWidth: 390)
+        pan.show(cursorMinX: 0, cursorMaxX: 9, viewWidth: .nan)
+        XCTAssertEqual(pan.offset, 119)
+    }
 }
