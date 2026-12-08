@@ -493,7 +493,8 @@ final class ComposerLayoutCheckerGeometryTests: XCTestCase {
     }
 
     /// Task 3's landscape step: the keyboard read from `app.snapshot()` is unturned, (2, 75, 162x724), so its top
-    /// of 75 failed every check. The reference check names it under its own invariant, which no wrapper can cover.
+    /// of 75 failed every check. The reference check names it under its own invariant, which only a step naming that
+    /// invariant can expect.
     func testAnUnturnedLandscapeKeyboardFrameFailsTheReferenceCheck() {
         var snapshot = cleanLandscape()
         snapshot.keyboard = CGRect(x: 2, y: 75, width: 162, height: 724)
@@ -503,6 +504,12 @@ final class ComposerLayoutCheckerGeometryTests: XCTestCase {
         }, "\(found)")
         XCTAssertTrue(LayoutInvariant.keyboardReferenceAgrees.isNeverExpected)
         XCTAssertFalse(LayoutInvariant.composerSitsOnKeyboard.isNeverExpected)
+        let gap = LayoutExpectations(
+            composerOpen: true, keyboardUp: true, toleratedFailures: [.keyboardReferenceAgrees: "the app's inset"]
+        )
+        XCTAssertTrue(gap.names(.keyboardReferenceAgrees))
+        XCTAssertFalse(gap.names(.composerSitsOnKeyboard))
+        XCTAssertFalse(landscapeKeyboardUp.names(.keyboardReferenceAgrees))
         XCTAssertNil(ComposerLayoutChecker.checkKeyboardFrameIsUpright(keyboard: CGRect(x: 75, y: 238, width: 724, height: 162), screen: landscape))
         XCTAssertNil(ComposerLayoutChecker.checkKeyboardFrameIsUpright(keyboard: keyboard, screen: screen))
     }

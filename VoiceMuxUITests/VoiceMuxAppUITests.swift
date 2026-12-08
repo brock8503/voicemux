@@ -1690,7 +1690,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attachScreenshot(named: "video-attachment-chip")
     }
 
-    private enum SolidPicture: Equatable {
+    enum SolidPicture: Equatable {
         case red, blue
 
         var color: UIColor {
@@ -1702,7 +1702,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     }
 
     /// Pastes a solid picture with the field's own Paste, as a person would.
-    private func pasteSolidPicture(_ picture: SolidPicture, into field: XCUIElement) {
+    func pasteSolidPicture(_ picture: SolidPicture, into field: XCUIElement) {
         let png = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300)).pngData { context in
             picture.color.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 400, height: 300))
@@ -1767,7 +1767,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         return solidPictureInView() == picture
     }
 
-    private func waitForCount(of query: XCUIElementQuery, toBe count: Int, timeout: TimeInterval) -> Bool {
+    func waitForCount(of query: XCUIElementQuery, toBe count: Int, timeout: TimeInterval) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if query.count == count { return true }
@@ -5815,7 +5815,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     }
 
     @discardableResult
-    private func waitForKeyboardPresence(
+    func waitForKeyboardPresence(
         _ expected: Bool,
         label: String,
         timeout: TimeInterval = 3,

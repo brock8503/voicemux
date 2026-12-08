@@ -54,7 +54,7 @@ enum LayoutInvariant: String, CaseIterable {
     case composerSitsOnKeyboard
     /// The checker's own keyboard reference: the keyboard element's frame is the screen's way up, and the app's
     /// keyboard edge (its inset) agrees with it. A disagreement means the other checks measured against a wrong
-    /// edge, so no known bug's expected failure may ever cover it (`isNeverExpected`).
+    /// edge, so no other invariant's expected failure covers it, only one a step names for it (`isNeverExpected`).
     case keyboardReferenceAgrees
     /// 2. The send, mic, + and hist row is fully on screen, above the keyboard, and hittable.
     case controlRowHittable
@@ -74,8 +74,9 @@ enum LayoutInvariant: String, CaseIterable {
     /// No `redraw.place` and no `anchor.*` event: nothing put the viewport back after a scroll to the bottom.
     case noSnapBack
 
-    /// An invariant that says whether the checks could be trusted at all, rather than anything about a bug: never
-    /// absorbed by `LayoutExpectations.knownFailures` or `toleratedFailures`.
+    /// An invariant that says whether the checks could be trusted at all, rather than anything about a bug: expected
+    /// only by a step that names it in `LayoutExpectations.knownFailures` or `toleratedFailures`, for a bug in the
+    /// app's own inset (`LayoutExpectations.names(_:)`).
     var isNeverExpected: Bool { self == .keyboardReferenceAgrees }
 }
 
@@ -103,6 +104,11 @@ struct LayoutExpectations {
     /// Invariants a known platform shortfall may fail in this state, with the reason: each wrapped in a non-strict
     /// `XCTExpectFailure`, so the step passes whether or not it fails (perf-31's gate #8, iOS 18 only).
     var toleratedFailures: [LayoutInvariant: String]
+
+    /// Whether the step expects `invariant` to fail, surely or perhaps.
+    func names(_ invariant: LayoutInvariant) -> Bool {
+        knownFailures[invariant] != nil || toleratedFailures[invariant] != nil
+    }
 
     init(
         composerOpen: Bool,

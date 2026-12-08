@@ -39,16 +39,15 @@ extension VoiceMuxUITestCase {
         // continuing, and only the unexpected ones' failure stops it.
         let continues = continueAfterFailure
         continueAfterFailure = true
-        // A check that couldn't run, or a keyboard reference in doubt, says nothing about a known bug, so it always
-        // fails as itself.
+        // A check that couldn't run says nothing about a known bug, so it always fails as itself; so does a keyboard
+        // reference in doubt, unless the step names it for a bug in the app's own inset.
         func expectable(_ violation: LayoutViolation) -> Bool {
-            !violation.isUncheckable && !violation.invariant.isNeverExpected
+            !violation.isUncheckable && (!violation.invariant.isNeverExpected || expect.names(violation.invariant))
         }
         let tolerance = XCTExpectedFailure.Options()
         tolerance.isStrict = false
         for (failures, options) in [(expect.knownFailures, XCTExpectedFailure.Options()), (expect.toleratedFailures, tolerance)] {
-            for (invariant, reason) in failures.sorted(by: { $0.key.rawValue < $1.key.rawValue })
-            where !invariant.isNeverExpected {
+            for (invariant, reason) in failures.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
                 let known = violations.filter { $0.invariant == invariant && expectable($0) }
                 XCTExpectFailure("\(step): \(reason)", options: options) {
                     for violation in known {
