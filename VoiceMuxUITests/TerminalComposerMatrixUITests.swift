@@ -192,7 +192,10 @@ extension VoiceMuxAppUITests {
         )
 
         mark = layoutMark()
-        field.typeText(" ")
+        // A word after it leaves the caret away from teh. A tap puts the caret on a word's edge, and with the caret
+        // already on that edge (just after "teh ") the tap moves nothing and iOS opens its edit menu instead: so the
+        // row never came on iOS 26.4 and 18.6 (gate of 179715b2).
+        field.typeText(" now")
         let flagged = app.descendants(matching: .any)["terminal.composer.spelling.flagged"]
         XCTAssertTrue(flagged.waitForValue("teh", timeout: 5), "underlined \(flagged.value ?? "")")
         // The field's first line, at the composer's fixed character width: the middle of teh's second letter.
