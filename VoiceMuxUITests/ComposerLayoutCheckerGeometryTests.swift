@@ -286,6 +286,13 @@ final class ComposerLayoutCheckerGeometryTests: XCTestCase {
         ]
         let expect = LayoutExpectations(composerOpen: true, keyboardUp: true)
         XCTAssertEqual(ComposerLayoutChecker.violations(in: snapshot, surface: .agent, since: mark, expect: expect), [])
+        // The drawer holding the keyboard hides the terminal's probes; its own layout is checked without them.
+        var hidden = snapshot
+        hidden.safeAreaBottom = nil
+        let alone = LayoutExpectations(
+            composerOpen: true, keyboardUp: true, allowedViewportMoves: nil, forbidsTmuxResize: false
+        )
+        XCTAssertEqual(ComposerLayoutChecker.violations(in: hidden, surface: .agent, since: mark, expect: alone), [])
         snapshot.composer = snapshot.composer?.offsetBy(dx: 0, dy: 30)
         let found = ComposerLayoutChecker.violations(in: snapshot, surface: .agent, since: mark, expect: expect)
         XCTAssertTrue(invariants(found).isSuperset(of: [.composerSitsOnKeyboard, .composerAboveKeyboard]), "\(found)")

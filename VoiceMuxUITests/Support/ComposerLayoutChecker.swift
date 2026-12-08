@@ -663,7 +663,9 @@ enum ComposerLayoutChecker {
         if let keyboard = snapshot.keyboard, let violation = checkKeyboardFrameIsUpright(keyboard: keyboard, screen: snapshot.screen) {
             violations.append(violation)
         }
-        if let keyboardTop = keyboardTop(in: snapshot) {
+        // The app's keyboard edge is the terminal screen's inset; the agent's drawer is a system sheet that the
+        // keyboard lifts by itself, and the terminal's probes are hidden behind it while it holds the keyboard.
+        if surface == .terminal, let keyboardTop = keyboardTop(in: snapshot) {
             if let inset = snapshot.safeAreaBottom {
                 if let violation = checkKeyboardInsetMatchesKeyboard(
                     insetEdge: snapshot.screen.maxY - CGFloat(inset), keyboardTop: keyboardTop,
