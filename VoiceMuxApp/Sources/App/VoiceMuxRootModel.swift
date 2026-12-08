@@ -844,6 +844,15 @@ final class VoiceMuxRootModel: ObservableObject {
                     else { throw TmuxSessionController.PaneCurrentDirectoryError.paneUnavailable }
                     return try await model.paneCurrentCommand(pane)
                 },
+                // The controller those lookups reach: a reconnect brings another runtime, and with it another.
+                connection: { [weak self] in
+                    guard let self,
+                          let session = self.activeSessions.first(where: { $0.id == id }),
+                          case .tmux(let model)? = self.terminalRuntimes[TerminalRuntimeAttemptKey(session: session)],
+                          let controller = model.session
+                    else { return nil }
+                    return ObjectIdentifier(controller)
+                },
                 read: { [dependencies] shell, limit in
                     try await dependencies.readShellHistory(for: target, shell: shell, limit: limit)
                 }

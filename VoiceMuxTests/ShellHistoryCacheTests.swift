@@ -279,6 +279,40 @@ final class ShellHistoryCacheTests: XCTestCase {
         try await waitUntil { reader.lookups == 2 }
     }
 
+    /// A session whose connection to tmux is lost isn't asked again every `retryAfter`: its screen stays mounted
+    /// behind the one shown, and its timer asked the dead controller every five seconds for as long as the app was
+    /// open. It's asked again once the session has another connection; a topology replayed from the dead one, as
+    /// the root does each time it wires the screen, isn't one.
+    func testALostConnectionIsNotAskedAgainUntilTheSessionReconnects() async throws {
+        for lost in [TmuxSessionController.PaneCurrentDirectoryError.connectionLost, .sessionUnavailable] {
+            let reader = Reader(commands: ["ls"])
+            reader.lookupError = lost
+            var clock = Date(timeIntervalSince1970: 1_000)
+            let cache = reader.cache(now: { clock })
+
+            cache.prefetch(pane)
+            try await waitUntil { cache.state(for: self.pane) == .unavailable(.failed) }
+            for _ in 0..<5 {
+                clock += ShellHistoryCache.retryAfter
+                cache.prefetch(pane, caller: .followTimer)
+                cache.prefetch(other, caller: .followTimer)
+                await Task.yield()
+            }
+            cache.keepPanes([pane, other])
+            cache.attached(to: nil)
+            cache.prefetch(pane, caller: .followTimer)
+            try await Task.sleep(for: .milliseconds(30))
+            XCTAssertEqual(reader.lookups, 1, "\(lost): asked a lost connection again")
+
+            reader.lookupError = nil
+            reader.connection = 2
+            cache.prefetch(pane, caller: .followTimer)
+            cache.prefetch(other, caller: .followTimer)
+            try await waitUntil { cache.state(for: self.pane) == .loaded(ShellHistory(shell: .zsh, entries: ["ls"])) }
+            try await waitUntil { cache.state(for: self.other) == .loaded(ShellHistory(shell: .zsh, entries: ["ls"])) }
+        }
+    }
+
     /// Prefetches held back are counted by who asked, so the next read's log names what kept asking, and the
     /// count starts over with that read.
     func testHeldBackPrefetchesAreCountedByWhoAsked() async throws {
@@ -322,6 +356,10 @@ final class ShellHistoryCacheTests: XCTestCase {
         var commands: [String]
         var shells: [TmuxPaneID: String] = [:]
         var fails = false
+        /// What asking tmux for a pane's command throws, if anything.
+        var lookupError: (any Error)?
+        /// The connection the lookups go to.
+        var connection = 1
         /// How long each read takes, after it's counted.
         var delay: Duration?
         private(set) var reads: [ShellHistoryShell] = []
@@ -340,8 +378,10 @@ final class ShellHistoryCacheTests: XCTestCase {
                 now: now,
                 paneCurrentCommand: { [unowned self] pane in
                     self.lookups += 1
+                    if let error = self.lookupError { throw error }
                     return self.shells[pane] ?? "zsh"
                 },
+                connection: { [unowned self] in self.connection },
                 read: { [unowned self] shell, limit in
                     self.reads.append(shell)
                     self.limits.append(limit)

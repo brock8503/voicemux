@@ -62,6 +62,8 @@ final class ShellHistoryCache: ObservableObject {
     private let timeout: Duration
     private let now: () -> Date
     private let paneCurrentCommand: (TmuxPaneID) async throws -> String
+    /// What `paneCurrentCommand` asks now: the session's tmux connection, nil with none.
+    private let connection: () -> AnyHashable?
     private let read: (ShellHistoryShell, Int) async throws -> ShellHistory
     @Published private var states: [TmuxPaneID: State] = [:] {
         didSet {
@@ -82,6 +84,11 @@ final class ShellHistoryCache: ObservableObject {
     private var reading: [TmuxPaneID: UUID] = [:]
     /// The tmux server the panes were read on; a different one numbers its panes from %0 again.
     private var server: TmuxServerIdentity?
+    /// The connection a lookup found lost (`connection` as it was then): no timer asks again while lookups would go
+    /// to it, since every pane would fail the same way, until the session reconnects. A screen kept mounted behind
+    /// the one shown otherwise asks its dead controller every `retryAfter` for as long as the app is open.
+    private var lost: LostConnection?
+    private struct LostConnection { let connection: AnyHashable? }
     /// Panes asked to read again while a read was under way: read again once it ends.
     private var readAgain: Set<TmuxPaneID> = []
     /// Panes whose shell has bumped `@voicemux-hist`.
@@ -94,12 +101,14 @@ final class ShellHistoryCache: ObservableObject {
         timeout: Duration = .seconds(10),
         now: @escaping () -> Date = Date.init,
         paneCurrentCommand: @escaping (TmuxPaneID) async throws -> String,
+        connection: @escaping () -> AnyHashable? = { nil },
         read: @escaping (ShellHistoryShell, Int) async throws -> ShellHistory
     ) {
         self.historyLimit = limit
         self.timeout = timeout
         self.now = now
         self.paneCurrentCommand = paneCurrentCommand
+        self.connection = connection
         self.read = read
     }
 
@@ -193,6 +202,10 @@ final class ShellHistoryCache: ObservableObject {
     /// view that asks each time it's rebuilt (as often as every frame) can't keep tmux asked back to back.
     func prefetch(_ pane: TmuxPaneID, caller: PrefetchCaller = .other) {
         guard reading[pane] == nil else { return }
+        guard !isStillLost() else {
+            suppressed[pane, default: [:]][caller, default: 0] += 1
+            return
+        }
         switch states[pane] {
         case .loaded:
             if let readAt = readAt[pane], now().timeIntervalSince(readAt) < freshFor(pane) { return }
@@ -279,6 +292,18 @@ final class ShellHistoryCache: ObservableObject {
             .union(keepsKeyWhileRereading)
     }
 
+    /// Whether lookups would still go to the connection found lost; once the session has another, they're asked
+    /// again.
+    private func isStillLost() -> Bool {
+        guard let lost else { return false }
+        guard connection() == lost.connection else {
+            self.lost = nil
+            VoiceMuxLog.info(.terminal, "shellHistory.reconnected")
+            return false
+        }
+        return true
+    }
+
     private func forget(_ panes: Set<TmuxPaneID>) {
         for pane in panes {
             delayedRefreshes.removeValue(forKey: pane)?.cancel()
@@ -332,6 +357,7 @@ final class ShellHistoryCache: ObservableObject {
             guard isCurrent else { return .forgotten }
             VoiceMuxLog.log(Self.shellLookupFailureLevel(error), .terminal, "shellHistory.shellLookupFailed", pairs: [],
                             error: error)
+            if Self.losesConnection(error) { lost = LostConnection(connection: connection()) }
             failed(pane)
             return .done
         }
@@ -373,6 +399,14 @@ final class ShellHistoryCache: ObservableObject {
     /// session attaches) is routine, so it's debug; anything else is an error.
     nonisolated static func shellLookupFailureLevel(_ error: any Error) -> VoiceMuxLogLevel {
         (error as? TmuxSessionController.PaneCurrentDirectoryError) == .paneUnavailable ? .debug : .error
+    }
+
+    /// Whether a failed lookup of a pane's shell means the session's connection to tmux is gone, not just the pane.
+    nonisolated static func losesConnection(_ error: any Error) -> Bool {
+        switch error as? TmuxSessionController.PaneCurrentDirectoryError {
+        case .connectionLost?, .sessionUnavailable?: true
+        default: false
+        }
     }
 
     /// `operation`'s result, or `TimedOut` once `timeout` passes without one.
