@@ -170,6 +170,7 @@ struct AgentVoiceView: View {
                     menu.view(
                         Binding(get: { level }, set: { menuLevel = $0 }),
                         proxy.size.height - menuTop - 8,
+                        proxy.size.width,
                         menuSource == .menu,
                         { closeMenu() }
                     )

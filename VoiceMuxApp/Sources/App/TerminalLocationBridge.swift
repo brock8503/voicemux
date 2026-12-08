@@ -13,9 +13,9 @@ import SwiftUI
     /// or pane in it acts on the screen underneath.
     struct Menu {
         let level: (GhosttyLocationTitlePart) -> TerminalNavigationMenuLevel?
-        /// The menu: its level, the most height it may take, whether it opens at the top of its level, and what
-        /// closes it.
-        let view: (Binding<TerminalNavigationMenuLevel>, CGFloat, Bool, @escaping () -> Void) -> AnyView
+        /// The menu: its level, the most height it may take, the width it is shown in, whether it opens at the top
+        /// of its level, and what closes it.
+        let view: (Binding<TerminalNavigationMenuLevel>, CGFloat, CGFloat, Bool, @escaping () -> Void) -> AnyView
     }
 
     /// "session › window › pane" of the screen on show; nil without one (Home).

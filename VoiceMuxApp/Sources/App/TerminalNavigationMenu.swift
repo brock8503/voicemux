@@ -393,11 +393,14 @@ struct TerminalNavigationMenu: View {
     let onClose: () -> Void
     /// The most height the menu may take, so it never reaches the toolbar, which the keyboard pushes up.
     var maxHeight: CGFloat = .infinity
+    /// The width the menu is shown in: it takes that less 16 points a side, between 280 and 420 points.
+    var availableWidth: CGFloat
     /// Whether the level it opens on starts at its top rather than at the current row: as the navigation
     /// button opens it. Every level the user moves to after starts at the current row.
     var opensAtTop = false
 
     @State private var hasMovedLevel = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var rename: RenameRequest?
     @State private var renameText = ""
@@ -418,7 +421,29 @@ struct TerminalNavigationMenu: View {
         let confirmation: GhosttyCloseConfirmation
     }
 
-    static let width: CGFloat = 340
+    /// The menu's width in `available` points: 16 points clear of each side, at least 280 points (three tiles of a
+    /// grid a row) and at most 420 (five).
+    static func width(available: CGFloat) -> CGFloat {
+        min(420, max(280, available - 32))
+    }
+
+    private var width: CGFloat { Self.width(available: availableWidth) }
+
+    /// The grid header's title grows with the text size up to headline's largest size short of the accessibility
+    /// sizes; past it the title would crowd the tiles under the header's fixed height.
+    static let maxGridHeaderPointSize: CGFloat = 23
+
+    /// The grid header's size for headline at `size`: the text size's, up to `maxGridHeaderPointSize`.
+    static func gridHeaderPointSize(_ size: CGFloat) -> CGFloat {
+        min(size, maxGridHeaderPointSize)
+    }
+
+    private var gridHeaderFont: Font {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
+        let size = VoiceMuxFont.uiFont(.headline, weight: .semibold, compatibleWith: traits).pointSize
+        return VoiceMuxFont.fixed(Self.gridHeaderPointSize(size), weight: .semibold)
+    }
+
     static let rowHeight: CGFloat = 58
     static let iconColumn: CGFloat = 48
     static let indicatorColumn: CGFloat = 16
@@ -446,7 +471,7 @@ struct TerminalNavigationMenu: View {
             // Its rows scroll in what's left below the header, at most 420.
             .frame(maxHeight: max(Self.rowHeight, min(420, maxHeight - Self.headerHeight)))
         }
-        .frame(width: Self.width)
+        .frame(width: width)
         .fixedSize(horizontal: false, vertical: true)
         // A tap on the menu that misses its controls stays in the menu, instead of reaching the tap catcher behind
         // it, which closes the menu.
@@ -499,10 +524,7 @@ struct TerminalNavigationMenu: View {
         // The level's name centered over the rows; the back chevron alone on the leading side, since the
         // terminal's title already says where the user is, and Home on the trailing side on every level. The servers,
         // the top level, have Settings where back would be.
-        Text(levelTitle)
-            .font(VoiceMuxFont.font(.caption, weight: .semibold))
-            .textCase(.uppercase)
-            .foregroundStyle(.secondary)
+        headerTitle
             .frame(maxWidth: .infinity)
             .padding(.horizontal, Self.headerButtonWidth)
             .padding(.top, 6)
@@ -520,6 +542,45 @@ struct TerminalNavigationMenu: View {
             .overlay(alignment: .trailing) {
                 headerButton("house", edge: .trailing, label: "Home", identifier: "terminal.navigation.home", action: goHome)
             }
+    }
+
+    /// A list's name in small capitals; a grid's "N: title", the number in the index column's ink.
+    @ViewBuilder
+    private var headerTitle: some View {
+        if let grid = gridHeader {
+            HStack(spacing: 0) {
+                if let index = grid.index {
+                    Text("\(index): ")
+                        .foregroundStyle(.secondary)
+                        .opacity(0.7)
+                        .monospacedDigit()
+                }
+                Text(grid.title)
+            }
+            .font(gridHeaderFont)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(grid.index.map { "\($0): \(grid.title)" } ?? grid.title)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("terminal.navigation.menu.header")
+        } else {
+            Text(levelTitle)
+                .font(VoiceMuxFont.font(.caption, weight: .semibold))
+                .textCase(.uppercase)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// A grid level's header: the item's tmux number, when known, and its title.
+    private var gridHeader: (index: Int?, title: String)? {
+        switch level {
+        case .pane(let windowID, let paneID):
+            let pane = topology.panes(windowID).first { $0.id == paneID }
+            return (pane?.index, pane?.title ?? "Pane")
+        default:
+            return nil
+        }
     }
 
     /// How far in from the menu's edge a header button takes taps: well past its glyph, so a thumb that lands
@@ -594,7 +655,7 @@ struct TerminalNavigationMenu: View {
         case .panes(let windowID):
             paneRows(windowID)
         case .pane(let windowID, let paneID):
-            paneActionRows(windowID: windowID, paneID: paneID)
+            paneGrid(windowID: windowID, paneID: paneID)
         }
     }
 
@@ -719,28 +780,25 @@ struct TerminalNavigationMenu: View {
         )
     }
 
-    @ViewBuilder
-    private func paneActionRows(windowID: UUID, paneID: UUID) -> some View {
+    private func paneGrid(windowID: UUID, paneID: UUID) -> some View {
         let pane = topology.panes(windowID).first { $0.id == paneID }
-        TerminalNavigationActionRow(identifier: "terminal.navigation.pane-action.open", systemImage: "arrow.right.to.line", title: "Go to Pane") {
-            onClose(); topology.selectWindow(windowID); topology.selectPane(paneID)
-        }
         let zoomed = pane?.isCurrent == true && topology.isPaneZoomed
-        TerminalNavigationActionRow(
-            identifier: "terminal.navigation.pane-action.zoom",
-            systemImage: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-            title: zoomed ? "Unzoom" : "Zoom"
-        ) {
-            onClose(); topology.selectWindow(windowID); topology.selectPane(paneID); topology.zoomPane(paneID, !zoomed)
-        }
-        if let field = pane?.renameField {
-            TerminalNavigationActionRow(identifier: "terminal.navigation.pane-action.rename", systemImage: "pencil", title: "Rename") {
+        let tiles = pane.map { TerminalNavigationGrids.paneTiles($0, isZoomed: zoomed) } ?? []
+        return TerminalNavigationTileGrid(tiles: tiles, menuWidth: width) { action in
+            switch action {
+            case .goTo:
+                onClose(); topology.selectWindow(windowID); topology.selectPane(paneID)
+            case .zoom, .unzoom:
+                onClose(); topology.selectWindow(windowID); topology.selectPane(paneID); topology.zoomPane(paneID, action == .zoom)
+            case .rename:
+                guard let field = pane?.renameField else { return }
                 renameText = field.name
                 rename = RenameRequest(target: .pane(paneID), title: "Rename Pane", placeholder: field.placeholder)
+            case .close:
+                askClose(.pane(paneID, windowID: windowID), pane?.closeConfirmation)
+            default:
+                break
             }
-        }
-        TerminalNavigationActionRow(identifier: "terminal.navigation.pane-action.close", systemImage: "xmark", title: "Close Pane", isDestructive: true) {
-            askClose(.pane(paneID, windowID: windowID), pane?.closeConfirmation)
         }
     }
 
@@ -973,43 +1031,6 @@ private struct TerminalNavigationAgentDotsView: View {
             }
         }
         .accessibilityHidden(true)
-    }
-}
-
-private struct TerminalNavigationActionRow: View {
-    let identifier: String
-    let systemImage: String
-    let title: String
-    var detail: String? = nil
-    var isDestructive = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 0) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(width: TerminalNavigationMenu.iconColumn)
-                Color.clear.frame(width: TerminalNavigationMenu.indicatorColumn)
-                Text(title)
-                    .font(VoiceMuxFont.font(.body))
-                    .padding(.leading, 6)
-                if let detail {
-                    Text(detail)
-                        .font(VoiceMuxFont.font(.caption))
-                        .foregroundStyle(.secondary)
-                        .padding(.leading, 6)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(isDestructive ? AnyShapeStyle(Color.red) : AnyShapeStyle(.tint))
-            .frame(height: TerminalNavigationMenu.rowHeight)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(identifier)
-        .overlay(alignment: .top) { TerminalNavigationDivider() }
     }
 }
 

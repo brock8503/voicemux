@@ -1,0 +1,163 @@
+import SwiftUI
+import UIKit
+
+/// What a tile in one of the menu's action grids does.
+enum TerminalNavigationAction: Hashable {
+    case goTo, zoom, unzoom, rename, move, close
+    case newWindow, detachOthers
+    case splitRight, splitDown, layout
+    case preset(TmuxSessionController.LayoutPreset)
+}
+
+/// One tile of an action grid: a large icon over a short label, 72 points square.
+struct TerminalNavigationTile: Identifiable, Equatable {
+    let action: TerminalNavigationAction
+    let title: String
+    let systemImage: String
+    let identifier: String
+    /// Off, the tile stays in its place, dimmed, so the grid keeps its shape.
+    var isEnabled = true
+    var isDestructive = false
+    /// What VoiceOver reads: the title with the thing it acts on, "Close pane", where the tile shows "Close".
+    var accessibilityLabel: String
+
+    init(
+        action: TerminalNavigationAction, title: String, systemImage: String, identifier: String,
+        isEnabled: Bool = true, isDestructive: Bool = false, accessibilityLabel: String? = nil
+    ) {
+        self.action = action
+        self.title = title
+        self.systemImage = systemImage
+        self.identifier = identifier
+        self.isEnabled = isEnabled
+        self.isDestructive = isDestructive
+        self.accessibilityLabel = accessibilityLabel ?? title
+    }
+
+    var id: String { identifier }
+
+    static let size: CGFloat = 72
+    static let spacing: CGFloat = 8
+    /// The grid's inset from the menu's edges.
+    static let inset: CGFloat = 12
+    static let maxLines = 2
+    /// The label's inset from the tile's sides, and the width it wraps in.
+    static let labelInset: CGFloat = 4
+    static var labelWidth: CGFloat { size - 2 * labelInset }
+    /// The label grows with the text size up to this, the size at which the longest word still fits on one line of
+    /// a 72 point tile; past it the label would break words or spill out of the tile.
+    static let maxLabelPointSize: CGFloat = 17
+
+    /// The label's size for caption2 at `size`: the text size's, up to `maxLabelPointSize`.
+    static func labelPointSize(_ size: CGFloat) -> CGFloat {
+        min(size, maxLabelPointSize)
+    }
+}
+
+/// The contents and the column math of the menu's action grids.
+enum TerminalNavigationGrids {
+    /// How many 72 point tiles fit a row of a menu `menuWidth` wide: 3 on the smallest phone, 4 on a phone held
+    /// upright, 5 in landscape at the menu's 420 point cap.
+    static func columns(menuWidth: CGFloat) -> Int {
+        let tile = TerminalNavigationTile.self
+        return max(1, Int((menuWidth - 2 * tile.inset + tile.spacing) / (tile.size + tile.spacing)))
+    }
+
+    /// A pane's actions: Go to, Zoom (Unzoom when `isZoomed`), Rename, Move and Close.
+    static func paneTiles(_ pane: TerminalNavigationPane, isZoomed: Bool) -> [TerminalNavigationTile] {
+        func id(_ name: String) -> String { "terminal.navigation.pane-action.\(name)" }
+        let tiles = [
+            TerminalNavigationTile(action: .goTo, title: "Go to", systemImage: "arrow.right.to.line", identifier: id("open")),
+            isZoomed
+                ? TerminalNavigationTile(
+                    action: .unzoom, title: "Unzoom", systemImage: "arrow.down.right.and.arrow.up.left", identifier: id("zoom")
+                )
+                : TerminalNavigationTile(
+                    action: .zoom, title: "Zoom", systemImage: "arrow.up.left.and.arrow.down.right", identifier: id("zoom")
+                ),
+            TerminalNavigationTile(
+                action: .rename, title: "Rename", systemImage: "pencil", identifier: id("rename"),
+                isEnabled: pane.renameField != nil
+            ),
+            TerminalNavigationTile(
+                action: .move, title: "Move", systemImage: "rectangle.portrait.and.arrow.right", identifier: id("move"),
+                isEnabled: false
+            ),
+            TerminalNavigationTile(
+                action: .close, title: "Close", systemImage: "xmark", identifier: id("close"), isDestructive: true
+            ),
+        ]
+        return tiles.map { tile in
+            var named = tile
+            named.accessibilityLabel = "\(tile.title) pane"
+            return named
+        }
+    }
+}
+
+/// An action grid: as many tiles a row as the menu's width fits, the grid centred and a short last row left-aligned
+/// under it.
+struct TerminalNavigationTileGrid: View {
+    let tiles: [TerminalNavigationTile]
+    let menuWidth: CGFloat
+    let perform: (TerminalNavigationAction) -> Void
+
+    var body: some View {
+        let count = min(TerminalNavigationGrids.columns(menuWidth: menuWidth), max(tiles.count, 1))
+        let columns = Array(
+            repeating: GridItem(.fixed(TerminalNavigationTile.size), spacing: TerminalNavigationTile.spacing),
+            count: count
+        )
+        LazyVGrid(columns: columns, alignment: .leading, spacing: TerminalNavigationTile.spacing) {
+            ForEach(tiles) { tile in
+                TerminalNavigationTileView(tile: tile) { perform(tile.action) }
+            }
+        }
+        .frame(width: CGFloat(count) * TerminalNavigationTile.size + CGFloat(count - 1) * TerminalNavigationTile.spacing)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 4)
+        .padding(.bottom, TerminalNavigationTile.inset)
+    }
+}
+
+private struct TerminalNavigationTileView: View {
+    let tile: TerminalNavigationTile
+    let action: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// caption2 at the text size, as `VoiceMuxFont` sets it, held to the size a tile's label fits at.
+    private var labelSize: CGFloat {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
+        return TerminalNavigationTile.labelPointSize(VoiceMuxFont.uiFont(.caption2, compatibleWith: traits).pointSize)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Image(systemName: tile.systemImage)
+                    .font(.system(size: 22, weight: .semibold))
+                    .frame(height: 24)
+                Text(tile.title)
+                    .font(VoiceMuxFont.fixed(labelSize, weight: .medium))
+                    .lineLimit(TerminalNavigationTile.maxLines)
+                    .minimumScaleFactor(0.7)
+                    .multilineTextAlignment(.center)
+                    .frame(width: TerminalNavigationTile.labelWidth)
+            }
+            .foregroundStyle(tile.isDestructive ? AnyShapeStyle(Color.red) : AnyShapeStyle(.tint))
+            .frame(width: TerminalNavigationTile.size, height: TerminalNavigationTile.size)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(!tile.isEnabled)
+        .opacity(tile.isEnabled ? 1 : 0.45)
+        .accessibilityLabel(tile.accessibilityLabel)
+        .accessibilityIdentifier(tile.identifier)
+        // The label stops growing at the accessibility text sizes; a long press shows it large, as a tab bar's do.
+        .accessibilityShowsLargeContentViewer {
+            Label(tile.title, systemImage: tile.systemImage)
+        }
+    }
+}

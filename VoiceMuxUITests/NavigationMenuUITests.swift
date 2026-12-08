@@ -477,6 +477,51 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
                        "the pane stayed after confirming: \(rows.count) of \(before)")
     }
 
+    /// A pane's actions are a grid of tiles in a menu 16 points clear of the screen's sides: four a row on a phone
+    /// held upright, Close starting the next row under Go to. At the largest text size the labels still fit.
+    func testThePaneGridFlowsItsTilesAtTheMenusWidth() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]}]"#
+
+        func openFirstPanesGrid() {
+            launchSeededSimulatorTerminal()
+            app.buttons["terminal.navigation"].tap()
+            let window = app.buttons["terminal.navigation.window.window-0"]
+            XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
+            window.tap()
+            let rows = app.buttons.matching(NSPredicate(
+                format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
+            ))
+            XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 3), "no panes in the menu")
+            rows.element(boundBy: 0).tap()
+        }
+
+        openFirstPanesGrid()
+        let tiles = ["open", "zoom", "rename", "move", "close"].map { app.buttons["terminal.navigation.pane-action.\($0)"] }
+        XCTAssertTrue(tiles[0].waitForExistence(timeout: 3), "no pane grid")
+        for tile in tiles { XCTAssertTrue(tile.exists, tile.identifier) }
+        XCTAssertFalse(tiles[3].isEnabled, "Move is off until a pane can be moved")
+        XCTAssertTrue(app.descendants(matching: .any)["terminal.navigation.menu.header"].exists, "no grid header")
+
+        let screen = app.windows.firstMatch.frame.width
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"].frame
+        XCTAssertEqual(menu.width, min(420, max(280, screen - 32)), accuracy: 1, "menu \(menu) on a \(screen) pt screen")
+        if screen >= 375, screen < 500 {
+            for tile in tiles[1...3] {
+                XCTAssertEqual(tile.frame.minY, tiles[0].frame.minY, accuracy: 1, "\(tile.identifier) left the first row")
+            }
+            XCTAssertGreaterThan(tiles[4].frame.minY, tiles[0].frame.maxY, "Close didn't start the next row")
+            XCTAssertEqual(tiles[4].frame.minX, tiles[0].frame.minX, accuracy: 1, "Close isn't under Go to")
+        }
+        attach(app.screenshot(), name: "pane-grid")
+
+        app.terminate()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        openFirstPanesGrid()
+        XCTAssertTrue(tiles[4].waitForExistence(timeout: 3), "no pane grid at the largest text size")
+        attach(app.screenshot(), name: "pane-grid-largest-text")
+    }
+
     /// With a menu open, another part of the title swaps it at once; the part that opened it closes it.
     func testAnotherTitlePartSwapsTheOpenMenu() {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =

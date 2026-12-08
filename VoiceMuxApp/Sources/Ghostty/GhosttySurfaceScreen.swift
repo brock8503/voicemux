@@ -1145,13 +1145,14 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     if level != nil { prepareNavigationMenu() }
                     return level
                 },
-                view: { level, maxHeight, opensAtTop, onClose in
+                view: { level, maxHeight, availableWidth, opensAtTop, onClose in
                     AnyView(TerminalNavigationMenu(
                         context: navigationContext(),
                         topology: navigationTopology,
                         level: level,
                         onClose: onClose,
                         maxHeight: maxHeight,
+                        availableWidth: availableWidth,
                         opensAtTop: opensAtTop
                     ))
                 }
@@ -2570,6 +2571,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         proxy.size.height,
                         (agentSheetEdge?.top).map { $0 - proxy.frame(in: .global).minY } ?? .infinity
                     ) - 56 - 8,
+                    availableWidth: proxy.size.width,
                     opensAtTop: navigationMenuSource == .menu
                 )
                 // Asks tmux again every two seconds while open, so the panes' agent dots follow their agents.
