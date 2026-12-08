@@ -37,6 +37,10 @@ struct GhosttyCompositeViewportView: View {
     /// How far the keyboard and the composer cover this screen's terminal above its bottom edge, for the panes'
     /// slide (`GhosttyTerminalCoverModel.paneCover`).
     var coverHeight: CGFloat = 0
+    /// The terminal width setting's factor: how many screens wide the panes may lay out before they are fitted.
+    var widthFactor: CGFloat = 1
+    /// The screen's pan of a terminal wider than the screen; nil leaves the viewport a pan of its own, at rest.
+    var horizontalPan: GhosttyTerminalHorizontalPan? = nil
 
     var body: some View {
         GhosttyCompositeViewportRepresentable(
@@ -56,7 +60,9 @@ struct GhosttyCompositeViewportView: View {
             submitMousePosition: submitMousePosition,
             submitMouseScroll: submitMouseScroll,
             selectionSource: selectionSource,
-            coverHeight: coverHeight
+            coverHeight: coverHeight,
+            widthFactor: widthFactor,
+            horizontalPan: horizontalPan
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -71,6 +77,9 @@ struct GhosttyKeptTerminalView: View {
     let onTap: (_ shouldShowKeyboard: Bool) -> Void
     /// The screen's cover, as for its own viewport (`GhosttyCompositeViewportView.coverHeight`).
     var coverHeight: CGFloat = 0
+    /// The screen's width factor and pan, as for its own viewport, so the kept panes sit where the live ones did.
+    var widthFactor: CGFloat = 1
+    var horizontalPan: GhosttyTerminalHorizontalPan? = nil
 
     var body: some View {
         GhosttyCompositeViewportRepresentable(
@@ -88,6 +97,8 @@ struct GhosttyKeptTerminalView: View {
             submitMouseScroll: nil,
             selectionSource: nil,
             coverHeight: coverHeight,
+            widthFactor: widthFactor,
+            horizontalPan: horizontalPan,
             reclaimsSurfaces: true
         )
         .accessibilityIdentifier("terminal.keptTerminal")
@@ -115,6 +126,8 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
     let submitMouseScroll: ((UUID, GhosttySurfaceMouseScrollEvent) -> GhosttyMouseInputSubmissionOutcome)?
     let selectionSource: GhosttyTerminalSelectionSource?
     let coverHeight: CGFloat
+    let widthFactor: CGFloat
+    let horizontalPan: GhosttyTerminalHorizontalPan?
     /// Takes back pane views another viewport removes while handing them over, as the kept terminal's panes
     /// leave the screen's own viewport in the same update that shows them here.
     var reclaimsSurfaces = false
@@ -133,6 +146,8 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
         view.updateSeparatorColor(terminalTheme.terminalCompositeSeparatorUIColor)
         view.updateLinkColor(terminalTheme.terminalLinkUIColor)
         view.onImageTap = onImageTap
+        view.widthFactor = widthFactor
+        if let horizontalPan { view.horizontalPan = horizontalPan }
         view.update(
             projection: projection,
             surfaceLookup: surfaceLookup,
@@ -183,6 +198,26 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         }
     }
     private var coverChangedAt: TimeInterval = 0
+    /// The terminal width setting's factor (`GhosttyCompositeViewportLayout`'s `widthFactor`).
+    var widthFactor: CGFloat = 1 {
+        didSet {
+            guard widthFactor != oldValue else { return }
+            setNeedsLayout()
+        }
+    }
+    /// Where a window wider than the screen sits sideways. Each layout sets how far it can pan, and a change of
+    /// its offset lays the panes out again: their frames move, their sizes and tmux's don't.
+    var horizontalPan = GhosttyTerminalHorizontalPan() {
+        didSet {
+            guard horizontalPan !== oldValue else { return }
+            isObservingPan = false
+            setNeedsLayout()
+        }
+    }
+    /// Whether a change of the pan's offset is already watched for (`observedPanOffset`).
+    private var isObservingPan = false
+    /// The focused pane the pan was last at; showing another sends the pan back to the window's left edge.
+    private var panSurfaceID: UUID?
     /// The scale the panes were last fitted at (`noteFitScale`).
     private var lastFitScale: CGFloat = 1
     private var containersBySurfaceID: [UUID: GhosttyPaneScrollContainerView] = [:]
@@ -436,6 +471,10 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         if projection.isServerZoomed != self.projection.isServerZoomed, !pinchActive {
             pinchZoomGesture.observeZoomChange()
         }
+        if let focused = projection.focusedSurfaceID, focused != panSurfaceID {
+            panSurfaceID = focused
+            horizontalPan.reset()
+        }
         self.projection = projection
         self.surfaceLookup = surfaceLookup
         self.trackpadDriver = trackpadDriver
@@ -631,22 +670,38 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             ? GhosttyRuntimeTrace.nowNanos()
             : nil
         let inks = GhosttyPaneLinesUIView.Inks(separator: separatorColor, focus: VoiceMuxAccent.uiFill)
+        let panOffset = observedPanOffset()
+        func makeLayout(panOffset: CGFloat) -> GhosttyCompositeViewportLayout? {
+            guard let grid = projection.windowGrid, let cell = projection.cellMetrics else { return nil }
+            return GhosttyCompositeViewportLayout(
+                bounds: bounds,
+                grid: grid,
+                cellMetrics: cell,
+                gridShift: TerminalTopOverscan.gridShift(
+                    cellHeight: CGFloat(cell.pixelHeight) / CGFloat(cell.contentScale),
+                    scale: CGFloat(cell.contentScale)
+                ),
+                widthFactor: widthFactor,
+                panOffset: panOffset
+            )
+        }
         guard let grid = projection.windowGrid,
               let cell = projection.cellMetrics,
-              let layout = GhosttyCompositeViewportLayout(
-                  bounds: bounds,
-                  grid: grid,
-                  cellMetrics: cell,
-                  gridShift: TerminalTopOverscan.gridShift(
-                      cellHeight: CGFloat(cell.pixelHeight) / CGFloat(cell.contentScale),
-                      scale: CGFloat(cell.contentScale)
-                  )
-              )
+              var layout = makeLayout(panOffset: panOffset)
         else {
             linesView.update(lines: [], layout: nil, inks: inks)
             outlineView.update(stroke: nil, color: inks.focus)
             resizeHandlesView.update(projection: .empty, origin: .zero, cellSize: .zero, enabled: false)
             return
+        }
+        // At the screen's width nothing pans, even the half point a grid may run past the bounds unfitted.
+        let panRange = widthFactor > 1 ? layout.maxPanOffset : 0
+        if horizontalPan.maxOffset != panRange {
+            horizontalPan.setRange(maxOffset: panRange)
+            // A smaller range (a turn, a lower width) pulls the offset in; lay out at it now, not a pass later.
+            if horizontalPan.offset != panOffset, let clamped = makeLayout(panOffset: horizontalPan.offset) {
+                layout = clamped
+            }
         }
         var changed = false
         // Pane frames are exact cell geometry. A layout pass can run inside another animation,
@@ -703,6 +758,22 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         }
     }
 
+    /// The pan's offset for this layout. A change of it lays the panes out again; the pan is watched from the
+    /// first read until the change, then again from the layout that follows.
+    private func observedPanOffset() -> CGFloat {
+        let pan = horizontalPan
+        guard !isObservingPan else { return pan.offset }
+        isObservingPan = true
+        return withObservationTracking { pan.offset } onChange: { [weak self, weak pan] in
+            // The pan is the main actor's; this runs as its offset is set.
+            MainActor.assumeIsolated {
+                guard let self, let pan, self.horizontalPan === pan else { return }
+                self.isObservingPan = false
+                self.setNeedsLayout()
+            }
+        }
+    }
+
     /// For UI tests: a point at the bottom of the lowest pane's surface, so a test can see where the terminal
     /// ends against the screen's bottom edge. Its value is the row height, so a test can tell where the row
     /// boundaries fall. Debug builds only, as the screen's other probes.
@@ -723,7 +794,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     /// screen's own viewport has them, not the kept terminal's, so each is on screen once.
     private func placeRedrawProbes() {
         guard !reclaimsSurfaces else { return }
-        var probes = [paneRowsProbe, paneDocumentProbe, logEventsProbe]
+        var probes = [paneRowsProbe, paneDocumentProbe, logEventsProbe, panProbe]
         if GhosttyScrollFrameProbe.isEnabled {
             probes.append(scrollOracleProbe)
             GhosttyScrollFrameProbe.shared.start { [weak self] in self?.focusedContainer }
@@ -752,6 +823,12 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     private lazy var paneDocumentProbe = GhosttyTestingProbeView(
         identifier: "terminal.pane.document", label: "Pane document"
     ) { [weak self] in self?.focusedContainer?.testingDocumentDescription ?? "" }
+
+    /// The pan's offset and how far it can go, in whole points: "<offset>/<maxOffset>".
+    private lazy var panProbe = GhosttyTestingProbeView(identifier: "terminal.pan", label: "Pan") { [weak self] in
+        guard let pan = self?.horizontalPan else { return "" }
+        return "\(Int(pan.offset.rounded()))/\(Int(pan.maxOffset.rounded()))"
+    }
 
     private lazy var logEventsProbe = GhosttyTestingProbeView(identifier: "terminal.log.events", label: "Log events") {
         VoiceMuxLogTestTap.shared.text

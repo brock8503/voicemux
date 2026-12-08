@@ -239,7 +239,8 @@ struct ActiveTerminalScreenEntry: Identifiable {
             loadingTitle: TerminalRuntimeStatusPresentation.projection(
                 for: session.runtimeState
             ).loadingTitle ?? TerminalRuntimeStatusPresentation.defaultLoadingTitle,
-            runtimeState: session.runtimeState
+            runtimeState: session.runtimeState,
+            terminalWidthFactor: session.target.terminalSettings.terminalWidthFactor
         )
         self.terminalSettings = session.target.terminalSettings
         self.runtime = runtime

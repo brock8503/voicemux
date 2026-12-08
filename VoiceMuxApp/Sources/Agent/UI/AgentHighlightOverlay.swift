@@ -346,6 +346,10 @@ struct AgentHighlightViewportAnchors: View {
     let offersShownWindow: Bool
     let projection: GhosttyTerminalViewportPresentationProjection
     let size: CGSize
+    /// The terminal width setting's factor and the screen's pan, as the panes take them, so the frames move with
+    /// the panes on a terminal wider than the screen.
+    var widthFactor: CGFloat = 1
+    var horizontalPan: GhosttyTerminalHorizontalPan?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -369,20 +373,41 @@ struct AgentHighlightViewportAnchors: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    /// Read only while there is something to offer, so the pan redraws this view only then.
     private var layout: GhosttyCompositeViewportLayout? {
-        guard !panes.isEmpty || offersShownWindow, let grid = projection.windowGrid, let cell = projection.cellMetrics
-        else { return nil }
+        guard !panes.isEmpty || offersShownWindow else { return nil }
+        return Self.layout(
+            projection: projection, size: size, widthFactor: widthFactor, panOffset: horizontalPan?.offset ?? 0
+        )
+    }
+
+    private func paneFrames(_ layout: GhosttyCompositeViewportLayout) -> [(id: String, rect: CGRect)] {
+        Self.paneFrames(panes: panes, projection: projection, size: size, layout: layout)
+    }
+
+    /// The panes' layout on a viewport `size` big, at the terminal width `widthFactor`, panned `panOffset`.
+    static func layout(
+        projection: GhosttyTerminalViewportPresentationProjection, size: CGSize, widthFactor: CGFloat,
+        panOffset: CGFloat
+    ) -> GhosttyCompositeViewportLayout? {
+        guard let grid = projection.windowGrid, let cell = projection.cellMetrics else { return nil }
         return GhosttyCompositeViewportLayout(
             bounds: CGRect(origin: .zero, size: size), grid: grid, cellMetrics: cell,
             gridShift: TerminalTopOverscan.gridShift(
                 cellHeight: CGFloat(cell.pixelHeight) / CGFloat(cell.contentScale), scale: CGFloat(cell.contentScale)
-            )
+            ),
+            widthFactor: widthFactor,
+            panOffset: panOffset
         )?.fitted
     }
 
     /// A pane with no visible frame (closed, or hidden behind a zoomed one) offers none. A frame is cut to the
-    /// viewport: the grid's last row can run past it, under the dock and keys, which an outline mustn't cross.
-    private func paneFrames(_ layout: GhosttyCompositeViewportLayout) -> [(id: String, rect: CGRect)] {
+    /// viewport: the grid's last row can run past it, under the dock and keys, which an outline mustn't cross,
+    /// and a wide terminal's panes run past its sides.
+    static func paneFrames(
+        panes: [String: UUID], projection: GhosttyTerminalViewportPresentationProjection, size: CGSize,
+        layout: GhosttyCompositeViewportLayout
+    ) -> [(id: String, rect: CGRect)] {
         let viewport = CGRect(origin: .zero, size: size)
         return panes.sorted { $0.key < $1.key }.compactMap { id, surface in
             guard let cells = projection.panes.first(where: { $0.id == surface })?.visibleFrame else { return nil }

@@ -21,6 +21,8 @@ struct GhosttySurfaceScreenPresentation: Equatable {
     let loadingTitle: String
     /// The session's state as the root sees it, which says whether it is reconnecting.
     var runtimeState: TerminalRuntimeState = .connecting
+    /// The terminal width setting, as a multiple of the screen's width (`TerminalSettings.terminalWidthFactor`).
+    var terminalWidthFactor: CGFloat = 1
 }
 
 /// The `@voicemux-*` config of the server a session is on, with that server's ID.
@@ -136,6 +138,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var keyboardViewportTransitionCoordinator = GhosttyKeyboardViewportTransitionCoordinator()
     @State private var topologyActionInputRefocusCoordinator = GhosttyTopologyActionInputRefocusCoordinator()
     @State private var trackpadDriver = GhosttyKeyboardCursorTrackpadDriver()
+    /// Where a terminal wider than the screen sits sideways, shared by the viewport, the kept terminal and the
+    /// agent's highlights.
+    @State private var horizontalPan = GhosttyTerminalHorizontalPan()
     @State private var isShortcutPalettePresented = false
     @State private var isShortcutsSettingsPresented = false
     /// The shake-to-report sheet is up: its note field uses the keyboard, so the terminal and composer stay off it.
@@ -394,7 +399,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                                     await model.completeLinkSelection(in: surfaceID, at: point, selected: selected)
                                 }
                             ),
-                            coverHeight: paneCover
+                            coverHeight: paneCover,
+                            widthFactor: presentation.terminalWidthFactor,
+                            horizontalPan: horizontalPan
                         )
                             .frame(
                                 width: terminalViewportSize.width,
@@ -409,7 +416,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             panes: shownAgentHighlightPanes,
                             offersShownWindow: shownAgentHighlightRegions.values.contains(.shownWindow),
                             projection: screenProjection.viewport,
-                            size: terminalViewportSize
+                            size: terminalViewportSize,
+                            widthFactor: presentation.terminalWidthFactor,
+                            horizontalPan: horizontalPan
                         )
                         .frame(
                             width: terminalViewportSize.width,
@@ -530,7 +539,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                                 terminal: liveTerminal,
                                 terminalTheme: presentation.terminalTheme,
                                 onTap: handleKeptTerminalTap,
-                                coverHeight: paneCover
+                                coverHeight: paneCover,
+                                widthFactor: presentation.terminalWidthFactor,
+                                horizontalPan: horizontalPan
                             )
                             .frame(
                                 width: terminalViewportSize.width,
