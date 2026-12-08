@@ -3065,6 +3065,7 @@ final class VoiceMuxRootModel: ObservableObject {
         // Each child awaits before building its tuple: optimized Swift 6.3 and 6.4 builds return the wrong first
         // element from a tuple expression that contains the `await`.
         await withTaskGroup(of: (SessionBackend, Result<SessionListing, Error>).self) { group in
+            var running = 0
             group.addTask {
                 do {
                     let listing = try await dependencies.discoverTmuxSessions(for: discoveryTarget)
@@ -3073,7 +3074,9 @@ final class VoiceMuxRootModel: ObservableObject {
                     return (.tmux, .failure(error))
                 }
             }
+            running += 1
             for await (backend, result) in group {
+                running -= 1
                 guard isCurrentSessionRefresh(server, refreshID: refreshID) else { continue }
                 if case .failure(let error) = result, Self.isDiscoveryFailure(error) {
                     VoiceMuxLog.error(.ssh, "discovery.failed", [
@@ -3091,6 +3094,9 @@ final class VoiceMuxRootModel: ObservableObject {
                     configuredPath: server.executablePath(for: backend),
                     isNetworkUsable: networkPathObserver.isUsable
                 )
+                // With the last result shown the refresh is done: a refresh asked for from it, as the trust its
+                // host-key challenge asks for, runs rather than finding this one still going.
+                if running == 0 { finishSessionRefresh(for: server.id, refreshID: refreshID) }
                 sessionDiscoveries[server.id] = discovery
             }
         }

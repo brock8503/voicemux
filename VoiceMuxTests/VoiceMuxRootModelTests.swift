@@ -151,6 +151,44 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(discoveryCount, 2)
     }
 
+    /// A trust tapped the moment the challenge shows, before the refresh that found it has wound down, still
+    /// retries: the refresh is done once its result is published.
+    func testATrustAsSoonAsTheChallengeShowsRetries() async throws {
+        let pair = makePasswordBackedServer()
+        let challenge = makeHostKeyChallenge(serverID: pair.server.id, host: pair.server.host)
+        let discoverer = RecordingTmuxSessionDiscoverer(results: [
+            .failure(TrustedHostStoreError.hostKeyTrustRequired(challenge)),
+            .success(["main", "ops"]),
+        ])
+        let harness = makeRootModelHarness(
+            servers: [pair.server],
+            identities: [pair.identity],
+            tmuxSessionDiscoverer: { target, _, _ in try await discoverer.discover(target) }
+        )
+        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
+        var trusted = false
+        // `@Published` announces before the value lands; the next main turn is the first the sheet could be tapped.
+        let tapper = harness.model.$sessionDiscoveries.receive(on: DispatchQueue.main).sink { [weak model = harness.model] _ in
+            guard let model, !trusted, model.sessionDiscovery(for: pair.server.id).tmux.hostKeyChallenge == challenge else {
+                return
+            }
+            trusted = true
+            model.trustSessionDiscoveryHostKey(challenge)
+        }
+        defer { tapper.cancel() }
+
+        await harness.model.load()
+
+        let didRetry = await waitUntil(timeout: 5) {
+            harness.model.sessionDiscovery(for: pair.server.id).tmux
+                == SessionDiscoveryState.idle.finishingRefresh(with: tmuxListing(["main", "ops"]))
+        }
+        XCTAssertTrue(trusted)
+        let discoveryCount = await discoverer.targets().count
+        XCTAssertTrue(didRetry, "discovered \(discoveryCount) times")
+        XCTAssertEqual(discoveryCount, 2)
+    }
+
     func testDiscoveryRefreshRetainsLastSuccessfulSnapshotOnFailure() {
         let loaded = SessionDiscoveryState.idle.finishingRefresh(with: tmuxListing(["main"]))
 
