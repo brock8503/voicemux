@@ -1106,6 +1106,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         // Scrolling it now, in the same turn as the scroll view, gives that frame the offset the scroll view
         // shows; waiting for a display link tick drops a frame whenever the tick runs first.
         scrollSurface(toContentOffsetY: scrollView.contentOffset.y)
+        noteNewRowsBelow()
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
@@ -1347,6 +1348,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             synchronizeContentSize(contentSize)
             followViewportUnderFinger(surface, cellHeight: cellHeight, travel: travel)
             pinSurfaceToVisibleBounds()
+            noteNewRowsBelow()
             return
         }
 
@@ -1374,6 +1376,16 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             lastSentViewportScrollPosition = GhosttyPaneScrollGeometry.position(for: surface.scrollState)
             pinSurfaceToVisibleBounds()
         }
+        noteNewRowsBelow()
+    }
+
+    /// Tells the surface whether the view shows the followed bottom, the scroll view's end and the slide's room past
+    /// it, within half a row, for the scroll to bottom button's count of rows output added below it.
+    private func noteNewRowsBelow() {
+        guard let surface else { return }
+        let cellHeight = cellHeight(for: surface)
+        let end = max(0, scrollView.contentSize.height - scrollWindowHeight) + slide.offset
+        surface.noteNewRowsBelow(showsFollowedBottom: scrollView.contentOffset.y >= end - cellHeight / 2)
     }
 
     /// Under a finger at the bottom, Ghostty's viewport follows new output by itself, down by the rows that came. The

@@ -848,6 +848,23 @@ final class GhosttyManagedSurface {
         return rows
     }
 
+    /// Rows output added below the view since it left the followed bottom, for the scroll to bottom button's count.
+    var newRowsBelow: UInt64 { newRows.count }
+    private var newRows = GhosttyNewRowsBelow()
+
+    /// Takes the pane's newest row and whether its view shows the followed bottom (`GhosttyNewRowsBelow.update`), as
+    /// the pane's scroll container lays it out; the scroll to bottom button hears of a new count.
+    func noteNewRowsBelow(showsFollowedBottom: Bool) {
+        guard scrollRoute == .viewport else {
+            newRows = GhosttyNewRowsBelow()
+            return
+        }
+        let newest = GhosttyNewRowsBelow.newestRow(maxRow: scrollState.maxRow, travelRows: gridScroll.travelRows)
+        guard newRows.update(newestRow: newest, rows: scrollState.len, showsFollowedBottom: showsFollowedBottom)
+        else { return }
+        onScrollPositionChange?()
+    }
+
     /// Whether the user's scroll rests in the slide's room (`GhosttyPaneGridScroll.slideRestRows`), for the scroll to
     /// bottom button: no row of the terminal's, but off the followed bottom.
     var restsInSlide: Bool {
@@ -1479,6 +1496,11 @@ final class GhosttyManagedSurface {
         // The bottom is the followed one: the tall grid's last used row above the toolbar, not its last row.
         setGridRest(nil)
         scrolledAnchor = nil
+        if newRows.reset(newestRow: GhosttyNewRowsBelow.newestRow(
+            maxRow: scrollState.maxRow, travelRows: gridScroll.travelRows
+        ), rows: scrollState.len) {
+            onScrollPositionChange?()
+        }
     }
 
     func notifyLocalSelectionGeometryChanged() {

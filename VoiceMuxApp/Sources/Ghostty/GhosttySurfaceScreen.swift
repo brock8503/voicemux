@@ -701,7 +701,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             // Over the top of the bottom chrome, not the terminal's bottom edge, so the button rides up with the
             // keyboard and with a taller compose bar.
             .overlay(alignment: .bottom) {
-                GhosttyScrollToBottomButtonView(isVisible: isScrollToBottomButtonVisible) {
+                GhosttyScrollToBottomButtonView(
+                    isVisible: isScrollToBottomButtonVisible, newRows: scrollToBottomTracker.newRowsBelow
+                ) {
                     scrollToBottomTracker.scrollToBottom()
                 }
                 .padding(.bottom, 8)
