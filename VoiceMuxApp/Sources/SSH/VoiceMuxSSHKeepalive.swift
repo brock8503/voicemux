@@ -6,13 +6,16 @@ protocol VoiceMuxSSHKeepaliveTarget: AnyObject, Sendable {
     var isOpen: Bool { get }
     /// How long since bytes last arrived from the server.
     var timeSinceInbound: Duration { get }
+    /// Whether anything uses the connection: a pooled one nothing leases only waits to close idle, and isn't probed.
+    var isInUse: Bool { get }
     /// Probes the connection and closes it as dead when the probe goes unanswered.
     func probeForKeepalive() async
 }
 
 /// Notices a connection that went silent: one that has heard nothing for `keepaliveIdleInterval` is probed, and a
 /// probe left unanswered for `VoiceMuxSSHRoot.channelOpenDeadline` closes it, so its sessions reconnect within about
-/// 20 s instead of waiting minutes for TCP to give up. A connection with traffic arriving is never probed.
+/// 20 s instead of waiting minutes for TCP to give up. A connection with traffic arriving is never probed, nor one
+/// nothing uses.
 struct VoiceMuxSSHKeepalive {
     static let keepaliveIdleInterval: Duration = .seconds(10)
 
@@ -41,7 +44,7 @@ struct VoiceMuxSSHKeepalive {
             }
             guard !Task.isCancelled, target.isOpen else { return }
             let now = clock.now
-            if shouldProbe(lastInbound: now - target.timeSinceInbound, now: now) {
+            if target.isInUse, shouldProbe(lastInbound: now - target.timeSinceInbound, now: now) {
                 await target.probeForKeepalive()
             }
         }

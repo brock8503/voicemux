@@ -60,6 +60,30 @@ final class VoiceMuxSSHKeepaliveTests: XCTestCase {
         _ = await keepalive.value
     }
 
+    /// A pooled connection with no leases carries nothing to keep alive: it isn't probed while it waits to close
+    /// idle, however quiet. Leased again, it is.
+    func testAConnectionNothingLeasesIsNotProbed() async throws {
+        let clock = ManualClock()
+        let root = FakeKeepaliveRoot(clock: clock, answersProbes: true)
+        root.isInUse = false
+        let keepalive = Task { await VoiceMuxSSHKeepalive.run(on: root, clock: clock) }
+
+        for _ in 0..<6 {
+            try await settle()
+            clock.advance(by: .seconds(10))
+        }
+        try await settle()
+        XCTAssertEqual(root.probeCount, 0)
+        XCTAssertTrue(root.isOpen)
+
+        root.isInUse = true
+        clock.advance(by: .seconds(1))
+        try await waitUntil { root.probeCount == 1 }
+
+        keepalive.cancel()
+        _ = await keepalive.value
+    }
+
     func testResumeAfterSuspendProbesOnce() async throws {
         let clock = ManualClock()
         let root = FakeKeepaliveRoot(clock: clock, answersProbes: true)
@@ -108,6 +132,7 @@ private final class FakeKeepaliveRoot: VoiceMuxSSHKeepaliveTarget, @unchecked Se
         var isOpen = true
         var probeCount = 0
         var closedAt: ContinuousClock.Instant?
+        var isInUse = true
     }
 
     private let clock: ManualClock
@@ -121,6 +146,10 @@ private final class FakeKeepaliveRoot: VoiceMuxSSHKeepaliveTarget, @unchecked Se
     }
 
     var isOpen: Bool { state.withLock { $0.isOpen } }
+    var isInUse: Bool {
+        get { state.withLock { $0.isInUse } }
+        set { state.withLock { $0.isInUse = newValue } }
+    }
     var probeCount: Int { state.withLock { $0.probeCount } }
     var closedAt: ContinuousClock.Instant? { state.withLock { $0.closedAt } }
 

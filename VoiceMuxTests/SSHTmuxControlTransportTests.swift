@@ -1542,7 +1542,10 @@ final class SSHTmuxControlTransportTests: XCTestCase {
             configuration: makeLoopbackConfiguration(loopback).sshRootConfiguration,
             trace: VoiceMuxTransportStartupTrace(flowID: nil)
         )
+        let root = claim.sshRoot
+        XCTAssertTrue(root.isInUse)
         await claim.release(.reusable)
+        XCTAssertFalse(root.isInUse, "a connection nothing leases is still kept alive")
 
         store.flush()
         let lines = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()

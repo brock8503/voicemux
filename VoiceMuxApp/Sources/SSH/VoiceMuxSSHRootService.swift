@@ -180,6 +180,14 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
     /// One liveness probe at a time: a check asked for while one is under way (a path change reported every second
     /// on a stalled connection, a keepalive) is answered by that one, not by another channel open stacked behind it.
     private let probe = VoiceMuxSingleFlight()
+    /// How many leases the pool has on the connection; nil for one it doesn't share (a dedicated root), which its
+    /// owner uses for as long as it's open.
+    private let poolLeases = NIOLockedValueBox<Int?>(nil)
+
+    /// The pool's leases on the connection now, as one is taken or given back.
+    func notePoolLeases(_ count: Int) {
+        poolLeases.withLockedValue { $0 = count }
+    }
 
     /// Why VoiceMux closed this connection as dead, if it did.
     var closeCause: VoiceMuxSSHRootCloseCause? {
@@ -378,6 +386,10 @@ final class VoiceMuxSingleFlight: Sendable {
 extension VoiceMuxSSHRoot: VoiceMuxSSHKeepaliveTarget {
     var isOpen: Bool {
         rootChannel.isActive
+    }
+
+    var isInUse: Bool {
+        poolLeases.withLockedValue { $0.map { $0 > 0 } ?? true }
     }
 
     /// NIODeadline counts uptime, which stops while the device sleeps, while the keepalive waits on a
@@ -1120,6 +1132,7 @@ actor VoiceMuxSSHRootService {
     ) async throws -> VoiceMuxSSHRootLease {
         switch leaseEntry(for: key, generation: generation, reservationID: reservationID) {
         case .leased:
+            connection.notePoolLeases(leaseCount(generation))
             logLease("root.leased", key: key, generation: generation, consumer: consumer)
         case .stale(let closeConnection):
             if closeConnection {
@@ -1148,6 +1161,7 @@ actor VoiceMuxSSHRootService {
         consumer: VoiceMuxSSHRootConsumer
     ) async {
         let result = releaseEntry(for: key, generation: generation, disposition: disposition)
+        connection.notePoolLeases(leaseCount(generation))
         logLease("root.released", key: key, generation: generation, consumer: consumer)
         switch result {
         case .retained:
@@ -1164,6 +1178,7 @@ actor VoiceMuxSSHRootService {
         consumer: VoiceMuxSSHRootConsumer
     ) async -> Bool {
         let (result, othersRemain) = releaseEntryAfterRefusal(for: key, generation: generation)
+        connection.notePoolLeases(leaseCount(generation))
         logLease("root.released", key: key, generation: generation, consumer: consumer)
         if result == .close {
             await connection.close()
@@ -1176,11 +1191,15 @@ actor VoiceMuxSSHRootService {
     private func logLease(
         _ event: StaticString, key: VoiceMuxSSHRootKey, generation: UUID, consumer: VoiceMuxSSHRootConsumer
     ) {
-        let leases = entries[generation]?.activeLeaseCount ?? retiredEntries[generation]?.activeLeaseCount ?? 0
         VoiceMuxLog.debug(.ssh, event, [
-            "consumer": consumer.rawValue, "purpose": key.purpose.rawValue, "leases": leases,
+            "consumer": consumer.rawValue, "purpose": key.purpose.rawValue, "leases": leaseCount(generation),
             "pooled": entries[generation] != nil,
         ])
+    }
+
+    /// The leases on the connection, pooled or retired; none once the pool has let it go.
+    private func leaseCount(_ generation: UUID) -> Int {
+        entries[generation]?.activeLeaseCount ?? retiredEntries[generation]?.activeLeaseCount ?? 0
     }
 
     @discardableResult
