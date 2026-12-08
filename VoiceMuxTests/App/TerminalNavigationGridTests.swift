@@ -57,7 +57,7 @@ final class TerminalNavigationGridTests: XCTestCase {
 
     /// VoiceOver names what a tile acts on; the tile shows only the verb.
     func testPaneTilesReadTheirObject() {
-        let tiles = TerminalNavigationGrids.paneTiles(Self.pane(renameField: nil), isZoomed: false)
+        let tiles = TerminalNavigationGrids.paneTiles(Self.pane(renameField: nil), isZoomed: false, canMove: true)
         XCTAssertEqual(tiles.map(\.accessibilityLabel), ["Go to pane", "Zoom pane", "Rename pane", "Move pane", "Close pane"])
         XCTAssertEqual(tiles.map(\.title), ["Go to", "Zoom", "Rename", "Move", "Close"])
     }
@@ -82,14 +82,17 @@ final class TerminalNavigationGridTests: XCTestCase {
 
     func testPaneTilesInOrder() {
         let named = Self.pane(renameField: TerminalRenameField(name: "vim", placeholder: "Pane name"))
-        let tiles = TerminalNavigationGrids.paneTiles(named, isZoomed: false)
+        let tiles = TerminalNavigationGrids.paneTiles(named, isZoomed: false, canMove: true)
         XCTAssertEqual(tiles.map(\.title), ["Go to", "Zoom", "Rename", "Move", "Close"])
         XCTAssertEqual(tiles.map(\.action), [.goTo, .zoom, .rename, .move, .close])
         XCTAssertEqual(tiles.filter(\.isDestructive).map(\.title), ["Close"])
         XCTAssertTrue(tiles[2].isEnabled, "a pane with a rename field renames")
-        XCTAssertFalse(tiles[3].isEnabled, "Move stays off until a pane can be moved from the menu")
+        XCTAssertTrue(tiles[3].isEnabled, "a pane with another to join moves")
+        let alone = TerminalNavigationGrids.paneTiles(named, isZoomed: false, canMove: false)
+        XCTAssertEqual(alone.map(\.action), [.goTo, .zoom, .rename, .move, .close])
+        XCTAssertFalse(alone[3].isEnabled, "no other pane to join, no Move")
 
-        let unnamed = TerminalNavigationGrids.paneTiles(Self.pane(renameField: nil), isZoomed: true)
+        let unnamed = TerminalNavigationGrids.paneTiles(Self.pane(renameField: nil), isZoomed: true, canMove: true)
         XCTAssertEqual(unnamed.count, 5, "a tile that can't act stays in place, disabled")
         XCTAssertFalse(unnamed[2].isEnabled, "no rename field, no Rename")
         XCTAssertEqual(unnamed[1].title, "Unzoom")
@@ -131,7 +134,8 @@ final class TerminalNavigationGridTests: XCTestCase {
 
     private static var everyTile: [TerminalNavigationTile] {
         let pane = pane(renameField: nil)
-        return TerminalNavigationGrids.paneTiles(pane, isZoomed: false) + TerminalNavigationGrids.paneTiles(pane, isZoomed: true)
+        return TerminalNavigationGrids.paneTiles(pane, isZoomed: false, canMove: true)
+            + TerminalNavigationGrids.paneTiles(pane, isZoomed: true, canMove: false)
     }
 
     private static func pane(renameField: TerminalRenameField?) -> TerminalNavigationPane {

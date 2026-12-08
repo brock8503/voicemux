@@ -2,9 +2,9 @@
 import Foundation
 
 /// A tmux server for UI tests that answers what the client asks, so windows and panes can come and go:
-/// `new-window`, `select-window`, `select-pane`, `resize-pane` (its zoom), `kill-pane`, `kill-window` and
-/// `rename-window` change its windows and send the notifications tmux would; `select-pane -T` titles a pane. Every other command succeeds with no
-/// output.
+/// `new-window`, `select-window`, `select-pane`, `resize-pane` (its zoom), `kill-pane`, `kill-window`,
+/// `join-pane` and `rename-window` change its windows and send the notifications tmux would; `select-pane -T` titles a
+/// pane. Every other command succeeds with no output.
 ///
 /// `DeterministicTmuxControlTransport` replays one fixed attach and answers nothing after it; this one is for
 /// tests that need the topology to change.
@@ -914,6 +914,9 @@ struct SimulatedTmuxServer: Sendable {
             return (target(words, "%").map { killPane($0) } ?? "", "")
         case "kill-window":
             return (target(words, "@").map { killWindow($0) } ?? "", "")
+        case "join-pane":
+            guard let pane = source(words, "%"), let beside = target(words, "%") else { return ("", "") }
+            return (joinPane(pane, beside: beside), "")
         case "rename-window":
             guard let id = target(words, "@"), let index = windows.firstIndex(where: { $0.id == id }),
                   let name = name(in: command)
@@ -1072,6 +1075,26 @@ struct SimulatedTmuxServer: Sendable {
         return killWindow(window.id)
     }
 
+    /// `join-pane -d -s pane -t beside`: `pane` leaves its window, which closes if it was its last, and takes the
+    /// place after `beside` in that pane's window, with a `%layout-change` for each window that changed.
+    private mutating func joinPane(_ pane: UInt64, beside: UInt64) -> String {
+        guard pane != beside,
+              let from = windows.firstIndex(where: { $0.panes.contains(pane) }),
+              windows.contains(where: { $0.panes.contains(beside) })
+        else { return "" }
+        windows[from].panes.removeAll { $0 == pane }
+        let source = windows[from]
+        if activePanes[source.id] == pane { activePanes[source.id] = nil }
+        guard let to = windows.firstIndex(where: { $0.panes.contains(beside) }),
+              let position = windows[to].panes.firstIndex(of: beside)
+        else { return "" }
+        windows[to].panes.insert(pane, at: position + 1)
+        let target = windows[to]
+        if source.id == target.id { return layoutChange(target) }
+        let left = source.panes.isEmpty ? killWindow(source.id) : layoutChange(source)
+        return left + layoutChange(target)
+    }
+
     private mutating func killWindow(_ window: UInt64) -> String {
         guard windows.contains(where: { $0.id == window }) else { return "" }
         windows.removeAll { $0.id == window }
@@ -1205,6 +1228,14 @@ struct SimulatedTmuxServer: Sendable {
     /// A single-quoted tmux word's text.
     private func unquoted(_ word: String) -> String {
         word.count >= 2 && word.hasPrefix("'") && word.hasSuffix("'") ? String(word.dropFirst().dropLast()) : word
+    }
+
+    /// The id after `-s`, as `target` reads `-t`'s.
+    private func source(_ words: [String], _ prefix: Character) -> UInt64? {
+        guard let flag = words.firstIndex(of: "-s"), flag + 1 < words.count else { return nil }
+        let value = words[flag + 1]
+        guard value.first == prefix else { return nil }
+        return UInt64(value.dropFirst())
     }
 
     private func target(_ words: [String], _ prefix: Character) -> UInt64? {

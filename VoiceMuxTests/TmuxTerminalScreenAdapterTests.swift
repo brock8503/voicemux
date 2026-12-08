@@ -1090,6 +1090,24 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         XCTAssertFalse(delivered.1, "the session ended before tmux answered the Enter")
     }
 
+    /// A join-pane tmux refuses counts as a refused pane move, which the menu's pending Move watches; other
+    /// failures don't.
+    func testARefusedJoinPaneReachesThePaneMoveFailures() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let session = makeSession(runtime: runtime)
+        let adapter = TmuxTerminalScreenAdapter()
+        adapter.activate(session: session, initialViewportHandler: { _, _, _ in }, viewportStabilityHandler: { _ in })
+        XCTAssertEqual(adapter.paneMoveFailures, 0)
+        session.handleRequestFailedForTesting(.splitPane)
+        XCTAssertEqual(adapter.paneMoveFailures, 0, "only a refused join-pane is a refused move")
+        session.handleRequestFailedForTesting(.joinPane)
+        XCTAssertEqual(adapter.paneMoveFailures, 1)
+        session.handleRequestFailedForTesting(.joinPane)
+        XCTAssertEqual(adapter.paneMoveFailures, 2, "each refusal counts, even the same request again")
+        adapter.invalidate()
+        await session.shutdown()
+    }
+
     func testSelectedPaneFailureOverridesCommandFailureWithoutAnotherSelectionInheritingIt() async throws {
         let runtime = try GhosttyKitRuntime()
         let session = makeSession(runtime: runtime)

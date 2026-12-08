@@ -263,6 +263,9 @@ struct TerminalNavigationTopology {
     var renamePane: (UUID, String) -> Void
     var closeWindow: (UUID) -> Void
     var closePane: (UUID, _ windowID: UUID) -> Void
+    var movePane: (_ paneID: UUID, _ besidePaneID: UUID) -> Void
+    /// How many pane moves tmux has refused this session; a rise while a Move is pending is that Move's.
+    var paneMoveFailures = 0
 }
 
 // MARK: - Projection
@@ -408,9 +411,19 @@ struct TerminalNavigationMenu: View {
     @State private var rename: RenameRequest?
     @State private var renameText = ""
     @State private var close: CloseRequest?
+    @State private var move: MoveRequest?
+    @State private var moveText = ""
+    /// A moved pane on its way to its new window: the menu shows that window's panes until the pane is in it,
+    /// then the pane's grid there; if tmux refuses it, its grid in its own window again.
+    @State private var pendingMove: TerminalNavigationPendingPaneMove?
+    /// The pending move has waited `moveGiveUpDelay` with neither an arrival nor a refusal.
+    @State private var isPendingMoveExpired = false
+
+    /// How long the menu waits on a move tmux neither makes nor refuses before it stops waiting.
+    static let moveGiveUpDelay: Duration = .seconds(15)
 
     /// An alert with a text field is up.
-    private var isPresentingTextInput: Bool { rename != nil }
+    private var isPresentingTextInput: Bool { rename != nil || move != nil }
 
     private struct RenameRequest: Identifiable {
         enum Target { case window(UUID), pane(UUID) }
@@ -418,6 +431,14 @@ struct TerminalNavigationMenu: View {
         let target: Target
         let title: String
         let placeholder: String
+    }
+
+    private struct MoveRequest: Identifiable {
+        let id = UUID()
+        let paneID: UUID
+        let windowID: UUID
+        let index: Int?
+        let title: String
     }
 
     private struct CloseRequest: Identifiable {
@@ -459,6 +480,10 @@ struct TerminalNavigationMenu: View {
     static let headerHeight: CGFloat = 52
 
     var body: some View {
+        withMove(menu)
+    }
+
+    private var menu: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             ScrollViewReader { proxy in
@@ -519,6 +544,75 @@ struct TerminalNavigationMenu: View {
             Button(request.confirmation.action, role: .destructive) { performClose(request.target) }
         } message: { request in
             Text(request.confirmation.message)
+        }
+    }
+
+    /// The Move alert, and the moved pane's grid once the pane is in its new window.
+    private func withMove(_ content: some View) -> some View {
+        content
+            .alert(
+                move.map(moveTitle) ?? "",
+                isPresented: Binding(get: { move != nil }, set: { if !$0 { move = nil } }),
+                presenting: move
+            ) { request in
+                TextField("W:P", text: $moveText)
+                    .keyboardType(.numbersAndPunctuation)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .accessibilityIdentifier("terminal.navigation.move.field")
+                Button("Cancel", role: .cancel) {}
+                Button("Move") { commitMove(request) }
+                    .disabled(moveTarget(request) == nil)
+                    .accessibilityIdentifier("terminal.navigation.move.confirm")
+            } message: { request in
+                Text("Enter the window and pane, as W:P. \(request.title) joins that window beside that pane.")
+            }
+            .onChange(of: pendingMoveStep) { _, step in applyPendingMoveStep(step) }
+            // Never a pane's grid in a window it isn't in: the pane's grid where it is now, or the window's panes.
+            .onChange(of: correctedLevel) { _, corrected in if let corrected { level = corrected } }
+            .task(id: pendingMove) {
+                guard pendingMove != nil else { return }
+                try? await Task.sleep(for: Self.moveGiveUpDelay)
+                if !Task.isCancelled { isPendingMoveExpired = true }
+            }
+            // Leaving the target window's panes first gives up on showing the moved pane.
+            .onChange(of: level) { _, newLevel in
+                if let pending = pendingMove, newLevel != .panes(windowID: pending.targetWindowID) { pendingMove = nil }
+            }
+    }
+
+    /// "Move 1: vim", or "Move vim" while the pane's number isn't known.
+    private func moveTitle(_ request: MoveRequest) -> String {
+        request.index.map { "Move \($0): \(request.title)" } ?? "Move \(request.title)"
+    }
+
+    /// What to do about the moved pane in the topology now; nil with no move pending.
+    private var pendingMoveStep: TerminalNavigationMove.PendingStep? {
+        pendingMove.map {
+            TerminalNavigationMove.pendingStep(
+                $0, failures: topology.paneMoveFailures, isExpired: isPendingMoveExpired, panes: topology.panes
+            )
+        }
+    }
+
+    /// The level to go to when the menu shows a pane's grid in a window the pane has left; nil while it's in it.
+    private var correctedLevel: TerminalNavigationMenuLevel? {
+        TerminalNavigationMove.correctedLevel(level, windows: topology.windows, panes: topology.panes)
+    }
+
+    private func applyPendingMoveStep(_ step: TerminalNavigationMove.PendingStep?) {
+        guard let pending = pendingMove, let step else { return }
+        switch step {
+        case .wait:
+            return
+        case .openGrid:
+            pendingMove = nil
+            level = .pane(windowID: pending.targetWindowID, paneID: pending.paneID)
+        case .returnToSource:
+            pendingMove = nil
+            level = .pane(windowID: pending.sourceWindowID, paneID: pending.paneID)
+        case .giveUp:
+            pendingMove = nil
         }
     }
 
@@ -792,7 +886,8 @@ struct TerminalNavigationMenu: View {
     private func paneGrid(windowID: UUID, paneID: UUID) -> some View {
         let pane = topology.panes(windowID).first { $0.id == paneID }
         let zoomed = pane?.isCurrent == true && topology.isPaneZoomed
-        let tiles = pane.map { TerminalNavigationGrids.paneTiles($0, isZoomed: zoomed) } ?? []
+        let canMove = TerminalNavigationMove.canMove(paneID, windows: topology.windows, panes: topology.panes)
+        let tiles = pane.map { TerminalNavigationGrids.paneTiles($0, isZoomed: zoomed, canMove: canMove) } ?? []
         return TerminalNavigationTileGrid(tiles: tiles, menuWidth: width) { action in
             switch action {
             case .goTo:
@@ -803,6 +898,10 @@ struct TerminalNavigationMenu: View {
                 guard let field = pane?.renameField else { return }
                 renameText = field.name
                 rename = RenameRequest(target: .pane(paneID), title: "Rename Pane", placeholder: field.placeholder)
+            case .move:
+                guard let pane else { return }
+                moveText = ""
+                move = MoveRequest(paneID: paneID, windowID: windowID, index: pane.index, title: pane.title)
             case .close:
                 askClose(.pane(paneID, windowID: windowID), pane?.closeConfirmation)
             default:
@@ -841,6 +940,29 @@ struct TerminalNavigationMenu: View {
         case .pane(let id, let windowID):
             topology.closePane(id, windowID)
             level = .panes(windowID: windowID)
+        }
+    }
+
+    private func moveTarget(_ request: MoveRequest) -> TerminalNavigationPaneMoveTarget? {
+        TerminalNavigationMove.paneTarget(moveText, moving: request.paneID, windows: topology.windows, panes: topology.panes)
+    }
+
+    /// Joins the pane to the window W:P names, then shows its grid there: at once if the pane is already in that
+    /// window, else that window's panes until it is, so the menu never shows a pane's grid in a window it isn't in.
+    private func commitMove(_ request: MoveRequest) {
+        guard let target = moveTarget(request) else { return }
+        move = nil
+        topology.movePane(request.paneID, target.paneID)
+        if topology.panes(target.windowID).contains(where: { $0.id == request.paneID }) {
+            level = .pane(windowID: target.windowID, paneID: request.paneID)
+        } else {
+            // The level first, so leaving the old one doesn't clear the move set after it.
+            level = .panes(windowID: target.windowID)
+            isPendingMoveExpired = false
+            pendingMove = TerminalNavigationPendingPaneMove(
+                paneID: request.paneID, sourceWindowID: request.windowID, targetWindowID: target.windowID,
+                failuresAtRequest: topology.paneMoveFailures
+            )
         }
     }
 

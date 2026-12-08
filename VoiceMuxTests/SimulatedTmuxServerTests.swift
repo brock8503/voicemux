@@ -123,6 +123,19 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertEqual(tmux.activeWindow, 1)
     }
 
+    func testJoinPaneMovesThePaneToTheTargetsWindow() {
+        var tmux = server()
+        let joined = tmux.answer("join-pane -d -s %1 -t %4")
+        XCTAssertTrue(joined.contains("%layout-change @0 "), joined)
+        XCTAssertTrue(joined.contains("%layout-change @1 "), joined)
+        let titles = tmux.answer(TmuxTerminalScreenAdapter.paneTitlesCommand)
+        XCTAssertTrue(titles.contains("%0 0 0\t"), titles)
+        XCTAssertTrue(titles.contains("%4 3 0\t"), titles)
+        XCTAssertTrue(titles.contains("%1 3 1\t"), titles)
+        XCTAssertFalse(titles.contains("%1 0 "), "window 0 keeps only %0: \(titles)")
+        XCTAssertEqual(tmux.activeWindow, 0, "-d keeps the client on its window")
+    }
+
     func testSelectingAPaneInAnotherWindowShowsThatWindow() {
         var tmux = server()
         XCTAssertTrue(tmux.answer("select-window -t @1").hasPrefix("%session-window-changed $42 @1\n"))

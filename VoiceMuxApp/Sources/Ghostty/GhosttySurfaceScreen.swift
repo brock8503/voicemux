@@ -2631,7 +2631,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             renameWindow: { id, name in _ = model.renameTopLevel(id, to: name) },
             renamePane: { id, name in _ = model.renamePane(id, to: name) },
             closeWindow: closeTopLevelFromSelectionSheet,
-            closePane: { id, windowID in closePaneFromSelectionSheet(id, topLevelID: windowID) }
+            closePane: { id, windowID in closePaneFromSelectionSheet(id, topLevelID: windowID) },
+            movePane: { id, besideID in _ = model.joinPane(id, beside: besideID) },
+            paneMoveFailures: model.paneMoveFailures
         )
     }
 

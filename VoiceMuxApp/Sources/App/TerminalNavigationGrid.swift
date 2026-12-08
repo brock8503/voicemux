@@ -63,8 +63,9 @@ enum TerminalNavigationGrids {
         return max(1, Int((menuWidth - 2 * tile.inset + tile.spacing) / (tile.size + tile.spacing)))
     }
 
-    /// A pane's actions: Go to, Zoom (Unzoom when `isZoomed`), Rename, Move and Close.
-    static func paneTiles(_ pane: TerminalNavigationPane, isZoomed: Bool) -> [TerminalNavigationTile] {
+    /// A pane's actions: Go to, Zoom (Unzoom when `isZoomed`), Rename, Move (off without another pane to join,
+    /// `canMove`) and Close.
+    static func paneTiles(_ pane: TerminalNavigationPane, isZoomed: Bool, canMove: Bool) -> [TerminalNavigationTile] {
         func id(_ name: String) -> String { "terminal.navigation.pane-action.\(name)" }
         let tiles = [
             TerminalNavigationTile(action: .goTo, title: "Go to", systemImage: "arrow.right.to.line", identifier: id("open")),
@@ -81,7 +82,7 @@ enum TerminalNavigationGrids {
             ),
             TerminalNavigationTile(
                 action: .move, title: "Move", systemImage: "rectangle.portrait.and.arrow.right", identifier: id("move"),
-                isEnabled: false
+                isEnabled: canMove
             ),
             TerminalNavigationTile(
                 action: .close, title: "Close", systemImage: "xmark", identifier: id("close"), isDestructive: true

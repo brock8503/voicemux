@@ -23,6 +23,8 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     /// Each pane's window and pane number in tmux, as the menu shows them.
     @Published private(set) var paneIndexes: [TmuxPaneID: TmuxPaneIndex] = [:]
     @Published private(set) var paneApps: [TmuxPaneID: String] = [:]
+    /// How many `join-pane`s tmux has refused, for the menu's pending Move.
+    @Published private(set) var paneMoveFailures = 0
     /// The server's `@voicemux-app-format`, set from its tmux config; the caller refreshes the titles after.
     var appFormat: String?
     /// Logs the titles query failing once until it succeeds again.
@@ -115,6 +117,9 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
                 guard let request else { return }
                 if request == .selectPane {
                     self?.cancelPendingPaneFocus()
+                }
+                if request == .joinPane {
+                    self?.paneMoveFailures += 1
                 }
                 self?.presentCommandFailure(for: request)
             }
@@ -1023,6 +1028,19 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
             return .missingTarget(.topLevel(id))
         }
         controller.requestCloseWindow(windowID: windowID)
+        return .queued
+    }
+
+    /// The pane's index moves with it, so the titles query asks again for the menu's W:P numbers.
+    func joinPane(_ id: UUID, beside target: UUID) -> GhosttyTerminalActionOutcome {
+        guard let paneID = identities.paneID(for: id), let controller else {
+            return .missingTarget(.pane(id))
+        }
+        guard let besidePaneID = identities.paneID(for: target) else {
+            return .missingTarget(.pane(target))
+        }
+        controller.requestJoinPane(paneID: paneID, besidePaneID: besidePaneID)
+        refreshPaneTitles()
         return .queued
     }
 

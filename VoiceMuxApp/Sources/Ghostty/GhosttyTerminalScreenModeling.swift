@@ -262,6 +262,13 @@ protocol GhosttyTerminalActionModeling: ObservableObject {
     @discardableResult
     func closeTopLevel(_ id: UUID) -> GhosttyTerminalActionOutcome
 
+    /// Moves pane `id` beside pane `target`, into `target`'s window.
+    @discardableResult
+    func joinPane(_ id: UUID, beside target: UUID) -> GhosttyTerminalActionOutcome
+
+    /// How many pane moves tmux has refused; it rises with each, so a watcher can tell its own move failed.
+    var paneMoveFailures: Int { get }
+
     /// Rename is offered only for projections with a rename field.
     @discardableResult
     func renameTopLevel(_ id: UUID, to name: String) -> Bool

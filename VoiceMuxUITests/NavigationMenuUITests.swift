@@ -579,6 +579,104 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: matches, object: nil)], timeout: timeout) == .completed
     }
 
+    /// Move asks for W:P, tmux's window and pane numbers, and joins the pane to that window beside that pane. Move
+    /// stays off until the field names another pane; after it, the menu shows the pane in its new window.
+    func testMovePaneJoinsTheWindowAtWP() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
+        launchSeededSimulatorTerminal()
+        app.buttons["terminal.navigation"].tap()
+        let window = app.buttons["terminal.navigation.window.window-0"]
+        XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
+        window.tap()
+        let rows = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
+        ))
+        XCTAssertTrue(rows.element(boundBy: 1).waitForExistence(timeout: 3), "window-0 needs two panes")
+        rows.element(boundBy: 1).tap()
+        let move = app.buttons["terminal.navigation.pane-action.move"]
+        XCTAssertTrue(move.waitForExistence(timeout: 3), "no Move tile")
+        XCTAssertTrue(move.isEnabled, "Move is off with another pane to join")
+        move.tap()
+
+        // An alert's text field drops its identifier, so it is found by the alert it is in.
+        let alert = app.alerts["Move 1: zsh (2)"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "Move didn't ask for W:P")
+        XCTAssertTrue(alert.staticTexts["Enter the window and pane, as W:P. zsh (2) joins that window beside that pane."].exists)
+        let field = alert.textFields.firstMatch
+        XCTAssertTrue(field.exists, "no W:P field")
+        // The alert nests the button in another of the same identifier.
+        let confirm = alert.buttons["terminal.navigation.move.confirm"].firstMatch
+        XCTAssertFalse(confirm.isEnabled, "Move is on with an empty field")
+        field.typeText("0:1")
+        XCTAssertFalse(confirm.isEnabled, "Move is on for the pane itself")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
+        field.typeText("3:0")
+        XCTAssertTrue(confirm.isEnabled, "Move is off for logs' pane 0")
+        attach(app.screenshot(), name: "move-alert")
+        confirm.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+
+        // The pane's grid, in its new window: back goes to logs' panes, now two.
+        XCTAssertTrue(app.buttons["terminal.navigation.pane-action.move"].waitForExistence(timeout: 5), "no pane grid after Move")
+        let back = app.buttons["terminal.navigation.back"]
+        let inLogs = NSPredicate(format: "label == %@", "Back to logs")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: inLogs, object: back)], timeout: 5), .completed,
+                       "the grid isn't in logs: \(back.label)")
+        back.tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.split-right"].waitForExistence(timeout: 3), "back didn't land on panes")
+        let two = NSPredicate { _, _ in rows.count == 2 }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: two, object: nil)], timeout: 5), .completed,
+                       "logs has \(rows.count) panes")
+    }
+
+    /// With the terminal's keyboard up, Move's alert takes the keyboard for its W:P field, so what's typed never
+    /// reaches the shell; Cancel and Move each give the keyboard back to the terminal.
+    func testTheMoveAlertTakesTheKeyboardAndGivesItBack() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
+        launchSeededSimulatorTerminal()
+        let keyboardToggle = app.buttons["terminal.keyboard"]
+        XCTAssertTrue(keyboardToggle.waitForExistence(timeout: 5))
+        if !app.keyboards.firstMatch.exists { keyboardToggle.tap() }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        if app.buttons["Continue"].waitForExistence(timeout: 1) { app.buttons["Continue"].tap() }
+        XCTAssertTrue(waitForKeyboard(owner: "terminal", terminalFirstResponder: true), "the terminal's keyboard isn't up")
+
+        app.buttons["terminal.navigation"].tap()
+        let window = app.buttons["terminal.navigation.window.window-0"]
+        XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
+        window.tap()
+        let rows = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
+        ))
+        XCTAssertTrue(rows.element(boundBy: 1).waitForExistence(timeout: 3), "window-0 needs two panes")
+        rows.element(boundBy: 1).tap()
+        let move = app.buttons["terminal.navigation.pane-action.move"]
+        XCTAssertTrue(move.waitForExistence(timeout: 3), "no pane grid")
+        let alert = app.alerts.firstMatch
+
+        func typeIntoTheAlert(_ text: String) {
+            move.tap()
+            XCTAssertTrue(alert.waitForExistence(timeout: 3), "Move didn't ask for W:P")
+            // The terminal stays the keyboard's owner to return to, but lets go of it while the alert is up.
+            XCTAssertTrue(waitForKeyboard(owner: nil, terminalFirstResponder: false), "the terminal kept the keyboard under the alert")
+            let field = alert.textFields.firstMatch
+            field.typeText(text)
+            XCTAssertEqual(field.value as? String, text, "what was typed missed the field")
+        }
+
+        typeIntoTheAlert("3:0")
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(waitForKeyboard(owner: "terminal", terminalFirstResponder: true), "Cancel didn't give the keyboard back")
+
+        typeIntoTheAlert("3:0")
+        alert.buttons["terminal.navigation.move.confirm"].firstMatch.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(waitForKeyboard(owner: "terminal", terminalFirstResponder: true), "Move didn't give the keyboard back")
+    }
+
     /// A pane's actions are a grid of tiles in a menu 16 points clear of the screen's sides: four a row on a phone
     /// held upright, Close starting the next row under Go to. At the largest text size the labels still fit.
     func testThePaneGridFlowsItsTilesAtTheMenusWidth() {
@@ -602,7 +700,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         let tiles = ["open", "zoom", "rename", "move", "close"].map { app.buttons["terminal.navigation.pane-action.\($0)"] }
         XCTAssertTrue(tiles[0].waitForExistence(timeout: 3), "no pane grid")
         for tile in tiles { XCTAssertTrue(tile.exists, tile.identifier) }
-        XCTAssertFalse(tiles[3].isEnabled, "Move is off until a pane can be moved")
+        XCTAssertTrue(tiles[3].isEnabled, "Move is on with another pane to join")
         XCTAssertTrue(app.descendants(matching: .any)["terminal.navigation.menu.header"].exists, "no grid header")
 
         let screen = app.windows.firstMatch.frame.width
