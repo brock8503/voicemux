@@ -868,6 +868,8 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         }
         app.buttons["terminal.navigation.back"].tap()
         assertRows([("logs", "0: logs"), ("window-0", "3: window-0")])
+        let title = app.buttons["terminal.navigation.title"]
+        XCTAssertTrue(title.label.hasSuffix("window-0"), "the swap changed the window on screen: \(title.label)")
 
         // A free number moves it there: tmux adds the window's new place and closes its old one, and the window
         // stays, on its grid, under its new number.

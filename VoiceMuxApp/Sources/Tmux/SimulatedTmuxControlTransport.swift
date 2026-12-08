@@ -984,14 +984,24 @@ struct SimulatedTmuxServer: Sendable {
             // still has it. The client's window stays the active one.
             return ("%window-add @\(id)\n%session-window-changed $42 @\(activeWindow)\n%window-close @\(id)\n", "")
         case "swap-window":
-            // Each window takes the other's number and keeps its id; `-d` keeps the client on its window.
+            // Each window takes the other's number and keeps its id. tmux 3.8's client stays on a window number,
+            // not a window: without `-d` it keeps its number, now perhaps another window's, and tells nothing;
+            // with `-d` it takes the target's old number, now the source window's, and tells only when that
+            // number differs from the one it was on.
             guard let first = source(words, "@"), let second = target(words, "@"),
                   let a = windows.firstIndex(where: { $0.id == first }),
                   let b = windows.firstIndex(where: { $0.id == second })
             else { return ("", "") }
+            let shownIndex = windows.first { $0.id == activeWindow }?.index
+            let targetIndex = windows[b].index
             (windows[a].index, windows[b].index) = (windows[b].index, windows[a].index)
             windows.sort { $0.index < $1.index }
-            return ("", "")
+            guard words.contains("-d") else {
+                if let holder = windows.first(where: { $0.index == shownIndex }) { activeWindow = holder.id }
+                return ("", "")
+            }
+            activeWindow = first
+            return (targetIndex == shownIndex ? "" : "%session-window-changed $42 @\(first)\n", "")
         case "select-layout":
             // The simulated layout is always side by side; tmux reports the change all the same.
             guard let id = target(words, "@"), let window = windows.first(where: { $0.id == id }) else { return ("", "") }

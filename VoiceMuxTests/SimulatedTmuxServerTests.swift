@@ -173,15 +173,47 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertEqual(tmux.activeWindow, 0, "-d keeps the client on its window")
     }
 
-    /// swap-window -d trades two windows' numbers, each keeping its id, and lists them in their new order.
+    /// swap-window trades two windows' numbers, each keeping its id, and lists them in their new order. As tmux 3.8
+    /// does, the client keeps its window number without `-d`, silently on the window that now has it, and a
+    /// select-window brings it back to the window it showed.
     func testSwapWindowSwapsIndexes() {
         var tmux = server()
-        XCTAssertTrue(tmux.answer("swap-window -d -s @1 -t @0").hasPrefix("%begin"), "a swap adds and closes nothing")
+        XCTAssertTrue(tmux.answer("swap-window -s @1 -t @0").hasPrefix("%begin"), "a swap adds and closes nothing")
         XCTAssertTrue(tmux.answer("list-windows -F '#{window_id} #{window_index}'").contains("@1 0\n@0 3\n"))
         let titles = tmux.answer(TmuxTerminalScreenAdapter.paneTitlesCommand)
         XCTAssertTrue(titles.contains("%4 0 0\t"), titles)
         XCTAssertTrue(titles.contains("%0 3 0\t"), titles)
+        XCTAssertEqual(tmux.activeWindow, 1, "the client stayed on window number 0, which logs now has")
+        XCTAssertTrue(tmux.answer("select-window -t @0").hasPrefix("%session-window-changed $42 @0\n"))
         XCTAssertEqual(tmux.activeWindow, 0)
+    }
+
+    /// Without `-d` a swap of two windows off screen leaves the client where it is and tells nothing.
+    func testSwappingBackgroundWindowsLeavesTheClient() {
+        var tmux = SimulatedTmuxServer(windows: [
+            .init(id: 0, index: 0, name: "window-0", panes: [0]),
+            .init(id: 1, index: 3, name: "logs", panes: [1]),
+            .init(id: 2, index: 4, name: "build", panes: [2]),
+        ])
+        XCTAssertTrue(tmux.answer("swap-window -s @1 -t @2").hasPrefix("%begin"))
+        XCTAssertTrue(tmux.answer("list-windows -F '#{window_id} #{window_index}'").contains("@0 0\n@2 3\n@1 4\n"))
+        XCTAssertEqual(tmux.activeWindow, 0)
+    }
+
+    /// With `-d`, tmux 3.8 puts the client on the source window at its new number, telling it only when that
+    /// number isn't the one the client was on.
+    func testSwapWindowWithDSelectsTheSource() {
+        var background = SimulatedTmuxServer(windows: [
+            .init(id: 0, index: 0, name: "window-0", panes: [0]),
+            .init(id: 1, index: 3, name: "logs", panes: [1]),
+            .init(id: 2, index: 4, name: "build", panes: [2]),
+        ])
+        XCTAssertTrue(background.answer("swap-window -d -s @1 -t @2").hasPrefix("%session-window-changed $42 @1\n%begin"))
+        XCTAssertEqual(background.activeWindow, 1)
+
+        var shown = server()
+        XCTAssertTrue(shown.answer("swap-window -d -s @1 -t @0").hasPrefix("%begin"), "the client's number didn't change")
+        XCTAssertEqual(shown.activeWindow, 1)
     }
 
     func testSelectLayoutAnswersWithALayoutChange() {

@@ -59,11 +59,27 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
         try await expectWrite(h, "move-window -d -s @0 -t :7\n")
     }
 
-    func testSwapWindowsKeepsTheCurrentWindow() async throws {
-        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
-        h.controller.requestSwapWindows(windowID: 0, with: 3)
-        try await expectWrite(h, "swap-window -d -s @0 -t @3\n")
+    /// tmux's client stays on a window number: a swap that moves the shown window away selects it again, so the
+    /// client stays on the window the app shows.
+    func testSwappingTheShownWindowSelectsItAgain() async throws {
+        let h = try await readyController(listWindowsBody: Self.threeWindows, expectedPaneCount: 3)
+        h.controller.requestSwapWindows(windowID: 3, with: 0)
+        try await expectWrite(h, "swap-window -s @3 -t @0 ; select-window -t @0\n")
+        h.controller.requestSwapWindows(windowID: 0, with: 4)
+        try await expectWrite(h, "swap-window -s @0 -t @4 ; select-window -t @0\n")
     }
+
+    /// Without `-d` a swap of two windows off screen leaves the client's window number, and so the screen, alone.
+    func testSwappingTwoBackgroundWindowsSelectsNothing() async throws {
+        let h = try await readyController(listWindowsBody: Self.threeWindows, expectedPaneCount: 3)
+        h.controller.requestSwapWindows(windowID: 3, with: 4)
+        try await expectWrite(h, "swap-window -s @3 -t @4\n")
+    }
+
+    private static let threeWindows =
+        windowRecord(id: 0, active: true, paneID: 0, layout: "b7dd,83x44,0,0,0", visibleLayout: "b7dd,83x44,0,0,0", name: "window-0")
+        + windowRecord(id: 3, active: false, paneID: 3, layout: "b7e0,83x44,0,0,3", visibleLayout: "b7e0,83x44,0,0,3", name: "logs")
+        + windowRecord(id: 4, active: false, paneID: 4, layout: "b7e1,83x44,0,0,4", visibleLayout: "b7e1,83x44,0,0,4", name: "build")
 
     func testSelectLayoutSendsEachPresetsTmuxName() async throws {
         let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)

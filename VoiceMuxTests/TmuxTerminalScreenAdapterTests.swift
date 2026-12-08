@@ -1243,7 +1243,7 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         let sent = Array(written.allLines.dropFirst(before))
         XCTAssertEqual(
             sent.filter { $0.hasPrefix("move-window") || $0.hasPrefix("swap-window") },
-            ["move-window -d -s @1 -t :5", "swap-window -d -s @1 -t @2"]
+            ["move-window -d -s @1 -t :5", "swap-window -s @1 -t @2"]
         )
 
         adapter.invalidate()

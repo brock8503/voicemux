@@ -1821,11 +1821,22 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    /// Swaps two windows' places. `-d` keeps the client on the window it is on.
+    /// Swaps two windows' places. tmux's client stays on a window number, not a window: without `-d` it keeps its
+    /// number, which then holds the other window when the shown window is one of the two, and with `-d` it takes the
+    /// source's new number. So the swap goes without `-d`, which leaves a background swap off the screen, and when
+    /// the shown window is in it, `select-window` puts the client back on that window.
     func requestSwapWindows(windowID: TmuxWindowID, with other: TmuxWindowID) {
-        let command = "swap-window -d -s @\(windowID.rawValue) -t @\(other.rawValue)"
+        let swap = "swap-window -s @\(windowID.rawValue) -t @\(other.rawValue)"
         queue.async { [self] in
-            enqueueOnWriter(command: command, request: .swapWindow)
+            guard let shown = topology?.activeWindowID, shown == windowID || shown == other else {
+                enqueueOnWriter(command: swap, request: .swapWindow)
+                return
+            }
+            submitCommandGroupOnWriter(
+                commands: [swap, "select-window -t @\(shown.rawValue)"],
+                request: .swapWindow,
+                drainOutbound: true
+            )
         }
     }
 
