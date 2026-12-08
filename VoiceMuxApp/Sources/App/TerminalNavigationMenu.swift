@@ -398,6 +398,9 @@ struct TerminalNavigationMenu: View {
     /// Whether the level it opens on starts at its top rather than at the current row: as the navigation
     /// button opens it. Every level the user moves to after starts at the current row.
     var opensAtTop = false
+    /// Whether one of the menu's alerts is asking for text, with its field taking the keyboard: the screen under it
+    /// keeps the terminal from claiming the keyboard meanwhile, and gives it back once the alert goes.
+    var onTextInputChange: (Bool) -> Void = { _ in }
 
     @State private var hasMovedLevel = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -405,6 +408,9 @@ struct TerminalNavigationMenu: View {
     @State private var rename: RenameRequest?
     @State private var renameText = ""
     @State private var close: CloseRequest?
+
+    /// An alert with a text field is up.
+    private var isPresentingTextInput: Bool { rename != nil }
 
     private struct RenameRequest: Identifiable {
         enum Target { case window(UUID), pane(UUID) }
@@ -494,6 +500,8 @@ struct TerminalNavigationMenu: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("terminal.navigation.menu")
         .animation(.snappy(duration: 0.22), value: level)
+        .onChange(of: isPresentingTextInput) { _, presenting in onTextInputChange(presenting) }
+        .onDisappear { if isPresentingTextInput { onTextInputChange(false) } }
         .alert(rename?.title ?? "", isPresented: Binding(get: { rename != nil }, set: { if !$0 { rename = nil } })) {
             TextField(rename?.placeholder ?? "", text: $renameText)
                 .accessibilityIdentifier("terminal.navigation.rename.field")

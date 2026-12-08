@@ -130,6 +130,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State private var lastSoftwareKeyboardOverlapHeight: CGFloat = 0
     @State private var terminalViewportCoordinator = GhosttyTerminalViewportCoordinator()
     @State private var terminalCoverPhase = GhosttyTerminalCoverPhase.visible
+    /// One of the navigation menu's alerts is asking for text (`TerminalNavigationMenu.onTextInputChange`).
+    @State private var isNavigationTextInputPresented = false
     @State private var isTerminalResponderFirstResponder = false
     @State private var keyboardViewportTransitionCoordinator = GhosttyKeyboardViewportTransitionCoordinator()
     @State private var topologyActionInputRefocusCoordinator = GhosttyTopologyActionInputRefocusCoordinator()
@@ -1153,7 +1155,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         onClose: onClose,
                         maxHeight: maxHeight,
                         availableWidth: availableWidth,
-                        opensAtTop: opensAtTop
+                        opensAtTop: opensAtTop,
+                        onTextInputChange: { isNavigationTextInputPresented = $0 }
                     ))
                 }
             )
@@ -1346,8 +1349,11 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     /// one goes (`terminalCoverPhase`). UIKit only hides the keyboard of a responder under a sheet, and
     /// anything in the sheet that reloads input views, as a menu's list does, would bring it back over the
     /// sheet; with a menu open there, UIKit's keyboard and the sheet's layout then never settle.
+    ///
+    /// The navigation menu's alerts that ask for text (Rename) cover it the same way: their field needs the keyboard,
+    /// which the terminal would otherwise take, so typing went to the shell.
     private var isTerminalInputCovered: Bool {
-        isTerminalCovered || selectionSheet != nil
+        isTerminalCovered || selectionSheet != nil || isNavigationTextInputPresented
     }
 
     /// The terminal's toolbar: its foot (`.bottom`) or its head (`.top`).
@@ -2572,7 +2578,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                         (agentSheetEdge?.top).map { $0 - proxy.frame(in: .global).minY } ?? .infinity
                     ) - 56 - 8,
                     availableWidth: proxy.size.width,
-                    opensAtTop: navigationMenuSource == .menu
+                    opensAtTop: navigationMenuSource == .menu,
+                    onTextInputChange: { isNavigationTextInputPresented = $0 }
                 )
                 // Asks tmux again every two seconds while open, so the panes' agent dots follow their agents.
                 .task {
