@@ -228,6 +228,13 @@ private struct TerminalNavigationTileView: View {
         TerminalNavigationTile.labelHeight(pointSize: labelSize)
     }
 
+    /// The accent, red for a destructive tile; a tile that can't act wears the theme's placeholder ink, as an empty
+    /// field's hint does: the accent faded to 45% all but vanished in Latte (1.3:1).
+    private var ink: AnyShapeStyle {
+        if !tile.isEnabled { return AnyShapeStyle(VoiceMuxAppPalette.placeholder) }
+        return tile.isDestructive ? AnyShapeStyle(Color.red) : AnyShapeStyle(.tint)
+    }
+
     var body: some View {
         Button(action: action) {
             VStack(spacing: 2) {
@@ -243,14 +250,13 @@ private struct TerminalNavigationTileView: View {
                     // two-line title's ("Detach Others").
                     .frame(width: TerminalNavigationTile.labelWidth, height: labelHeight, alignment: .top)
             }
-            .foregroundStyle(tile.isDestructive ? AnyShapeStyle(Color.red) : AnyShapeStyle(.tint))
+            .foregroundStyle(ink)
             .frame(width: TerminalNavigationTile.size, height: TerminalNavigationTile.size)
             .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(!tile.isEnabled)
-        .opacity(tile.isEnabled ? 1 : 0.45)
         .accessibilityLabel(tile.accessibilityLabel)
         .accessibilityIdentifier(tile.identifier)
         // The label stops growing at the accessibility text sizes; a long press shows it large, as a tab bar's do.
