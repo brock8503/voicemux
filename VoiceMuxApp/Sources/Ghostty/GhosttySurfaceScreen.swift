@@ -2646,9 +2646,15 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             renamePane: { id, name in _ = model.renamePane(id, to: name) },
             closeWindow: closeTopLevelFromSelectionSheet,
             closePane: { id, windowID in closePaneFromSelectionSheet(id, topLevelID: windowID) },
-            movePane: { id, besideID in _ = model.joinPane(id, beside: besideID) },
-            selectLayout: { id, layout in _ = model.selectLayout(id, layout) },
-            moveWindow: { id, move in _ = model.moveTopLevel(id, move) },
+            movePane: { id, besideID in
+                Self.queuedOrLogged(model.joinPane(id, beside: besideID), "menu.movePane.missingTarget")
+            },
+            selectLayout: { id, layout in
+                Self.queuedOrLogged(model.selectLayout(id, layout), "menu.selectLayout.missingTarget")
+            },
+            moveWindow: { id, move in
+                Self.queuedOrLogged(model.moveTopLevel(id, move), "menu.moveWindow.missingTarget")
+            },
             renameSession: { name in await model.renameSession(to: name) },
             otherClientCount: { await model.otherClientCount() },
             detachOtherClients: { await model.detachOtherClients() },
@@ -3348,9 +3354,19 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             ]
         )
         let effect = model.splitTopLevelInteractionEffect(topLevelID)
-        performTopologyActionInteraction(effect) {
+        let outcome = performTopologyActionInteraction(effect) {
             model.splitTopLevel(topLevelID, direction: direction)
         }
+        Self.queuedOrLogged(outcome, "menu.splitPane.missingTarget")
+    }
+
+    /// Whether the menu's action went to tmux; a target gone from the terminal at the tap is logged by `event`, as
+    /// the menu has already closed or moved on and nothing else would tell.
+    @discardableResult
+    private static func queuedOrLogged(_ outcome: GhosttyTerminalActionOutcome, _ event: StaticString) -> Bool {
+        guard case .missingTarget = outcome else { return true }
+        VoiceMuxLog.info(.terminal, event)
+        return false
     }
 
     private func selectPaneFromSelectionSheet(_ id: UUID) {

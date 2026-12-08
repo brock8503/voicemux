@@ -275,7 +275,8 @@ struct TerminalNavigationTopology {
     var renamePane: (UUID, String) -> Void
     var closeWindow: (UUID) -> Void
     var closePane: (UUID, _ windowID: UUID) -> Void
-    var movePane: (_ paneID: UUID, _ besidePaneID: UUID) -> Void
+    /// Joins the pane beside the other; false, with nothing sent, when either is gone from the terminal.
+    var movePane: (_ paneID: UUID, _ besidePaneID: UUID) -> Bool
     var selectLayout: (UUID, TmuxSessionController.LayoutPreset) -> Void
     var moveWindow: (UUID, TerminalNavigationWindowMove) -> Void
     /// Renames the session on screen and returns the name tmux gave it; nil if tmux refused.
@@ -1123,7 +1124,8 @@ struct TerminalNavigationMenu: View {
     private func commitMove(_ request: MoveRequest) {
         guard let target = moveTarget(request) else { return }
         move = nil
-        topology.movePane(request.paneID, target.paneID)
+        // Nothing sent, nothing to wait for: the menu stays on the pane's grid.
+        guard topology.movePane(request.paneID, target.paneID) else { return }
         if topology.panes(target.windowID).contains(where: { $0.id == request.paneID }) {
             level = .pane(windowID: target.windowID, paneID: request.paneID)
         } else {
