@@ -133,11 +133,11 @@ final class AgentSecretRedactorTests: XCTestCase {
 
     /// Each rule takes time in line with its input's length: four times the text in under eight times the
     /// time, where a rule that tries again from every start would take sixteen. The two lengths are timed in
-    /// turn, five rounds, and each keeps its best, so a busy spell slows both rather than only one; a best time
-    /// can't come in under what the rule really costs, so a slow rule still fails. A floor of a millisecond keeps
-    /// timer noise on a quick scrub from failing it.
+    /// turn, five rounds, and each keeps its best CPU time: a wall clock let a loaded full run, which preempts a 5 ms
+    /// scrub far more often than a 2 ms one, time the JWT rule's 16K at eleven times its 4K. A best time can't come in
+    /// under what the rule really costs, so a slow rule still fails. A floor of a millisecond keeps timer noise on a
+    /// quick scrub from failing it.
     func testEachRuleScrubsInLinearTime() {
-        let clock = ContinuousClock()
         for probe in Self.ruleProbes {
             let short = Self.probe(probe.unit, tail: probe.tail, length: 4096)
             let long = Self.probe(probe.unit, tail: probe.tail, length: 16384)
@@ -146,8 +146,8 @@ final class AgentSecretRedactorTests: XCTestCase {
             var once = Duration.seconds(60)
             var fourTimes = Duration.seconds(60)
             for _ in 0..<5 {
-                once = min(once, clock.measure { _ = redactor.scrub(short) })
-                fourTimes = min(fourTimes, clock.measure { _ = redactor.scrub(long) })
+                once = min(once, cpuTime(runs: 1) { _ = redactor.scrub(short) })
+                fourTimes = min(fourTimes, cpuTime(runs: 1) { _ = redactor.scrub(long) })
             }
             XCTAssertLessThan(fourTimes, once * 8 + .milliseconds(1), "\(probe.rule): \(once) for 4K, \(fourTimes) for 16K")
         }
