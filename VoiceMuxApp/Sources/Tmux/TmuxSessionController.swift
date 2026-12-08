@@ -374,6 +374,11 @@ final class TmuxSessionController: @unchecked Sendable {
     private var switchOutputScanner = TmuxSwitchOutputScanner()
     private var pauseScanner = TmuxPauseScanner()
     private var kittyUploadScanner = TmuxKittyUploadScanner()
+    /// Finds the windows tmux closes, which GhosttyKit's client keeps until it lists them again.
+    private var windowCloseScanner = TmuxWindowCloseScanner()
+    /// Closed windows whose `%window-add`, which has the client list the windows again, waits for a line's start
+    /// outside a reply.
+    private var pendingWindowRelists: [TmuxWindowID] = []
     /// Takes other programs' sequences out of the panes' passthroughs before anything reads the stream.
     private var passthroughFilter = TmuxPassthroughFilter()
     /// What the filter took out of each pane since it was last logged, and when that was.
@@ -831,6 +836,7 @@ final class TmuxSessionController: @unchecked Sendable {
                 keepKittyUploads(kittyEvents)
                 callbacks.onKittyUploads(kittyEvents)
             }
+            pendingWindowRelists += windowCloseScanner.scan(data)
             lineFraming.scan(data)
             var result = data.withUnsafeBytes { bytes in
                 ghostty_tmux_client_feed(
@@ -840,6 +846,7 @@ final class TmuxSessionController: @unchecked Sendable {
                 )
             }
             if result == GHOSTTY_TMUX_RESULT_OK { result = feedPendingKittyRestores(to: client) }
+            if result == GHOSTTY_TMUX_RESULT_OK { result = feedPendingWindowRelists(to: client) }
             if state == .attaching {
                 publishState(.syncing)
             }
@@ -984,6 +991,23 @@ final class TmuxSessionController: @unchecked Sendable {
             restore.finish(restore.unrestored)
         }
         return GHOSTTY_TMUX_RESULT_OK
+    }
+
+    /// Has the client list the windows again after tmux closed one: GhosttyKit's client leaves `%window-close`
+    /// alone, and lists the windows on `%window-add`. The list drops a closed window and keeps one tmux still links
+    /// here. The line goes in after tmux's own, at a line's start outside a reply; one list covers every close
+    /// waiting for it.
+    private func feedPendingWindowRelists(to client: ghostty_tmux_client_t) -> ghostty_tmux_result_e {
+        preconditionOnWriterQueue()
+        guard let last = pendingWindowRelists.last, lineFraming.acceptsLine else { return GHOSTTY_TMUX_RESULT_OK }
+        for window in pendingWindowRelists {
+            VoiceMuxLog.debug(.tmux, "window.closeRelisted", ["window": window.rawValue])
+        }
+        pendingWindowRelists.removeAll()
+        let line = Data("%window-add @\(last.rawValue)\n".utf8)
+        return line.withUnsafeBytes { bytes in
+            ghostty_tmux_client_feed(client, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
+        }
     }
 
     @discardableResult

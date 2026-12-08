@@ -477,6 +477,35 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
                        "the pane stayed after confirming: \(rows.count) of \(before)")
     }
 
+    /// Closing a background window's only pane closes the window, and the window leaves the menu's list.
+    func testClosingABackgroundWindowsOnlyPaneTakesTheWindowFromTheList() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"shell","panes":[0]},{"id":1,"index":1,"name":"logs","panes":[1]}]"#
+        launchSeededSimulatorTerminal()
+        app.buttons["terminal.navigation"].tap()
+        let shell = app.buttons["terminal.navigation.window.shell"]
+        let logs = app.buttons["terminal.navigation.window.logs"]
+        XCTAssertTrue(logs.waitForExistence(timeout: 3), "no logs window in the menu")
+        logs.tap()
+        let row = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
+        )).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 3), "no pane in logs")
+        row.tap()
+        let close = app.buttons["terminal.navigation.pane-action.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 3), "no Close Pane action")
+        close.tap()
+        let alert = app.alerts["Close this pane?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "Close Pane didn't ask")
+        alert.buttons["Close Pane"].tap()
+
+        // The menu may stay on the closed window's grid; its list is one level up.
+        let back = app.buttons["terminal.navigation.back"]
+        if !shell.waitForExistence(timeout: 3), back.exists { back.tap() }
+        XCTAssertTrue(shell.waitForExistence(timeout: 3), "the menu didn't show the windows")
+        XCTAssertTrue(logs.waitForNonExistence(timeout: 8), "the closed window stayed in the list")
+    }
+
     /// Rename on a pane's grid titles the pane on the simulated tmux server: Save waits for a name tmux takes, and
     /// after it the menu stays on the pane's grid, whose header shows the new name.
     func testRenamePaneFromItsGrid() {

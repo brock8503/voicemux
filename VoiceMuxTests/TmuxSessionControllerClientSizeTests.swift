@@ -1182,6 +1182,99 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         XCTAssertFalse(topologyRecorder.all.contains { !$0.windows.map(\.id).contains(1) })
     }
 
+    /// tmux 3.8 tells a window of this session closing with `%window-close`, which GhosttyKit's client leaves alone:
+    /// the windows are listed again, and the closed one leaves the topology. A close of its last pane is told the
+    /// same way, and so is a close by another client.
+    func testAClosedWindowIsListedAgainAndLeavesTheTopology() async throws {
+        for byPane in [false, true] {
+            let topologyRecorder = ControllerTopologyRecorder()
+            let harness = try await readyController(
+                listWindowsBody: Self.twoSinglePaneWindows,
+                expectedPaneCount: 2,
+                callbacks: .init(onTopology: { topologyRecorder.append($0) })
+            )
+            topologyRecorder.clear()
+            var nextCommandNumber = harness.nextCommandNumber
+
+            if byPane {
+                harness.controller.requestClosePane(paneID: 1)
+            } else {
+                harness.controller.requestCloseWindow(windowID: 1)
+            }
+            await drain(harness.controller)
+            XCTAssertEqual(harness.recorder.takeStrings(), [byPane ? "kill-pane -t %1\n" : "kill-window -t @1\n"])
+
+            harness.controller.pump(Data(
+                ("%window-close @1\n" + responseBlock(commandNumber: &nextCommandNumber)).utf8
+            ))
+            await drain(harness.controller)
+            let relist = harness.recorder.takeStrings().joined()
+            XCTAssertTrue(relist.hasPrefix("list-windows "), "byPane=\(byPane): \(relist)")
+
+            harness.controller.pump(Data(
+                responseBlock(commandNumber: &nextCommandNumber, body: Self.firstSinglePaneWindow).utf8
+            ))
+            await drain(harness.controller)
+            XCTAssertEqual(topologyRecorder.latest?.windows.map(\.id), [0], "byPane=\(byPane)")
+
+            // The close has settled, so the next one goes out.
+            harness.controller.requestCloseWindow(windowID: 0)
+            await drain(harness.controller)
+            XCTAssertEqual(harness.recorder.takeStrings(), ["kill-window -t @0\n"], "byPane=\(byPane)")
+            await shutDown(harness.controller)
+        }
+    }
+
+    /// The active window closing: tmux makes the other window active, then closes it.
+    func testTheActiveWindowClosingLeavesTheTopology() async throws {
+        let topologyRecorder = ControllerTopologyRecorder()
+        let harness = try await readyController(
+            listWindowsBody: Self.twoSinglePaneWindows,
+            expectedPaneCount: 2,
+            callbacks: .init(onTopology: { topologyRecorder.append($0) })
+        )
+        topologyRecorder.clear()
+        var nextCommandNumber = harness.nextCommandNumber
+
+        harness.controller.pump(Data("%session-window-changed $42 @1\n%window-close @0\n".utf8))
+        await drain(harness.controller)
+        let relist = harness.recorder.takeStrings().joined()
+        XCTAssertTrue(relist.contains("list-windows "), relist)
+        harness.controller.pump(Data(
+            responseBlock(commandNumber: &nextCommandNumber, body: Self.secondSinglePaneWindowActive).utf8
+        ))
+        await drain(harness.controller)
+        XCTAssertEqual(topologyRecorder.latest?.windows.map(\.id), [1])
+        XCTAssertEqual(topologyRecorder.latest?.activeWindowID, 1)
+    }
+
+    /// A close read inside a command's reply, or before its line ends, is listed again only once the stream is
+    /// at a line's start outside a reply, where tmux could have written a line.
+    func testAWindowCloseIsListedAgainOnlyBetweenTmuxsLines() async throws {
+        let harness = try await readyController(
+            listWindowsBody: Self.twoSinglePaneWindows,
+            expectedPaneCount: 2
+        )
+        let number = harness.nextCommandNumber
+        harness.controller.requestCloseWindow(windowID: 1)
+        await drain(harness.controller)
+        XCTAssertEqual(harness.recorder.takeStrings(), ["kill-window -t @1\n"])
+
+        harness.controller.pump(Data("%window-clo".utf8))
+        await drain(harness.controller)
+        XCTAssertTrue(harness.recorder.takeStrings().isEmpty)
+
+        // The kill's reply starts as the close's line ends.
+        harness.controller.pump(Data("se @1\n%begin \(number) \(number) 1\n".utf8))
+        await drain(harness.controller)
+        XCTAssertTrue(harness.recorder.takeStrings().isEmpty, "a line went in inside a reply")
+
+        harness.controller.pump(Data("%end \(number) \(number) 1\n".utf8))
+        await drain(harness.controller)
+        let relist = harness.recorder.takeStrings().joined()
+        XCTAssertTrue(relist.hasPrefix("list-windows "), relist)
+    }
+
     func testZoomDuringInitialHydrationDoesNotQueueExtraCommands() async throws {
         let harness = try await hydratingController(
             listWindowsBody: Self.twoPaneUnzoomedWindow,
@@ -1601,6 +1694,26 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
     ) + windowRecord(
         id: 1,
         active: false,
+        paneID: 1,
+        layout: "b7de,83x44,0,0,1",
+        visibleLayout: "b7de,83x44,0,0,1",
+        name: "window-1"
+    )
+
+    /// `twoSinglePaneWindows` without its second window.
+    private static let firstSinglePaneWindow = windowRecord(
+        id: 0,
+        active: true,
+        paneID: 0,
+        layout: "b7dd,83x44,0,0,0",
+        visibleLayout: "b7dd,83x44,0,0,0",
+        name: "window-0"
+    )
+
+    /// `twoSinglePaneWindows`' second window, alone and active.
+    private static let secondSinglePaneWindowActive = windowRecord(
+        id: 1,
+        active: true,
         paneID: 1,
         layout: "b7de,83x44,0,0,1",
         visibleLayout: "b7de,83x44,0,0,1",

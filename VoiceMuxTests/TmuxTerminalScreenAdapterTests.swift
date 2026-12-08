@@ -499,6 +499,49 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         await session.shutdown()
     }
 
+    /// Closing a background window's only pane closes the window, which leaves the menu's windows, as closing the
+    /// window does: the simulated tmux tells both with `%window-close`, as tmux 3.8 does.
+    func testClosingABackgroundWindowsOnlyPaneTakesTheWindowAway() async throws {
+        for byPane in [true, false] {
+            let runtime = try GhosttyKitRuntime()
+            let tmux = SimulatedTmuxServer(windows: [
+                .init(id: 0, index: 0, name: "shell", panes: [0]),
+                .init(id: 1, index: 1, name: "logs", panes: [2]),
+            ])
+            let session = TmuxTerminalSession(
+                app: runtime.appHandleForTesting,
+                transport: SimulatedTmuxControlTransport(server: tmux),
+                baseSurfaceConfig: { runtime.makeTmuxBaseSurfaceConfig() },
+                paneViewTheme: { .voicemuxDark }
+            )
+            let adapter = TmuxTerminalScreenAdapter()
+            adapter.paneTitlesQuery = { _ in "" }
+            adapter.activate(session: session, initialViewportHandler: { _, _, _ in }, viewportStabilityHandler: { _ in })
+            session.connect(viewport: .default)
+            let windows = { adapter.windowSelectionSheetRenderProjection().windows }
+            let attached = ContinuousClock.now + .seconds(10)
+            while windows().count < 2, ContinuousClock.now < attached {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let logs = try XCTUnwrap(windows().last, "byPane=\(byPane)")
+            if byPane {
+                let pane = try XCTUnwrap(adapter.paneSelectionSheetRenderProjection(topLevelID: logs.id).panes.first?.id)
+                XCTAssertEqual(adapter.closePane(pane), .queued)
+            } else {
+                XCTAssertEqual(adapter.closeTopLevel(logs.id), .queued)
+            }
+            let closed = ContinuousClock.now + .seconds(5)
+            while windows().count > 1, ContinuousClock.now < closed {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertEqual(windows().count, 1, "byPane=\(byPane)")
+            XCTAssertFalse(windows().contains { $0.id == logs.id }, "byPane=\(byPane): the closed window stayed")
+            adapter.invalidate()
+            await session.shutdown()
+            withExtendedLifetime(runtime) {}
+        }
+    }
+
     /// A window none of whose panes tmux has numbered shows no number, and its close copy falls back to its position.
     func testAWindowWithoutPaneIndexesHasNoNumber() async throws {
         let runtime = try GhosttyKitRuntime()
