@@ -605,14 +605,25 @@ struct GhosttyCompositeViewportLayout: Equatable {
     /// How much the panes shrink so the canvas fits the viewport's width, when tmux's window is wider than this
     /// client (another, wider client owns its size); 1 otherwise. Panes keep their size and draw at this scale.
     let fitScale: CGFloat
+    /// The viewport's width, in points, which the pan range is measured against.
+    private let boundsWidth: CGFloat
+
+    /// How far the canvas can pan left, in screen points (after `fitScale`) before its right edge meets the
+    /// viewport's: 0 when the canvas is no wider than the viewport.
+    var maxPanOffset: CGFloat { max(0, canvasSize.width * fitScale - boundsWidth) }
 
     /// `gridShift` moves the canvas down, under a row, so a row boundary meets the screen's bottom edge
-    /// (`TerminalTopOverscan.gridShift`).
+    /// (`TerminalTopOverscan.gridShift`). `widthFactor` is how many viewport widths the canvas may fill before it
+    /// is scaled down (the terminal width setting); below 1 it counts as 1. `panOffset` moves the canvas left by
+    /// that many points, to show the part of a wide window past the screen; it isn't clamped here, the pan model
+    /// keeps it within `maxPanOffset`. A negative or non-finite pan counts as 0.
     init?(
         bounds: CGRect,
         grid: GhosttyTerminalGridSize,
         cellMetrics: GhosttyTerminalCellDisplayMetrics,
-        gridShift: CGFloat = 0
+        gridShift: CGFloat = 0,
+        widthFactor: CGFloat = 1,
+        panOffset: CGFloat = 0
     ) {
         guard grid.columns > 0, grid.rows > 0,
               cellMetrics.pixelWidth > 0, cellMetrics.pixelHeight > 0,
@@ -634,15 +645,21 @@ struct GhosttyCompositeViewportLayout: Equatable {
         // keyboard moved.
         let unsnappedOriginX = max((bounds.width - canvasSize.width) / 2, 0)
         let shift = gridShift.isFinite ? max(0, gridShift) : 0
-        origin = CGPoint(x: (unsnappedOriginX * scale).rounded() / scale, y: (shift * scale).rounded() / scale)
+        let pan = panOffset.isFinite ? max(0, panOffset) : 0
+        let originX = ((unsnappedOriginX - pan) * scale).rounded() / scale
+        origin = CGPoint(x: originX, y: (shift * scale).rounded() / scale)
+        // The width the canvas is fitted to: the chosen width, a multiple of the viewport's.
+        let fitWidth = bounds.width * (widthFactor.isFinite ? max(widthFactor, 1) : 1)
         // Half a point of slack, so rounding never scales a grid that fits.
-        fitScale = canvasSize.width > bounds.width + 0.5 && bounds.width > 0 ? bounds.width / canvasSize.width : 1
+        fitScale = canvasSize.width > fitWidth + 0.5 && fitWidth > 0 ? fitWidth / canvasSize.width : 1
+        boundsWidth = bounds.width
     }
 
-    private init(origin: CGPoint, canvasSize: CGSize, cellSize: CGSize) {
+    private init(origin: CGPoint, canvasSize: CGSize, cellSize: CGSize, boundsWidth: CGFloat) {
         self.origin = origin
         self.canvasSize = canvasSize
         self.cellSize = cellSize
+        self.boundsWidth = boundsWidth
         fitScale = 1
     }
 
@@ -653,7 +670,8 @@ struct GhosttyCompositeViewportLayout: Equatable {
         return GhosttyCompositeViewportLayout(
             origin: origin,
             canvasSize: CGSize(width: canvasSize.width * fitScale, height: canvasSize.height * fitScale),
-            cellSize: CGSize(width: cellSize.width * fitScale, height: cellSize.height * fitScale)
+            cellSize: CGSize(width: cellSize.width * fitScale, height: cellSize.height * fitScale),
+            boundsWidth: boundsWidth
         )
     }
 

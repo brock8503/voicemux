@@ -127,6 +127,74 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
         XCTAssertEqual(layout.fittedFrame(pane), CGRect(x: 200, y: 3, width: 200, height: 100))
     }
 
+    /// A grid as wide as the chosen width fits it, so it isn't scaled, and can pan the width beyond the screen.
+    func testAGridAsWideAsTheChosenWidthIsNotScaled() throws {
+        let layout = try XCTUnwrap(GhosttyCompositeViewportLayout(
+            bounds: CGRect(x: 0, y: 0, width: 400, height: 800),
+            grid: .init(columns: 100, rows: 40),
+            cellMetrics: .init(pixelWidth: 8, pixelHeight: 16, contentScale: 1),
+            widthFactor: 2
+        ))
+
+        XCTAssertEqual(layout.fitScale, 1)
+        XCTAssertEqual(layout.maxPanOffset, 400)
+    }
+
+    /// A grid wider than the chosen width is fitted to that width, not to the screen's.
+    func testAGridWiderThanTheChosenWidthIsFittedToIt() throws {
+        let layout = try XCTUnwrap(GhosttyCompositeViewportLayout(
+            bounds: CGRect(x: 0, y: 0, width: 400, height: 800),
+            grid: .init(columns: 300, rows: 40),
+            cellMetrics: .init(pixelWidth: 8, pixelHeight: 16, contentScale: 1),
+            widthFactor: 2
+        ))
+
+        XCTAssertEqual(layout.fitScale, 800.0 / 2400.0)
+        XCTAssertEqual(layout.fitted.maxPanOffset, layout.maxPanOffset)
+    }
+
+    /// The pan moves every pane by the same amount, and the fitted layout keeps it.
+    func testThePanMovesEveryPaneTheSame() throws {
+        func layout(pan: CGFloat) throws -> GhosttyCompositeViewportLayout {
+            try XCTUnwrap(GhosttyCompositeViewportLayout(
+                bounds: CGRect(x: 0, y: 0, width: 400, height: 800),
+                grid: .init(columns: 100, rows: 40),
+                cellMetrics: .init(pixelWidth: 8, pixelHeight: 16, contentScale: 1),
+                widthFactor: 2,
+                panOffset: pan
+            ))
+        }
+        let left = GhosttyTerminalGridRect(x: 0, y: 0, columns: 50, rows: 40)
+        let right = GhosttyTerminalGridRect(x: 50, y: 0, columns: 50, rows: 40)
+        let still = try layout(pan: 0)
+        let panned = try layout(pan: 120)
+
+        XCTAssertEqual(panned.frame(for: left).minX, still.frame(for: left).minX - 120)
+        XCTAssertEqual(panned.frame(for: right).minX, still.frame(for: right).minX - 120)
+        XCTAssertEqual(panned.fitted.origin.x, -120)
+    }
+
+    /// At the screen's width, with no pan, the layout is what it was before the wide terminal.
+    func testAtTheScreensWidthTheLayoutIsTodays() throws {
+        let bounds = CGRect(x: 0, y: 0, width: 400, height: 800)
+        let metrics = GhosttyTerminalCellDisplayMetrics(pixelWidth: 8, pixelHeight: 16, contentScale: 2)
+        for columns in [40, 80, 160] as [UInt32] {
+            let grid = GhosttyTerminalGridSize(columns: columns, rows: 40)
+            let old = GhosttyCompositeViewportLayout(bounds: bounds, grid: grid, cellMetrics: metrics, gridShift: 3)
+            let new = GhosttyCompositeViewportLayout(
+                bounds: bounds, grid: grid, cellMetrics: metrics, gridShift: 3, widthFactor: 1, panOffset: 0
+            )
+            XCTAssertEqual(old, new)
+            XCTAssertEqual(old?.origin, new?.origin)
+        }
+        let below = GhosttyCompositeViewportLayout(
+            bounds: bounds, grid: .init(columns: 40, rows: 40), cellMetrics: metrics, widthFactor: 0.5, panOffset: -9
+        )
+        XCTAssertEqual(below, GhosttyCompositeViewportLayout(
+            bounds: bounds, grid: .init(columns: 40, rows: 40), cellMetrics: metrics
+        ))
+    }
+
     /// A grid that fits isn't scaled.
     func testAGridThatFitsIsNotScaled() throws {
         let layout = try XCTUnwrap(GhosttyCompositeViewportLayout(
