@@ -435,6 +435,61 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         await session.shutdown()
     }
 
+    /// Windows and panes offer a rename, filled with the name the menu shows: the window's name, the pane's title.
+    func testWindowsAndPanesOfferRename() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let session = makeSession(runtime: runtime)
+        let adapter = TmuxTerminalScreenAdapter()
+        adapter.paneTitlesQuery = { _ in "%10 0 0\t\tzsh\tclaude-ui-polish\n" }
+        adapter.activate(session: session, initialViewportHandler: { _, _, _ in }, viewportStabilityHandler: { _ in })
+        session.handleTopology(TmuxSessionController.TopologySnapshot(
+            sessionName: "init",
+            windows: [window(id: 1, active: true, paneID: 10, name: "voiceterm")],
+            panes: [pane(id: 10, windowID: 1, currentCommand: "zsh")],
+            activeWindowID: 1
+        ))
+        for _ in 0..<20 { await Task.yield() }
+
+        let window = try XCTUnwrap(adapter.windowSelectionSheetRenderProjection().windows.first)
+        XCTAssertEqual(window.renameField, TerminalRenameField(name: "voiceterm", placeholder: "Window name"))
+        let pane = try XCTUnwrap(adapter.paneSelectionSheetRenderProjection(topLevelID: window.id).panes.first)
+        XCTAssertEqual(pane.renameField, TerminalRenameField(name: "claude-ui-polish", placeholder: "Pane name"))
+
+        await session.shutdown()
+    }
+
+    /// A pane is renamed through tmux, and its title read again; a name tmux would refuse, or a pane gone, isn't sent.
+    func testRenamingAPaneAsksTmuxAndRereadsTheTitles() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let session = makeSession(runtime: runtime)
+        let adapter = TmuxTerminalScreenAdapter()
+        var queries = 0
+        adapter.paneTitlesQuery = { _ in
+            queries += 1
+            return "%10 0 0\t\tzsh\tzsh\n"
+        }
+        adapter.activate(session: session, initialViewportHandler: { _, _, _ in }, viewportStabilityHandler: { _ in })
+        session.handleTopology(TmuxSessionController.TopologySnapshot(
+            sessionName: "init",
+            windows: [window(id: 1, active: true, paneID: 10, name: "voiceterm")],
+            panes: [pane(id: 10, windowID: 1, currentCommand: "zsh")],
+            activeWindowID: 1
+        ))
+        for _ in 0..<20 { await Task.yield() }
+        let window = try XCTUnwrap(adapter.windowSelectionSheetRenderProjection().windows.first)
+        let paneID = try XCTUnwrap(adapter.paneSelectionSheetRenderProjection(topLevelID: window.id).panes.first?.id)
+        let before = queries
+
+        XCTAssertTrue(adapter.renamePane(paneID, to: "logs"))
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertGreaterThan(queries, before, "the titles weren't read again")
+        XCTAssertFalse(adapter.renamePane(paneID, to: ""), "an empty name was sent")
+        XCTAssertFalse(adapter.renamePane(paneID, to: "two\nlines"), "a newline was sent")
+        XCTAssertFalse(adapter.renamePane(UUID(), to: "logs"), "a pane the adapter doesn't know was renamed")
+
+        await session.shutdown()
+    }
+
     /// A window none of whose panes tmux has numbered shows no number, and its close copy falls back to its position.
     func testAWindowWithoutPaneIndexesHasNoNumber() async throws {
         let runtime = try GhosttyKitRuntime()

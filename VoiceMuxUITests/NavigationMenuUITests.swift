@@ -477,6 +477,108 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
                        "the pane stayed after confirming: \(rows.count) of \(before)")
     }
 
+    /// Rename on a pane's grid titles the pane on the simulated tmux server: Save waits for a name tmux takes, and
+    /// after it the menu stays on the pane's grid, whose header shows the new name.
+    func testRenamePaneFromItsGrid() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]}]"#
+        launchSeededSimulatorTerminal()
+        app.buttons["terminal.navigation"].tap()
+        let window = app.buttons["terminal.navigation.window.window-0"]
+        XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
+        window.tap()
+        let rows = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
+        ))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 3), "no panes in the menu")
+        rows.element(boundBy: 0).tap()
+        let rename = app.buttons["terminal.navigation.pane-action.rename"]
+        XCTAssertTrue(rename.waitForExistence(timeout: 3), "no pane grid")
+        XCTAssertTrue(rename.isEnabled, "Rename is off for a tmux pane")
+        rename.tap()
+
+        let alert = app.alerts["Rename Pane"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "Rename didn't ask for a name")
+        // An alert's text field loses its identifier; it's the alert's only one. Save shows as a button in a button.
+        let field = alert.textFields.firstMatch
+        let save = alert.buttons["terminal.navigation.rename.save"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 2))
+        XCTAssertEqual(field.value as? String, "zsh", "the field doesn't start from the pane's name")
+        field.tap()
+        let current = (field.value as? String) ?? ""
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        XCTAssertFalse(save.isEnabled, "Save is on with no name")
+        field.typeText("api logs")
+        XCTAssertTrue(save.isEnabled, "Save is off with a name")
+        save.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+
+        let header = app.descendants(matching: .any)["terminal.navigation.menu.header"]
+        let renamed = NSPredicate { _, _ in header.label.contains("api logs") }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: renamed, object: nil)], timeout: 8), .completed,
+                       "the header still reads \(header.label)")
+        XCTAssertTrue(app.buttons["terminal.navigation.pane-action.close"].exists, "the menu left the pane's grid")
+        XCTAssertTrue(waitForKeyboard(owner: nil, terminalFirstResponder: false), "the terminal took a keyboard it didn't have")
+    }
+
+    /// With the terminal's keyboard up, Rename's alert takes the keyboard for its field, so what's typed names the
+    /// pane and never reaches the shell; Cancel and Save each give the keyboard back to the terminal.
+    func testTheRenameAlertTakesTheKeyboardAndGivesItBack() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]}]"#
+        launchSeededSimulatorTerminal()
+        let keyboardToggle = app.buttons["terminal.keyboard"]
+        XCTAssertTrue(keyboardToggle.waitForExistence(timeout: 5))
+        if !app.keyboards.firstMatch.exists { keyboardToggle.tap() }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        if app.buttons["Continue"].waitForExistence(timeout: 1) { app.buttons["Continue"].tap() }
+        XCTAssertTrue(waitForKeyboard(owner: "terminal", terminalFirstResponder: true), "the terminal's keyboard isn't up")
+
+        app.buttons["terminal.navigation"].tap()
+        let window = app.buttons["terminal.navigation.window.window-0"]
+        XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
+        window.tap()
+        let rows = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
+        ))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 3), "no panes in the menu")
+        rows.element(boundBy: 0).tap()
+        let rename = app.buttons["terminal.navigation.pane-action.rename"]
+        XCTAssertTrue(rename.waitForExistence(timeout: 3), "no pane grid")
+        let alert = app.alerts["Rename Pane"]
+
+        func typeIntoTheAlert(_ text: String) {
+            rename.tap()
+            XCTAssertTrue(alert.waitForExistence(timeout: 3), "Rename didn't ask for a name")
+            // The terminal stays the keyboard's owner to return to, but lets go of it while the alert is up.
+            XCTAssertTrue(waitForKeyboard(owner: nil, terminalFirstResponder: false), "the terminal kept the keyboard under the alert")
+            let field = alert.textFields.firstMatch
+            field.typeText(text)
+            XCTAssertEqual(field.value as? String, "zsh\(text)", "what was typed missed the field")
+        }
+
+        typeIntoTheAlert("-a")
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(waitForKeyboard(owner: "terminal", terminalFirstResponder: true), "Cancel didn't give the keyboard back")
+
+        typeIntoTheAlert("-b")
+        alert.buttons["terminal.navigation.rename.save"].firstMatch.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(waitForKeyboard(owner: "terminal", terminalFirstResponder: true), "Save didn't give the keyboard back")
+    }
+
+    /// Waits for the screen's keyboard probe to name `owner` (any, if nil) and whether the terminal is first responder.
+    private func waitForKeyboard(owner: String?, terminalFirstResponder: Bool, timeout: TimeInterval = 5) -> Bool {
+        let probe = app.otherElements["terminal.keyboard.continuity"]
+        let responder = "firstResponder=\(terminalFirstResponder);"
+        let matches = NSPredicate { _, _ in
+            guard let value = probe.value as? String, value.contains(responder) else { return false }
+            return owner.map { value.hasPrefix("owner=\($0);") } ?? true
+        }
+        return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: matches, object: nil)], timeout: timeout) == .completed
+    }
+
     /// A pane's actions are a grid of tiles in a menu 16 points clear of the screen's sides: four a row on a phone
     /// held upright, Close starting the next row under Go to. At the largest text size the labels still fit.
     func testThePaneGridFlowsItsTilesAtTheMenusWidth() {

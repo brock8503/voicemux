@@ -3,7 +3,7 @@ import Foundation
 
 /// A tmux server for UI tests that answers what the client asks, so windows and panes can come and go:
 /// `new-window`, `select-window`, `select-pane`, `resize-pane` (its zoom), `kill-pane`, `kill-window` and
-/// `rename-window` change its windows and send the notifications tmux would. Every other command succeeds with no
+/// `rename-window` change its windows and send the notifications tmux would; `select-pane -T` titles a pane. Every other command succeeds with no
 /// output.
 ///
 /// `DeterministicTmuxControlTransport` replays one fixed attach and answers nothing after it; this one is for
@@ -673,6 +673,8 @@ struct SimulatedTmuxServer: Sendable {
     /// Each pane's `@agent_active`, by pane id, for one running a coding agent (`VOICEMUX_UI_TEST_TMUX_AGENT_STATES`,
     /// a JSON object such as `{"1":"2","4":"1"}`: 0 idle, 1 working, 2 needs attention); any other pane has none.
     var paneAgentStates: [UInt64: String] = [:]
+    /// Titles `select-pane -T` gave panes; any other pane's title is its program.
+    private var paneTitles: [UInt64: String] = [:]
 
     /// A command the first pane's shell runs this long after the client follows `@voicemux-hist`, bumping it as
     /// the plugin's prompt hook does (`VOICEMUX_UI_TEST_SHELL_HISTORY_BUMP`, `<ms>:<command>`).
@@ -873,7 +875,7 @@ struct SimulatedTmuxServer: Sendable {
             // with its `paneAgentStates` state, if any.
             return ("", windows.flatMap { window in
                 window.panes.enumerated().map { position, pane in
-                    "%\(pane) \(window.index) \(position)\t\(paneAgentStates[pane] ?? "")\t\(paneCommand(of: pane))\t\(paneCommand(of: pane))\n"
+                    "%\(pane) \(window.index) \(position)\t\(paneAgentStates[pane] ?? "")\t\(paneCommand(of: pane))\t\(paneTitles[pane] ?? paneCommand(of: pane))\n"
                 }
             }.joined())
         case "list-panes" where command.contains("-F '#{pane_id};#{pane_current_command};#{pane_current_path}'"):
@@ -897,6 +899,12 @@ struct SimulatedTmuxServer: Sendable {
             return (newWindow(named: name(in: command)), "")
         case "select-window":
             return (target(words, "@").map { select($0) } ?? "", "")
+        case "select-pane" where words.contains("-T"):
+            // A title, and only that: tmux doesn't select the pane it titles.
+            if let pane = target(words, "%"), windows.contains(where: { $0.panes.contains(pane) }), let title = name(in: command) {
+                paneTitles[pane] = title
+            }
+            return ("", "")
         case "select-pane":
             // tmux keeps a zoomed window zoomed, on the newly selected pane, only with -Z.
             return (target(words, "%").map { selectPane($0, keepingZoom: words.contains("-Z")) } ?? "", "")
@@ -1057,6 +1065,7 @@ struct SimulatedTmuxServer: Sendable {
     private mutating func killPane(_ pane: UInt64) -> String {
         guard let index = windows.firstIndex(where: { $0.panes.contains(pane) }) else { return "" }
         windows[index].panes.removeAll { $0 == pane }
+        paneTitles[pane] = nil
         let window = windows[index]
         if activePanes[window.id] == pane { activePanes[window.id] = nil }
         guard window.panes.isEmpty else { return layoutChange(window) }

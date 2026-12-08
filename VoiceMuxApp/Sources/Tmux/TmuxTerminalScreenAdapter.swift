@@ -1027,7 +1027,7 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
     }
 
 
-    /// The screen offers no rename for a tmux window; the agent's rename_window uses this.
+    /// Renames a tmux window, from the menu's Rename or the agent's rename_window.
     func renameTopLevel(_ id: UUID, to name: String) -> Bool {
         guard let windowID = identities.windowID(for: id),
               latestTopology?.windows.contains(where: { $0.id == windowID }) == true,
@@ -1036,7 +1036,17 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         return controller.requestRenameWindow(windowID: windowID, name: name)
     }
 
-    func renamePane(_ id: UUID, to name: String) -> Bool { false }
+    /// Titles a tmux pane (`select-pane -T`), from the menu's Rename, and reads the titles again so the menu shows it.
+    /// A name tmux would refuse, or a pane gone, sends nothing.
+    func renamePane(_ id: UUID, to name: String) -> Bool {
+        guard let paneID = identities.paneID(for: id),
+              latestTopology?.panes.contains(where: { $0.id == paneID }) == true,
+              let controller,
+              controller.requestRenamePane(paneID: paneID, name: name)
+        else { return false }
+        refreshPaneTitles()
+        return true
+    }
 
     func enterFocusedTmuxCopyMode() -> GhosttyTerminalActionOutcome {
         guard let controller, let activeManagedPaneID else {
@@ -1129,6 +1139,7 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
                     message: "This will close Window \(number) and \(panes).",
                     action: "Close Window \(number)"
                 )
+                window.renameField = TerminalRenameField(name: window.displayName, placeholder: "Window name")
                 return window
             },
             selectedWindowID: projection.selectedWindowID,
@@ -1170,6 +1181,7 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
                 renameField: pane.renameField
             )
             pane.title = paneID.flatMap { paneTitles[$0] }
+            pane.renameField = TerminalRenameField(name: pane.title ?? "", placeholder: "Pane name")
             pane.tmuxIndex = paneID.flatMap { paneIndexes[$0]?.pane }
             pane.agentState = paneID.flatMap { paneAgentStates[$0] }
             return pane

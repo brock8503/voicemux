@@ -782,6 +782,17 @@ struct GhosttyPaneSelectionSheetTopologyProjection: Equatable, Sendable {
 struct TerminalRenameField: Equatable, Sendable {
     let name: String
     let placeholder: String
+
+    /// `text` as the rename alert saves it: without the spaces and newlines at its ends.
+    static func trimmed(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Whether the alert can save `text`: once trimmed, a name tmux takes as one line (not empty, no newline or other
+    /// control character), so Save stays off rather than sending one tmux would refuse.
+    static func accepts(_ text: String) -> Bool {
+        TmuxSessionController.isValidWindowName(trimmed(text))
+    }
 }
 
 /// What a close asks the user first, in its backend's words, as the selection sheets' dialog shows it.

@@ -507,6 +507,7 @@ struct TerminalNavigationMenu: View {
                 .accessibilityIdentifier("terminal.navigation.rename.field")
             Button("Cancel", role: .cancel) { rename = nil }
             Button("Rename") { commitRename() }
+                .disabled(!TerminalRenameField.accepts(renameText))
                 .accessibilityIdentifier("terminal.navigation.rename.save")
         }
         .alert(
@@ -845,9 +846,12 @@ struct TerminalNavigationMenu: View {
 
     private func commitRename() {
         guard let request = rename else { return }
-        let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = TerminalRenameField.trimmed(renameText)
         rename = nil
-        guard !name.isEmpty else { return }
+        guard TerminalRenameField.accepts(name) else {
+            VoiceMuxLog.info(.ui, "rename.refused")
+            return
+        }
         switch request.target {
         case .window(let id): topology.renameWindow(id, name)
         case .pane(let id): topology.renamePane(id, name)

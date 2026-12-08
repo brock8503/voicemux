@@ -74,6 +74,17 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertTrue(TmuxTerminalScreenAdapter.parsePaneAgentStates(reply).isEmpty)
     }
 
+    /// select-pane -T titles the pane, as tmux does, without selecting it; the titles query reads the new title.
+    func testSelectPaneTitleRenamesWithoutSelecting() {
+        var tmux = server()
+        let renamed = tmux.answer("select-pane -t %1 -T 'logs'")
+        XCTAssertFalse(renamed.contains("%window-pane-changed"), renamed)
+        let titles = tmux.answer(TmuxTerminalScreenAdapter.paneTitlesCommand)
+        let line = titles.split(separator: "\n").first { $0.hasPrefix("%1 ") }.map(String.init)
+        XCTAssertEqual(line.map { $0 + "\n" }?.hasSuffix("\tlogs\n"), true, titles)
+        XCTAssertTrue(titles.contains("%0 0 0\t\tzsh\tzsh\n"), "another pane kept its title: \(titles)")
+    }
+
     func testPaneMetadataNamesEachPanesCommandAndFolder() {
         var tmux = server()
         let answer = tmux.answer("list-panes -t @0 -F '#{pane_id};#{pane_current_command};#{pane_current_path}'")

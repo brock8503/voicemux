@@ -152,7 +152,7 @@ struct GhosttyWindowSelectionSheet: View {
         Haptic.tap()
         renameName = field.name
         renamePrompt = TerminalRenamePrompt(
-            title: "Rename \(topLevelNoun.singular)", placeholder: field.placeholder, allowsEmpty: false
+            title: "Rename \(topLevelNoun.singular)", placeholder: field.placeholder
         ) { name in onRenameWindow(window.id, name) }
     }
 
@@ -288,7 +288,7 @@ struct GhosttyPaneSelectionSheet: View {
         guard let field = pane.renameField else { return }
         Haptic.tap()
         renameName = field.name
-        renamePrompt = TerminalRenamePrompt(title: "Rename Pane", placeholder: field.placeholder, allowsEmpty: true) { name in
+        renamePrompt = TerminalRenamePrompt(title: "Rename Pane", placeholder: field.placeholder) { name in
             onRenamePane(pane.id, name)
         }
     }
@@ -415,12 +415,25 @@ struct GhosttyCloseQuestion {
     let answer: (Bool) -> Void
 }
 
-/// The native rename alert's presentation. Its caller owns the text until the alert is dismissed.
+/// The native rename alert's presentation. Its caller owns the text until the alert is dismissed. It takes what the
+/// navigation menu's alert takes (`TerminalRenameField.accepts`), and saves the name trimmed.
 struct TerminalRenamePrompt {
     let title: String
     let placeholder: String
-    let allowsEmpty: Bool
     let save: (String) -> Void
+
+    func canSave(_ text: String) -> Bool {
+        TerminalRenameField.accepts(text)
+    }
+
+    /// Saves `text` trimmed, or nothing, with only the event logged, for a name tmux wouldn't take.
+    func commit(_ text: String) {
+        guard canSave(text) else {
+            VoiceMuxLog.info(.ui, "rename.refused")
+            return
+        }
+        save(TerminalRenameField.trimmed(text))
+    }
 }
 
 extension View {
@@ -439,8 +452,8 @@ extension View {
                 .accessibilityLabel("Name")
                 .accessibilityIdentifier("terminal.rename.name")
             Button("Cancel", role: .cancel) {}
-            Button("Save") { prompt.save(name.wrappedValue) }
-                .disabled(!prompt.allowsEmpty && name.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Save") { prompt.commit(name.wrappedValue) }
+                .disabled(!prompt.canSave(name.wrappedValue))
                 .accessibilityIdentifier("terminal.rename.save")
         }
     }
