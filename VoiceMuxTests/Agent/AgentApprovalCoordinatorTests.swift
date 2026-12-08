@@ -169,7 +169,9 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
     func testFailedConversationCancelsPendingApprovals() async {
         let h = makeHarness([Self.typeLs], after: [.phase(.failed(message: "The connection dropped."))])
         await start(h)
-        XCTAssertEqual(h.session.phase, .failed(message: "The connection dropped."))
+        // The failure follows the call through the events task.
+        let failed = await agentWaitUntil { h.session.phase == .failed(message: "The connection dropped.") }
+        XCTAssertTrue(failed, "\(h.session.phase)")
 
         XCTAssertTrue(h.center.pending.isEmpty)
         XCTAssertEqual(ids(h.coordinator.cancelled), ["c1"])
@@ -318,6 +320,9 @@ final class AgentApprovalCoordinatorTests: XCTestCase {
             let gate = AgentTestGate()
             h.control.foregroundAnswer = { await gate.wait(); return answer }
             await h.session.launch(mode: .text)
+            // Text sent before the conversation is live is kept unsent, so "go" would never reach the script.
+            let wentLive = await agentWaitUntil { h.session.phase == .live }
+            XCTAssertTrue(wentLive, answer)
             let sending = Task { await h.session.send("go") }
             let reached = await gate.reached()
             XCTAssertTrue(reached)
