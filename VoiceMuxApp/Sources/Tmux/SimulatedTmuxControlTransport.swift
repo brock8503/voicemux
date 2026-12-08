@@ -559,6 +559,9 @@ struct SimulatedTmuxServer: Sendable {
     var reconnectColumns: Int?
     /// How long each printed line is; longer than `columns`, it wraps.
     var lineWidth: Int?
+    /// What each line run to `lineWidth` ends with, so a test can find its last columns
+    /// (`VOICEMUX_UI_TEST_TMUX_LINE_END`).
+    var lineEnd = ""
     /// Whether a pane prints back what it is sent, as a shell's line editor does, so typing moves its cursor
     /// (`VOICEMUX_UI_TEST_TMUX_ECHO` is `1`).
     var echoesInput = false
@@ -726,6 +729,7 @@ struct SimulatedTmuxServer: Sendable {
         historyComesLate = environment["VOICEMUX_UI_TEST_TMUX_LATE_HISTORY"] == "1"
         reconnectColumns = environment["VOICEMUX_UI_TEST_TMUX_RECONNECT_WIDTH"].flatMap(Int.init)
         lineWidth = environment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"].flatMap(Int.init)
+        lineEnd = environment["VOICEMUX_UI_TEST_TMUX_LINE_END"] ?? ""
         echoesInput = environment["VOICEMUX_UI_TEST_TMUX_ECHO"] == "1"
         wrappedPath = environment["VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH"]
         wrapsPathItself = ["1", "bare"].contains(environment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"])
@@ -767,12 +771,14 @@ struct SimulatedTmuxServer: Sendable {
     }
 
     /// The `number`th line `pane` prints: it names both, then runs to `lineWidth` when that is set, with the
-    /// line's number all along it, so every row it wraps to is its own.
+    /// line's number all along it, so every row it wraps to is its own, and ends with `lineEnd` when that fits.
     func line(_ number: Int, of pane: UInt64) -> String {
         let text = "pane \(pane) line \(number)"
         guard let lineWidth, lineWidth > text.count else { return text }
         let words = " more of line \(number)"
-        return String((text + String(repeating: words, count: lineWidth / words.count + 1)).prefix(lineWidth))
+        let end = lineWidth - text.count > lineEnd.count ? lineEnd : ""
+        let body = String((text + String(repeating: words, count: lineWidth / words.count + 1)).prefix(lineWidth - end.count))
+        return body + end
     }
 
     /// `%output` for `scrollbackLines` numbered lines in every pane, each naming its pane.

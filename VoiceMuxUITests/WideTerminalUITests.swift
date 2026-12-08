@@ -202,6 +202,52 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertLessThan(cursorX, width, "the cursor is right of the view: \(cursorX) at \(shown)")
     }
 
+    /// At 200% a table wider than the screen lies whole on the terminal's rows, and panning brings its right end into
+    /// view. The simulated table's rows are 96 columns, ending in a marker: the widest that fits the window of every
+    /// phone the tests run on at 200% (100 columns on an iPhone 17; the spec's 120 needs a 60-column screen).
+    ///
+    /// The probes give the rows' text but not what is on screen, so where the marker shows is worked out from the
+    /// cursor, which waits at the start of the row after the table, and the window's cell width, its canvas over
+    /// its columns.
+    @MainActor
+    func testATableWiderThanTheScreenIsReadableByPanning() throws {
+        let tableColumns = 96
+        let marker = "#END#"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LINE_END"] = marker
+        launch(widthPercent: 200, lineWidth: tableColumns)
+        let columns = try screenColumns()
+        XCTAssertGreaterThanOrEqual(2 * columns, tableColumns, "the table doesn't fit the window at 200%")
+        XCTAssertLessThan(columns, tableColumns - marker.count, "the marker fits on the screen")
+        let start = try waitForPan { $0.maxOffset > 0 }
+        XCTAssertEqual(start.offset, 0, "the window isn't shown from its left edge: \(start)")
+
+        // A row of the table on one terminal row, the marker at its end.
+        let row = try waitForTopRow { $0.hasSuffix(marker) }
+        XCTAssertTrue(row.hasSuffix(marker), "no row of the table ends in its marker: \(row)")
+        XCTAssertEqual(row.count, tableColumns, "the table's row isn't whole on one row: \(row)")
+
+        // Where the marker's columns show on the screen, at the pan it is read at.
+        let width = screenWidth
+        let cellWidth = (start.maxOffset + width) / CGFloat(2 * columns)
+        func markerSpan() throws -> ClosedRange<CGFloat> {
+            let rowStart = try readCursorX()
+            return (rowStart + CGFloat(tableColumns - marker.count) * cellWidth)...(rowStart + CGFloat(tableColumns) * cellWidth)
+        }
+        let hidden = try markerSpan()
+        XCTAssertGreaterThanOrEqual(hidden.lowerBound, width, "the marker shows before any pan: \(hidden)")
+
+        var pan = start
+        for _ in 0..<4 where pan.offset < pan.maxOffset {
+            terminal.swipeLeft(velocity: .slow)
+            pan = try waitForPan(timeout: 5) { $0.offset >= $0.maxOffset }
+        }
+        let shown = try markerSpan()
+        attachScreenshot("table-panned-to-its-right-end")
+        XCTAssertEqual(pan.offset, pan.maxOffset, "the drags didn't reach the right edge: \(pan)")
+        XCTAssertGreaterThanOrEqual(shown.lowerBound, 0, "the marker is left of the view at \(pan): \(shown)")
+        XCTAssertLessThanOrEqual(shown.upperBound, width, "the marker is right of the view at \(pan): \(shown)")
+    }
+
     /// A reconnect builds the terminal's screen again; the wide window comes back where the user panned it, not at
     /// its left edge.
     @MainActor
@@ -356,6 +402,23 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         let field = text.split(separator: ";").first { $0.hasPrefix("cursorX=") }
         let value = try XCTUnwrap(field.flatMap { Double($0.dropFirst("cursorX=".count)) }, "no cursorX in \(text)")
         return CGFloat(value)
+    }
+
+    /// The focused pane's top rows from `terminal.pane.rows` (its first line is the scroll state), until one
+    /// `matches` or `timeout` passes; that row, or the first when none matches.
+    @MainActor
+    private func waitForTopRow(timeout: TimeInterval = 15, where matches: (String) -> Bool) throws -> String {
+        let probe = element("terminal.pane.rows")
+        XCTAssertTrue(probe.waitForExistence(timeout: 5), "no pane rows probe")
+        let deadline = Date().addingTimeInterval(timeout)
+        var rows: [String] = []
+        repeat {
+            let text = try XCTUnwrap(probe.value as? String, "the pane rows probe has no value")
+            rows = text.split(separator: "\n", omittingEmptySubsequences: false).dropFirst().map(String.init)
+            if let row = rows.first(where: matches) { return row }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        } while Date() < deadline
+        return rows.first ?? ""
     }
 
     /// Reads the pan and the cursor until the pan `matches` and the cursor's left edge is on the screen, or returns
