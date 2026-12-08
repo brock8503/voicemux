@@ -5182,12 +5182,31 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertNotNil(fullSize, "never back at full size")
         XCTAssertLessThan(fullSize ?? .max, released ?? 0, "the last screen gave way before the window was back")
         XCTAssertLessThan(settled ?? .max, released ?? 0, "the last screen gave way before the window was redrawn")
+        XCTAssertFalse(app.descendants(matching: .any)["terminal.reconnect.fitting"].exists, "the veil showed")
+    }
+
+    /// The other client keeps the window wide past the hold's limit: the last screen gives way, and a veil says
+    /// the window is still being fitted until it is.
+    @MainActor
+    func testAWindowHeldWideTooLongIsVeiledUntilItFits() throws {
+        launchReconnectingAtAnotherClientsWidth(returnAfterMilliseconds: 6000)
+        let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
+        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        let veil = app.descendants(matching: .any)["terminal.reconnect.fitting"]
+        XCTAssertTrue(veil.waitForExistence(timeout: 15), "no veil once the hold ran out")
+        attach(app.screenshot(), named: "veiled")
+        XCTAssertTrue(veil.waitForNonExistence(timeout: 10), "the veil stayed once the window fit")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        attachLogEvents()
+        XCTAssertEqual(logLines(of: "fit.timeout").count, 1)
+        XCTAssertTrue(logLines(of: "fit.timeout").first?.hasSuffix(" reason=wide") == true, "\(logLines(of: "fit.timeout"))")
+        XCTAssertEqual(logLines(of: "fit.veilEnded").map { $0.hasSuffix(" reason=fitted") }, [true])
     }
 
     /// A Claude-like pane (a live region drawn in synchronized updates, reprinted on a resize) whose connection
     /// drops after 12 seconds; the reconnect finds the window at 158 columns, another client's.
     @MainActor
-    private func launchReconnectingAtAnotherClientsWidth() {
+    private func launchReconnectingAtAnotherClientsWidth(returnAfterMilliseconds: Int? = nil) {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "200"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"] = "120"
@@ -5195,6 +5214,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             "ink_live=8,ink_fps=10,ink_stream=1,sync,reprint_on_resize,sync_block=300"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "12"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_RECONNECT_WIDTH"] = "158"
+        if let returnAfterMilliseconds {
+            app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_RECONNECT_RETURN_MS"] = "\(returnAfterMilliseconds)"
+        }
         launchSeededSimulatorTerminal()
         hideKeyboardIfPresent()
         XCTAssertTrue(app.otherElements["terminal.screen"].firstMatch.waitForExistence(timeout: 10))

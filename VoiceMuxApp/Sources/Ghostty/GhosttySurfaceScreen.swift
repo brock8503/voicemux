@@ -566,6 +566,19 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             value: isHoldingInput
                         )
                     }
+                    .overlay {
+                        ZStack {
+                            if reconnectCarryover.isFitVeiled {
+                                GhosttyFittingVeil()
+                                    .padding(.bottom, terminalCover.coverHeight)
+                                    .transition(.opacity)
+                            }
+                        }
+                        .animation(
+                            .easeOut(duration: GhosttyReconnectCarryover.fadeDuration),
+                            value: reconnectCarryover.isFitVeiled
+                        )
+                    }
                     .overlay(alignment: .bottomLeading) {
                         if isHoldingInput, !reconnectCarryover.heldInput.isEmpty {
                             GhosttyHeldInputText(

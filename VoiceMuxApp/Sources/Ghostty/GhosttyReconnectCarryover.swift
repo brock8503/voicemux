@@ -128,10 +128,13 @@ final class GhosttyReconnectCarryover: ObservableObject {
     /// (`TmuxScreenFit`): the last screen stays over it until it is, or the wait runs out.
     @Published var isAwaitingFit = false
 
+    /// The wait for the fit ran out and the last screen gave way: a veil says the window is still being fitted.
+    @Published var isFitVeiled = false
+
     /// Counts the waits for a fit, so a late end of an earlier one does nothing.
     var fitWait = 0
 
-    /// How long the last screen takes to fade into the reconnected one, in seconds.
+    /// How long the last screen takes to fade into the reconnected one, and the fit veil to come and go, in seconds.
     static let fadeDuration = 0.2
 
     /// The last screen fades into the reconnected one as it gives way, and a kept terminal is released only once
@@ -211,6 +214,7 @@ final class GhosttyReconnectCarryover: ObservableObject {
 
     /// Keeps `frame` as the last screen, as `freeze()` does with the one it takes.
     func keep(_ frame: UIView) {
+        isFitVeiled = false
         fadesOut = false
         frozenFrame = frame
     }
@@ -219,6 +223,7 @@ final class GhosttyReconnectCarryover: ObservableObject {
     /// never more than one.
     func keep(live terminal: GhosttyKeptTerminal) {
         let previous = liveTerminal
+        isFitVeiled = false
         fadesOut = false
         frozenFrame = nil
         liveTerminal = terminal
@@ -243,6 +248,26 @@ final class GhosttyReconnectCarryover: ObservableObject {
     }
 }
 
+/// Over a reconnected window still being fitted to this client's width once the last screen gave way: the window
+/// dimmed and blurred under a label that says so, which taps pass through.
+struct GhosttyFittingVeil: View {
+    var body: some View {
+        ZStack {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color.black.opacity(0.25))
+            Text("Fitting to phone…")
+                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(Capsule().fill(Color(white: 0.24, opacity: 0.95)))
+        }
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("terminal.reconnect.fitting")
+    }
+}
 
 /// Marks the terminal area for `GhosttyReconnectCarryover.freeze()`.
 struct GhosttyReconnectFrameAnchor: UIViewRepresentable {

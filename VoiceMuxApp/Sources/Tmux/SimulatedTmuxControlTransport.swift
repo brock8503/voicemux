@@ -63,7 +63,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
             server.columns = wide
             server.clientSizeHold = .whole
             Task {
-                try? await Task.sleep(for: SimulatedTmuxServer.reconnectSizeReturn)
+                try? await Task.sleep(for: self.server.reconnectSizeReturn)
                 self.takeClientSize()
             }
         }
@@ -582,8 +582,9 @@ struct SimulatedTmuxServer: Sendable {
     private(set) var alternatePanes: Set<UInt64> = []
     /// The width the windows have when a client reconnects (another client's), until this one's returns.
     var reconnectColumns: Int?
-    /// How long after a reconnect at `reconnectColumns` the windows take this client's size.
-    static let reconnectSizeReturn: Duration = .milliseconds(600)
+    /// How long after a reconnect at `reconnectColumns` the windows take this client's size
+    /// (`VOICEMUX_UI_TEST_TMUX_RECONNECT_RETURN_MS`).
+    var reconnectSizeReturn: Duration = .milliseconds(600)
     /// How long each printed line is; longer than `columns`, it wraps.
     var lineWidth: Int?
     /// What each line run to `lineWidth` ends with, so a test can find its last columns
@@ -765,6 +766,9 @@ struct SimulatedTmuxServer: Sendable {
         disturbsAfterReconnect = environment["VOICEMUX_UI_TEST_TMUX_DISTURB_AFTER_RECONNECT"] == "1"
         historyComesLate = environment["VOICEMUX_UI_TEST_TMUX_LATE_HISTORY"] == "1"
         reconnectColumns = environment["VOICEMUX_UI_TEST_TMUX_RECONNECT_WIDTH"].flatMap(Int.init)
+        if let returnAfter = environment["VOICEMUX_UI_TEST_TMUX_RECONNECT_RETURN_MS"].flatMap(Int.init) {
+            reconnectSizeReturn = .milliseconds(returnAfter)
+        }
         lineWidth = environment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"].flatMap(Int.init)
         lineEnd = environment["VOICEMUX_UI_TEST_TMUX_LINE_END"] ?? ""
         echoesInput = environment["VOICEMUX_UI_TEST_TMUX_ECHO"] == "1"

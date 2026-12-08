@@ -464,17 +464,19 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         XCTAssertEqual(releases, 2)
     }
 
-    /// A reconnect that follows another ends the first one's wait for its window to fit, so the first wait's
-    /// limit can't drop the screen the second one kept.
+    /// A reconnect that follows another ends the first one's wait for its window to fit, and its veil, so the
+    /// first wait's limit can't drop the screen the second one kept.
     func testAReconnectEndsAnEarlierWaitForTheWindowToFit() async throws {
         let (harness, a, _) = try await connectedPair()
         let carryover = harness.model.reconnectCarryover(for: a.id)
         let wait = carryover.fitWait
         carryover.isAwaitingFit = true
+        carryover.isFitVeiled = true
 
         harness.model.reconnectActiveSession(a.id, source: .transportLoss)
 
         XCTAssertFalse(carryover.isAwaitingFit)
+        XCTAssertFalse(carryover.isFitVeiled)
         XCTAssertGreaterThan(carryover.fitWait, wait, "the earlier wait could still end")
     }
 

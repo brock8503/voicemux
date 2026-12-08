@@ -1065,6 +1065,8 @@ enum TmuxScreenFit: String, Equatable, Sendable {
 
     /// How long a kept screen waits for the fit before it gives way regardless.
     static let limit: Duration = .milliseconds(2500)
+    /// How long the veil shown once that wait ran out stays, at most, while the window still doesn't fit.
+    static let veilLimit: Duration = .seconds(4)
 
     static func pending(windowColumns: UInt32, clientColumns: UInt32?, isRedrawing: Bool) -> TmuxScreenFit? {
         if let clientColumns, windowColumns > clientColumns { return .wide }

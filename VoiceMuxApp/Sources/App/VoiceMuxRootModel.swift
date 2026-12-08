@@ -2148,9 +2148,10 @@ final class VoiceMuxRootModel: ObservableObject {
         reconnectingFrom source: TerminalReconnectSource
     ) {
         let carryover = reconnectCarryover(for: session.id)
-        // A wait for an earlier reconnect's window to fit ends with this reconnect.
+        // A wait for an earlier reconnect's window to fit, or its veil, ends with this reconnect.
         carryover.fitWait += 1
         carryover.isAwaitingFit = false
+        carryover.isFitVeiled = false
         let decision = Self.lastScreenDecision(
             runtimeState: session.runtimeState,
             source: source,
@@ -2218,7 +2219,8 @@ final class VoiceMuxRootModel: ObservableObject {
 
     /// The last screen gives way, but while another client holds the reconnected window wider than this one it
     /// stays until the window is back at this client's width and drawn there (`TmuxScreenFit`), so the user never
-    /// sees it fitted small and redrawing. Past `TmuxScreenFit.limit` it gives way regardless.
+    /// sees it fitted small and redrawing. Past `TmuxScreenFit.limit` it gives way regardless, under a veil
+    /// that says the window is still being fitted.
     private func thawLastScreenOnceFitted(_ id: SavedWorkspace.ID, reason: String) {
         guard let carryover = reconnectCarryovers[id], carryover.hasFrozenFrame,
               let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions),
@@ -2248,21 +2250,37 @@ final class VoiceMuxRootModel: ObservableObject {
         }
     }
 
-    /// The reconnected window fits, or the wait for it ran out: the last screen gives way.
+    /// The reconnected window fits, or the wait for it ran out: the last screen gives way. Run out, a veil stays
+    /// over the window until it fits, or `TmuxScreenFit.veilLimit` passes.
     private func finishAwaitingFit(_ id: SavedWorkspace.ID, wait: Int, timedOut: Bool) {
         guard let carryover = reconnectCarryovers[id], carryover.fitWait == wait, carryover.isAwaitingFit else { return }
         carryover.isAwaitingFit = false
         if timedOut {
             let runtime = VoiceMuxActiveSessionCollection.session(id, in: activeSessions)
                 .flatMap { terminalRuntimes[TerminalRuntimeAttemptKey(session: $0)] }
-            let field = runtime?.whenFitted {}?.rawValue ?? "none"
+            let pending = runtime?.whenFitted { [weak self] in self?.endFitVeil(id, wait: wait, reason: "fitted") }
+            let field = pending?.rawValue ?? "none"
             reconnectLog.record("fitTimeout", [("session", VoiceMuxReconnectLog.sessionTag(id)), ("reason", field)])
             VoiceMuxLog.info(.reconnect, "fit.timeout", ["reason": field])
+            if pending != nil {
+                carryover.isFitVeiled = true
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: TmuxScreenFit.veilLimit)
+                    self?.endFitVeil(id, wait: wait, reason: "limit")
+                }
+            }
         } else {
             VoiceMuxLog.info(.reconnect, "fit.released", ["reason": "fitted"])
         }
         thawLastScreen(id, reason: timedOut ? "fit_timeout" : "fitted")
         offerHeldInputIfSelected(id)
+    }
+
+    /// The veil over a window still being fitted goes: it fits now, or it has been there long enough.
+    private func endFitVeil(_ id: SavedWorkspace.ID, wait: Int, reason: String) {
+        guard let carryover = reconnectCarryovers[id], carryover.fitWait == wait, carryover.isFitVeiled else { return }
+        carryover.isFitVeiled = false
+        VoiceMuxLog.info(.reconnect, "fit.veilEnded", ["reason": reason])
     }
 
     /// The new screen opens where the user had scrolled the kept terminal, in the same pass that drops the kept
