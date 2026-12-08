@@ -84,6 +84,7 @@ final class TmuxTerminalSession: ObservableObject {
     /// Whether the root shows this session. A session that isn't shown stays attached and keeps its
     /// terminals current; it only stops drawing.
     private(set) var isSelected = true
+    private var shownUpdate: Task<Void, Never>?
     private var didStartLink = false
     private var linkIsActive = false
     private var isShutDown = false
@@ -958,6 +959,12 @@ final class TmuxTerminalSession: ObservableObject {
         guard selected != isSelected else { return }
         isSelected = selected
         reconcilePresentationActivity()
+        // The connection's keepalive follows too, each change after the one before it.
+        let link = link
+        shownUpdate = Task { [previous = shownUpdate] in
+            await previous?.value
+            await link.setServesShownSession(selected)
+        }
     }
 
     func applyTerminalConfiguration(theme: TerminalTheme) {

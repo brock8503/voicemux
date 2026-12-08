@@ -19,6 +19,11 @@ protocol TmuxControlTransportLivenessChecking: Sendable {
     func isControlChannelActive() async -> Bool
 }
 
+/// A transport whose connection's keepalive follows whether its session is the one on screen.
+protocol TmuxControlTransportVisibility: Sendable {
+    func setServesShownSession(_ shown: Bool) async
+}
+
 /// The control-mode command VoiceMux sends to end its own tmux client. tmux then
 /// flushes the client's pending output and closes the channel; transports that
 /// emulate tmux finish their inbound stream when they see it.

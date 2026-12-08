@@ -84,6 +84,47 @@ final class VoiceMuxSSHKeepaliveTests: XCTestCase {
         _ = await keepalive.value
     }
 
+    /// A connection serving only sessions in the background is probed after 45 s of quiet, not 10.
+    func testABackgroundConnectionIsProbedAfterTheLongerInterval() async throws {
+        let clock = ManualClock()
+        let root = FakeKeepaliveRoot(clock: clock, answersProbes: true)
+        root.idleInterval = VoiceMuxSSHKeepalive.backgroundIdleInterval
+        let keepalive = Task { await VoiceMuxSSHKeepalive.run(on: root, clock: clock) }
+
+        for _ in 0..<44 {
+            try await settle()
+            clock.advance(by: .seconds(1))
+        }
+        try await settle()
+        XCTAssertEqual(root.probeCount, 0, "probed a background connection before 45 s")
+        clock.advance(by: .seconds(1))
+        try await waitUntil { root.probeCount == 1 }
+
+        keepalive.cancel()
+        _ = await keepalive.value
+    }
+
+    /// A session shown again: its connection, quiet for longer than the shown interval, is probed at once rather
+    /// than a wait later, so a link that died while it was in the background shows within seconds of the switch.
+    func testAConnectionShownAgainAfterItsIntervalIsProbedAtOnce() async throws {
+        let clock = ManualClock()
+        let root = FakeKeepaliveRoot(clock: clock, answersProbes: true)
+        clock.advance(by: .seconds(30))
+        let keepalive = Task { await VoiceMuxSSHKeepalive.run(on: root, clock: clock, probeAtOnce: true) }
+        try await waitUntil { root.probeCount == 1 }
+        keepalive.cancel()
+        _ = await keepalive.value
+
+        // Quiet for less than the interval: nothing to check yet.
+        root.receive()
+        clock.advance(by: .seconds(5))
+        let quiet = Task { await VoiceMuxSSHKeepalive.run(on: root, clock: clock, probeAtOnce: true) }
+        try await settle()
+        XCTAssertEqual(root.probeCount, 1)
+        quiet.cancel()
+        _ = await quiet.value
+    }
+
     func testResumeAfterSuspendProbesOnce() async throws {
         let clock = ManualClock()
         let root = FakeKeepaliveRoot(clock: clock, answersProbes: true)
@@ -133,6 +174,7 @@ private final class FakeKeepaliveRoot: VoiceMuxSSHKeepaliveTarget, @unchecked Se
         var probeCount = 0
         var closedAt: ContinuousClock.Instant?
         var isInUse = true
+        var idleInterval = VoiceMuxSSHKeepalive.shownIdleInterval
     }
 
     private let clock: ManualClock
@@ -149,6 +191,10 @@ private final class FakeKeepaliveRoot: VoiceMuxSSHKeepaliveTarget, @unchecked Se
     var isInUse: Bool {
         get { state.withLock { $0.isInUse } }
         set { state.withLock { $0.isInUse = newValue } }
+    }
+    var idleInterval: Duration {
+        get { state.withLock { $0.idleInterval } }
+        set { state.withLock { $0.idleInterval = newValue } }
     }
     var probeCount: Int { state.withLock { $0.probeCount } }
     var closedAt: ContinuousClock.Instant? { state.withLock { $0.closedAt } }

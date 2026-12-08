@@ -1520,6 +1520,36 @@ final class SSHTmuxControlTransportTests: XCTestCase {
         }
     }
 
+    /// A connection shared by a session on screen and one in the background is kept alive at the shown interval for as
+    /// long as any session it serves is on screen, and at the background one once none is.
+    func testASharedConnectionKeepsTheShownIntervalWhileAnySessionOnItIsShown() async throws {
+        let server = try await SSHPublicKeyLiveTestServer.start(username: "voicemux")
+        defer { server.stop() }
+        let loopback = makeLoopbackSession(port: server.port)
+        try loopback.trustedHostStore.trustHostKey(loopback.challenge(for: server))
+        let pool = VoiceMuxSSHRootService()
+        addTeardownBlock { await pool.closeAllConnectionsForTesting() }
+        let claim = try await pool.claimRoot(
+            for: loopback.key,
+            consumer: .tmuxControl,
+            configuration: makeLoopbackConfiguration(loopback).sshRootConfiguration,
+            trace: VoiceMuxTransportStartupTrace(flowID: nil)
+        )
+        let root = claim.sshRoot
+        let shown = UUID()
+        let background = UUID()
+        XCTAssertEqual(root.idleInterval, VoiceMuxSSHKeepalive.backgroundIdleInterval, "no session on screen yet")
+
+        root.setServesShownSession(false, holder: background)
+        root.setServesShownSession(true, holder: shown)
+        XCTAssertEqual(root.idleInterval, VoiceMuxSSHKeepalive.shownIdleInterval)
+        root.setServesShownSession(false, holder: background)
+        XCTAssertEqual(root.idleInterval, VoiceMuxSSHKeepalive.shownIdleInterval, "the other session's going changes nothing")
+        root.setServesShownSession(false, holder: shown)
+        XCTAssertEqual(root.idleInterval, VoiceMuxSSHKeepalive.backgroundIdleInterval)
+        await claim.release(.reusable)
+    }
+
     /// A lease taken and given back is logged with what holds it and how many the connection has left, so an exported
     /// log names whatever keeps a quiet connection open; the host and user aren't.
     func testALeaseIsLoggedWithItsConsumerAndTheLeasesLeft() async throws {

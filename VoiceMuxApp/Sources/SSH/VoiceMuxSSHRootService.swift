@@ -189,6 +189,24 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
         poolLeases.withLockedValue { $0 = count }
     }
 
+    /// The sessions on screen this connection serves, each by its holder's own id. Any one makes it a shown
+    /// connection, probed after `VoiceMuxSSHKeepalive.shownIdleInterval`; with none it waits the background one.
+    private let shownHolders = NIOLockedValueBox<Set<UUID>>([])
+    /// Starts the keepalive again (`startKeepalive`'s clock), probing at once or not.
+    private let keepaliveStarter = NIOLockedValueBox<(@Sendable (_ probeAtOnce: Bool) -> Void)?>(nil)
+
+    /// Whether `holder`'s session is the one on screen. The first shown session on a connection brings its
+    /// keepalive back to the shorter interval at once, probing now if it's been quiet that long already.
+    func setServesShownSession(_ shown: Bool, holder: UUID) {
+        let becameShown = shownHolders.withLockedValue { holders -> Bool in
+            let wasShown = !holders.isEmpty
+            if shown { holders.insert(holder) } else { holders.remove(holder) }
+            return !wasShown && !holders.isEmpty
+        }
+        guard becameShown, rootChannel.isActive else { return }
+        keepaliveStarter.withLockedValue { $0 }?(true)
+    }
+
     /// Why VoiceMux closed this connection as dead, if it did.
     var closeCause: VoiceMuxSSHRootCloseCause? {
         closedFor.withLockedValue { $0 }
@@ -211,18 +229,24 @@ final class VoiceMuxSSHRoot: @unchecked Sendable {
 
     /// Starts probing the connection whenever it goes quiet (`VoiceMuxSSHKeepalive`), until it closes.
     func startKeepalive<C: Clock>(clock: C) where C.Instant == ContinuousClock.Instant {
-        let task = Task { [weak self] in
+        let starter: @Sendable (Bool) -> Void = { [weak self] probeAtOnce in
             guard let self else { return }
-            await VoiceMuxSSHKeepalive.run(on: self, clock: clock)
+            let task = Task { [weak self] in
+                guard let self else { return }
+                await VoiceMuxSSHKeepalive.run(on: self, clock: clock, probeAtOnce: probeAtOnce)
+            }
+            let previous = self.keepaliveTask.withLockedValue { current in
+                defer { current = task }
+                return current
+            }
+            previous?.cancel()
         }
-        let previous = keepaliveTask.withLockedValue { current in
-            defer { current = task }
-            return current
-        }
-        previous?.cancel()
+        keepaliveStarter.withLockedValue { $0 = starter }
+        starter(false)
     }
 
     func close() async {
+        keepaliveStarter.withLockedValue { $0 = nil }
         keepaliveTask.withLockedValue { task in
             task?.cancel()
             task = nil
@@ -390,6 +414,12 @@ extension VoiceMuxSSHRoot: VoiceMuxSSHKeepaliveTarget {
 
     var isInUse: Bool {
         poolLeases.withLockedValue { $0.map { $0 > 0 } ?? true }
+    }
+
+    var idleInterval: Duration {
+        shownHolders.withLockedValue { $0.isEmpty }
+            ? VoiceMuxSSHKeepalive.backgroundIdleInterval
+            : VoiceMuxSSHKeepalive.shownIdleInterval
     }
 
     /// NIODeadline counts uptime, which stops while the device sleeps, while the keepalive waits on a

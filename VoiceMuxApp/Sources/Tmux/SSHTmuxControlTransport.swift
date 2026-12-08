@@ -243,7 +243,7 @@ private extension TmuxControlTransportCloseDisposition {
     }
 }
 
-actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenessChecking {
+actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenessChecking, TmuxControlTransportVisibility {
     /// What the control channel's end reports: the reason VoiceMux closed the connection, when it closed it as
     /// dead (the keepalive, the check after a network change), so the reconnect after it says so; else `error`.
     static func finishError(closeCause: VoiceMuxSSHRootCloseCause?, error: (any Error)?) -> (any Error)? {
@@ -265,6 +265,11 @@ actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenes
     private var connection: SSHTmuxControlConnection?
     private var hasStarted = false
     private var isClosed = false
+    /// Whether the session is the one on screen, as a session starts out; its connection is told once started.
+    private var isShown = true
+    private let shownHolder = UUID()
+    /// The connection the session runs on, once started, which its being shown marks.
+    private var markedRoot: VoiceMuxSSHRoot?
 
     init(
         configuration: SSHTmuxControlConfiguration,
@@ -337,6 +342,9 @@ actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenes
             guard !isClosed else { throw SSHTmuxControlTransportError.closed }
             connection = establishedConnection
             startedConnection = nil
+            let root = claimedConnection.sshRoot
+            markedRoot = root
+            root.setServesShownSession(isShown, holder: shownHolder)
         } catch {
             let transportError = translateSSHRootError(error)
             self.preparedRoot = nil
@@ -412,7 +420,14 @@ actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenes
     }
 #endif
 
+    func setServesShownSession(_ shown: Bool) async {
+        isShown = shown
+        markedRoot?.setServesShownSession(shown, holder: shownHolder)
+    }
+
     func close(disposition: TmuxControlTransportCloseDisposition) async {
+        markedRoot?.setServesShownSession(false, holder: shownHolder)
+        markedRoot = nil
         let activeConnection = connection
         let pendingPreparedRoot = preparedRoot
         connection = nil

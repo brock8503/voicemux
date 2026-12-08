@@ -121,6 +121,11 @@ actor TmuxSessionLink {
         return await transport.isControlChannelActive()
     }
 
+    /// Whether the session is the one on screen, for its connection's keepalive.
+    func setServesShownSession(_ shown: Bool) async {
+        await (transport as? any TmuxControlTransportVisibility)?.setServesShownSession(shown)
+    }
+
     func invalidateTransport() async {
         await closeTransport(disposition: .invalidated)
         controller.transportClosed()
