@@ -15,7 +15,13 @@ struct TerminalNavigationPendingPaneMove: Equatable {
     let failuresAtRequest: Int
 }
 
-/// What a pane's Move reads from its field: W:P, tmux's window and pane numbers.
+/// Where a window's Move sends it: to a number no window has, or into the place of the window that has it.
+enum TerminalNavigationWindowMove: Equatable {
+    case toIndex(Int)
+    case swap(with: UUID)
+}
+
+/// What a pane's Move reads from its field: W:P, tmux's window and pane numbers; and a window's, N.
 enum TerminalNavigationMove {
     /// What the menu does about a pane it sent to another window, while it shows that window's panes.
     enum PendingStep: Equatable {
@@ -44,12 +50,19 @@ enum TerminalNavigationMove {
     }
 
     /// Where the menu belongs when it shows the grid of a pane that isn't in that window: the pane's grid in the
-    /// window it is in now, or the window's pane list when the pane is gone. Nil when `level` is fine as it is.
+    /// window it is in now, or the window's pane list when the pane is gone. A window's grid, or its layouts, goes
+    /// back to the windows once the window is gone. Nil when `level` is fine as it is.
     static func correctedLevel(
         _ level: TerminalNavigationMenuLevel,
         windows: [TerminalNavigationWindow],
         panes: (UUID) -> [TerminalNavigationPane]
     ) -> TerminalNavigationMenuLevel? {
+        switch level {
+        case .window(let windowID), .layout(let windowID):
+            return windows.contains(where: { $0.id == windowID }) ? nil : .windows
+        default:
+            break
+        }
         guard case .pane(let windowID, let paneID) = level,
               !panes(windowID).contains(where: { $0.id == paneID })
         else { return nil }
@@ -84,6 +97,28 @@ enum TerminalNavigationMove {
               pane.id != paneID
         else { return nil }
         return TerminalNavigationPaneMoveTarget(windowID: window.id, paneID: pane.id)
+    }
+
+    /// The window number in `text`: digits only, around any whitespace. Nil for anything else.
+    static func windowIndex(_ text: String) -> Int? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return Int(trimmed)
+    }
+
+    /// Where window `windowID` goes for the number in `text`: there, if no window has it, or into the place of the
+    /// window that does. Nil, leaving Move off, for its own number, for no number, or while its own isn't known.
+    static func windowTarget(
+        _ text: String,
+        moving windowID: UUID,
+        windows: [TerminalNavigationWindow]
+    ) -> TerminalNavigationWindowMove? {
+        guard let index = windowIndex(text),
+              let own = windows.first(where: { $0.id == windowID })?.index,
+              index != own
+        else { return nil }
+        if let other = windows.first(where: { $0.index == index }) { return .swap(with: other.id) }
+        return .toIndex(index)
     }
 
     /// Whether `paneID` has another pane to join: one W:P can name, in any window.

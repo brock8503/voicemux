@@ -103,6 +103,78 @@ final class TerminalNavigationGridTests: XCTestCase {
         )
     }
 
+    // MARK: The window and layout grids
+
+    func testWindowTilesInOrder() {
+        let tiles = TerminalNavigationGrids.windowTiles(Self.window())
+        XCTAssertEqual(tiles.map(\.title), ["Go to", "Rename", "Split Right", "Split Down", "Layout", "Move", "Close"])
+        XCTAssertEqual(tiles.map(\.action), [.goTo, .rename, .splitRight, .splitDown, .layout, .move, .close])
+        XCTAssertEqual(
+            tiles.map(\.identifier),
+            ["open", "rename", "split-right", "split-down", "layout", "move", "close"]
+                .map { "terminal.navigation.window-action.\($0)" }
+        )
+        XCTAssertEqual(tiles.filter(\.isDestructive).map(\.title), ["Close"])
+        XCTAssertTrue(tiles.allSatisfy(\.isEnabled), "a named, numbered window can do everything")
+        XCTAssertEqual(tiles[2].systemImage, "rectangle.split.2x1")
+        XCTAssertEqual(tiles[3].systemImage, "rectangle.split.1x2")
+        XCTAssertEqual(tiles[4].systemImage, "rectangle.3.group")
+    }
+
+    /// VoiceOver names what a window tile acts on.
+    func testWindowTilesReadTheirObject() {
+        XCTAssertEqual(
+            TerminalNavigationGrids.windowTiles(Self.window()).map(\.accessibilityLabel),
+            ["Go to window", "Rename window", "Split window right", "Split window down", "Window layout", "Move window", "Close window"]
+        )
+    }
+
+    /// A tile that can't act stays in its place, off: Rename without a rename field, Move without the window's number.
+    func testWindowTilesThatCantActStayInPlaceDisabled() {
+        let unnamed = TerminalNavigationGrids.windowTiles(Self.window(renameField: nil))
+        XCTAssertEqual(unnamed.count, 7)
+        XCTAssertFalse(unnamed[1].isEnabled, "no rename field, no Rename")
+        XCTAssertTrue(unnamed[5].isEnabled)
+        let unnumbered = TerminalNavigationGrids.windowTiles(Self.window(index: nil))
+        XCTAssertEqual(unnumbered.count, 7)
+        XCTAssertFalse(unnumbered[5].isEnabled, "no number of its own, no Move")
+        XCTAssertTrue(unnumbered[1].isEnabled)
+    }
+
+    func testLayoutTilesNameTmuxsFivePresets() {
+        let tiles = TerminalNavigationGrids.layoutTiles
+        XCTAssertEqual(tiles.map(\.title), ["Even Across", "Even Down", "Main Top", "Main Left", "Tiled"])
+        XCTAssertEqual(tiles.map(\.action), TmuxSessionController.LayoutPreset.allCases.map { .preset($0) })
+        XCTAssertEqual(
+            tiles.map(\.identifier),
+            TmuxSessionController.LayoutPreset.allCases.map { "terminal.navigation.layout.\($0.rawValue)" }
+        )
+        XCTAssertEqual(tiles.map(\.accessibilityLabel), tiles.map(\.title), "a preset reads its name")
+    }
+
+    // MARK: The swipe
+
+    func testSettledOffsetOpensOnALeftwardHorizontalDrag() {
+        XCTAssertEqual(TerminalNavigationSwipe.editWidth, 84)
+        XCTAssertEqual(TerminalNavigationSwipe.settledOffset(translation: CGSize(width: -60, height: 5), wasOpen: false), -84)
+        XCTAssertEqual(
+            TerminalNavigationSwipe.settledOffset(translation: CGSize(width: -30, height: 0), wasOpen: false), 0,
+            "too short a drag"
+        )
+    }
+
+    func testSettledOffsetIgnoresAMostlyVerticalDrag() {
+        XCTAssertEqual(TerminalNavigationSwipe.settledOffset(translation: CGSize(width: -60, height: -80), wasOpen: false), 0)
+    }
+
+    func testSettledOffsetClosesOnARightwardDragWhenOpen() {
+        XCTAssertEqual(TerminalNavigationSwipe.settledOffset(translation: CGSize(width: 50, height: 0), wasOpen: true), 0)
+        XCTAssertEqual(
+            TerminalNavigationSwipe.settledOffset(translation: CGSize(width: 20, height: 0), wasOpen: true), -84,
+            "a short drag back leaves it open"
+        )
+    }
+
     func testEveryTileSymbolExists() {
         for tile in Self.everyTile {
             XCTAssertNotNil(UIImage(systemName: tile.systemImage), "\(tile.title): \(tile.systemImage)")
@@ -136,6 +208,15 @@ final class TerminalNavigationGridTests: XCTestCase {
         let pane = pane(renameField: nil)
         return TerminalNavigationGrids.paneTiles(pane, isZoomed: false, canMove: true)
             + TerminalNavigationGrids.paneTiles(pane, isZoomed: true, canMove: false)
+            + TerminalNavigationGrids.windowTiles(window())
+            + TerminalNavigationGrids.layoutTiles
+    }
+
+    private static func window(
+        renameField: TerminalRenameField? = TerminalRenameField(name: "logs", placeholder: "Window name"),
+        index: Int? = 3
+    ) -> TerminalNavigationWindow {
+        TerminalNavigationWindow(id: UUID(), name: "logs", paneCount: 1, isCurrent: false, renameField: renameField, index: index)
     }
 
     private static func pane(renameField: TerminalRenameField?) -> TerminalNavigationPane {

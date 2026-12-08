@@ -269,6 +269,22 @@ protocol GhosttyTerminalActionModeling: ObservableObject {
     /// How many pane moves tmux has refused; it rises with each, so a watcher can tell its own move failed.
     var paneMoveFailures: Int { get }
 
+    /// Splits window `id`'s active pane, whichever window is on screen.
+    @discardableResult
+    func splitTopLevel(_ id: UUID, direction: ghostty_action_split_direction_e) -> GhosttyTerminalActionOutcome
+
+    /// Lays window `id`'s panes out in one of tmux's presets.
+    @discardableResult
+    func selectLayout(_ id: UUID, _ layout: TmuxSessionController.LayoutPreset) -> GhosttyTerminalActionOutcome
+
+    /// Gives window `id` number `toIndex`, which no window has.
+    @discardableResult
+    func moveTopLevel(_ id: UUID, toIndex: Int) -> GhosttyTerminalActionOutcome
+
+    /// Trades the numbers of windows `id` and `other`.
+    @discardableResult
+    func swapTopLevels(_ id: UUID, with other: UUID) -> GhosttyTerminalActionOutcome
+
     /// Rename is offered only for projections with a rename field.
     @discardableResult
     func renameTopLevel(_ id: UUID, to name: String) -> Bool
@@ -283,11 +299,23 @@ protocol GhosttyTerminalActionModeling: ObservableObject {
 
     func createTopLevelInteractionEffect() -> GhosttyTopologyActionInteractionEffect
     func splitFocusedPaneInteractionEffect() -> GhosttyTopologyActionInteractionEffect
+    func splitTopLevelInteractionEffect(_ id: UUID) -> GhosttyTopologyActionInteractionEffect
     func closeTopLevelInteractionEffect(_ id: UUID) -> GhosttyTopologyActionInteractionEffect
     func closePaneInteractionEffect(
         _ id: UUID,
         inTopLevel topLevelID: UUID
     ) -> GhosttyTopologyActionInteractionEffect
+}
+
+extension GhosttyTerminalActionModeling {
+    /// The menu's window Move: to a free number, or swapped with the window that has it.
+    @discardableResult
+    func moveTopLevel(_ id: UUID, _ move: TerminalNavigationWindowMove) -> GhosttyTerminalActionOutcome {
+        switch move {
+        case .toIndex(let index): moveTopLevel(id, toIndex: index)
+        case .swap(let other): swapTopLevels(id, with: other)
+        }
+    }
 }
 
 /// What the screen calls its top-level groups of panes: a tmux window.

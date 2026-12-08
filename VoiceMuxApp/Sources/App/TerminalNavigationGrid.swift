@@ -96,6 +96,59 @@ enum TerminalNavigationGrids {
     }
 }
 
+extension TerminalNavigationGrids {
+    /// A window's actions: Go to, Rename (off without a rename field), Split Right, Split Down, Layout, Move (off
+    /// while the window's own number isn't known) and Close.
+    static func windowTiles(_ window: TerminalNavigationWindow) -> [TerminalNavigationTile] {
+        func id(_ name: String) -> String { "terminal.navigation.window-action.\(name)" }
+        return [
+            TerminalNavigationTile(
+                action: .goTo, title: "Go to", systemImage: "arrow.right.to.line", identifier: id("open"),
+                accessibilityLabel: "Go to window"
+            ),
+            TerminalNavigationTile(
+                action: .rename, title: "Rename", systemImage: "pencil", identifier: id("rename"),
+                isEnabled: window.renameField != nil, accessibilityLabel: "Rename window"
+            ),
+            TerminalNavigationTile(
+                action: .splitRight, title: "Split Right", systemImage: "rectangle.split.2x1", identifier: id("split-right"),
+                accessibilityLabel: "Split window right"
+            ),
+            TerminalNavigationTile(
+                action: .splitDown, title: "Split Down", systemImage: "rectangle.split.1x2", identifier: id("split-down"),
+                accessibilityLabel: "Split window down"
+            ),
+            TerminalNavigationTile(
+                action: .layout, title: "Layout", systemImage: "rectangle.3.group", identifier: id("layout"),
+                accessibilityLabel: "Window layout"
+            ),
+            TerminalNavigationTile(
+                action: .move, title: "Move", systemImage: "rectangle.portrait.and.arrow.right", identifier: id("move"),
+                isEnabled: window.index != nil, accessibilityLabel: "Move window"
+            ),
+            TerminalNavigationTile(
+                action: .close, title: "Close", systemImage: "xmark", identifier: id("close"), isDestructive: true,
+                accessibilityLabel: "Close window"
+            ),
+        ]
+    }
+
+    /// tmux's five layouts, in `select-layout`'s order, each named for what it does to the panes.
+    static let layoutTiles: [TerminalNavigationTile] = TmuxSessionController.LayoutPreset.allCases.map { preset in
+        let (title, systemImage): (String, String) = switch preset {
+        case .evenHorizontal: ("Even Across", "rectangle.split.3x1")
+        case .evenVertical: ("Even Down", "rectangle.grid.1x2")
+        case .mainHorizontal: ("Main Top", "rectangle.tophalf.inset.filled")
+        case .mainVertical: ("Main Left", "rectangle.lefthalf.inset.filled")
+        case .tiled: ("Tiled", "rectangle.split.2x2")
+        }
+        return TerminalNavigationTile(
+            action: .preset(preset), title: title, systemImage: systemImage,
+            identifier: "terminal.navigation.layout.\(preset.rawValue)"
+        )
+    }
+}
+
 /// An action grid: as many tiles a row as the menu's width fits, the grid centred and a short last row left-aligned
 /// under it.
 struct TerminalNavigationTileGrid: View {

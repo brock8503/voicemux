@@ -1045,6 +1045,50 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
     }
 
 
+    /// Splits the window's active pane, as the menu's Split on a window that may not be the one on screen.
+    func splitTopLevel(_ id: UUID, direction: ghostty_action_split_direction_e) -> GhosttyTerminalActionOutcome {
+        guard let windowID = identities.windowID(for: id),
+              let paneID = latestTopology?.windows.first(where: { $0.id == windowID })?.activePaneID,
+              latestTopology?.panes.contains(where: { $0.id == paneID }) == true,
+              let controller
+        else {
+            return .missingTarget(.topLevel(id))
+        }
+        controller.requestSplit(paneID: paneID, direction: TmuxSessionController.SplitDirection(actionDirection: direction))
+        return .queued
+    }
+
+    func selectLayout(_ id: UUID, _ layout: TmuxSessionController.LayoutPreset) -> GhosttyTerminalActionOutcome {
+        guard let windowID = identities.windowID(for: id), let controller else {
+            return .missingTarget(.topLevel(id))
+        }
+        controller.requestSelectLayout(windowID: windowID, layout: layout)
+        return .queued
+    }
+
+    /// The window's number changes, so the titles query, which reads each window's, asks again.
+    func moveTopLevel(_ id: UUID, toIndex index: Int) -> GhosttyTerminalActionOutcome {
+        guard let windowID = identities.windowID(for: id), let controller else {
+            return .missingTarget(.topLevel(id))
+        }
+        controller.requestMoveWindow(windowID: windowID, toIndex: index)
+        refreshPaneTitles()
+        return .queued
+    }
+
+    /// Both windows' numbers change, so the titles query asks again.
+    func swapTopLevels(_ id: UUID, with other: UUID) -> GhosttyTerminalActionOutcome {
+        guard let windowID = identities.windowID(for: id), let controller else {
+            return .missingTarget(.topLevel(id))
+        }
+        guard let otherWindowID = identities.windowID(for: other) else {
+            return .missingTarget(.topLevel(other))
+        }
+        controller.requestSwapWindows(windowID: windowID, with: otherWindowID)
+        refreshPaneTitles()
+        return .queued
+    }
+
     /// Renames a tmux window, from the menu's Rename or the agent's rename_window.
     func renameTopLevel(_ id: UUID, to name: String) -> Bool {
         guard let windowID = identities.windowID(for: id),
@@ -1082,6 +1126,10 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
 
     func splitFocusedPaneInteractionEffect() -> GhosttyTopologyActionInteractionEffect {
         GhosttyTerminalPresentationProjector.splitFocusedPaneInteractionEffect()
+    }
+
+    func splitTopLevelInteractionEffect(_ id: UUID) -> GhosttyTopologyActionInteractionEffect {
+        GhosttyTerminalPresentationProjector.splitTopLevelInteractionEffect(id, snapshot: topologySnapshot)
     }
 
     func closeTopLevelInteractionEffect(_ id: UUID) -> GhosttyTopologyActionInteractionEffect {

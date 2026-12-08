@@ -136,6 +136,38 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertEqual(tmux.activeWindow, 0, "-d keeps the client on its window")
     }
 
+    /// move-window -d -t :N gives the window number N, keeping its id; a number another window has is refused.
+    func testMoveWindowChangesItsIndex() {
+        var tmux = server()
+        let moved = tmux.answer("move-window -d -s @1 -t :5")
+        XCTAssertTrue(
+            moved.hasPrefix("%window-add @1\n%session-window-changed $42 @0\n%window-close @1\n%begin"),
+            "tmux 3.8's notifications for a move: \(moved)"
+        )
+        XCTAssertTrue(tmux.answer("list-windows -F '#{window_id} #{window_index}'").contains("@0 0\n@1 5\n"))
+        XCTAssertTrue(tmux.answer("move-window -d -s @1 -t :0").hasPrefix("%begin"), "a refused move tells nothing")
+        XCTAssertTrue(tmux.answer("list-windows -F '#{window_id} #{window_index}'").contains("@0 0\n@1 5\n"), "took a number in use")
+        XCTAssertEqual(tmux.activeWindow, 0, "-d keeps the client on its window")
+    }
+
+    /// swap-window -d trades two windows' numbers, each keeping its id, and lists them in their new order.
+    func testSwapWindowSwapsIndexes() {
+        var tmux = server()
+        XCTAssertTrue(tmux.answer("swap-window -d -s @1 -t @0").hasPrefix("%begin"), "a swap adds and closes nothing")
+        XCTAssertTrue(tmux.answer("list-windows -F '#{window_id} #{window_index}'").contains("@1 0\n@0 3\n"))
+        let titles = tmux.answer(TmuxTerminalScreenAdapter.paneTitlesCommand)
+        XCTAssertTrue(titles.contains("%4 0 0\t"), titles)
+        XCTAssertTrue(titles.contains("%0 3 0\t"), titles)
+        XCTAssertEqual(tmux.activeWindow, 0)
+    }
+
+    func testSelectLayoutAnswersWithALayoutChange() {
+        var tmux = server()
+        let answer = tmux.answer("select-layout -t @0 tiled")
+        XCTAssertTrue(answer.hasPrefix("%layout-change @0 "), answer)
+        XCTAssertTrue(tmux.answer("select-layout -t @9 tiled").hasPrefix("%begin"), "no window, no change")
+    }
+
     func testSelectingAPaneInAnotherWindowShowsThatWindow() {
         var tmux = server()
         XCTAssertTrue(tmux.answer("select-window -t @1").hasPrefix("%session-window-changed $42 @1\n"))

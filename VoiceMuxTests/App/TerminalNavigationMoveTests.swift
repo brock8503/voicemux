@@ -102,4 +102,59 @@ final class TerminalNavigationMoveTests: XCTestCase {
         XCTAssertEqual(TerminalNavigationMove.correctedLevel(grid, windows: windows, panes: gone), .panes(windowID: window10))
         XCTAssertNil(TerminalNavigationMove.correctedLevel(.panes(windowID: window8), windows: windows, panes: gone))
     }
+
+    // MARK: Window Move
+
+    private let window9 = UUID()
+
+    private var threeWindows: [TerminalNavigationWindow] {
+        [
+            TerminalNavigationWindow(id: window8, name: "zsh", paneCount: 1, isCurrent: false, index: 8),
+            TerminalNavigationWindow(id: window9, name: "build", paneCount: 1, isCurrent: false, index: 9),
+            TerminalNavigationWindow(id: window10, name: "editor", paneCount: 2, isCurrent: true, index: 10),
+        ]
+    }
+
+    private func windowTarget(_ text: String, windows: [TerminalNavigationWindow]? = nil) -> TerminalNavigationWindowMove? {
+        TerminalNavigationMove.windowTarget(text, moving: window10, windows: windows ?? threeWindows)
+    }
+
+    func testWindowIndexTakesDigitsOnly() {
+        XCTAssertEqual(TerminalNavigationMove.windowIndex("4"), 4)
+        XCTAssertEqual(TerminalNavigationMove.windowIndex(" 12 "), 12)
+        for text in ["", " ", "x", "-1", "1.5", "3:0", "+2"] {
+            XCTAssertNil(TerminalNavigationMove.windowIndex(text), text)
+        }
+    }
+
+    func testWindowTargetMovesToAFreeIndex() {
+        XCTAssertEqual(windowTarget("4"), .toIndex(4))
+    }
+
+    func testWindowTargetSwapsWithATakenIndex() {
+        XCTAssertEqual(windowTarget("8"), .swap(with: window8))
+    }
+
+    func testWindowTargetIsNeverItself() {
+        for text in ["10", "", "x", "-1"] {
+            XCTAssertNil(windowTarget(text), text)
+        }
+        let unnumbered = [TerminalNavigationWindow(id: window10, name: "editor", paneCount: 2, isCurrent: true)]
+        XCTAssertNil(windowTarget("4", windows: unnumbered), "a window whose own number isn't known doesn't move")
+    }
+
+    /// A window's grid, or its layouts, falls back to the windows once the window is gone.
+    func testAWindowsGridFallsBackToTheWindowsWhenItIsGone() {
+        let panes = layout([:])
+        for level in [TerminalNavigationMenuLevel.window(windowID: window10), .layout(windowID: window10)] {
+            XCTAssertNil(TerminalNavigationMove.correctedLevel(level, windows: threeWindows, panes: panes), "\(level)")
+            let gone = threeWindows.filter { $0.id != window10 }
+            XCTAssertEqual(TerminalNavigationMove.correctedLevel(level, windows: gone, panes: panes), .windows, "\(level)")
+        }
+    }
+
+    func testTheWindowGridsLevelsGoBackUpOneLevel() {
+        XCTAssertEqual(TerminalNavigationMenuLevel.window(windowID: window10).parent, .windows)
+        XCTAssertEqual(TerminalNavigationMenuLevel.layout(windowID: window10).parent, .window(windowID: window10))
+    }
 }

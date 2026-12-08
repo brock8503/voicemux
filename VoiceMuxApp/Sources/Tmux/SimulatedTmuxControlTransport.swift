@@ -953,6 +953,31 @@ struct SimulatedTmuxServer: Sendable {
         case "join-pane":
             guard let pane = source(words, "%"), let beside = target(words, "%") else { return ("", "") }
             return (joinPane(pane, beside: beside), "")
+        case "move-window":
+            // `-t :N`: the window takes number N, which tmux refuses when another window has it.
+            guard let id = source(words, "@"), let flag = words.firstIndex(of: "-t"), flag + 1 < words.count,
+                  words[flag + 1].first == ":", let index = Int(words[flag + 1].dropFirst()),
+                  let position = windows.firstIndex(where: { $0.id == id }),
+                  !windows.contains(where: { $0.index == index })
+            else { return ("", "") }
+            windows[position].index = index
+            windows.sort { $0.index < $1.index }
+            // As tmux 3.8 tells it: the window's new link is added and its old one closed, though the session
+            // still has it. The client's window stays the active one.
+            return ("%window-add @\(id)\n%session-window-changed $42 @\(activeWindow)\n%window-close @\(id)\n", "")
+        case "swap-window":
+            // Each window takes the other's number and keeps its id; `-d` keeps the client on its window.
+            guard let first = source(words, "@"), let second = target(words, "@"),
+                  let a = windows.firstIndex(where: { $0.id == first }),
+                  let b = windows.firstIndex(where: { $0.id == second })
+            else { return ("", "") }
+            (windows[a].index, windows[b].index) = (windows[b].index, windows[a].index)
+            windows.sort { $0.index < $1.index }
+            return ("", "")
+        case "select-layout":
+            // The simulated layout is always side by side; tmux reports the change all the same.
+            guard let id = target(words, "@"), let window = windows.first(where: { $0.id == id }) else { return ("", "") }
+            return (layoutChange(window), "")
         case "rename-window":
             guard let id = target(words, "@"), let index = windows.firstIndex(where: { $0.id == id }),
                   let name = name(in: command)

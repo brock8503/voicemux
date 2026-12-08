@@ -1108,6 +1108,139 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         await session.shutdown()
     }
 
+    /// A moved window's number changes, so the titles query, which reads each window's number, asks again.
+    func testMoveWindowAsksForIndexesAgain() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let session = makeSession(runtime: runtime)
+        let adapter = TmuxTerminalScreenAdapter()
+        var queries = 0
+        adapter.paneTitlesQuery = { _ in
+            queries += 1
+            return "%10 0 0\t\tzsh\tzsh\n"
+        }
+        adapter.activate(session: session, initialViewportHandler: { _, _, _ in }, viewportStabilityHandler: { _ in })
+        session.handleTopology(TmuxSessionController.TopologySnapshot(
+            sessionName: "init",
+            windows: [window(id: 1, active: true, paneID: 10, name: "voiceterm")],
+            panes: [pane(id: 10, windowID: 1, currentCommand: "zsh")],
+            activeWindowID: 1
+        ))
+        for _ in 0..<20 { await Task.yield() }
+        let windowID = try XCTUnwrap(adapter.windowSelectionSheetRenderProjection().windows.first?.id)
+        let before = queries
+
+        XCTAssertEqual(adapter.moveTopLevel(windowID, toIndex: 5), .queued)
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(queries, before + 1, "the window's new number wasn't read")
+
+        adapter.invalidate()
+        await session.shutdown()
+    }
+
+    /// A session whose controller writes to `written`, with window `logs` (@1, panes %10 and %11, the screen's) and
+    /// window `build` (@2, panes %20 and %21, %21 its active one).
+    private func twoWindowSession(
+        runtime: GhosttyKitRuntime
+    ) async throws -> (TmuxTerminalSession, TmuxTerminalScreenAdapter, PasteWriteRecorder) {
+        let session = TmuxTerminalSession(
+            app: runtime.appHandleForTesting,
+            transport: DeterministicTmuxControlTransport(chunks: []),
+            baseSurfaceConfig: { runtime.makeTmuxBaseSurfaceConfig() },
+            paneViewTheme: { .voicemuxDark }
+        )
+        let written = PasteWriteRecorder()
+        session.controller.setOutboundSink { written.append($0) }
+        let adapter = TmuxTerminalScreenAdapter()
+        adapter.paneTitlesQuery = { _ in "" }
+        adapter.activate(session: session, initialViewportHandler: { _, _, _ in }, viewportStabilityHandler: { _ in })
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            session.controller.start(initialSize: .init(cols: 83, rows: 44)) {
+                continuation.resume(with: $0)
+            }
+        }
+        session.controller.pump(Data("%begin 1 1 0\n%end 1 1 0\n%session-changed $42 main\n".utf8))
+        await drain(session.controller)
+        session.handleTopology(TmuxSessionController.TopologySnapshot(
+            sessionName: "main",
+            windows: [
+                window(id: 1, active: true, paneID: 10, name: "logs", zoomed: false),
+                window(id: 2, active: false, paneID: 21, name: "build", zoomed: false),
+            ],
+            panes: [
+                pane(id: 10, windowID: 1, width: 40), pane(id: 11, windowID: 1, x: 41, width: 39),
+                pane(id: 20, windowID: 2, width: 40), pane(id: 21, windowID: 2, x: 41, width: 39),
+            ],
+            activeWindowID: 1
+        ))
+        for _ in 0..<20 { await Task.yield() }
+        return (session, adapter, written)
+    }
+
+    private func topLevelID(_ adapter: TmuxTerminalScreenAdapter, named name: String) throws -> UUID {
+        try XCTUnwrap(adapter.windowSelectionSheetRenderProjection().windows.first { $0.displayName == name }?.id)
+    }
+
+    /// A window's Split splits that window's active pane, not the pane on screen in another window.
+    func testSplitTopLevelSplitsThatWindowsActivePane() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let (session, adapter, written) = try await twoWindowSession(runtime: runtime)
+        let build = try topLevelID(adapter, named: "build")
+        let before = written.allLines.count
+
+        XCTAssertEqual(adapter.splitTopLevel(build, direction: GHOSTTY_SPLIT_DIRECTION_RIGHT), .queued)
+        XCTAssertEqual(adapter.splitTopLevel(build, direction: GHOSTTY_SPLIT_DIRECTION_DOWN), .queued)
+        await drain(session.controller)
+
+        let sent = Array(written.allLines.dropFirst(before))
+        XCTAssertTrue(sent.contains("split-window -h -t %21"), "\(sent)")
+        XCTAssertTrue(sent.contains("split-window -v -t %21"), "\(sent)")
+        XCTAssertFalse(sent.contains { $0.contains("split-window") && $0.contains("%10") }, "split the pane on screen: \(sent)")
+        XCTAssertFalse(adapter.splitTopLevel(UUID(), direction: GHOSTTY_SPLIT_DIRECTION_RIGHT).isHandled, "a window it doesn't know")
+        XCTAssertEqual(adapter.splitTopLevelInteractionEffect(build), .refocusAndDismissOnQueued)
+        XCTAssertEqual(adapter.splitTopLevelInteractionEffect(UUID()), .none, "a window it doesn't know")
+
+        adapter.invalidate()
+        await session.shutdown()
+    }
+
+    func testSelectLayoutSendsSelectLayoutForTheWindow() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let (session, adapter, written) = try await twoWindowSession(runtime: runtime)
+        let build = try topLevelID(adapter, named: "build")
+        let before = written.allLines.count
+
+        XCTAssertEqual(adapter.selectLayout(build, .mainVertical), .queued)
+        await drain(session.controller)
+
+        XCTAssertTrue(Array(written.allLines.dropFirst(before)).contains("select-layout -t @2 main-vertical"), "\(written.allLines)")
+
+        adapter.invalidate()
+        await session.shutdown()
+    }
+
+    /// The menu's window Move: to a free number, move-window; to a taken one, swap-window with its window.
+    func testAWindowMoveIsMoveWindowOrSwapWindow() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let (session, adapter, written) = try await twoWindowSession(runtime: runtime)
+        let logs = try topLevelID(adapter, named: "logs")
+        let build = try topLevelID(adapter, named: "build")
+        let before = written.allLines.count
+
+        XCTAssertEqual(adapter.moveTopLevel(logs, .toIndex(5)), .queued)
+        XCTAssertEqual(adapter.moveTopLevel(logs, .swap(with: build)), .queued)
+        XCTAssertFalse(adapter.moveTopLevel(logs, .swap(with: UUID())).isHandled, "a swap with a window it doesn't know")
+        await drain(session.controller)
+
+        let sent = Array(written.allLines.dropFirst(before))
+        XCTAssertEqual(
+            sent.filter { $0.hasPrefix("move-window") || $0.hasPrefix("swap-window") },
+            ["move-window -d -s @1 -t :5", "swap-window -d -s @1 -t @2"]
+        )
+
+        adapter.invalidate()
+        await session.shutdown()
+    }
+
     func testSelectedPaneFailureOverridesCommandFailureWithoutAnotherSelectionInheritingIt() async throws {
         let runtime = try GhosttyKitRuntime()
         let session = makeSession(runtime: runtime)

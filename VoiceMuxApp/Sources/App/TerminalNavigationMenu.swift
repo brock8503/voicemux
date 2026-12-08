@@ -213,6 +213,10 @@ enum TerminalNavigationMenuLevel: Hashable {
     case windows
     case panes(windowID: UUID)
     case pane(windowID: UUID, paneID: UUID)
+    /// A window's actions, which Edit on its row opens.
+    case window(windowID: UUID)
+    /// The layouts a window's Layout offers.
+    case layout(windowID: UUID)
 
     /// The level a back link goes to; nil at the top.
     var parent: TerminalNavigationMenuLevel? {
@@ -222,6 +226,8 @@ enum TerminalNavigationMenuLevel: Hashable {
         case .windows: nil
         case .panes: .windows
         case .pane(let windowID, _): .panes(windowID: windowID)
+        case .window: .windows
+        case .layout(let windowID): .window(windowID: windowID)
         }
     }
 }
@@ -257,6 +263,7 @@ struct TerminalNavigationTopology {
     var selectWindow: (UUID) -> Void
     var selectPane: (UUID) -> Void
     var createWindow: () -> Void
+    /// Splits the window's active pane, whichever window is on screen.
     var splitPane: (_ windowID: UUID, _ downward: Bool) -> Void
     var zoomPane: (UUID, Bool) -> Void
     var renameWindow: (UUID, String) -> Void
@@ -264,6 +271,8 @@ struct TerminalNavigationTopology {
     var closeWindow: (UUID) -> Void
     var closePane: (UUID, _ windowID: UUID) -> Void
     var movePane: (_ paneID: UUID, _ besidePaneID: UUID) -> Void
+    var selectLayout: (UUID, TmuxSessionController.LayoutPreset) -> Void
+    var moveWindow: (UUID, TerminalNavigationWindowMove) -> Void
     /// How many pane moves tmux has refused this session; a rise while a Move is pending is that Move's.
     var paneMoveFailures = 0
 }
@@ -412,7 +421,10 @@ struct TerminalNavigationMenu: View {
     @State private var renameText = ""
     @State private var close: CloseRequest?
     @State private var move: MoveRequest?
+    @State private var windowMove: WindowMoveRequest?
     @State private var moveText = ""
+    /// The row swiped open on its Edit button; one at a time.
+    @State private var editingRowID: String?
     /// A moved pane on its way to its new window: the menu shows that window's panes until the pane is in it,
     /// then the pane's grid there; if tmux refuses it, its grid in its own window again.
     @State private var pendingMove: TerminalNavigationPendingPaneMove?
@@ -423,7 +435,7 @@ struct TerminalNavigationMenu: View {
     static let moveGiveUpDelay: Duration = .seconds(15)
 
     /// An alert with a text field is up.
-    private var isPresentingTextInput: Bool { rename != nil || move != nil }
+    private var isPresentingTextInput: Bool { rename != nil || move != nil || windowMove != nil }
 
     private struct RenameRequest: Identifiable {
         enum Target { case window(UUID), pane(UUID) }
@@ -439,6 +451,13 @@ struct TerminalNavigationMenu: View {
         let windowID: UUID
         let index: Int?
         let title: String
+    }
+
+    private struct WindowMoveRequest: Identifiable {
+        let id = UUID()
+        let windowID: UUID
+        let index: Int
+        let name: String
     }
 
     private struct CloseRequest: Identifiable {
@@ -480,7 +499,7 @@ struct TerminalNavigationMenu: View {
     static let headerHeight: CGFloat = 52
 
     var body: some View {
-        withMove(menu)
+        withWindowMove(withMove(menu))
     }
 
     private var menu: some View {
@@ -495,7 +514,9 @@ struct TerminalNavigationMenu: View {
                 // in view once its rows are laid out, instead of keeping the last level's offset.
                 .id(level)
                 .onAppear { if !opensAtTop || hasMovedLevel { scrollToCurrent(proxy) } }
-                .onChange(of: level) { _, _ in hasMovedLevel = true; scrollToCurrent(proxy) }
+                .onChange(of: level) { _, _ in hasMovedLevel = true; editingRowID = nil; scrollToCurrent(proxy) }
+                // A scroll closes a row swiped open on Edit.
+                .onScrollPhaseChange { _, phase in if phase == .interacting { editingRowID = nil } }
                 // A tap on the title while the button's menu is open: its part's level, at the current row.
                 .onChange(of: opensAtTop) { _, atTop in if !atTop { scrollToCurrent(proxy) } }
             }
@@ -578,6 +599,28 @@ struct TerminalNavigationMenu: View {
             // Leaving the target window's panes first gives up on showing the moved pane.
             .onChange(of: level) { _, newLevel in
                 if let pending = pendingMove, newLevel != .panes(windowID: pending.targetWindowID) { pendingMove = nil }
+            }
+    }
+
+    /// A window's Move alert: its new number, which another window having swaps the two.
+    private func withWindowMove(_ content: some View) -> some View {
+        content
+            .alert(
+                windowMove.map { "Move \($0.index): \($0.name)" } ?? "",
+                isPresented: Binding(get: { windowMove != nil }, set: { if !$0 { windowMove = nil } }),
+                presenting: windowMove
+            ) { request in
+                TextField("N", text: $moveText)
+                    .keyboardType(.numberPad)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .accessibilityIdentifier("terminal.navigation.move.field")
+                Button("Cancel", role: .cancel) {}
+                Button("Move") { commitWindowMove(request) }
+                    .disabled(windowMoveTarget(request) == nil)
+                    .accessibilityIdentifier("terminal.navigation.move.confirm")
+            } message: { _ in
+                Text("Enter the window's new number. If another window has it, the two swap.")
             }
     }
 
@@ -681,6 +724,10 @@ struct TerminalNavigationMenu: View {
         case .pane(let windowID, let paneID):
             let pane = topology.panes(windowID).first { $0.id == paneID }
             return (pane?.index, pane?.title ?? "Pane")
+        case .window(let windowID):
+            return (topology.windows.first { $0.id == windowID }?.index, windowName(windowID))
+        case .layout(let windowID):
+            return (topology.windows.first { $0.id == windowID }?.index, "Layout")
         default:
             return nil
         }
@@ -731,6 +778,10 @@ struct TerminalNavigationMenu: View {
             return (topology.sessionName, { level = .windows })
         case .pane(let windowID, _):
             return (windowName(windowID), { level = .panes(windowID: windowID) })
+        case .window:
+            return (topology.windowNoun.plural, { level = .windows })
+        case .layout(let windowID):
+            return (windowName(windowID), { level = .window(windowID: windowID) })
         }
     }
 
@@ -741,6 +792,8 @@ struct TerminalNavigationMenu: View {
         case .windows: topology.windowNoun.plural
         case .panes: "Panes"
         case .pane: "Pane"
+        case .window: topology.windowNoun.singular
+        case .layout: "Layout"
         }
     }
 
@@ -759,6 +812,10 @@ struct TerminalNavigationMenu: View {
             paneRows(windowID)
         case .pane(let windowID, let paneID):
             paneGrid(windowID: windowID, paneID: paneID)
+        case .window(let windowID):
+            windowGrid(windowID)
+        case .layout(let windowID):
+            layoutGrid(windowID)
         }
     }
 
@@ -819,8 +876,9 @@ struct TerminalNavigationMenu: View {
     private var windowRows: some View {
         let windowDigits = TerminalNavigationIndexColumn.digits(topology.windows.map(\.index))
         ForEach(topology.windows) { window in
+            let identifier = "terminal.navigation.window.\(window.name)"
             TerminalNavigationRow(
-                identifier: "terminal.navigation.window.\(window.name)",
+                identifier: identifier,
                 title: window.name,
                 index: TerminalNavigationIndexColumn.cell(window.index, digits: windowDigits)?.text,
                 indexIsBlank: window.index == nil,
@@ -831,16 +889,11 @@ struct TerminalNavigationMenu: View {
                 hasChildren: true,
                 agentDots: TerminalNavigationAgentDots(topology.panes(window.id).compactMap(\.agentState)),
                 onConnect: { onClose(); topology.selectWindow(window.id) },
-                onOpen: { level = .panes(windowID: window.id) }
+                onOpen: { level = .panes(windowID: window.id) },
+                onEdit: { level = .window(windowID: window.id) }
             )
-            .contextMenu {
-                if let field = window.renameField {
-                    Button("Rename", systemImage: "pencil") {
-                        renameText = field.name
-                        rename = RenameRequest(target: .window(window.id), title: "Rename \(topology.windowNoun.singular)", placeholder: field.placeholder)
-                    }
-                }
-                Button("Close", systemImage: "xmark", role: .destructive) { askClose(.window(window.id), window.closeConfirmation) }
+            .terminalNavigationSwipe(identifier: identifier, editingRowID: $editingRowID) {
+                level = .window(windowID: window.id)
             }
         }
         if topology.canCreateWindow {
@@ -878,8 +931,9 @@ struct TerminalNavigationMenu: View {
             )
         }
         TerminalNavigationSplitRow(
-            onSplitRight: { onClose(); topology.splitPane(windowID, false) },
-            onSplitDown: { onClose(); topology.splitPane(windowID, true) }
+            // On the window being browsed, which may not be the one on screen: it is shown first, so the split is seen.
+            onSplitRight: { onClose(); topology.selectWindow(windowID); topology.splitPane(windowID, false) },
+            onSplitDown: { onClose(); topology.selectWindow(windowID); topology.splitPane(windowID, true) }
         )
     }
 
@@ -910,6 +964,42 @@ struct TerminalNavigationMenu: View {
         }
     }
 
+    private func windowGrid(_ windowID: UUID) -> some View {
+        let window = topology.windows.first { $0.id == windowID }
+        let tiles = window.map(TerminalNavigationGrids.windowTiles) ?? []
+        return TerminalNavigationTileGrid(tiles: tiles, menuWidth: width) { action in
+            switch action {
+            case .goTo:
+                onClose(); topology.selectWindow(windowID)
+            case .rename:
+                guard let field = window?.renameField else { return }
+                renameText = field.name
+                rename = RenameRequest(
+                    target: .window(windowID), title: "Rename \(topology.windowNoun.singular)", placeholder: field.placeholder
+                )
+            case .splitRight, .splitDown:
+                onClose(); topology.selectWindow(windowID); topology.splitPane(windowID, action == .splitDown)
+            case .layout:
+                level = .layout(windowID: windowID)
+            case .move:
+                guard let window, let index = window.index else { return }
+                moveText = ""
+                windowMove = WindowMoveRequest(windowID: windowID, index: index, name: window.name)
+            case .close:
+                askClose(.window(windowID), window?.closeConfirmation)
+            default:
+                break
+            }
+        }
+    }
+
+    private func layoutGrid(_ windowID: UUID) -> some View {
+        TerminalNavigationTileGrid(tiles: TerminalNavigationGrids.layoutTiles, menuWidth: width) { action in
+            guard case .preset(let preset) = action else { return }
+            onClose(); topology.selectWindow(windowID); topology.selectLayout(windowID, preset)
+        }
+    }
+
     // MARK: Actions
 
     private func windowName(_ id: UUID) -> String {
@@ -937,6 +1027,7 @@ struct TerminalNavigationMenu: View {
         switch target {
         case .window(let id):
             topology.closeWindow(id)
+            level = .windows
         case .pane(let id, let windowID):
             topology.closePane(id, windowID)
             level = .panes(windowID: windowID)
@@ -966,6 +1057,18 @@ struct TerminalNavigationMenu: View {
         }
     }
 
+    private func windowMoveTarget(_ request: WindowMoveRequest) -> TerminalNavigationWindowMove? {
+        TerminalNavigationMove.windowTarget(moveText, moving: request.windowID, windows: topology.windows)
+    }
+
+    /// Moves the window, or swaps it with the window that has the number. tmux keeps the window's id, so the menu
+    /// stays on its grid, whose number follows once the titles are read again; a refusal leaves it where it was.
+    private func commitWindowMove(_ request: WindowMoveRequest) {
+        guard let target = windowMoveTarget(request) else { return }
+        windowMove = nil
+        topology.moveWindow(request.windowID, target)
+    }
+
     private func commitRename() {
         guard let request = rename else { return }
         let name = TerminalRenameField.trimmed(renameText)
@@ -987,6 +1090,153 @@ enum TerminalNavigationIndicator: Equatable {
     case connected
     /// A pane's agent, its dot colored by its state.
     case agent(TerminalPaneAgentState)
+}
+
+/// How a list row's swipe settles: open on its Edit button, or closed. Only a mostly sideways drag counts, so a
+/// drag up or down scrolls the list instead.
+struct TerminalNavigationSwipe {
+    static let editWidth: CGFloat = 84
+    /// How far a drag goes left to open a row, or right to close an open one.
+    static let threshold: CGFloat = 40
+
+    /// Whether a drag is mostly sideways.
+    static func isHorizontal(_ translation: CGSize) -> Bool {
+        abs(translation.width) > abs(translation.height) * 1.5
+    }
+
+    /// Where a row rests after a drag of `translation`: `-editWidth` (open) or 0 (closed).
+    static func settledOffset(translation: CGSize, wasOpen: Bool) -> CGFloat {
+        if isHorizontal(translation), translation.width <= -threshold { return -editWidth }
+        if wasOpen, translation.width < threshold { return -editWidth }
+        return 0
+    }
+}
+
+extension View {
+    /// A list row that a swipe left opens on an Edit button, which calls `onEdit`. `editingRowID` is the one row
+    /// open in the list, so opening this one closes any other; a tap on the open row closes it.
+    func terminalNavigationSwipe(
+        identifier: String,
+        editingRowID: Binding<String?>,
+        onEdit: @escaping () -> Void
+    ) -> some View {
+        modifier(TerminalNavigationSwipeModifier(identifier: identifier, editingRowID: editingRowID, onEdit: onEdit))
+    }
+}
+
+private struct TerminalNavigationSwipeModifier: ViewModifier {
+    let identifier: String
+    @Binding var editingRowID: String?
+    let onEdit: () -> Void
+
+    /// How far a sideways drag under way has gone; nil with none.
+    @State private var dragWidth: CGFloat?
+
+    private var isOpen: Bool { editingRowID == identifier }
+
+    private var offset: CGFloat {
+        let resting = isOpen ? -TerminalNavigationSwipe.editWidth : 0
+        guard let dragWidth else { return resting }
+        return min(0, max(-TerminalNavigationSwipe.editWidth, resting + dragWidth))
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: offset)
+            // While open, a tap on the row closes it rather than going anywhere.
+            .overlay {
+                if isOpen {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { close() }
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .trailing) {
+                if offset < 0 {
+                    editButton
+                        .frame(width: -offset, alignment: .leading)
+                        .clipped()
+                }
+            }
+            .clipped()
+            .animation(.snappy(duration: 0.2), value: isOpen)
+            // A UIKit pan that starts only sideways: a SwiftUI drag on the row, even a simultaneous one, keeps the
+            // list from scrolling on iOS 18.
+            .gesture(TerminalNavigationSidewaysPan(
+                onChange: { dragWidth = $0.width },
+                onEnd: { translation in
+                    dragWidth = nil
+                    guard let translation else { return }
+                    let settled = TerminalNavigationSwipe.settledOffset(translation: translation, wasOpen: isOpen)
+                    if settled < 0 {
+                        editingRowID = identifier
+                    } else if isOpen {
+                        editingRowID = nil
+                    }
+                }
+            ))
+    }
+
+    private var editButton: some View {
+        Button {
+            close()
+            onEdit()
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: "pencil")
+                    .font(.system(size: 17, weight: .semibold))
+                Text("Edit")
+                    .font(VoiceMuxFont.font(.caption, weight: .semibold))
+            }
+            .foregroundStyle(VoiceMuxAccent.onFill)
+            .frame(width: TerminalNavigationSwipe.editWidth)
+            .frame(maxHeight: .infinity)
+            .background(VoiceMuxAccent.fill)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Edit")
+        .accessibilityIdentifier("\(identifier).edit")
+    }
+
+    private func close() {
+        if isOpen { editingRowID = nil }
+    }
+}
+
+/// A pan that begins only when it starts mostly sideways, so a drag up or down goes to the scroll view around it.
+/// `onEnd` gets the pan's last translation, or nil when it was cancelled.
+private struct TerminalNavigationSidewaysPan: UIGestureRecognizerRepresentable {
+    let onChange: (CGSize) -> Void
+    let onEnd: (CGSize?) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        let point = recognizer.translation(in: recognizer.view)
+        let translation = CGSize(width: point.x, height: point.y)
+        switch recognizer.state {
+        case .began, .changed: onChange(translation)
+        case .ended: onEnd(translation)
+        case .cancelled, .failed: onEnd(nil)
+        default: break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = pan.velocity(in: pan.view)
+            return TerminalNavigationSwipe.isHorizontal(CGSize(width: velocity.x, height: velocity.y))
+        }
+    }
 }
 
 /// A row with two targets: the leading icon goes there now, the title opens the level under it.
@@ -1012,6 +1262,8 @@ private struct TerminalNavigationRow: View {
     var agentDots: TerminalNavigationAgentDots? = nil
     let onConnect: () -> Void
     let onOpen: () -> Void
+    /// Opens the row's action grid, as its Edit button does: VoiceOver's way to it, since it can't swipe a row.
+    var onEdit: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 0) {
@@ -1091,6 +1343,9 @@ private struct TerminalNavigationRow: View {
             .accessibilityLabel(accessibilityTitle)
             .accessibilityValue(isCurrent ? "Current" : "")
             .accessibilityAction { onOpen() }
+            .accessibilityActions {
+                if let onEdit { Button("Edit", action: onEdit) }
+            }
             .accessibilityIdentifier(identifier)
         }
         .fixedSize(horizontal: false, vertical: true)

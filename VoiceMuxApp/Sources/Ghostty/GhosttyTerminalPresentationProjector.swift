@@ -1024,6 +1024,15 @@ enum GhosttyTerminalPresentationProjector {
         .refocusAndDismissOnQueued
     }
 
+    /// The menu's Split on a window: it selects that window and splits it, so the terminal takes the keyboard back
+    /// on it, as after a split of the pane on screen. Nothing for a window the screen doesn't have.
+    static func splitTopLevelInteractionEffect(
+        _ id: UUID,
+        snapshot: GhosttyRuntimeSurfaceTopologySnapshot
+    ) -> GhosttyTopologyActionInteractionEffect {
+        snapshot.topLevels.contains(where: { $0.id == id }) ? .refocusAndDismissOnQueued : .none
+    }
+
     static func closeTopLevelInteractionEffect(
         _ id: UUID,
         snapshot: GhosttyRuntimeSurfaceTopologySnapshot

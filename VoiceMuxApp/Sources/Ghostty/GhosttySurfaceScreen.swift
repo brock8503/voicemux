@@ -2633,8 +2633,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             selectPane: { id in selectPaneFromSelectionSheet(id) },
             createWindow: createTopLevelFromSelectionSheet,
             splitPane: { windowID, downward in
-                splitFocusedPaneFromSelectionSheet(
-                    topLevelID: windowID,
+                splitTopLevelFromMenu(
+                    windowID,
                     direction: downward ? GHOSTTY_SPLIT_DIRECTION_DOWN : GHOSTTY_SPLIT_DIRECTION_RIGHT,
                     event: downward ? "ui.menu.splitDown" : "ui.menu.splitRight"
                 )
@@ -2645,6 +2645,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             closeWindow: closeTopLevelFromSelectionSheet,
             closePane: { id, windowID in closePaneFromSelectionSheet(id, topLevelID: windowID) },
             movePane: { id, besideID in _ = model.joinPane(id, beside: besideID) },
+            selectLayout: { id, layout in _ = model.selectLayout(id, layout) },
+            moveWindow: { id, move in _ = model.moveTopLevel(id, move) },
             paneMoveFailures: model.paneMoveFailures
         )
     }
@@ -3317,6 +3319,26 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         let effect = model.splitFocusedPaneInteractionEffect()
         performTopologyActionInteraction(effect) {
             model.splitFocusedPane(direction)
+        }
+    }
+
+    /// The menu's Split, on the window it was chosen for: that window's active pane, not the pane on screen.
+    private func splitTopLevelFromMenu(
+        _ topLevelID: UUID,
+        direction: ghostty_action_split_direction_e,
+        event: String
+    ) {
+        GhosttyRuntimeTrace.flowBegin(
+            "tmux.splitPane",
+            event: event,
+            fields: [
+                "panesBefore": "\(model.paneCount(topLevelID: topLevelID))",
+                "workspaceID": presentation.workspaceID.uuidString,
+            ]
+        )
+        let effect = model.splitTopLevelInteractionEffect(topLevelID)
+        performTopologyActionInteraction(effect) {
+            model.splitTopLevel(topLevelID, direction: direction)
         }
     }
 

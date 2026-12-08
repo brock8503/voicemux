@@ -630,6 +630,162 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
                        "logs has \(rows.count) panes")
     }
 
+    /// A window row swiped left shows Edit, which opens the window's grid under its "N: name"; its Layout opens tmux's
+    /// five presets, and a preset closes the menu.
+    func testSwipingAWindowShowsEditWhichOpensItsGrid() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4,5]}]"#
+        launchSeededSimulatorTerminal()
+        app.buttons["terminal.navigation"].tap()
+        let logs = app.buttons["terminal.navigation.window.logs"]
+        XCTAssertTrue(logs.waitForExistence(timeout: 3), "no logs window in the menu")
+        XCTAssertFalse(app.buttons["terminal.navigation.window.logs.edit"].exists, "Edit shows before a swipe")
+        logs.swipeLeft()
+        let edit = app.buttons["terminal.navigation.window.logs.edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 3), "a swipe left didn't show Edit")
+        attach(app.screenshot(), name: "window-edit")
+        edit.tap()
+
+        let header = app.descendants(matching: .any)["terminal.navigation.menu.header"]
+        XCTAssertTrue(header.waitForExistence(timeout: 3), "Edit didn't open a grid")
+        XCTAssertEqual(header.label, "3: logs")
+        for action in ["open", "rename", "split-right", "split-down", "layout", "move", "close"] {
+            XCTAssertTrue(app.buttons["terminal.navigation.window-action.\(action)"].exists, "no \(action) tile")
+        }
+        attach(app.screenshot(), name: "window-grid")
+        app.buttons["terminal.navigation.window-action.layout"].tap()
+
+        let presets = ["even-horizontal", "even-vertical", "main-horizontal", "main-vertical", "tiled"]
+        XCTAssertTrue(app.buttons["terminal.navigation.layout.even-horizontal"].waitForExistence(timeout: 3), "no layout grid")
+        for preset in presets {
+            XCTAssertTrue(app.buttons["terminal.navigation.layout.\(preset)"].exists, "no \(preset) tile")
+        }
+        XCTAssertEqual(header.label, "3: Layout")
+        attach(app.screenshot(), name: "layout-grid")
+        app.buttons["terminal.navigation.layout.even-horizontal"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["terminal.navigation.menu"].waitForNonExistence(timeout: 3),
+                      "a layout didn't close the menu")
+    }
+
+    /// A drag up a long list of windows scrolls it and never shows a row's Edit.
+    func testAVerticalDragScrollsTheWindowsWithoutShowingEdit() {
+        let windows = (0..<12).map { #"{"id":\#($0),"index":\#($0),"name":"window-\#($0)","panes":[\#($0)]}"# }
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = "[" + windows.joined(separator: ",") + "]"
+        launchSeededSimulatorTerminal()
+        app.buttons["terminal.navigation"].tap()
+        let first = app.buttons["terminal.navigation.window.window-1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 3), "no windows in the menu")
+        let last = app.buttons["terminal.navigation.window.window-11"]
+        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
+        func lastIsInView() -> Bool { last.exists && menu.frame.contains(CGPoint(x: last.frame.midX, y: last.frame.midY)) }
+        XCTAssertFalse(lastIsInView(), "the list is short enough to show every window")
+        for _ in 0..<3 where !lastIsInView() { first.swipeUp() }
+        XCTAssertTrue(lastIsInView(), "a drag up didn't scroll the windows")
+        let edits = app.buttons.matching(NSPredicate(format: "identifier ENDSWITH '.edit'"))
+        XCTAssertEqual(edits.count, 0, "a vertical drag showed Edit")
+
+        // In a list that scrolls, a sideways swipe still opens a row on Edit rather than scrolling.
+        last.swipeLeft()
+        XCTAssertTrue(app.buttons["terminal.navigation.window.window-11.edit"].waitForExistence(timeout: 3),
+                      "a swipe left in a scrolling list didn't show Edit")
+    }
+
+    /// Split on the panes of a window that isn't on screen goes to that window, so the split is seen. (The simulated
+    /// server doesn't split panes; the adapter's tests check which pane the split names.)
+    func testSplitFromAnotherWindowsPanesGoesToThatWindow() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
+        launchSeededSimulatorTerminal()
+        let title = app.buttons["terminal.navigation.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.label.hasSuffix("window-0"), title.label)
+        app.buttons["terminal.navigation"].tap()
+        let logs = app.buttons["terminal.navigation.window.logs"]
+        XCTAssertTrue(logs.waitForExistence(timeout: 3), "no logs window in the menu")
+        logs.tap()
+        let split = app.buttons["terminal.navigation.split-right"]
+        XCTAssertTrue(split.waitForExistence(timeout: 3), "no split row")
+        split.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["terminal.navigation.menu"].waitForNonExistence(timeout: 3))
+        let shown = NSPredicate { _, _ in title.label.contains("logs") }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: shown, object: nil)], timeout: 5), .completed,
+                       "the split didn't show logs: \(title.label)")
+    }
+
+    /// A window's Move takes a number: its own keeps Move off, a free one moves it, and one another window has swaps
+    /// the two. The menu stays on the window's grid, and the windows show their new numbers.
+    func testWindowMoveSwapsWithATakenIndex() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
+        launchSeededSimulatorTerminal()
+        app.buttons["terminal.navigation"].tap()
+        let logs = app.buttons["terminal.navigation.window.logs"]
+        XCTAssertTrue(logs.waitForExistence(timeout: 3), "no logs window in the menu")
+        logs.swipeLeft()
+        let edit = app.buttons["terminal.navigation.window.logs.edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 3), "a swipe left didn't show Edit")
+        edit.tap()
+        let move = app.buttons["terminal.navigation.window-action.move"]
+        XCTAssertTrue(move.waitForExistence(timeout: 3), "no window grid")
+        XCTAssertTrue(move.isEnabled, "Move is off for a numbered window")
+        move.tap()
+
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "Move didn't ask for a number")
+        XCTAssertEqual(alert.label, "Move 3: logs")
+        XCTAssertTrue(alert.staticTexts["Enter the window's new number. If another window has it, the two swap."].exists)
+        let field = alert.textFields.firstMatch
+        let confirm = alert.buttons["terminal.navigation.move.confirm"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 2), "no number field")
+        XCTAssertFalse(confirm.isEnabled, "Move is on with an empty field")
+        field.typeText("3")
+        XCTAssertFalse(confirm.isEnabled, "Move is on for the window's own number")
+        field.typeText(XCUIKeyboardKey.delete.rawValue)
+        field.typeText("0")
+        XCTAssertTrue(confirm.isEnabled, "Move is off for window-0's number")
+        confirm.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+
+        // Still the window's grid, which follows the window to its new number.
+        XCTAssertTrue(app.buttons["terminal.navigation.window-action.move"].waitForExistence(timeout: 3), "Move left the grid")
+        let header = app.descendants(matching: .any)["terminal.navigation.menu.header"]
+        let renumbered = NSPredicate { _, _ in header.label == "0: logs" }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: renumbered, object: nil)], timeout: 5), .completed,
+                       "the header reads \(header.label)")
+        func assertRows(_ rows: [(String, String)]) {
+            for (name, label) in rows {
+                let row = app.buttons["terminal.navigation.window.\(name)"]
+                XCTAssertTrue(row.waitForExistence(timeout: 3), "no \(name) row")
+                let read = NSPredicate(format: "label BEGINSWITH %@", label)
+                XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: read, object: row)], timeout: 5), .completed,
+                               "read as \(row.label)")
+            }
+        }
+        app.buttons["terminal.navigation.back"].tap()
+        assertRows([("logs", "0: logs"), ("window-0", "3: window-0")])
+
+        // A free number moves it there: tmux adds the window's new place and closes its old one, and the window
+        // stays, on its grid, under its new number.
+        logs.swipeLeft()
+        XCTAssertTrue(edit.waitForExistence(timeout: 3), "a swipe left didn't show Edit")
+        edit.tap()
+        XCTAssertTrue(move.waitForExistence(timeout: 3), "no window grid")
+        move.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "Move didn't ask for a number")
+        XCTAssertEqual(alert.label, "Move 0: logs")
+        alert.textFields.firstMatch.typeText("5")
+        let freeConfirm = alert.buttons["terminal.navigation.move.confirm"].firstMatch
+        XCTAssertTrue(freeConfirm.isEnabled, "Move is off for a free number")
+        freeConfirm.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        let moved = NSPredicate { _, _ in header.exists && header.label == "5: logs" }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: moved, object: nil)], timeout: 5), .completed,
+                       "the header reads \(header.label)")
+        XCTAssertTrue(app.buttons["terminal.navigation.window-action.move"].exists, "the move left the window's grid")
+        app.buttons["terminal.navigation.back"].tap()
+        assertRows([("logs", "5: logs"), ("window-0", "3: window-0")])
+    }
+
     /// With the terminal's keyboard up, Move's alert takes the keyboard for its W:P field, so what's typed never
     /// reaches the shell; Cancel and Move each give the keyboard back to the terminal.
     func testTheMoveAlertTakesTheKeyboardAndGivesItBack() {

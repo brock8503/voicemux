@@ -1144,6 +1144,44 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         XCTAssertEqual(harness.recorder.takeStrings(), ["kill-window -t @0\n"])
     }
 
+    /// tmux 3.8 answers `move-window -d` with `%window-add` and then `%window-close` for the moved window, which it
+    /// still has: the close is for another link, not this session's. The window stays, under its new number.
+    func testAMovedWindowsAddAndCloseKeepTheWindow() async throws {
+        let topologyRecorder = ControllerTopologyRecorder()
+        let harness = try await readyController(
+            listWindowsBody: Self.twoSinglePaneWindows,
+            expectedPaneCount: 2,
+            callbacks: .init(onTopology: { topologyRecorder.append($0) })
+        )
+        topologyRecorder.clear()
+        var nextCommandNumber = harness.nextCommandNumber
+
+        harness.controller.requestMoveWindow(windowID: 1, toIndex: 5)
+        await drain(harness.controller)
+        XCTAssertEqual(harness.recorder.takeStrings(), ["move-window -d -s @1 -t :5\n"])
+
+        // The exchange tmux 3.8 sent, in order: the notifications, then the move's reply.
+        harness.controller.pump(Data((
+            "%window-add @1\n%session-window-changed $42 @0\n%window-close @1\n"
+                + responseBlock(commandNumber: &nextCommandNumber)
+        ).utf8))
+        await drain(harness.controller)
+        XCTAssertFalse(
+            topologyRecorder.all.contains { !$0.windows.map(\.id).contains(1) },
+            "the moved window left the topology"
+        )
+
+        // The add asks for the windows again; tmux still lists both.
+        let relist = harness.recorder.takeStrings().joined()
+        XCTAssertTrue(relist.contains("list-windows"), relist)
+        harness.controller.pump(Data(
+            responseBlock(commandNumber: &nextCommandNumber, body: Self.twoSinglePaneWindows).utf8
+        ))
+        await drain(harness.controller)
+        XCTAssertEqual(topologyRecorder.latest?.windows.map(\.id) ?? [0, 1], [0, 1])
+        XCTAssertFalse(topologyRecorder.all.contains { !$0.windows.map(\.id).contains(1) })
+    }
+
     func testZoomDuringInitialHydrationDoesNotQueueExtraCommands() async throws {
         let harness = try await hydratingController(
             listWindowsBody: Self.twoPaneUnzoomedWindow,
@@ -1762,5 +1800,9 @@ private final class ControllerTopologyRecorder: @unchecked Sendable {
 
     var latest: TmuxSessionController.TopologySnapshot? {
         lock.withLock { snapshots.last }
+    }
+
+    var all: [TmuxSessionController.TopologySnapshot] {
+        lock.withLock { snapshots }
     }
 }
