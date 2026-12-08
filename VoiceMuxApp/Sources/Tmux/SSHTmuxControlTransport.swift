@@ -499,7 +499,7 @@ actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenes
             await prepared.cancelAndCleanup()
             throw VoiceMuxSSHRootServiceError.stalePreparedRoot
         }
-        let claimedConnection = try await prepared.claim(sshRoot, trace: prepared.trace)
+        let claimedConnection = try await prepared.claim(sshRoot, consumer: .tmuxControl, trace: prepared.trace)
         guard !isClosed else {
             await claimedConnection.release(.reusable)
             throw SSHTmuxControlTransportError.closed

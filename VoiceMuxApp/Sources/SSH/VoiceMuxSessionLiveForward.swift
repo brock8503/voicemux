@@ -338,6 +338,7 @@ struct VoiceMuxPooledLiveForwardProvider: Sendable {
         self.init { target in
             let claimedRoot = try await sshRootService.claimRoot(
                 for: rootKey,
+                consumer: .liveForward,
                 configuration: rootConfiguration,
                 trace: VoiceMuxTransportStartupTrace(flowID: nil)
             )

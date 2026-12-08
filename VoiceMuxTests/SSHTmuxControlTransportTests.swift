@@ -1520,6 +1520,39 @@ final class SSHTmuxControlTransportTests: XCTestCase {
         }
     }
 
+    /// A lease taken and given back is logged with what holds it and how many the connection has left, so an exported
+    /// log names whatever keeps a quiet connection open; the host and user aren't.
+    func testALeaseIsLoggedWithItsConsumerAndTheLeasesLeft() async throws {
+        let settings = VoiceMuxLogSettings.shared
+        let wasDetailed = settings.isDetailed
+        settings.setDetailed(true)
+        defer { settings.setDetailed(wasDetailed) }
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+        let server = try await SSHPublicKeyLiveTestServer.start(username: "voicemux")
+        defer { server.stop() }
+        let loopback = makeLoopbackSession(port: server.port)
+        try loopback.trustedHostStore.trustHostKey(loopback.challenge(for: server))
+        let pool = VoiceMuxSSHRootService()
+        addTeardownBlock { await pool.closeAllConnectionsForTesting() }
+
+        let claim = try await pool.claimRoot(
+            for: loopback.key,
+            consumer: .sftp,
+            configuration: makeLoopbackConfiguration(loopback).sshRootConfiguration,
+            trace: VoiceMuxTransportStartupTrace(flowID: nil)
+        )
+        await claim.release(.reusable)
+
+        store.flush()
+        let lines = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+            .split(separator: "\n").map(String.init).filter { $0.contains(" root.leased ") || $0.contains(" root.released ") }
+        XCTAssertEqual(lines.count, 2, "\(lines)")
+        XCTAssertTrue(lines.first?.contains("root.leased consumer=sftp purpose=interactive leases=1 pooled=true") == true, "\(lines)")
+        XCTAssertTrue(lines.last?.contains("root.released consumer=sftp purpose=interactive leases=0 pooled=true") == true, "\(lines)")
+        XCTAssertFalse(lines.contains { $0.contains("127.0.0.1") || $0.contains("voicemux@") }, "\(lines)")
+    }
+
     /// The server confirms a forward only once it reaches the forward's target; a slow target leaves the
     /// connection, and the sessions and transfers on it, alone.
     func testSlowForwardLeavesTheConnectionOpen() async throws {

@@ -639,7 +639,7 @@ struct VoiceMuxAppDependencies: Sendable {
         )
         do {
             let sshRoot = try await preparedRoot.sshRoot()
-            let claimedRoot = try await preparedRoot.claim(sshRoot, trace: trace)
+            let claimedRoot = try await preparedRoot.claim(sshRoot, consumer: .exec, trace: trace)
             let result = try await operation(claimedRoot, configuration, trace)
             await preparedRoot.cancelAndCleanup()
             return result

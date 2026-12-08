@@ -311,6 +311,7 @@ struct VoiceMuxCitadelSFTPClientProvider: VoiceMuxSFTPUploadClientProvider {
     ) async throws -> VoiceMuxTransferSFTPSessions.Session {
         let claimedRoot = try await sshRootService.claimRoot(
             for: rootKey,
+            consumer: .sftp,
             configuration: rootConfiguration,
             trace: VoiceMuxTransportStartupTrace(flowID: nil)
         )

@@ -269,7 +269,7 @@ struct SSHPublicKeyInstaller: Sendable {
                 do {
                     let root = try await prepared.sshRoot()
                     try Task.checkCancellation()
-                    let claimed = try await prepared.claim(root, trace: trace)
+                    let claimed = try await prepared.claim(root, consumer: .keyInstall, trace: trace)
                     try Task.checkCancellation()
                     guard lifetime.transferToCommand() else {
                         await lifetime.cleanupBeforeCommand()

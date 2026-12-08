@@ -15,6 +15,17 @@ enum VoiceMuxSSHConnectionPurpose: String, Hashable, Sendable {
     case transfer
 }
 
+/// What holds a lease on a pooled connection, for the lease's debug log: a connection kept open names its holder.
+enum VoiceMuxSSHRootConsumer: String, Sendable {
+    case tmuxControl = "tmux_control"
+    /// A command run and read back: discovery, checks, shell history.
+    case exec
+    case sftp
+    case liveForward = "live_forward"
+    case keyInstall = "key_install"
+    case other
+}
+
 struct VoiceMuxSSHRootKey: Hashable, Sendable {
     let serverID: SavedServer.ID
     let host: String
@@ -542,6 +553,7 @@ fileprivate final class VoiceMuxSSHRootLease: @unchecked Sendable {
     private let key: VoiceMuxSSHRootKey
     private let generation: UUID
     private let configuration: VoiceMuxSSHRootConfiguration
+    private let consumer: VoiceMuxSSHRootConsumer
     private let lock = NIOLock()
     private var isReleased = false
 
@@ -550,13 +562,15 @@ fileprivate final class VoiceMuxSSHRootLease: @unchecked Sendable {
         pool: VoiceMuxSSHRootService,
         key: VoiceMuxSSHRootKey,
         generation: UUID,
-        configuration: VoiceMuxSSHRootConfiguration
+        configuration: VoiceMuxSSHRootConfiguration,
+        consumer: VoiceMuxSSHRootConsumer
     ) {
         self.connection = connection
         self.pool = pool
         self.key = key
         self.generation = generation
         self.configuration = configuration
+        self.consumer = consumer
     }
 
     func release(_ disposition: VoiceMuxSSHRootLeaseDisposition) async {
@@ -566,7 +580,8 @@ fileprivate final class VoiceMuxSSHRootLease: @unchecked Sendable {
             connection,
             for: key,
             generation: generation,
-            disposition: disposition
+            disposition: disposition,
+            consumer: consumer
         )
     }
 
@@ -579,13 +594,14 @@ fileprivate final class VoiceMuxSSHRootLease: @unchecked Sendable {
         return await pool.releaseConnectionAfterRefusal(
             connection,
             for: key,
-            generation: generation
+            generation: generation,
+            consumer: consumer
         )
     }
 
     /// A place on another of the pool's connections to the same server, signing one in when none can take it.
     func claimAnother(trace: VoiceMuxTransportStartupTrace) async throws -> VoiceMuxSSHClaimedRoot {
-        try await pool.claimRoot(for: key, configuration: configuration, trace: trace)
+        try await pool.claimRoot(for: key, consumer: consumer, configuration: configuration, trace: trace)
     }
 
     private func markReleased() -> Bool {
@@ -698,6 +714,7 @@ struct VoiceMuxSSHPreparedRoot {
 
     func claim(
         _ sshRoot: VoiceMuxSSHRoot,
+        consumer: VoiceMuxSSHRootConsumer = .other,
         trace: VoiceMuxTransportStartupTrace
     ) async throws -> VoiceMuxSSHClaimedRoot {
         switch ownership {
@@ -714,7 +731,8 @@ struct VoiceMuxSSHPreparedRoot {
                     for: key,
                     generation: generation,
                     reservationID: reservationID,
-                    configuration: configuration
+                    configuration: configuration,
+                    consumer: consumer
                 )
             }
             return VoiceMuxSSHClaimedRoot(
@@ -1076,6 +1094,7 @@ actor VoiceMuxSSHRootService {
     /// take it. A claim that fails gives back what it reserved.
     nonisolated func claimRoot(
         for key: VoiceMuxSSHRootKey,
+        consumer: VoiceMuxSSHRootConsumer = .other,
         configuration: VoiceMuxSSHRootConfiguration,
         trace: VoiceMuxTransportStartupTrace
     ) async throws -> VoiceMuxSSHClaimedRoot {
@@ -1084,7 +1103,7 @@ actor VoiceMuxSSHRootService {
             let sshRoot = try await trace.stage("sshRoot.ready") {
                 try await preparedRoot.sshRoot()
             }
-            return try await preparedRoot.claim(sshRoot, trace: trace)
+            return try await preparedRoot.claim(sshRoot, consumer: consumer, trace: trace)
         } catch {
             await preparedRoot.cancelAndCleanup()
             throw error
@@ -1096,11 +1115,12 @@ actor VoiceMuxSSHRootService {
         for key: VoiceMuxSSHRootKey,
         generation: UUID,
         reservationID: UUID,
-        configuration: VoiceMuxSSHRootConfiguration
+        configuration: VoiceMuxSSHRootConfiguration,
+        consumer: VoiceMuxSSHRootConsumer
     ) async throws -> VoiceMuxSSHRootLease {
         switch leaseEntry(for: key, generation: generation, reservationID: reservationID) {
         case .leased:
-            break
+            logLease("root.leased", key: key, generation: generation, consumer: consumer)
         case .stale(let closeConnection):
             if closeConnection {
                 await connection.close()
@@ -1115,7 +1135,8 @@ actor VoiceMuxSSHRootService {
             pool: self,
             key: key,
             generation: generation,
-            configuration: configuration
+            configuration: configuration,
+            consumer: consumer
         )
     }
 
@@ -1123,9 +1144,12 @@ actor VoiceMuxSSHRootService {
         _ connection: VoiceMuxSSHRoot,
         for key: VoiceMuxSSHRootKey,
         generation: UUID,
-        disposition: VoiceMuxSSHRootLeaseDisposition
+        disposition: VoiceMuxSSHRootLeaseDisposition,
+        consumer: VoiceMuxSSHRootConsumer
     ) async {
-        switch releaseEntry(for: key, generation: generation, disposition: disposition) {
+        let result = releaseEntry(for: key, generation: generation, disposition: disposition)
+        logLease("root.released", key: key, generation: generation, consumer: consumer)
+        switch result {
         case .retained:
             break
         case .close:
@@ -1136,13 +1160,27 @@ actor VoiceMuxSSHRootService {
     fileprivate func releaseConnectionAfterRefusal(
         _ connection: VoiceMuxSSHRoot,
         for key: VoiceMuxSSHRootKey,
-        generation: UUID
+        generation: UUID,
+        consumer: VoiceMuxSSHRootConsumer
     ) async -> Bool {
         let (result, othersRemain) = releaseEntryAfterRefusal(for: key, generation: generation)
+        logLease("root.released", key: key, generation: generation, consumer: consumer)
         if result == .close {
             await connection.close()
         }
         return othersRemain
+    }
+
+    /// A lease taken or given back, with what holds it and how many the connection has left: an exported log then
+    /// names whatever keeps a quiet connection open (and its keepalive probing). No host or user.
+    private func logLease(
+        _ event: StaticString, key: VoiceMuxSSHRootKey, generation: UUID, consumer: VoiceMuxSSHRootConsumer
+    ) {
+        let leases = entries[generation]?.activeLeaseCount ?? retiredEntries[generation]?.activeLeaseCount ?? 0
+        VoiceMuxLog.debug(.ssh, event, [
+            "consumer": consumer.rawValue, "purpose": key.purpose.rawValue, "leases": leases,
+            "pooled": entries[generation] != nil,
+        ])
     }
 
     @discardableResult
