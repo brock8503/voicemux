@@ -784,6 +784,57 @@ struct GhosttyMissingImagesFailureLog {
     }
 }
 
+/// Which of the pictures a pane shows placeholders for to ask the phone's copy for, one check after another. A
+/// picture asked for is not asked for again while it stays missing, unless it was put back and is missing again:
+/// Ghostty drops a pane's output while it waits to recapture the pane (a resize as the pane hydrates), the copy put
+/// back with it, and the recapture brings back only the placeholders. One put back `attemptLimit` times in a row and
+/// missing each time is not asked for again.
+struct GhosttyMissingImageRestores {
+    struct Check: Equatable {
+        /// The pictures to ask the phone's copy for.
+        var restore: Set<UInt32> = []
+        /// Those of `restore` that were put back and are missing again.
+        var lost: Set<UInt32> = []
+        /// Pictures put back `attemptLimit` times and missing still, which are not asked for again.
+        var givenUp: Set<UInt32> = []
+    }
+
+    static let attemptLimit = 3
+
+    /// What the last check found missing: asked for, or given up on.
+    private var missing: Set<UInt32> = []
+    /// Put back since the last check: missing at the next, they were lost.
+    private var restored: Set<UInt32> = []
+    /// Times each picture was asked for, since it was last seen shown.
+    private var attempts: [UInt32: Int] = [:]
+
+    /// A check found `ids` missing.
+    mutating func check(missing ids: Set<UInt32>) -> Check {
+        var check = Check()
+        for id in restored {
+            guard ids.contains(id) else {
+                attempts[id] = nil
+                continue
+            }
+            if attempts[id, default: 0] < Self.attemptLimit {
+                check.lost.insert(id)
+            } else {
+                check.givenUp.insert(id)
+            }
+        }
+        restored = []
+        check.restore = ids.subtracting(missing).union(check.lost)
+        for id in check.restore { attempts[id, default: 0] += 1 }
+        missing = ids
+        return check
+    }
+
+    /// The pictures `asked` for were put back, all but `unrestored` (the phone has no copy of those).
+    mutating func restoreFinished(asked: Set<UInt32>, unrestored: Set<UInt32>) {
+        restored.formUnion(asked.subtracting(unrestored))
+    }
+}
+
 extension GhosttyMissingImage {
     /// From the terminal's box, whose rows count from the top of the screen it drew, below `topOverscanRows`.
     /// The box's numbers are 32-bit, so they are made Int before they are added.

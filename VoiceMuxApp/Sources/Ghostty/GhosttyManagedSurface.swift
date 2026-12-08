@@ -220,8 +220,11 @@ final class GhosttyManagedSurface {
     /// given the ids newly found missing, it calls back with those it has no copy of, which are then logged.
     var restoreMissingImages: ((Set<UInt32>, @escaping @MainActor @Sendable (Set<UInt32>) -> Void) -> Void)?
     private var isMissingImageCheckScheduled = false
-    /// The pictures the last check found missing, so each is logged once while it stays on screen.
-    private var missingImageIDs: Set<UInt32> = []
+    /// Which missing pictures to ask the phone's copy for, so each is asked for and logged once while it stays on
+    /// screen, unless the copy put back was lost.
+    private var missingImageRestores = GhosttyMissingImageRestores()
+    /// Counts the terminals this surface showed: a restore asked of an old one says nothing of the new one's.
+    private var missingImageGeneration = 0
 
     /// Looks, a little after the pane's terminal changed (coalesced, so a flood of output reads once), for kitty
     /// placeholders on screen whose picture isn't stored (tmux paused the pane during the upload), and logs each.
@@ -238,18 +241,30 @@ final class GhosttyManagedSurface {
 
     private func checkMissingImages() {
         guard rendererIsAvailable, let images = controlSurface.missingImages() else { return }
-        let ids = Set(images.map(\.imageID))
-        let newlyMissing = ids.subtracting(missingImageIDs)
-        missingImageIDs = ids
-        guard !newlyMissing.isEmpty else { return }
-        guard let restoreMissingImages else { return logImagesNotReceived(newlyMissing) }
-        restoreMissingImages(newlyMissing) { [weak self] unrestored in self?.logImagesNotReceived(unrestored) }
+        let check = missingImageRestores.check(missing: Set(images.map(\.imageID)))
+        logImagesNotReceived(check.givenUp, reason: "restore_not_shown")
+        for id in check.lost.sorted() {
+            VoiceMuxLog.info(.terminal, "kittyImage.restoreLost", [
+                "image": Int(id), "pane": logPaneID.map(String.init) ?? "none",
+            ])
+        }
+        guard !check.restore.isEmpty else { return }
+        guard let restoreMissingImages else { return logImagesNotReceived(check.restore) }
+        let asked = check.restore, generation = missingImageGeneration
+        restoreMissingImages(asked) { [weak self] unrestored in
+            guard let self else { return }
+            logImagesNotReceived(unrestored)
+            guard generation == missingImageGeneration else { return }
+            missingImageRestores.restoreFinished(asked: asked, unrestored: unrestored)
+            // Look again once the copies are in: dropped unseen, they are asked for again.
+            if unrestored != asked { scheduleMissingImageCheck() }
+        }
     }
 
-    private func logImagesNotReceived(_ ids: Set<UInt32>) {
+    private func logImagesNotReceived(_ ids: Set<UInt32>, reason: String = "placeholders_without_image") {
         for id in ids.sorted() {
             VoiceMuxLog.warning(.terminal, "kittyImage.notReceived", [
-                "reason": "placeholders_without_image",
+                "reason": reason,
                 "image": Int(id),
                 "pane": logPaneID.map(String.init) ?? "none",
             ])
@@ -339,7 +354,8 @@ final class GhosttyManagedSurface {
         isFocused = false
         isVisible = false
         // The pictures logged were the old terminal's: look again at the new one.
-        missingImageIDs = []
+        missingImageRestores = GhosttyMissingImageRestores()
+        missingImageGeneration += 1
         scheduleMissingImageCheck()
     }
 

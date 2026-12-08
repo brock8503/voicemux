@@ -34,6 +34,8 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     private var deliveryScheduled = false
     /// Panes tmux paused (`Redraw.pauseEvery`), whose output goes nowhere until the client recaptures them.
     private var pausedPanes: Set<UInt64> = []
+    /// The lost picture's pane has been captured once, which starts the race (`racesPictureRestore`).
+    private var pictureRaceStarted = false
 
     init(server: SimulatedTmuxServer) {
         self.server = server
@@ -401,6 +403,11 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
             let resizes = server.resizes
             let answer = server.answer(String(line))
             if network == nil { continuation.yield(Data(answer.utf8)) } else { yield(answer) }
+            if server.racesPictureRestore, !pictureRaceStarted, line.contains("capture-pane"),
+               let pane = server.windows.first?.panes.first, line.contains("-t %\(pane)") {
+                pictureRaceStarted = true
+                startPictureRace(pane: pane)
+            }
             // A recapture, or the client asking tmux to go on, ends a pause.
             if !pausedPanes.isEmpty, line.contains("capture-pane") || line.contains("continue") {
                 pausedPanes = pausedPanes.filter { !line.contains("%\($0)") }
@@ -408,6 +415,24 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
             if server.resizes != resizes { redrawAfterResize() }
             redrawRulersForNewWidths()
             if line.contains("refresh-client -B '\(TmuxShellHistoryMonitor.subscriptionName):") { scheduleHistoryBump() }
+        }
+    }
+
+    /// As the phone's log showed: the pane hydrated at the window's old size, and the app asked to put the
+    /// picture's copy back while it couldn't go in yet (there, other panes' captures were still arriving). What it
+    /// waited for ended in the same read as tmux giving the window the client's size, so the copy went in as the
+    /// client began to recapture the pane, which drops the pane's output. Here the windows keep their size until
+    /// then, the pane's program starts another upload once the pane is captured, which the copy waits for, and its
+    /// last chunk comes five seconds later with the client's size.
+    private func startPictureRace(pane: UInt64) {
+        let (first, last) = SimulatedTmuxServer.pictureUploadInTwo(id: 99)
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !self.finished else { return }
+            self.yield("%output %\(pane) \(first)\n")
+            try? await Task.sleep(for: .seconds(5))
+            guard !self.finished else { return }
+            self.yield("%output %\(pane) \(last)\n" + self.server.takeClientSize())
         }
     }
 
@@ -553,6 +578,9 @@ struct SimulatedTmuxServer: Sendable {
     /// `kitty-img` uploads (`VOICEMUX_UI_TEST_TMUX_PICTURE_INTERLEAVED`): its sequences come with a single ESC, and
     /// its title and link end in `ESC \`, which reads as the passthrough's end.
     var interleavesPictureFrame = false
+    /// The windows keep their size until the copy of the lost picture waits to go in, and take the client's in the
+    /// same read as what it waits for (`VOICEMUX_UI_TEST_TMUX_LOST_PICTURE_RACE`).
+    var racesPictureRestore = false
 
     /// The server's pid and session (`$42`, as `greeting` names it).
     static let identity = TmuxServerIdentity(serverPID: 4242, sessionID: 42, sessionCreated: 1_765_000_000)
@@ -576,12 +604,31 @@ struct SimulatedTmuxServer: Sendable {
             let middle = wrapped.index(payload, offsetBy: png.count / 2)
             wrapped.insert(contentsOf: frame, at: middle)
         }
-        return wrapped.utf8.map { byte in
+        return controlEscaped(wrapped)
+    }
+
+    /// Picture `id`'s upload in two chunks, each its own passthrough as `kitty-img` sends them, escaped for
+    /// `%output`: between them the pane is mid-upload.
+    static func pictureUploadInTwo(id: UInt8) -> (first: String, last: String) {
+        let half = picturePNG.count / 8 * 4
+        func passthrough(_ command: String) -> String {
+            controlEscaped("\u{1b}Ptmux;\u{1b}\u{1b}_G" + command + "\u{1b}\u{1b}\\\u{1b}\\")
+        }
+        return (
+            passthrough("a=T,U=1,q=2,f=100,i=\(id),m=1;" + picturePNG.prefix(half)),
+            passthrough("m=0;" + picturePNG.dropFirst(half))
+        )
+    }
+
+    /// `text` as tmux writes a pane's output in `%output`: control bytes and backslashes as octal escapes.
+    static func controlEscaped(_ text: String) -> String {
+        text.utf8.map { byte in
             byte < 0x20 || byte == UInt8(ascii: "\\")
                 ? "\\" + String(repeating: "0", count: 3 - String(byte, radix: 8).count) + String(byte, radix: 8)
                 : String(UnicodeScalar(byte))
         }.joined()
     }
+
     /// The link between the server and the client (`VOICEMUX_UI_TEST_TMUX_NETWORK`); nil delivers at once.
     var network: SimulatedNetwork?
     /// A recorded program's output the busy pane plays, each part at its time from the start, over and over
@@ -671,6 +718,7 @@ struct SimulatedTmuxServer: Sendable {
         wrapsPathItself = ["1", "bare"].contains(environment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"])
         wrapsPathBare = environment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"] == "bare"
         lostPictureID = environment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE"].flatMap(UInt8.init)
+        racesPictureRestore = environment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE_RACE"] == "1"
         if let picture = environment["VOICEMUX_UI_TEST_TMUX_PICTURE"].flatMap(UInt8.init) {
             lostPictureID = picture
             uploadsPicture = true
@@ -918,6 +966,17 @@ struct SimulatedTmuxServer: Sendable {
             + (1...12).flatMap { wrapped("after \($0)") }
     }
 
+    /// Every window to the size the client last sent, which `racesPictureRestore` held back until now, with the
+    /// `%layout-change` tmux sends for each.
+    mutating func takeClientSize() -> String {
+        racesPictureRestore = false
+        guard let clientSize, clientSize.columns != columns || clientSize.rows != rows else { return "" }
+        columns = clientSize.columns
+        rows = clientSize.rows
+        resizes += 1
+        return windows.map(layoutChange).joined()
+    }
+
     /// Every window to `columns` wide, with the `%layout-change` tmux sends for each.
     mutating func resizeWindows(to columns: Int) -> String {
         self.columns = columns
@@ -933,7 +992,7 @@ struct SimulatedTmuxServer: Sendable {
         guard size.count == 2, size[0] > 0, size[1] > 0 else { return "" }
         clientSize = (size[0], size[1])
         let width = max(size[0], wideClientColumns ?? 0)
-        guard followsClientSize, width != columns || size[1] != rows else { return "" }
+        guard followsClientSize, !racesPictureRestore, width != columns || size[1] != rows else { return "" }
         columns = width
         rows = size[1]
         resizes += 1

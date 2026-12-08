@@ -4191,6 +4191,52 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(missingPictureLogLines(), [], "the picture was missing after the relaunch")
     }
 
+    /// The phone's second relaunch: the pane hydrated at the window's old size, and the window took the client's as
+    /// the picture's copy went in. Ghostty dropped the copy while it waited to recapture the pane, and the recapture
+    /// brought back only the placeholders. The copy is put back again, and the picture shows.
+    @MainActor
+    func testAPictureLostToAResizeAsItIsPutBackComesBack() throws {
+        app.launchEnvironment["VOICEMUX_DEBUG_SERVER_ID"] = "6F0E2B5C-3A1D-4E8B-9C7F-2D4A6B8E0F13"
+        app.launchEnvironment["VOICEMUX_UI_TEST_KITTY_CACHE"] = "reset"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PICTURE"] = "23"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        RunLoop.current.run(until: Date().addingTimeInterval(4))
+        XCTAssertEqual(missingPictureLogLines(), [], "the picture was missing before the relaunch")
+
+        app.terminate()
+        app.launchEnvironment["VOICEMUX_UI_TEST_KITTY_CACHE"] = nil
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PICTURE"] = nil
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE"] = "23"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE_RACE"] = "1"
+        // Lines above the prompt, so the server's recapture of the pane brings its rows back, placeholders and all.
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "20"
+        launchSeededSimulatorTerminal()
+        hideKeyboardIfPresent()
+        let restoredTwice = NSPredicate { [unowned self] _, _ in logLines(of: "kittyImages.restoredFromDisk").count >= 2 }
+        let result = XCTWaiter.wait(for: [expectation(for: restoredTwice, evaluatedWith: nil)], timeout: 15)
+        // Every event the app logged, for whoever reads a failure: the sizes, the copies put back and those lost.
+        let events = XCTAttachment(string: (app.descendants(matching: .any)["terminal.log.events"].firstMatch.value as? String) ?? "")
+        events.name = "log-events"
+        events.lifetime = .keepAlways
+        add(events)
+        let restores = { [unowned self] in
+            logLines(of: "kittyImages.restoredFromDisk") + logLines(of: "kittyImage.restoreLost")
+                + logLines(of: "kittyImages.restoreSkipped")
+        }
+        XCTAssertEqual(result, .completed, "not put back again: \(restores())")
+        XCTAssertFalse(logLines(of: "kittyImage.restoreLost").isEmpty, "the copy wasn't lost: \(restores())")
+        // Long enough for the check after the last copy went in.
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        attach(app.screenshot(), named: "picture-after-the-race")
+        let lost = logLines(of: "kittyImage.restoreLost").count
+        let restored = logLines(of: "kittyImages.restoredFromDisk").count
+        XCTAssertEqual(restored, lost + 1, "the last copy put back was lost too: \(restores())")
+        XCTAssertEqual(missingPictureLogLines(), [], "the picture was missing after the relaunch")
+    }
+
     /// Picture 23 arrives in pane 0, `reconnect` loses the connection and gets it back, and then the new client
     /// says it took one upload, and no picture is ever missing.
     @MainActor
