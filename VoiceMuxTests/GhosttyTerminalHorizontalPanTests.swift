@@ -1,3 +1,4 @@
+import Observation
 @testable import VoiceMux
 import XCTest
 
@@ -120,4 +121,22 @@ final class GhosttyTerminalHorizontalPanTests: XCTestCase {
         pan.show(cursorMinX: 0, cursorMaxX: 9, viewWidth: .nan)
         XCTAssertEqual(pan.offset, 119)
     }
+
+    /// Setting the range it has, or resetting at the left edge, changes nothing a layout watches, so it doesn't
+    /// lay the panes out again.
+    func testAnUnchangedRangeOrResetTellsNoObserver() {
+        let pan = GhosttyTerminalHorizontalPan()
+        pan.setRange(maxOffset: 400)
+        let changed = ObservedChange()
+        withObservationTracking { _ = (pan.offset, pan.maxOffset) } onChange: { changed.fired = true }
+        pan.setRange(maxOffset: 400)
+        pan.reset()
+        XCTAssertFalse(changed.fired)
+        pan.setRange(maxOffset: 300)
+        XCTAssertTrue(changed.fired)
+    }
+}
+
+private final class ObservedChange: @unchecked Sendable {
+    var fired = false
 }

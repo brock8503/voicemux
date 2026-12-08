@@ -16,9 +16,12 @@ final class GhosttyTerminalHorizontalPan {
     @ObservationIgnored private var followsCursorUntil: TimeInterval = -.infinity
 
     /// Sets how far the window can pan. A negative or non-finite range is nothing to pan.
+    /// Each value is written only when it changes, so a layout that sets the same range lays nothing out again.
     func setRange(maxOffset newMaxOffset: CGFloat) {
-        maxOffset = newMaxOffset.isFinite ? max(0, newMaxOffset) : 0
-        offset = clamped(offset)
+        let range = newMaxOffset.isFinite ? max(0, newMaxOffset) : 0
+        if maxOffset != range { maxOffset = range }
+        let clampedOffset = clamped(offset)
+        if offset != clampedOffset { offset = clampedOffset }
     }
 
     /// Pans by a finger's movement: a finger moving right shows more of the canvas's left. The user's pan
@@ -29,7 +32,7 @@ final class GhosttyTerminalHorizontalPan {
     }
 
     func reset() {
-        offset = 0
+        if offset != 0 { offset = 0 }
     }
 
     /// Pans the least that puts the cursor's span, in canvas points, inside the view. A span wider than

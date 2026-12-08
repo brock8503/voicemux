@@ -471,9 +471,11 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         if projection.isServerZoomed != self.projection.isServerZoomed, !pinchActive {
             pinchZoomGesture.observeZoomChange()
         }
+        // The first pane a viewport shows keeps the pan, so the kept terminal appearing over a reconnect shows the
+        // window where the screen had it.
         if let focused = projection.focusedSurfaceID, focused != panSurfaceID {
+            if panSurfaceID != nil { horizontalPan.reset() }
             panSurfaceID = focused
-            horizontalPan.reset()
         }
         self.projection = projection
         self.surfaceLookup = surfaceLookup
