@@ -91,10 +91,12 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Dresses native chrome in `theme`: its colours and its light or dark appearance.
+    /// Dresses native chrome in `theme`: its colours, its light or dark appearance, and its accent as the tint, so a
+    /// text field's caret is the theme's and not the system's blue.
     func voicemuxAppTheme(_ theme: TerminalTheme) -> some View {
         VoiceMuxAccent.theme = theme
         return environment(\.voicemuxAppTheme, theme)
+            .tint(VoiceMuxAccent.color(for: theme))
             .preferredColorScheme(theme.isLight ? .light : .dark)
     }
 }
