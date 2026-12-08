@@ -710,8 +710,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     withAnimation(.easeInOut(duration: 0.2)) { shellHistoryRevision += 1 }
                 }
             }
-            // While a toolbar or the composer row can show the history key, the focused pane's history is kept
-            // read, whether the key shows yet or not.
+            // While this session is shown and a toolbar or the composer row can show the history key, the focused
+            // pane's history is kept read, whether the key shows yet or not.
             .task(id: followedShellHistoryPane) {
                 await shellHistory?.cache.follow(followedShellHistoryPane)
             }
@@ -1118,6 +1118,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         }
         .onChange(of: isSelected) { _, selected in
             handleTerminalCoverSelectionChange(selected)
+            // Hidden, its history wasn't kept read; shown again, it's read at once.
+            if selected, let pane = followedShellHistoryPane { shellHistory?.cache.shown(pane) }
         }
         .onChange(of: isSelected, initial: true) { publishLocation() }
         .onChange(of: navigationLocation) { publishLocation() }
@@ -1389,12 +1391,15 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         return shellHistory.cache.shownItems(items, pane: shellHistory.focusedPane())
     }
 
-    /// The pane whose history is kept read: the focused one, while the toolbar or composer row lists the key.
+    /// The pane whose history is kept read: the focused one, while this session is shown and the toolbar or composer
+    /// row lists the key.
     private var followedShellHistoryPane: TmuxPaneID? {
-        guard let shellHistory,
-              (presentation.toolbarItems + presentation.composerItems).contains(where: ShellHistoryCache.isHistoryKey)
-        else { return nil }
-        return shellHistory.focusedPane()
+        guard let shellHistory else { return nil }
+        return ShellHistoryCache.followedPane(
+            isSelected: isSelected,
+            items: presentation.toolbarItems + presentation.composerItems,
+            focusedPane: shellHistory.focusedPane()
+        )
     }
 
     /// Puts a command picked from the shell history menu at the prompt, or in the composer when it's open, without

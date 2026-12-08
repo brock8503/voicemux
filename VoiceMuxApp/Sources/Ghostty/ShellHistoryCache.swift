@@ -160,6 +160,23 @@ final class ShellHistoryCache: ObservableObject {
         hookedPanes.contains(pane) ? Self.hookedFreshFor : Self.freshFor
     }
 
+    /// The pane a session's screen keeps read: its focused one, while the screen is the one shown and its toolbar or
+    /// composer row lists the history key. Every open session's screen stays mounted behind the shown one; a hidden
+    /// one's toolbar can't be used, and reading for it every `freshFor` costs a round trip to its server each time.
+    nonisolated static func followedPane(
+        isSelected: Bool, items: [InputSurfaceItem], focusedPane: @autoclosure () -> TmuxPaneID?
+    ) -> TmuxPaneID? {
+        guard isSelected, items.contains(where: isHistoryKey) else { return nil }
+        return focusedPane()
+    }
+
+    /// `pane`'s session was shown again: it's read now, fresh or not, as nothing kept it read while hidden. A read
+    /// under way already is fresh enough, and a lost connection isn't asked.
+    func shown(_ pane: TmuxPaneID) {
+        guard reading[pane] == nil, !isStillLost() else { return }
+        refresh(pane)
+    }
+
     /// Keeps `pane`'s history current while a toolbar that can show its key is on screen, whether the key shows
     /// or not: reads it ahead, and again once stale or missing. Ends when the calling task is cancelled.
     func follow(_ pane: TmuxPaneID?) async {

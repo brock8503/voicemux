@@ -313,6 +313,52 @@ final class ShellHistoryCacheTests: XCTestCase {
         }
     }
 
+    /// Only the session on screen keeps its focused pane read: the screens behind it can't use their history key,
+    /// and each of their reads is a round trip to the server.
+    func testOnlyTheShownSessionFollowsItsFocusedPane() {
+        let history = InputSurfaceItem(id: "hist", label: "hist", symbol: nil, origin: .builtIn, action: .key(.history))
+        let escape = InputSurfaceItem(id: "esc", label: "esc", symbol: nil, origin: .builtIn, action: .key(.escape))
+
+        XCTAssertEqual(ShellHistoryCache.followedPane(isSelected: true, items: [escape, history], focusedPane: pane), pane)
+        XCTAssertNil(ShellHistoryCache.followedPane(isSelected: false, items: [escape, history], focusedPane: pane))
+        XCTAssertNil(ShellHistoryCache.followedPane(isSelected: true, items: [escape], focusedPane: pane))
+        XCTAssertNil(ShellHistoryCache.followedPane(isSelected: true, items: [history], focusedPane: nil))
+    }
+
+    /// A session shown again reads its pane at once, though what was read is still within `freshFor`: nothing kept
+    /// it read while hidden. A read already under way is enough, and a lost connection isn't asked.
+    func testASessionShownAgainReadsItsPaneAtOnce() async throws {
+        let reader = Reader(commands: ["ls"])
+        let clock = Date(timeIntervalSince1970: 1_000)
+        let cache = reader.cache(now: { clock })
+        cache.prefetch(pane)
+        try await waitUntil { cache.state(for: self.pane) == self.loaded(["ls"]) }
+
+        reader.commands.append("make")
+        cache.prefetch(pane)
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(reader.lookups, 1, "fresh, so a prefetch doesn't read")
+        cache.shown(pane)
+        try await waitUntil { cache.state(for: self.pane) == self.loaded(["make", "ls"]) }
+        XCTAssertEqual(reader.lookups, 2)
+
+        reader.delay = .milliseconds(50)
+        cache.shown(pane)
+        cache.shown(pane)
+        try await waitUntil { reader.reads.count == 3 }
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(reader.lookups, 3, "a read under way is enough")
+
+        reader.delay = nil
+        reader.lookupError = TmuxSessionController.PaneCurrentDirectoryError.connectionLost
+        cache.shown(pane)
+        try await waitUntil { reader.lookups == 4 }
+        try await Task.sleep(for: .milliseconds(30))
+        cache.shown(pane)
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(reader.lookups, 4, "a lost connection isn't asked")
+    }
+
     /// Prefetches held back are counted by who asked, so the next read's log names what kept asking, and the
     /// count starts over with that read.
     func testHeldBackPrefetchesAreCountedByWhoAsked() async throws {
