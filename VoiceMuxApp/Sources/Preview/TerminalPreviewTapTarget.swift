@@ -156,28 +156,54 @@ enum TerminalPreviewTapTarget {
     }
 
     /// `word`, from `first` to `last` of `grid`, joined with the rows a program wrapped it onto, with the cells
-    /// the whole takes.
+    /// the whole takes. A join at a row that stops short of the screen's edge (inside a box, or a column short of
+    /// it, as Claude Code's questions wrap) is kept only when the whole reads as a path.
     static func hardWrappedSpan(
         _ word: String,
         from first: Cell,
         to last: Cell,
         grid: [[Character?]]
     ) -> (text: String, start: Cell, end: Cell)? {
+        guard let joined = hardWrappedSpan(word, from: first, to: last, grid: grid, atScreenEdgeOnly: false) else {
+            return nil
+        }
+        guard joined.joinedShortRow, candidate(for: joined.text) == nil else {
+            return (joined.text, joined.start, joined.end)
+        }
+        return hardWrappedSpan(word, from: first, to: last, grid: grid, atScreenEdgeOnly: true)
+            .map { ($0.text, $0.start, $0.end) }
+    }
+
+    private static func hardWrappedSpan(
+        _ word: String,
+        from first: Cell,
+        to last: Cell,
+        grid: [[Character?]],
+        atScreenEdgeOnly: Bool
+    ) -> (text: String, start: Cell, end: Cell, joinedShortRow: Bool)? {
         // A word that isn't a path's (the indent of a row a program wrapped onto) joins nothing.
         guard let columns = grid.first?.count, columns > 0,
               grid.indices.contains(first.row), grid.indices.contains(last.row),
               word.first.map(isPathCharacter) == true
         else { return nil }
+        var joinedShortRow = false
         var prefix = ""
         var row = first.row
         var column = first.column
-        // Backward: the word starts its row (past an indent), and the row above ends in path characters.
-        while row > 0, grid[row][..<column].allSatisfy({ $0 == " " }),
-              grid[row - 1][columns - 1].map(isPathCharacter) == true,
-              !isSentenceBreak(rowEndingWith: grid[row - 1][columns - 1], nextRowStartingWith: Array(grid[row][column...])) {
-            var startColumn = columns - 1
+        // Backward: the word starts its row (past an indent), and the row above runs to its edge in path
+        // characters.
+        while row > 0, grid[row][..<column].allSatisfy(isIndent),
+              let end = wrapColumn(ofRow: row - 1, grid: grid, atScreenEdgeOnly: atScreenEdgeOnly),
+              grid[row - 1][end].map(isPathCharacter) == true,
+              !isSentenceBreak(rowEndingWith: grid[row - 1][end], nextRowStartingWith: Array(grid[row][column...])) {
+            var startColumn = end
             while startColumn > 0, grid[row - 1][startColumn - 1].map(isPathCharacter) ?? true { startColumn -= 1 }
-            prefix = text(grid[row - 1][startColumn...]) + prefix
+            let part = text(grid[row - 1][startColumn...end])
+            if end != columns - 1 {
+                guard part.contains("/") else { break }
+                joinedShortRow = true
+            }
+            prefix = part + prefix
             row -= 1
             column = startColumn
         }
@@ -186,21 +212,64 @@ enum TerminalPreviewTapTarget {
         var suffix = ""
         row = last.row
         column = last.column
-        // Forward: the word ends its row's last column, and the next row starts (past an indent) with path
-        // characters.
-        while column == columns - 1, row + 1 < grid.count {
+        // Forward: the word runs to its row's edge, and the next row starts (past an indent) with path characters.
+        while row + 1 < grid.count,
+              column == columns - 1
+                || column == wrapColumn(ofRow: row, grid: grid, atScreenEdgeOnly: atScreenEdgeOnly) {
             let next = grid[row + 1]
-            guard let runStart = next.firstIndex(where: { $0 != " " }),
+            guard let runStart = next.firstIndex(where: { !isIndent($0) }),
                   next[runStart].map(isPathCharacter) == true,
-                  !isSentenceBreak(rowEndingWith: grid[row][columns - 1], nextRowStartingWith: Array(next[runStart...]))
+                  !isSentenceBreak(rowEndingWith: grid[row][column], nextRowStartingWith: Array(next[runStart...]))
             else { break }
+            if column != columns - 1 {
+                var partStart = column
+                while partStart > 0, grid[row][partStart - 1].map(isPathCharacter) ?? true { partStart -= 1 }
+                guard text(grid[row][partStart...column]).contains("/") else { break }
+                joinedShortRow = true
+            }
             var runEnd = runStart
             while runEnd + 1 < columns, next[runEnd + 1].map(isPathCharacter) ?? true { runEnd += 1 }
             suffix += text(next[runStart...runEnd])
             row += 1
             column = runEnd
         }
-        return (prefix + word + suffix, start, Cell(row: row, column: column))
+        return (prefix + word + suffix, start, Cell(row: row, column: column), joinedShortRow)
+    }
+
+    /// What a program draws before the rows it wraps text onto: spaces, and a box's border (`│` and the other
+    /// box-drawing characters).
+    static func isIndent(_ cell: Character?) -> Bool {
+        guard let cell else { return false }
+        if cell == " " { return true }
+        guard let scalar = cell.unicodeScalars.first, cell.unicodeScalars.count == 1 else { return false }
+        return (0x2500...0x257F).contains(scalar.value)
+    }
+
+    /// The last column of a row's text, before the spaces or border after it.
+    static func textEnd(of row: [Character?]) -> Int? {
+        row.lastIndex { !isIndent($0) }
+    }
+
+    /// The column where a row's text meets its edge, so a word there may run on into the next row: the screen's
+    /// last column, or, inside a box or a margin, the column the text around it reaches, or one short of it (Ink
+    /// cuts a long word a column early). Nil when the row stops short of that.
+    /// `continues` is what the text running on is made of: path characters, or an address's.
+    static func wrapColumn(
+        ofRow row: Int,
+        grid: [[Character?]],
+        atScreenEdgeOnly: Bool,
+        continues: (Character) -> Bool = isPathCharacter
+    ) -> Int? {
+        let cells = grid[row]
+        guard let lastColumn = cells.indices.last else { return nil }
+        if cells[lastColumn].map(continues) == true { return lastColumn }
+        guard !atScreenEdgeOnly, let end = textEnd(of: cells) else { return nil }
+        let edge = ((row - 2)...(row + 2))
+            .filter { $0 != row && grid.indices.contains($0) }
+            .compactMap { textEnd(of: grid[$0]) }
+            .max()
+        guard let edge, (edge - 1)...edge ~= end else { return nil }
+        return end
     }
 
     /// A row's cells, `columns` of them: a wide character's second cell is nil, and the row is padded with

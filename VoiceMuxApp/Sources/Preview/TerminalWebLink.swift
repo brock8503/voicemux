@@ -47,8 +47,10 @@ enum TerminalWebLink {
         var start = cell.column
         while start > 0, isPart(grid[row][start - 1]) { start -= 1 }
         var cells = run(of: row, from: start)
-        while row > 0, grid[row][..<start].allSatisfy({ $0 == " " }), isPart(grid[row - 1][columns - 1]) {
-            var previousStart = columns - 1
+        while row > 0, grid[row][..<start].allSatisfy(TerminalPreviewTapTarget.isIndent),
+              let end = wrapColumn(ofRow: row - 1, grid: grid), isPart(grid[row - 1][end]),
+              end == columns - 1 || continuesAnAddress(cells.lazy.filter { $0.1.row == row }.map(\.0)) {
+            var previousStart = end
             while previousStart > 0, isPart(grid[row - 1][previousStart - 1]) { previousStart -= 1 }
             cells = run(of: row - 1, from: previousStart) + cells
             row -= 1
@@ -58,14 +60,31 @@ enum TerminalWebLink {
 
         // On to its end, over the rows it continues onto.
         row = cell.row
-        while let last = cells.last?.1, last.row == row, last.column == columns - 1, row + 1 < grid.count {
+        while let last = cells.last?.1, last.row == row, row + 1 < grid.count,
+              last.column == columns - 1 || last.column == wrapColumn(ofRow: row, grid: grid) {
             let next = grid[row + 1]
-            guard let runStart = next.firstIndex(where: { $0 != " " }), isPart(next[runStart]) else { break }
-            cells += run(of: row + 1, from: runStart)
+            guard let runStart = next.firstIndex(where: { !TerminalPreviewTapTarget.isIndent($0) }),
+                  isPart(next[runStart])
+            else { break }
+            let continuation = run(of: row + 1, from: runStart)
+            guard last.column == columns - 1 || continuesAnAddress(continuation.map(\.0)) else { break }
+            cells += continuation
             row += 1
         }
         guard let found = match(in: cells.map(\.0), covering: offset) else { return nil }
         return (found.match, cells[found.range.lowerBound].1, cells[found.range.upperBound - 1].1)
+    }
+
+    /// The column where a row's address meets its edge and may run on into the next row (see
+    /// `TerminalPreviewTapTarget.wrapColumn`).
+    private static func wrapColumn(ofRow row: Int, grid: [[Character?]]) -> Int? {
+        TerminalPreviewTapTarget.wrapColumn(ofRow: row, grid: grid, atScreenEdgeOnly: false, continues: isURLCharacter)
+    }
+
+    /// Whether the run a row starts with reads as more of an address, not a word after one: a row that stops short
+    /// of the screen's edge (inside a box) joins the next only then.
+    private static func continuesAnAddress<Run: Sequence<Character>>(_ run: Run) -> Bool {
+        run.contains { "/?=&#%.".contains($0) }
     }
 
     /// The `http(s)` address in `run` that covers the character at `offset`, trimmed as address detectors trim,

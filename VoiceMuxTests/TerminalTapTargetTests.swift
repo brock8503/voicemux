@@ -112,4 +112,82 @@ final class TerminalTapTargetTests: XCTestCase {
         XCTAssertEqual(target?.previewCandidate?.remotePath, "README.md")
         XCTAssertNil(target?.span)
     }
+
+    /// A `~/` path Claude Code wrapped inside a question's box opens whole from either row: the box's `│` border
+    /// is the rows' indent, and the first row stops a column short of the box's edge (a user's screen, 37 columns).
+    func testAPathWrappedInABoxOpensWholeFromEitherRow() {
+        let rows = [
+            "│ Reconnect resize (comparison above,",
+            "│ ~/Development/scratch/voicemux-res",
+            "│ ize-transitions/compare.png; videos",
+            "│ in the same folder). Today a",
+        ]
+        let whole = "~/Development/scratch/voicemux-resize-transitions/compare.png"
+        for (word, start, end) in [
+            ("~/Development/scratch/voicemux-res", (1, 2), (1, 35)), ("ize-transitions/compare.png", (2, 2), (2, 28)),
+        ] {
+            let target = resolve(word, start, end, rows, columns: 37)
+            XCTAssertEqual(target?.previewCandidate?.path, .home("Development/scratch/voicemux-resize-transitions/compare.png"), word)
+            XCTAssertEqual(target?.text, whole, word)
+            XCTAssertEqual(target?.segments, [
+                TerminalTapTarget.Segment(row: 1, columns: 2...35),
+                TerminalTapTarget.Segment(row: 2, columns: 2...28),
+            ], word)
+        }
+    }
+
+    /// A word a paragraph wrapped short of the edge isn't joined to a path starting the next row: the path opens
+    /// alone, and a row ending a column short of the edge joins only what reads as one path.
+    func testAWordBeforeAPathOnTheNextRowStaysApart() {
+        let rows = ["│ The picture is saved under the", "│ ~/Pictures/mock.png file now.", "│ Last row of the box, full wid."]
+        let target = resolve("~/Pictures/mock.png", (1, 2), (1, 20), rows, columns: 35)
+        XCTAssertEqual(target?.previewCandidate?.path, .home("Pictures/mock.png"))
+        XCTAssertEqual(resolve("the", (0, 28), (0, 30), rows, columns: 35)?.previewCandidate, nil)
+
+        let list = ["│ docs/a/one.md", "│ docs/b/two.md", "│ and a row of prose to set the edge"]
+        XCTAssertEqual(resolve("docs/a/one.md", (0, 2), (0, 14), list, columns: 37)?.previewCandidate?.remotePath, "docs/a/one.md")
+        XCTAssertEqual(resolve("docs/b/two.md", (1, 2), (1, 14), list, columns: 37)?.previewCandidate?.remotePath, "docs/b/two.md")
+    }
+
+    private func segment(_ row: Int, _ columns: ClosedRange<Int>) -> TerminalTapTarget.Segment {
+        TerminalTapTarget.Segment(row: row, columns: columns)
+    }
+
+    /// The press highlight is a frame for each segment: an address Ghostty joined over a soft wrap lights both rows.
+    func testASoftWrappedAddressHighlightsBothRows() {
+        let rows = ["● Read: https://gith", "ub.com/org ok", "$ "]
+        let target = resolve("https://github.com/org", (0, 8), (1, 9), rows)
+        XCTAssertEqual(target?.webLink?.printed, "https://github.com/org")
+        XCTAssertEqual(target?.segments, [segment(0, 8...19), segment(1, 0...9)])
+    }
+
+    /// An address a program wrapped itself lights every row it is on, from whichever row was pressed.
+    func testAnAddressAProgramWrappedHighlightsEveryRow() {
+        let rows = ["● Read: https://gith", "  ub.com/org/repo/pu", "  ll/42?tab=files ok", "$ "]
+        for (word, start, end) in [("https", (0, 8), (0, 12)), ("tab=files", (2, 8), (2, 16))] {
+            XCTAssertEqual(
+                resolve(word, start, end, rows)?.segments,
+                [segment(0, 8...19), segment(1, 2...19), segment(2, 2...16)],
+                word
+            )
+        }
+    }
+
+    /// An address wrapped inside a box, its first row a column short of the box's edge, opens whole and lights
+    /// both rows, from either.
+    func testAnAddressWrappedInABoxHighlightsEveryRow() {
+        let rows = [
+            "│ The guide for this lives at the",
+            "│ https://example.com/voicemux/g",
+            "│ uides/previews?tab=2 for now.",
+        ]
+        for (word, start, end) in [("https", (1, 2), (1, 6)), ("uides/previews", (2, 2), (2, 15))] {
+            let target = resolve(word, start, end, rows, columns: 34)
+            XCTAssertEqual(target?.webLink?.printed, "https://example.com/voicemux/guides/previews?tab=2", word)
+            XCTAssertEqual(target?.segments, [segment(1, 2...31), segment(2, 2...21)], word)
+        }
+        // A word after an address that ends a row short of the box's edge isn't part of it.
+        let apart = ["│ The guide for this lives at the", "│ https://example.com/voicemux/a", "│ and is short."]
+        XCTAssertEqual(resolve("https", (1, 2), (1, 6), apart, columns: 34)?.webLink?.printed, "https://example.com/voicemux/a")
+    }
 }

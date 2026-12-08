@@ -77,8 +77,9 @@ struct TerminalTapTarget: Equatable {
     }
 
     /// Each row's part of `span`: from its start on the first row, from where the text starts on the others (past
-    /// the indent a program gives the rows it wraps onto, as Ink does), to the row's end or, on the last row, the
-    /// span's end. Row `r` of the span is row `r + shift` of `grid`, the screen's text, when that is known.
+    /// the indent or box border a program gives the rows it wraps onto, as Ink does), to where the row's text ends
+    /// or, on the last row, the span's end. Row `r` of the span is row `r + shift` of `grid`, the screen's text,
+    /// when that is known.
     static func segments(of span: Span, grid: [[Character?]]?, shift: Int, columns: Int) -> [Segment] {
         guard span.start.row < span.end.row else {
             return [Segment(row: span.start.row, columns: span.start.column...max(span.start.column, span.end.column))]
@@ -86,12 +87,13 @@ struct TerminalTapTarget: Equatable {
         let lastColumn = max(columns - 1, span.start.column)
         return (span.start.row...span.end.row).map { row in
             var first = span.start.column
+            let gridRow = grid.flatMap { grid in grid.indices.contains(row + shift) ? grid[row + shift] : nil }
             if row != span.start.row {
-                first = grid.flatMap { grid in
-                    grid.indices.contains(row + shift) ? grid[row + shift].firstIndex { $0 != " " } : nil
-                } ?? 0
+                first = gridRow?.firstIndex { !TerminalPreviewTapTarget.isIndent($0) } ?? 0
             }
-            let last = row == span.end.row ? span.end.column : lastColumn
+            let last = row == span.end.row
+                ? span.end.column
+                : min(gridRow.flatMap(TerminalPreviewTapTarget.textEnd(of:)) ?? lastColumn, lastColumn)
             return Segment(row: row, columns: min(first, last)...last)
         }
     }
