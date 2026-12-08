@@ -888,7 +888,9 @@ struct TerminalNavigationMenu: View {
                 },
                 onEdit: { level = .session(serverID, session.id) }
             )
-            .terminalNavigationSwipe(identifier: identifier, editingRowID: $editingRowID) {
+            .terminalNavigationSwipe(
+                rowID: "session.\(session.id)", identifier: identifier, editingRowID: $editingRowID
+            ) {
                 level = .session(serverID, session.id)
             }
         }
@@ -925,7 +927,9 @@ struct TerminalNavigationMenu: View {
                 onOpen: { level = .panes(windowID: window.id) },
                 onEdit: { level = .window(windowID: window.id) }
             )
-            .terminalNavigationSwipe(identifier: identifier, editingRowID: $editingRowID) {
+            .terminalNavigationSwipe(
+                rowID: "window.\(window.id.uuidString)", identifier: identifier, editingRowID: $editingRowID
+            ) {
                 level = .window(windowID: window.id)
             }
         }
@@ -1195,17 +1199,22 @@ struct TerminalNavigationSwipe {
 
 extension View {
     /// A list row that a swipe left opens on an Edit button, which calls `onEdit`. `editingRowID` is the one row
-    /// open in the list, so opening this one closes any other; a tap on the open row closes it.
+    /// open in the list, so opening this one closes any other; a tap on the open row closes it. `rowID` names the
+    /// row by its object's id, not its name, since rows can share a name; `identifier` is its accessibility one.
     func terminalNavigationSwipe(
+        rowID: String,
         identifier: String,
         editingRowID: Binding<String?>,
         onEdit: @escaping () -> Void
     ) -> some View {
-        modifier(TerminalNavigationSwipeModifier(identifier: identifier, editingRowID: editingRowID, onEdit: onEdit))
+        modifier(TerminalNavigationSwipeModifier(
+            rowID: rowID, identifier: identifier, editingRowID: editingRowID, onEdit: onEdit
+        ))
     }
 }
 
 private struct TerminalNavigationSwipeModifier: ViewModifier {
+    let rowID: String
     let identifier: String
     @Binding var editingRowID: String?
     let onEdit: () -> Void
@@ -1213,7 +1222,7 @@ private struct TerminalNavigationSwipeModifier: ViewModifier {
     /// How far a sideways drag under way has gone; nil with none.
     @State private var dragWidth: CGFloat?
 
-    private var isOpen: Bool { editingRowID == identifier }
+    private var isOpen: Bool { editingRowID == rowID }
 
     private var offset: CGFloat {
         let resting = isOpen ? -TerminalNavigationSwipe.editWidth : 0
@@ -1251,7 +1260,7 @@ private struct TerminalNavigationSwipeModifier: ViewModifier {
                     guard let translation else { return }
                     let settled = TerminalNavigationSwipe.settledOffset(translation: translation, wasOpen: isOpen)
                     if settled < 0 {
-                        editingRowID = identifier
+                        editingRowID = rowID
                     } else if isOpen {
                         editingRowID = nil
                     }

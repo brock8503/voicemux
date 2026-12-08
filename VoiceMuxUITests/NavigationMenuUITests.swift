@@ -817,6 +817,21 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
                        "the split didn't show logs: \(title.label)")
     }
 
+    /// Windows often share a name, as tmux names them after their command: a swipe opens only the row swiped.
+    func testASwipeOpensOnlyItsRowAmongRowsOfTheSameName() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"zsh","panes":[0,1]},{"id":1,"index":1,"name":"zsh","panes":[4]}]"#
+        launchSeededSimulatorTerminal()
+        app.buttons["terminal.navigation"].tap()
+        let rows = app.buttons.matching(identifier: "terminal.navigation.window.zsh")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 3), "no zsh windows in the menu")
+        XCTAssertEqual(rows.count, 2)
+        rows.element(boundBy: 1).swipeLeft()
+        let edits = app.buttons.matching(identifier: "terminal.navigation.window.zsh.edit")
+        XCTAssertTrue(edits.firstMatch.waitForExistence(timeout: 3), "a swipe left didn't show Edit")
+        XCTAssertEqual(edits.count, 1, "a swipe opened every row of the same name")
+    }
+
     /// A window's Move takes a number: its own keeps Move off, a free one moves it, and one another window has swaps
     /// the two. The menu stays on the window's grid, and the windows show their new numbers.
     func testWindowMoveSwapsWithATakenIndex() {
