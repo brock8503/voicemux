@@ -77,6 +77,9 @@ final class AgentApprovalCardStoreTests: XCTestCase {
         let live = await agentWaitUntil { h.session.phase == .live }
         XCTAssertTrue(live, "the conversation went live")
         await h.session.send("go")
+        // The call comes through the transport's events task a moment later; tests read its record.
+        let called = await agentWaitUntil { h.session.toolRecord("t1")?.status == .awaitingApproval }
+        XCTAssertTrue(called, "the call never awaited approval: \(String(describing: h.session.toolRecord("t1")))")
     }
 
     private func record(_ h: Harness, _ id: String = "t1") -> AgentToolRecord? {
@@ -160,6 +163,8 @@ final class AgentApprovalCardStoreTests: XCTestCase {
         let live = await agentWaitUntil { h.session.phase == .live }
         XCTAssertTrue(live, "the conversation went live")
         await h.session.send(text)
+        let called = await agentWaitUntil { h.session.toolRecord("mcp:t9") != nil }
+        XCTAssertTrue(called, "the host's approval never arrived")
     }
 
     /// The app and the host server can both reach the tmux session on screen; each card names its path.
@@ -292,8 +297,11 @@ final class AgentApprovalCardStoreTests: XCTestCase {
         XCTAssertEqual(h.store.state(for: try XCTUnwrap(record(h))), .cancelled)
 
         await h.session.launch(mode: .text)
+        let live = await agentWaitUntil { h.session.phase == .live }
+        XCTAssertTrue(live, "the next conversation went live")
         await h.session.send("again")
-        XCTAssertEqual(h.store.state(for: try XCTUnwrap(record(h))), .pending)
+        let pending = await agentWaitUntil { record(h).flatMap { h.store.state(for: $0) } == .pending }
+        XCTAssertTrue(pending, "\(String(describing: record(h)))")
     }
 
     // MARK: Ordering
