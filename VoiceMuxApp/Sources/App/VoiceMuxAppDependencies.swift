@@ -816,6 +816,8 @@ struct VoiceMuxAppDependencies: Sendable {
                 // Each session attaches to its own copy of the simulated server, named as it was opened.
                 if var simulatedTmux {
                     simulatedTmux.sessionName = target.workspace.sessionName
+                    // The launch script names the server only for a session that exists, not one it creates.
+                    simulatedTmux.printsIdentityAtStartup = target.opening == .attach
                     return SimulatedTmuxControlTransport(server: simulatedTmux)
                 }
                 return DeterministicTmuxControlTransport { uiTestingTransportChunks(viewport: $0) }
