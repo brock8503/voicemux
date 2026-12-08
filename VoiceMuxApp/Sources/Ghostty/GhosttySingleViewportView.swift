@@ -218,6 +218,10 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     private var isObservingPan = false
     /// The focused pane the pan was last at; showing another sends the pan back to the window's left edge.
     private var panSurfaceID: UUID?
+    /// The pan's offset the panes were last laid out at, which their frames include.
+    private var laidOutPanOffset: CGFloat = 0
+    /// The surface whose input the pan follows the cursor after (`onInputSent`): the focused pane's.
+    private weak var inputSurface: GhosttyManagedSurface?
     /// The scale the panes were last fitted at (`noteFitScale`).
     private var lastFitScale: CGFloat = 1
     private var containersBySurfaceID: [UUID: GhosttyPaneScrollContainerView] = [:]
@@ -503,6 +507,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             resetActivePanState()
         }
         syncVisibleSurfaces()
+        bindInputSurface()
         if reclaimsSurfaces {
             // The viewport giving the panes up may retire them after this update, in the same pass.
             DispatchQueue.main.async { [weak self] in
@@ -530,6 +535,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     func dismantle() {
         disableInteractions()
         resetActivePanState()
+        unbindInputSurface()
         for container in containersBySurfaceID.values {
             retire(container: container)
         }
@@ -601,6 +607,12 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             }
             let container = containersBySurfaceID[pane.id] ?? GhosttyPaneScrollContainerView()
             containersBySurfaceID[pane.id] = container
+            if container.onRendererFrame == nil {
+                container.onRendererFrame = { [weak self, weak container] in
+                    guard let self, let container else { return }
+                    self.paneShowedFrame(container)
+                }
+            }
             container.backgroundColor = .clear
             _ = container.update(
                 surface: surface,
@@ -618,6 +630,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     }
 
     private func retire(container: GhosttyPaneScrollContainerView) {
+        container.onRendererFrame = nil
         container.detachCurrentSurfaceForRemoval()
         container.removeFromSuperview()
     }
@@ -700,11 +713,13 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         }
         // At the screen's width nothing pans, even the half point a grid may run past the bounds unfitted.
         let panRange = widthFactor > 1 ? layout.maxPanOffset : 0
+        laidOutPanOffset = panOffset
         if horizontalPan.maxOffset != panRange {
             horizontalPan.setRange(maxOffset: panRange)
             // A smaller range (a turn, a lower width) pulls the offset in; lay out at it now, not a pass later.
             if horizontalPan.offset != panOffset, let clamped = makeLayout(panOffset: horizontalPan.offset) {
                 layout = clamped
+                laidOutPanOffset = horizontalPan.offset
             }
         }
         var changed = false
@@ -760,6 +775,56 @@ private final class GhosttyCompositeViewportContainerView: UIView,
                 "viewport.layout bounds=\(ghosttyDiagnosticRect(bounds)) panes=\(containersBySurfaceID.count) changed=\(changed) elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt))"
             )
         }
+    }
+
+    // MARK: Following the cursor
+
+    /// Follows the cursor after the user's input to the focused pane, and only that pane's.
+    private func bindInputSurface() {
+        // The kept terminal shown over a reconnect takes no input.
+        let focused = reclaimsSurfaces
+            ? nil : projection.focusedSurfaceID.flatMap { containersBySurfaceID[$0]?.attachedSurface }
+        guard focused !== inputSurface else { return }
+        unbindInputSurface()
+        inputSurface = focused
+        focused?.onInputSent = { [weak self] in
+            guard let self else { return }
+            self.horizontalPan.noteInput(at: CACurrentMediaTime())
+            self.followCursor()
+        }
+    }
+
+    private func unbindInputSurface() {
+        inputSurface?.onInputSent = nil
+        inputSurface = nil
+    }
+
+    /// The focused pane's new frame may have moved its cursor; for a second after the user's input
+    /// (`GhosttyTerminalHorizontalPan.followSpan`) the pan follows it. Output with no input in that time never pans.
+    private func paneShowedFrame(_ container: GhosttyPaneScrollContainerView) {
+        // A frame alone must not move the view while new rows wait below a drag (the surface's `newRowsBelow` hold
+        // has a count); the user's own input still follows as normal.
+        guard horizontalPan.maxOffset > 0,
+              let surface = container.attachedSurface, surface === inputSurface,
+              horizontalPan.followsCursor(at: CACurrentMediaTime())
+        else { return }
+        followCursor()
+    }
+
+    /// Pans the least that shows the focused pane's cursor: sideways only, and never at the screen's width.
+    private func followCursor() {
+        guard horizontalPan.maxOffset > 0,
+              let surface = inputSurface, surface.view.isDescendant(of: self),
+              let cell = surface.controlSurface.cursorGeometry()
+        else { return }
+        // The cursor's cell is in the surface view's points; the pane's frame takes it to this view, and the offset
+        // the panes are laid out at takes it on to the canvas.
+        let shown = surface.view.convert(cell, to: self)
+        horizontalPan.show(
+            cursorMinX: shown.minX + laidOutPanOffset,
+            cursorMaxX: shown.maxX + laidOutPanOffset,
+            viewWidth: bounds.width
+        )
     }
 
     /// The pan's offset for this layout. A change of it lays the panes out again; the pan is watched from the

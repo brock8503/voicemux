@@ -183,6 +183,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         if redraw.inkRows != nil { repeatEvery(.seconds(1) / redraw.inkFPS, .ink) }
         if redraw.altProgram != nil { repeatEvery(.seconds(1) / redraw.altFPS, .alternate) }
         if redraw.appendRate != nil { repeatEvery(redraw.appendInterval, .append) }
+        if redraw.longLineRate != nil { repeatEvery(redraw.appendInterval, .longLine) }
         if let every = redraw.regionClearEvery { repeatEvery(every, .regionClear, skippingFirst: true) }
         if let every = redraw.pauseEvery { repeatEvery(every, .pause, skippingFirst: true) }
         if !server.replay.isEmpty { playReplay() }
@@ -207,7 +208,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
 
     /// A redraw that repeats.
     private enum LiveRedraw {
-        case stream, spinner, straddle, ink, alternate, append, regionClear, pause
+        case stream, spinner, straddle, ink, alternate, append, longLine, regionClear, pause
     }
 
     /// Sends `redraw`'s next frame every `interval` until the connection ends. The streamed lines and the
@@ -225,6 +226,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
                 case .ink where !waits: self.yieldUnlessPaused(self.server.inkFrame(tick))
                 case .alternate: self.yieldUnlessPaused(self.server.alternateFrame(tick))
                 case .append where !waits: self.yieldUnlessPaused(self.server.appendPart(tick))
+                case .longLine where !waits: self.yieldUnlessPaused(self.server.longLinePart(tick))
                 case .regionClear where !waits: self.yieldUnlessPaused(self.server.regionClear())
                 case .pause: self.pauseBusyPane()
                 default: break
@@ -396,9 +398,11 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
                 continuation.finish()
                 return
             }
+            var echoes = ""
             for command in line.components(separatedBy: " ; ") {
                 guard let input = SimulatedTmuxServer.sentInput(in: command) else { continue }
                 Task { @MainActor in SimulatedTmuxInputProbe.shared.append(input) }
+                echoes += server.echo(of: input, in: command)
             }
             let resizes = server.resizes
             let answer = server.answer(String(line))
@@ -408,6 +412,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
                 pictureRaceStarted = true
                 startPictureRace(pane: pane)
             }
+            yield(echoes)
             // A recapture, or the client asking tmux to go on, ends a pause.
             if !pausedPanes.isEmpty, line.contains("capture-pane") || line.contains("continue") {
                 pausedPanes = pausedPanes.filter { !line.contains("%\($0)") }
@@ -554,6 +559,11 @@ struct SimulatedTmuxServer: Sendable {
     var reconnectColumns: Int?
     /// How long each printed line is; longer than `columns`, it wraps.
     var lineWidth: Int?
+    /// Whether a pane prints back what it is sent, as a shell's line editor does, so typing moves its cursor
+    /// (`VOICEMUX_UI_TEST_TMUX_ECHO` is `1`).
+    var echoesInput = false
+    /// How much of its current long line the busy pane has printed (`Redraw.longLineRate`).
+    private var longLinePrinted = 0
     /// A path the first pane prints over and over to fill its screen, each copy wrapped across rows
     /// (`VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH`).
     var wrappedPath: String?
@@ -716,6 +726,7 @@ struct SimulatedTmuxServer: Sendable {
         historyComesLate = environment["VOICEMUX_UI_TEST_TMUX_LATE_HISTORY"] == "1"
         reconnectColumns = environment["VOICEMUX_UI_TEST_TMUX_RECONNECT_WIDTH"].flatMap(Int.init)
         lineWidth = environment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"].flatMap(Int.init)
+        echoesInput = environment["VOICEMUX_UI_TEST_TMUX_ECHO"] == "1"
         wrappedPath = environment["VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH"]
         wrapsPathItself = ["1", "bare"].contains(environment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"])
         wrapsPathBare = environment["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF"] == "bare"
@@ -1224,6 +1235,18 @@ struct SimulatedTmuxServer: Sendable {
         return bytes
     }
 
+    /// What the pane `command` sends `input` to prints back, when panes echo their input (`echoesInput`), as
+    /// `%output`: printable ASCII as it is, any other byte in tmux's octal escape. Empty otherwise.
+    func echo(of input: Data, in command: String) -> String {
+        let words = command.split(separator: " ").map(String.init)
+        guard echoesInput, !input.isEmpty, let pane = target(words, "%") else { return "" }
+        let text = input.map { byte in
+            (0x20..<0x7f).contains(byte) && byte != UInt8(ascii: "\\")
+                ? String(UnicodeScalar(byte)) : String(format: "\\%03o", byte)
+        }.joined()
+        return "%output %\(pane) \(text)\n"
+    }
+
     /// The id after `-t` when it has `prefix`: `-t @2` is window 2, `-t %4` pane 4.
     /// A single-quoted tmux word's text.
     private func unquoted(_ word: String) -> String {
@@ -1308,6 +1331,9 @@ extension SimulatedTmuxServer {
         var altToggle: Double?
         /// `appends=<n>`: the busy pane prints this many numbered lines a second, in a part every `appendInterval`.
         var appendRate: Double?
+        /// `long_line=<n>`: the busy pane prints long lines (`lineWidth` long, 80 without it) this many characters a
+        /// second, in a part every `appendInterval`, so its cursor walks along the rows with no input.
+        var longLineRate: Double?
         /// `region_clear=<s>`: every this often the appending pane erases its bottom `regionClearRows` rows and prints
         /// them again, as a progress display does.
         var regionClearEvery: Duration?
@@ -1361,6 +1387,7 @@ extension SimulatedTmuxServer {
                 case "alt_fps": altFPS = value.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil } ?? altFPS
                 case "alt_toggle": altToggle = value
                 case "appends": appendRate = value
+                case "long_line": longLineRate = value
                 case "region_clear": regionClearEvery = value.map { .seconds($0) }
                 case "sync": syncFrames = true
                 case "pause_every": pauseEvery = value.map { .seconds($0) }
@@ -1618,6 +1645,27 @@ extension SimulatedTmuxServer {
             return line(lineCount(of: pane), of: pane) + "\\015\\012"
         }.joined()
         return "%output %\(pane) " + text + "\n"
+    }
+
+    /// The busy pane's `tick`th part of its long lines (`Redraw.longLineRate`): the characters due since the last,
+    /// with a line break after each line's last.
+    mutating func longLinePart(_ tick: Int) -> String {
+        guard let rate = redraw.longLineRate else { return "" }
+        let perSecond = max(Int(Duration.seconds(1) / redraw.appendInterval), 1)
+        let width = max(lineWidth ?? 80, 1)
+        var due = Self.due(tick, rate: rate, perSecond: perSecond)
+        var text = ""
+        while due > 0 {
+            let count = min(due, width - longLinePrinted)
+            text += String(repeating: "=", count: count)
+            longLinePrinted += count
+            due -= count
+            if longLinePrinted == width {
+                text += "\\015\\012"
+                longLinePrinted = 0
+            }
+        }
+        return text.isEmpty ? "" : "%output %\(busyPane) " + text + "\n"
     }
 
     /// The appending pane's bottom `Redraw.regionClearRows` lines erased (up from the cursor's empty row, then to

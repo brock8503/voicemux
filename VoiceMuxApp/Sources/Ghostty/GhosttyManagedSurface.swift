@@ -152,6 +152,9 @@ final class GhosttyManagedSurface {
     var onScrollToBottom: (() -> Void)?
     /// For the screen's scroll to bottom button, apart from the pane viewport that owns `onScrollStateChange`.
     var onScrollPositionChange: (() -> Void)?
+    /// For the viewport: the user's input went to the pane, typed, from the toolbar or sent from the composer, so a
+    /// wide window follows its cursor.
+    var onInputSent: (() -> Void)?
     var onLocalSelectionGeometryChange: (() -> Void)?
     var onRendererRecoveryChange: (() -> Void)?
     /// The pane's last good frame, held over its terminal while a full redraw settles (`GhosttyRedrawSettle`).
@@ -332,6 +335,7 @@ final class GhosttyManagedSurface {
         onScrollStateChange = nil
         onScrollToBottom = nil
         onScrollPositionChange = nil
+        onInputSent = nil
         setFocused(false)
         setVisible(false)
         view.isHidden = true
@@ -418,6 +422,7 @@ final class GhosttyManagedSurface {
         // Ghostty takes its viewport to its bottom on input; a rest at that bottom, in the tall grid's region or the
         // slide's room, follows it there too.
         setGridRest(nil)
+        onInputSent?()
         guard redrawSettle.isHolding, let summary = redrawSettle.noteInput(at: .now) else { return }
         finishRedrawSettle(summary)
     }
@@ -1461,6 +1466,7 @@ final class GhosttyManagedSurface {
 
     /// Returns a pane whose scrolling moves its own viewport to its newest row, and leaves it no kept place.
     func scrollViewportToBottom() {
+        onInputSent?()
         releaseHeldAnchor()
         scrolledAnchor = nil
         refreshInteractionState()

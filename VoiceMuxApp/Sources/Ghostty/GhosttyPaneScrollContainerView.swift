@@ -707,6 +707,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// The viewport borrows the one retained pane surface it currently shows.
     /// `TmuxTerminalSession` owns that surface independently of UIKit attachment.
     private var surface: GhosttyManagedSurface?
+    /// A new frame of the surface is on screen, called once the pane has laid itself out for it.
+    var onRendererFrame: (() -> Void)?
     private var displayScale: CGFloat = max(UIScreen.main.scale, 1)
     private var isApplyingProgrammaticUpdate = false
     private var lastAppliedScrollRoute: GhosttySurfaceScrollRoute?
@@ -929,7 +931,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     }
 
     /// For UI tests (`terminal.pane.document`): the scroll view's content height and offset, the surface view's
-    /// frame in it, and the container's size, in points.
+    /// frame in it, the container's size, and the cursor's left edge on the screen (`cursorX`), in points.
     var testingDocumentDescription: String {
         let frame = surface?.view.frame ?? .zero
         func points(_ value: CGFloat) -> String { String(format: "%.1f", value) }
@@ -948,7 +950,14 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             + "slideRest=\(points(surface.flatMap { pane in pane.gridScroll.slideRestRows.map { CGFloat($0) * cellHeight(for: pane) } } ?? -1));"
             + "fit=\(String(format: "%.3f", transform.a));"
             + "screenWidth=\(points(convert(bounds, to: nil).width));"
-            + "cursorScreenBottom=\(points(cursorScreenBottom(rows?.cursorBottom)))"
+            + "cursorScreenBottom=\(points(cursorScreenBottom(rows?.cursorBottom)));"
+            + "cursorX=\(points(cursorScreenX()))"
+    }
+
+    /// For UI tests: the cursor cell's left edge on the screen, through any pan or scale; -1 with no cursor shown.
+    private func cursorScreenX() -> CGFloat {
+        guard let surface, let cell = surface.controlSurface.cursorGeometry() else { return -1 }
+        return surface.view.convert(cell, to: nil).minX
     }
 
     /// For UI tests: the cursor row's bottom on the screen, through any scale the pane is fitted at; -1 with no cursor.
@@ -1648,6 +1657,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// A new frame is on screen. Most frames leave its rows as they were, and change nothing here.
     private func rendererDidPublishFrame() {
         guard let layer = observedRendererLayer else { return }
+        // After everything below, on every way out of it: most frames leave early.
+        defer { onRendererFrame?() }
         let data = layer.value(forKey: GhosttyFrameRows.layerKey) as? Data
         let drawnAt = data.flatMap { try? GhosttyFrameRows($0) }?.scroll
 #if DEBUG

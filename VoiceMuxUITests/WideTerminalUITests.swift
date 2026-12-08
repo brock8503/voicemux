@@ -4,7 +4,8 @@ import XCTest
 /// width, wider than the screen, for the user to pan.
 ///
 /// The instruments are DEBUG probes on the terminal: `terminal.pan` (the pan's offset and how far it can go, in
-/// whole points, "<offset>/<maxOffset>") and `terminal.log.events` (the client size events, numbered).
+/// whole points, "<offset>/<maxOffset>"), `terminal.pane.document` (its `cursorX`, the cursor's left edge on the
+/// screen) and `terminal.log.events` (the client size events, numbered).
 final class WideTerminalUITests: VoiceMuxUITestCase {
     /// At 200% tmux gets twice the screen's columns and the window runs a screen's width past it, shown from its
     /// left edge.
@@ -119,18 +120,106 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertEqual(after, before, "the mostly sideways drag scrolled the history")
     }
 
+    /// At 200%, typing a line past the screen's right edge pans the window just enough to keep the cursor in view.
+    @MainActor
+    func testTypingPastTheScreensEdgeKeepsTheCursorInView() throws {
+        launch(widthPercent: 200, echoesInput: true)
+        let columns = try screenColumns()
+        _ = try waitForPan { $0.maxOffset > 0 }
+        showKeyboard()
+
+        app.typeText(String(repeating: "x", count: columns * 3 / 2))
+        let (pan, cursorX) = try waitForCursorInView { $0.offset > 0 }
+        attachScreenshot("typing-past-the-edge")
+        let width = screenWidth
+        XCTAssertGreaterThan(pan.offset, 0, "typing past the screen's edge didn't pan: \(pan)")
+        // The cursor in the canvas's points: where it shows plus how far the window is panned.
+        let canvasX = cursorX + pan.offset
+        XCTAssertGreaterThanOrEqual(canvasX, pan.offset, "the cursor is left of the view: \(cursorX) at \(pan)")
+        XCTAssertLessThan(canvasX, pan.offset + width, "the cursor is right of the view: \(cursorX) at \(pan)")
+    }
+
+    /// Output alone never pans: with the window at its left edge, a program printing long lines walks the cursor
+    /// past the screen's edge and the window stays where the user left it.
+    @MainActor
+    func testOutputAloneLeavesThePan() throws {
+        launch(widthPercent: 200, lineWidth: 240, redraw: "long_line=60")
+        _ = try waitForPan { $0.maxOffset > 0 }
+        terminal.swipeLeft(velocity: .slow)
+        _ = try waitForPan { $0.offset > 0 }
+        terminal.swipeRight(velocity: .slow)
+        let start = try waitForPan { $0.offset == 0 }
+        XCTAssertEqual(start.offset, 0, "the drag back didn't reach the left edge: \(start)")
+
+        // Two seconds of output, and on until the cursor has been seen past the screen's edge.
+        let width = screenWidth
+        let shortest = Date().addingTimeInterval(2)
+        let longest = Date().addingTimeInterval(10)
+        var furthest = -CGFloat.infinity
+        var pan = start
+        repeat {
+            furthest = max(furthest, try readCursorX())
+            pan = try readPan()
+            if pan.offset != 0 { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        } while Date() < longest && (Date() < shortest || furthest < width)
+        attachScreenshot("output-alone")
+        XCTAssertGreaterThanOrEqual(furthest, width, "the output never took the cursor past the screen's edge")
+        XCTAssertEqual(pan.offset, 0, "output alone panned the window: \(pan)")
+    }
+
+    /// A key from the toolbar is the user's input too: with the cursor off the screen's right edge and the window
+    /// at its left, the key pans the window to show the cursor.
+    @MainActor
+    func testAToolbarKeyShowsTheCursor() throws {
+        launch(widthPercent: 200, echoesInput: true, toolbarKeys: "arrowLeft")
+        let columns = try screenColumns()
+        _ = try waitForPan { $0.maxOffset > 0 }
+        showKeyboard()
+        app.typeText(String(repeating: "x", count: columns * 3 / 2))
+        _ = try waitForCursorInView { $0.offset > 0 }
+
+        // Back to the left edge by hand, which leaves the cursor off the right of the screen.
+        let width = screenWidth
+        var pan = try readPan()
+        for _ in 0..<4 where pan.offset > 0 {
+            terminal.swipeRight(velocity: .slow)
+            pan = try waitForPan(timeout: 5) { $0.offset == 0 }
+        }
+        XCTAssertEqual(pan.offset, 0, "the drags didn't reach the left edge: \(pan)")
+        let hidden = try readCursorX()
+        XCTAssertGreaterThanOrEqual(hidden, width, "the cursor isn't off the screen's right edge: \(hidden)")
+
+        let arrow = app.buttons["terminal.toolbar-key.0"]
+        XCTAssertTrue(arrow.waitForExistence(timeout: 5), "no toolbar key")
+        XCTAssertEqual(arrow.label, "Left Arrow")
+        arrow.tap()
+        let (shown, cursorX) = try waitForCursorInView { $0.offset > 0 }
+        attachScreenshot("toolbar-key-shows-the-cursor")
+        XCTAssertGreaterThan(shown.offset, 0, "the toolbar key didn't pan: \(shown)")
+        XCTAssertGreaterThanOrEqual(cursorX, 0, "the cursor is left of the view: \(cursorX) at \(shown)")
+        XCTAssertLessThan(cursorX, width, "the cursor is right of the view: \(cursorX) at \(shown)")
+    }
+
     // MARK: Launch
 
     /// Opens the seeded session on the simulated server, which follows the app's size, at the terminal width
     /// `widthPercent`: `windows` one-pane windows ("window-0" on, then "window-1"), each with `scrollback` lines
-    /// that run past the widest screen.
+    /// `lineWidth` long, which by default run past the widest screen. The panes redraw as `redraw` names
+    /// (`VOICEMUX_UI_TEST_TMUX_REDRAW`), print back what they are sent when `echoesInput`, and the toolbar has
+    /// `toolbarKeys` when given (`VOICEMUX_UI_TEST_TOOLBAR_KEYS`).
     @MainActor
-    private func launch(widthPercent: Int, windows: Int = 1, scrollback: Int = 40) {
+    private func launch(
+        widthPercent: Int, windows: Int = 1, scrollback: Int = 40, lineWidth: Int = 400, redraw: String = "",
+        echoesInput: Bool = false, toolbarKeys: String? = nil
+    ) {
         let windowList = (0..<windows).map { #"{"id":\#($0),"index":\#($0),"name":"window-\#($0)","panes":[\#($0)]}"# }
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = "[\(windowList.joined(separator: ","))]"
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = redraw
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "\(scrollback)"
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"] = "400"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"] = "\(lineWidth)"
+        if echoesInput { app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ECHO"] = "1" }
+        if let toolbarKeys { app.launchEnvironment["VOICEMUX_UI_TEST_TOOLBAR_KEYS"] = toolbarKeys }
         app.launchEnvironment["VOICEMUX_UI_TEST_TERMINAL_WIDTH"] = "\(widthPercent)"
         app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_POSITION"] = "1"
         launchSeededSimulatorTerminal()
@@ -143,7 +232,57 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertTrue(element("terminal.log.events").waitForExistence(timeout: 5), "no log events probe")
     }
 
+    /// Brings the keyboard up for typing into the terminal.
+    @MainActor
+    private func showKeyboard() {
+        guard !app.keyboards.firstMatch.exists else { return }
+        let button = app.buttons["terminal.keyboard"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "no keyboard button")
+        button.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard didn't come up")
+    }
+
     // MARK: Instruments
+
+    private var screenWidth: CGFloat { app.windows.firstMatch.frame.width }
+
+    /// The screen's columns at 100%, from the size policy.
+    @MainActor
+    private func screenColumns() throws -> Int {
+        let policy = try waitForEvent("clientSize.policy")
+        let columns = try XCTUnwrap(policy["cols"].flatMap(Int.init), "the policy has no columns")
+        XCTAssertGreaterThan(columns, 0)
+        return columns
+    }
+
+    /// `cursorX` of `terminal.pane.document`: the cursor's left edge on the screen, -1 with none shown.
+    @MainActor
+    private func readCursorX() throws -> CGFloat {
+        let probe = element("terminal.pane.document")
+        XCTAssertTrue(probe.waitForExistence(timeout: 5), "no pane document probe")
+        let text = try XCTUnwrap(probe.value as? String, "the pane document probe has no value")
+        let field = text.split(separator: ";").first { $0.hasPrefix("cursorX=") }
+        let value = try XCTUnwrap(field.flatMap { Double($0.dropFirst("cursorX=".count)) }, "no cursorX in \(text)")
+        return CGFloat(value)
+    }
+
+    /// Reads the pan and the cursor until the pan `matches` and the cursor's left edge is on the screen, or returns
+    /// the last reads once `timeout` passes.
+    @MainActor
+    private func waitForCursorInView(
+        timeout: TimeInterval = 15, where matches: (Pan) -> Bool
+    ) throws -> (pan: Pan, cursorX: CGFloat) {
+        let deadline = Date().addingTimeInterval(timeout)
+        let width = screenWidth
+        var pan = try readPan()
+        var cursorX = try readCursorX()
+        while !(matches(pan) && cursorX >= 0 && cursorX < width), Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            pan = try readPan()
+            cursorX = try readCursorX()
+        }
+        return (pan, cursorX)
+    }
 
     private func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any)[identifier].firstMatch
