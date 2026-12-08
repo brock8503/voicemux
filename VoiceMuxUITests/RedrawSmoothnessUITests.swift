@@ -72,9 +72,11 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     @MainActor
     func testAFullClearKeepsTheScrolledPlace() throws {
         launch(redraw: "clear_3j_after=\(Self.scrolledClearAfter)", scrollback: 600, settle: 0)
+        // Marked before the swipes: the clear is logged as the controller scans tmux's output, before the pane shows
+        // those lines, so on a slow runner it can come before a mark read after them.
+        let mark = try eventMark()
         try scrollUpIntoHistory(screens: 2, maxSwipes: 6)
         let before = try readRows()
-        let mark = try eventMark()
         XCTAssertGreaterThanOrEqual(
             before.rowsAboveBottom, 2 * before.length, "the swipes didn't scroll the pane up two screens: \(before)"
         )
