@@ -448,9 +448,10 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         }
     }
 
-    /// One server and session for every connection, as a reconnect to the same tmux finds.
+    /// One server and session for every connection, as a reconnect to the same tmux finds; none for a session the
+    /// launch script creates, which doesn't exist yet when it prints (`SimulatedTmuxServer.printsIdentityAtStartup`).
     func serverIdentity() async -> TmuxServerIdentity? {
-        SimulatedTmuxServer.identity
+        server.printsIdentityAtStartup ? SimulatedTmuxServer.identity : nil
     }
 
     func close(disposition: TmuxControlTransportCloseDisposition) async {
@@ -499,6 +500,11 @@ final class SimulatedTmuxServerStore: @unchecked Sendable {
     func environment(_ name: String) -> String? { lock.withLock { environment[name] } }
     func setServerOption(_ name: String, _ value: String?) { lock.withLock { serverOptions[name] = value } }
     var allServerOptions: [String: String] { lock.withLock { serverOptions } }
+
+    private var identityQueries = 0
+    /// How many times a client asked which server and session it is on (`TmuxServerIdentity.queryCommand`).
+    var identityQueryCount: Int { lock.withLock { identityQueries } }
+    func countIdentityQuery() { lock.withLock { identityQueries += 1 } }
 }
 
 /// The windows and panes of one tmux session, and what tmux answers each control-mode command with.
@@ -528,6 +534,11 @@ struct SimulatedTmuxServer: Sendable {
     var store = SimulatedTmuxServerStore()
     /// The session's name, as tmux reports it on attach.
     var sessionName = "main"
+    /// Whether the launch script prints the server's identity before tmux starts, as it does for a session that
+    /// exists; off for one it creates. Either way the identity query (`TmuxServerIdentity.queryCommand`) answers.
+    var printsIdentityAtStartup = true
+    /// Whether the identity query names the server, or prints the empty fields of a tmux without the formats.
+    var answersIdentityQuery = true
     /// Lines each pane prints after the client attaches, so a test has history to scroll through.
     var scrollbackLines = 0
     /// Whether the app zooms windows of several panes by default, as on a phone, instead of showing them whole.
@@ -890,6 +901,12 @@ struct SimulatedTmuxServer: Sendable {
         case "kill-session":
             // A simulated session goes on; tmux answers all the same.
             return ("", "")
+        case "display-message" where command.contains("#{session_created}"):
+            store.countIdentityQuery()
+            let identity = Self.identity
+            let fields = answersIdentityQuery
+                ? "\(identity.serverPID) $\(identity.sessionID) \(identity.sessionCreated)" : "  "
+            return ("", "\(TmuxServerIdentity.linePrefix) \(fields)\n")
         case "display-message" where command.contains("#{session_id}"):
             return ("", "$42\n")
         case "set-environment" where words.count >= 4 && words[1] == "-g":

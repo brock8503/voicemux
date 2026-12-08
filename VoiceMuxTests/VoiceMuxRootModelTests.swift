@@ -5960,3 +5960,105 @@ private final class ClientNames: @unchecked Sendable {
         }
     }
 }
+
+/// A session the app creates: the launch script prints no server identity, as the session doesn't exist yet when it
+/// runs, so the session asks tmux once it is attached, and its composer drafts are kept as an attached session's are.
+@MainActor
+extension VoiceMuxRootModelTests {
+    func testASessionWhoseLaunchNamedNoServerAsksTmuxForIt() async throws {
+        let server = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
+        let notes = SavedWorkspace(serverID: server.id, sessionName: "notes")
+        let store = SimulatedTmuxServerStore()
+        let harness = makeRootModelHarness(
+            servers: [server],
+            workspaces: [notes],
+            transportFactory: { target, _, _ in
+                Self.simulatedTmux(target.workspace.sessionName, store: store, printsIdentity: false)
+            }
+        )
+        try await harness.credentialHelper.savePassword("demo-password", for: server.id)
+        await harness.model.load()
+        await harness.model.connect(to: notes.id)
+
+        let active = try XCTUnwrap(harness.model.activeSessions.first)
+        let tmux = try XCTUnwrap(harness.model.terminalRuntime(for: active).tmuxModel.session)
+        let named = await waitUntil(timeout: 10) { tmux.serverIdentity == SimulatedTmuxServer.identity }
+        XCTAssertTrue(named, "the session never learned its server: \(String(describing: tmux.serverIdentity))")
+        XCTAssertEqual(store.identityQueryCount, 1)
+    }
+
+    func testASessionThatTmuxCannotNameIsAskedOnlyOnce() async throws {
+        let server = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
+        let notes = SavedWorkspace(serverID: server.id, sessionName: "notes")
+        let store = SimulatedTmuxServerStore()
+        let harness = makeRootModelHarness(
+            servers: [server],
+            workspaces: [notes],
+            transportFactory: { target, _, _ in
+                Self.simulatedTmux(target.workspace.sessionName, store: store, printsIdentity: false, answers: false)
+            }
+        )
+        try await harness.credentialHelper.savePassword("demo-password", for: server.id)
+        await harness.model.load()
+        await harness.model.connect(to: notes.id)
+
+        let active = try XCTUnwrap(harness.model.activeSessions.first)
+        let tmux = try XCTUnwrap(harness.model.terminalRuntime(for: active).tmuxModel.session)
+        let asked = await waitUntil(timeout: 10) { store.identityQueryCount > 0 }
+        XCTAssertTrue(asked, "the session never asked tmux which server it is on")
+        // Past several of the controller's round trips: an empty answer isn't asked again.
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertNil(tmux.serverIdentity)
+        XCTAssertEqual(store.identityQueryCount, 1)
+    }
+
+    /// A draft written in a session whose launch named no server comes back when the session is opened again,
+    /// whose launch names it.
+    func testADraftInASessionWhoseLaunchNamedNoServerComesBackOnRelaunch() async throws {
+        let server = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
+        let notes = SavedWorkspace(serverID: server.id, sessionName: "notes")
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("RootModelComposerDrafts-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let drafts = ComposerDraftStore(directory: directory)
+        func harness(printsIdentity: Bool) -> VoiceMuxRootModelHarness {
+            makeRootModelHarness(
+                servers: [server],
+                workspaces: [notes],
+                transportFactory: { target, _, _ in
+                    Self.simulatedTmux(target.workspace.sessionName, printsIdentity: printsIdentity)
+                },
+                composerDraftStore: drafts
+            )
+        }
+
+        let first = harness(printsIdentity: false)
+        try await first.credentialHelper.savePassword("demo-password", for: server.id)
+        await first.model.load()
+        await first.model.connect(to: notes.id)
+        let persistence = try XCTUnwrap(first.model.composerDrafts)
+        let followed = await waitUntil(timeout: 10) { persistence.currentKey != nil }
+        XCTAssertTrue(followed, "the composer has no key to keep the draft under")
+        first.model.composer.draft = "typed in a session the app made"
+        persistence.flush()
+
+        let second = harness(printsIdentity: true)
+        try await second.credentialHelper.savePassword("demo-password", for: server.id)
+        await second.model.load()
+        await second.model.connect(to: notes.id)
+        let restored = await waitUntil(timeout: 10) { second.model.composer.draft == "typed in a session the app made" }
+        XCTAssertTrue(restored, "the draft didn't come back: \(second.model.composer.draft)")
+    }
+
+    private nonisolated static func simulatedTmux(
+        _ sessionName: String, store: SimulatedTmuxServerStore = SimulatedTmuxServerStore(),
+        printsIdentity: Bool, answers: Bool = true
+    ) -> SimulatedTmuxControlTransport {
+        var tmux = SimulatedTmuxServer(windows: [.init(id: 0, index: 0, name: "window-0", panes: [0])])
+        tmux.sessionName = sessionName
+        tmux.store = store
+        tmux.printsIdentityAtStartup = printsIdentity
+        tmux.answersIdentityQuery = answers
+        return SimulatedTmuxControlTransport(server: tmux)
+    }
+}

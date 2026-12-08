@@ -13,6 +13,9 @@ struct TmuxServerIdentity: Equatable, Sendable {
     static let linePrefix = "voicemux-tmux-server"
     /// The tmux format that prints the line's fields.
     static let format = "\(linePrefix) #{pid} #{session_id} #{session_created}"
+    /// Asks tmux over the control channel for the line, for a session the launch script created: it printed none,
+    /// as the session didn't exist yet.
+    static let queryCommand = "display-message -p '\(format)'"
 
     /// The last identity line in `startupOutput`, what the server printed before tmux's control protocol began;
     /// nil when there is none (no tmux server or session yet, or a server older than the formats).

@@ -32,6 +32,10 @@ final class TmuxTerminalSession: ObservableObject {
     /// The tmux path set in Edit Server, nil for Automatic: what a tmux that can't run says depends on it.
     private let tmuxPath: String?
     private var hasBeenReady = false
+    /// The link started without the server's identity, which the launch script prints only for a session that
+    /// exists: one it creates is asked for it once attached (`askTmuxForServerIdentity`).
+    private var linkStartedWithoutServerIdentity = false
+    private var askedTmuxForServerIdentity = false
 
     typealias PaneSurfaceCreator = @MainActor (
         ghostty_app_t,
@@ -213,8 +217,31 @@ final class TmuxTerminalSession: ObservableObject {
     }
 
     private func linkStarted(link started: TmuxSessionLink, server: TmuxServerIdentity?) {
-        guard !isShutDown, link === started, let server else { return }
+        guard !isShutDown, link === started else { return }
+        guard let server else {
+            linkStartedWithoutServerIdentity = true
+            askTmuxForServerIdentity()
+            return
+        }
         serverIdentity = server
+    }
+
+    /// Asks tmux which server and session this is, once, when the launch script didn't say and the session is
+    /// attached: the reply is the line the script prints for a session that exists, so a later attach to this one
+    /// gives the same identity, and the composer's drafts kept under it come back. A reply that doesn't parse (a
+    /// tmux without the formats) leaves none.
+    private func askTmuxForServerIdentity() {
+        guard linkStartedWithoutServerIdentity, !askedTmuxForServerIdentity, serverIdentity == nil,
+              case .ready = state, let controller
+        else { return }
+        askedTmuxForServerIdentity = true
+        Task { [weak self] in
+            let reply = try? await controller.run(TmuxServerIdentity.queryCommand)
+            let server = reply.flatMap { TmuxServerIdentity(line: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            VoiceMuxLog.info(.tmux, "serverIdentity.queried", ["found": server == nil ? 0 : 1])
+            guard let self, !self.isShutDown, self.serverIdentity == nil, let server else { return }
+            self.serverIdentity = server
+        }
     }
 
     private func connectFailed(link failed: TmuxSessionLink, error: any Error) async {
@@ -301,6 +328,7 @@ final class TmuxTerminalSession: ObservableObject {
             Task { await link.stop() }
         case .ready:
             reconcilePresentationActivity()
+            askTmuxForServerIdentity()
         case .attaching, .syncing:
             break
         }
