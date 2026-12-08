@@ -339,6 +339,7 @@ enum FeedbackSendFailure {
 /// device. Sends to the relay, or offers Share when this build has none.
 struct FeedbackSheet: View {
     static let logsFootnote = "Recent app logs, with secrets removed. They can still name servers and sessions."
+    static let publicFootnote = "Reports are posted publicly on GitHub, with the screenshot and any logs. Mark up or remove anything private before sending."
 
     static let thumbnailHeightFraction: CGFloat = 0.2
     private static let thumbnailFallbackHeight: CGFloat = 140
@@ -586,6 +587,11 @@ struct FeedbackSheet: View {
             }
         } header: {
             sectionHeader("Screenshot")
+        } footer: {
+            Text(Self.publicFootnote)
+                .font(VoiceMuxFont.footnote)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                .accessibilityIdentifier("feedback.public")
         }
         .homeListRowSurface()
     }

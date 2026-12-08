@@ -22,6 +22,9 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
 
         XCTAssertTrue(app.descendants(matching: .any)["feedback.sheet"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["feedback.screenshot"].firstMatch.exists, "no screenshot")
+        let publicNote = app.descendants(matching: .any)["feedback.public"].firstMatch
+        XCTAssertTrue(publicNote.exists, "the sheet doesn't say reports are public")
+        XCTAssertTrue(publicNote.label.contains("publicly on GitHub"), publicNote.label)
         let logs = app.switches["feedback.logs"]
         XCTAssertTrue(logs.exists, "no Attach logs toggle")
         XCTAssertEqual(logs.value as? String, "0", "Attach logs is on")
