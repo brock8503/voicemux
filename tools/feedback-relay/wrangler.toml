@@ -5,6 +5,13 @@ compatibility_date = "2026-11-01"
 # GITHUB_TOKEN and RELAY_KEY are Worker secrets, set with
 # `npx wrangler secret put <name>`. Never put them here.
 [vars]
-GITHUB_REPO = "brock8503/voicemux-feedback"
+GITHUB_REPO = "brock8503/voicemux"
 RATE_LIMIT = "5"
 RATE_WINDOW_SECONDS = "3600"
+IP_RATE_LIMIT = "10"
+DAILY_LIMIT = "30"
+
+# Screenshots, long logs and the daily count. Served by this Worker at /files/; the bucket itself stays private.
+[[r2_buckets]]
+binding = "REPORTS"
+bucket_name = "voicemux-reports"

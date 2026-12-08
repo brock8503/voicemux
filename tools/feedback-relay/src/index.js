@@ -4,7 +4,6 @@ const MAX_LOGS_BYTES = 2 * 1024 * 1024;
 const MAX_BODY_CHARS = 60000;
 const BUILD_PATTERN = /^[0-9A-Za-z._-]{1,32}$/;
 const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/;
-const BRANCH = "screenshots";
 
 // Fixed-window counters per device. They live in this isolate only, which is
 // enough to slow down a runaway client.
@@ -42,6 +41,29 @@ function decodedBase64Size(text) {
   return (text.length / 4) * 3 - padding;
 }
 
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const MIN_SIDE = 320;
+const MAX_SIDE = 3000;
+
+// A shake report's screenshot is a PNG the size of a phone screen. Anything else is refused, so the relay
+// can't be used to host arbitrary pictures.
+function looksLikePhoneScreenshot(base64) {
+  let head;
+  try {
+    head = base64ToBytes(base64.slice(0, 32));
+  } catch {
+    return false;
+  }
+  if (head.length < 24) return false;
+  if (!PNG_SIGNATURE.every((byte, i) => head[i] === byte)) return false;
+  if (String.fromCharCode(...head.subarray(12, 16)) !== "IHDR") return false;
+  const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  const width = view.getUint32(16);
+  const height = view.getUint32(20);
+  const inRange = (side) => side >= MIN_SIDE && side <= MAX_SIDE;
+  return inRange(width) && inRange(height);
+}
+
 function validate(payload) {
   if (typeof payload !== "object" || payload === null) return "body must be an object";
   const { deviceId, note, appVersion, build, device, system, screenshot, logs } = payload;
@@ -57,6 +79,7 @@ function validate(payload) {
     if (typeof screenshot !== "string") return "invalid screenshot";
     const size = decodedBase64Size(screenshot);
     if (size === null || size === 0 || size > MAX_SCREENSHOT_BYTES) return "invalid screenshot";
+    if (!looksLikePhoneScreenshot(screenshot)) return "invalid screenshot";
   }
   if (logs !== undefined) {
     if (typeof logs !== "string" || new TextEncoder().encode(logs).length > MAX_LOGS_BYTES) {
@@ -66,15 +89,14 @@ function validate(payload) {
   return null;
 }
 
-function retryAfterSeconds(deviceId, env, nowMs) {
-  const limit = Number(env.RATE_LIMIT) || 5;
+function retryAfterSeconds(key, limit, env, nowMs) {
   const windowMs = (Number(env.RATE_WINDOW_SECONDS) || 3600) * 1000;
   for (const [id, entry] of windows) {
     if (nowMs - entry.start >= windowMs) windows.delete(id);
   }
-  const entry = windows.get(deviceId);
+  const entry = windows.get(key);
   if (!entry) {
-    windows.set(deviceId, { start: nowMs, count: 1 });
+    windows.set(key, { start: nowMs, count: 1 });
     return 0;
   }
   if (entry.count >= limit) {
@@ -115,33 +137,6 @@ function githubClient(env, fetchFn) {
   };
 }
 
-async function ensureBranch(call) {
-  const existing = await call("GET", `/branches/${BRANCH}`);
-  if (existing.ok) return;
-  if (existing.status !== 404) throw new GitHubError(existing.status);
-  const tree = await call("POST", "/git/trees", {
-    tree: [{
-      path: "README.md",
-      mode: "100644",
-      type: "blob",
-      content: "Screenshots and logs attached to shake reports. Safe to prune.\n",
-    }],
-  });
-  if (!tree.ok) throw new GitHubError(tree.status);
-  const commit = await call("POST", "/git/commits", {
-    message: "Start the screenshots branch",
-    tree: tree.data.sha,
-    parents: [],
-  });
-  if (!commit.ok) throw new GitHubError(commit.status);
-  const ref = await call("POST", "/git/refs", {
-    ref: `refs/heads/${BRANCH}`,
-    sha: commit.data.sha,
-  });
-  // A 422 means another request created the branch first.
-  if (!ref.ok && ref.status !== 422) throw new GitHubError(ref.status);
-}
-
 async function ensureLabels(call, names) {
   for (const name of names) {
     if (knownLabels.has(name)) continue;
@@ -166,22 +161,66 @@ function encodePath(path) {
   return path.split("/").map(encodeURIComponent).join("/");
 }
 
-async function putFile(call, path, base64, message) {
-  const result = await call("PUT", `/contents/${encodePath(path)}`, {
-    message,
-    content: base64,
-    branch: BRANCH,
-  });
-  if (!result.ok) throw new GitHubError(result.status);
+class StorageError extends Error {}
+
+// The total number of reports a day across every device, so a leaked relay key can only do bounded damage.
+// Each report leaves a small marker object under reports/<day>/; the count is a list of that prefix.
+async function dailyReportsLeft(env, day) {
+  const limit = Number(env.DAILY_LIMIT) || 30;
+  let listed;
+  try {
+    listed = await env.REPORTS.list({ prefix: `reports/${day}/`, limit });
+  } catch {
+    throw new StorageError();
+  }
+  return limit - listed.objects.length;
 }
 
-function utf8ToBase64(text) {
-  const bytes = new TextEncoder().encode(text);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+function secondsUntilNextDay(nowMs) {
+  const next = new Date(nowMs);
+  next.setUTCHours(24, 0, 0, 0);
+  return Math.max(1, Math.ceil((next.getTime() - nowMs) / 1000));
+}
+
+function base64ToBytes(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+// Puts a report's file in the R2 bucket and returns the URL this Worker serves it at, so the issue can show
+// the picture and link the logs. Deleting the object from the bucket removes it for good.
+async function putObject(env, origin, key, body, contentType) {
+  try {
+    await env.REPORTS.put(key, body, { httpMetadata: { contentType } });
+  } catch {
+    throw new StorageError();
   }
-  return btoa(binary);
+  return `${origin}/files/${encodePath(key)}`;
+}
+
+const FILE_KEY = /^(screenshots|logs)\/\d{4}-\d{2}\/[0-9A-Za-z._-]+\.(png|txt)$/;
+
+async function serveFile(request, env, url) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return json(405, { error: "method not allowed" }, { Allow: "GET, HEAD" });
+  }
+  let key;
+  try {
+    key = decodeURIComponent(url.pathname.slice("/files/".length));
+  } catch {
+    return json(404, { error: "not found" });
+  }
+  if (!env.REPORTS || !FILE_KEY.test(key)) return json(404, { error: "not found" });
+  const object = await env.REPORTS.get(key);
+  if (!object) return json(404, { error: "not found" });
+  const headers = {
+    "Content-Type": key.endsWith(".png") ? "image/png" : "text/plain; charset=utf-8",
+    "Cache-Control": "public, max-age=86400",
+    "X-Content-Type-Options": "nosniff",
+  };
+  return new Response(request.method === "HEAD" ? null : object.body, { status: 200, headers });
 }
 
 function randomSuffix() {
@@ -189,14 +228,17 @@ function randomSuffix() {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// Device fields go in as code spans, so a value can't mention anyone, link anywhere or add markup.
 function escapeCell(text) {
-  return text.replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ");
+  const plain = text.replace(/`/g, "'").replace(/\|/g, "/").replace(/[\r\n]+/g, " ").trim();
+  return plain === "" ? "" : `\`${plain}\``;
 }
 
 function issueTitle(note, build) {
   const first = note.split(/\r?\n/).find((line) => line.trim() !== "");
   if (!first) return `Report from build ${build}`;
-  return first.trim().slice(0, 80);
+  // A zero-width space after @ keeps a title from mentioning anyone.
+  return first.trim().slice(0, 80).replace(/@/g, "@\u200b");
 }
 
 function tailFitting(text, budget) {
@@ -219,21 +261,16 @@ function logsSection(summary, text) {
   return `<details>\n<summary>${summary}</summary>\n\n${ticks}\n${text}\n${ticks}\n</details>\n`;
 }
 
-async function createReport(payload, env, fetchFn, nowMs) {
+async function createReport(payload, env, fetchFn, nowMs, origin) {
   const call = githubClient(env, fetchFn);
-  const repo = env.GITHUB_REPO;
   const iso = new Date(nowMs).toISOString();
   const month = iso.slice(0, 7);
   const stamp = iso.replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   const name = `${payload.build}-${stamp}-${randomSuffix()}`;
 
-  let screenshotPath = null;
-  if (payload.screenshot !== undefined || payload.logs !== undefined) {
-    await ensureBranch(call);
-  }
+  let screenshotURL = null;
   if (payload.screenshot !== undefined) {
-    screenshotPath = `screenshots/${month}/${name}.png`;
-    await putFile(call, screenshotPath, payload.screenshot, `Screenshot for build ${payload.build}`);
+    screenshotURL = await putObject(env, origin, `screenshots/${month}/${name}.png`, base64ToBytes(payload.screenshot), "image/png");
   }
 
   const rows = [
@@ -247,9 +284,7 @@ async function createReport(payload, env, fetchFn, nowMs) {
   head += "| Field | Value |\n| --- | --- |\n";
   for (const [field, value] of rows) head += `| ${field} | ${escapeCell(value)} |\n`;
   head += "\n";
-  if (screenshotPath) {
-    head += `![Screenshot](https://github.com/${repo}/blob/${BRANCH}/${encodePath(screenshotPath)}?raw=true)\n\n`;
-  }
+  if (screenshotURL) head += `![Screenshot](${screenshotURL})\n\n`;
 
   let body = head;
   if (payload.logs !== undefined && payload.logs !== "") {
@@ -257,9 +292,8 @@ async function createReport(payload, env, fetchFn, nowMs) {
     if (whole.length <= MAX_BODY_CHARS) {
       body = whole;
     } else {
-      const logsPath = `logs/${month}/${name}.txt`;
-      await putFile(call, logsPath, utf8ToBase64(payload.logs), `Logs for build ${payload.build}`);
-      const link = `[Full logs](https://github.com/${repo}/blob/${BRANCH}/${encodePath(logsPath)})\n\n`;
+      const logsURL = await putObject(env, origin, `logs/${month}/${name}.txt`, payload.logs, "text/plain; charset=utf-8");
+      const link = `[Full logs](${logsURL})\n\n`;
       const frame = logsSection("Log tail", "").length;
       // The slack covers a longer fence if the tail contains backticks.
       const budget = MAX_BODY_CHARS - head.length - link.length - frame - 200;
@@ -275,15 +309,21 @@ async function createReport(payload, env, fetchFn, nowMs) {
     labels,
   });
   if (!issue.ok) throw new GitHubError(issue.status);
+  try {
+    await env.REPORTS.put(`reports/${iso.slice(0, 10)}/${name}`, String(issue.data.number));
+  } catch {
+    console.error("count_mark_failed");
+  }
   return { issue: issue.data.html_url, number: issue.data.number };
 }
 
 export async function handle(request, env, { fetch: fetchFn = fetch, now = Date.now } = {}) {
   const url = new URL(request.url);
+  if (url.pathname.startsWith("/files/")) return serveFile(request, env, url);
   if (url.pathname !== "/report") return json(404, { error: "not found" });
   if (request.method !== "POST") return json(405, { error: "method not allowed" }, { Allow: "POST" });
 
-  if (!env.GITHUB_TOKEN || !env.RELAY_KEY || !env.GITHUB_REPO) {
+  if (!env.GITHUB_TOKEN || !env.RELAY_KEY || !env.GITHUB_REPO || !env.REPORTS) {
     return json(500, { error: "not configured" });
   }
   if (!keysMatch(request.headers.get("X-Relay-Key") ?? "", env.RELAY_KEY)) {
@@ -300,16 +340,33 @@ export async function handle(request, env, { fetch: fetchFn = fetch, now = Date.
   if (problem) return json(400, { error: problem });
 
   const nowMs = now();
-  const retryAfter = retryAfterSeconds(payload.deviceId, env, nowMs);
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  const retryAfter = Math.max(
+    retryAfterSeconds(`device:${payload.deviceId}`, Number(env.RATE_LIMIT) || 5, env, nowMs),
+    retryAfterSeconds(`ip:${ip}`, Number(env.IP_RATE_LIMIT) || 10, env, nowMs),
+  );
   if (retryAfter > 0) {
     return json(429, { error: "rate limited" }, { "Retry-After": String(retryAfter) });
   }
+  try {
+    if ((await dailyReportsLeft(env, new Date(nowMs).toISOString().slice(0, 10))) <= 0) {
+      console.error("daily_limit_reached");
+      return json(429, { error: "daily limit reached" }, { "Retry-After": String(secondsUntilNextDay(nowMs)) });
+    }
+  } catch {
+    console.error("storage_failed");
+    return json(502, { error: "storage failed" });
+  }
 
   try {
-    const result = await createReport(payload, env, fetchFn, nowMs);
+    const result = await createReport(payload, env, fetchFn, nowMs, url.origin);
     console.log("report_created");
     return json(201, result);
   } catch (error) {
+    if (error instanceof StorageError) {
+      console.error("storage_failed");
+      return json(502, { error: "storage failed" });
+    }
     if (error instanceof GitHubError) {
       console.error("github_failed", error.status);
       return json(502, { error: "github failed", status: error.status });
