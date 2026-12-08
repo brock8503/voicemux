@@ -1284,7 +1284,8 @@ private struct TerminalNavigationSwipeModifier: ViewModifier {
             .foregroundStyle(VoiceMuxAccent.onFill)
             .frame(width: TerminalNavigationSwipe.editWidth)
             .frame(maxHeight: .infinity)
-            .background(VoiceMuxAccent.fill)
+            // Square, as the row's highlight is: a bare color would take the menu card's rounded shape.
+            .background { Rectangle().fill(VoiceMuxAccent.fill) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1441,8 +1442,11 @@ private struct TerminalNavigationRow: View {
             .accessibilityIdentifier(identifier)
         }
         .fixedSize(horizontal: false, vertical: true)
-        // The session, window and pane the user is on.
-        .background(isCurrent && highlightsCurrent ? Color.accentColor.opacity(0.14) : Color.clear)
+        // The session, window and pane the user is on, square to the menu's edges: a bare color takes the
+        // container's shape, and the menu's backing and glass make that its rounded card.
+        .background {
+            if isCurrent && highlightsCurrent { Rectangle().fill(Color.accentColor.opacity(0.14)) }
+        }
         .background { if isCurrent { Color.clear.id(Self.currentAnchor) } }
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.45)
