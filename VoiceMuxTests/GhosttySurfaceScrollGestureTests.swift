@@ -326,8 +326,9 @@ final class GhosttySurfaceScrollGestureTests: XCTestCase {
     /// Mid-drag at the bottom, the document is laid out from the frame on screen's scroll state, so rows a streamed
     /// line pushes into the history enter it with the frame that shows them: not before, when Ghostty's state has them
     /// first (the old picture moved a row against the drag for a frame, soak #3/#4), and not after, when the renderer
-    /// drew them before the state was read again (the new picture did). Anything else is the live state: no frame's
-    /// scroll to go by, a viewport up in the history (its rows keep their numbers), or a resize.
+    /// drew them before the state was read again (the new picture did), and not with a viewport the drag just set up in
+    /// the history while the bottom's frame is still on screen (the seam jumped by a burst of lines). Anything else is
+    /// the live state: no frame's scroll to go by, a frame of the history (its rows keep their numbers), or a resize.
     func testADragsDocumentTakesRowsPushedIntoTheHistoryWithTheFrameThatShowsThem() {
         let shown = GhosttySurfaceScrollState(total: 600, offset: 550, len: 50, cellOffset: 0)
         let grown = GhosttySurfaceScrollState(total: 601, offset: 551, len: 50, cellOffset: 0)
@@ -338,8 +339,12 @@ final class GhosttySurfaceScrollGestureTests: XCTestCase {
         XCTAssertEqual(GhosttyPaneScrollGeometry.dragState(live: grown, shownFrame: grown), grown)
         XCTAssertEqual(GhosttyPaneScrollGeometry.dragState(live: grown, shownFrame: nil), grown)
 
-        let upInTheHistory = GhosttySurfaceScrollState(total: 601, offset: 300, len: 50, cellOffset: 0.25)
-        XCTAssertEqual(GhosttyPaneScrollGeometry.dragState(live: upInTheHistory, shownFrame: shown), upInTheHistory)
+        // The drag just set the viewport up into the history and the frame on screen is still the bottom's: the seam
+        // between the grid and the history stays where that frame puts it, not where a burst of lines the frame
+        // doesn't show yet would.
+        let upInTheHistory = GhosttySurfaceScrollState(total: 607, offset: 540, len: 50, cellOffset: 0.25)
+        XCTAssertEqual(GhosttyPaneScrollGeometry.dragState(live: upInTheHistory, shownFrame: shown), shown,
+                       "the seam moved with lines the frame on screen doesn't show")
         let resized = GhosttySurfaceScrollState(total: 601, offset: 561, len: 40, cellOffset: 0)
         XCTAssertEqual(GhosttyPaneScrollGeometry.dragState(live: resized, shownFrame: shown), resized)
         let shownUp = GhosttySurfaceScrollState(total: 600, offset: 500, len: 50, cellOffset: 0)

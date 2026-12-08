@@ -15,16 +15,17 @@ struct GhosttyPaneScrollPosition: Equatable {
 
 enum GhosttyPaneScrollGeometry {
     /// The scroll state a drag's document is laid out from: the frame on screen's (`shownFrame`, the kit's
-    /// `GhosttyFrameRows.scroll`) while it and Ghostty's `live` state are both at their bottom, so rows pushed into
-    /// the history enter the document with the frame that shows them. From the live state they came a frame early
-    /// when the state had them first, or a frame late when the renderer drew them before the state was read again,
-    /// and either way the picture moved a row against the drag for a frame (soak #3/#4). Otherwise `live`: no frame's
-    /// scroll, a viewport up in the history (whose rows keep their numbers), or a resize.
+    /// `GhosttyFrameRows.scroll`) while that frame shows the bottom, so rows pushed into the history enter the
+    /// document with the frame that shows them. From the live state they came a frame early when the state had them
+    /// first, or a frame late when the renderer drew them before the state was read again, and either way the picture
+    /// moved a row against the drag for a frame (soak #3/#4). So too as the drag crosses from the grid into the
+    /// history: its viewport set is live at once, but the bottom's frame is still on screen, and a burst of lines that
+    /// frame doesn't show moved the seam between them by the whole burst. Otherwise `live`: no frame's scroll, a frame
+    /// of the history (whose rows keep their numbers), or a resize.
     static func dragState(
         live: GhosttySurfaceScrollState, shownFrame: GhosttySurfaceScrollState?
     ) -> GhosttySurfaceScrollState {
-        guard let frame = shownFrame, frame.len == live.len, live.offset >= live.maxRow, frame.offset >= frame.maxRow
-        else { return live }
+        guard let frame = shownFrame, frame.len == live.len, frame.offset >= frame.maxRow else { return live }
         return frame
     }
 
