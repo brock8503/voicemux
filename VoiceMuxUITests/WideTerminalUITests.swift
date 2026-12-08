@@ -201,6 +201,25 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertLessThan(cursorX, width, "the cursor is right of the view: \(cursorX) at \(shown)")
     }
 
+    /// Panning shows the position bar, and it fades away once the window rests.
+    @MainActor
+    func testThePositionBarShowsWhilePanningThenFades() throws {
+        launch(widthPercent: 150)
+        _ = try waitForPan { $0.maxOffset > 0 }
+        let bar = element("terminal.pan.indicator")
+
+        // The bar stays for under a second after the pan stops, so the drag is one press that ends at once and
+        // the lookup follows it straight away.
+        let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.4))
+        start.press(
+            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -150, dy: 0)),
+            withVelocity: .slow, thenHoldForDuration: 0
+        )
+        attachScreenshot("position-bar")
+        XCTAssertTrue(bar.exists || bar.waitForExistence(timeout: 1), "the position bar didn't show while panning")
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "the position bar didn't fade away")
+    }
+
     // MARK: Launch
 
     /// Opens the seeded session on the simulated server, which follows the app's size, at the terminal width

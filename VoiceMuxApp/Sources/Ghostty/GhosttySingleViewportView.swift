@@ -190,6 +190,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         didSet {
             guard coverHeight != oldValue else { return }
             coverChangedAt = CACurrentMediaTime()
+            placePanIndicator()
             UIView.performWithoutAnimation {
                 for container in containersBySurfaceID.values {
                     updateCover(of: container, frame: container.frame)
@@ -220,6 +221,10 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     private var panSurfaceID: UUID?
     /// The pan's offset the panes were last laid out at, which their frames include.
     private var laidOutPanOffset: CGFloat = 0
+    /// The bar that shows where the window is panned to while it moves (`updatePanIndicator`).
+    private let panIndicator = GhosttyHorizontalPanIndicatorView()
+    /// The pan's offset the bar last showed.
+    private var indicatedPanOffset: CGFloat = 0
     /// The surface whose input the pan follows the cursor after (`onInputSent`): the focused pane's.
     private weak var inputSurface: GhosttyManagedSurface?
     /// The scale the panes were last fitted at (`noteFitScale`).
@@ -378,6 +383,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         clipsToBounds = false
         addSubview(linesView)
         addSubview(outlineView)
+        addSubview(panIndicator)
         NotificationCenter.default.addObserver(
             self, selector: #selector(bottomOverscanDidChange),
             name: TerminalBottomOverscan.didChange, object: nil
@@ -564,6 +570,32 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         super.layoutSubviews()
         layoutVisibleSurfaces()
         layoutSelectionHandles()
+        updatePanIndicator()
+    }
+
+    /// Shows the position bar on a change of the pan's offset; at the screen's width there is nothing to show.
+    private func updatePanIndicator() {
+        placePanIndicator()
+        guard widthFactor > 1, horizontalPan.maxOffset > 0 else {
+            indicatedPanOffset = horizontalPan.offset
+            panIndicator.dismiss()
+            return
+        }
+        guard horizontalPan.offset != indicatedPanOffset else { return }
+        indicatedPanOffset = horizontalPan.offset
+        panIndicator.show(shown: horizontalPan.shownFraction(viewWidth: bounds.width), widthFactor: widthFactor)
+    }
+
+    /// The bar sits just above the cover, inset like the toolbars, and rises and falls with it.
+    private func placePanIndicator() {
+        let inset: CGFloat = 16
+        let height = GhosttyHorizontalPanIndicatorView.height
+        panIndicator.frame = CGRect(
+            x: bounds.minX + inset,
+            y: bounds.maxY - coverHeight - 12 - height,
+            width: max(0, bounds.width - 2 * inset),
+            height: height
+        )
     }
 
     private func syncVisibleSurfaces() {
@@ -625,6 +657,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
                 addSubview(container)
             }
         }
+        insertSubview(panIndicator, belowSubview: startSelectionHandle)
         bringSubviewToFront(startSelectionHandle)
         bringSubviewToFront(endSelectionHandle)
     }
