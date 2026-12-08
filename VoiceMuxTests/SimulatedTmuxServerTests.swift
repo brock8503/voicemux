@@ -46,6 +46,15 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertEqual(answer, "%begin 1 2 1\n3.1\n%end 1 2 1\n%begin 1 3 1\n%end 1 3 1\n")
     }
 
+    func testClientQueriesAgreeOnThisClientsNameAndSession() {
+        var tmux = server()
+        XCTAssertEqual(tmux.answer("display-message -p '#{client_name}'"), "%begin 1 2 1\n/dev/pts/0\n%end 1 2 1\n")
+        let own = tmux.answer("display-message -p '#{client_name}\t#{session_id}'")
+        XCTAssertEqual(own, "%begin 1 3 1\n/dev/pts/0\t$42\n%end 1 3 1\n")
+        let listed = tmux.answer("list-clients -F '#{client_name}\t#{session_id}'")
+        XCTAssertEqual(listed, "%begin 1 4 1\n/dev/pts/0\t$42\n%end 1 4 1\n")
+    }
+
     func testListsWindowsAndIndexes() {
         var tmux = server()
         let windows = tmux.answer("list-windows -F '#{session_id} #{window_id} #{window_active} #{pane_id} #{window_width} #{window_height} #{window_layout} #{window_visible_layout} #{window_name}'")

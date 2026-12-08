@@ -780,6 +780,12 @@ struct SimulatedTmuxServer: Sendable {
         case "display-message" where command.contains("#{@voicemux-rev}"):
             // The plugin's revision, which never changes: the options are read once, on attach.
             return ("", "1\n")
+        case "display-message" where command.contains("#{client_name}") && command.contains("#{session_id}"):
+            // The menu's own client and session, as the other-clients query reads them.
+            return ("", "\(clientName)\t$42\n")
+        case "list-clients" where command.contains("#{client_name}") && command.contains("#{session_id}"):
+            // Only this client is attached.
+            return ("", "\(clientName)\t$42\n")
         case "display-message" where command.contains("#{client_name}"):
             return ("", clientName + "\n")
         case "set-environment" where words.count >= 4 && words[1] == "-g":

@@ -435,7 +435,9 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     // MARK: Command failures
 
     private func presentCommandFailure(for request: TmuxSessionController.Request) {
-        commandFailure.presentFailure("tmux: \(Self.failureLabel(for: request)) failed")
+        let label = Self.failureLabel(for: request)
+        VoiceMuxLog.error(.tmux, "command.failed", ["request": label])
+        commandFailure.presentFailure("tmux: \(label) failed")
     }
 
     private static func failureLabel(for request: TmuxSessionController.Request) -> String {
@@ -452,6 +454,11 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
         case .copyMode: "copy mode"
         case .setClientSize: "resize"
         case .sendInput: "input"
+        case .joinPane: "move pane"
+        case .moveWindow: "move window"
+        case .swapWindow: "swap windows"
+        case .selectLayout: "layout"
+        case .renamePane: "rename pane"
         }
     }
 }

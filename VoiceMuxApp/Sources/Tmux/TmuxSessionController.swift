@@ -126,6 +126,20 @@ final class TmuxSessionController: @unchecked Sendable {
         case copyMode
         case setClientSize
         case sendInput
+        case joinPane
+        case moveWindow
+        case swapWindow
+        case selectLayout
+        case renamePane
+    }
+
+    /// tmux's built-in layouts, by the names `select-layout` takes.
+    enum LayoutPreset: String, CaseIterable, Sendable {
+        case evenHorizontal = "even-horizontal"
+        case evenVertical = "even-vertical"
+        case mainHorizontal = "main-horizontal"
+        case mainVertical = "main-vertical"
+        case tiled
     }
 
     enum SplitDirection: Sendable {
@@ -1770,6 +1784,51 @@ final class TmuxSessionController: @unchecked Sendable {
         return true
     }
 
+    /// Moves `paneID` beside `besidePaneID`, joining that pane's window. `-d` keeps the client on its window.
+    func requestJoinPane(paneID: TmuxPaneID, besidePaneID: TmuxPaneID) {
+        let command = "join-pane -d -s %\(paneID.rawValue) -t %\(besidePaneID.rawValue)"
+        queue.async { [self] in
+            enqueueOnWriter(command: command, request: .joinPane)
+        }
+    }
+
+    /// Moves `windowID` to window number `index` in this session. `-d` keeps the client on its window.
+    func requestMoveWindow(windowID: TmuxWindowID, toIndex index: Int) {
+        let command = "move-window -d -s @\(windowID.rawValue) -t :\(index)"
+        queue.async { [self] in
+            enqueueOnWriter(command: command, request: .moveWindow)
+        }
+    }
+
+    /// Swaps two windows' places. `-d` keeps the client on the window it is on.
+    func requestSwapWindows(windowID: TmuxWindowID, with other: TmuxWindowID) {
+        let command = "swap-window -d -s @\(windowID.rawValue) -t @\(other.rawValue)"
+        queue.async { [self] in
+            enqueueOnWriter(command: command, request: .swapWindow)
+        }
+    }
+
+    func requestSelectLayout(windowID: TmuxWindowID, layout: LayoutPreset) {
+        let command = "select-layout -t @\(windowID.rawValue) \(layout.rawValue)"
+        queue.async { [self] in
+            enqueueOnWriter(command: command, request: .selectLayout)
+        }
+    }
+
+    /// Titles `paneID`. False, with nothing sent, for a name that can't be one tmux word on one line.
+    @discardableResult
+    func requestRenamePane(paneID: TmuxPaneID, name: String) -> Bool {
+        guard Self.isValidWindowName(name) else {
+            VoiceMuxLog.info(.tmux, "renamePane.refused")
+            return false
+        }
+        let command = "select-pane -t %\(paneID.rawValue) -T \(Self.literalName(name))"
+        queue.async { [self] in
+            enqueueOnWriter(command: command, request: .renamePane)
+        }
+        return true
+    }
+
     /// `name` as one single-quoted tmux word that names exactly `name`: tmux expands formats in a
     /// window name, so each `#` is doubled, which also keeps a `#()` job from running.
     static func literalName(_ name: String) -> String {
@@ -2057,6 +2116,47 @@ final class TmuxSessionController: @unchecked Sendable {
         }
         let quoted = name.replacingOccurrences(of: "'", with: #"'\''"#)
         _ = try await run("kill-session -t '=\(quoted)'")
+    }
+
+    /// Renames the session this client is attached to, and returns the name tmux gave it: tmux may
+    /// change characters it can't keep (`.` and `:` become `_`). Throws `.invalidCommand`, with nothing
+    /// sent, for a name that can't be one tmux word on one line.
+    func renameSession(to name: String) async throws -> String {
+        guard Self.isValidWindowName(name) else { throw TmuxCommandError.invalidCommand }
+        _ = try await run("rename-session -- \(Self.literalName(name))")
+        return try await run("display-message -p '#{session_name}'").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The names of the other clients attached to this client's session.
+    func otherClientNames() async throws -> [String] {
+        let own = try await run("display-message -p '#{client_name}\t#{session_id}'")
+        guard let (ownName, ownSession) = Self.clientAndSession(own.split(whereSeparator: \.isNewline).first) else {
+            return []
+        }
+        let listing = try await run("list-clients -F '#{client_name}\t#{session_id}'")
+        return listing.split(whereSeparator: \.isNewline).compactMap { line in
+            guard let (name, session) = Self.clientAndSession(line),
+                  session == ownSession, name != ownName
+            else { return nil }
+            return name
+        }
+    }
+
+    private static func clientAndSession(_ line: Substring?) -> (String, String)? {
+        guard let line else { return nil }
+        let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
+        guard fields.count == 2, !fields[0].isEmpty, !fields[1].isEmpty else { return nil }
+        return (String(fields[0]), String(fields[1]))
+    }
+
+    /// Detaches the client called exactly `name`. The name is a target, so it is single-quoted with a
+    /// quote in it written `'\''` and `#` stays as it is; an empty one or one holding a line break is rejected.
+    func detachClient(named name: String) async throws {
+        guard !name.isEmpty, !name.contains(where: \.isNewline) else {
+            throw TmuxCommandError.invalidCommand
+        }
+        let quoted = name.replacingOccurrences(of: "'", with: #"'\''"#)
+        _ = try await run("detach-client -t '\(quoted)'")
     }
 
     /// The id (`$N`) of the session this client is attached to.
@@ -2443,9 +2543,10 @@ final class TmuxSessionController: @unchecked Sendable {
     private func requestMutatesTopology(_ request: Request) -> Bool {
         switch request {
         case .newWindow, .splitPane, .closePane, .closeWindow,
-             .selectWindow, .selectPane, .zoomPane:
+             .selectWindow, .selectPane, .zoomPane, .joinPane, .selectLayout:
             true
-        case .copyMode, .setClientSize, .sendInput, .renameWindow, .resizePane:
+        case .copyMode, .setClientSize, .sendInput, .renameWindow, .resizePane,
+             .moveWindow, .swapWindow, .renamePane:
             false
         }
     }

@@ -706,6 +706,18 @@ final class TmuxTerminalSession: ObservableObject {
         try await link.controller.killSession(named: name)
     }
 
+    func renameSession(to name: String) async throws -> String {
+        try await link.controller.renameSession(to: name)
+    }
+
+    func otherClientNames() async throws -> [String] {
+        try await link.controller.otherClientNames()
+    }
+
+    func detachClient(named name: String) async throws {
+        try await link.controller.detachClient(named: name)
+    }
+
     func windowIndexes() async throws -> [TmuxWindowID: Int] {
         try await link.controller.windowIndexes()
     }

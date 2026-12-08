@@ -40,6 +40,95 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
         XCTAssertEqual(h.recorder.takeStrings(), [#"rename-window -t @0 -- 'it'\''s ##(rm)'"# + "\n"])
     }
 
+    // MARK: Menu commands
+
+    private func expectWrite(_ h: ReadyControllerHarness, _ expected: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+        try await waitUntil("not written") { h.recorder.hasWrites }
+        XCTAssertEqual(h.recorder.takeStrings(), [expected], file: file, line: line)
+    }
+
+    func testJoinPaneSendsTheSourceBesideTheTarget() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        h.controller.requestJoinPane(paneID: 1, besidePaneID: 2)
+        try await expectWrite(h, "join-pane -d -s %1 -t %2\n")
+    }
+
+    func testMoveWindowTargetsTheIndexInThisSession() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        h.controller.requestMoveWindow(windowID: 0, toIndex: 7)
+        try await expectWrite(h, "move-window -d -s @0 -t :7\n")
+    }
+
+    func testSwapWindowsKeepsTheCurrentWindow() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        h.controller.requestSwapWindows(windowID: 0, with: 3)
+        try await expectWrite(h, "swap-window -d -s @0 -t @3\n")
+    }
+
+    func testSelectLayoutSendsEachPresetsTmuxName() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        for preset in TmuxSessionController.LayoutPreset.allCases {
+            h.controller.requestSelectLayout(windowID: 0, layout: preset)
+            try await expectWrite(h, "select-layout -t @0 \(preset.rawValue)\n")
+        }
+    }
+
+    func testRenamePaneQuotesAndDoublesHashes() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        XCTAssertTrue(h.controller.requestRenamePane(paneID: 1, name: "it's #(rm)"))
+        try await expectWrite(h, #"select-pane -t %1 -T 'it'\''s ##(rm)'"# + "\n")
+        XCTAssertFalse(h.controller.requestRenamePane(paneID: 1, name: "x\u{1B}"))
+        await drain(h.controller)
+        XCTAssertFalse(h.recorder.hasWrites)
+    }
+
+    func testRenameSessionReadsBackTmuxsName() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        var n = h.nextCommandNumber
+        let reply = Task { try await h.controller.renameSession(to: "a.b") }
+        try await expectWrite(h, "rename-session -- 'a.b'\n")
+        h.controller.pump(Data(responseBlock(commandNumber: &n, body: "").utf8))
+        try await expectWrite(h, "display-message -p '#{session_name}'\n")
+        h.controller.pump(Data(responseBlock(commandNumber: &n, body: "a_b\n").utf8))
+        let name = try await withTimeout { try await reply.value }
+        XCTAssertEqual(name, "a_b")
+    }
+
+    func testRenameSessionRefusesControlCharactersUnsent() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        let controller = h.controller
+        for name in ["x\ny", ""] {
+            await XCTAssertThrowsErrorAsync(try await controller.renameSession(to: name)) {
+                XCTAssertEqual($0 as? TmuxCommandError, .invalidCommand)
+            }
+        }
+        await drain(h.controller)
+        XCTAssertFalse(h.recorder.hasWrites)
+    }
+
+    func testOtherClientNamesKeepsOnlyThisSessionsOthers() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        var n = h.nextCommandNumber
+        let reply = Task { try await h.controller.otherClientNames() }
+        try await expectWrite(h, "display-message -p '#{client_name}\t#{session_id}'\n")
+        h.controller.pump(Data(responseBlock(commandNumber: &n, body: "/dev/pts/0\t$1\n").utf8))
+        try await expectWrite(h, "list-clients -F '#{client_name}\t#{session_id}'\n")
+        h.controller.pump(Data(responseBlock(
+            commandNumber: &n, body: "/dev/pts/0\t$1\n/dev/pts/3\t$1\n/dev/pts/4\t$2\n"
+        ).utf8))
+        let names = try await withTimeout { try await reply.value }
+        XCTAssertEqual(names, ["/dev/pts/3"])
+    }
+
+    func testDetachClientQuotesTheTarget() async throws {
+        let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
+        var n = h.nextCommandNumber
+        let reply = Task { try await h.controller.detachClient(named: "/dev/it's") }
+        try await expectWrite(h, #"detach-client -t '/dev/it'\''s'"# + "\n")
+        h.controller.pump(Data(responseBlock(commandNumber: &n, body: "").utf8))
+        try await withTimeout { try await reply.value }
+    }
+
     /// tmux reads its flags after taking the quotes away, so a name starting with `-` would be a flag
     /// ("unknown flag -x" from tmux 3.6a) without `--` before it.
     func testRenameToANameStartingWithADashEndsTheFlags() async throws {
