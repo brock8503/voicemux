@@ -157,14 +157,10 @@ final class ComposerSuggestionBar: UIInputView {
     }
 
     /// The words, as the keys write theirs.
-    private static let ink = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? .white : .black
-    }
+    private static let ink = ComposerKeyboardColors.ink
 
     /// The hairlines between slots.
-    private static let divider = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.16) : UIColor(white: 0, alpha: 0.14)
-    }
+    private static let divider = ComposerKeyboardColors.hairline
 
     /// A slot under a finger: a key's colour, as if a key lit up.
     private static let pressed = ComposerKeyboardColors.key
@@ -267,6 +263,16 @@ private final class ComposerSuggestionScrollView: UIScrollView {
 
 /// The system keyboard's colours, as its background and its keys draw them, dark and light.
 enum ComposerKeyboardColors {
+    /// Words and glyphs, as the keys write theirs.
+    static let ink = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? .white : .black
+    }
+
+    /// A faint line or track on the keyboard's background, such as the hairlines between slots.
+    static let hairline = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.16) : UIColor(white: 0, alpha: 0.14)
+    }
+
     /// Behind the keys.
     static let background = UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(voicemuxHex: 0x222327) : UIColor(voicemuxHex: 0xDDE0E5)

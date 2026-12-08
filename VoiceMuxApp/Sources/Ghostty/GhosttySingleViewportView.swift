@@ -484,7 +484,12 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         // The first pane a viewport shows keeps the pan, so the kept terminal appearing over a reconnect shows the
         // window where the screen had it.
         if let focused = projection.focusedSurfaceID, focused != panSurfaceID {
-            if panSurfaceID != nil { horizontalPan.reset() }
+            if panSurfaceID != nil {
+                // The user didn't pan, so the bar stays out of this move.
+                horizontalPan.reset()
+                indicatedPanOffset = 0
+                panIndicator.dismiss()
+            }
             panSurfaceID = focused
         }
         self.projection = projection

@@ -38,6 +38,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
 
         let pan = try readPan()
         attachScreenshot("the-screens-width")
+        XCTAssertFalse(element("terminal.pan.indicator").exists, "the position bar showed at 100%")
         XCTAssertEqual(pan.offset, 0, "the window panned at 100%: \(pan)")
         XCTAssertEqual(pan.maxOffset, 0, "the window can pan at 100%: \(pan)")
     }
@@ -208,15 +209,20 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         _ = try waitForPan { $0.maxOffset > 0 }
         let bar = element("terminal.pan.indicator")
 
-        // The bar stays for under a second after the pan stops, so the drag is one press that ends at once and
-        // the lookup follows it straight away.
-        let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.4))
-        start.press(
-            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -150, dy: 0)),
-            withVelocity: .slow, thenHoldForDuration: 0
-        )
-        attachScreenshot("position-bar")
-        XCTAssertTrue(bar.exists || bar.waitForExistence(timeout: 1), "the position bar didn't show while panning")
+        // The bar stays for under a second after the pan changes, and a lookup under load can take that long,
+        // so the drags alternate until one is followed by a sighting of the bar.
+        var seen = false
+        for attempt in 0..<6 where !seen {
+            let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+            let dx: CGFloat = attempt.isMultiple(of: 2) ? -100 : 100
+            start.press(
+                forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: 0)),
+                withVelocity: .slow, thenHoldForDuration: 0
+            )
+            seen = bar.exists
+            if seen { attachScreenshot("position-bar") }
+        }
+        XCTAssertTrue(seen, "the position bar didn't show while panning")
         XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "the position bar didn't fade away")
     }
 

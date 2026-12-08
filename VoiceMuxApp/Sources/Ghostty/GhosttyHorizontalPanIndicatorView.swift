@@ -41,7 +41,7 @@ final class GhosttyHorizontalPanIndicatorView: UIView {
         alpha = 0
         layer.addSublayer(trackLayer)
         layer.addSublayer(thumbLayer)
-        label.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        label.font = VoiceMuxFont.uiFixed(11)
         label.textAlignment = .right
         addSubview(label)
         trackLayer.cornerRadius = Self.trackHeight / 2
@@ -73,6 +73,7 @@ final class GhosttyHorizontalPanIndicatorView: UIView {
 
     /// Takes the bar away at once, and stops any fade that is due.
     func dismiss() {
+        guard !isHidden || fadeWork != nil else { return }
         fadeWork?.cancel()
         fadeWork = nil
         layer.removeAllAnimations()
@@ -114,11 +115,10 @@ final class GhosttyHorizontalPanIndicatorView: UIView {
 #endif
     }
 
-    /// Light ink on a dark theme and dark on a light one, as the composer's chrome, so it reads on both.
+    /// The keyboard chrome's ink and hairline, light on a dark theme and dark on a light one, so it reads on both.
     private func updateColors() {
-        let dark = traitCollection.userInterfaceStyle == .dark
-        trackLayer.backgroundColor = (dark ? UIColor(white: 1, alpha: 0.16) : UIColor(white: 0, alpha: 0.14)).cgColor
-        thumbLayer.backgroundColor = (dark ? UIColor(white: 1, alpha: 0.7) : UIColor(white: 0, alpha: 0.55)).cgColor
-        label.textColor = dark ? UIColor(white: 1, alpha: 0.7) : UIColor(white: 0, alpha: 0.6)
+        trackLayer.backgroundColor = ComposerKeyboardColors.hairline.resolvedColor(with: traitCollection).cgColor
+        thumbLayer.backgroundColor = ComposerKeyboardColors.ink.withAlphaComponent(0.6).resolvedColor(with: traitCollection).cgColor
+        label.textColor = ComposerKeyboardColors.ink.withAlphaComponent(0.6)
     }
 }
