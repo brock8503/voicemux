@@ -416,6 +416,80 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         await model.stop()
     }
 
+    /// A new terminal width sends tmux the widened columns once, through the settling wait; the rows stay.
+    func testAWidthChangeResendsTheColumnsOnce() async throws {
+        let transport = ForegroundInactiveTransport(isActive: true)
+        let clock = ManualClientSizeClock()
+        let target = makeTarget()
+        let model = TmuxScreenModel(
+            target: target,
+            sessionInstanceID: UUID(),
+            transportFactory: { _ in transport },
+            onRuntimeStateChange: { _ in },
+            clientSizeScheduler: clock.scheduler
+        )
+        defer {
+            Task { @MainActor in
+                await model.stop()
+            }
+        }
+        model.tallScreenEnabled = true
+        var sent: [TmuxSessionController.ClientSize] = []
+        model.onClientSizeSent = { sent.append($0) }
+        model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 756), scale: 3)
+        try await waitUntil("transport did not start") {
+            await transport.didStart()
+        }
+        try await settleSinglePane(model, clock)
+        let before = try XCTUnwrap(model.clientSizePolicy).clientSize
+        let measuredColumns = UInt32(try XCTUnwrap(model.screenColumns))
+        XCTAssertEqual(before.cols, measuredColumns)
+        sent = []
+
+        var settings = target.terminalSettings
+        settings.terminalWidthPercent = 150
+        try model.applyTerminalSettings(settings)
+        clock.advance(by: 1)
+        try model.applyTerminalSettings(settings)
+        clock.advance(by: 1)
+
+        XCTAssertEqual(sent.map(\.cols), [measuredColumns * 150 / 100])
+        XCTAssertEqual(sent.map(\.rows), [before.rows])
+        XCTAssertEqual(model.screenColumns, Int(measuredColumns), "the screen's columns were widened")
+        await model.stop()
+    }
+
+    /// At a wider terminal the attach already asks tmux for the widened columns, its pixel width scaled with them.
+    func testTheFirstConnectGoesOutAtTheWidenedColumns() async throws {
+        let transport = ForegroundInactiveTransport(isActive: true)
+        var settings = TerminalSettings.default
+        settings.terminalWidthPercent = 150
+        let model = TmuxScreenModel(
+            target: makeTarget(terminalSettings: settings),
+            sessionInstanceID: UUID(),
+            transportFactory: { _ in transport },
+            onRuntimeStateChange: { _ in }
+        )
+        defer {
+            Task { @MainActor in
+                await model.stop()
+            }
+        }
+        model.tallScreenEnabled = false
+        model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 756), scale: 3)
+        try await waitUntil("transport did not start after viewport report") {
+            await transport.didStart()
+        }
+        let started = await transport.startedViewport()
+        let viewport = try XCTUnwrap(started)
+        let screenColumns = try XCTUnwrap(model.screenColumns)
+        XCTAssertEqual(Int(viewport.columns), screenColumns * 150 / 100)
+        XCTAssertEqual(Int(viewport.pixelWidth), 1260 * Int(viewport.columns) / screenColumns)
+        XCTAssertEqual(viewport.pixelHeight, 2268, "the rows' pixel height changed")
+        XCTAssertEqual(UInt32(viewport.rows), try XCTUnwrap(model.clientSizePolicy).visibleRows)
+        await model.stop()
+    }
+
     /// Turning "Tall terminal" off in Settings sends tmux the rows shown, once; turning it back on, the tall rows.
     func testTurningTheTallTerminalOffSendsTheRowsShownOnce() async throws {
         let transport = ForegroundInactiveTransport(isActive: true)
@@ -841,7 +915,7 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         XCTFail(failureMessage)
     }
 
-    private func makeTarget() -> SessionTarget {
+    private func makeTarget(terminalSettings: TerminalSettings = .default) -> SessionTarget {
         let server = SavedServer(
             displayName: "Build Host",
             host: "build.example.test",
@@ -856,7 +930,8 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
                 password: "secret",
                 identityID: server.identityID,
                 displayLabel: server.displayName
-            )
+            ),
+            terminalSettings: terminalSettings
         )
     }
 

@@ -119,6 +119,8 @@ final class TmuxScreenModel: ObservableObject {
     var carriedWindowIsSplit: Bool?
     /// The size policy of the last measurement: the rows shown and the factor, and so the size sent.
     private(set) var clientSizePolicy: TmuxClientSizePolicy?
+    /// The columns of the last measured screen, before the terminal width widens them; nil until measured.
+    private(set) var screenColumns: Int?
 
     private let initialClientSize: TmuxSessionController.ClientSize?
     private let clientSizeScheduler: TmuxClientSizeDebouncer.Scheduler
@@ -379,7 +381,7 @@ final class TmuxScreenModel: ObservableObject {
             session?.updateViewportMeasurement(measurement)
             let policy = clientSizePolicy(for: measurement, viewportHeight: size.height)
             if initialViewport == nil {
-                connect(viewport: Self.viewport(measurement.controlViewport, rows: policy.rows))
+                connect(viewport: Self.viewport(measurement.controlViewport, size: policy.clientSize))
             } else {
                 _ = submitClientSizeIfChanged(policy.clientSize, claimActiveViewport: claimActiveViewport)
             }
@@ -397,6 +399,7 @@ final class TmuxScreenModel: ObservableObject {
         viewportHeight: CGFloat
     ) -> TmuxClientSizePolicy {
         let viewport = measurement.controlViewport
+        screenColumns = Int(viewport.columns)
         let cellHeight = measurement.cellMetrics.pointHeight
         let altRows = TmuxClientSizePolicy.altRows(
             viewportHeight: Double(viewportHeight),
@@ -430,7 +433,8 @@ final class TmuxScreenModel: ObservableObject {
             altRows: altRowsAboveKeyboard,
             focusedPaneOnAlternateScreen: alternateScreenMonitor.isActivePaneOnAlternateScreen,
             isSplit: shownWindowIsSplit ?? carriedWindowIsSplit ?? true,
-            isKeyboardCovering: bottomCover > 0
+            isKeyboardCovering: bottomCover > 0,
+            widthPercent: currentTerminalSettings.terminalWidthPercent
         )
         if policy != clientSizePolicy {
             clientSizePolicy = policy
@@ -445,6 +449,7 @@ final class TmuxScreenModel: ObservableObject {
                 "alt_rows": policy.altRows ?? 0,
                 "split": policy.isSplit ? 1 : 0,
                 "keyboard": policy.isKeyboardCovering ? 1 : 0,
+                "width_percent": policy.widthPercent,
             ])
         }
         return policy
@@ -486,14 +491,19 @@ final class TmuxScreenModel: ObservableObject {
         prepareInitialViewport(size: lastViewportPointSize, scale: lastViewportScale)
     }
 
-    /// The measured `viewport` with tmux's `rows`, its pixel height scaled with them.
-    private static func viewport(_ viewport: TmuxControlViewport, rows: UInt32) -> TmuxControlViewport {
+    /// The measured `viewport` at tmux's client `size`, its pixel width and height scaled with its columns and rows.
+    private static func viewport(
+        _ viewport: TmuxControlViewport,
+        size: TmuxSessionController.ClientSize
+    ) -> TmuxControlViewport {
+        let measuredColumns = UInt64(max(viewport.columns, 1))
+        let pixelWidth = UInt64(viewport.pixelWidth) * UInt64(size.cols) / measuredColumns
         let measuredRows = UInt64(max(viewport.rows, 1))
-        let pixelHeight = UInt64(viewport.pixelHeight) * UInt64(rows) / measuredRows
+        let pixelHeight = UInt64(viewport.pixelHeight) * UInt64(size.rows) / measuredRows
         return TmuxControlViewport(
-            columns: viewport.columns,
-            rows: UInt16(min(rows, UInt32(UInt16.max))),
-            pixelWidth: viewport.pixelWidth,
+            columns: UInt16(min(size.cols, UInt32(UInt16.max))),
+            rows: UInt16(min(size.rows, UInt32(UInt16.max))),
+            pixelWidth: UInt32(min(pixelWidth, UInt64(UInt32.max))),
             pixelHeight: UInt32(min(pixelHeight, UInt64(UInt32.max)))
         )
     }
@@ -618,12 +628,13 @@ final class TmuxScreenModel: ObservableObject {
             settings.zoomMultipaneWindowsByDefault
         )
         terminalScreenAdapter.setPredictsTyping(settings.predictsTyping)
-        let tallScreenFactorChanged = settings.effectiveTallScreenFactor
+        let clientSizeChanged = settings.effectiveTallScreenFactor
             != currentTerminalSettings.effectiveTallScreenFactor
+            || settings.terminalWidthPercent != currentTerminalSettings.terminalWidthPercent
         guard !settings.hasSameTerminalAppearance(as: currentTerminalSettings) else {
             currentTerminalSettings = settings
-            // A new factor is a new client size, through the settling wait as any other.
-            if tallScreenFactorChanged, let lastViewportPointSize, let lastViewportScale {
+            // A new factor or width is a new client size, through the settling wait as any other.
+            if clientSizeChanged, let lastViewportPointSize, let lastViewportScale {
                 prepareInitialViewport(size: lastViewportPointSize, scale: lastViewportScale)
             }
             return

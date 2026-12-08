@@ -4,7 +4,7 @@ import Foundation
 /// program whose live region is taller than the screen (Claude Code's Ink) redraws it in place instead of clearing
 /// and reprinting it. On the alternate screen, a full-screen program gets the rows between the breadcrumbs and the
 /// toolbar's keys instead (`altRows`), since it draws exactly that many. A window that shows more than one pane
-/// (`isSplit`: split, unzoomed) gets the screen's own rows.
+/// (`isSplit`: split, unzoomed) gets the screen's own rows. The terminal width (`widthPercent`) widens the columns.
 struct TmuxClientSizePolicy: Equatable, Sendable {
     static let defaultFactor: Double = 2.5
     static let factorRange: ClosedRange<Double> = 1.0...4.0
@@ -26,6 +26,7 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
 
     /// The rows the screen shows, without its chrome.
     let visibleRows: UInt32
+    /// The screen's own columns; tmux gets them widened by `widthPercent` (`clientSize`).
     let columns: UInt32
     /// How much taller than `visibleRows` tmux's screen is; 1 is the screen's own size.
     let factor: Double
@@ -36,6 +37,9 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
     let isSplit: Bool
     /// The keyboard covers the terminal's bottom (`TmuxScreenModel.noteBottomCover`): `altRows` are the rows above it.
     let isKeyboardCovering: Bool
+    /// How wide tmux's screen is, as a percent of `columns` (`TerminalSettings.terminalWidthPercent`); 100 is the
+    /// screen's own width.
+    let widthPercent: Int
 
     init(
         visibleRows: UInt32,
@@ -44,7 +48,8 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
         altRows: UInt32? = nil,
         focusedPaneOnAlternateScreen: Bool = false,
         isSplit: Bool = false,
-        isKeyboardCovering: Bool = false
+        isKeyboardCovering: Bool = false,
+        widthPercent: Int = 100
     ) {
         self.visibleRows = visibleRows
         self.columns = columns
@@ -53,6 +58,14 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
         self.focusedPaneOnAlternateScreen = focusedPaneOnAlternateScreen
         self.isSplit = isSplit
         self.isKeyboardCovering = isKeyboardCovering
+        self.widthPercent = widthPercent
+    }
+
+    /// The `columns` at `percent` of their width, rounded down; never fewer than `columns`.
+    static func widenedColumns(_ columns: UInt32, percent: Int) -> UInt32 {
+        guard percent > 100 else { return columns }
+        let widened = UInt64(columns) * UInt64(percent) / 100
+        return UInt32(min(widened, UInt64(UInt32.max)))
     }
 
     /// The factor in use: the setting's, clamped to `factorRange`, when the tall screen is `enabled`; else 1.
@@ -103,6 +116,6 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
     }
 
     var clientSize: TmuxSessionController.ClientSize {
-        TmuxSessionController.ClientSize(cols: columns, rows: rows)
+        TmuxSessionController.ClientSize(cols: Self.widenedColumns(columns, percent: widthPercent), rows: rows)
     }
 }

@@ -135,4 +135,19 @@ final class TmuxClientSizePolicyTests: XCTestCase {
         XCTAssertTrue(TmuxClientSizePolicy.isEnabled(launchValue: "1"))
         XCTAssertFalse(TmuxClientSizePolicy.isEnabled(launchValue: "0"))
     }
+
+    /// The terminal width widens the columns tmux gets; the rows stay the tall screen's.
+    func testTheWidthWidensTheColumnsAndNotTheRows() {
+        for (percent, columns) in [(100, 64), (110, 70), (150, 96), (200, 128)] as [(Int, UInt32)] {
+            let policy = TmuxClientSizePolicy(visibleRows: 33, columns: 64, factor: 2.5, widthPercent: percent)
+            XCTAssertEqual(policy.clientSize, Size(cols: columns, rows: 83), "at \(percent)%")
+            XCTAssertEqual(policy.columns, 64, "the screen's columns changed at \(percent)%")
+        }
+    }
+
+    func testWidenedColumnsRoundDown() {
+        XCTAssertEqual(TmuxClientSizePolicy.widenedColumns(50, percent: 140), 70)
+        XCTAssertEqual(TmuxClientSizePolicy.widenedColumns(63, percent: 130), 81)
+        XCTAssertEqual(TmuxClientSizePolicy.widenedColumns(45, percent: 110), 49)
+    }
 }
