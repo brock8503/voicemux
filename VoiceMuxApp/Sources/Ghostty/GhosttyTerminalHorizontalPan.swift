@@ -1,0 +1,62 @@
+import Observation
+import SwiftUI
+
+/// Where the wide terminal's window sits sideways on its canvas, which is the screen's width times the
+/// terminal width setting. The offset is in canvas points from the canvas's left edge.
+@MainActor
+@Observable
+final class GhosttyTerminalHorizontalPan {
+    /// How long after typing the window keeps following the cursor, unless a pan ends it sooner.
+    static let followSpan: TimeInterval = 1.0
+
+    private(set) var offset: CGFloat = 0
+    /// How far the window can pan, the canvas's width less the view's. Zero when the canvas fits.
+    private(set) var maxOffset: CGFloat = 0
+    @ObservationIgnored private var followsCursorUntil: TimeInterval = -.infinity
+
+    /// Sets how far the window can pan. A negative or non-finite range is nothing to pan.
+    func setRange(maxOffset newMaxOffset: CGFloat) {
+        maxOffset = newMaxOffset.isFinite ? max(0, newMaxOffset) : 0
+        offset = clamped(offset)
+    }
+
+    /// Pans by a finger's movement: a finger moving right shows more of the canvas's left. The user's pan
+    /// ends the following of the cursor.
+    func pan(by delta: CGFloat) {
+        followsCursorUntil = -.infinity
+        offset = clamped(offset - delta)
+    }
+
+    func reset() {
+        offset = 0
+    }
+
+    /// Pans the least that puts the cursor's span, in canvas points, inside the view. A span wider than
+    /// the view shows its leading edge.
+    func show(cursorMinX: CGFloat, cursorMaxX: CGFloat, viewWidth: CGFloat) {
+        if cursorMaxX - cursorMinX > viewWidth || cursorMinX < offset {
+            offset = clamped(cursorMinX)
+        } else if cursorMaxX > offset + viewWidth {
+            offset = clamped(cursorMaxX - viewWidth)
+        }
+    }
+
+    func noteInput(at time: TimeInterval) {
+        followsCursorUntil = time + Self.followSpan
+    }
+
+    func followsCursor(at time: TimeInterval) -> Bool {
+        time <= followsCursorUntil
+    }
+
+    /// The part of the canvas, from 0 to 1, the view shows, for the position bar.
+    func shownFraction(viewWidth: CGFloat) -> ClosedRange<CGFloat> {
+        let canvasWidth = maxOffset + viewWidth
+        guard maxOffset > 0, canvasWidth > 0 else { return 0...1 }
+        return (offset / canvasWidth)...((offset + viewWidth) / canvasWidth)
+    }
+
+    private func clamped(_ value: CGFloat) -> CGFloat {
+        min(max(value, 0), maxOffset)
+    }
+}
