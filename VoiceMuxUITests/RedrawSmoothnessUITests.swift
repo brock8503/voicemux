@@ -2089,6 +2089,15 @@ extension RedrawSmoothnessUITests {
         return last
     }
 
+    /// Output that arrives while a finger holds the pane at its bottom waits below the finger (the user's choice): on
+    /// the short screen with the keyboard up, the finger in the slide's room, the line under the finger stays, and
+    /// after the finger lifts the view stays there, with the scroll to bottom button counting the lines that came.
+    @MainActor
+    func testOutputDuringADragAtTheBottomWaitsBelowTheFinger() throws {
+        app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "0"
+        try assertOutputDuringADragWaitsBelowTheFinger(keyboard: true)
+    }
+
     /// Scrolled up while lines come, the scroll to bottom button says how many came ("8 new"), not how far up the
     /// view is. Tapping it goes to the bottom, and the count goes; a toolbar key, as typing does, goes there too.
     @MainActor
@@ -2124,6 +2133,75 @@ extension RedrawSmoothnessUITests {
     @MainActor
     private func newLines(_ button: XCUIElement) -> Int {
         (button.value as? String).flatMap { Int($0) } ?? 0
+    }
+
+    /// The number of the line at the window's top: Ghostty's viewport's top line and the rows the surface is moved up
+    /// past the window's top (the tall grid's travel or the slide's lift); nil when no top row is a line.
+    private func windowTopLine(_ rows: Rows, _ document: [String: Double], cell: Double) -> Int? {
+        guard let (index, line) = rows.rows.enumerated().lazy.compactMap({ index, row in
+            Self.lineNumber(row).map { (index, $0) }
+        }).first else { return nil }
+        let offsetY: Double = document["offsetY"] ?? 0
+        let surfaceY: Double = document["surfaceY"] ?? 0
+        return line - index + Int(((offsetY - surfaceY) / cell).rounded())
+    }
+
+    /// The window's top line once it has held for three reads 0.3 s apart, within 6 s; nil if it never did.
+    @MainActor
+    private func restingTopLine(cell: Double) throws -> Int? {
+        let deadline = Date().addingTimeInterval(6)
+        var last: Int?
+        var same = 0
+        while Date() < deadline {
+            let line = windowTopLine(try readRows(), try readDocument(), cell: cell)
+            same = line != nil && line == last ? same + 1 : 0
+            if same >= 2 { return line }
+            last = line
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        }
+        return nil
+    }
+
+    /// A finger takes the pane at its bottom, three rows down (past the scroll's slop and the bottom's half row), and
+    /// holds it there for 3 s while 8 lines a second come.
+    @MainActor
+    private func assertOutputDuringADragWaitsBelowTheFinger(keyboard: Bool) throws {
+        launch(redraw: "appends=8", scrollback: 400)
+        if keyboard { showKeyboard() }
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        let cell = try XCTUnwrap(try readDocument()["cellHeight"], "no row height")
+        let start = try readRows()
+        XCTAssertEqual(start.rowsAboveBottom, 0, "the pane didn't start at its bottom: \(start)")
+        let before = try XCTUnwrap(windowTopLine(start, try readDocument(), cell: cell), "no line on top: \(start)")
+        let frame = terminal.frame
+        let from = CGPoint(x: frame.midX, y: frame.minY + frame.height * 0.3)
+        try TouchPath.play([TouchPath.Touch(start: from, segments: [
+            .move(to: CGPoint(x: from.x, y: from.y + 3 * CGFloat(cell)), over: 0.3),
+            .hold(3),
+        ])])
+        let rows = try readRows()
+        let document = try readDocument()
+        let after = try XCTUnwrap(windowTopLine(rows, document, cell: cell), "no line on top: \(rows)")
+        attachScreenshot("lifted")
+        // Held, the top line is up to three rows above the one before, give or take the lines that came before the
+        // finger did; followed, it is about 24 lines below it.
+        XCTAssertLessThanOrEqual(after - before, 6,
+                                 "the output moved the lines under the finger: line \(before) to \(after) \(rows) \(document)")
+        XCTAssertGreaterThanOrEqual(after - before, -6, "the drag went further than three rows: \(before) to \(after)")
+        let button = app.buttons["terminal.scrollToBottom"]
+        XCTAssertTrue(button.waitForExistence(timeout: 2), "the view left off the bottom has no button")
+
+        // Lifted, the view stays where the finger left it while more lines come. The synthesized hold sends no event
+        // while the finger rests, so the lift can carry the move's velocity on as a deceleration: the scroll's, not
+        // the output's, so the place is read once it rests.
+        let rested = try XCTUnwrap(try restingTopLine(cell: cell), "the view never came to rest")
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        let laterRows = try readRows()
+        let laterDocument = try readDocument()
+        let later = windowTopLine(laterRows, laterDocument, cell: cell)
+        XCTAssertEqual(later, rested, "the output moved the view after the finger lifted: \(rows) \(document) then "
+                       + "\(laterRows) \(laterDocument)")
+        XCTAssertGreaterThanOrEqual(newLines(button), 20, "the button doesn't count the lines: \(button.label)")
     }
 
     /// A slow drag down the terminal, left of the middle, held before the finger lifts so it doesn't coast.

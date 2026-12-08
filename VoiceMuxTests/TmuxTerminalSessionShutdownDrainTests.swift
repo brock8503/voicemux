@@ -1397,10 +1397,10 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
-    /// Under a finger resting at the bottom, Ghostty's viewport follows new output by itself. The finger's next move
-    /// goes on from the rows that output brought in, rather than taking the viewport back up by the lines that came
-    /// (the scroll soak's jitter under a drag: the picture stepped back a row or more for a frame).
-    func testAFingerAtTheBottomMovesOnFromTheRowsOutputBroughtIn() async throws {
+    /// Under a finger resting at the bottom, the lines under it stay while output comes (the user's choice): Ghostty's
+    /// viewport, which follows new output by itself, goes back to the row the finger held. The finger's next move goes
+    /// on from that row, with no step of the picture by the lines that came (the scroll soak's jitter under a drag).
+    func testAFingerAtTheBottomHoldsItsRowsAndMovesOnFromThem() async throws {
         let fixture = try await makeNativeFixture()
         defer { fixture.window.isHidden = true }
         fixture.session.handleStateForTesting(.ready)
@@ -1429,15 +1429,94 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         for _ in 0..<3 { await drain(fixture.session.controller) }
         surface.terminalDidChange()
         XCTAssertEqual(surface.scrollState.maxRow, bottomBefore + 3)
-        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow, "Ghostty follows its bottom")
+        XCTAssertEqual(surface.scrollState.offset, bottomBefore, "the output took the rows under the finger up")
 
         scrollView.contentOffset.y -= 0.5 * cellHeight
 
         XCTAssertEqual(
-            surface.scrollState.maxRow - surface.scrollState.offset, 1,
-            "half a row up from the bottom the output brought in, not from the one before it"
+            surface.scrollState.maxRow - surface.scrollState.offset, 4,
+            "half a row up from the row the finger held, the 3 new lines still below"
         )
         XCTAssertEqual(surface.scrollState.cellOffset, 0.5, accuracy: 0.01)
+        container.removeFromSuperview()
+        await fixture.session.shutdown()
+    }
+
+    /// Output reaches Ghostty's state before the frame that shows it: the drag's document still ends where it did, at
+    /// the finger, when the rows come. The rows under the finger still hold, instead of the viewport following the
+    /// output to the bottom by the rows the document doesn't have yet.
+    func testAFingerHoldsItsRowsWhenOutputComesBeforeTheFrameThatShowsIt() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        let container = GhosttyPaneScrollContainerView(frame: fixture.surface.renderer.view.bounds)
+        fixture.window.addSubview(container)
+        container.update(
+            surface: surface,
+            displayScale: CGFloat(fixture.metrics.contentScale),
+            submitRouteForwardedMouseScroll: nil,
+            submitRouteForwardedMousePosition: nil
+        )
+        container.layoutIfNeeded()
+        let scrollView = try XCTUnwrap(
+            container.subviews.first { type(of: $0) == UIScrollView.self } as? UIScrollView
+        )
+        let bottom = surface.scrollState
+        XCTAssertEqual(bottom.offset, bottom.maxRow)
+
+        container.scrollViewWillBeginDragging(scrollView)
+        _ = surface.rendererShowedFrame(scroll: bottom)
+        let output = (1...3).map { "%output %0 more \($0)\\015\\012\n" }.joined()
+        fixture.session.controller.pump(Data(output.utf8))
+        for _ in 0..<3 { await drain(fixture.session.controller) }
+        // The frame on screen is still the one from before the output.
+        _ = surface.rendererShowedFrame(scroll: bottom)
+        surface.terminalDidChange()
+
+        XCTAssertEqual(surface.scrollState.maxRow, bottom.maxRow + 3)
+        XCTAssertEqual(surface.scrollState.offset, bottom.maxRow, "the viewport followed the output")
+        container.removeFromSuperview()
+        await fixture.session.shutdown()
+    }
+
+    /// Under load the first frame to carry its scroll state can be one drawn before the history came in, shown only
+    /// once a finger is down. The drag's document doesn't shrink to that frame's one screen: the scroll view's
+    /// offset was clamped to the top and the viewport went to row 0 of the history.
+    func testAFrameFromBeforeTheHistoryDoesntShrinkADragsDocument() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        let container = GhosttyPaneScrollContainerView(frame: fixture.surface.renderer.view.bounds)
+        fixture.window.addSubview(container)
+        container.update(
+            surface: surface,
+            displayScale: CGFloat(fixture.metrics.contentScale),
+            submitRouteForwardedMouseScroll: nil,
+            submitRouteForwardedMousePosition: nil
+        )
+        container.layoutIfNeeded()
+        let scrollView = try XCTUnwrap(
+            container.subviews.first { type(of: $0) == UIScrollView.self } as? UIScrollView
+        )
+        let bottom = surface.scrollState
+        XCTAssertEqual(bottom.offset, bottom.maxRow)
+        let offsetY = scrollView.contentOffset.y
+        XCTAssertGreaterThan(offsetY, 0)
+
+        container.scrollViewWillBeginDragging(scrollView)
+        let output = (1...3).map { "%output %0 more \($0)\\015\\012\n" }.joined()
+        fixture.session.controller.pump(Data(output.utf8))
+        for _ in 0..<3 { await drain(fixture.session.controller) }
+        let len = bottom.len
+        _ = surface.rendererShowedFrame(scroll: GhosttySurfaceScrollState(total: len, offset: 0, len: len, cellOffset: 0))
+        surface.terminalDidChange()
+
+        XCTAssertEqual(scrollView.contentOffset.y, offsetY, accuracy: 0.5, "the document shrank to the old frame")
+        XCTAssertEqual(surface.scrollState.offset, bottom.maxRow, "the viewport left the rows under the finger")
         container.removeFromSuperview()
         await fixture.session.shutdown()
     }

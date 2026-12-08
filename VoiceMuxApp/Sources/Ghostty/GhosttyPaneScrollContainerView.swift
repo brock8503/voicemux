@@ -21,11 +21,16 @@ enum GhosttyPaneScrollGeometry {
     /// moved a row against the drag for a frame (soak #3/#4). So too as the drag crosses from the grid into the
     /// history: its viewport set is live at once, but the bottom's frame is still on screen, and a burst of lines that
     /// frame doesn't show moved the seam between them by the whole burst. Otherwise `live`: no frame's scroll, a frame
-    /// of the history (whose rows keep their numbers), or a resize.
+    /// of the history (whose rows keep their numbers), or a resize. Nor a frame with fewer rows than the state the
+    /// document was last `laidOut` from: one drawn before it, such as a frame from before the history came in that a
+    /// loaded phone shows only once a finger is down, would shrink the document under the finger to its one screen,
+    /// and the scroll view, clamped to the top, would take the viewport to row 0.
     static func dragState(
-        live: GhosttySurfaceScrollState, shownFrame: GhosttySurfaceScrollState?
+        live: GhosttySurfaceScrollState, shownFrame: GhosttySurfaceScrollState?, laidOut: GhosttySurfaceScrollState? = nil
     ) -> GhosttySurfaceScrollState {
-        guard let frame = shownFrame, frame.len == live.len, frame.offset >= frame.maxRow else { return live }
+        guard let frame = shownFrame, frame.len == live.len, frame.offset >= frame.maxRow,
+              frame.total >= laidOut?.total ?? 0
+        else { return live }
         return frame
     }
 
@@ -745,6 +750,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private var lastFrameRowsData: Data?
     /// The scroll state the document was last laid out from mid-drag (`GhosttyPaneScrollGeometry.dragState`).
     private var dragDocumentState: GhosttySurfaceScrollState?
+    /// The scroll state the document was last laid out from, mid-drag or not: a drag's document doesn't go back to a
+    /// frame drawn before it (`GhosttyPaneScrollGeometry.dragState`).
+    private var laidOutDocumentState: GhosttySurfaceScrollState?
     /// The reasons already logged, each once a launch, and whether any frame's rows have decoded yet: before the
     /// first does, a layer without them is a renderer that hasn't published yet, not a failure.
     private static var loggedFrameRowsFailures: Set<String> = []
@@ -829,6 +837,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             self.surface?.onRedrawSettleChange = nil
             resetViewportScrollInteractionState()
             self.surface = surface
+            laidOutDocumentState = nil
             slide = GhosttyPaneSlide()
 
             if surface.view.superview !== contentView {
@@ -1076,6 +1085,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         surface.onRendererRecoveryChange = nil
         surface.onRedrawSettleChange = nil
         self.surface = nil
+        laidOutDocumentState = nil
         observeRendererFrames()
         synchronizeRedrawSettle()
         submitRouteForwardedMouseScroll = nil
@@ -1329,11 +1339,15 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         let cellHeight = cellHeight(for: surface)
         if !isActiveViewportScrollInteraction { updateGridTravel() }
         let travel = gridTravel(for: surface)
-        // Mid-drag in the tall grid, rows pushed into the history come into the document with the frame that shows
-        // them.
-        let documentState = isActiveViewportScrollInteraction && travel != nil
-            ? GhosttyPaneScrollGeometry.dragState(live: surface.scrollState, shownFrame: surface.shownFrameScrollState)
+        // Mid-drag, rows pushed into the history come into the document with the frame that shows them: in the tall
+        // grid, and on the short screen, where a finger in the slide's room holds its rows by the lift until the rows
+        // that came take it up (`holdViewportUnderFinger`).
+        let documentState = isActiveViewportScrollInteraction
+            ? GhosttyPaneScrollGeometry.dragState(
+                live: surface.scrollState, shownFrame: surface.shownFrameScrollState, laidOut: laidOutDocumentState
+            )
             : surface.scrollState
+        laidOutDocumentState = documentState
         dragDocumentState = isActiveViewportScrollInteraction ? documentState : nil
         let contentHeight = GhosttyPaneScrollGeometry.documentHeight(
             viewportHeight: viewportHeight,
@@ -1346,7 +1360,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
         if isActiveViewportScrollInteraction {
             synchronizeContentSize(contentSize)
-            followViewportUnderFinger(surface, cellHeight: cellHeight, travel: travel)
+            holdViewportUnderFinger(surface, cellHeight: cellHeight, travel: travel)
             pinSurfaceToVisibleBounds()
             noteNewRowsBelow()
             return
@@ -1388,21 +1402,32 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         surface.noteNewRowsBelow(showsFollowedBottom: scrollView.contentOffset.y >= end - cellHeight / 2)
     }
 
-    /// Under a finger at the bottom, Ghostty's viewport follows new output by itself, down by the rows that came. The
-    /// scroll view's offset goes down with it, so the finger's next move goes on from the rows on screen; left where
-    /// it was, that move would map to a row above them and take the picture back up by the output for a frame.
-    private func followViewportUnderFinger(_ surface: GhosttyManagedSurface, cellHeight: CGFloat, travel: CGFloat?) {
+    /// Under a finger at the bottom, Ghostty's viewport follows new output by itself, down by the rows that came; the
+    /// user chose that the lines under the finger stay, and the new ones wait below. The rows came into the document
+    /// below the offset, which stays, so Ghostty's viewport goes back to the row the offset now maps to: the row the
+    /// finger held, less what of the slide's lift the new rows took up. A slide's room taller than the rows that came
+    /// leaves the viewport at its bottom, lifted that much less. Ghostty is then above its bottom and keeps its place
+    /// as more come, and the finger's lift leaves an ordinary place in the history.
+    private func holdViewportUnderFinger(_ surface: GhosttyManagedSurface, cellHeight: CGFloat, travel: CGFloat?) {
         let state = surface.scrollState
         guard (travel ?? 0) == 0, state.offset >= state.maxRow,
               let sent = lastSentViewportScrollPosition, state.maxRow > sent.row
         else { return }
-        let followed = state.maxRow - sent.row
-        let offset = CGPoint(
-            x: scrollView.contentOffset.x,
-            y: scrollView.contentOffset.y + CGFloat(followed) * cellHeight
-        )
-        withProgrammaticScrollSynchronization { applyProgrammaticContentOffset(offset) }
-        lastSentViewportScrollPosition = GhosttyPaneScrollGeometry.position(for: state)
+        VoiceMuxLog.debug(.terminal, "pane.heldUnderDrag", ["rows": Int(state.maxRow - sent.row)])
+        // The offset maps to its row in the document with the rows that came, the live state's: the drag's document
+        // waits for the frame that shows them, which comes after the state has them, and its end is still where the
+        // finger is, which would map to the new bottom. Rows keep their numbers from the history's top, so the
+        // offset is the same row in either document.
+        let viewportHeight = max(scrollWindowHeight, 1)
+        let maxOffsetY = max(0, GhosttyPaneScrollGeometry.documentHeight(
+            viewportHeight: viewportHeight, cellHeight: cellHeight, state: state, gridTravel: travel
+        ) - viewportHeight)
+        guard let position = GhosttyPaneScrollGeometry.position(
+            forContentOffsetY: scrollView.contentOffset.y, cellHeight: cellHeight, state: state,
+            maxContentOffsetY: maxOffsetY, gridTravel: travel ?? 0
+        ) else { return }
+        lastSentViewportScrollPosition = position
+        surface.scrollToPosition(row: position.row, cellOffset: position.cellOffset)
     }
 
     private func pinSurfaceToVisibleBounds() {
@@ -1699,9 +1724,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         surface?.rendererShowedFrame(scroll: drawnAt)
         // Mid-drag, the frame that shows rows pushed into the history brings them into the document in its own step.
         if isActiveViewportScrollInteraction, let surface, let laidOut = dragDocumentState,
-           tallWindowHeight != nil,
-           GhosttyPaneScrollGeometry.dragState(live: surface.scrollState, shownFrame: surface.shownFrameScrollState)
-               != laidOut {
+           GhosttyPaneScrollGeometry.dragState(
+               live: surface.scrollState, shownFrame: surface.shownFrameScrollState, laidOut: laidOut
+           ) != laidOut {
             synchronizeFromSurface()
         }
         guard data != lastFrameRowsData else { return }

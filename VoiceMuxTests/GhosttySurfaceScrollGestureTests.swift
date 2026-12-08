@@ -329,6 +329,28 @@ final class GhosttySurfaceScrollGestureTests: XCTestCase {
         XCTAssertEqual(events.first?.mods, .init(precision: true, momentum: .began))
     }
 
+    /// On the short screen a finger at the bottom keeps its offset when rows come in below it, and Ghostty's viewport
+    /// goes to the row that offset maps to in the grown document: the rows under the finger stay. Here 20-point rows,
+    /// a 50-row viewport at row 550, and the finger 1.5 rows into the slide's room past the end.
+    func testADragAtTheBottomHoldsItsRowWhenOutputArrives() throws {
+        let held: CGFloat = 550 * 20 + 30
+        let grown = GhosttySurfaceScrollState(total: 608, offset: 558, len: 50, cellOffset: 0)
+        let position = try XCTUnwrap(GhosttyPaneScrollGeometry.position(
+            forContentOffsetY: held, cellHeight: 20, state: grown, maxContentOffsetY: 558 * 20
+        ))
+        XCTAssertEqual(position.row, 551, "8 rows came: the viewport goes back to the rows under the finger")
+        XCTAssertEqual(position.cellOffset, 0.5, accuracy: 0.001)
+
+        // One row came, less than the finger's lift into the slide's room: the viewport stays at its bottom, and the
+        // slide's lift, half a row now, keeps the rows where they were.
+        let one = GhosttySurfaceScrollState(total: 601, offset: 551, len: 50, cellOffset: 0)
+        let bottom = try XCTUnwrap(GhosttyPaneScrollGeometry.position(
+            forContentOffsetY: held, cellHeight: 20, state: one, maxContentOffsetY: 551 * 20
+        ))
+        XCTAssertEqual(bottom.row, 551)
+        XCTAssertEqual(bottom.cellOffset, 0)
+    }
+
     /// Mid-drag at the bottom, the document is laid out from the frame on screen's scroll state, so rows a streamed
     /// line pushes into the history enter it with the frame that shows them: not before, when Ghostty's state has them
     /// first (the old picture moved a row against the drag for a frame, soak #3/#4), and not after, when the renderer
@@ -356,6 +378,13 @@ final class GhosttySurfaceScrollGestureTests: XCTestCase {
         let shownUp = GhosttySurfaceScrollState(total: 600, offset: 500, len: 50, cellOffset: 0)
         XCTAssertEqual(GhosttyPaneScrollGeometry.dragState(live: grown, shownFrame: shownUp), grown,
                        "a frame of the history says nothing of the bottom's rows")
+
+        // A frame drawn before the document the pane laid out (one from before the history came in, shown late under
+        // load) is older than what the document already shows: it isn't the one rows enter with.
+        let beforeTheHistory = GhosttySurfaceScrollState(total: 50, offset: 0, len: 50, cellOffset: 0)
+        XCTAssertEqual(GhosttyPaneScrollGeometry.dragState(live: grown, shownFrame: beforeTheHistory, laidOut: shown), grown,
+                       "the document went back to a frame from before the one it showed")
+        XCTAssertEqual(GhosttyPaneScrollGeometry.dragState(live: grown, shownFrame: shown, laidOut: shown), shown)
     }
 
     func testPaneScrollGeometryMapsScrollbarStateToUIKitOffset() {
