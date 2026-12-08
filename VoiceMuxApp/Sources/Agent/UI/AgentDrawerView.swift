@@ -62,14 +62,14 @@ struct AgentDrawerView: View {
                 .transition(Self.lineTransition)
             }
             if let setUp {
-                AgentSetUpHint(action: setUp)
+                AgentSetUpHint(action: setUp, isPointedAt: sendPointedAtBanner)
             }
             if let audio = startVoice?.audio {
                 AgentMicrophoneDeniedBanner(audio: audio)
             }
             AgentTranscriptView(session: session, approvalCard: approvalCard)
             // Why the conversation couldn't start or stopped, above the draft that waits for it. With no agent set
-            // up, the hint at the top says so always and only a Send tried says it here, until the draft changes.
+            // up, the banner at the top says so; this line never repeats it.
             if let status = shownStatus {
                 Text(status)
                     .font(VoiceMuxFont.font(.footnote))
@@ -84,9 +84,9 @@ struct AgentDrawerView: View {
                 text: $session.composerDraft,
                 focusRequest: $session.composerFocusRequested,
                 isDictationBlocked: session.mode == .voice,
-                onBlockedSend: setUp == nil ? nil : { draft in
-                    // Nothing to send to: the draft stays as it is, and the line says why.
-                    sentWithNoAgent = draft
+                onBlockedSend: setUp == nil ? nil : { _ in
+                    // Nothing to send to: the draft stays as it is, and the banner points itself out.
+                    pointAtBanner()
                     if let note = Self.missingAgentNote { AccessibilityNotification.Announcement(note).post() }
                 }
             ) { text, dictated in
@@ -101,12 +101,9 @@ struct AgentDrawerView: View {
         // While the drawer is up, VoiceOver reads each of the agent's replies out once it is final; what was
         // said before the drawer came up isn't read again.
         .onAppear { announcedMessageIDs = AgentDrawerAnnouncements.finalMessageIDs(in: session.transcript) }
-        .onChange(of: session.composerDraft) { _, draft in
-            // Back to what was sent is the draft coming back; anything else is an edit.
-            if let sent = sentWithNoAgent, draft != sent, !draft.isEmpty { sentWithNoAgent = nil }
-        }
+        .onDisappear { pointTask?.cancel() }
         .onChange(of: setUp == nil) { _, configured in
-            if configured { sentWithNoAgent = nil }
+            if configured { sendPointedAtBanner = false }
         }
         .animation(Self.lineAnimation, value: shownStatus)
         .onChange(of: session.transcript) { _, transcript in
@@ -118,15 +115,35 @@ struct AgentDrawerView: View {
     }
 
     @State private var announcedMessageIDs: Set<String> = []
-    /// The draft Send was tried with while no agent was set up; the line saying so stays until the draft changes.
-    @State private var sentWithNoAgent: String?
+    /// Set for a moment after Send is tried with no agent set up, so the banner can point itself out.
+    @State private var sendPointedAtBanner = false
+    @State private var pointTask: Task<Void, Never>?
+
+    /// About a second; under UI testing (debug builds only) long enough for a loaded Mac's slow queries to see it.
+    static var pointDuration: Duration {
+        #if DEBUG
+        if VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TESTING"] == "1" { return .seconds(4) }
+        #endif
+        return .seconds(1)
+    }
+
+    private func pointAtBanner() {
+        Haptic.warning()
+        pointTask?.cancel()
+        sendPointedAtBanner = true
+        pointTask = Task {
+            try? await Task.sleep(for: Self.pointDuration)
+            guard !Task.isCancelled else { return }
+            sendPointedAtBanner = false
+        }
+    }
 
     static let missingAgentNote = AgentConfigurationError.missingAgent.errorDescription
 
-    /// The line over the draft: with no agent set up, the missing-agent note after a Send; otherwise the
-    /// conversation's failure, except a missing-agent one left from before the agent was set up.
+    /// The line over the draft: the conversation's failure, except a missing-agent one left from before the
+    /// agent was set up. Never shown while the set-up banner is, which says it already.
     private var shownStatus: String? {
-        if setUp != nil { return sentWithNoAgent == nil ? nil : Self.missingAgentNote }
+        if setUp != nil { return nil }
         let status = Self.status(session.phase)
         return status == Self.missingAgentNote ? nil : status
     }
@@ -195,22 +212,36 @@ extension EnvironmentValues {
 /// Says no agent is set up, with the way to set one up, at the top of the drawer.
 private struct AgentSetUpHint: View {
     let action: AgentSetUpAction
+    /// A Send was just tried with no agent: the banner shows its text and border in the accent, and says so.
+    let isPointedAt: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 8) {
             Text("Set up the agent to talk or type to it.")
                 .font(VoiceMuxFont.font(.caption))
-                .foregroundStyle(.primary)
+                .foregroundStyle(isPointedAt ? VoiceMuxAccent.fill : Color.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button("Agent Settings") { action.open() }
                 .font(VoiceMuxFont.font(.caption, weight: .semibold))
                 .tint(VoiceMuxAccent.fill)
                 .frame(minHeight: 44)
+                .accessibilityValue(isPointedAt ? "Send needs the agent set up" : "")
                 .accessibilityIdentifier("agent.setup.open")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 2)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(VoiceMuxAppPalette.rowSurface))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(VoiceMuxAccent.fill, lineWidth: 2)
+                .opacity(isPointedAt ? 1 : 0)
+        )
+        .offset(x: isPointedAt && !reduceMotion ? 4 : 0)
+        .animation(
+            reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.18, dampingFraction: 0.25),
+            value: isPointedAt
+        )
         .padding(.horizontal, 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent.setup")

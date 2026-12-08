@@ -1603,13 +1603,24 @@ final class AgentUITests: AgentUITestCase {
         field.typeText("hello")
         app.buttons["agent.composer.send"].tap()
 
-        let status = app.staticTexts["agent.drawer.status"]
-        XCTAssertTrue(status.waitForExistence(timeout: 3), "Send said nothing about the missing agent")
-        XCTAssertEqual(status.label, "Set up the agent in Settings first.")
+        // The cue sits on the banner's button, which reports a value to the tests; it stays up about a second.
+        let open = app.buttons["agent.setup.open"]
+        let cue = "Send needs the agent set up"
+        XCTAssertTrue(waitUntil(3) { open.value as? String == cue }, "Send didn't point at the banner")
+        XCTAssertTrue(app.otherElements["agent.setup"].exists, "the set-up banner went")
+        XCTAssertFalse(app.staticTexts["agent.drawer.status"].exists, "the drawer said it twice")
         XCTAssertEqual(field.value as? String, "hello", "the typed text went")
 
-        field.typeText("!")
-        XCTAssertTrue(status.waitForNonExistence(timeout: 3), "the line stayed after the draft changed")
+        XCTAssertTrue(waitUntil(8) { open.value as? String != cue }, "the cue never cleared")
+    }
+
+    private func waitUntil(_ seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return condition()
     }
 
     /// With no agent set up, the voice screen says so with a button to the agent's settings, as the drawer does.
