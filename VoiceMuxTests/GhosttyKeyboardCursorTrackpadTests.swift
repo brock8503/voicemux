@@ -20,7 +20,7 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
     func testOneArrowGoesPerRowOfTravelHoweverTheTravelIsSliced() {
         var trackpad = Trackpad(at: hold)
         var arrows = 0
-        for y in stride(from: 3, through: 4.5 * Metrics.rowTravel, by: 3) {
+        for y in stride(from: 3, through: 5.5 * Metrics.rowTravel, by: 3) {
             arrows += trackpad.move(to: point(down: y)).arrows
         }
 
@@ -32,7 +32,7 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
     func testSidewaysTravelCountsColumns() {
         var trackpad = Trackpad(at: hold)
 
-        let step = trackpad.move(to: point(right: 3.5 * Metrics.columnTravel))
+        let step = trackpad.move(to: point(right: 4.5 * Metrics.columnTravel))
 
         XCTAssertEqual(step.direction, .right)
         XCTAssertEqual(step.arrows, 3)
@@ -40,7 +40,7 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
 
     func testTurningBackStartsANewRunFromTheTurn() {
         var trackpad = Trackpad(at: hold)
-        let peak = 3 * Metrics.rowTravel
+        let peak = 4 * Metrics.rowTravel
         XCTAssertEqual(trackpad.move(to: point(down: peak)).arrows, 3)
 
         // Coming back less than the turn-back distance keeps the run going the same way.
@@ -59,13 +59,13 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
         let down = 2 * Metrics.rowTravel
         let across = 5.2 * Metrics.columnTravel
         var finely = Trackpad(at: hold)
-        XCTAssertEqual(finely.move(to: point(down: down)).arrows, 2)
+        XCTAssertEqual(finely.move(to: point(down: down + 0.01)).arrows, 1)
         var sideways = 0
         for x in stride(from: 4, through: across, by: 4) {
             sideways += finely.move(to: CGPoint(x: hold.x + x, y: hold.y + down)).arrows
         }
         var coarsely = Trackpad(at: hold)
-        _ = coarsely.move(to: point(down: down))
+        _ = coarsely.move(to: point(down: down + 0.01))
         let atOnce = coarsely.move(to: CGPoint(x: hold.x + across, y: hold.y + down)).arrows
 
         XCTAssertEqual(finely.direction, .right)
@@ -94,16 +94,47 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
 
     // MARK: One step at a time
 
-    /// A step is two rows or two columns of travel, so one arrow can be sent on its own: just short of a step sends
-    /// nothing, and a step sends one (a hair over it, as the thumb's point less the hold's isn't exact).
-    func testADragJustShortOfAStepSendsNothingAndAStepSendsOne() {
+    /// A step is two rows or two columns of travel, and the hold's first arrow takes two steps, so a hold that only
+    /// shifts a little sends nothing: just short of two steps sends nothing, two send one, and the next comes a step
+    /// later (each a hair over, as the thumb's point less the hold's isn't exact).
+    func testTheHoldsFirstArrowTakesTwoStepsAndTheNextOneMore() {
         for (axis, step) in [(point(down:), Metrics.rowTravel), (point(right:), Metrics.columnTravel)] {
             var trackpad = Trackpad(at: hold)
-            XCTAssertEqual(trackpad.move(to: axis(step - 0.5)).arrows, 0, "step \(step)")
-            XCTAssertEqual(trackpad.move(to: axis(step + 0.01)).arrows, 1, "step \(step)")
+            XCTAssertEqual(trackpad.move(to: axis(step + 0.01)).arrows, 0, "step \(step)")
+            XCTAssertEqual(trackpad.move(to: axis(2 * step - 0.5)).arrows, 0, "step \(step)")
+            XCTAssertEqual(trackpad.move(to: axis(2 * step + 0.01)).arrows, 1, "step \(step)")
+            XCTAssertEqual(trackpad.move(to: axis(3 * step - 0.5)).arrows, 0, "step \(step)")
+            XCTAssertEqual(trackpad.move(to: axis(3 * step + 0.01)).arrows, 1, "step \(step)")
         }
         XCTAssertEqual(Metrics.rowTravel, 32)
         XCTAssertEqual(Metrics.columnTravel, 15.6)
+        XCTAssertEqual(Metrics.firstArrowSteps, 2)
+    }
+
+    /// Only the hold's first arrow takes two steps: after a turn, the first arrow back takes one.
+    func testAnArrowAfterATurnTakesOneStep() {
+        var trackpad = Trackpad(at: hold)
+        XCTAssertEqual(trackpad.move(to: point(right: 2 * Metrics.columnTravel + 0.01)).arrows, 1)
+        let peak = 2 * Metrics.columnTravel + 0.01
+        XCTAssertEqual(trackpad.move(to: point(right: peak - Metrics.columnTravel + 0.5)).arrows, 0)
+        XCTAssertEqual(trackpad.move(to: point(right: peak - Metrics.columnTravel - 0.01)), .init(direction: .left, arrows: 1))
+    }
+
+    /// A turn before any arrow has gone still waits for the hold's two steps.
+    func testATurnBeforeTheFirstArrowStillTakesTwoSteps() {
+        var trackpad = Trackpad(at: hold)
+        XCTAssertEqual(trackpad.move(to: point(down: Metrics.rowTravel + 1)).arrows, 0)
+        let peak = Metrics.rowTravel + 1
+        XCTAssertEqual(trackpad.move(to: point(down: peak - Metrics.rowTravel - 1)).arrows, 0)
+        XCTAssertEqual(trackpad.direction, .up)
+        XCTAssertEqual(trackpad.move(to: point(down: peak - 2 * Metrics.rowTravel - 0.01)), .init(direction: .up, arrows: 1))
+    }
+
+    /// A re-grip carries on a drag whose first arrow has gone: a step sends one.
+    func testARegripsFirstArrowTakesOneStep() {
+        var trackpad = Trackpad(at: hold, afterHold: false)
+        XCTAssertEqual(trackpad.move(to: point(down: Metrics.rowTravel - 0.5)).arrows, 0)
+        XCTAssertEqual(trackpad.move(to: point(down: Metrics.rowTravel + 0.01)).arrows, 1)
     }
 
     /// A held thumb's wobble, a few points either way and past the turn-back distance, sends nothing.
@@ -124,11 +155,11 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
     func testWobblingAcrossAStepsEdgeSendsNoMore() {
         for (axis, step) in [(point(down:), Metrics.rowTravel), (point(right:), Metrics.columnTravel)] {
             var trackpad = Trackpad(at: hold)
-            var arrows = trackpad.move(to: axis(step + 1)).arrows
+            var arrows = trackpad.move(to: axis(2 * step + 1)).arrows
             XCTAssertEqual(arrows, 1, "step \(step)")
             for _ in 0..<5 {
-                arrows += trackpad.move(to: axis(step + 1 - Metrics.turnBack - 2)).arrows
-                arrows += trackpad.move(to: axis(step + 1)).arrows
+                arrows += trackpad.move(to: axis(2 * step + 1 - Metrics.turnBack - 2)).arrows
+                arrows += trackpad.move(to: axis(2 * step + 1)).arrows
             }
             XCTAssertEqual(arrows, 1, "step \(step)")
         }
@@ -137,7 +168,7 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
     // MARK: Four at most, never repeating
 
     /// However far the thumb goes, or however long it's held there, a run sends four arrows: one per row or column
-    /// of travel, and nothing timed.
+    /// of travel after the first, and nothing timed.
     func testHoldingOrTravellingFurtherNeverSendsAFifthArrow() {
         var trackpad = Trackpad(at: hold)
         var arrows = 0
@@ -156,7 +187,7 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
     /// Four one way, then turning back steps precisely from the turn: four the other way, and no more.
     func testFourOneWayThenTurningBackFourTheOther() {
         var trackpad = Trackpad(at: hold)
-        XCTAssertEqual(trackpad.move(to: point(down: 4 * Metrics.rowTravel)).arrows, 4)
+        XCTAssertEqual(trackpad.move(to: point(down: 5 * Metrics.rowTravel)).arrows, 4)
         XCTAssertEqual(trackpad.move(to: point(down: 200)).arrows, 0)
 
         // Back from the furthest point, 200: one step up is one arrow up.
@@ -172,9 +203,9 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
     /// The stick fills a quarter per arrow of the run.
     func testProgressStepsAQuarterPerArrow() {
         var trackpad = Trackpad(at: hold)
-        _ = trackpad.move(to: point(down: Metrics.rowTravel))
-        XCTAssertEqual(trackpad.progress, 0.25)
         _ = trackpad.move(to: point(down: 2.5 * Metrics.rowTravel))
+        XCTAssertEqual(trackpad.progress, 0.25)
+        _ = trackpad.move(to: point(down: 3.5 * Metrics.rowTravel))
         XCTAssertEqual(trackpad.progress, 0.5)
     }
 
@@ -187,7 +218,7 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
         let owner = NSObject()
         driver.begin(owner: owner, at: hold, source: .terminal, sendKeyEvent: recorder.send)
 
-        driver.update(owner: owner, at: point(down: 2 * Metrics.rowTravel), now: 1)
+        driver.update(owner: owner, at: point(down: 3.5 * Metrics.rowTravel), now: 1)
 
         XCTAssertEqual(recorder.keys, [.arrowDown, .arrowDown])
         XCTAssertEqual(driver.feedback.state.anchor, .thumb(hold))
@@ -233,7 +264,7 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
         let driver = recorder.driver()
         let owner = NSObject()
         driver.begin(owner: owner, at: hold, source: .terminal, sendKeyEvent: recorder.send)
-        driver.update(owner: owner, at: point(down: 4 * Metrics.rowTravel), now: 1)
+        driver.update(owner: owner, at: point(down: 5.5 * Metrics.rowTravel), now: 1)
 
         XCTAssertEqual(driver.end(owner: owner, now: 2), .steered)
         XCTAssertEqual(driver.feedback.state.fadeOut, GhosttyKeyboardCursorTrackpadDriver.regripWindow)
@@ -243,7 +274,8 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
 
         let regrip = CGPoint(x: 120, y: 200)
         driver.regrip(owner: owner, at: regrip, now: 2.5)
-        driver.update(owner: owner, at: CGPoint(x: 120, y: 200 + Metrics.rowTravel), now: 2.6)
+        // A re-grip's first arrow takes a step, not the hold's two.
+        driver.update(owner: owner, at: CGPoint(x: 120, y: 200 + Metrics.rowTravel + 0.01), now: 2.6)
 
         XCTAssertEqual(recorder.keys.count, 5)
         XCTAssertEqual(driver.feedback.state.anchor, .thumb(hold))
@@ -257,7 +289,7 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
         let driver = recorder.driver()
         let owner = NSObject()
         driver.begin(owner: owner, at: hold, source: .terminal, sendKeyEvent: recorder.send)
-        driver.update(owner: owner, at: point(down: Metrics.rowTravel), now: 1)
+        driver.update(owner: owner, at: point(down: 2.5 * Metrics.rowTravel), now: 1)
         driver.end(owner: owner, now: 2)
 
         driver.regrip(owner: owner, at: hold, now: 2.2)
@@ -276,7 +308,11 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
         let owner = NSObject()
         driver.begin(owner: owner, at: hold, source: .spaceBar, sendKeyEvent: recorder.send)
         XCTAssertEqual(driver.feedback.state.anchor, .keyboard)
-        driver.update(owner: owner, at: point(right: 20), now: 1)
+        // A space-bar hold's first arrow takes two steps too.
+        driver.update(owner: owner, at: point(right: 1.5 * Metrics.columnTravel), now: 1)
+        XCTAssertEqual(driver.feedback.state.arrowsSent, 0)
+        driver.update(owner: owner, at: point(right: 2.5 * Metrics.columnTravel), now: 1.1)
+        XCTAssertEqual(driver.feedback.state.arrowsSent, 1)
 
         XCTAssertEqual(driver.end(owner: owner, now: 2), .steered)
         XCTAssertEqual(driver.feedback.state, .hidden)
@@ -307,8 +343,8 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
         let owner = NSObject()
         driver.begin(owner: owner, at: hold, source: .terminal, sendKeyEvent: recorder.send)
 
-        driver.update(owner: owner, at: point(down: 40), now: 1)
-        driver.update(owner: owner, at: point(down: 80), now: 1.1)
+        driver.update(owner: owner, at: point(down: 2.5 * Metrics.rowTravel), now: 1)
+        driver.update(owner: owner, at: point(down: 3.5 * Metrics.rowTravel), now: 1.1)
 
         XCTAssertEqual(recorder.keys.count, 1)
         XCTAssertEqual(driver.feedback.state, .hidden)
@@ -322,7 +358,7 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
         let owner = NSObject()
         driver.begin(owner: owner, at: hold, source: .terminal, sendKeyEvent: recorder.send)
 
-        driver.update(owner: owner, at: point(down: 4 * Metrics.rowTravel), now: 1)
+        driver.update(owner: owner, at: point(down: 5.5 * Metrics.rowTravel), now: 1)
 
         XCTAssertEqual(recorder.keys.count, 4)
         XCTAssertEqual(recorder.haptics, [.holdStarted, .arrowSent])

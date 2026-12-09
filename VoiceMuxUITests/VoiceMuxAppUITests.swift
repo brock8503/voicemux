@@ -4827,9 +4827,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         sendTerminalCommand(arrowKeyCollector(name: "STEER", passes: "l == 4 && r + u + d == 0"))
         hideKeyboardIfPresent()
 
-        // Four and a half steps: half a step clear of the fourth arrow and the fifth, as a synthesized drag can end a
-        // point or so off.
-        let travel = 4.5 * Self.columnTravel / terminal.frame.width
+        // Five and a half steps, the first arrow taking two: half a step clear of the fourth arrow and the fifth, as a
+        // synthesized drag can end a point or so off.
+        let travel = 5.5 * Self.columnTravel / terminal.frame.width
         terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.60, dy: 0.50))
             .press(
                 forDuration: 0.55,
@@ -4905,9 +4905,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let frame = terminal.frame
         let first = CGPoint(x: frame.midX, y: frame.minY + frame.height * 0.35)
         let second = CGPoint(x: frame.midX, y: frame.minY + frame.height * 0.3)
-        // 3.25 steps with the hold, then 2.25 steps re-gripped without it.
+        // 4.25 steps with the hold, its first arrow taking two, then 2.25 steps re-gripped without it.
         try TouchPath.play(from: first, [
-            .hold(0.6), .move(to: CGPoint(x: first.x, y: first.y + 3.25 * Self.rowTravel), over: 0.3),
+            .hold(0.6), .move(to: CGPoint(x: first.x, y: first.y + 4.25 * Self.rowTravel), over: 0.3),
         ])
         RunLoop.current.run(until: Date().addingTimeInterval(0.3))
         try TouchPath.play(from: second, [
@@ -5355,7 +5355,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
-    /// The app sends one arrow per this much travel, sideways and up or down: two columns, two rows.
+    /// The app sends one arrow per this much travel, sideways and up or down: two columns, two rows. A hold's first
+    /// arrow takes two of these.
     private static let columnTravel: CGFloat = 15.6
     private static let rowTravel: CGFloat = 32
 
