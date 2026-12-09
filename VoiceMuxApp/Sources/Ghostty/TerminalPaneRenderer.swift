@@ -431,6 +431,9 @@ final class TerminalPaneRenderer {
     func setPresented(_ presented: Bool) {
         guard lifecycle != .closed, lifecycle != .closing else { return }
         guard self.presented != presented else { return }
+        // The focused pane's frame as it hides, before Ghostty releases the buffers it's drawn in: the frame a
+        // switch's hold reads next, as the pane shown alone (zoomed, or a window of one) gives way to another.
+        if !presented, focused { managedSurface?.keepFrameAsItHides() }
         self.presented = presented
         applyPresentationActivity()
     }

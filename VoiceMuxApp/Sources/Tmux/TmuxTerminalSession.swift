@@ -950,8 +950,9 @@ final class TmuxTerminalSession: ObservableObject {
                 && livePaneIDs.contains(paneID)
                 && (activeWindow?.zoomed != true || isFocused)
             surface.renderer.setSceneActive(isAppActive)
-            surface.renderer.setFocused(isFocused && isVisible)
+            // Hidden while still focused, so the pane shown keeps its frame as it hides (`setPresented`).
             surface.renderer.setPresented(isVisible)
+            surface.renderer.setFocused(isFocused && isVisible)
         }
         logPaneSwitch(to: activeWindow)
         presentationDidChange()

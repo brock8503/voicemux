@@ -350,7 +350,27 @@ final class GhosttyManagedSurface {
     func setVisible(_ visible: Bool) {
         guard visible != isVisible else { return }
         isVisible = visible
+        if visible { frameAsHidden = nil }
         _ = controlSurface.setVisible(visible)
+    }
+
+    /// The frame the pane showed as it was hidden, given as its frame while it stays hidden (`currentFrame`): Ghostty
+    /// releases a hidden surface's swap chain, whose released buffer the layer goes on showing, so a switch's hold
+    /// reading it after a hide that tmux's topology brought first read zeros, a black pane. Kept a second at most.
+    private var frameAsHidden: CGImage?
+    private static let frameAsHiddenLifetime: TimeInterval = 1
+
+    /// The pane is about to be hidden: keeps the frame it shows now, while its swap chain is still its own.
+    func keepFrameAsItHides() {
+        guard isVisible else { return }
+        frameAsHidden = readLayerFrame(logsFailure: false)
+        guard let kept = frameAsHidden else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.frameAsHiddenLifetime) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.frameAsHidden === kept else { return }
+                self.frameAsHidden = nil
+            }
+        }
     }
 
     func setFocused(_ focused: Bool) {
@@ -473,13 +493,21 @@ final class GhosttyManagedSurface {
 
     /// The frame the pane shows now; nil, logged, when it can't be read.
     func currentFrame() -> CGImage? {
+        if !isVisible, let frameAsHidden { return frameAsHidden }
+        return readLayerFrame(logsFailure: true)
+    }
+
+    private func readLayerFrame(logsFailure: Bool) -> CGImage? {
         guard let layer = GhosttyIOSurfaceFrame.rendererLayer(in: view.layer) else {
-            VoiceMuxLog.warning(.terminal, "redraw.holdFailed", ["surface": ghosttyDiagnosticShortID(id), "reason": "no_renderer_layer"])
+            if logsFailure {
+                VoiceMuxLog.warning(.terminal, "redraw.holdFailed", ["surface": ghosttyDiagnosticShortID(id), "reason": "no_renderer_layer"])
+            }
             return nil
         }
         do {
             return try GhosttyIOSurfaceFrame.read(from: layer).image()
         } catch {
+            guard logsFailure else { return nil }
             VoiceMuxLog.warning(
                 .terminal, "redraw.holdFailed",
                 ["surface": ghosttyDiagnosticShortID(id), "reason": "frame_unreadable"],

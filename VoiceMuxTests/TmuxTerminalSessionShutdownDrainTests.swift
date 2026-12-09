@@ -739,6 +739,31 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
 
     // MARK: A switch to a pane tmux resized
 
+    /// The frame a switch holds over the arriving pane is the leaving pane's as it showed it. A switch tmux brings
+    /// (another window's pane, say) hides the leaving pane before the switch's hold reads its frame, and Ghostty
+    /// releases a hidden surface's swap chain, whose released buffer the layer still shows: the hold read zeros, a
+    /// black pane, on the simulator. The pane keeps the frame it showed as it hid, and gives that one until it shows
+    /// again.
+    func testAHiddenPanesFrameIsTheOneItShowedAsItHid() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 50)
+        try await Task.sleep(for: .milliseconds(100))
+        let managed = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+
+        fixture.surface.renderer.setPresented(false)
+        try await Task.sleep(for: .milliseconds(150))
+        let held = try XCTUnwrap(managed.currentFrame(), "the hidden pane gave no frame")
+        XCTAssertTrue(held === managed.currentFrame(), "the hidden pane's frame was read again from its released layer")
+
+        fixture.surface.renderer.setPresented(true)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(held === managed.currentFrame(), "the shown pane gave the frame it kept as it hid")
+
+        await fixture.session.shutdown()
+    }
+
     /// A zoomed window's hidden pane keeps its split width, and a switch to it makes tmux resize it just before it
     /// shows; its program redraws for the size only later (pi 800 ms on a phone). The switch's hold keeps the leaving
     /// pane's frame up until the pane's program redraws: its first output after the switch, which the controller finds,
