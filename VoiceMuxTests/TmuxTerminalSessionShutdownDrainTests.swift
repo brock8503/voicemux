@@ -667,19 +667,13 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
-    /// A scroll that comes to rest within the headroom of the grid's top pins there and then, before output can push
-    /// the rest past the top in one burst; not while the drag holds the pin off.
-    func testARestWithinTheHeadroomPinsTheViewportAtTheRest() async throws {
-        let fixture = try await makeNativeFixture()
+    /// A pane with output coming: a scroll that comes to rest within the headroom of the grid's top pins there and
+    /// then, before output can push the rest past the top in one burst; not while the drag holds the pin off.
+    func testARestWithinTheHeadroomPinsTheViewportAtTheRestWhileOutputComes() async throws {
+        let (fixture, surface) = try await makeGridFixture()
         defer { fixture.window.isHidden = true }
-        fixture.session.handleStateForTesting(.ready)
-        try await fillScrollback(fixture, lines: 200)
-        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
-        surface.terminalDidChange()
-        let frame = surface.scrollState
-        XCTAssertFalse(surface.rendererShowedFrame(scroll: frame))
+        let frame = try await showOutputFrame(fixture, surface, lines: 2)
         surface.updateGridScroll { grid in
-            grid.take(targetRows: 20)
             grid.holdPin()
             return grid.userRest(atRows: 4, targetRows: 20)
         }
@@ -697,6 +691,97 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         XCTAssertNil(surface.gridScroll.restRows)
         XCTAssertEqual(surface.rowsAboveFollowedBottom, 16)
         await fixture.session.shutdown()
+    }
+
+    /// A pane with no output coming isn't pinned at rest: Ghostty stays at its bottom with the rest in the grid, so
+    /// the place a reconnect keeps and the rows read from the viewport are the rest's.
+    func testARestWithNoOutputComingStaysInTheGridForAReconnect() async throws {
+        let (fixture, surface) = try await makeGridFixture()
+        defer { fixture.window.isHidden = true }
+        let frame = surface.scrollState
+        XCTAssertFalse(surface.rendererShowedFrame(scroll: frame))
+        surface.updateGridScroll { $0.userRest(atRows: 4, targetRows: 20) }
+        surface.pinAtGridRest()
+        XCTAssertNil(surface.gridScroll.pinLiftRows, "an idle pane pinned at rest")
+        XCTAssertEqual(surface.scrollState.offset, frame.maxRow)
+        XCTAssertEqual(surface.keptScrollAnchor.position, .rowsAboveBottom(16, cellOffset: 0))
+        await fixture.session.shutdown()
+    }
+
+    /// A pin goes once output stops: Ghostty's viewport goes back to the bottom with the place's rest in the grid,
+    /// and the pane stays laid out pinned until a frame drawn there shows, so the place doesn't move.
+    func testAPinGoesBackToTheGridOnceOutputStops() async throws {
+        let (fixture, surface) = try await makeGridFixture()
+        defer { fixture.window.isHidden = true }
+        let saved = GhosttyManagedSurface.pinIdleReturn
+        defer { GhosttyManagedSurface.pinIdleReturn = saved }
+        try await pinWithOutput(fixture, surface)
+        let pinnedRow = surface.scrollState.offset
+        let place = surface.rowsAboveFollowedBottom
+
+        surface.returnPinIfIdle()
+        XCTAssertEqual(surface.scrollState.offset, pinnedRow, "the pin went back with output just in")
+        GhosttyManagedSurface.pinIdleReturn = 0
+        surface.returnPinIfIdle()
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow, "the viewport didn't go back")
+        XCTAssertEqual(surface.gridScroll.pinReturnRow, pinnedRow)
+        XCTAssertEqual(surface.rowsAboveFollowedBottom, place, "the place moved before a frame at the bottom")
+        let pinnedFrame = GhosttySurfaceScrollState(
+            total: surface.scrollState.total, offset: pinnedRow, len: surface.scrollState.len, cellOffset: 0
+        )
+        XCTAssertFalse(surface.rendererShowedFrame(scroll: pinnedFrame), "a frame from the pin ended the return")
+        XCTAssertTrue(surface.rendererShowedFrame(scroll: surface.scrollState))
+        XCTAssertNil(surface.gridScroll.pinLiftRows)
+        XCTAssertNotNil(surface.gridScroll.restRows)
+        XCTAssertEqual(surface.rowsAboveFollowedBottom, place, "the place moved as the pin went")
+        await fixture.session.shutdown()
+    }
+
+    /// A drag that begins on a pinned place starts from the place without the pin: Ghostty's viewport at its bottom
+    /// with the rest in the grid, as the drag moves it from there.
+    func testADragStartingOnAPinStartsFromThePlaceWithoutIt() async throws {
+        let (fixture, surface) = try await makeGridFixture()
+        defer { fixture.window.isHidden = true }
+        try await pinWithOutput(fixture, surface)
+        let place = surface.rowsAboveFollowedBottom
+        surface.settlePinForDrag()
+        XCTAssertNil(surface.gridScroll.pinLiftRows)
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow, "the viewport stayed pinned")
+        XCTAssertEqual(surface.rowsAboveFollowedBottom, place, "the place moved as the pin went")
+        await fixture.session.shutdown()
+    }
+
+    private func makeGridFixture() async throws -> (NativeFixture, GhosttyManagedSurface) {
+        let fixture = try await makeNativeFixture()
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        surface.terminalDidChange()
+        surface.updateGridScroll { $0.take(targetRows: 20) }
+        return (fixture, surface)
+    }
+
+    /// Shows a frame at the bottom, then one with `lines` more rows in the history: output is coming.
+    @discardableResult
+    private func showOutputFrame(
+        _ fixture: NativeFixture, _ surface: GhosttyManagedSurface, lines: Int
+    ) async throws -> GhosttySurfaceScrollState {
+        XCTAssertFalse(surface.rendererShowedFrame(scroll: surface.scrollState))
+        let output = (1...lines).map { "%output %0 more \($0)\\015\\012\n" }.joined()
+        fixture.session.controller.pump(Data(output.utf8))
+        for _ in 0..<3 { await drain(fixture.session.controller) }
+        surface.terminalDidChange()
+        surface.rendererShowedFrame(scroll: surface.scrollState)
+        return surface.scrollState
+    }
+
+    /// Rests 12 rows into a 20-row travel, and output pushes it into the headroom: pinned, with its frame shown.
+    private func pinWithOutput(_ fixture: NativeFixture, _ surface: GhosttyManagedSurface) async throws {
+        surface.updateGridScroll { $0.rest(atRows: 12, targetRows: 20) }
+        try await showOutputFrame(fixture, surface, lines: 3)
+        XCTAssertNotNil(surface.gridScroll.pinLiftRows, "output didn't pin the rest")
+        XCTAssertTrue(surface.rendererShowedFrame(scroll: surface.scrollState))
+        XCTAssertFalse(surface.gridScroll.pinAwaitsFrame)
     }
 
     /// The scroll probe reads a frame's rows by their numbers in the screen (`readScreenRowsForTesting`): at the

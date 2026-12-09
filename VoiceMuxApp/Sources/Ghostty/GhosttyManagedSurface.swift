@@ -927,7 +927,22 @@ final class GhosttyManagedSurface {
     /// Where the pane's scroll sits, in rows above its followed bottom: with the tall grid, a rest in the grid's
     /// region above it counts too (`GhosttyKeptScrollPosition.init(_:grid:)`). Reads the state as it is.
     var followedScrollPosition: GhosttyKeptScrollPosition {
-        GhosttyKeptScrollPosition(scrollState, grid: gridScroll)
+        GhosttyKeptScrollPosition(placeScrollState, grid: gridScroll)
+    }
+
+    /// The scroll state the place is counted and laid out at: Ghostty's, but at its bottom while a pin waits for a
+    /// frame drawn at the viewport it moved up (`GhosttyPaneGridScroll.pinAwaitsFrame`), as the frames on screen
+    /// until then were drawn there and show the place from the rest in the grid; and at the pinned row while the
+    /// viewport goes back from a pin (`pinReturnRow`), until a frame drawn at its own row shows.
+    var placeScrollState: GhosttySurfaceScrollState {
+        let state = scrollState
+        if gridScroll.pinAwaitsFrame, state.offset < state.maxRow {
+            return GhosttySurfaceScrollState(total: state.total, offset: state.maxRow, len: state.len, cellOffset: 0)
+        }
+        if let row = gridScroll.pinReturnRow {
+            return GhosttySurfaceScrollState(total: state.total, offset: row, len: state.len, cellOffset: 0)
+        }
+        return state
     }
 
     /// How many rows the pane sits above its followed bottom, for the scroll to bottom button.
@@ -1003,6 +1018,10 @@ final class GhosttyManagedSurface {
     /// rest's rows, which the surface moved up off the window; with the viewport pinned ahead of a rest
     /// (`GhosttyPaneGridScroll.pin`), the pin's lift; else none.
     private var gridRestHiddenRows: UInt64 {
+        // Pinned, or going back from a pin: the place's row less the viewport's, which is the lift while pinned.
+        if let place = gridScroll.pinPlaceRow(pinnedRow: scrollState.offset) {
+            return place > scrollState.offset ? place - scrollState.offset : 0
+        }
         if let lift = gridScroll.pinLiftRows { return lift }
         return scrollState.offset >= scrollState.maxRow ? gridScroll.restRows ?? 0 : 0
     }
@@ -1536,11 +1555,23 @@ final class GhosttyManagedSurface {
         }
         let shown = shownFrameScroll
         shownFrameScroll = scroll
+        if let shown, scroll.maxRow > shown.maxRow { lastHistoryGrowthAt = CACurrentMediaTime() }
+        // The first frame drawn away from the pinned row while the viewport goes back from a pin: the place is its
+        // own again.
+        if let row = gridScroll.pinReturnRow, scroll.offset != row, gridScroll.pinReturnShown(maxRow: scroll.maxRow) {
+            VoiceMuxLog.debug(.terminal, "grid.pinReturned", [
+                "surface": ghosttyDiagnosticShortID(id), "rest": gridScroll.restRows.map(Int.init) ?? -1,
+            ])
+            onScrollStateChange?()
+            onScrollPositionChange?()
+            return true
+        }
         // The first frame drawn at the viewport a pin moved up: the window's top is the pin's lift below its top row.
         if gridScroll.pinAwaitsFrame, scroll.offset < scroll.maxRow, gridScroll.pinnedFrameShown() {
             VoiceMuxLog.debug(.terminal, "grid.pinShown", [
                 "surface": ghosttyDiagnosticShortID(id), "lift": Int(gridScroll.pinLiftRows ?? 0),
             ])
+            schedulePinReturn()
             onScrollStateChange?()
             onScrollPositionChange?()
             return true
@@ -1590,8 +1621,87 @@ final class GhosttyManagedSurface {
     /// top row pins now, counted from the frame on screen, rather than once output pushed it there, when one burst
     /// can take it past the top before a pin.
     func pinAtGridRest() {
-        guard let frame = shownFrameScroll else { return }
+        guard let frame = shownFrameScroll,
+              CACurrentMediaTime() - lastHistoryGrowthAt < Self.pinIdleReturn
+        else { return }
         pinAheadOfGridTop(frame: frame)
+    }
+
+    /// When rows last went into the history in a frame on screen (`rendererShowedFrame`).
+    private var lastHistoryGrowthAt: CFTimeInterval = -.infinity
+
+    /// How long a pin outlives the last rows pushed into the history (`schedulePinReturn`), and how recent output
+    /// must be for a rest to pin (`pinAtGridRest`): a pane at rest with no output coming isn't pinned.
+    static var pinIdleReturn: CFTimeInterval = 1
+
+    private var pinReturnGeneration = 0
+
+    /// A shown pin goes back once no rows went into the history for `pinIdleReturn` (`returnPinIfIdle`).
+    private func schedulePinReturn() {
+        pinReturnGeneration &+= 1
+        let generation = pinReturnGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.pinIdleReturn) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, generation == self.pinReturnGeneration else { return }
+                self.returnPinIfIdle()
+            }
+        }
+    }
+
+    /// No output for `pinIdleReturn`: Ghostty's viewport goes from the pinned row back to the place's own row, the
+    /// bottom with a rest in the grid or the place's history row; until a frame drawn there shows, the pane stays laid
+    /// out pinned (`GhosttyPaneGridScroll.pinReturnRow`). Output since: it looks again later.
+    func returnPinIfIdle() {
+        let idle = CACurrentMediaTime() - lastHistoryGrowthAt
+        guard scrollRoute == .viewport, gridScroll.pinReturnRow == nil,
+              let place = gridScroll.pinPlaceRow(pinnedRow: scrollState.offset)
+        else { return }
+        guard idle >= Self.pinIdleReturn else {
+            schedulePinReturn()
+            return
+        }
+        let pinnedRow = scrollState.offset
+        let target = min(place, scrollState.maxRow)
+        guard target != pinnedRow else {
+            // The place is the pinned row itself: no move, the pin just goes.
+            let maxRow = scrollState.maxRow
+            _ = updateGridScroll { grid in
+                grid.settlePin(placeRow: place, maxRow: maxRow)
+                return true
+            }
+            return
+        }
+        guard gridScroll.beginPinReturn(pinnedRow: pinnedRow) else {
+            // Under a held frame or a finger: it looks again later.
+            if gridScroll.isFrozen || gridScroll.isPinHeld { schedulePinReturn() }
+            return
+        }
+        let moved = scrollToPosition(row: target, cellOffset: 0)
+        guard moved.offset == target else {
+            // Ghostty's viewport didn't go: the place is the pin's still.
+            gridScroll.cancelPinReturn()
+            return
+        }
+        VoiceMuxLog.debug(.terminal, "grid.pinReturning", ["surface": ghosttyDiagnosticShortID(id)])
+    }
+
+    /// The user's drag begins on a pinned place: the place is put without the pin first, the rest in the grid with
+    /// Ghostty's viewport at its bottom or the history row, as the drag moves the viewport from there. A pin still
+    /// waiting for its frame goes back to the bottom with its rest.
+    func settlePinForDrag() {
+        guard gridScroll.pinLiftRows != nil else { return }
+        let maxRow = scrollState.maxRow
+        var row = maxRow
+        if let place = gridScroll.pinPlaceRow(pinnedRow: scrollState.offset) {
+            _ = updateGridScroll { grid in
+                grid.settlePin(placeRow: place, maxRow: maxRow)
+                return true
+            }
+            if place < maxRow { row = place }
+        } else {
+            _ = updateGridScroll { $0.unpin() }
+        }
+        if scrollState.offset != row { _ = scrollToPosition(row: row, cellOffset: 0) }
     }
 
     /// The scroll state of the last frame on screen that carried one. Once one has, only frames move a rest in the

@@ -460,8 +460,7 @@ struct GhosttyPaneGridScroll: Equatable {
     /// The user's drag begins: the place leaves its pin, and none comes until the scroll rests. True when it changed.
     @discardableResult
     mutating func holdPin() -> Bool {
-        let unpinned = unpin()
-        guard !isPinHeld else { return unpinned }
+        guard !isPinHeld else { return false }
         isPinHeld = true
         return true
     }
@@ -744,6 +743,50 @@ struct GhosttyPaneGridScroll: Equatable {
         guard pinLiftRows != nil else { return false }
         pinLiftRows = nil
         pinAwaitsFrame = false
+        pinReturnRow = nil
+        return true
+    }
+
+    /// The viewport row the pin's frames were drawn at, while Ghostty's viewport goes back to the place's own row
+    /// (`beginPinReturn`): the pane stays laid out pinned until a frame drawn there is on screen.
+    private(set) var pinReturnRow: UInt64?
+
+    /// Where a shown pin puts the window's top, as a row of Ghostty's (`pinnedRow`, the viewport's top row the pin
+    /// keeps, plus the lift): within the grid's region from `maxRow` on, else a row of the history.
+    func pinPlaceRow(pinnedRow: UInt64) -> UInt64? {
+        guard let lift = pinLiftRows, !pinAwaitsFrame else { return nil }
+        return (pinReturnRow ?? pinnedRow) + lift
+    }
+
+    /// The place `placeRow` without the pin, for a history of `maxRow` rows: a rest in the grid with the viewport at
+    /// its bottom, or the history row with no rest; the followed bottom past the travel.
+    mutating func settlePin(placeRow: UInt64, maxRow: UInt64) {
+        unpin()
+        restRows = placeRow >= maxRow ? placeRow - maxRow : nil
+        historyRowsAwaitingFrame = 0
+        clampRest()
+    }
+
+    /// No output pushed rows into the history for a while: Ghostty's viewport goes back to the place's own row,
+    /// from the pin's `pinnedRow`, so a pin never outlives the output it was for. True when it began.
+    @discardableResult
+    mutating func beginPinReturn(pinnedRow: UInt64) -> Bool {
+        guard pinLiftRows != nil, !pinAwaitsFrame, pinReturnRow == nil, !isFrozen, !isPinHeld else { return false }
+        pinReturnRow = pinnedRow
+        return true
+    }
+
+    /// Ghostty's viewport didn't go back from the pin: the place stays pinned.
+    mutating func cancelPinReturn() {
+        pinReturnRow = nil
+    }
+
+    /// The first frame drawn away from the pinned row is on screen (`beginPinReturn`): the place is its own again.
+    /// True when it changed.
+    @discardableResult
+    mutating func pinReturnShown(maxRow: UInt64) -> Bool {
+        guard let row = pinReturnRow, let lift = pinLiftRows else { return false }
+        settlePin(placeRow: row + lift, maxRow: maxRow)
         return true
     }
 
@@ -1286,8 +1329,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         cancelSlideAnimation()
         surface?.releaseHeldAnchor()
         isUserViewportScrolling = true
-        // The drag moves Ghostty's viewport itself, placing the frames drawn before it where they belong; no pin
-        // moves it under the finger until the scroll rests.
+        // The drag moves Ghostty's viewport itself, placing the frames drawn before it where they belong: from the
+        // place without a pin, and no pin moves it under the finger until the scroll rests.
+        surface?.settlePinForDrag()
         surface?.updateGridScroll { $0.holdPin() }
         endViewportScrollSignpost()
         viewportScrollSignpost = Self.signposter.beginInterval("Viewport scroll")
@@ -1665,13 +1709,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         state.offset >= state.maxRow
     }
 
-    /// The scroll state the pane is laid out at: Ghostty's, but at its bottom while a pin waits for a frame drawn at
-    /// the viewport it moved up (`GhosttyPaneGridScroll.pinAwaitsFrame`), as the frames on screen until then were
-    /// drawn there and show the place from the rest in the grid.
+    /// The scroll state the pane is laid out at (`GhosttyManagedSurface.placeScrollState`).
     private static func layoutState(of surface: GhosttyManagedSurface) -> GhosttySurfaceScrollState {
-        let state = surface.scrollState
-        guard surface.gridScroll.pinAwaitsFrame, state.offset < state.maxRow else { return state }
-        return GhosttySurfaceScrollState(total: state.total, offset: state.maxRow, len: state.len, cellOffset: 0)
+        surface.placeScrollState
     }
 
     // MARK: Tall grid
