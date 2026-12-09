@@ -1286,7 +1286,7 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
                 length: 0
             )
             context.coordinator.isSettingText = false
-            spelling.textWasReplaced(in: textView)
+            textView.tellSpellingOfReplacedText(spelling)
         }
 
         context.coordinator.reconcileFirstResponder(
@@ -1425,6 +1425,16 @@ private struct GhosttyComposeBarPerfMarker: View {
 
 final class GhosttyComposerUITextView: UITextView {
     private var suggestionBar: ComposerSuggestionBar?
+
+    /// Tells `spelling` the text was set from outside the field (dictation filled it, a send cleared it), on the
+    /// next main-loop turn: the text is set in SwiftUI's view update, and the model publishes what it finds, which
+    /// isn't allowed inside one. It judges the text as it is by then, the latest of any changes made meanwhile.
+    func tellSpellingOfReplacedText(_ spelling: ComposerSpellingModel) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            spelling.textWasReplaced(in: self)
+        }
+    }
 
     /// Puts the spelling choices on top of the keyboard, or takes them off. Without choices there is no
     /// accessory at all, so the keyboard is the terminal's height.

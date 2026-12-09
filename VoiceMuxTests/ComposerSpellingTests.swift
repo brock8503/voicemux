@@ -152,6 +152,46 @@ final class ComposerSpellingTests: XCTestCase {
         XCTAssertEqual(checker.misspellings(in: typing).map(\.word), ["scrol"])
     }
 
+    /// The draft is set from outside the field (dictation fills it, a send clears it) in SwiftUI's view update,
+    /// where publishing isn't allowed: the spelling model hears of it on the next main-loop turn, and judges the
+    /// field's text as it is by then, so a second change made meanwhile isn't judged from stale text.
+    func testAnOutsideChangeReachesSpellingAfterTheViewUpdate() async {
+        let checker = ComposerSpellChecker(vocabulary: ComposerVocabulary(), language: "en_US")
+        let spelling = ComposerSpellingModel(checker: checker, publishesFlaggedWords: true)
+        var changes = 0
+        var published: [[String]] = []
+        let willChange = spelling.objectWillChange.sink { changes += 1 }
+        let flagged = spelling.$flaggedWords.dropFirst().sink { published.append($0) }
+        defer { willChange.cancel(); flagged.cancel() }
+        let field = GhosttyComposerUITextView()
+
+        field.text = "please refacter the scrol anchor"
+        field.tellSpellingOfReplacedText(spelling)
+        XCTAssertEqual(changes, 0, "dictation's draft published spelling inside the view update")
+        await nextMainLoopTurn()
+        XCTAssertEqual(spelling.flaggedWords, ["refacter", "scrol"])
+
+        changes = 0
+        field.text = ""
+        field.tellSpellingOfReplacedText(spelling)
+        XCTAssertEqual(changes, 0, "a send's cleared draft published spelling inside the view update")
+        await nextMainLoopTurn()
+        XCTAssertEqual(spelling.flaggedWords, [])
+
+        published = []
+        field.text = "the scrol anchor"
+        field.tellSpellingOfReplacedText(spelling)
+        field.text = "the scroll anchor"
+        field.tellSpellingOfReplacedText(spelling)
+        await nextMainLoopTurn()
+        XCTAssertEqual(spelling.flaggedWords, [])
+        XCTAssertFalse(published.contains(["scrol"]), "judged the text an earlier change left")
+    }
+
+    private func nextMainLoopTurn() async {
+        await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+    }
+
     func testGuessesOfferTheRightWord() {
         let checker = ComposerSpellChecker(vocabulary: ComposerVocabulary(), language: "en_US")
         let text = "please refacter it"
