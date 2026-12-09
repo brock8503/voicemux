@@ -624,8 +624,9 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     }
 
     /// A first switch to the hidden pane of a zoomed window whose shell is at its prompt: tmux widens the pane for the
-    /// switch, and a shell doesn't reprint for that, so no hold over the pane waits for a reprint. Each ends within
-    /// 150 ms; the switch's hold waited a second for a reprint that never came, on a phone.
+    /// switch, and a shell doesn't reprint for that, so no hold over the pane waits for a reprint: the switch's ends
+    /// once the pane has the size (`sized`), about a round trip after the tap, and none lasts 300 ms. The switch's
+    /// hold waited a second for a reprint that never came, on a phone.
     @MainActor
     func testASwitchToAShellsHiddenPaneEndsItsHoldsQuickly() throws {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
@@ -640,9 +641,10 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         )
         let holds = events.filter { $0.name == "redraw.settled" && $0["pane"] == "1" }
         for hold in holds {
+            if hold["cause"] == "pane_switch" { XCTAssertEqual(hold["ended"], "sized", "\(hold)") }
             let duration = Int(hold["duration_ms"] ?? "") ?? .max
             XCTAssertLessThan(
-                duration, 150,
+                duration, 300,
                 "a \(hold["cause"] ?? "?") hold over the pane ended \(hold["ended"] ?? "?") after \(duration) ms"
             )
         }
