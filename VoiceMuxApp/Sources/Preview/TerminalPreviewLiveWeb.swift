@@ -200,6 +200,7 @@ struct TerminalPreviewLiveWebPane: View {
                 text: (state.url ?? resource.target.url).absoluteString,
                 onReload: onReload
             )
+            .terminalPreviewDrawerTouches(.bar)
             TerminalPreviewLiveWebView(resource: resource, reloadGeneration: reloadGeneration, state: state)
                 .accessibilityIdentifier("terminal.preview.webPage")
         }

@@ -4027,6 +4027,42 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         return title
     }
 
+    /// The preview drawer moves only from its top bar: a drag down or up inside what it shows (a page that scrolls,
+    /// or has its own drawer) is the content's, and the drawer stays at its height; the same drags on the title row
+    /// grow it and then close it.
+    @MainActor
+    func testOnlyThePreviewsTopBarMovesTheDrawer() throws {
+        let terminal = try launchWithAWrappedPath(wrapsItself: false)
+        terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
+        let title = elementWithIdentifier("terminal.preview.title")
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "no preview opened")
+        let content = elementWithIdentifier("terminal.preview.content")
+        XCTAssertTrue(content.waitForExistence(timeout: 5))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let top = title.frame.minY
+        XCTAssertGreaterThan(top, terminal.frame.height * 0.3, "The drawer opens at half height.")
+
+        let middle = content.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 400)))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertTrue(title.exists, "a drag down inside the content closed the drawer")
+        XCTAssertEqual(title.frame.minY, top, accuracy: 2, "a drag down inside the content moved the drawer")
+        attach(app.screenshot(), named: "after-a-drag-down-in-the-content")
+
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -300)))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertEqual(title.frame.minY, top, accuracy: 2, "a drag up inside the content grew the drawer")
+
+        let bar = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        bar.press(forDuration: 0.05, thenDragTo: bar.withOffset(CGVector(dx: 0, dy: -400)))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertLessThan(title.frame.minY, top - 100, "a drag up on the title row didn't grow the drawer")
+        attach(app.screenshot(), named: "grown-from-the-title-row")
+        // A long drag down on the title row closes it, from full height in one drag or two.
+        if !waitForElementToDisappear(swipePreviewSheetDown(), timeout: 3) { _ = swipePreviewSheetDown() }
+        XCTAssertTrue(waitForElementToDisappear(title, timeout: 5), "the title row didn't close the drawer")
+    }
+
     /// A path that wraps across rows opens whole, whichever row a tap lands on: wrapped by the terminal
     /// (the rows carry its wrap flag) or broken into rows by the program itself, as Ink does.
     @MainActor

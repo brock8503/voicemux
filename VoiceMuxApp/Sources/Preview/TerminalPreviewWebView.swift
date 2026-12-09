@@ -47,6 +47,7 @@ struct TerminalPreviewWebView: View {
     var body: some View {
         VStack(spacing: 0) {
             TerminalPreviewAddressBar(text: state.url?.absoluteString ?? match.printed, onReload: onReload)
+                .terminalPreviewDrawerTouches(.bar)
             TerminalPreviewWebPage(url: match.url, state: state, reloadGeneration: reloadGeneration)
                 .accessibilityIdentifier("terminal.preview.webPage")
         }
