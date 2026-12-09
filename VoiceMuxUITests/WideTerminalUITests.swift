@@ -62,9 +62,10 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
 
     // MARK: Pinch to resize text
 
-    /// Each size a pinch passes draws as it is reached: the panes resize at it, held halfway, before the lift sends
-    /// tmux its one new size. The text takes half the pinch's scale, so a spread to twice the distance makes it
-    /// half again as large.
+    /// Each size a pinch passes draws as it is reached, held halfway, before the lift sends tmux its one new size:
+    /// each pane's surface draws its cells at that size (Ghostty's own cell height grows step by step) and keeps
+    /// tmux's columns, rather than a larger frame filled with more cells of the old size. The text takes half the
+    /// pinch's scale, so a spread to twice the distance makes it half again as large.
     @MainActor
     func testEachSizeAPinchReachesDrawsBeforeItsLift() throws {
         app.launchEnvironment["VOICEMUX_UI_TEST_PINCH_RESIZES_TEXT"] = "1"
@@ -79,11 +80,29 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertEqual(events.filter { $0.name == "clientSize.sent" }.count, 1, "a pinch should send tmux one size")
         let lift = try XCTUnwrap(events.firstIndex { $0.name == "clientSize.sent" }, "the pinch sent tmux no size")
         let resizes = events[..<lift].filter { $0.name == "pane.resized" }
-        let sizesPerPane = Dictionary(grouping: resizes) { $0["pane"] ?? "" }
-            .mapValues { Set($0.compactMap { $0["surface_px"] }).count }
+        // The height in pixels of the cells each surface draws, from its own size: its pixels over its rows.
+        func drawnCellHeight(_ event: Event) -> Int? {
+            guard let px = event["surface_px"]?.split(separator: "x").last.flatMap({ Int($0) }),
+                  let rows = event["surface_cells"]?.split(separator: "x").last.flatMap({ Int($0) }), rows > 0
+            else { return nil }
+            return Int((Double(px) / Double(rows)).rounded())
+        }
+        let heightsPerPane = Dictionary(grouping: resizes) { $0["pane"] ?? "" }
+            .mapValues { $0.compactMap(drawnCellHeight) }
+        let mostSteps = heightsPerPane.values.max { Set($0).count < Set($1).count } ?? []
         XCTAssertGreaterThanOrEqual(
-            sizesPerPane.values.max() ?? 0, 3,
-            "the panes didn't draw at the sizes the pinch passed before its lift: \(sizesPerPane)"
+            Set(mostSteps).count, 3,
+            "the panes didn't draw their cells at the sizes the pinch passed before its lift: \(heightsPerPane)"
+        )
+        XCTAssertEqual(mostSteps, mostSteps.sorted(), "a pinch out drew a step's cells smaller: \(mostSteps)")
+        let mismatched = resizes.filter { event in
+            let surface = event["surface_cells"]?.split(separator: "x").first
+            let tmux = event["tmux_cells"]?.split(separator: "x").first
+            return surface != tmux
+        }
+        XCTAssertTrue(
+            mismatched.isEmpty,
+            "a step drew more or fewer columns than tmux's, at the old font: \(mismatched.map(\.fields))"
         )
         // Twice the spread takes the text half again larger (half the pinch's scale), not twice as large.
         XCTAssertEqual(larger / start, 1.5, accuracy: 0.15, "cell height \(start) became \(larger)")

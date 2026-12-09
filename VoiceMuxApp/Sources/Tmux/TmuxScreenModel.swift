@@ -660,14 +660,16 @@ final class TmuxScreenModel: ObservableObject {
     }
 
     /// Draws the terminal at `fontSize` while a pinch to resize text goes on, and nil at the current settings again.
-    /// The runtime takes the font and the viewport is measured again at it, so the panes lay out and draw at each
-    /// size as the pinch reaches it; tmux gets no new client size until the pinch's size is saved
-    /// (`applyTerminalSettings`), so the pinch resizes the window once, at its end.
+    /// The runtime takes the font, each pane's surface takes it from the runtime (the app's config alone leaves a
+    /// surface drawing its old font in a larger frame), and the viewport is measured again at it, so the panes lay
+    /// out and draw at each size as the pinch reaches it; tmux gets no new client size until the pinch's size is
+    /// saved (`applyTerminalSettings`), so the pinch resizes the window once, at its end.
     func previewTerminalFontSize(_ fontSize: Float32?) throws {
         guard let runtime else { return }
         var drawn = currentTerminalSettings.drawnInTerminal
         if let fontSize { drawn.fontSize = fontSize }
         try runtime.applyTerminalSettings(drawn)
+        session?.applyTerminalConfiguration(theme: currentTerminalSettings.theme)
         isPreviewingTerminalFontSize = fontSize != nil
         resubmitClientSize()
     }
