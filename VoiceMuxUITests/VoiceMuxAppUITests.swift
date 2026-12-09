@@ -2888,34 +2888,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
-    func testLiveNewSessionBackReturnsToPresentingSessionSheetWhenConfigured() throws {
-        let sessionName = try generatedLiveLatencySessionName("new-session-navigation")
-        defer {
-            cleanupGeneratedLiveLatencySessionIfPossible(sessionName)
-        }
-
-        try launchLiveSSHAppIfConfigured(sessionNameOverride: sessionName)
-        openFirstSavedSession()
-        waitForLiveTerminalReady(timeout: 60)
-        openSessionSwitcherFromTerminal()
-
-        let sessionSheet = app.otherElements["terminal.sessions.sheet"]
-        XCTAssertTrue(sessionSheet.waitForExistence(timeout: 5))
-        app.buttons["terminal.sessions.new"].tap()
-        XCTAssertTrue(app.textFields["connection.session"].waitForExistence(timeout: 2))
-        attachScreenshot(named: "live-new-session-in-session-sheet")
-
-        let backButton = app.navigationBars["New Session"].buttons["Sessions"]
-        XCTAssertTrue(backButton.waitForExistence(timeout: 2))
-        backButton.tap()
-        XCTAssertTrue(sessionSheet.waitForExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["terminal.sessions.new"].isHittable)
-        attachScreenshot(named: "live-session-sheet-after-new-session-back")
-
-        app.buttons["terminal.sessions.close"].tap()
-        XCTAssertTrue(app.otherElements["terminal.input.ready"].waitForExistence(timeout: 2))
-    }
-
     /// A server row swipes on both edges to glyph-only buttons that VoiceOver still names, and Home has no
     /// way to reorder servers.
     func testServerRowSwipesShowGlyphOnlyActionsAndHomeHasNoReorder() {
@@ -3050,7 +3022,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.descendants(matching: .any)["library.server.no-backend"]
     }
 
-    func testLiveSessionSwitcherDiscoversAndResumesSessionsWhenConfigured() throws {
+    /// A tmux session started outside the app shows in the menu's sessions, and the menu goes to it and back.
+    func testLiveMenuFindsAndSwitchesSessionsWhenConfigured() throws {
         let primarySessionName = try generatedLiveLatencySessionName("switcher-primary")
         let availableSessionName = try generatedLiveLatencySessionName("switcher-available")
         defer {
@@ -3069,124 +3042,23 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         hideKeyboardIfPresent()
         RunLoop.current.run(until: Date().addingTimeInterval(1))
 
-        openSessionSwitcherFromTerminal()
-
-        let sessionSheet = app.otherElements["terminal.sessions.sheet"]
-        XCTAssertTrue(sessionSheet.waitForExistence(timeout: 5))
-        let closeButton = app.buttons["terminal.sessions.close"]
-        XCTAssertTrue(closeButton.waitForExistence(timeout: 5))
-        let mediumTop = closeButton.frame.minY
-        attachScreenshot(named: "live-session-switcher-medium")
-
-        let refreshButton = app.buttons["terminal.sessions.refresh"]
-        XCTAssertTrue(refreshButton.waitForExistence(timeout: 5))
-        for _ in 0..<20 where !refreshButton.isEnabled {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
-        }
-        XCTAssertTrue(refreshButton.isEnabled)
-        refreshButton.tap()
-
-        let inlineAvailableRow = app.descendants(matching: .any)
-            .matching(identifier: "terminal.sessions.available-session")
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", availableSessionName))
-            .firstMatch
-        let availableBrowser = app.buttons["terminal.sessions.available-browser"]
-        let sessionList = app.descendants(matching: .any)["terminal.sessions.list"]
-        let discoveryDeadline = Date().addingTimeInterval(15)
-        while !inlineAvailableRow.exists,
-              !availableBrowser.exists,
-              Date() < discoveryDeadline {
-            if sessionList.exists {
-                sessionList.swipeUp()
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
-        }
-        XCTAssertTrue(
-            inlineAvailableRow.exists || availableBrowser.exists,
-            "Discovered remote tmux sessions should be reachable under Available."
-        )
-        XCTAssertTrue(app.staticTexts["Available"].exists)
-        XCTAssertTrue(app.buttons["terminal.sessions.new"].isHittable)
-
-        if closeButton.frame.minY >= mediumTop - 100 {
-            sessionSheet.swipeUp()
-            RunLoop.current.run(until: Date().addingTimeInterval(1))
-        }
-        XCTAssertLessThan(
-            closeButton.frame.minY,
-            mediumTop - 100,
-            "Dragging upward should expand the session sheet before scrolling its list."
-        )
-        attachScreenshot(named: "live-session-switcher-active-and-available-large")
-
-        let availableRow: XCUIElement
-        if availableBrowser.exists {
-            for _ in 0..<8 where !availableBrowser.isHittable {
-                sessionList.swipeUp()
-            }
-            XCTAssertTrue(availableBrowser.isHittable)
-            availableBrowser.tap()
-
-            let browserView = app.descendants(matching: .any)[
-                "terminal.sessions.available-browser-view"
-            ]
-            XCTAssertTrue(browserView.waitForExistence(timeout: 5))
-            let searchField = app.searchFields.firstMatch
-            XCTAssertTrue(searchField.waitForExistence(timeout: 5))
-            XCTAssertLessThan(
-                searchField.frame.minY,
-                mediumTop - 100,
-                "The Available browser should present at the large detent."
-            )
-            searchField.tap()
-            searchField.typeText(availableSessionName)
-            availableRow = app.descendants(matching: .any)
-                .matching(identifier: "terminal.sessions.available-result")
-                .matching(NSPredicate(format: "label CONTAINS[c] %@", availableSessionName))
-                .firstMatch
-            attachScreenshot(named: "live-session-switcher-available-search")
-        } else {
-            availableRow = inlineAvailableRow
-            for _ in 0..<8 where !availableRow.exists || !availableRow.isHittable {
-                sessionList.swipeUp()
-            }
-        }
-        XCTAssertTrue(
-            availableRow.waitForExistence(timeout: 10) && availableRow.isHittable,
-            "The specifically generated tmux session should be reachable under Available."
-        )
-        availableRow.tap()
-        XCTAssertFalse(
-            app.otherElements["terminal.sessions.sheet"].waitForExistence(timeout: 1)
-        )
+        let title = app.buttons["terminal.navigation.title.session"]
+        openMenuOnSessions()
+        let available = app.buttons["terminal.navigation.session.\(availableSessionName).connect"]
+        XCTAssertTrue(available.waitForExistence(timeout: 15), "The new tmux session should be in the menu's sessions.")
+        attachScreenshot(named: "live-menu-sessions")
+        available.tap()
+        XCTAssertTrue(navigationMenu.waitForNonExistence(timeout: 5))
         waitForLiveTerminalReady(timeout: 60)
+        XCTAssertTrue(waitForLabel(of: title, availableSessionName, timeout: 10), "Didn't go to the new session.")
 
-        openSessionSwitcherFromTerminal()
-        let availableActiveRow = app.descendants(matching: .any)
-            .matching(identifier: "terminal.sessions.active-session")
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", availableSessionName))
-            .firstMatch
-        XCTAssertTrue(
-            availableActiveRow.waitForExistence(timeout: 10),
-            "The discovered session should move to Active after resuming."
-        )
-
-        let primaryRecentRow = disconnectActiveSessionFromSwitcher(named: primarySessionName)
-        primaryRecentRow.tap()
-        XCTAssertFalse(
-            app.otherElements["terminal.sessions.sheet"].waitForExistence(timeout: 1)
-        )
+        openMenuOnSessions()
+        let primary = app.buttons["terminal.navigation.session.\(primarySessionName).connect"]
+        XCTAssertTrue(primary.waitForExistence(timeout: 10), "The first session should still be in the menu.")
+        primary.tap()
+        XCTAssertTrue(navigationMenu.waitForNonExistence(timeout: 5))
         waitForLiveTerminalReady(timeout: 60)
-
-        openSessionSwitcherFromTerminal()
-        let resumedActiveRow = app.descendants(matching: .any)
-            .matching(identifier: "terminal.sessions.active-session")
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", primarySessionName))
-            .firstMatch
-        XCTAssertTrue(resumedActiveRow.waitForExistence(timeout: 10))
-        XCTAssertFalse(primaryRecentRow.exists)
-        attachScreenshot(named: "live-session-switcher-discovered-and-recent-resumed")
-        app.buttons["terminal.sessions.close"].tap()
+        XCTAssertTrue(waitForLabel(of: title, primarySessionName, timeout: 10), "Didn't go back to the first session.")
     }
 
     private func waitForValue(_ value: String, of element: XCUIElement, timeout: TimeInterval) -> Bool {
@@ -3259,20 +3131,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         sendTerminalCommand("echo \(marker)")
         assertLiveTerminalScreenshotContainsRenderedContent()
 
-        let windows = app.buttons["terminal.windows"]
-        XCTAssertTrue(windows.waitForExistence(timeout: 10))
-        windows.tap()
-        let newWindow = app.buttons["New Window"]
-        XCTAssertTrue(newWindow.waitForExistence(timeout: 8))
-        newWindow.tap()
+        openMenuOnWindows()
+        runMenuAction("terminal.navigation.new-window")
         RunLoop.current.run(until: Date().addingTimeInterval(5))
 
-        let panes = app.buttons["terminal.panes"]
-        XCTAssertTrue(panes.waitForExistence(timeout: 10))
-        panes.tap()
-        let split = app.buttons["terminal.pane.split.right"]
-        XCTAssertTrue(split.waitForExistence(timeout: 8))
-        split.tap()
+        openMenuOnPanes(ofWindowAt: 1)
+        runMenuAction("terminal.navigation.split-right")
         RunLoop.current.run(until: Date().addingTimeInterval(5))
     }
 
@@ -3291,36 +3155,23 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         openFirstSavedSession()
         waitForLiveTerminalReady(timeout: 90)
 
-        openPanesSheet()
-        XCTAssertTrue(waitForPanePickerTileCount(2, timeout: 10))
-        let paneTiles = panePickerTiles()
-        let firstPaneTile = paneTiles[0]
-        let secondPaneTile = paneTiles[1]
-        assertPaneTopology(paneCount: 2)
-        let selectedPaneTiles = app.buttons
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "terminal.pane.tile."))
-            .matching(NSPredicate(format: "selected == true"))
-        XCTAssertEqual(
-            selectedPaneTiles.count,
-            1,
-            "Exactly one profiling pane must be active."
-        )
-        let selectedPaneIdentifier = selectedPaneTiles.element(boundBy: 0).identifier
-        var targetIndex = firstPaneTile.identifier == selectedPaneIdentifier ? 1 : 0
-        dismissTopSheetIfPresent()
+        openMenuOnPanes()
+        XCTAssertTrue(waitForMenuRows("pane", count: 2, timeout: 10), "The profiling session needs two panes.")
+        closeMenuIfOpen()
 
+        // Alternates between the two panes; which was active at the start doesn't matter to the profile.
+        var targetIndex = 1
         for _ in 0..<switchCount {
-            openPanesSheet()
-            XCTAssertTrue(waitForPanePickerTileCount(2, timeout: 10))
-            panePickerTiles()[targetIndex].tap()
+            openMenuOnPanes()
+            XCTAssertTrue(waitForMenuRows("pane", count: 2, timeout: 10))
+            goToMenuRow("pane", at: targetIndex)
             RunLoop.current.run(until: Date().addingTimeInterval(0.35))
             targetIndex = targetIndex == 0 ? 1 : 0
         }
 
-        openPanesSheet()
-        XCTAssertTrue(waitForPanePickerTileCount(2, timeout: 10))
-        assertPaneTopology(paneCount: 2)
-        dismissTopSheetIfPresent()
+        openMenuOnPanes()
+        XCTAssertTrue(waitForMenuRows("pane", count: 2, timeout: 10))
+        closeMenuIfOpen()
 
         XCTAssertFalse(app.staticTexts["terminal.status.failed"].exists)
         assertLiveTerminalScreenshotContainsRenderedContent(minNonBackgroundPixels: 30_000)
@@ -3363,67 +3214,13 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             marker: doneMarker
         )
 
-        let panes = app.buttons["terminal.panes"]
-        XCTAssertTrue(panes.waitForExistence(timeout: 10))
-        panes.tap()
-        XCTAssertTrue(app.buttons["terminal.pane.split.right"].waitForExistence(timeout: 8))
-        dismissTopSheetIfPresent()
-
-        let windows = app.buttons["terminal.windows"]
-        XCTAssertTrue(windows.waitForExistence(timeout: 10))
-        windows.tap()
-        XCTAssertTrue(app.buttons["New Window"].waitForExistence(timeout: 8))
-        dismissTopSheetIfPresent()
+        // The menu still opens on the panes and the windows after the flood.
+        openMenuOnPanes()
+        openMenuOnWindows()
+        closeMenuIfOpen()
 
         openHomeFromTerminal()
         XCTAssertTrue(activeSessionRows.firstMatch.waitForExistence(timeout: 5))
-    }
-
-    func testLiveSSHSelectionSheetsRenderPaneTopologyAndWindowPreviewsWhenConfigured() throws {
-        let sessionName = try generatedLiveLatencySessionName("preview")
-        defer {
-            cleanupGeneratedLiveLatencySessionIfPossible(sessionName)
-        }
-
-        try launchLiveSSHAppIfConfigured(traceRuntime: true, sessionNameOverride: sessionName)
-        openFirstSavedSession()
-        waitForLiveTerminalReady(timeout: 90)
-
-        sendTerminalCommand(
-            "i=0; while [ $i -lt 80 ]; do printf 'VOICEMUX_PREVIEW_WINDOW1_%03d alpha beta gamma delta\\n' $i; i=$((i+1)); done"
-        )
-
-        openPanesSheet()
-        tapPickerButton(identifier: "terminal.pane.split.right", fallbackLabel: "Split right")
-        waitForLiveTerminalReady(timeout: 30)
-
-        sendTerminalCommand(
-            "i=0; while [ $i -lt 80 ]; do printf 'VOICEMUX_PREVIEW_PANE2_%03d one two three four\\n' $i; i=$((i+1)); done"
-        )
-
-        openPanesSheet()
-        XCTAssertTrue(waitForPanePickerTileCount(2, timeout: 10))
-        assertPaneTopology(paneCount: 2, attachmentName: "pane-topology")
-        dismissTopSheetIfPresent()
-
-        openWindowsSheet()
-        tapPickerButton(identifier: "terminal.window.new", fallbackLabel: "New Window")
-        waitForLiveTerminalReady(timeout: 30)
-
-        sendTerminalCommand(
-            "i=0; while [ $i -lt 80 ]; do printf 'VOICEMUX_PREVIEW_WINDOW2_%03d red green blue yellow\\n' $i; i=$((i+1)); done"
-        )
-
-        openWindowsSheet()
-        XCTAssertTrue(app.buttons["terminal.window.tile.1"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["terminal.window.tile.2"].waitForExistence(timeout: 10))
-        assertPreviewTilesContainRenderedImages(
-            tiles: [
-                app.buttons["terminal.window.tile.1"],
-                app.buttons["terminal.window.tile.2"],
-            ],
-            attachmentName: "window-previews"
-        )
     }
 
     func testLiveTerminalScrollbackGestureWhenConfigured() throws {
@@ -3580,74 +3377,42 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         openFirstSavedSession()
         waitForLiveTerminalReady(timeout: 90)
 
-        openWindowsSheet()
-        tapPickerButton(identifier: "terminal.window.new", fallbackLabel: "New Window")
+        openMenuOnWindows()
+        runMenuAction("terminal.navigation.new-window")
+
+        openMenuOnWindows()
+        XCTAssertTrue(waitForMenuRows("window", count: 2, timeout: 10))
+        goToMenuRow("window", at: 0)
         waitForLiveTerminalReady(timeout: 30)
 
-        openWindowsSheet()
-        XCTAssertTrue(app.buttons["terminal.window.tile.1"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["terminal.window.tile.2"].waitForExistence(timeout: 10))
-        tapPickerButton(identifier: "terminal.window.tile.1", fallbackLabel: "Window 1 of 2")
+        openMenuOnWindows()
+        goToMenuRow("window", at: 1)
         waitForLiveTerminalReady(timeout: 30)
 
-        openWindowsSheet()
-        tapPickerButton(identifier: "terminal.window.tile.2", fallbackLabel: "Window 2 of 2")
+        openMenuOnPanes(ofWindowAt: 1)
+        runMenuAction("terminal.navigation.split-right")
+
+        openMenuOnPanes(ofWindowAt: 1)
+        XCTAssertTrue(waitForMenuRows("pane", count: 2, timeout: 10))
+        goToMenuRow("pane", at: 0)
         waitForLiveTerminalReady(timeout: 30)
 
-        // A preview fills its tile and is drawn past its sides; the tile beside the window on screen still
-        // takes the touches on its own right edge.
-        let windows = app.buttons.matching(identifier: "terminal.windows").firstMatch
-        openWindowsSheet()
-        XCTAssertTrue(waitForValue("Preview ready", of: app.buttons["terminal.window.tile.2"], timeout: 10))
-        app.buttons["terminal.window.tile.1"].coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        XCTAssertTrue(waitForLabel(of: windows, "Window 1 of 2", timeout: 10), "A tap on tile 1's right edge didn't go to window 1.")
-        waitForLiveTerminalReady(timeout: 30)
-        openWindowsSheet()
-        tapPickerButton(identifier: "terminal.window.tile.2", fallbackLabel: "Window 2 of 2")
+        openMenuOnPanes(ofWindowAt: 1)
+        XCTAssertTrue(waitForMenuRows("pane", count: 2, timeout: 10))
+        goToMenuRow("pane", at: 1)
         waitForLiveTerminalReady(timeout: 30)
 
-        openPanesSheet()
-        tapPickerButton(identifier: "terminal.pane.split.right", fallbackLabel: "Split right")
-        waitForLiveTerminalReady(timeout: 30)
+        openMenuOnPanes(ofWindowAt: 1)
+        XCTAssertTrue(waitForMenuRows("pane", count: 2, timeout: 10))
+        closeMenuPane(at: 1)
+        openMenuOnPanes(ofWindowAt: 1)
+        XCTAssertTrue(waitForMenuRows("pane", count: 1, timeout: 10), "The closed pane should leave the menu.")
 
-        openPanesSheet()
-        XCTAssertTrue(waitForPanePickerTileCount(2, timeout: 10))
-        panePickerTiles()[0].tap()
-        waitForLiveTerminalReady(timeout: 30)
-
-        openPanesSheet()
-        XCTAssertTrue(waitForPanePickerTileCount(2, timeout: 10))
-        panePickerTiles()[1].tap()
-        waitForLiveTerminalReady(timeout: 30)
-
-        openPanesSheet()
-        XCTAssertTrue(waitForPanePickerTileCount(2, timeout: 10))
-        let removedPaneIdentifier = panePickerTiles()[1].identifier
-        removePanePickerItem(app.buttons[removedPaneIdentifier])
-        XCTAssertTrue(
-            waitForElementToDisappear(app.buttons[removedPaneIdentifier], timeout: 10),
-            "The requested pane should disappear from the picker."
-        )
-        XCTAssertTrue(
-            waitForPanePickerTileCount(1, timeout: 10),
-            "The removed pane should disappear from the picker."
-        )
-        dismissTopSheetIfPresent()
-        waitForLiveTerminalReady(timeout: 30)
-
-        openWindowsSheet()
-        removePickerItem(
-            tileIdentifier: "terminal.window.tile.2",
-            actionIdentifier: "terminal.window.remove.2",
-            actionLabel: "Close",
-            confirmIdentifier: "terminal.window.remove.confirm.2",
-            confirmLabel: "Close Window 2"
-        )
-        XCTAssertTrue(
-            waitForElementToDisappear(app.buttons["terminal.window.tile.2"], timeout: 10),
-            "Window 2 should disappear after removal."
-        )
-        dismissTopSheetIfPresent()
+        openMenuOnWindows()
+        closeMenuWindow(at: 1)
+        openMenuOnWindows()
+        XCTAssertTrue(waitForMenuRows("window", count: 1, timeout: 10), "Window 2 should leave the menu after closing.")
+        closeMenuIfOpen()
         waitForLiveTerminalReady(timeout: 30)
 
         let marker = "VOICEMUX_ACTION_CYCLE_RENDER_\(UUID().uuidString.prefix(8).uppercased())"
@@ -3727,8 +3492,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // binding. The typed tail also builds the command submitted below.
         // Tapping the field places the caret where the tap lands (a center
         // tap put it before the transcript), so tap past the transcript's end
-        // to append to it.
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        // to append to it, short of the clear button's target at the field's
+        // trailing end.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -56, dy: 0)).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
         settleComposerPerfProbe()
         guard let beforeTyping = bodyEvalProbeMetrics(probe) else {
@@ -3847,16 +3613,13 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         openFirstSavedSession()
         waitForLiveTerminalReady(timeout: 90)
 
-        openPanesSheet()
-        XCTAssertTrue(waitForPanePickerTileCount(1, timeout: 10))
+        openMenuOnPanes()
+        XCTAssertTrue(waitForMenuRows("pane", count: 1, timeout: 10))
+        runMenuAction("terminal.navigation.split-down")
 
-        tapPickerButton(identifier: "terminal.pane.split.down", fallbackLabel: "Split down")
-        waitForLiveTerminalReady(timeout: 30)
-
-        openPanesSheet()
-        XCTAssertTrue(waitForPanePickerTileCount(2, timeout: 10))
-
-        panePickerTiles()[1].tap()
+        openMenuOnPanes()
+        XCTAssertTrue(waitForMenuRows("pane", count: 2, timeout: 10))
+        goToMenuRow("pane", at: 1)
         waitForLiveTerminalReady(timeout: 30)
         sendTerminalCommand("printf '\(marker)\\n'")
         hideKeyboardIfPresent()
@@ -3864,47 +3627,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         recordLiveTmuxPaneCountExpectation(sessionName: sessionName, expectedCount: 2)
         recordLiveTmuxPaneCaptureExpectation(sessionName: sessionName, paneIndex: 2, marker: marker)
-    }
-
-    func testLiveDenseWindowPickerReachabilityWhenConfigured() throws {
-        let sessionName = try generatedLiveLatencySessionName("dense-windows")
-        defer {
-            cleanupGeneratedLiveLatencySessionIfPossible(sessionName)
-        }
-
-        try launchLiveSSHAppIfConfigured(traceRuntime: true, sessionNameOverride: sessionName)
-        openFirstSavedSession()
-        waitForLiveTerminalReady(timeout: 90)
-
-        sendTerminalCommand(
-            "i=2; while [ $i -le 10 ]; do tmux new-window -d -n voicemuxw$i; i=$((i+1)); done; printf 'VOICEMUX_DENSE_WINDOWS_READY\\n'"
-        )
-        hideKeyboardIfPresent()
-
-        openWindowsSheet()
-        let window10 = waitForHittablePickerButton(
-            identifier: "terminal.window.tile.10",
-            fallbackLabel: "Window 10 of 10",
-            timeout: 30
-        )
-        XCTAssertNotNil(window10, "Window 10 should be reachable in the iPhone window picker.")
-
-        let newWindow = waitForHittablePickerButton(
-            identifier: "terminal.window.new",
-            fallbackLabel: "New Window",
-            timeout: 10
-        )
-        XCTAssertNotNil(newWindow, "New Window should remain reachable after scrolling dense windows.")
-
-        window10?.tap()
-        waitForLiveTerminalReady(timeout: 30)
-        let marker = "VOICEMUX_DENSE_WINDOW_10_SELECTED_\(UUID().uuidString.prefix(8).uppercased())"
-        sendTerminalCommand("printf '\(marker)\\n'")
-        hideKeyboardIfPresent()
-        assertLiveTerminalScreenshotContainsRenderedContent(minNonBackgroundPixels: 2_500)
-
-        recordLiveTmuxWindowCountExpectation(sessionName: sessionName, expectedCount: 10)
-        recordLiveTmuxWindowCaptureExpectation(sessionName: sessionName, windowIndex: 10, marker: marker)
     }
 
     func testLiveWindowNamesAndRenameWhenConfigured() throws {
@@ -3922,11 +3644,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
         hideKeyboardIfPresent()
 
-        openWindowsSheet()
-        let firstWindow = app.buttons["terminal.window.tile.1"]
-        let secondWindow = app.buttons["terminal.window.tile.2"]
-        XCTAssertTrue(firstWindow.waitForExistence(timeout: 10))
-        XCTAssertTrue(secondWindow.waitForExistence(timeout: 10))
+        openMenuOnWindows()
+        XCTAssertTrue(waitForMenuRows("window", count: 2, timeout: 10))
+        let firstWindow = menuRows("window").element(boundBy: 0)
+        let secondWindow = menuRows("window").element(boundBy: 1)
         wait(
             for: [
                 expectation(
@@ -3942,13 +3663,13 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
         attach(name: "live-window-names-initial")
 
-        dismissTopSheetIfPresent()
+        closeMenuIfOpen()
         waitForLiveTerminalReady(timeout: 30)
         sendTerminalCommand("tmux rename-window 'déploy-漢字'")
         hideKeyboardIfPresent()
 
-        openWindowsSheet()
-        let renamedWindow = app.buttons["terminal.window.tile.1"]
+        openMenuOnWindows()
+        let renamedWindow = menuRows("window").element(boundBy: 0)
         XCTAssertTrue(renamedWindow.waitForExistence(timeout: 10))
         wait(
             for: [
@@ -3960,10 +3681,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             timeout: 20
         )
         XCTAssertTrue(
-            app.buttons["terminal.window.tile.2"].label.contains("build logs"),
+            menuRows("window").element(boundBy: 1).label.contains("build logs"),
             "Renaming one window should preserve the other window's name."
         )
         attach(name: "live-window-name-unicode-renamed")
+        closeMenuIfOpen()
 
         recordLiveTmuxWindowCountExpectation(sessionName: sessionName, expectedCount: 2)
     }
@@ -3981,23 +3703,19 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         openFirstSavedSession()
         waitForLiveTerminalReady(timeout: 90)
 
-        openWindowsSheet()
-        let window10 = waitForHittablePickerButton(
-            identifier: "terminal.window.tile.10",
-            fallbackLabel: "Window 10 of 10",
-            timeout: 30
-        )
-        XCTAssertNotNil(window10, "Window 10 should be reachable in the mixed dense topology.")
-
-        window10?.tap()
+        openMenuOnWindows()
+        XCTAssertTrue(waitForMenuRows("window", count: 10, timeout: 30), "the menu doesn't list the 10 windows")
+        let window10 = menuConnects("window").element(boundBy: 9)
+        for _ in 0..<6 where !window10.isHittable { navigationMenu.swipeUp() }
+        XCTAssertTrue(window10.isHittable, "Window 10 should be reachable in the mixed dense topology.")
+        window10.tap()
+        XCTAssertTrue(navigationMenu.waitForNonExistence(timeout: 5))
         waitForLiveTerminalReady(timeout: 30)
 
-        openPanesSheet()
-        XCTAssertTrue(waitForPanePickerTileCount(4, timeout: 20))
-        assertPaneTopology(paneCount: 4, attachmentName: "dense-pane-topology")
-        let pane4 = panePickerTiles()[3]
-
-        pane4.tap()
+        openMenuOnPanes(ofWindowAt: 9)
+        XCTAssertTrue(waitForMenuRows("pane", count: 4, timeout: 20))
+        attachScreenshot(named: "dense-pane-topology")
+        goToMenuRow("pane", at: 3)
         waitForLiveTerminalReady(timeout: 30)
         sendTerminalCommand("printf '\(marker)\\n'")
         hideKeyboardIfPresent()
@@ -4024,13 +3742,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         openFirstSavedSession()
         waitForLiveTerminalReady(timeout: 90)
 
-        openPanesSheet()
-        tapPickerButton(identifier: "terminal.pane.split.right", fallbackLabel: "Split right")
-        waitForLiveTerminalReady(timeout: 30)
+        openMenuOnPanes()
+        runMenuAction("terminal.navigation.split-right")
 
-        openPanesSheet()
-        XCTAssertTrue(waitForPanePickerTileCount(2, timeout: 10))
-        panePickerTiles()[0].tap()
+        openMenuOnPanes()
+        XCTAssertTrue(waitForMenuRows("pane", count: 2, timeout: 10))
+        goToMenuRow("pane", at: 0)
         waitForLiveTerminalReady(timeout: 30)
 
         sendTerminalCommand("echo VOICEMUX_FOREGROUND_BEFORE")
@@ -4038,25 +3755,21 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalReady(timeout: 60)
         XCTAssertFalse(app.staticTexts["terminal.status.failed"].exists)
 
-        openPanesSheet()
-        XCTAssertTrue(waitForPanePickerTileCount(2, timeout: 10))
-        panePickerTiles()[1].tap()
+        openMenuOnPanes()
+        XCTAssertTrue(waitForMenuRows("pane", count: 2, timeout: 10))
+        goToMenuRow("pane", at: 1)
         waitForLiveTerminalReady(timeout: 30)
         sendTerminalCommand("echo VOICEMUX_FOREGROUND_AFTER")
 
-        openPanesSheet()
-        XCTAssertTrue(waitForPanePickerTileCount(2, timeout: 10))
-        let removedPaneIdentifier = panePickerTiles()[1].identifier
-        removePanePickerItem(app.buttons[removedPaneIdentifier])
+        openMenuOnPanes()
+        XCTAssertTrue(waitForMenuRows("pane", count: 2, timeout: 10))
+        closeMenuPane(at: 1)
+        openMenuOnPanes()
         XCTAssertTrue(
-            waitForElementToDisappear(app.buttons[removedPaneIdentifier], timeout: 10),
-            "The requested pane should disappear after foreground restoration."
+            waitForMenuRows("pane", count: 1, timeout: 10),
+            "The closed pane should leave the menu after foreground restoration."
         )
-        XCTAssertTrue(
-            waitForPanePickerTileCount(1, timeout: 10),
-            "The removed pane should disappear after foreground restoration."
-        )
-        dismissTopSheetIfPresent()
+        closeMenuIfOpen()
         waitForLiveTerminalReady(timeout: 30)
 
         openHomeFromTerminal()
@@ -5053,14 +4766,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
         ordinaryCopy.tap()
 
-        openWindowsSheet()
-        tapPickerButton(identifier: "terminal.window.new", fallbackLabel: "New Window")
-        waitForLiveTerminalReady(timeout: 30)
+        openMenuOnWindows()
+        runMenuAction("terminal.navigation.new-window")
 
-        openWindowsSheet()
-        XCTAssertTrue(app.buttons["terminal.window.tile.1"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["terminal.window.tile.2"].waitForExistence(timeout: 10))
-        tapPickerButton(identifier: "terminal.window.tile.1", fallbackLabel: "Window 1 of 2")
+        openMenuOnWindows()
+        XCTAssertTrue(waitForMenuRows("window", count: 2, timeout: 10))
+        goToMenuRow("window", at: 0)
         waitForLiveTerminalReady(timeout: 30)
 
         terminal.swipeLeft(velocity: .slow)
@@ -5978,8 +5689,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     }
 
     private func closeActiveSessionFromLibraryIfPossible() {
-        if let homeButton = optionalTerminalHomeButton(timeout: 2) {
-            tapTerminalHomeButton(homeButton)
+        if app.buttons["terminal.navigation"].waitForExistence(timeout: 2) {
+            goHomeThroughMenu()
         }
 
         let activeSession = app.buttons["library.active-session.show"].firstMatch
@@ -6722,37 +6433,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
-    private func assertPaneTopology(
-        paneCount: Int,
-        attachmentName: String? = nil,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) {
-        let paneSheet = elementWithIdentifier("terminal.panes.sheet")
-        XCTAssertTrue(paneSheet.waitForExistence(timeout: 5), file: file, line: line)
-
-        let tiles = panePickerTiles()
-        XCTAssertEqual(tiles.count, paneCount, file: file, line: line)
-        var selectedPaneCount = 0
-        for tile in tiles where tile.isSelected {
-            selectedPaneCount += 1
-        }
-        XCTAssertEqual(
-            selectedPaneCount,
-            1,
-            "Exactly one topology pane must be selected.",
-            file: file,
-            line: line
-        )
-
-        if let attachmentName {
-            let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-            attachment.name = attachmentName
-            attachment.lifetime = .keepAlways
-            add(attachment)
-        }
-    }
-
     private func previewTileRenderedPixelStats(
         screenshot: XCUIScreenshot,
         tile: XCUIElement
@@ -7039,56 +6719,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["library.list"].waitForExistence(timeout: 5))
     }
 
-    private func openSessionSwitcherFromTerminal() {
-        let buttons = app.buttons.matching(identifier: "terminal.sessions")
-        XCTAssertTrue(buttons.firstMatch.waitForExistence(timeout: 5))
-        guard let button = uniqueHittableElement(
-            in: buttons,
-            description: "terminal.sessions"
-        ) else {
-            XCTFail("Missing hittable terminal Sessions button.")
-            return
-        }
-        button.tap()
-    }
-
-    private func disconnectActiveSessionFromSwitcher(named sessionName: String) -> XCUIElement {
-        let activeRow = app.descendants(matching: .any)
-            .matching(identifier: "terminal.sessions.active-session")
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", sessionName))
-            .firstMatch
-        XCTAssertTrue(activeRow.waitForExistence(timeout: 5))
-        activeRow.swipeLeft()
-
-        let disconnectButton = app.buttons["terminal.sessions.disconnect"]
-        XCTAssertTrue(disconnectButton.waitForExistence(timeout: 5))
-        disconnectButton.tap()
-
-        let recentRow = app.descendants(matching: .any)
-            .matching(identifier: "terminal.sessions.recent-session")
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", sessionName))
-            .firstMatch
-        let deadline = Date().addingTimeInterval(5)
-        while !recentRow.isHittable, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        XCTAssertTrue(
-            recentRow.isHittable,
-            "Disconnecting from VoiceMux should retain the session under Recent."
-        )
-        return recentRow
-    }
-
     private func waitForTerminalHomeButton(timeout: TimeInterval = 2) -> XCUIElement {
         if let button = terminalHomeButton(timeout: timeout, allowMissing: false) {
             return button
         }
         XCTFail("Missing terminal navigation button.")
         return app.buttons["terminal.navigation"].firstMatch
-    }
-
-    private func optionalTerminalHomeButton(timeout: TimeInterval = 2) -> XCUIElement? {
-        terminalHomeButton(timeout: timeout, allowMissing: true)
     }
 
     private func terminalHomeButton(
@@ -7145,14 +6781,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
 
         return elements
-    }
-
-    private func tapTerminalHomeButton(_ button: XCUIElement) {
-        if button.isHittable {
-            button.tap()
-        } else {
-            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        }
     }
 
     private func firstExistingElement(in query: XCUIElementQuery) -> XCUIElement? {
@@ -7220,95 +6848,125 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         serverSession.tap()
     }
 
-    private func openWindowsSheet() {
-        if panePickerIsOpen {
-            dismissTopSheetIfPresent()
-        }
+    // MARK: The navigation menu, for the live tests
 
-        if !windowPickerIsOpen {
-            let windows = app.buttons["terminal.windows"]
-            XCTAssertTrue(windows.waitForExistence(timeout: 10))
-            windows.tap()
-        }
+    private var navigationMenu: XCUIElement { app.descendants(matching: .any)["terminal.navigation.menu"] }
 
+    /// Rows of one level of the open menu, in order: a row itself, not its Go to (`.connect`) or Edit end.
+    private func menuRows(_ kind: String) -> XCUIElementQuery {
+        app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND NOT identifier ENDSWITH '.connect' AND NOT identifier ENDSWITH '.edit'",
+            "terminal.navigation.\(kind)."
+        ))
+    }
+
+    /// The Go to ends of one level's rows, in order.
+    private func menuConnects(_ kind: String) -> XCUIElementQuery {
+        app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND identifier ENDSWITH '.connect'", "terminal.navigation.\(kind)."
+        ))
+    }
+
+    /// The menu, open on the session's windows: the level it opens on, or back up to it.
+    private func openMenuOnWindows(file: StaticString = #filePath, line: UInt = #line) {
+        if !navigationMenu.exists { app.buttons["terminal.navigation"].firstMatch.tap() }
+        XCTAssertTrue(navigationMenu.waitForExistence(timeout: 5), "the menu didn't open", file: file, line: line)
+        let newWindow = app.buttons["terminal.navigation.new-window"]
+        let back = app.buttons["terminal.navigation.back"]
+        for _ in 0..<3 where !newWindow.waitForExistence(timeout: 1) && back.exists { back.tap() }
+        XCTAssertTrue(newWindow.waitForExistence(timeout: 3), "the menu isn't on the windows", file: file, line: line)
+    }
+
+    /// The menu, open on the panes of the window at `index` (in the menu's order).
+    private func openMenuOnPanes(ofWindowAt index: Int = 0, file: StaticString = #filePath, line: UInt = #line) {
+        openMenuOnWindows(file: file, line: line)
+        let window = menuRows("window").element(boundBy: index)
+        XCTAssertTrue(window.waitForExistence(timeout: 10), "no window \(index) in the menu", file: file, line: line)
+        for _ in 0..<6 where !window.isHittable { navigationMenu.swipeUp() }
+        window.tap()
         XCTAssertTrue(
-            waitForAnyPickerElement(
-                [
-                    elementWithIdentifier("terminal.windows.sheet"),
-                    app.buttons["terminal.window.new"],
-                    app.buttons["New Window"],
-                ],
-                timeout: 8
-            ),
-            "Window picker should present."
+            app.buttons["terminal.navigation.split-right"].waitForExistence(timeout: 5),
+            "the menu didn't show the window's panes", file: file, line: line
         )
     }
 
-    private func openPanesSheet() {
-        if windowPickerIsOpen {
-            dismissTopSheetIfPresent()
-        }
-
-        if !panePickerIsOpen {
-            let panes = app.buttons["terminal.panes"]
-            XCTAssertTrue(panes.waitForExistence(timeout: 10))
-            panes.tap()
-        }
-
+    /// The menu, open on the server's sessions, entered from its row among the servers, which lists them afresh.
+    private func openMenuOnSessions(file: StaticString = #filePath, line: UInt = #line) {
+        openMenuOnWindows(file: file, line: line)
+        let back = app.buttons["terminal.navigation.back"]
+        for _ in 0..<3 where back.waitForExistence(timeout: 1) { back.tap() }
+        let server = menuRows("server").firstMatch
+        XCTAssertTrue(server.waitForExistence(timeout: 5), "no server in the menu", file: file, line: line)
+        server.tap()
         XCTAssertTrue(
-            waitForAnyPickerElement(
-                [
-                    elementWithIdentifier("terminal.panes.sheet"),
-                    app.buttons["terminal.pane.split.right"],
-                    app.buttons["Split right"],
-                ],
-                timeout: 8
-            ),
-            "Pane picker should present."
+            app.buttons["terminal.navigation.new-session"].waitForExistence(timeout: 5),
+            "the menu didn't show the sessions", file: file, line: line
         )
     }
 
-    private var windowPickerIsOpen: Bool {
-        elementWithIdentifier("terminal.windows.sheet").exists
-            || app.buttons["terminal.window.new"].exists
-            || app.buttons["New Window"].exists
-    }
-
-    private var panePickerIsOpen: Bool {
-        elementWithIdentifier("terminal.panes.sheet").exists
-            || app.buttons["terminal.pane.split.right"].exists
-            || app.buttons["Split right"].exists
-    }
-
-    private func tapPickerButton(identifier: String, fallbackLabel: String) {
-        let identified = app.buttons.matching(identifier: identifier).firstMatch
-        let labeled = app.buttons.matching(NSPredicate(format: "label == %@", fallbackLabel)).firstMatch
-        guard let button = firstExistingPickerElement([identified, labeled], timeout: 5) else {
-            XCTFail("Missing picker button \(identifier) / \(fallbackLabel)")
-            return
-        }
-        button.tap()
-    }
-
-    private func waitForHittablePickerButton(
-        identifier: String,
-        fallbackLabel: String,
-        timeout: TimeInterval
-    ) -> XCUIElement? {
-        let identified = app.buttons.matching(identifier: identifier).firstMatch
-        let labeled = app.buttons.matching(NSPredicate(format: "label == %@", fallbackLabel)).firstMatch
+    /// Whether the open level shows `count` rows of `kind` within `timeout`.
+    private func waitForMenuRows(_ kind: String, count: Int, timeout: TimeInterval) -> Bool {
+        let rows = menuRows(kind)
         let deadline = Date().addingTimeInterval(timeout)
-
         while Date() < deadline {
-            for button in [identified, labeled] where button.exists && button.isHittable {
-                return button
-            }
-
-            scrollOpenPickerUp()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+            if rows.count == count { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
+        return rows.count == count
+    }
 
-        return [identified, labeled].first { $0.exists && $0.isHittable }
+    /// Goes to the row of `kind` at `index` through its Go to end, which closes the menu.
+    private func goToMenuRow(_ kind: String, at index: Int, file: StaticString = #filePath, line: UInt = #line) {
+        let connect = menuConnects(kind).element(boundBy: index)
+        XCTAssertTrue(connect.waitForExistence(timeout: 10), "no \(kind) \(index) to go to", file: file, line: line)
+        connect.tap()
+        XCTAssertTrue(navigationMenu.waitForNonExistence(timeout: 5), "the menu stayed open", file: file, line: line)
+    }
+
+    /// Runs one of the menu's own actions (a split, a new window) and waits for the terminal.
+    private func runMenuAction(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+        let action = app.buttons[identifier]
+        XCTAssertTrue(action.waitForExistence(timeout: 5), "no \(identifier) in the menu", file: file, line: line)
+        action.tap()
+        closeMenuIfOpen()
+        waitForLiveTerminalReady(timeout: 30)
+    }
+
+    /// Closes the pane at `index` of the open panes level from its row's actions, confirming.
+    private func closeMenuPane(at index: Int, file: StaticString = #filePath, line: UInt = #line) {
+        let row = menuRows("pane").element(boundBy: index)
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "no pane \(index) in the menu", file: file, line: line)
+        row.tap()
+        let close = app.buttons["terminal.navigation.pane-action.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "no Close in the pane's actions", file: file, line: line)
+        close.tap()
+        let alert = app.alerts["Close this pane?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5), "Close didn't ask", file: file, line: line)
+        alert.buttons["Close Pane"].tap()
+    }
+
+    /// Closes the window at `index` of the open windows level from its row's actions, confirming.
+    private func closeMenuWindow(at index: Int, file: StaticString = #filePath, line: UInt = #line) {
+        let row = menuRows("window").element(boundBy: index)
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "no window \(index) in the menu", file: file, line: line)
+        // A window's own actions are behind Edit, which a swipe left shows; a tap goes into its panes.
+        row.swipeLeft()
+        let edit = app.buttons["\(row.identifier).edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5), "a swipe left didn't show Edit", file: file, line: line)
+        edit.tap()
+        let close = app.buttons["terminal.navigation.window-action.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "no Close in the window's actions", file: file, line: line)
+        close.tap()
+        let alert = app.alerts["Close Window?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5), "closing the window didn't ask", file: file, line: line)
+        alert.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Close Window '")).firstMatch.tap()
+    }
+
+    /// A tap outside closes the menu: beside it, above where the keyboard would be.
+    private func closeMenuIfOpen() {
+        guard navigationMenu.waitForExistence(timeout: 1) else { return }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.45)).tap()
+        XCTAssertTrue(navigationMenu.waitForNonExistence(timeout: 3), "a tap outside didn't close the menu")
     }
 
     private func scrollOpenPickerUp() {
@@ -7348,82 +7006,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         return false
     }
 
-    private func waitForAnyPickerElement(
-        _ elements: [XCUIElement],
-        timeout: TimeInterval
-    ) -> Bool {
-        firstExistingPickerElement(elements, timeout: timeout) != nil
-    }
-
-    private func firstExistingPickerElement(
-        _ elements: [XCUIElement],
-        timeout: TimeInterval
-    ) -> XCUIElement? {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            for element in elements where element.exists {
-                return element
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-
-        return elements.first { $0.exists }
-    }
-
     private func elementWithIdentifier(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
-    }
-
-    private func panePickerTiles() -> [XCUIElement] {
-        app.buttons
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "terminal.pane.tile."))
-            .allElementsBoundByIndex
-    }
-
-    private func waitForPanePickerTileCount(
-        _ expectedCount: Int,
-        timeout: TimeInterval
-    ) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if panePickerTiles().count == expectedCount {
-                return true
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return panePickerTiles().count == expectedCount
-    }
-
-    private func removePanePickerItem(_ tile: XCUIElement) {
-        let tilePrefix = "terminal.pane.tile."
-        XCTAssertTrue(tile.identifier.hasPrefix(tilePrefix))
-        let paneIdentifier = String(tile.identifier.dropFirst(tilePrefix.count))
-        XCTAssertFalse(paneIdentifier.isEmpty)
-
-        tile.press(forDuration: 1.0)
-        XCTAssertFalse(app.buttons["Rename"].exists, "tmux panes offer Close only.")
-        attachScreenshot(named: "tmux-pane-close-menu")
-        tapPickerButton(
-            identifier: "terminal.pane.remove.\(paneIdentifier)",
-            fallbackLabel: "Close"
-        )
-        tapPickerButton(identifier: "terminal.pane.remove.confirm", fallbackLabel: "Close Pane")
-    }
-
-    private func removePickerItem(
-        tileIdentifier: String,
-        actionIdentifier: String,
-        actionLabel: String,
-        confirmIdentifier: String,
-        confirmLabel: String
-    ) {
-        let tile = app.buttons[tileIdentifier]
-        XCTAssertTrue(tile.waitForExistence(timeout: 5), "Missing picker tile \(tileIdentifier)")
-        tile.press(forDuration: 1.0)
-        XCTAssertFalse(app.buttons["Rename"].exists, "tmux windows offer Close only.")
-        attachScreenshot(named: "tmux-window-close-menu")
-        tapPickerButton(identifier: actionIdentifier, fallbackLabel: actionLabel)
-        tapPickerButton(identifier: confirmIdentifier, fallbackLabel: confirmLabel)
     }
 
     /// Types a command and Return. The live server's shell can be the developer's own, so the command starts with a
@@ -7658,31 +7242,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         add(attachment)
     }
 
-    private func dismissTopSheetIfPresent() {
-        for identifier in [
-            "terminal.panes.close",
-            "terminal.windows.close",
-            "terminal.sessions.close",
-        ] {
-            let closeButton = app.buttons[identifier]
-            if closeButton.exists, closeButton.isHittable {
-                closeButton.tap()
-                return
-            }
-        }
-
-        let sheet = app.otherElements.matching(identifier: "PopoverDismissRegion").firstMatch
-        if sheet.exists, sheet.isHittable {
-            sheet.tap()
-            return
-        }
-
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
-        sleep(1)
-        if optionalTerminalHomeButton(timeout: 0.2) != nil { return }
-
-        app.swipeDown()
-    }
 }
 
 /// `GhosttyKeyboardBackdropExperiment.defaultsKey`, which the UI tests can't import.
