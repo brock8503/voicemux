@@ -545,6 +545,84 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertEqual(currentPaneIndex(), 1, "the switch didn't make pane 1 current")
     }
 
+    /// Times pane and window switches, for re-measuring the switch's phases. Off unless `VOICEMUX_MEAS=1` reaches
+    /// the test runner (`TEST_RUNNER_VOICEMUX_MEAS=1 xcodebuild ...`), as the soaks are. `VOICEMUX_MEAS_KIND` is
+    /// `split` (a zoomed window's two panes) or `windows` (two one-pane windows); `VOICEMUX_MEAS_VIA` is `menu` or
+    /// `swipe`; `VOICEMUX_MEAS_NETWORK`, `_COUNT` and `_REDRAW` set the simulated link, the switches and the panes'
+    /// programs. Each switch prints a `SWITCHMEAS` line: the tap, when the arriving pane first showed, and the holds
+    /// the app logged for it (`redraw.settled`).
+    @MainActor
+    func testMeasureSwitchTimes() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["VOICEMUX_MEAS"] == "1", "the switch measurement runs only with VOICEMUX_MEAS=1")
+        let kind = env["VOICEMUX_MEAS_KIND"] ?? "split"
+        let via = env["VOICEMUX_MEAS_VIA"] ?? "menu"
+        let count = Int(env["VOICEMUX_MEAS_COUNT"] ?? "8") ?? 8
+        if let network = env["VOICEMUX_MEAS_NETWORK"], !network.isEmpty {
+            app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_NETWORK"] = network
+        }
+        let redraw = env["VOICEMUX_MEAS_REDRAW"] ?? "ink_live=12,ink_fps=20,ink_stream=4,reprint_on_resize"
+        if kind == "split" {
+            app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
+            launch(redraw: redraw, scrollback: 300, panes: [0, 1])
+        } else {
+            app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+                #"[{"id":0,"index":0,"name":"window-0","panes":[0]},{"id":1,"index":1,"name":"window-1","panes":[1]}]"#
+            app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = redraw
+            app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "300"
+            launchSeededSimulatorTerminal()
+            hideKeyboard()
+            XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+            RunLoop.current.run(until: Date().addingTimeInterval(4))
+        }
+        for index in 0..<count {
+            let target = (index + 1) % 2
+            let mark = try eventMark()
+            let beforeTop = (element("terminal.pane.rows").value as? String).flatMap(Rows.init)?.rows.first
+            var tapped = Date()
+            switch (kind, via) {
+            case ("split", _):
+                app.buttons["terminal.navigation"].tap()
+                let window = app.buttons["terminal.navigation.window.window-0"]
+                XCTAssertTrue(window.waitForExistence(timeout: 3))
+                window.tap()
+                let pane = app.buttons.matching(NSPredicate(
+                    format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND identifier ENDSWITH '.connect'"
+                )).element(boundBy: target)
+                XCTAssertTrue(pane.waitForExistence(timeout: 3))
+                tapped = Date()
+                pane.tap()
+            case (_, "swipe"):
+                tapped = Date()
+                if target == 1 { terminal.swipeLeft(velocity: .fast) } else { terminal.swipeRight(velocity: .fast) }
+            default:
+                app.buttons["terminal.navigation"].tap()
+                let connect = app.buttons["terminal.navigation.window.window-\(target).connect"]
+                XCTAssertTrue(connect.waitForExistence(timeout: 3))
+                tapped = Date()
+                connect.tap()
+            }
+            let tapReturned = Date()
+            let samples = sampleScreens(for: 3)
+            let events = try readEvents(since: mark)
+            func ms(_ date: Date?) -> String { date.map { "\(Int($0.timeIntervalSince(tapped) * 1000))" } ?? "none" }
+            let firstHeld = samples.first(where: \.isHeld)?.at
+            let lastHeld = samples.last(where: \.isHeld)?.at
+            let firstNew = samples.first { !$0.isHeld && $0.top != beforeTop }?.at
+            let settled = events.filter { $0.name == "redraw.settled" }.map {
+                "\($0["cause"] ?? "?")/\($0["ended"] ?? "?")/\($0["duration_ms"] ?? "?")/first=\($0["first_output_ms"] ?? "?")/send=\($0["from_send_ms"] ?? "?")"
+            }.joined(separator: ",")
+            let fit = events.filter { $0.name.hasPrefix("fit.") }.map { "\($0.name):\($0["reason"] ?? "")" }.joined(separator: ",")
+            print(
+                "SWITCHMEAS kind=\(kind) via=\(via) i=\(index) tap=\(String(format: "%.3f", tapped.timeIntervalSince1970)) "
+                    + "tapcall=\(ms(tapReturned)) held_first=\(ms(firstHeld)) held_last=\(ms(lastHeld)) new_shown=\(ms(firstNew)) "
+                    + "samples=\(samples.count) resized=\(events.count("pane.resized")) size_sent=\(events.count("clientSize.sent")) "
+                    + "settled=[\(settled)] fit=[\(fit)]"
+            )
+            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        }
+    }
+
     /// A switch to the hidden pane of a zoomed window, whose program draws its rows as wide as the pane and draws them
     /// again 800 ms after tmux gives it a new width, as pi did on a phone. The hidden pane keeps its split
     /// width, and the switch makes tmux widen it just before it shows: it used to show its rows at the split width,
