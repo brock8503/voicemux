@@ -281,7 +281,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertTrue(keyboardToggle.waitForExistence(timeout: 5))
         if !app.keyboards.firstMatch.exists { keyboardToggle.tap() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
-        if app.buttons["Continue"].waitForExistence(timeout: 1) { app.buttons["Continue"].tap() }
+        continuePastKeyboardTutorial()
 
         app.buttons["terminal.navigation"].tap()
         let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
@@ -301,7 +301,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertTrue(keyboardToggle.waitForExistence(timeout: 5))
         if !app.keyboards.firstMatch.exists { keyboardToggle.tap() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
-        if app.buttons["Continue"].waitForExistence(timeout: 1) { app.buttons["Continue"].tap() }
+        continuePastKeyboardTutorial()
 
         let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
         let agentBar = app.descendants(matching: .any)["agent.dock.placeholder"].firstMatch
@@ -560,7 +560,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertTrue(keyboardToggle.waitForExistence(timeout: 5))
         if !app.keyboards.firstMatch.exists { keyboardToggle.tap() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
-        if app.buttons["Continue"].waitForExistence(timeout: 1) { app.buttons["Continue"].tap() }
+        continuePastKeyboardTutorial()
         XCTAssertTrue(waitForKeyboard(owner: "terminal", terminalFirstResponder: true), "the terminal's keyboard isn't up")
 
         app.buttons["terminal.navigation"].tap()
@@ -947,7 +947,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertTrue(keyboardToggle.waitForExistence(timeout: 5))
         if !app.keyboards.firstMatch.exists { keyboardToggle.tap() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
-        if app.buttons["Continue"].waitForExistence(timeout: 1) { app.buttons["Continue"].tap() }
+        continuePastKeyboardTutorial()
         XCTAssertTrue(waitForKeyboard(owner: "terminal", terminalFirstResponder: true), "the terminal's keyboard isn't up")
 
         app.buttons["terminal.navigation"].tap()

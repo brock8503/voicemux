@@ -1500,7 +1500,7 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(drawer.waitForExistence(timeout: 3))
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the composer's keyboard didn't come up")
-        dismissSystemKeyboardTutorialIfShown()
+        continuePastKeyboardTutorial()
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         let height = app.frame.height
         XCTAssertLessThan(drawer.frame.minY, height * 0.45, "the typing drawer isn't at its large height: \(drawer.frame)")
@@ -1526,7 +1526,7 @@ final class AgentUITests: AgentUITestCase {
         let drawer = element("agent.drawer")
         XCTAssertTrue(drawer.waitForExistence(timeout: 3))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the composer's keyboard didn't come up")
-        dismissSystemKeyboardTutorialIfShown()
+        continuePastKeyboardTutorial()
         RunLoop.current.run(until: Date().addingTimeInterval(1))
 
         let dragAllTheWayDown = {
@@ -1544,16 +1544,10 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["agent.ask-bar"].firstMatch.waitForExistence(timeout: 3))
     }
 
-    /// The simulator's first-run swipe-typing card covers the keyboard and swallows touches.
-    private func dismissSystemKeyboardTutorialIfShown() {
-        let continueButton = app.buttons["Continue"]
-        if continueButton.waitForExistence(timeout: 1) { continueButton.tap() }
-    }
-
     /// With a software keyboard the composer lifts the drawer to its large height; dragging it to the middle
     /// drops the keyboard and leaves the drawer at medium, with `row` above it.
     private func bringDrawerToMedium(_ drawer: XCUIElement, below row: XCUIElement) {
-        dismissSystemKeyboardTutorialIfShown()
+        continuePastKeyboardTutorial()
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         if drawer.frame.minY <= row.frame.maxY {
             drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))

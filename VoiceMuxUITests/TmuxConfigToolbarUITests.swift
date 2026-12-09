@@ -308,7 +308,7 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         let keyboard = app.keyboards.firstMatch
         if !keyboard.exists { keyboardToggle.tap() }
         XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "the software keyboard didn't come up")
-        if app.buttons["Continue"].waitForExistence(timeout: 1) { app.buttons["Continue"].tap() }
+        continuePastKeyboardTutorial()
 
         git.tap()
         let diff = app.buttons["diff"]

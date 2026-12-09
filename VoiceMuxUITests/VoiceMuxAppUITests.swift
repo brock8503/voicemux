@@ -2392,7 +2392,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalInputReady(timeout: 10)
         if !app.keyboards.firstMatch.exists { app.buttons["terminal.keyboard"].tap() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
-        dismissSystemKeyboardTutorialIfShown()
+        continuePastKeyboardTutorial()
         // A program names its pane with the title sequence, which tmux keeps as the pane's title.
         sendTerminalCommand("printf '\\033]2;VOICEMUXPANENAME\\033\\\\'")
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
@@ -2423,7 +2423,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // Open the keyboard first: its first-run card appears with it and would swallow the Return.
         if !app.keyboards.firstMatch.exists { app.buttons["terminal.keyboard"].tap() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
-        dismissSystemKeyboardTutorialIfShown()
+        continuePastKeyboardTutorial()
         sendTerminalCommand("clear; seq -f 'OVERSCAN%06g' 1 600")
         // tmux itself must hold the output, whatever the app draws.
         recordLiveTmuxPaneCaptureExpectation(sessionName: sessionName, paneIndex: 1, marker: "OVERSCAN000600")
@@ -2486,7 +2486,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         if !app.keyboards.firstMatch.exists { app.buttons["terminal.keyboard"].tap() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
-        dismissSystemKeyboardTutorialIfShown()
+        continuePastKeyboardTutorial()
         sendTerminalCommand("seq -f 'TOPHIST%06g' 1 300; clear; echo TOPROW-1; echo TOPROW-2")
         recordLiveTmuxPaneCaptureExpectation(sessionName: sessionName, paneIndex: 1, marker: "TOPROW-2")
         RunLoop.current.run(until: Date().addingTimeInterval(2))
@@ -2511,12 +2511,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             scrolledBars.nonBackgroundPixels, clearedBars.nonBackgroundPixels,
             "Scrolled-back history should draw under the top bar. cleared=\(clearedBars) scrolled=\(scrolledBars)"
         )
-    }
-
-    /// The simulator's first-run swipe-typing card covers the keyboard and swallows keys.
-    private func dismissSystemKeyboardTutorialIfShown() {
-        let continueButton = app.buttons["Continue"]
-        if continueButton.waitForExistence(timeout: 1) { continueButton.tap() }
     }
 
     private func attach(_ screenshot: XCUIScreenshot, named name: String) {

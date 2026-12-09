@@ -228,6 +228,7 @@ extension VoiceMuxAppUITests {
         XCTAssertTrue(toggle.waitForExistence(timeout: 5), "no keyboard button", file: file, line: line)
         toggle.tap()
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 8), "the keyboard didn't come up", file: file, line: line)
+        continuePastKeyboardTutorial()
     }
 
     /// Drags the pane toward its end until a drag moves it no further, as a person drags to the bottom. The drags

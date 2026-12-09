@@ -109,6 +109,7 @@ final class AgentDrawerLayoutMatrixUITests: AgentUITestCase {
             app.keyboards.firstMatch.waitForExistence(timeout: 5), "the drawer's composer took no keyboard",
             file: file, line: line
         )
+        continuePastKeyboardTutorial()
     }
 
     /// The checker after a step with the drawer open. With `since`, the terminal's probes are on screen, and nothing

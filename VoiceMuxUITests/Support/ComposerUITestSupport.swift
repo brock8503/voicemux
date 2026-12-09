@@ -229,5 +229,6 @@ extension VoiceMuxAppUITests {
         XCTAssertTrue(
             waitForSoftwareKeyboardOnScreen(timeout: 8), "the composer took no keyboard", file: file, line: line
         )
+        continuePastKeyboardTutorial()
     }
 }

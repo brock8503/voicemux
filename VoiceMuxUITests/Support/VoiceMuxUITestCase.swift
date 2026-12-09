@@ -22,6 +22,14 @@ class VoiceMuxUITestCase: XCTestCase {
         "VOICEMUX_DEBUG_TMUX_SESSION": "ui-test",
     ]
 
+    /// Taps through the simulator's first-run swipe-typing card. The first keyboard a fresh simulator shows is the
+    /// card in the keyboard's frame: it swallows keys and touches, and the app's tree has no keyboard for a check
+    /// to find.
+    func continuePastKeyboardTutorial() {
+        let continueButton = app.buttons["Continue"]
+        if continueButton.waitForExistence(timeout: 1) { continueButton.tap() }
+    }
+
     func launchSimulatorApp() {
         app.launchEnvironment["VOICEMUX_UI_TESTING"] = "1"
         app.launch()

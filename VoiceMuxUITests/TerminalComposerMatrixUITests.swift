@@ -23,6 +23,7 @@ extension VoiceMuxAppUITests {
         XCTAssertTrue(keyboardButton.waitForExistence(timeout: 5), "no keyboard button")
         keyboardButton.tap()
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 8), "the toolbar's button brought no keyboard")
+        continuePastKeyboardTutorial()
         check("keyboard_up_composer_closed", mark, composerOpen: false, keyboardUp: true)
 
         mark = layoutMark()
@@ -239,6 +240,7 @@ extension VoiceMuxAppUITests {
         var mark = layoutMark()
         app.buttons["terminal.keyboard"].tap()
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 8), "the keyboard didn't come up")
+        continuePastKeyboardTutorial()
         check("keyboard_up_own_cursor", mark, composerOpen: false, keyboardUp: true, allowedViewportMoves: nil)
 
         hideKeyboardIfPresent()
