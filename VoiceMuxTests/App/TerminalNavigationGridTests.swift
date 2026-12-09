@@ -197,8 +197,16 @@ final class TerminalNavigationGridTests: XCTestCase {
     // MARK: The swipe
 
     func testSettledOffsetOpensOnALeftwardHorizontalDrag() {
-        XCTAssertEqual(TerminalNavigationSwipe.editWidth, 84)
-        XCTAssertEqual(TerminalNavigationSwipe.settledOffset(translation: CGSize(width: -60, height: 5), wasOpen: false), -84)
+        // As wide as Home's swipe actions: a 50-point circle with 10 points either side, or a 74-point column.
+        if #available(iOS 26.0, *) {
+            XCTAssertEqual(TerminalNavigationSwipe.editWidth, 70)
+        } else {
+            XCTAssertEqual(TerminalNavigationSwipe.editWidth, 74)
+        }
+        XCTAssertEqual(
+            TerminalNavigationSwipe.settledOffset(translation: CGSize(width: -60, height: 5), wasOpen: false),
+            -TerminalNavigationSwipe.editWidth
+        )
         XCTAssertEqual(
             TerminalNavigationSwipe.settledOffset(translation: CGSize(width: -30, height: 0), wasOpen: false), 0,
             "too short a drag"
@@ -212,7 +220,8 @@ final class TerminalNavigationGridTests: XCTestCase {
     func testSettledOffsetClosesOnARightwardDragWhenOpen() {
         XCTAssertEqual(TerminalNavigationSwipe.settledOffset(translation: CGSize(width: 50, height: 0), wasOpen: true), 0)
         XCTAssertEqual(
-            TerminalNavigationSwipe.settledOffset(translation: CGSize(width: 20, height: 0), wasOpen: true), -84,
+            TerminalNavigationSwipe.settledOffset(translation: CGSize(width: 20, height: 0), wasOpen: true),
+            -TerminalNavigationSwipe.editWidth,
             "a short drag back leaves it open"
         )
     }

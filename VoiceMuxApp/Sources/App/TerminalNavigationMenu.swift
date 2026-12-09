@@ -1182,7 +1182,13 @@ enum TerminalNavigationIndicator: Equatable {
 /// How a list row's swipe settles: open on its Edit button, or closed. Only a mostly sideways drag counts, so a
 /// drag up or down scrolls the list instead.
 struct TerminalNavigationSwipe {
-    static let editWidth: CGFloat = 84
+    /// How far a row opens on its Edit button: as wide as Home's swipe actions, which the system draws as a 50-point
+    /// circle with 10 points either side from iOS 26 and as a 74-point column before it.
+    static var editWidth: CGFloat {
+        if #available(iOS 26.0, *) { 70 } else { 74 }
+    }
+    /// The Edit button's circle from iOS 26, as the system draws Home's.
+    static let editCircleDiameter: CGFloat = 50
     /// How far a drag goes left to open a row, or right to close an open one.
     static let threshold: CGFloat = 40
 
@@ -1223,6 +1229,7 @@ private struct TerminalNavigationSwipeModifier: ViewModifier {
 
     /// How far a sideways drag under way has gone; nil with none.
     @State private var dragWidth: CGFloat?
+    @Environment(\.voicemuxAppTheme) private var theme
 
     private var isOpen: Bool { editingRowID == rowID }
 
@@ -1270,22 +1277,36 @@ private struct TerminalNavigationSwipeModifier: ViewModifier {
             ))
     }
 
+    /// Home's swipe buttons' accent, from the same source.
+    private var accent: Color { theme.map(VoiceMuxAccent.color(for:)) ?? VoiceMuxAccent.fill }
+
+    /// Drawn as the system draws Home's swipe buttons: the glyph alone, in white on the accent, in a circle from
+    /// iOS 26 and filling the row's height before it.
     private var editButton: some View {
         Button {
             close()
             onEdit()
         } label: {
-            VStack(spacing: 3) {
-                Image(systemName: "pencil")
-                    .font(.system(size: 17, weight: .semibold))
-                Text("Edit")
-                    .font(VoiceMuxFont.font(.caption, weight: .semibold))
+            Group {
+                if #available(iOS 26.0, *) {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 17))
+                        .frame(
+                            width: TerminalNavigationSwipe.editCircleDiameter,
+                            height: TerminalNavigationSwipe.editCircleDiameter
+                        )
+                        .background { Circle().fill(accent) }
+                } else {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 22))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        // Square: a bare color would take the menu card's rounded shape.
+                        .background { Rectangle().fill(accent) }
+                }
             }
-            .foregroundStyle(VoiceMuxAccent.onFill)
+            .foregroundStyle(.white)
             .frame(width: TerminalNavigationSwipe.editWidth)
             .frame(maxHeight: .infinity)
-            // Square, as the row's highlight is: a bare color would take the menu card's rounded shape.
-            .background { Rectangle().fill(VoiceMuxAccent.fill) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
