@@ -234,6 +234,89 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         XCTAssertEqual(fixture.model.terminalSettings.overriddenKeys, [.theme])
     }
 
+    // MARK: Pinch to resize text
+
+    private static var pinched: TerminalSettings {
+        var settings = TerminalSettings(fontSize: 12, theme: .dracula, overriddenKeys: [.fontSize])
+        settings.pinchResizesText = true
+        settings.pinchedFontSize = 16
+        return settings
+    }
+
+    /// A session's terminal draws at the pinch's size; Settings' Font size, which the app's text follows, stays.
+    func testASessionDrawsAtThePinchsSizeAndSettingsKeepsItsOwn() async throws {
+        let fixture = try await makeFixture(settings: Self.pinched)
+        await fixture.model.connect(to: fixture.workspaceA.id)
+
+        let settings = try XCTUnwrap(fixture.session(fixture.workspaceA)?.target.terminalSettings)
+        XCTAssertEqual(settings.terminalFontSize, 16)
+        XCTAssertEqual(settings.fontSize, 12)
+        XCTAssertEqual(fixture.model.onScreenTerminalSettings.fontSize, 12, "the app's text follows Font size")
+    }
+
+    /// Settings wins: setting Font size, going back to the default size, or giving it back to the server clears
+    /// a pinch's size, and so does turning "Pinch to resize text" off.
+    func testSettingsFontSizeOrTurningThePinchOffClearsThePinchsSize() async throws {
+        let edits: [(String, (VoiceMuxRootModel) async -> Void)] = [
+            ("Font size", { await $0.setTerminalSettingOverride { $0.fontSize = 13 } }),
+            ("Use default size", { await $0.pinTerminalSetting(.fontSize) { $0.fontSize = nil } }),
+            ("the server's size", { await $0.clearTerminalSettingOverride(.fontSize) }),
+            ("the switch off", { await $0.updateTerminalSettings { $0.pinchResizesText = false } }),
+        ]
+        for (name, edit) in edits {
+            let fixture = try await makeFixture(settings: Self.pinched)
+            await edit(fixture.model)
+            XCTAssertNil(fixture.model.terminalSettings.pinchedFontSize, "\(name) kept the pinch's size")
+            let saved = try await fixture.harness.settingsRepository.loadSettings()
+            XCTAssertNil(saved.pinchedFontSize, "\(name) saved the pinch's size")
+        }
+    }
+
+    /// Other settings leave a pinch's size as it is.
+    func testOtherSettingsKeepThePinchsSize() async throws {
+        let fixture = try await makeFixture(settings: Self.pinched)
+        await fixture.model.setTerminalSettingOverride { $0.theme = .voicemuxLight }
+        await fixture.model.updateTerminalSettings { $0.keepsScreenOn = true }
+        XCTAssertEqual(fixture.model.terminalSettings.pinchedFontSize, 16)
+    }
+
+    /// A pinch starts at the size the terminal draws at and saves the size it ends at as the terminal's own, leaving
+    /// Settings' Font size; a pinch that ends where it started saves nothing.
+    func testAPinchSavesTheSizeItEndsAtAsTheTerminalsOwn() async throws {
+        var start = TerminalSettings(fontSize: 12, theme: .dracula, overriddenKeys: [.fontSize])
+        start.pinchResizesText = true
+        let fixture = try await makeFixture(settings: start)
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        let id = fixture.workspaceA.id
+
+        fixture.model.handleTerminalTextPinch(id, .changed(scale: 1))
+        fixture.model.handleTerminalTextPinch(id, .changed(scale: 1.04))
+        fixture.model.handleTerminalTextPinch(id, .ended)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(fixture.model.terminalSettings.pinchedFontSize, "a pinch back where it started saved a size")
+
+        fixture.model.handleTerminalTextPinch(id, .changed(scale: 1.2))
+        fixture.model.handleTerminalTextPinch(id, .changed(scale: 1.5))
+        fixture.model.handleTerminalTextPinch(id, .ended)
+        try await waitUntil { fixture.model.terminalSettings.pinchedFontSize != nil }
+        XCTAssertEqual(fixture.model.terminalSettings.pinchedFontSize, 18)
+        XCTAssertEqual(fixture.model.terminalSettings.fontSize, 12, "the pinch changed Settings' Font size")
+        let saved = try await fixture.harness.settingsRepository.loadSettings()
+        XCTAssertEqual(saved.pinchedFontSize, 18)
+
+        // The next pinch starts at the pinch's size, not Settings'.
+        fixture.model.handleTerminalTextPinch(id, .changed(scale: 0.5))
+        fixture.model.handleTerminalTextPinch(id, .ended)
+        try await waitUntil { fixture.model.terminalSettings.pinchedFontSize != 18 }
+        XCTAssertEqual(fixture.model.terminalSettings.pinchedFontSize, 9)
+    }
+
+    private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
+        for _ in 0..<100 where !condition() {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
     func testCacheAppliedBeforeRead() async throws {
         let fixture = try await makeFixture(cachedA: ["@voicemux-theme": "latte", "@voicemux-font-size": "16"])
 

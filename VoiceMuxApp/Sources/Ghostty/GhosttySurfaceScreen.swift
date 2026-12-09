@@ -23,6 +23,8 @@ struct GhosttySurfaceScreenPresentation: Equatable {
     var runtimeState: TerminalRuntimeState = .connecting
     /// The terminal width setting, as a multiple of the screen's width (`TerminalSettings.terminalWidthFactor`).
     var terminalWidthFactor: CGFloat = 1
+    /// A pinch resizes the terminal's text instead of zooming panes (`TerminalSettings.pinchResizesText`).
+    var pinchResizesText = false
 }
 
 /// The `@voicemux-*` config of the server a session is on, with that server's ID.
@@ -170,6 +172,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     private let onTrustHostKey: () -> Void
     /// The new screen of a reconnect that kept the last screen has drawn its panes.
     private let onReconnectedScreenDrawn: () -> Void
+    /// A pinch to resize text, while `presentation.pinchResizesText` is on.
+    private let onTextPinch: ((GhosttyTextPinch) -> Void)?
     private let attachmentTransferServiceFactory: @Sendable () -> any GhosttyAttachmentTransferService
     private let shellHistory: ShellHistorySource?
     private let onPreviewSelection: ((UUID, TerminalPreviewCandidate) -> Void)?
@@ -200,7 +204,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         onUpdateCredentials: @escaping () -> Void,
         onEditServer: @escaping () -> Void,
         onTrustHostKey: @escaping () -> Void,
-        onReconnectedScreenDrawn: @escaping () -> Void = {}
+        onReconnectedScreenDrawn: @escaping () -> Void = {},
+        onTextPinch: ((GhosttyTextPinch) -> Void)? = nil
     ) {
         self.model = model
         self.reconnectCarryover = reconnectCarryover
@@ -222,6 +227,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         self.onEditServer = onEditServer
         self.onTrustHostKey = onTrustHostKey
         self.onReconnectedScreenDrawn = onReconnectedScreenDrawn
+        self.onTextPinch = onTextPinch
         // First struct init marks when SwiftUI starts building the
         // pushed screen (SwiftUI re-inits view values repeatedly;
         // only the first is the milestone).
@@ -365,7 +371,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             onSurfaceTap: handleSurfaceTap,
                             onPreviewSelection: previewSelectionUnlessADrawerIsUp,
                             onWindowSwipe: handleWindowSwipe,
-                            onPinchZoom: pinchZoomHandler,
+                            onPinchZoom: presentation.pinchResizesText ? nil : pinchZoomHandler,
+                            onTextPinch: presentation.pinchResizesText ? onTextPinch : nil,
                             onResizePane: resizePaneHandler,
                             onImageTap: { surfaceID, image in
                                 // Its drawer can't show over the attachment drawer; SwiftUI would show it on its own
@@ -3447,7 +3454,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         model.supportsPaneOverview ? { _ = model.resizePane($0, axis: $1, cells: $2) } : nil
     }
 
-    /// Pinch never changes the font size; it zooms the selected pane in, or out to every pane.
+    /// Without "Pinch to resize text", a pinch zooms the selected pane in, or out to every pane.
     private func handlePinchZoom(_ zoomIn: Bool) {
         guard model.pinchZoom(zoomIn) == .queued else { return }
         Haptic.tap()

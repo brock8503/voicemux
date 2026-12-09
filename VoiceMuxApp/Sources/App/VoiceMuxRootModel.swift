@@ -152,6 +152,20 @@ enum TerminalRuntime {
         }
     }
 
+    /// The font size the terminal draws at now, where a pinch to resize text starts.
+    var drawnTerminalFontSize: Float32? {
+        switch self {
+        case .tmux(let model): model.drawnTerminalFontSize
+        }
+    }
+
+    /// Draws the terminal at a pinch's font size while it goes on (nil: at its settings again), with no resize.
+    func previewTerminalFontSize(_ fontSize: Float32?) throws {
+        switch self {
+        case .tmux(let model): try model.previewTerminalFontSize(fontSize)
+        }
+    }
+
     /// Follows the server's tmux config switch: off, its `@voicemux-*` options are neither read nor watched; on,
     /// they are read at once if the session is attached.
     func setUsesTmuxConfig(_ isOn: Bool) {
@@ -248,7 +262,8 @@ struct ActiveTerminalScreenEntry: Identifiable {
                 for: session.runtimeState
             ).loadingTitle ?? TerminalRuntimeStatusPresentation.defaultLoadingTitle,
             runtimeState: session.runtimeState,
-            terminalWidthFactor: session.target.terminalSettings.terminalWidthFactor
+            terminalWidthFactor: session.target.terminalSettings.terminalWidthFactor,
+            pinchResizesText: session.target.terminalSettings.pinchResizesText
         )
         self.terminalSettings = session.target.terminalSettings
         self.runtime = runtime
@@ -910,6 +925,8 @@ final class VoiceMuxRootModel: ObservableObject {
 
     /// Each session's last screen and held input across reconnects, which replace its screen.
     private var reconnectCarryovers: [SavedWorkspace.ID: GhosttyReconnectCarryover] = [:]
+    /// The pinch to resize text going on: its session, the size it started at, and the size it shows.
+    private var textPinch: (id: SavedWorkspace.ID, start: Float32, shown: Float32)?
 
     func reconnectCarryover(for id: SavedWorkspace.ID) -> GhosttyReconnectCarryover {
         if let carryover = reconnectCarryovers[id] { return carryover }
@@ -2209,6 +2226,50 @@ final class VoiceMuxRootModel: ObservableObject {
     /// The reconnected session's new screen has drawn its panes, so the last screen it kept gives way to it and
     /// what was typed meanwhile is offered. Until then the last screen stays, even once connected, so the user
     /// never sees an empty, opening screen, and keys keep going to the held input.
+    /// A pinch to resize text on `id`'s terminal: it starts at the size the terminal draws at, and the terminal draws
+    /// each whole-point size the pinch reaches (`TerminalSettings.pinchedFontSize`) with no resize. At the end the
+    /// size is saved as the terminal's own (`TerminalSettings.pinchedFontSize`), which resizes the window once;
+    /// Settings' Font size and the app's text stay as they are.
+    func handleTerminalTextPinch(_ id: SavedWorkspace.ID, _ pinch: GhosttyTextPinch) {
+        guard let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions),
+              let runtime = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]
+        else {
+            textPinch = nil
+            return
+        }
+        switch pinch {
+        case .changed(let scale):
+            if textPinch?.id != id {
+                let drawn = runtime.drawnTerminalFontSize ?? TerminalSettings.defaultExplicitFontSize
+                let start = TerminalSettings.pinchedFontSize(from: drawn, scale: 1)
+                textPinch = (id, start, start)
+            }
+            guard let current = textPinch else { return }
+            let size = TerminalSettings.pinchedFontSize(from: current.start, scale: scale)
+            guard size != current.shown else { return }
+            do {
+                try runtime.previewTerminalFontSize(size)
+            } catch {
+                VoiceMuxLog.error(.settings, "textPinch.previewFailed", error: error)
+                return
+            }
+            textPinch = (id, current.start, size)
+            Haptic.selection()
+        case .ended:
+            guard let current = textPinch, current.id == id else { return }
+            textPinch = nil
+            guard current.shown != current.start else {
+                do {
+                    try runtime.previewTerminalFontSize(nil)
+                } catch {
+                    VoiceMuxLog.error(.settings, "textPinch.restoreFailed", error: error)
+                }
+                return
+            }
+            Task { await updateTerminalSettings { $0.pinchedFontSize = current.shown } }
+        }
+    }
+
     func handleReconnectedScreenDrawn(_ id: SavedWorkspace.ID) {
         if reconnectCarryovers[id]?.hasFrozenFrame == true {
             reconnectLog.record("screenDrawn", [("session", VoiceMuxReconnectLog.sessionTag(id))])
@@ -2761,7 +2822,14 @@ final class VoiceMuxRootModel: ObservableObject {
         VoiceMuxFont.setChoice(settings.font)
     }
 
-    private func saveDeviceTerminalSettings(_ updated: TerminalSettings) async {
+    private func saveDeviceTerminalSettings(_ proposed: TerminalSettings) async {
+        var updated = proposed
+        // Settings' Font size, set or given back to the default or the server, wins over a pinch's size.
+        if updated.fontSize != terminalSettings.fontSize
+            || updated.overriddenKeys.contains(.fontSize) != terminalSettings.overriddenKeys.contains(.fontSize) {
+            updated.pinchedFontSize = nil
+        }
+        if !updated.pinchResizesText { updated.pinchedFontSize = nil }
         do {
             try await dependencies.settingsRepository.saveSettings(updated)
         } catch {

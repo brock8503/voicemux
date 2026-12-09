@@ -50,22 +50,43 @@ struct GhosttyPinchZoomGesture {
         case stopGlide
         /// Zoom the window's selected pane in (true) or show every pane (false).
         case zoom(Bool)
+        /// Pinch to resize text (`TerminalSettings.pinchResizesText`): the fingers moved, `scale` from the start.
+        case resizeText(scale: CGFloat)
+        /// Pinch to resize text: the fingers lifted.
+        case endTextResize
     }
 
     /// What the pinch reaching `state` at `scale` does, on a window shown `isZoomed`. It is the same at every
     /// terminal width: wider than the screen a pinch zooms the pane as it does at the screen's width, and its start
-    /// stops the sideways glide.
-    mutating func action(for state: UIGestureRecognizer.State, scale: CGFloat, isZoomed: Bool) -> Action? {
+    /// stops the sideways glide. With `resizesText` it resizes the terminal's text instead and never zooms.
+    mutating func action(
+        for state: UIGestureRecognizer.State, scale: CGFloat, isZoomed: Bool, resizesText: Bool = false
+    ) -> Action? {
         switch state {
         case .began:
             return .stopGlide
+        case .changed where resizesText:
+            return .resizeText(scale: scale)
         case .changed:
             return zoomChange(scale: scale, isZoomed: isZoomed).map(Action.zoom)
         case .ended, .cancelled, .failed:
             reset()
-            return nil
+            return resizesText ? .endTextResize : nil
         default:
             return nil
         }
+    }
+}
+
+/// A pinch to resize text (`TerminalSettings.pinchResizesText`), as the terminal view reports it: the pinch's scale
+/// from its start while the fingers move, then its end.
+enum GhosttyTextPinch: Equatable {
+    case changed(scale: CGFloat)
+    case ended
+
+    /// Whether the terminal takes a pinch: to resize text, on any window at any width; else to zoom panes, on a
+    /// window of more than one pane.
+    static func isPinchEnabled(resizesText: Bool, zoomsPanes: Bool, paneCount: Int) -> Bool {
+        resizesText || (zoomsPanes && paneCount > 1)
     }
 }

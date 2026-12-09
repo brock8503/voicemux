@@ -113,6 +113,70 @@ final class TerminalSettingsTests: XCTestCase {
         XCTAssertTrue(decoded.keepsScreenOn)
     }
 
+    /// A pinch zooms panes until the user turns "Pinch to resize text" on, also for settings saved before it; the
+    /// switch and a pinch's size are kept.
+    func testAPinchZoomsPanesByDefaultAndForSettingsSavedBeforeTheSwitch() throws {
+        XCTAssertFalse(TerminalSettings.default.pinchResizesText)
+        XCTAssertNil(TerminalSettings.default.pinchedFontSize)
+        let data = Data(#"{"fontSize":16,"theme":"voicemuxLight"}"#.utf8)
+        let old = try JSONDecoder().decode(TerminalSettings.self, from: data)
+        XCTAssertFalse(old.pinchResizesText)
+        XCTAssertNil(old.pinchedFontSize)
+
+        var settings = TerminalSettings.default
+        settings.pinchResizesText = true
+        settings.pinchedFontSize = 14
+        let decoded = try JSONDecoder().decode(TerminalSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertTrue(decoded.pinchResizesText)
+        XCTAssertEqual(decoded.pinchedFontSize, 14)
+    }
+
+    /// The terminal draws at a pinch's size only while "Pinch to resize text" is on; Settings' Font size, which the
+    /// app's text follows, stays as it is.
+    func testTheTerminalDrawsAtAPinchsSizeOnlyWhileThePinchIsOn() {
+        var settings = TerminalSettings(fontSize: 12, theme: .dracula)
+        settings.pinchedFontSize = 18
+        XCTAssertEqual(settings.terminalFontSize, 12, "off, a pinch's size is ignored")
+        settings.pinchResizesText = true
+        XCTAssertEqual(settings.terminalFontSize, 18)
+        XCTAssertEqual(settings.fontSize, 12, "Settings' Font size stays")
+        XCTAssertEqual(settings.drawnInTerminal.fontSize, 18)
+        XCTAssertEqual(settings.drawnInTerminal.theme, settings.theme)
+
+        settings.pinchedFontSize = nil
+        XCTAssertEqual(settings.terminalFontSize, 12, "with no pinch yet, Font size")
+        settings.fontSize = nil
+        XCTAssertNil(settings.drawnInTerminal.fontSize, "and the default size with none")
+    }
+
+    /// A pinch's size is a new appearance for the terminal; Settings' Font size alone isn't while a pinch's size
+    /// is drawn.
+    func testAPinchsSizeIsANewTerminalAppearance() {
+        var before = TerminalSettings(fontSize: 12, theme: .dracula)
+        before.pinchResizesText = true
+        var pinched = before
+        pinched.pinchedFontSize = 16
+        XCTAssertFalse(pinched.hasSameTerminalAppearance(as: before))
+        var settingsOnly = pinched
+        settingsOnly.fontSize = 13
+        XCTAssertTrue(settingsOnly.hasSameTerminalAppearance(as: pinched))
+    }
+
+    /// A pinch steps in Font size's whole points, from the size it started at, within its limits.
+    func testAPinchStepsInWholePointsWithinTheFontSizeLimits() {
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 1), 10)
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 1.04), 10)
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 1.26), 13)
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 0.7), 7)
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 5), TerminalSettings.maximumFontSize)
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 0.1), TerminalSettings.minimumFontSize)
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 11.6, scale: 1), 12, "the start is a whole point")
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 0), 10, "no scale, no change")
+        var settings = TerminalSettings.default
+        settings.pinchedFontSize = 40
+        XCTAssertEqual(settings.pinchedFontSize, TerminalSettings.maximumFontSize)
+    }
+
     /// How many shell history commands the hist key and the palette list: 50 unless set, also for settings saved
     /// before the stepper, and kept within 10...200.
     func testTheShellHistoryLimitIsFiftyByDefaultAndForSettingsSavedBeforeTheStepper() throws {

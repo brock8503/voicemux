@@ -149,7 +149,7 @@ final class TmuxScreenModel: ObservableObject {
         let runtimeInitStart = GhosttyRuntimeTrace.nowNanos()
         let runtime: GhosttyKitRuntime
         do {
-            runtime = try GhosttyKitRuntime(terminalSettings: target.terminalSettings)
+            runtime = try GhosttyKitRuntime(terminalSettings: target.terminalSettings.drawnInTerminal)
         } catch {
             startupFailure = String(describing: error)
             report(.disconnected(Self.runtimeStartFailureReason))
@@ -639,12 +639,27 @@ final class TmuxScreenModel: ObservableObject {
             }
             return
         }
-        try runtime?.applyTerminalSettings(settings)
+        try runtime?.applyTerminalSettings(settings.drawnInTerminal)
         currentTerminalSettings = settings
         session?.applyTerminalConfiguration(theme: settings.theme)
         if let lastViewportPointSize, let lastViewportScale {
             prepareInitialViewport(size: lastViewportPointSize, scale: lastViewportScale)
         }
+    }
+
+    /// The font size the terminal draws at now (`TerminalSettings.terminalFontSize`, or the device's default size),
+    /// where a pinch to resize text starts.
+    var drawnTerminalFontSize: Float32? {
+        GhosttyTerminalAppearancePolicy.currentDeviceFontSize(settings: currentTerminalSettings.drawnInTerminal)
+    }
+
+    /// Draws the terminal at `fontSize` while a pinch to resize text goes on, and nil at the current settings again.
+    /// Only the terminal's runtime takes it: tmux gets no new client size until the pinch's size is saved
+    /// (`applyTerminalSettings`), so the pinch resizes the window once, at its end.
+    func previewTerminalFontSize(_ fontSize: Float32?) throws {
+        var drawn = currentTerminalSettings.drawnInTerminal
+        if let fontSize { drawn.fontSize = fontSize }
+        try runtime?.applyTerminalSettings(drawn)
     }
 
     private func stopAlternateScreenMonitor() {

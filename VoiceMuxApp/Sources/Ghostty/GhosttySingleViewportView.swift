@@ -24,6 +24,9 @@ struct GhosttyCompositeViewportView: View {
     let onWindowSwipe: ((GhosttyRuntimeSelectionDirection) -> Void)?
     /// A pinch on a split window: true zooms its selected pane, false shows every pane. Nil turns pinch off.
     var onPinchZoom: ((Bool) -> Void)? = nil
+    /// A pinch to resize text (`TerminalSettings.pinchResizesText`), on any window at any width; set, a pinch is
+    /// this and never `onPinchZoom`.
+    var onTextPinch: ((GhosttyTextPinch) -> Void)? = nil
     /// A finished drag of an overview resize handle: the pane, the extent, its new size in cells. Nil hides the handles.
     var onResizePane: ((UUID, GhosttyPaneResizeAxis, UInt32) -> Void)? = nil
     /// A tap on a picture in a pane: the pane and the picture. Nil leaves the tap to the terminal.
@@ -55,6 +58,7 @@ struct GhosttyCompositeViewportView: View {
             onPreviewSelection: onPreviewSelection,
             onWindowSwipe: onWindowSwipe,
             onPinchZoom: onPinchZoom,
+            onTextPinch: onTextPinch,
             onResizePane: onResizePane,
             onImageTap: onImageTap,
             sendKeyEventToSurface: sendKeyEventToSurface,
@@ -121,6 +125,9 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
     let onWindowSwipe: ((GhosttyRuntimeSelectionDirection) -> Void)?
     /// A pinch on a split window: true zooms its selected pane, false shows every pane. Nil turns pinch off.
     var onPinchZoom: ((Bool) -> Void)? = nil
+    /// A pinch to resize text (`TerminalSettings.pinchResizesText`), on any window at any width; set, a pinch is
+    /// this and never `onPinchZoom`.
+    var onTextPinch: ((GhosttyTextPinch) -> Void)? = nil
     /// A finished drag of an overview resize handle: the pane, the extent, its new size in cells. Nil hides the handles.
     var onResizePane: ((UUID, GhosttyPaneResizeAxis, UInt32) -> Void)? = nil
     /// A tap on a picture in a pane: the pane and the picture. Nil leaves the tap to the terminal.
@@ -153,6 +160,7 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
         view.updateSeparatorColor(terminalTheme.terminalCompositeSeparatorUIColor)
         view.updateLinkColor(terminalTheme.terminalLinkUIColor)
         view.onImageTap = onImageTap
+        view.onTextPinch = onTextPinch
         view.widthFactor = widthFactor
         if let horizontalPan { view.horizontalPan = horizontalPan }
         view.update(
@@ -259,6 +267,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     private var onPreviewSelection: ((UUID, TerminalPreviewCandidate) -> Void)?
     private var onWindowSwipe: ((GhosttyRuntimeSelectionDirection) -> Void)?
     private var onPinchZoom: ((Bool) -> Void)?
+    /// A pinch to resize text; set, a pinch on any window is this and never `onPinchZoom`.
+    var onTextPinch: ((GhosttyTextPinch) -> Void)?
     private var onResizePane: ((UUID, GhosttyPaneResizeAxis, UInt32) -> Void)?
     /// The overview's resize handles, over the panes.
     private let resizeHandlesView = GhosttyPaneResizeHandlesUIView()
@@ -515,7 +525,9 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         self.onWindowSwipe = onWindowSwipe
         self.onPinchZoom = onPinchZoom
         self.onResizePane = onResizePane
-        let pinchEnabled = onPinchZoom != nil && projection.panes.count > 1
+        let pinchEnabled = GhosttyTextPinch.isPinchEnabled(
+            resizesText: onTextPinch != nil, zoomsPanes: onPinchZoom != nil, paneCount: projection.panes.count
+        )
         if pinchRecognizer.isEnabled != pinchEnabled {
             pinchRecognizer.isEnabled = pinchEnabled
             pinchZoomGesture = GhosttyPinchZoomGesture()
@@ -1471,10 +1483,17 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     @objc
     private func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
         switch pinchZoomGesture.action(
-            for: recognizer.state, scale: recognizer.scale, isZoomed: projection.isServerZoomed
+            for: recognizer.state,
+            scale: recognizer.scale,
+            isZoomed: projection.isServerZoomed,
+            resizesText: onTextPinch != nil
         ) {
         case .stopGlide:
             horizontalPan.catchMomentum()
+        case let .resizeText(scale):
+            onTextPinch?(.changed(scale: scale))
+        case .endTextResize:
+            onTextPinch?(.ended)
         case let .zoom(zoomIn):
             onPinchZoom?(zoomIn)
         case nil:

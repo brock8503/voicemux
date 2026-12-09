@@ -897,6 +897,9 @@ private struct VoiceMuxWorkspaceShell: View {
                     onReconnectedScreenDrawn: {
                         model.handleReconnectedScreenDrawn(entry.id)
                     },
+                    onTextPinch: { pinch in
+                        model.handleTerminalTextPinch(entry.id, pinch)
+                    },
                     onShowSessions: showSessions,
                     onShowLibrary: {
                         // The terminal gives up the keyboard once Home replaces it, as the screen decides;
@@ -1258,6 +1261,7 @@ private struct ActiveTerminalSessionView: View {
     let onEditServer: () -> Void
     let onTrustHostKey: () -> Void
     let onReconnectedScreenDrawn: () -> Void
+    let onTextPinch: (GhosttyTextPinch) -> Void
     let onShowSessions: () -> Void
     let onShowLibrary: () -> Void
     let navigationContext: () -> TerminalNavigationContext
@@ -1277,6 +1281,7 @@ private struct ActiveTerminalSessionView: View {
         onEditServer: @escaping () -> Void,
         onTrustHostKey: @escaping () -> Void,
         onReconnectedScreenDrawn: @escaping () -> Void,
+        onTextPinch: @escaping (GhosttyTextPinch) -> Void,
         onShowSessions: @escaping () -> Void,
         onShowLibrary: @escaping () -> Void,
         navigationContext: @escaping () -> TerminalNavigationContext
@@ -1293,6 +1298,7 @@ private struct ActiveTerminalSessionView: View {
         self.onEditServer = onEditServer
         self.onTrustHostKey = onTrustHostKey
         self.onReconnectedScreenDrawn = onReconnectedScreenDrawn
+        self.onTextPinch = onTextPinch
         self.onShowSessions = onShowSessions
         self.onShowLibrary = onShowLibrary
         self.navigationContext = navigationContext
@@ -1351,7 +1357,8 @@ private struct ActiveTerminalSessionView: View {
             onUpdateCredentials: onUpdateCredentials,
             onEditServer: onEditServer,
             onTrustHostKey: onTrustHostKey,
-            onReconnectedScreenDrawn: onReconnectedScreenDrawn
+            onReconnectedScreenDrawn: onReconnectedScreenDrawn,
+            onTextPinch: onTextPinch
         )
     }
 
@@ -1488,7 +1495,7 @@ private struct ConnectionLibraryView: View {
         .task(id: terminalRendererWarmupID) {
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
-            GhosttyKitRuntime.prewarmTerminalRenderer(terminalSettings: terminalSettings)
+            GhosttyKitRuntime.prewarmTerminalRenderer(terminalSettings: terminalSettings.drawnInTerminal)
         }
         .navigationTitle("Home")
         .navigationBarTitleDisplayMode(.inline)
@@ -2849,6 +2856,19 @@ private struct TerminalSettingsView: View {
                 .disabled(settings.fontSize == nil)
                 .accessibilityIdentifier("settings.font-size.stepper")
                 .settingSourceLine(sourceLine(.fontSize, title: "Font size"))
+
+                Toggle(isOn: pinchResizesTextBinding) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Pinch to resize text")
+                        Text(settings.pinchResizesText
+                             ? "Pinching the terminal changes its text size. Zoom panes from the menu."
+                             : "Pinching the terminal zooms in and out of panes.")
+                            .font(VoiceMuxFont.footnote)
+                            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                    }
+                }
+                .tint(VoiceMuxAccent.fill)
+                .accessibilityIdentifier("settings.pinch-resizes-text")
             } header: {
                 VoiceMuxSectionHeader("Font")
             } footer: {
@@ -3348,6 +3368,19 @@ private struct TerminalSettingsView: View {
             get: { settings.fontSize == nil },
             set: { useDefault in
                 set(.fontSize) { $0.fontSize = useDefault ? nil : TerminalSettings.defaultExplicitFontSize }
+            }
+        )
+    }
+
+    /// Off, the terminal's pinched size goes (`TerminalSettings.pinchedFontSize`) and it draws at Font size again.
+    private var pinchResizesTextBinding: Binding<Bool> {
+        Binding(
+            get: { settings.pinchResizesText },
+            set: { isOn in
+                setDeviceOnly { settings in
+                    settings.pinchResizesText = isOn
+                    if !isOn { settings.pinchedFontSize = nil }
+                }
             }
         )
     }

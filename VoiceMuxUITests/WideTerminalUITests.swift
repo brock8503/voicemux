@@ -60,6 +60,126 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertTrue(title.label.hasSuffix("window-0"), "the sideways drag switched windows: \(title.label)")
     }
 
+    // MARK: Pinch to resize text
+
+    /// "Pinch to resize text" is off until the user turns it on. On, a pinch on a split window resizes the terminal's
+    /// text, up for a pinch out and down for a pinch in, and never zooms a pane: the pane stays half the screen.
+    /// tmux gets one new size for each pinch, at its end. Settings' Font size and the app's own text (Settings'
+    /// Font size row) stay as they were.
+    @MainActor
+    func testAPinchResizesOnlyTheTerminalsTextOnceTurnedOn() throws {
+        launch(widthPercent: 100, windows: 2, splitsTheFirstWindow: true)
+        openSettingsFromTerminal()
+        let toggle = pinchResizesTextSwitch()
+        XCTAssertEqual(toggle.value as? String, "0", "Pinch to resize text is on before the user turns it on")
+        let fontSize = element("settings.font-size")
+        XCTAssertTrue(revealInSettings(fontSize), "no Font size in Settings")
+        let fontSizeBefore = "\(fontSize.label) \(String(describing: fontSize.value))"
+        let fontSizeRowHeight = fontSize.frame.height
+        XCTAssertTrue(revealInSettings(toggle))
+        toggle.switches.firstMatch.tap()
+        XCTAssertEqual(toggle.value as? String, "1", "Pinch to resize text didn't turn on")
+        closeSettings()
+
+        let start = try settledCellHeight()
+        let paneWidth = try readDocument("width")
+        XCTAssertLessThan(paneWidth, screenWidth * 0.75, "the split window starts zoomed: \(paneWidth)")
+        var mark = try lastEventNumber()
+        try pinch(by: 2)
+        let larger = try settledCellHeight()
+        attachScreenshot("pinched-out")
+        XCTAssertGreaterThan(larger, start, "a pinch out didn't make the text larger")
+        XCTAssertEqual(try eventCount("clientSize.sent", after: mark), 1, "a pinch should send tmux one new size")
+        XCTAssertLessThan(try readDocument("width"), screenWidth * 0.75, "the pinch zoomed the pane")
+
+        mark = try lastEventNumber()
+        try pinch(by: 0.5)
+        let smaller = try settledCellHeight()
+        attachScreenshot("pinched-in")
+        XCTAssertLessThan(smaller, larger, "a pinch in didn't make the text smaller")
+        XCTAssertEqual(try eventCount("clientSize.sent", after: mark), 1, "a pinch should send tmux one new size")
+        XCTAssertLessThan(try readDocument("width"), screenWidth * 0.75, "the pinch zoomed the pane")
+
+        openSettingsFromTerminal()
+        XCTAssertTrue(revealInSettings(fontSize), "no Font size in Settings")
+        XCTAssertEqual(
+            "\(fontSize.label) \(String(describing: fontSize.value))", fontSizeBefore,
+            "the pinch changed Settings' Font size"
+        )
+        XCTAssertEqual(fontSize.frame.height, fontSizeRowHeight, accuracy: 0.5, "the pinch changed the app's text")
+        XCTAssertEqual(pinchResizesTextSwitch().value as? String, "1")
+    }
+
+    /// With "Pinch to resize text" off, as it starts, a pinch out on a split window zooms its pane, as before.
+    @MainActor
+    func testWithThePinchToResizeTextOffAPinchStillZoomsThePane() throws {
+        launch(widthPercent: 100, windows: 2, splitsTheFirstWindow: true)
+        let start = try settledCellHeight()
+        let split = try readDocument("width")
+        XCTAssertLessThan(split, screenWidth * 0.75, "the split window starts zoomed: \(split)")
+        try pinch(by: 2)
+        let deadline = Date().addingTimeInterval(10)
+        while try readDocument("width") < screenWidth * 0.75, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        attachScreenshot("pinched-out-to-zoom")
+        XCTAssertGreaterThan(try readDocument("width"), screenWidth * 0.75, "the pinch didn't zoom the pane")
+        XCTAssertEqual(try settledCellHeight(), start, "the pinch changed the text's size")
+    }
+
+    /// At 150% a pinch to resize text changes the text and leaves the pan where the user left it.
+    @MainActor
+    func testAPinchToResizeTextOverTheScreensWidthDoesNotPan() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_PINCH_RESIZES_TEXT"] = "1"
+        launch(widthPercent: 150)
+        _ = try waitForPan { $0.maxOffset > 0 }
+        // A short drag, held still before it lifts so it doesn't glide: the pan rests part way, where a new width
+        // after the pinch can't move it by clamping it.
+        let frame = terminal.frame
+        let from = CGPoint(x: frame.midX + 40, y: frame.midY)
+        try TouchPath.play(from: from, [.move(to: CGPoint(x: from.x - 80, y: from.y), over: 0.8), .hold(0.4)])
+        let panned = try waitForRestingPan()
+        XCTAssertGreaterThan(panned.offset, 20, "the drag didn't pan: \(panned)")
+        XCTAssertLessThan(panned.offset, panned.maxOffset - 40, "the drag panned to the edge: \(panned)")
+        let start = try settledCellHeight()
+
+        try pinch(by: 1.6)
+        let larger = try settledCellHeight()
+        let after = try waitForRestingPan()
+        attachScreenshot("text-pinched-over-the-width")
+        XCTAssertGreaterThan(larger, start, "the pinch didn't make the text larger")
+        XCTAssertEqual(after.offset, panned.offset, accuracy: 1, "the pinch panned: \(panned) then \(after)")
+    }
+
+    /// Settings wins: changing Font size there gives the terminal Settings' size again, and so does turning
+    /// "Pinch to resize text" off.
+    @MainActor
+    func testSettingsFontSizeOrTurningThePinchOffClearsThePinchedSize() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_PINCH_RESIZES_TEXT"] = "1"
+        launch(widthPercent: 100)
+        let start = try settledCellHeight()
+        try pinch(by: 2)
+        XCTAssertGreaterThan(try settledCellHeight(), start, "the pinch didn't make the text larger")
+
+        // "Use default size" off sets Font size to 10, the default size's own.
+        openSettingsFromTerminal()
+        let useDefault = app.switches["settings.use-default-font"]
+        XCTAssertTrue(revealInSettings(useDefault), "no Use default size")
+        XCTAssertEqual(useDefault.value as? String, "1")
+        useDefault.switches.firstMatch.tap()
+        closeSettings()
+        XCTAssertEqual(try settledCellHeight(), start, accuracy: 0.5, "Font size in Settings didn't win over the pinch")
+
+        try pinch(by: 2)
+        XCTAssertGreaterThan(try settledCellHeight(), start, "the second pinch didn't make the text larger")
+        openSettingsFromTerminal()
+        let toggle = pinchResizesTextSwitch()
+        toggle.switches.firstMatch.tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        closeSettings()
+        XCTAssertEqual(try settledCellHeight(), start, accuracy: 0.5, "turning the pinch off kept its size")
+    }
+
     /// At 100% the same drag switches to the next window, as before the setting.
     @MainActor
     func testAtTheScreensWidthASidewaysDragStillSwitchesWindows() throws {
@@ -320,7 +440,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         let width = try readDocument("width")
         XCTAssertGreaterThan(before.offset, 0, "the drag didn't pan: \(before)")
 
-        try pinchOut()
+        try pinch(by: 2.5)
         let zoomed = try waitForDocument("width") { $0 > width + 1 }
         let after = try waitForRestingPan()
         attachScreenshot("pinched-over-the-width")
@@ -351,7 +471,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertEqual(back.offset, 0, accuracy: 1, "the flicks right didn't come back to the left end: \(back)")
 
         flick(-100)
-        try pinchOut()
+        try pinch(by: 2.5)
         let pinched = try waitForRestingPan()
         attachScreenshot("pinched-during-a-glide")
         XCTAssertLessThan(
@@ -638,24 +758,6 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         return try XCTUnwrap(Pan(text), "the pan probe's value isn't <offset>/<maxOffset>: \(text)")
     }
 
-    /// Two fingers 50 points above and below the terminal's middle, spread to 125 over 0.6 s: a pinch out, played
-    /// on the event synthesizer, as XCUITest's own `pinch` never reaches the terminal's recognizer in the simulator.
-    @MainActor
-    private func pinchOut() throws {
-        let frame = terminal.frame
-        let middle = CGPoint(x: frame.midX, y: frame.midY)
-        try TouchPath.play([
-            TouchPath.Touch(
-                start: CGPoint(x: middle.x, y: middle.y - 50),
-                segments: [.move(to: CGPoint(x: middle.x, y: middle.y - 125), over: 0.6)]
-            ),
-            TouchPath.Touch(
-                start: CGPoint(x: middle.x, y: middle.y + 50),
-                segments: [.move(to: CGPoint(x: middle.x, y: middle.y + 125), over: 0.6)]
-            ),
-        ])
-    }
-
     /// Reads `terminal.pane.document`'s `key` until `matches` holds, or returns the last read after `timeout`.
     @MainActor
     private func waitForDocument(
@@ -697,8 +799,9 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         return pan
     }
 
-    /// One line of `terminal.log.events`: its event and its fields.
+    /// One line of `terminal.log.events`: its number, its event and its fields.
     struct Event {
+        let number: Int
         let name: String
         let fields: [String: String]
 
@@ -712,13 +815,13 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         let text = try XCTUnwrap(probe.value as? String, "the log events probe has no value")
         return text.split(separator: "\n").compactMap { line -> Event? in
             let words = line.split(separator: " ").map(String.init)
-            guard words.count >= 2, Int(words[0]) != nil else { return nil }
+            guard words.count >= 2, let number = Int(words[0]) else { return nil }
             var fields: [String: String] = [:]
             for word in words.dropFirst(2) {
                 let pair = word.split(separator: "=", maxSplits: 1).map(String.init)
                 if pair.count == 2 { fields[pair[0]] = pair[1] }
             }
-            return Event(name: words[1], fields: fields)
+            return Event(number: number, name: words[1], fields: fields)
         }
     }
 
@@ -738,6 +841,63 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
             events.last { $0.name == name && matches($0) },
             "no matching \(name) within \(timeout) s; events: \(events.map { "\($0.name) \($0.fields)" })"
         )
+    }
+
+    /// The row height the terminal draws at, once it has held for 1 s (a pinch's size is drawn, then sent to tmux).
+    @MainActor
+    private func settledCellHeight() throws -> CGFloat {
+        var last = try readDocument("cellHeight")
+        for _ in 0..<20 {
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            let now = try readDocument("cellHeight")
+            if now == last { return now }
+            last = now
+        }
+        return last
+    }
+
+    /// Two fingers on the terminal's middle, one above the other, moving apart (`scale` over 1) or together, as
+    /// XCUITest's own pinch doesn't reach the terminal's pinch in the simulator.
+    @MainActor
+    private func pinch(by scale: CGFloat) throws {
+        let frame = terminal.frame
+        let middle = CGPoint(x: frame.midX, y: frame.midY)
+        let start: CGFloat = scale > 1 ? 50 : 150
+        let end = start * scale
+        let fingers = [-1.0, 1.0].map { side -> TouchPath.Touch in
+            TouchPath.Touch(start: CGPoint(x: middle.x, y: middle.y + side * start), segments: [
+                .hold(0.1),
+                .move(to: CGPoint(x: middle.x, y: middle.y + side * end), over: 0.6),
+                .hold(0.2),
+            ])
+        }
+        try TouchPath.play(fingers)
+    }
+
+    /// The newest event's number, to count those after it.
+    @MainActor
+    private func lastEventNumber() throws -> Int {
+        try readEvents().last?.number ?? 0
+    }
+
+    @MainActor
+    private func eventCount(_ name: String, after number: Int) throws -> Int {
+        try readEvents().filter { $0.number > number && $0.name == name }.count
+    }
+
+    /// Settings' "Pinch to resize text" switch, on screen.
+    @MainActor
+    private func pinchResizesTextSwitch() -> XCUIElement {
+        let toggle = app.switches["settings.pinch-resizes-text"]
+        XCTAssertTrue(revealInSettings(toggle), "no Pinch to resize text in Settings")
+        return toggle
+    }
+
+    @MainActor
+    private func closeSettings() {
+        app.buttons["terminal.settings.done"].tap()
+        XCTAssertTrue(settingsForm.waitForNonExistence(timeout: 5), "Settings didn't close")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
     }
 
     private func attachScreenshot(_ name: String) {

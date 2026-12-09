@@ -788,6 +788,10 @@ struct VoiceMuxAppDependencies: Sendable {
                         .flatMap(Int.init) {
                         settings.terminalWidthPercent = width
                     }
+                    // A test of the pinch to resize text starts with it on.
+                    if VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_PINCH_RESIZES_TEXT"] == "1" {
+                        settings.pinchResizesText = true
+                    }
                     return settings
                 }()
             ),

@@ -67,3 +67,36 @@ final class GhosttyPinchZoomGestureTests: XCTestCase {
         XCTAssertNil(gesture.action(for: .cancelled, scale: 0.7, isZoomed: true))
     }
 }
+
+/// The pinch to resize text: which pinches the terminal takes, and what each step of one is.
+final class GhosttyTextPinchTests: XCTestCase {
+    /// On, every window takes a pinch to resize text, one pane or many; off, only a split window takes the pane
+    /// zoom pinch, as before.
+    func testAPinchToResizeTextWorksOnEveryWindowAndPaneZoomOnlyOnASplitOne() {
+        XCTAssertTrue(GhosttyTextPinch.isPinchEnabled(resizesText: true, zoomsPanes: false, paneCount: 1))
+        XCTAssertTrue(GhosttyTextPinch.isPinchEnabled(resizesText: true, zoomsPanes: false, paneCount: 2))
+        XCTAssertTrue(GhosttyTextPinch.isPinchEnabled(resizesText: false, zoomsPanes: true, paneCount: 2))
+        XCTAssertFalse(GhosttyTextPinch.isPinchEnabled(resizesText: false, zoomsPanes: true, paneCount: 1))
+        XCTAssertFalse(GhosttyTextPinch.isPinchEnabled(resizesText: false, zoomsPanes: false, paneCount: 2))
+    }
+
+    /// A pinch to resize text stops a glide as it starts, reports its scale while the fingers move and its end
+    /// when they lift, and never zooms, whatever the zoom shown.
+    func testAPinchToResizeTextStopsTheGlideThenReportsItsScaleAndNeverZooms() {
+        var gesture = GhosttyPinchZoomGesture()
+        XCTAssertEqual(gesture.action(for: .began, scale: 1, isZoomed: false, resizesText: true), .stopGlide)
+        XCTAssertEqual(
+            gesture.action(for: .changed, scale: 1.6, isZoomed: false, resizesText: true), .resizeText(scale: 1.6)
+        )
+        XCTAssertEqual(
+            gesture.action(for: .changed, scale: 0.5, isZoomed: true, resizesText: true), .resizeText(scale: 0.5)
+        )
+        XCTAssertEqual(gesture.action(for: .ended, scale: 0.5, isZoomed: true, resizesText: true), .endTextResize)
+        XCTAssertEqual(gesture.action(for: .cancelled, scale: 1, isZoomed: false, resizesText: true), .endTextResize)
+        XCTAssertNil(gesture.action(for: .possible, scale: 1, isZoomed: false, resizesText: true))
+
+        // Off, the same pinch zooms the pane and reports no end.
+        XCTAssertEqual(gesture.action(for: .changed, scale: 1.6, isZoomed: false), .zoom(true))
+        XCTAssertNil(gesture.action(for: .ended, scale: 1.6, isZoomed: false))
+    }
+}

@@ -535,6 +535,32 @@ struct TerminalSettings: Equatable, Codable, Sendable {
     /// absent from persisted settings.
     var keepsScreenOn: Bool
 
+    /// A pinch on the terminal changes its font size (`fontSize`) instead of zooming panes in and out; panes then
+    /// zoom from the menu only. Only this device has it. Defaults to `false`, also when absent from persisted
+    /// settings.
+    var pinchResizesText: Bool
+
+    /// The terminal's own font size from a pinch (`pinchResizesText`), apart from `fontSize`: the app's text and
+    /// Settings' Font size don't follow it. Only this device has it. Changing Font size in Settings, or turning
+    /// `pinchResizesText` off, clears it. Absent from persisted settings, it is nil.
+    var pinchedFontSize: Float32? {
+        didSet { pinchedFontSize = Self.normalizedFontSize(pinchedFontSize) }
+    }
+
+    /// The font size the terminal draws at: a pinch's while `pinchResizesText` is on, else Settings' `fontSize`
+    /// (nil, the default size).
+    var terminalFontSize: Float32? {
+        pinchResizesText ? pinchedFontSize ?? fontSize : fontSize
+    }
+
+    /// These settings as the terminal draws them: `fontSize` is `terminalFontSize`. Only the terminal's runtime
+    /// takes them; the app's text and Settings go on with `fontSize`.
+    var drawnInTerminal: TerminalSettings {
+        var drawn = self
+        drawn.fontSize = terminalFontSize
+        return drawn
+    }
+
     /// How many of the shell's recent commands the history key and the palette list, within
     /// `shellHistoryLimits`. Only this device has it. Defaults to `ShellHistory.defaultLimit`, also when absent
     /// from persisted settings.
@@ -609,6 +635,8 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         importedFonts: [TerminalFontChoice] = [],
         agentTypesFreely: Bool = false,
         keepsScreenOn: Bool = false,
+        pinchResizesText: Bool = false,
+        pinchedFontSize: Float32? = nil,
         shellHistoryLimit: Int = ShellHistory.defaultLimit,
         tallScreenFactor: Double = TmuxClientSizePolicy.defaultFactor,
         usesTallTerminal: Bool = true,
@@ -630,6 +658,8 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         self.importedFonts = importedFonts
         self.agentTypesFreely = agentTypesFreely
         self.keepsScreenOn = keepsScreenOn
+        self.pinchResizesText = pinchResizesText
+        self.pinchedFontSize = Self.normalizedFontSize(pinchedFontSize)
         self.shellHistoryLimit = Self.clampedShellHistoryLimit(shellHistoryLimit)
         self.tallScreenFactor = Self.clampedTallScreenFactor(tallScreenFactor)
         self.usesTallTerminal = usesTallTerminal
@@ -660,6 +690,8 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         case importedFonts
         case agentTypesFreely
         case keepsScreenOn
+        case pinchResizesText
+        case pinchedFontSize
         case shellHistoryLimit
         case tallScreenFactor
         case usesTallTerminal
@@ -700,6 +732,8 @@ struct TerminalSettings: Equatable, Codable, Sendable {
             importedFonts: try container.decodeIfPresent([TerminalFontChoice].self, forKey: .importedFonts) ?? [],
             agentTypesFreely: try container.decodeIfPresent(Bool.self, forKey: .agentTypesFreely) ?? false,
             keepsScreenOn: try container.decodeIfPresent(Bool.self, forKey: .keepsScreenOn) ?? false,
+            pinchResizesText: try container.decodeIfPresent(Bool.self, forKey: .pinchResizesText) ?? false,
+            pinchedFontSize: try container.decodeIfPresent(Float32.self, forKey: .pinchedFontSize),
             shellHistoryLimit: try container.decodeIfPresent(Int.self, forKey: .shellHistoryLimit)
                 ?? ShellHistory.defaultLimit,
             tallScreenFactor: try container.decodeIfPresent(Double.self, forKey: .tallScreenFactor)
@@ -750,8 +784,10 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         }
     }
 
+    /// Whether the terminal draws these settings as it draws `other`: the same theme, face and size it draws at
+    /// (`terminalFontSize`, so a pinch's size counts and Settings' alone doesn't while a pinch's is in effect).
     func hasSameTerminalAppearance(as other: TerminalSettings) -> Bool {
-        fontSize == other.fontSize && theme == other.theme && font == other.font
+        terminalFontSize == other.terminalFontSize && theme == other.theme && font == other.font
     }
 
     var ghosttyConfigContents: String? {
@@ -787,6 +823,14 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         let range = TmuxClientSizePolicy.factorRange
         guard value.isFinite else { return TmuxClientSizePolicy.defaultFactor }
         return min(max(value, range.lowerBound), range.upperBound)
+    }
+
+    /// The font size a pinch to resize text (`pinchResizesText`) shows: the size the pinch started at, scaled by the
+    /// pinch, in the Font size stepper's whole-point steps and within its limits, as Settings would save it.
+    static func pinchedFontSize(from start: Float32, scale: CGFloat) -> Float32 {
+        guard start.isFinite, scale.isFinite, scale > 0 else { return start }
+        let scaled = (CGFloat(start) * scale).rounded()
+        return min(max(Float32(scaled), minimumFontSize), maximumFontSize)
     }
 
     private static func normalizedFontSize(_ value: Float32?) -> Float32? {
