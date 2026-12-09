@@ -20,6 +20,10 @@
     {"type":"toolCall","id":"o1","name":"read_pane","arguments":{"pane":"%1"}},
     {"type":"agent","text":"The other pane is idle.","final":true}
   ]},
+  {"on":"text","match":"show the hidden pane","emit":[
+    {"type":"toolCall","id":"f1","name":"focus_pane","arguments":{"pane":"%2"}},
+    {"type":"agent","text":"Showing it.","final":true}
+  ]},
   {"on":"text","match":"close the other pane","emit":[
     {"type":"toolCall","id":"c1","name":"close_pane","arguments":{"pane":"%1"}}
   ]},

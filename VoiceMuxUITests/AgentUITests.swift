@@ -1280,6 +1280,40 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(element("agent.activity-chip").exists, "the closed pane went to the off-screen chip")
     }
 
+    /// The agent's focus_pane on the hidden pane of another, zoomed window shows that pane and no other: the
+    /// window's active pane never shows on the way. It selected the window first and its pane after, so tmux showed
+    /// the window with its old active pane, a round trip before the chosen one.
+    func testFocusingAnotherWindowsHiddenPaneNeverShowsItsActivePane() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
+        launchWithAgentScript(
+            "activity-highlight", typeFreely: true,
+            tmuxWindows: #"[{"id":0,"index":0,"name":"window-0","panes":[0]},{"id":1,"index":1,"name":"window-1","panes":[1,2]}]"#
+        )
+        XCTAssertTrue(app.otherElements["terminal.screen"].firstMatch.waitForExistence(timeout: 10))
+        RunLoop.current.run(until: Date().addingTimeInterval(4))
+        let mark = try loggedEvents().last?.number ?? 0
+
+        openAgentDrawer()
+        triggerScriptedText("show the hidden pane")
+        XCTAssertTrue(app.staticTexts["agent.tool.f1.status"].waitForLabel(containing: "done", timeout: 5))
+        RunLoop.current.run(until: Date().addingTimeInterval(4))
+        let shown = try loggedEvents().filter { $0.number > mark && $0.name == "pane.switched" }.compactMap { $0.to }
+        XCTAssertEqual(shown, ["2"], "focus_pane showed panes \(shown) on its way to pane 2")
+    }
+
+    /// The numbered log events the `terminal.log.events` probe keeps, with each one's `to` field.
+    private func loggedEvents() throws -> [(number: Int, name: String, to: String?)] {
+        let probe = element("terminal.log.events")
+        XCTAssertTrue(probe.waitForExistence(timeout: 5), "no log events probe")
+        let text = try XCTUnwrap(probe.value as? String, "the log events probe has no value")
+        return text.split(separator: "\n").compactMap { line in
+            let words = line.split(separator: " ").map(String.init)
+            guard words.count >= 2, let number = Int(words[0]) else { return nil }
+            let to = words.dropFirst(2).first { $0.hasPrefix("to=") }.map { String($0.dropFirst(3)) }
+            return (number, words[1], to)
+        }
+    }
+
     /// An action in a window not on screen is named in a chip, not outlined; tapping it shows that window.
     func testOffscreenActionShowsChipAndJumps() {
         launchWithAgentScript(

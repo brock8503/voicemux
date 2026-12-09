@@ -275,12 +275,10 @@ import GhosttyKit
     }
 
     private func focusTmuxPane(_ paneID: TmuxPaneID, _ tmux: TmuxTerminal) throws {
-        guard let pane = tmux.topology.panes.first(where: { $0.id == paneID }),
+        guard tmux.topology.panes.contains(where: { $0.id == paneID }),
               let surfaceID = tmux.adapter.surfaceID(forPane: paneID)
         else { throw paneNotFound(Self.paneID(paneID), tmux) }
-        if pane.windowID != tmux.topology.activeWindowID {
-            try check(tmux.adapter.topLevelID(forWindow: pane.windowID).map(tmux.adapter.focusTopLevel), "focus the pane's window")
-        }
+        // The pane's selection selects its window too, with the pane already active: the window never shows first.
         try check(tmux.adapter.focusPane(surfaceID), "focus pane \(Self.paneID(paneID))")
     }
 
