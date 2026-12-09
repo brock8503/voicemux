@@ -89,8 +89,31 @@ final class TerminalPaneRenderer {
     private var presentationFailure: TerminalDisconnectReason?
     private var firstFrameObservation: NSKeyValueObservation?
     private var firstFrameDeadline: Task<Void, Never>?
-    /// When the pane started waiting for its first frame, for the log of a pane that fails to show.
-    private var awaitingFrameSince: ContinuousClock.Instant?
+    /// How long the pane waits for its renderer's first frame before it asks again and says so, and before it fails.
+    struct FirstFrameTimeouts {
+        /// Past this the pane is slow: it keeps waiting, quietly, and asks for a frame every `retry`.
+        var slow: Duration = .seconds(2)
+        var retry: Duration = .seconds(1)
+        /// Past this the renderer is taken as broken and the pane fails, to be repaired.
+        var fail: Duration = .seconds(15)
+
+        /// The app's own; a UI test can shorten `fail` with `VOICEMUX_UI_TEST_FIRST_FRAME_FAIL_MS`.
+        static var app: FirstFrameTimeouts {
+            var timeouts = FirstFrameTimeouts()
+            #if DEBUG
+            if let fail = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_FIRST_FRAME_FAIL_MS"].flatMap(Int.init) {
+                timeouts.fail = .milliseconds(fail)
+            }
+            #endif
+            return timeouts
+        }
+    }
+    var firstFrameTimeouts = FirstFrameTimeouts.app
+    /// The time spent waiting for this renderer's first frame in earlier stretches, shown and in the foreground.
+    private var frameWaitBanked: Duration = .zero
+    /// When the current stretch of waiting began.
+    private var frameWaitStretchStart: ContinuousClock.Instant?
+    private var hasLoggedSlowFrame = false
     var onPresentationChange: (() -> Void)?
 
     /// Ready once a frame at the pane's size is in its view: in a window, or drawn off screen for the view to
@@ -116,6 +139,7 @@ final class TerminalPaneRenderer {
     private func observeFirstFrame() {
         firstFrameObservation = nil
         hasPublishedFrame = false
+        resetFrameWait()
         guard let layer = GhosttyIOSurfaceFrame.rendererLayer(in: view.layer) else {
             failPresentation(.noPresentationLayer, message: "Terminal renderer has no presentation layer. Reconnect to try again.")
             return
@@ -183,18 +207,64 @@ final class TerminalPaneRenderer {
         if !isAwaitingFrame {
             firstFrameDeadline?.cancel()
             firstFrameDeadline = nil
-            awaitingFrameSince = nil
+            // Hidden, detached or background time doesn't count toward the deadline.
+            if let start = frameWaitStretchStart { frameWaitBanked += .now - start }
+            frameWaitStretchStart = nil
         } else if firstFrameDeadline == nil {
-            awaitingFrameSince = .now
-            firstFrameDeadline = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: Self.framePublicationTimeout)
-                guard !Task.isCancelled, let self else { return }
-                self.firstFrameDeadline = nil
-                guard self.isAwaitingFrame else { return }
-                self.failPresentation(.firstFrameTimeout, message: "Terminal did not publish its first frame. Reconnect to try again.")
-            }
+            frameWaitStretchStart = .now
+            firstFrameDeadline = Task { @MainActor [weak self] in await self?.awaitFirstFrame() }
         }
         onPresentationChange?()
+    }
+
+    /// A late first frame, as a slow or busy device draws one, isn't a broken renderer: the pane stays "Opening",
+    /// asking for a frame again each `retry` once it is slow, and fails only after `fail` of waiting while shown.
+    private func awaitFirstFrame() async {
+        while true {
+            let waited = frameWaited
+            let timeouts = firstFrameTimeouts
+            if waited >= timeouts.fail {
+                firstFrameDeadline = nil
+                failPresentation(.firstFrameTimeout, message: "Terminal did not publish its first frame. Reconnect to try again.")
+                return
+            }
+            if waited >= timeouts.slow {
+                if !hasLoggedSlowFrame {
+                    hasLoggedSlowFrame = true
+                    VoiceMuxLog.info(.terminal, "pane.firstFrameSlow", [
+                        "pane": diagnosticName, "waited_ms": Self.milliseconds(waited),
+                        "layer_frame": shownFrameSize, "expected": expectedFrameSize,
+                    ])
+                }
+                _ = renderer?.control.requestFrame()
+            }
+            let next = waited < timeouts.slow ? timeouts.slow - waited : min(timeouts.retry, timeouts.fail - waited)
+            try? await Task.sleep(for: next)
+            guard !Task.isCancelled, isAwaitingFrame else { return }
+        }
+    }
+
+    /// The time spent waiting for this renderer's first frame while shown and in the foreground.
+    private var frameWaited: Duration {
+        frameWaitBanked + (frameWaitStretchStart.map { .now - $0 } ?? .zero)
+    }
+
+    private func resetFrameWait() {
+        frameWaitBanked = .zero
+        frameWaitStretchStart = isAwaitingFrame && firstFrameDeadline != nil ? .now : nil
+        hasLoggedSlowFrame = false
+    }
+
+    private static func milliseconds(_ duration: Duration) -> String { "\(Int(duration / .milliseconds(1)))" }
+
+    /// The size of the frame in the renderer's layer, in pixels, for the log; "none" without one.
+    private var shownFrameSize: String {
+        GhosttyIOSurfaceFrame.rendererLayer(in: view.layer).flatMap { GhosttyIOSurfaceFrame.dimensions(in: $0) }
+            .map { "\($0.width)x\($0.height)" } ?? "none"
+    }
+
+    private var expectedFrameSize: String {
+        "\(canonicalViewportMetrics.pixelWidth)x\(canonicalViewportMetrics.pixelHeight)"
     }
 
     /// Why a pane failed to show, for the log; the message the user sees says it in words.
@@ -213,18 +283,19 @@ final class TerminalPaneRenderer {
 
     func failPresentation(_ cause: PresentationFailureCause, message: String, error: (any Error)? = nil) {
         guard !isClosing, presentationFailure == nil else { return }
-        let shown = GhosttyIOSurfaceFrame.rendererLayer(in: view.layer).flatMap { GhosttyIOSurfaceFrame.dimensions(in: $0) }
+        let waited = frameWaited
         // Sizes and timings only: whether a frame came at all, and at what size against the one waited for.
         VoiceMuxLog.error(.terminal, "pane.presentationFailed", [
             "pane": diagnosticName,
             "cause": cause.rawValue,
-            "waited_ms": awaitingFrameSince.map { "\(Int((ContinuousClock.now - $0) / .milliseconds(1)))" } ?? "none",
+            "waited_ms": waited > .zero ? Self.milliseconds(waited) : "none",
             "published": hasPublishedFrame,
-            "layer_frame": shown.map { "\($0.width)x\($0.height)" } ?? "none",
-            "expected": "\(canonicalViewportMetrics.pixelWidth)x\(canonicalViewportMetrics.pixelHeight)",
+            "layer_frame": shownFrameSize,
+            "expected": expectedFrameSize,
             "attached": view.window != nil,
         ], error: error)
-        awaitingFrameSince = nil
+        frameWaitBanked = .zero
+        frameWaitStretchStart = nil
         presentationFailure = TerminalDisconnectReason(kind: .runtime, message: message)
         rendererIsAvailable = false
         rendererFailureReported = true

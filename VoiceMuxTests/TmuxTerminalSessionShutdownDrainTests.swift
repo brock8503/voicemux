@@ -212,6 +212,7 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         XCTAssertTrue(managed.rendererIsAvailable)
         XCTAssertNil(managed.rendererRecoverySnapshot)
 
+        surface.renderer.firstFrameTimeouts = Self.shortFirstFrameTimeouts
         surface.renderer.suppressReplacementPublicationForTesting = true
         var recoveryImage: CGImage?
         let result = await withCheckedContinuation { continuation in
@@ -1762,9 +1763,12 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         }
     }
 
+    /// Past its fail deadline a first frame that never came is a broken renderer: the pane fails, to be repaired,
+    /// and a frame after that can't make it ready.
     func testInitialFrameTimeoutIsRepairableAndCannotBeErasedByLatePublication() async throws {
         let fixture = try await makeNativeFixture(attach: false)
         defer { fixture.window.isHidden = true }
+        fixture.surface.renderer.firstFrameTimeouts = Self.shortFirstFrameTimeouts
         fixture.surface.renderer.suppressFirstPublicationForTesting = true
         fixture.window.rootViewController?.view.addSubview(fixture.surface.renderer.view)
         fixture.window.isHidden = false
@@ -1780,6 +1784,30 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         XCTAssertEqual(fixture.surface.renderer.presentation, failure)
         await fixture.session.shutdown()
     }
+
+    /// A first frame later than the slow deadline, as on a busy device, keeps the pane waiting, not failed: it asks
+    /// for a frame again, and the frame that comes before the fail deadline makes it ready.
+    func testAFirstFrameAfterTheSlowDeadlineButBeforeTheFailDeadlineEndsReady() async throws {
+        let fixture = try await makeNativeFixture(attach: false)
+        defer { fixture.window.isHidden = true }
+        fixture.surface.renderer.firstFrameTimeouts = .init(slow: .milliseconds(200), retry: .milliseconds(100), fail: .seconds(10))
+        fixture.surface.renderer.suppressFirstPublicationForTesting = true
+        fixture.window.rootViewController?.view.addSubview(fixture.surface.renderer.view)
+        fixture.window.isHidden = false
+        try await Task.sleep(for: .milliseconds(800))
+        XCTAssertEqual(fixture.surface.renderer.presentation, .awaitingFrame, "a late first frame failed the pane")
+
+        // No frame is asked for here: the pane's own retry brings it.
+        fixture.surface.renderer.suppressFirstPublicationForTesting = false
+        try await waitUntil { fixture.surface.renderer.presentation == .ready }
+        XCTAssertTrue(try XCTUnwrap(fixture.surface.renderer.managedSurface).rendererIsAvailable)
+        await fixture.session.shutdown()
+    }
+
+    /// Deadlines short enough for a test to see a first frame fail.
+    private static let shortFirstFrameTimeouts = TerminalPaneRenderer.FirstFrameTimeouts(
+        slow: .milliseconds(200), retry: .milliseconds(100), fail: .milliseconds(600)
+    )
 
     func testReplacementUsesResizeArrivingDuringNativeUnregister() async throws {
         let fixture = try await makeNativeFixture()
@@ -1829,6 +1857,8 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
     func testReplacementDeadlinePausesWhenDetachedBackgroundedOrHidden() async throws {
         let fixture = try await makeNativeFixture()
         defer { fixture.window.isHidden = true }
+        // Each pause below outlasts the whole deadline.
+        fixture.surface.renderer.firstFrameTimeouts = .init(slow: .milliseconds(500), retry: .milliseconds(250), fail: .seconds(2))
         fixture.surface.renderer.suppressReplacementPublicationForTesting = true
         var results: [TerminalPaneRenderer.RendererReplacementResult] = []
         fixture.surface.renderer.replaceRenderer(
