@@ -2266,7 +2266,16 @@ final class VoiceMuxRootModel: ObservableObject {
                 }
                 return
             }
-            Task { await updateTerminalSettings { $0.pinchedFontSize = current.shown } }
+            Task {
+                await updateTerminalSettings { $0.pinchedFontSize = current.shown }
+                // A size that wasn't saved isn't kept: the terminal goes back to the saved size, which tmux has.
+                guard terminalSettingsSaveFailed else { return }
+                do {
+                    try runtime.previewTerminalFontSize(nil)
+                } catch {
+                    VoiceMuxLog.error(.settings, "textPinch.restoreFailed", error: error)
+                }
+            }
         }
     }
 

@@ -252,6 +252,11 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     private weak var inputSurface: GhosttyManagedSurface?
     /// The scale the panes were last fitted at (`noteFitScale`).
     private var lastFitScale: CGFloat = 1
+    /// While a pinch resizes the text, the scale the panes were fitted at when it began and the grid they showed:
+    /// the panes keep that scale, so each size the pinch reaches draws larger or smaller on screen, until tmux's
+    /// grid changes for the size the pinch saved (or a short wait after the pinch, when it doesn't change).
+    private var textPinchFit: (scale: CGFloat, grid: GhosttyTerminalGridSize)?
+    private var textPinchFitRelease: DispatchWorkItem?
     private var containersBySurfaceID: [UUID: GhosttyPaneScrollContainerView] = [:]
     /// The panes' lines in tmux's border cells, behind the panes.
     private let linesView = GhosttyPaneLinesUIView()
@@ -756,6 +761,12 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             : nil
         let inks = GhosttyPaneLinesUIView.Inks(separator: separatorColor, focus: VoiceMuxAccent.uiFill)
         let panOffset = observedPanOffset()
+        // tmux's grid changed under a pinch's held fit: the new size arrived, and the width fits it again.
+        if let held = textPinchFit, held.grid != projection.windowGrid {
+            textPinchFit = nil
+            textPinchFitRelease?.cancel()
+            textPinchFitRelease = nil
+        }
         func makeLayout(panOffset: CGFloat) -> GhosttyCompositeViewportLayout? {
             guard let grid = projection.windowGrid, let cell = projection.cellMetrics else { return nil }
             return GhosttyCompositeViewportLayout(
@@ -767,7 +778,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
                     scale: CGFloat(cell.contentScale)
                 ),
                 widthFactor: widthFactor,
-                panOffset: panOffset
+                panOffset: panOffset,
+                heldFitScale: textPinchFit?.scale
             )
         }
         guard let grid = projection.windowGrid,
@@ -1494,14 +1506,38 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         case .stopGlide:
             horizontalPan.catchMomentum()
         case let .resizeText(scale):
+            holdFitForTextPinch()
             onTextPinch?(.changed(scale: scale))
         case .endTextResize:
             onTextPinch?(.ended)
+            releaseTextPinchFit(after: Self.textPinchFitHold)
         case let .zoom(zoomIn):
             onPinchZoom?(zoomIn)
         case nil:
             break
         }
+    }
+
+    /// How long the panes keep the pinch's fit scale after it ends when tmux's grid doesn't change.
+    private static let textPinchFitHold: TimeInterval = 2
+
+    private func holdFitForTextPinch() {
+        textPinchFitRelease?.cancel()
+        textPinchFitRelease = nil
+        guard textPinchFit == nil, let grid = projection.windowGrid else { return }
+        textPinchFit = (lastFitScale, grid)
+    }
+
+    private func releaseTextPinchFit(after delay: TimeInterval) {
+        textPinchFitRelease?.cancel()
+        let release = DispatchWorkItem { [weak self] in
+            guard let self, self.textPinchFit != nil else { return }
+            self.textPinchFit = nil
+            self.textPinchFitRelease = nil
+            self.setNeedsLayout()
+        }
+        textPinchFitRelease = release
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: release)
     }
 
     private func resetActivePanStateIfEnded(_ phase: GhosttySurfacePanGesture.Phase) {

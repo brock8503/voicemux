@@ -295,8 +295,9 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertNil(fixture.model.terminalSettings.pinchedFontSize, "a pinch back where it started saved a size")
 
-        fixture.model.handleTerminalTextPinch(id, .changed(scale: 1.2))
-        fixture.model.handleTerminalTextPinch(id, .changed(scale: 1.5))
+        // The text takes half the pinch's scale: twice the spread is half again as large.
+        fixture.model.handleTerminalTextPinch(id, .changed(scale: 1.4))
+        fixture.model.handleTerminalTextPinch(id, .changed(scale: 2))
         fixture.model.handleTerminalTextPinch(id, .ended)
         try await waitUntil { fixture.model.terminalSettings.pinchedFontSize != nil }
         XCTAssertEqual(fixture.model.terminalSettings.pinchedFontSize, 18)
@@ -308,7 +309,7 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         fixture.model.handleTerminalTextPinch(id, .changed(scale: 0.5))
         fixture.model.handleTerminalTextPinch(id, .ended)
         try await waitUntil { fixture.model.terminalSettings.pinchedFontSize != 18 }
-        XCTAssertEqual(fixture.model.terminalSettings.pinchedFontSize, 9)
+        XCTAssertEqual(fixture.model.terminalSettings.pinchedFontSize, 14)
     }
 
     private func waitUntil(_ condition: @MainActor () -> Bool) async throws {

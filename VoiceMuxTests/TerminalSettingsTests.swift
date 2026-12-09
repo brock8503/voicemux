@@ -163,13 +163,18 @@ final class TerminalSettingsTests: XCTestCase {
     }
 
     /// A pinch steps in Font size's whole points, from the size it started at, within its limits.
-    func testAPinchStepsInWholePointsWithinTheFontSizeLimits() {
+    func testAPinchStepsInWholePointsAtHalfItsScaleWithinTheFontSizeLimits() {
         XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 1), 10)
-        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 1.04), 10)
-        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 1.26), 13)
-        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 0.7), 7)
-        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 5), TerminalSettings.maximumFontSize)
-        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 0.1), TerminalSettings.minimumFontSize)
+        // A step takes twice the change in scale a whole one would: 10 at 1.1 is 10.5, not yet 11.
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 1.08), 10)
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 1.12), 11)
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 1.26), 11)
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 1.6), 13)
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 0.7), 9)
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 0.5), 8)
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 12, scale: 2), 18, "twice the spread is half again")
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 6), TerminalSettings.maximumFontSize)
+        XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 0.01), TerminalSettings.minimumFontSize)
         XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 11.6, scale: 1), 12, "the start is a whole point")
         XCTAssertEqual(TerminalSettings.pinchedFontSize(from: 10, scale: 0), 10, "no scale, no change")
         var settings = TerminalSettings.default

@@ -379,6 +379,7 @@ final class TmuxScreenModel: ObservableObject {
                 return
             }
             session?.updateViewportMeasurement(measurement)
+            guard !isPreviewingTerminalFontSize || initialViewport == nil else { return }
             let policy = clientSizePolicy(for: measurement, viewportHeight: size.height)
             if initialViewport == nil {
                 connect(viewport: Self.viewport(measurement.controlViewport, size: policy.clientSize))
@@ -622,6 +623,8 @@ final class TmuxScreenModel: ObservableObject {
     /// Live settings application: updates the runtime's canonical app config
     /// before each retained pane surface re-snapshots it in place.
     func applyTerminalSettings(_ settings: TerminalSettings) throws {
+        // Saved settings end a pinch's preview: their size is the one tmux gets.
+        isPreviewingTerminalFontSize = false
         guard settings != currentTerminalSettings else { return }
         defer { updateWantsApps() }
         terminalScreenAdapter.setZoomMultipaneWindowsByDefault(
@@ -654,13 +657,21 @@ final class TmuxScreenModel: ObservableObject {
     }
 
     /// Draws the terminal at `fontSize` while a pinch to resize text goes on, and nil at the current settings again.
-    /// Only the terminal's runtime takes it: tmux gets no new client size until the pinch's size is saved
+    /// The runtime takes the font and the viewport is measured again at it, so the panes lay out and draw at each
+    /// size as the pinch reaches it; tmux gets no new client size until the pinch's size is saved
     /// (`applyTerminalSettings`), so the pinch resizes the window once, at its end.
     func previewTerminalFontSize(_ fontSize: Float32?) throws {
+        guard let runtime else { return }
         var drawn = currentTerminalSettings.drawnInTerminal
         if let fontSize { drawn.fontSize = fontSize }
-        try runtime?.applyTerminalSettings(drawn)
+        try runtime.applyTerminalSettings(drawn)
+        isPreviewingTerminalFontSize = fontSize != nil
+        resubmitClientSize()
     }
+
+    /// A pinch to resize text shows a font size the settings don't have yet: the viewport is measured at it, so the
+    /// panes draw at it, but no client size goes to tmux until the size is saved or the preview ends.
+    private var isPreviewingTerminalFontSize = false
 
     private func stopAlternateScreenMonitor() {
         alternateScreenObservation = nil

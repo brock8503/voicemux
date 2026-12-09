@@ -825,13 +825,18 @@ struct TerminalSettings: Equatable, Codable, Sendable {
         return min(max(value, range.lowerBound), range.upperBound)
     }
 
-    /// The font size a pinch to resize text (`pinchResizesText`) shows: the size the pinch started at, scaled by the
-    /// pinch, in the Font size stepper's whole-point steps and within its limits, as Settings would save it.
+    /// The font size a pinch to resize text (`pinchResizesText`) shows: the size the pinch started at, changed by
+    /// half the pinch's change in scale (`pinchTextSensitivity`), in the Font size stepper's whole-point steps and
+    /// within its limits, as Settings would save it.
     static func pinchedFontSize(from start: Float32, scale: CGFloat) -> Float32 {
         guard start.isFinite, scale.isFinite, scale > 0 else { return start }
-        let scaled = (CGFloat(start) * scale).rounded()
+        let scaled = (CGFloat(start) * (1 + (scale - 1) * pinchTextSensitivity)).rounded()
         return min(max(Float32(scaled), minimumFontSize), maximumFontSize)
     }
+
+    /// How much of a pinch's change in scale the text takes: a size step needs twice the change a full one would,
+    /// so a pinch passes through half as many sizes, each of which draws.
+    static let pinchTextSensitivity: CGFloat = 0.5
 
     private static func normalizedFontSize(_ value: Float32?) -> Float32? {
         guard let value, value.isFinite else { return nil }

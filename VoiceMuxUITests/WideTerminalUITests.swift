@@ -62,6 +62,33 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
 
     // MARK: Pinch to resize text
 
+    /// Each size a pinch passes draws as it is reached: the panes resize at it, held halfway, before the lift sends
+    /// tmux its one new size. The text takes half the pinch's scale, so a spread to twice the distance makes it
+    /// half again as large.
+    @MainActor
+    func testEachSizeAPinchReachesDrawsBeforeItsLift() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_PINCH_RESIZES_TEXT"] = "1"
+        launch(widthPercent: 100, windows: 2, splitsTheFirstWindow: true)
+        let start = try settledCellHeight()
+        let mark = try lastEventNumber()
+        try pinch(by: 2, holdingHalfway: 1)
+        let larger = try settledCellHeight()
+        attachScreenshot("pinched-out")
+
+        let events = try readEvents().filter { $0.number > mark }
+        XCTAssertEqual(events.filter { $0.name == "clientSize.sent" }.count, 1, "a pinch should send tmux one size")
+        let lift = try XCTUnwrap(events.firstIndex { $0.name == "clientSize.sent" }, "the pinch sent tmux no size")
+        let resizes = events[..<lift].filter { $0.name == "pane.resized" }
+        let sizesPerPane = Dictionary(grouping: resizes) { $0["pane"] ?? "" }
+            .mapValues { Set($0.compactMap { $0["surface_px"] }).count }
+        XCTAssertGreaterThanOrEqual(
+            sizesPerPane.values.max() ?? 0, 3,
+            "the panes didn't draw at the sizes the pinch passed before its lift: \(sizesPerPane)"
+        )
+        // Twice the spread takes the text half again larger (half the pinch's scale), not twice as large.
+        XCTAssertEqual(larger / start, 1.5, accuracy: 0.15, "cell height \(start) became \(larger)")
+    }
+
     /// "Pinch to resize text" is off until the user turns it on. On, a pinch on a split window resizes the terminal's
     /// text, up for a pinch out and down for a pinch in, and never zooms a pane: the pane stays half the screen.
     /// tmux gets one new size for each pinch, at its end. Settings' Font size and the app's own text (Settings'
@@ -928,17 +955,24 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
     /// Two fingers on the terminal's middle, one above the other, moving apart (`scale` over 1) or together, as
     /// XCUITest's own pinch doesn't reach the terminal's pinch in the simulator.
     @MainActor
-    private func pinch(by scale: CGFloat) throws {
+    /// Two fingers spread (or close) by `scale`; `holdingHalfway`, when above 0, holds them that long halfway.
+    private func pinch(by scale: CGFloat, holdingHalfway: TimeInterval = 0) throws {
         let frame = terminal.frame
         let middle = CGPoint(x: frame.midX, y: frame.midY)
         let start: CGFloat = scale > 1 ? 50 : 150
         let end = start * scale
+        let halfway = (start + end) / 2
         let fingers = [-1.0, 1.0].map { side -> TouchPath.Touch in
-            TouchPath.Touch(start: CGPoint(x: middle.x, y: middle.y + side * start), segments: [
-                .hold(0.1),
-                .move(to: CGPoint(x: middle.x, y: middle.y + side * end), over: 0.6),
-                .hold(0.2),
-            ])
+            let moves: [TouchPath.Segment] = holdingHalfway > 0
+                ? [
+                    .move(to: CGPoint(x: middle.x, y: middle.y + side * halfway), over: 0.3),
+                    .hold(holdingHalfway),
+                    .move(to: CGPoint(x: middle.x, y: middle.y + side * end), over: 0.3),
+                ]
+                : [.move(to: CGPoint(x: middle.x, y: middle.y + side * end), over: 0.6)]
+            return TouchPath.Touch(
+                start: CGPoint(x: middle.x, y: middle.y + side * start), segments: [.hold(0.1)] + moves + [.hold(0.2)]
+            )
         }
         try TouchPath.play(fingers)
     }

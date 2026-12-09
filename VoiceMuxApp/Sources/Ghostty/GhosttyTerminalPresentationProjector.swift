@@ -617,13 +617,16 @@ struct GhosttyCompositeViewportLayout: Equatable {
     /// is scaled down (the terminal width setting); below 1 it counts as 1. `panOffset` moves the canvas left by
     /// that many points, to show the part of a wide window past the screen; it isn't clamped here, the pan model
     /// keeps it within `maxPanOffset` but for a rubber band past either end. A non-finite pan counts as 0.
+    /// `heldFitScale`, when given, is the fit scale instead of the one the width gives: a pinch to resize text keeps
+    /// the scale the panes showed at, so a larger font draws larger before tmux takes the new size.
     init?(
         bounds: CGRect,
         grid: GhosttyTerminalGridSize,
         cellMetrics: GhosttyTerminalCellDisplayMetrics,
         gridShift: CGFloat = 0,
         widthFactor: CGFloat = 1,
-        panOffset: CGFloat = 0
+        panOffset: CGFloat = 0,
+        heldFitScale: CGFloat? = nil
     ) {
         guard grid.columns > 0, grid.rows > 0,
               cellMetrics.pixelWidth > 0, cellMetrics.pixelHeight > 0,
@@ -651,7 +654,11 @@ struct GhosttyCompositeViewportLayout: Equatable {
         // The width the canvas is fitted to: the chosen width, a multiple of the viewport's.
         let fitWidth = bounds.width * (widthFactor.isFinite ? max(widthFactor, 1) : 1)
         // Half a point of slack, so rounding never scales a grid that fits.
-        fitScale = canvasSize.width > fitWidth + 0.5 && fitWidth > 0 ? fitWidth / canvasSize.width : 1
+        if let heldFitScale, heldFitScale.isFinite, heldFitScale > 0 {
+            fitScale = heldFitScale
+        } else {
+            fitScale = canvasSize.width > fitWidth + 0.5 && fitWidth > 0 ? fitWidth / canvasSize.width : 1
+        }
         boundsWidth = bounds.width
     }
 

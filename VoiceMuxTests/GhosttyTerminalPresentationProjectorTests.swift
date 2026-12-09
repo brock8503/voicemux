@@ -153,6 +153,36 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
         XCTAssertEqual(layout.fitted.maxPanOffset, layout.maxPanOffset)
     }
 
+    /// While a pinch resizes the text the panes keep the fit scale they showed at, so a larger font draws larger on
+    /// screen before tmux takes the new size: the canvas outgrows the width rather than being fitted back down.
+    func testAHeldFitScaleKeepsALargerFontLarger() throws {
+        let grid = GhosttyTerminalGridSize(columns: 50, rows: 40)
+        let bounds = CGRect(x: 0, y: 0, width: 400, height: 800)
+        let before = try XCTUnwrap(GhosttyCompositeViewportLayout(
+            bounds: bounds, grid: grid, cellMetrics: .init(pixelWidth: 8, pixelHeight: 16, contentScale: 1)
+        ))
+        XCTAssertEqual(before.fitScale, 1)
+        let larger = GhosttyTerminalCellDisplayMetrics(pixelWidth: 12, pixelHeight: 24, contentScale: 1)
+        let fitted = try XCTUnwrap(GhosttyCompositeViewportLayout(bounds: bounds, grid: grid, cellMetrics: larger))
+        XCTAssertEqual(
+            fitted.fitted.cellSize.width, before.cellSize.width, accuracy: 0.001, "fitting undoes the larger font"
+        )
+
+        let held = try XCTUnwrap(GhosttyCompositeViewportLayout(
+            bounds: bounds, grid: grid, cellMetrics: larger, heldFitScale: before.fitScale
+        ))
+        XCTAssertEqual(held.fitScale, 1)
+        XCTAssertEqual(held.fitted.cellSize, CGSize(width: 12, height: 24))
+        XCTAssertEqual(held.fitted.canvasSize.width, 600)
+        XCTAssertEqual(
+            try XCTUnwrap(GhosttyCompositeViewportLayout(
+                bounds: bounds, grid: grid, cellMetrics: larger, heldFitScale: 0.5
+            )).fitted.cellSize.width,
+            6,
+            "a window fitted before the pinch keeps that scale"
+        )
+    }
+
     /// The pan moves every pane by the same amount, and the fitted layout keeps it.
     func testThePanMovesEveryPaneTheSame() throws {
         func layout(pan: CGFloat) throws -> GhosttyCompositeViewportLayout {
