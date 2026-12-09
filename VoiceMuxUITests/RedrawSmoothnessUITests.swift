@@ -623,6 +623,35 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         }
     }
 
+    /// A switch to a window of one pane, which already has the size it shows at: nothing is held over it, since no
+    /// resize or reprint is coming, and every screen shown is one pane's rows or the other's, never a held frame or
+    /// a blank pane. A hold there showed the pane left's frame, or a black one, for up to its cap.
+    @MainActor
+    func testASwitchToAWindowOfOnePaneAtItsSizeHoldsNothing() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":[0]},{"id":1,"index":1,"name":"window-1","panes":[1]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "300"
+        launchSeededSimulatorTerminal()
+        hideKeyboard()
+        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        RunLoop.current.run(until: Date().addingTimeInterval(4))
+
+        let mark = try eventMark()
+        app.buttons["terminal.navigation"].tap()
+        let connect = app.buttons["terminal.navigation.window.window-1.connect"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 3), "no window-1 in the menu")
+        connect.tap()
+        let samples = sampleScreens(for: 2)
+        let tops = samples.compactMap(\.top)
+        XCTAssertFalse(samples.contains(where: \.isHeld), "a frame was held over the switch")
+        XCTAssertTrue(tops.allSatisfy { $0.contains("pane 0") || $0.contains("pane 1") }, "a screen of neither pane: \(tops)")
+        XCTAssertTrue(tops.last?.contains("pane 1") == true, "the switch didn't show window-1's pane: \(tops.last ?? "none")")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let switchHolds = try readEvents(since: mark).filter { $0.name == "redraw.settled" && $0["cause"] == "pane_switch" }
+        XCTAssertTrue(switchHolds.isEmpty, "the switch held a frame: \(switchHolds)")
+    }
+
     /// A first switch to the hidden pane of a zoomed window whose shell is at its prompt: tmux widens the pane for the
     /// switch, and a shell doesn't reprint for that, so no hold over the pane waits for a reprint: the switch's ends
     /// once the pane has the size (`sized`), about a round trip after the tap, and none lasts 300 ms. The switch's
@@ -640,6 +669,9 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             events.contains { $0.name == "pane.resized" && $0["pane"] == "1" }, "tmux didn't widen the pane for the switch"
         )
         let holds = events.filter { $0.name == "redraw.settled" && $0["pane"] == "1" }
+        XCTAssertTrue(
+            holds.contains { $0["cause"] == "pane_switch" }, "the switch tmux resized the pane for held nothing"
+        )
         for hold in holds {
             if hold["cause"] == "pane_switch" { XCTAssertEqual(hold["ended"], "sized", "\(hold)") }
             let duration = Int(hold["duration_ms"] ?? "") ?? .max

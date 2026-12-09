@@ -420,6 +420,7 @@ final class TerminalPaneRenderer {
             interactionState: renderer.control.interactionState()
         )
         managedSurface = managed
+        managed.tmuxCells = tmuxSize
         managed.onRedrawSettled = { [weak self] in self?.onRedrawSettled?($0) }
         managed.onScrollRouteChange = { [weak self] in self?.onScrollRouteChange?($0) }
         managed.finishRendererReplacement(isAvailable: rendererIsAvailable && hasPublishedFrame)
@@ -759,6 +760,7 @@ final class TerminalPaneRenderer {
     func noteTmuxSize(columns: UInt32, rows: UInt32) {
         let previous = tmuxSize
         tmuxSize = (columns, rows)
+        managedSurface?.tmuxCells = (columns, rows)
         guard let previous, previous != (columns, rows), let managedSurface else { return }
         // The pane's terminal rewraps, or is recaptured, at the new size.
         managedSurface.noteHistoryRewritten()

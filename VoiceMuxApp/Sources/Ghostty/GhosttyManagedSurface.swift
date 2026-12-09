@@ -186,6 +186,18 @@ final class GhosttyManagedSurface {
     /// within `burstCap`, is that one (a zoomed window's hidden pane widened), which a slow link brings after the
     /// switch's hold has ended (`beginRedrawSettleForTmuxSize`).
     private var switchedAt: ContinuousClock.Instant?
+    /// tmux's size for the pane, in cells, as its terminal has it (`TerminalPaneRenderer.noteTmuxSize`); nil until
+    /// tmux gave one.
+    var tmuxCells: (columns: UInt32, rows: UInt32)?
+
+    /// Whether a switch that shows the pane at `frame` holds the pane left's frame over it: unless the pane already
+    /// has that size, tmux resizes it for the switch, and its rows show at the old size until the resize, and its
+    /// program's reprint, if any, come. At that size already, nothing is coming, and the pane shows as it is.
+    func switchHolds(toShowAt frame: GhosttyTerminalGridRect) -> Bool {
+        guard let tmuxCells else { return true }
+        return tmuxCells.columns != frame.columns || tmuxCells.rows != frame.rows
+    }
+
     /// Whether a switch to the pane waits for its program's reprint at the size tmux gives it for the switch.
     private(set) var switchReprint = GhosttySwitchReprintPolicy()
     /// The pane's foreground program, as tmux names it: a shell's switches don't wait for a reprint, and a new
