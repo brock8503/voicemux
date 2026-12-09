@@ -813,8 +813,11 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
         XCTAssertNotNil(position, "tokenizer requires non-nil position for offset 0")
     }
 
+    /// Sideways travel for two arrows from the space bar: two steps, and a hair, as a point less the start isn't exact.
+    private static let twoSteps = 2 * GhosttyKeyboardCursorTrackpad.Metrics.columnTravel + 0.01
+
     @MainActor
-    func testFloatingCursorSendsOneArrowPerColumnOfTravel() {
+    func testFloatingCursorSendsOneArrowPerStepOfTravel() {
         let driver = GhosttyKeyboardCursorTrackpadDriver(playHaptic: { _ in })
         let view = GhosttyTerminalResponderUIView(trackpadDriver: driver)
         var receivedEvents: [GhosttySurfaceKeyEvent] = []
@@ -832,7 +835,7 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
 
         view.beginFloatingCursor(at: .zero)
         XCTAssertEqual(driver.feedback.state.anchor, .keyboard)
-        view.updateFloatingCursor(at: .init(x: 16, y: 0))
+        view.updateFloatingCursor(at: .init(x: Self.twoSteps, y: 0))
         XCTAssertEqual(driver.feedback.state.direction, .right)
         view.endFloatingCursor()
 
@@ -862,7 +865,7 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
         )
 
         view.beginFloatingCursor(at: .zero)
-        view.updateFloatingCursor(at: .init(x: 16, y: 0))
+        view.updateFloatingCursor(at: .init(x: Self.twoSteps, y: 0))
         view.endFloatingCursor()
 
         XCTAssertEqual(cursorEvents.map(\.keyCode), [.arrowRight, .arrowRight])
@@ -889,7 +892,7 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
 
         // Only the cursor point's change counts, from wherever iOS starts it.
         view.beginFloatingCursor(at: CGPoint(x: 120, y: 40))
-        view.updateFloatingCursor(at: CGPoint(x: 136, y: 40))
+        view.updateFloatingCursor(at: CGPoint(x: 120 + Self.twoSteps, y: 40))
         XCTAssertEqual(receivedEvents.map(\.keyCode), [.arrowRight, .arrowRight])
         view.endFloatingCursor()
         XCTAssertEqual(driver.feedback.state, .hidden)

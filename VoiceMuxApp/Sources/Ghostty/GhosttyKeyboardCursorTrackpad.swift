@@ -5,9 +5,10 @@ import QuartzCore
 import UIKit
 
 /// Turns a held thumb's travel into arrow keys by following it. Travel is measured along one axis from where the
-/// current run began: the hold, or the last place the thumb turned back. One arrow goes per row (or column) of
-/// travel, up to `Metrics.arrowsPerRun`; travelling further or holding still sends nothing more, so the count is
-/// always the distance and nothing repeats. Turning back starts a new run from the turn. Points are in window
+/// current run began: the hold, or the last place the thumb turned back. One arrow goes per step of travel, up to
+/// `Metrics.arrowsPerRun`; travelling further or holding still sends nothing more, so the count is always the
+/// distance and nothing repeats. Turning back starts a new run from the turn, whose first arrow takes a whole step
+/// more: a thumb resting by a step's edge, wobbling less than a step, sends nothing either way. Points are in window
 /// coordinates.
 struct GhosttyKeyboardCursorTrackpad {
     enum Direction: Equatable, CaseIterable {
@@ -18,16 +19,18 @@ struct GhosttyKeyboardCursorTrackpad {
     }
 
     enum Metrics {
-        /// Thumb travel per arrow: a row going up or down, a column going sideways.
-        static let rowTravel: CGFloat = 16
-        static let columnTravel: CGFloat = 7.8
+        /// Thumb travel per arrow: two rows going up or down, two columns going sideways. One row and one column
+        /// (16 and 7.8) made a single arrow too hard to send on its own.
+        static let rowTravel: CGFloat = 32
+        static let columnTravel: CGFloat = 15.6
         /// The most arrows one run sends: four rows or four columns.
         static let arrowsPerRun = 4
         /// Travel from the hold before the axis is chosen.
         static let axisLock: CGFloat = 6
         /// Travel from a run's start before it has a direction.
         static let runStart: CGFloat = 4
-        /// Coming back this far from a run's furthest point turns it around.
+        /// Coming back this far from a run's furthest point turns it around. Well under a step, so a turn alone
+        /// never sends an arrow back.
         static let turnBack: CGFloat = 8
         /// The recent path that decides a switch of axis, and how much of it the other axis must make up.
         static let axisSwitchPath: CGFloat = 28

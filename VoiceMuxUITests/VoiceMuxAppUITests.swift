@@ -5097,7 +5097,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
-    /// A hold then a sideways drag sends one arrow per column of travel, and nothing more while the thumb rests.
+    /// A hold then a sideways drag sends one arrow per step of travel, and nothing more while the thumb rests.
     func testLiveTerminalLongPressSteeringWhenConfigured() throws {
         let sessionName = try generatedLiveLatencySessionName("steering")
         defer {
@@ -5113,8 +5113,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         sendTerminalCommand(arrowKeyCollector(name: "STEER", passes: "l == 4 && r + u + d == 0"))
         hideKeyboardIfPresent()
 
-        // Four and a half columns: half a column clear of the fourth arrow and the fifth, as a synthesized drag can
-        // end a point or so off.
+        // Four and a half steps: half a step clear of the fourth arrow and the fifth, as a synthesized drag can end a
+        // point or so off.
         let travel = 4.5 * Self.columnTravel / terminal.frame.width
         terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.60, dy: 0.50))
             .press(
@@ -5134,8 +5134,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
-    /// Nothing repeats: eight rows down send four arrows, resting there sends nothing more, and easing back less
-    /// than a row sends none up.
+    /// Nothing repeats: eight steps down send four arrows, resting there sends nothing more, and easing back less
+    /// than a step sends none up.
     @MainActor
     func testLiveTerminalFollowSendsFourAndNeverRepeatsWhenConfigured() throws {
         let sessionName = try generatedLiveLatencySessionName("follow-turn")
@@ -5156,9 +5156,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let start = CGPoint(x: frame.midX, y: frame.minY + frame.height * 0.3)
         try TouchPath.play(from: start, [
             .hold(0.6),
-            .move(to: CGPoint(x: start.x, y: start.y + 130), over: 0.4),
+            .move(to: CGPoint(x: start.x, y: start.y + 8 * Self.rowTravel), over: 0.4),
             .hold(1.2),
-            .move(to: CGPoint(x: start.x, y: start.y + 118), over: 0.1),
+            .move(to: CGPoint(x: start.x, y: start.y + 7.5 * Self.rowTravel), over: 0.1),
             .hold(1.0),
         ])
 
@@ -5191,10 +5191,14 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let frame = terminal.frame
         let first = CGPoint(x: frame.midX, y: frame.minY + frame.height * 0.35)
         let second = CGPoint(x: frame.midX, y: frame.minY + frame.height * 0.3)
-        // 3.25 rows with the hold, then 2.25 rows re-gripped without it.
-        try TouchPath.play(from: first, [.hold(0.6), .move(to: CGPoint(x: first.x, y: first.y + 52), over: 0.3)])
+        // 3.25 steps with the hold, then 2.25 steps re-gripped without it.
+        try TouchPath.play(from: first, [
+            .hold(0.6), .move(to: CGPoint(x: first.x, y: first.y + 3.25 * Self.rowTravel), over: 0.3),
+        ])
         RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-        try TouchPath.play(from: second, [.move(to: CGPoint(x: second.x, y: second.y + 36), over: 0.3)])
+        try TouchPath.play(from: second, [
+            .move(to: CGPoint(x: second.x, y: second.y + 2.25 * Self.rowTravel), over: 0.3),
+        ])
         RunLoop.current.run(until: Date().addingTimeInterval(0.3))
         try TouchPath.play(from: second, [.hold(0.05)])
         RunLoop.current.run(until: Date().addingTimeInterval(0.3))
@@ -5625,7 +5629,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let start = CGPoint(x: space.frame.midX, y: space.frame.midY)
         try TouchPath.play(from: start, [
             .hold(1.0),
-            .move(to: CGPoint(x: start.x + 60, y: start.y), over: 0.4),
+            .move(to: CGPoint(x: start.x + 8 * Self.columnTravel, y: start.y), over: 0.4),
             .hold(0.6),
         ])
 
@@ -5637,8 +5641,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
-    /// The app sends one arrow per this much sideways travel.
-    private static let columnTravel: CGFloat = 7.8
+    /// The app sends one arrow per this much travel, sideways and up or down: two columns, two rows.
+    private static let columnTravel: CGFloat = 15.6
+    private static let rowTravel: CGFloat = 32
 
     /// A program for the pane that reads arrow keys for as long as they keep coming and prints a dot for each, as a
     /// list redraws its selection. When the keys stop it prints VOICEMUX_<name>_D…_U…_L…_R…_SPAN… (milliseconds from the
