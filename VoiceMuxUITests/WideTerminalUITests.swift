@@ -305,6 +305,61 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertLessThanOrEqual(rested.offset, range.maxOffset, "the window rested past its right end: \(rested)")
     }
 
+    /// Over 100% a pinch zooms a split window's pane, as at the screen's width, and leaves the sideways pan where
+    /// it was.
+    @MainActor
+    func testOverTheScreensWidthAPinchZoomsThePaneAndLeavesThePan() throws {
+        launch(widthPercent: 150, splitsTheFirstWindow: true)
+        _ = try waitForPan { $0.maxOffset > 0 }
+        let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4))
+        start.press(
+            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -100, dy: 0)),
+            withVelocity: .slow, thenHoldForDuration: 0.5
+        )
+        let before = try waitForRestingPan()
+        let width = try readDocument("width")
+        XCTAssertGreaterThan(before.offset, 0, "the drag didn't pan: \(before)")
+
+        try pinchOut()
+        let zoomed = try waitForDocument("width") { $0 > width + 1 }
+        let after = try waitForRestingPan()
+        attachScreenshot("pinched-over-the-width")
+        XCTAssertGreaterThan(zoomed, width + 1, "the pinch didn't zoom the pane: \(width) to \(zoomed)")
+        XCTAssertEqual(after.offset, before.offset, accuracy: 1, "the pinch moved the pan from \(before) to \(after)")
+    }
+
+    /// A pinch while the window glides sideways stops the glide: two fingers never pan and pinch at once. The same
+    /// flick, unpinched, glides much further.
+    @MainActor
+    func testAPinchDuringAGlideStopsIt() throws {
+        launch(widthPercent: 200, splitsTheFirstWindow: true)
+        let range = try waitForPan { $0.maxOffset > 0 }
+        let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4))
+        func flick(_ dx: CGFloat) {
+            start.press(
+                forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: 0)),
+                withVelocity: .fast, thenHoldForDuration: 0
+            )
+        }
+
+        flick(-100)
+        let free = try waitForRestingPan()
+        XCTAssertGreaterThan(free.offset, 100 * 1.5, "the flick didn't glide: \(free)")
+        flick(100)
+        flick(100)
+        let back = try waitForRestingPan()
+        XCTAssertEqual(back.offset, 0, accuracy: 1, "the flicks right didn't come back to the left end: \(back)")
+
+        flick(-100)
+        try pinchOut()
+        let pinched = try waitForRestingPan()
+        attachScreenshot("pinched-during-a-glide")
+        XCTAssertLessThan(
+            pinched.offset, free.offset - 50,
+            "the pinch didn't stop the glide: it rested at \(pinched), unpinched at \(free) of \(range)"
+        )
+    }
+
     /// Panning shows the position bar at the screen's foot, in the home indicator's inset below the toolbar and
     /// never over the terminal's rows, and it fades away once the window rests.
     @MainActor
@@ -391,9 +446,12 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
     @MainActor
     private func launch(
         widthPercent: Int, windows: Int = 1, scrollback: Int = 40, lineWidth: Int = 400, redraw: String = "",
-        echoesInput: Bool = false, toolbarKeys: String? = nil
+        echoesInput: Bool = false, toolbarKeys: String? = nil, splitsTheFirstWindow: Bool = false
     ) {
-        let windowList = (0..<windows).map { #"{"id":\#($0),"index":\#($0),"name":"window-\#($0)","panes":[\#($0)]}"# }
+        let windowList = (0..<windows).map { index in
+            let panes = index == 0 && splitsTheFirstWindow ? "0,\(windows)" : "\(index)"
+            return #"{"id":\#(index),"index":\#(index),"name":"window-\#(index)","panes":[\#(panes)]}"#
+        }
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = "[\(windowList.joined(separator: ","))]"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = redraw
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "\(scrollback)"
@@ -452,11 +510,17 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
     /// `cursorX` of `terminal.pane.document`: the cursor's left edge on the screen, -1 with none shown.
     @MainActor
     private func readCursorX() throws -> CGFloat {
+        try readDocument("cursorX")
+    }
+
+    /// One field of `terminal.pane.document`, the focused pane's.
+    @MainActor
+    private func readDocument(_ key: String) throws -> CGFloat {
         let probe = element("terminal.pane.document")
         XCTAssertTrue(probe.waitForExistence(timeout: 5), "no pane document probe")
         let text = try XCTUnwrap(probe.value as? String, "the pane document probe has no value")
-        let field = text.split(separator: ";").first { $0.hasPrefix("cursorX=") }
-        let value = try XCTUnwrap(field.flatMap { Double($0.dropFirst("cursorX=".count)) }, "no cursorX in \(text)")
+        let field = text.split(separator: ";").first { $0.hasPrefix(key + "=") }
+        let value = try XCTUnwrap(field.flatMap { Double($0.dropFirst(key.count + 1)) }, "no \(key) in \(text)")
         return CGFloat(value)
     }
 
@@ -572,6 +636,38 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertTrue(probe.waitForExistence(timeout: 5), "no pan probe")
         let text = try XCTUnwrap(probe.value as? String, "the pan probe has no value")
         return try XCTUnwrap(Pan(text), "the pan probe's value isn't <offset>/<maxOffset>: \(text)")
+    }
+
+    /// Two fingers 50 points above and below the terminal's middle, spread to 125 over 0.6 s: a pinch out, played
+    /// on the event synthesizer, as XCUITest's own `pinch` never reaches the terminal's recognizer in the simulator.
+    @MainActor
+    private func pinchOut() throws {
+        let frame = terminal.frame
+        let middle = CGPoint(x: frame.midX, y: frame.midY)
+        try TouchPath.play([
+            TouchPath.Touch(
+                start: CGPoint(x: middle.x, y: middle.y - 50),
+                segments: [.move(to: CGPoint(x: middle.x, y: middle.y - 125), over: 0.6)]
+            ),
+            TouchPath.Touch(
+                start: CGPoint(x: middle.x, y: middle.y + 50),
+                segments: [.move(to: CGPoint(x: middle.x, y: middle.y + 125), over: 0.6)]
+            ),
+        ])
+    }
+
+    /// Reads `terminal.pane.document`'s `key` until `matches` holds, or returns the last read after `timeout`.
+    @MainActor
+    private func waitForDocument(
+        _ key: String, timeout: TimeInterval = 10, where matches: (CGFloat) -> Bool
+    ) throws -> CGFloat {
+        let deadline = Date().addingTimeInterval(timeout)
+        var value = try readDocument(key)
+        while !matches(value), Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            value = try readDocument(key)
+        }
+        return value
     }
 
     /// Reads the pan until two reads half a second apart agree, the window at rest.
