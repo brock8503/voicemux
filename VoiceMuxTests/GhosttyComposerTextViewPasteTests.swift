@@ -4,6 +4,12 @@ import UIKit
 
 @MainActor
 final class GhosttyComposerTextViewPasteTests: XCTestCase {
+    /// The test sets and reads the general pasteboard, a synchronous XPC call to the simulator's pasteboard server.
+    override func setUp() {
+        super.setUp()
+        armHangWatchdog(limit: 60, blocker: "the general pasteboard's XPC call")
+    }
+
     func testAPictureIsNotPastedWhileASendIsInFlight() {
         UIPasteboard.general.image = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }
         let textView = GhosttyComposerUITextView()

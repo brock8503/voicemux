@@ -3,6 +3,12 @@ import Security
 @testable import VoiceMux
 
 final class AgentCredentialStoreTests: XCTestCase {
+    /// The keychain store's tests make the keychain's synchronous calls, which wait on the simulator's security server.
+    override func setUp() {
+        super.setUp()
+        armHangWatchdog(limit: 60, blocker: "a keychain call")
+    }
+
     private let sample = AgentConfiguration(
         agentID: "agent_1",
         tokenEndpoint: URL(string: "https://example.test/token"),

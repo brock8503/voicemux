@@ -5,6 +5,13 @@ import XCTest
 @testable import VoiceMux
 
 final class GhosttyAttachmentPasteboardSnapshotTests: XCTestCase {
+    /// The named pasteboards here are made, filled and read with synchronous XPC calls to the simulator's pasteboard
+    /// server.
+    override func setUp() {
+        super.setUp()
+        armHangWatchdog(limit: 60, blocker: "a named pasteboard's XPC call")
+    }
+
     func testImageDataWinsOverOtherPasteboardContent() {
         let imageData = Data([0x01, 0x02, 0x03])
         let url = URL(string: "https://example.com/image.png")!

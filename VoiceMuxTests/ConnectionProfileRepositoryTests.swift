@@ -422,6 +422,7 @@ final class ConnectionProfileRepositoryTests: XCTestCase {
     }
 
     func testKeychainSSHCredentialStoreUsesIdentityReference() async throws {
+        armHangWatchdog(limit: 60, blocker: "a keychain call")
         let store = KeychainSSHCredentialStore(service: "io.github.brock8503.voicemux.tests.\(UUID().uuidString)")
         let identity = SSHIdentity(
             id: UUID(),

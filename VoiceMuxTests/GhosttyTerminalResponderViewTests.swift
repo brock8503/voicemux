@@ -3,6 +3,13 @@ import XCTest
 @testable import VoiceMux
 
 final class GhosttyTerminalResponderViewTests: XCTestCase {
+    /// The paste tests set the general pasteboard, a synchronous XPC call to the simulator's pasteboard server that
+    /// once never returned and held a run for an hour. Every test here takes a second at most.
+    override func setUp() {
+        super.setUp()
+        armHangWatchdog(limit: 60, blocker: "the general pasteboard's XPC call")
+    }
+
     @MainActor
     func testResponderReportsTextWhenEnabled() {
         let view = GhosttyTerminalResponderUIView(trackpadDriver: GhosttyKeyboardCursorTrackpadDriver())
