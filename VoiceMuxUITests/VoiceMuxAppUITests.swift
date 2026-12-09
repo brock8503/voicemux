@@ -5890,10 +5890,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     }
 
     /// XCUITest counts a key clipped by the key group as hittable, so a key is on show when its centre is
-    /// inside the group.
+    /// inside the group. Keys that fit one page aren't paged, and have no group: each is on show.
     private func isOnShownKeyPage(_ key: XCUIElement) -> Bool {
+        guard key.exists else { return false }
         let group = app.scrollViews["terminal.toolbar-keys"]
-        guard key.exists, group.exists else { return false }
+        guard group.exists else { return key.isHittable }
         return group.frame.contains(CGPoint(x: key.frame.midX, y: key.frame.midY))
     }
 
