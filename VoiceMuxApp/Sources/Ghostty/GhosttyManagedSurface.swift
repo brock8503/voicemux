@@ -1000,9 +1000,11 @@ final class GhosttyManagedSurface {
     }
 
     /// Rows of the viewport above the window's top: at Ghostty's bottom with a rest in the tall grid's region, the
-    /// rest's rows, which the surface moved up off the window; else none.
+    /// rest's rows, which the surface moved up off the window; with the viewport pinned ahead of a rest
+    /// (`GhosttyPaneGridScroll.pin`), the pin's lift; else none.
     private var gridRestHiddenRows: UInt64 {
-        scrollState.offset >= scrollState.maxRow ? gridScroll.restRows ?? 0 : 0
+        if let lift = gridScroll.pinLiftRows { return lift }
+        return scrollState.offset >= scrollState.maxRow ? gridScroll.restRows ?? 0 : 0
     }
 
     /// The viewport's rows from the window's top (`gridRestHiddenRows` dropped).
@@ -1534,11 +1536,54 @@ final class GhosttyManagedSurface {
         }
         let shown = shownFrameScroll
         shownFrameScroll = scroll
+        // The first frame drawn at the viewport a pin moved up: the window's top is the pin's lift below its top row.
+        if gridScroll.pinAwaitsFrame, scroll.offset < scroll.maxRow, gridScroll.pinnedFrameShown() {
+            VoiceMuxLog.debug(.terminal, "grid.pinShown", [
+                "surface": ghosttyDiagnosticShortID(id), "lift": Int(gridScroll.pinLiftRows ?? 0),
+            ])
+            onScrollStateChange?()
+            onScrollPositionChange?()
+            return true
+        }
         guard let shown, scrollRoute == .viewport, shown.offset >= shown.maxRow, scroll.offset >= scroll.maxRow,
               scroll.maxRow > shown.maxRow, gridScroll.historyGrew(byRows: scroll.maxRow - shown.maxRow)
         else { return false }
+        if gridScroll.takePinOverrun() {
+            Self.pinOverruns += 1
+            VoiceMuxLog.debug(.terminal, "grid.pinOverrun", [
+                "surface": ghosttyDiagnosticShortID(id), "pastTop": Int(gridScroll.rowsPastTop),
+                "count": Self.pinOverruns,
+            ])
+        }
         showGridRestMoved("frameScroll", maxRow: scroll.maxRow)
+        pinAheadOfGridTop(frame: scroll)
         return true
+    }
+
+    /// Bursts that pushed a rest past the grid's top before a frame at the viewport its pin moved came, this run
+    /// (`GhosttyPaneGridScroll.pinOverrun`): the window showed the grid's top for a frame, as before the pin.
+    private(set) static var pinOverruns = 0
+
+    /// Output pushed a rest within the headroom of the grid's top row (`GhosttyPaneGridScroll.wantsPin`): Ghostty's
+    /// viewport goes up to a row above the place now, while the frames it draws at its bottom still show it, rather
+    /// than once the place went past the grid's top, when they no longer did. A row above its bottom at most, so it
+    /// keeps that row as output comes; on the place, when the place is in the history by Ghostty's newer state.
+    /// `frame` is the scroll state of the frame on screen, which the rest counts from.
+    private func pinAheadOfGridTop(frame: GhosttySurfaceScrollState) {
+        guard scrollRoute == .viewport, gridScroll.wantsPin, let rest = gridScroll.restRows,
+              scrollState.maxRow > 0, frame.offset >= frame.maxRow
+        else { return }
+        let place = frame.maxRow + rest
+        let row = min(scrollState.maxRow - 1, place)
+        guard gridScroll.pin(liftRows: place - row) else { return }
+        let moved = scrollToPosition(row: row, cellOffset: 0)
+        guard moved.offset == row else {
+            gridScroll.unpin()
+            return
+        }
+        VoiceMuxLog.debug(.terminal, "grid.pinned", [
+            "surface": ghosttyDiagnosticShortID(id), "rest": Int(rest), "lift": Int(place - row),
+        ])
     }
 
     /// The scroll state of the last frame on screen that carried one. Once one has, only frames move a rest in the

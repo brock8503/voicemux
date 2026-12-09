@@ -71,6 +71,10 @@ enum GhosttyKeptScrollPosition: Equatable {
         if state.offset >= maxRow {
             let rows = grid.rowsAboveFollowedBottom
             self = rows == 0 ? .bottom : .rowsAboveBottom(rows, cellOffset: 0)
+        } else if let lift = grid.pinLiftRows {
+            // The window's top sits the pin's lift below the viewport's.
+            let rows = maxRow - state.offset + grid.travelRows
+            self = rows > lift ? .rowsAboveBottom(rows - lift, cellOffset: 0) : .bottom
         } else {
             self = .rowsAboveBottom(maxRow - state.offset + grid.travelRows, cellOffset: state.cellOffset)
         }

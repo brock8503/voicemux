@@ -618,6 +618,55 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// Output pushing a rest near the tall grid's top row has Ghostty's viewport go up ahead of the place, to a row
+    /// above its bottom that it keeps as output comes, while frames drawn at the bottom still show the place: so no
+    /// frame on screen ever starts below it, as one drawn at the followed bottom did once the place went past the
+    /// grid's top (the soak's at-rest jumps). The rest stands until a frame drawn at the moved viewport is on screen.
+    func testOutputPushingARestNearTheGridsTopPinsTheViewportAheadOfThePlace() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        surface.updateGridScroll { grid in
+            grid.take(targetRows: 20)
+            return grid.rest(atRows: 12, targetRows: 20)
+        }
+        let before = surface.scrollState
+        XCTAssertFalse(surface.rendererShowedFrame(scroll: before))
+        XCTAssertEqual(surface.rowsAboveFollowedBottom, 8)
+
+        let output = (1...3).map { "%output %0 more \($0)\\015\\012\n" }.joined()
+        fixture.session.controller.pump(Data(output.utf8))
+        for _ in 0..<3 { await drain(fixture.session.controller) }
+        surface.terminalDidChange()
+        let after = surface.scrollState
+        XCTAssertEqual(after.maxRow, before.maxRow + 3)
+        XCTAssertTrue(surface.rendererShowedFrame(scroll: after))
+        XCTAssertEqual(surface.gridScroll.restRows, 9, "the rest didn't go up with the rows the frame shows")
+        XCTAssertEqual(surface.scrollState.offset, after.maxRow - 1, "the viewport didn't go up ahead of the place")
+        XCTAssertEqual(surface.gridScroll.pinLiftRows, 10)
+        XCTAssertTrue(surface.gridScroll.pinAwaitsFrame)
+        XCTAssertEqual(surface.rowsAboveFollowedBottom, 11, "the place moved as the viewport went up")
+
+        // A frame drawn at the bottom before the move is still the place's.
+        XCTAssertFalse(surface.rendererShowedFrame(scroll: after))
+        XCTAssertTrue(surface.gridScroll.pinAwaitsFrame)
+        XCTAssertTrue(surface.rendererShowedFrame(scroll: surface.scrollState))
+        XCTAssertNil(surface.gridScroll.restRows)
+        XCTAssertFalse(surface.gridScroll.pinAwaitsFrame)
+        XCTAssertEqual(surface.gridScroll.pinLiftRows, 10)
+
+        // More output: Ghostty keeps the pinned row, and the place stays on it.
+        fixture.session.controller.pump(Data("%output %0 one\\015\\012\n%output %0 two\\015\\012\n".utf8))
+        for _ in 0..<3 { await drain(fixture.session.controller) }
+        surface.terminalDidChange()
+        XCTAssertEqual(surface.scrollState.maxRow, after.maxRow + 2)
+        XCTAssertEqual(surface.scrollState.offset, after.maxRow - 1, "Ghostty's viewport followed the output")
+        XCTAssertEqual(surface.rowsAboveFollowedBottom, 13)
+        await fixture.session.shutdown()
+    }
+
     /// The scroll probe reads a frame's rows by their numbers in the screen (`readScreenRowsForTesting`): at the
     /// viewport's own scroll state they are the viewport's rows, and a frame drawn rows earlier reads the rows it drew.
     func testRowsReadByNumberAreTheRowsAFrameAtThatScrollStateDrew() async throws {

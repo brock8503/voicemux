@@ -111,19 +111,26 @@ enum GhosttyPaneScrollGeometry {
 
     /// The offset that shows `state`. At Ghostty's bottom row that is the followed bottom, the scroll view's end,
     /// or, for a rest in the grid region (`gridRest`, points below the grid's top row), that rest; above it, the
-    /// row in the history, which ends at the grid's top row (`maxContentOffsetY` less `gridTravel`).
+    /// row in the history, which ends at the grid's top row (`maxContentOffsetY` less `gridTravel`), or with the
+    /// viewport pinned ahead of a rest, `pinLift` points below that row.
     static func contentOffsetY(
         for state: GhosttySurfaceScrollState,
         cellHeight: CGFloat,
         maxContentOffsetY: CGFloat,
         gridTravel: CGFloat = 0,
-        gridRest: CGFloat? = nil
+        gridRest: CGFloat? = nil,
+        pinLift: CGFloat? = nil
     ) -> CGFloat {
         guard cellHeight.isFinite, cellHeight > 0 else { return 0 }
 
         let maxOffset = max(maxContentOffsetY, 0)
         let travel = Self.travel(gridTravel, maxContentOffsetY: maxOffset)
         let row = min(state.offset, state.maxRow)
+        // Pinned ahead of a rest (`GhosttyPaneGridScroll.pin`): the window's top is the lift below the viewport's
+        // top row, which may be in the grid's region.
+        if let pinLift, pinLift.isFinite, row < state.maxRow {
+            return min(max(CGFloat(row) * cellHeight + max(pinLift, 0), 0), maxOffset)
+        }
         if row == state.maxRow {
             guard travel > 0, let gridRest, gridRest.isFinite else { return maxOffset }
             return min(maxOffset - travel + max(gridRest, 0), maxOffset)
@@ -393,6 +400,13 @@ struct GhosttySlideTiming: Equatable {
 ///   to rest under it (`userRest`) moves only the rest, and drops neither.
 /// - The user's scroll can also rest in the slide's room (`slideRestRows`), today's size or tall. It stays while
 ///   output comes, until the bottom is followed again (`follow`, the scroll to bottom button or input) or a reset.
+/// - A rest output pushes near the grid's top row (`wantsPin`) has Ghostty's viewport go up ahead of it (`pin`): a
+///   frame Ghostty draws at its followed bottom starts at the grid's top, so once the place went past that row no
+///   such frame showed it, and the window showed the grid's top for a frame or two until one drawn at the moved
+///   viewport came (the soak's at-rest jumps of the rows past the top). Moved while the place is still in the grid,
+///   frames drawn at the bottom show it from the rest until the first one drawn at the moved viewport
+///   (`pinnedFrameShown`); from that one on the window's top is `pinLiftRows` below the viewport's top row, and
+///   Ghostty keeps that row as output comes.
 struct GhosttyPaneGridScroll: Equatable {
     /// Rows the surface travels up within the document at the followed bottom.
     private(set) var travelRows: UInt64 = 0
@@ -421,6 +435,23 @@ struct GhosttyPaneGridScroll: Equatable {
     /// A frame under the held one asked for a travel (`take`) or a slide (`refuseSlide`): at its end the frame on
     /// screen's is taken, as a pane gone quiet (a shell back from the alternate screen) sends no frame after it.
     private var refusedFrame = false
+    /// Rows the window's top sits below Ghostty's viewport's top row, which went up ahead of a rest near the grid's
+    /// top (`pin`); nil for none.
+    private(set) var pinLiftRows: UInt64?
+    /// The viewport went up ahead of the rest and no frame drawn there is on screen yet: frames drawn at the bottom
+    /// show the place from the rest (`restRows`), which still moves with them.
+    private(set) var pinAwaitsFrame = false
+
+    /// Rows below the grid's top row within which a rest that output pushes up has the viewport go up ahead of it
+    /// (`wantsPin`): half the travel, so a burst of up to that many rows in one frame still finds the place in it.
+    var pinHeadroomRows: UInt64 { max(travelRows / 2, 1) }
+
+    /// A rest in the grid within `pinHeadroomRows` of its top row, with no pin yet: the viewport should go up ahead
+    /// of it.
+    var wantsPin: Bool {
+        guard let rest = restRows, pinLiftRows == nil, !isFrozen else { return false }
+        return rest < pinHeadroomRows
+    }
 
     /// Rows the scroll rests above the followed bottom while Ghostty's viewport is at its own bottom.
     var rowsAboveFollowedBottom: UInt64 {
@@ -462,6 +493,7 @@ struct GhosttyPaneGridScroll: Equatable {
         }
         restRows = atRows
         if atRows != nil { slideRestRows = nil }
+        unpin()
         // A place set under a held frame (a clear's kept place put back) stands at its end.
         pendingReset = false
         pendingHistoryRows = 0
@@ -480,6 +512,7 @@ struct GhosttyPaneGridScroll: Equatable {
         let previous = self
         restRows = atRows
         if atRows != nil { slideRestRows = nil }
+        unpin()
         clampRest()
         return self != previous
     }
@@ -509,7 +542,8 @@ struct GhosttyPaneGridScroll: Equatable {
     @discardableResult
     mutating func follow() -> Bool {
         historyRowsAwaitingFrame = 0
-        guard restRows != nil || slideRestRows != nil else { return false }
+        let unpinned = unpin()
+        guard restRows != nil || slideRestRows != nil else { return unpinned }
         restRows = nil
         slideRestRows = nil
         pendingHistoryRows = 0
@@ -528,6 +562,7 @@ struct GhosttyPaneGridScroll: Equatable {
             restRows = nil
             slideRestRows = nil
             awaitsRows = true
+            unpin()
         }
         return self != previous
     }
@@ -543,6 +578,7 @@ struct GhosttyPaneGridScroll: Equatable {
         awaitsRows = false
         pendingReset = false
         pendingHistoryRows = 0
+        unpin()
         return self != previous
     }
 
@@ -568,7 +604,7 @@ struct GhosttyPaneGridScroll: Equatable {
     @discardableResult
     mutating func thaw() -> Bool {
         guard isFrozen else { return false }
-        let previous = (travelRows, restRows, slideRestRows)
+        let previous = (travelRows, restRows, slideRestRows, pinLiftRows)
         let asked = refusedFrame
         refusedFrame = false
         isFrozen = false
@@ -576,12 +612,13 @@ struct GhosttyPaneGridScroll: Equatable {
             restRows = nil
             slideRestRows = nil
             awaitsRows = true
+            unpin()
         } else if pendingHistoryRows > 0 {
             historyGrew(byRows: pendingHistoryRows)
         }
         pendingReset = false
         pendingHistoryRows = 0
-        return asked || previous != (travelRows, restRows, slideRestRows)
+        return asked || previous != (travelRows, restRows, slideRestRows, pinLiftRows)
     }
 
     /// Rows went into the history from the grid's top, as read from Ghostty's state, which has them before its
@@ -631,10 +668,25 @@ struct GhosttyPaneGridScroll: Equatable {
         if rows > rest {
             restRows = nil
             rowsPastTop += rows - rest
+            // A burst past the headroom before a frame at the moved viewport came: the place goes up into the
+            // history as before the pin (`pinOverrun`).
+            if pinAwaitsFrame {
+                unpin()
+                pinOverrun = true
+            }
         } else {
             restRows = rest - rows
         }
         return true
+    }
+
+    /// A burst pushed the rest past the grid's top while the pin waited for its frame (`historyGrew`), once; for the
+    /// pane's count of them.
+    private(set) var pinOverrun = false
+
+    mutating func takePinOverrun() -> Bool {
+        defer { pinOverrun = false }
+        return pinOverrun
     }
 
     /// The rows the place went up into the history past the grid's top (`rowsPastTop`), for Ghostty's viewport to
@@ -642,6 +694,36 @@ struct GhosttyPaneGridScroll: Equatable {
     mutating func takeRowsPastTop() -> UInt64 {
         defer { rowsPastTop = 0 }
         return rowsPastTop
+    }
+
+    /// Ghostty's viewport is going up ahead of the rest (`wantsPin`) to a row `liftRows` above the window's top. Not
+    /// past the travel: a frame drawn there must still cover the window. True when it pinned.
+    @discardableResult
+    mutating func pin(liftRows: UInt64) -> Bool {
+        guard restRows != nil, pinLiftRows == nil, !isFrozen, liftRows <= travelRows else { return false }
+        pinLiftRows = liftRows
+        pinAwaitsFrame = true
+        return true
+    }
+
+    /// The first frame drawn at the viewport the pin moved is on screen: the window's top is the pin's lift below
+    /// its top row from now on, and the rest in the grid is over. True when it changed.
+    @discardableResult
+    mutating func pinnedFrameShown() -> Bool {
+        guard pinAwaitsFrame else { return false }
+        pinAwaitsFrame = false
+        restRows = nil
+        historyRowsAwaitingFrame = 0
+        return true
+    }
+
+    /// The place leaves the pin (the user's drag begins, which moves the viewport itself). True when it changed.
+    @discardableResult
+    mutating func unpin() -> Bool {
+        guard pinLiftRows != nil else { return false }
+        pinLiftRows = nil
+        pinAwaitsFrame = false
+        return true
     }
 
     /// Where a place `rowsAboveFollowedBottom` rows up, `cellOffset` into its row, goes in a history of `maxRow`
@@ -664,6 +746,7 @@ struct GhosttyPaneGridScroll: Equatable {
     /// A rest at or past the travel's end is the followed bottom.
     private mutating func clampRest() {
         if let rest = restRows, rest >= travelRows { restRows = nil }
+        if restRows == nil, pinAwaitsFrame { unpin() }
     }
 }
 
@@ -1182,6 +1265,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         cancelSlideAnimation()
         surface?.releaseHeldAnchor()
         isUserViewportScrolling = true
+        // The drag moves Ghostty's viewport itself, placing the frames drawn before it where they belong.
+        surface?.updateGridScroll { $0.unpin() }
         endViewportScrollSignpost()
         viewportScrollSignpost = Self.signposter.beginInterval("Viewport scroll")
     }
@@ -1424,11 +1509,13 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
                 scrollView.contentInset.bottom = slide.offset
             }
             var offsetY = GhosttyPaneScrollGeometry.contentOffsetY(
-                for: surface.scrollState,
+                for: Self.layoutState(of: surface),
                 cellHeight: cellHeight,
                 maxContentOffsetY: maxOffsetY,
                 gridTravel: travel ?? 0,
-                gridRest: surface.gridScroll.restRows.map { CGFloat($0) * cellHeight }
+                gridRest: surface.gridScroll.restRows.map { CGFloat($0) * cellHeight },
+                pinLift: surface.gridScroll.pinAwaitsFrame
+                    ? nil : surface.gridScroll.pinLiftRows.map { CGFloat($0) * cellHeight }
             )
             // At the bottom the scroll view rests past its content by the slide, which lifts the surface; a rest in
             // the slide's room by what is left of it.
@@ -1506,6 +1593,12 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         var surfaceTop = GhosttyPaneScrollGeometry.surfaceOrigin(
             forContentOffsetY: offsetY, maxContentOffsetY: maxOffsetY, gridTravel: gridTravel(for: surface) ?? 0
         )
+        // Pinned ahead of a rest, once a frame drawn at the pinned viewport is on screen: the surface's top, that
+        // viewport's top row, sits the lift above the window's.
+        if !isActiveViewportScrollInteraction, !surface.gridScroll.pinAwaitsFrame,
+           let pinLift = surface.gridScroll.pinLiftRows {
+            surfaceTop = offsetY - CGFloat(pinLift) * cellHeight(for: surface)
+        }
         // Mid-drag, where the frame on screen drew its rows, when it drew them a row or more from the row the drag
         // asked for and still covers the window there.
         if isActiveViewportScrollInteraction, lift == 0 {
@@ -1548,6 +1641,15 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
     private static func isAtBottom(_ state: GhosttySurfaceScrollState) -> Bool {
         state.offset >= state.maxRow
+    }
+
+    /// The scroll state the pane is laid out at: Ghostty's, but at its bottom while a pin waits for a frame drawn at
+    /// the viewport it moved up (`GhosttyPaneGridScroll.pinAwaitsFrame`), as the frames on screen until then were
+    /// drawn there and show the place from the rest in the grid.
+    private static func layoutState(of surface: GhosttyManagedSurface) -> GhosttySurfaceScrollState {
+        let state = surface.scrollState
+        guard surface.gridScroll.pinAwaitsFrame, state.offset < state.maxRow else { return state }
+        return GhosttySurfaceScrollState(total: state.total, offset: state.maxRow, len: state.len, cellOffset: 0)
     }
 
     // MARK: Tall grid
