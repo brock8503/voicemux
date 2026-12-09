@@ -20,7 +20,7 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
                 activePaneID: 20,
                 preferredPaneID: 21
             ),
-            ["select-window -t @2", "select-pane -Z -t %21"]
+            ["select-pane -Z -t %21", "select-window -t @2"]
         )
         XCTAssertEqual(
             TmuxSessionController.crossWindowSelectionCommands(

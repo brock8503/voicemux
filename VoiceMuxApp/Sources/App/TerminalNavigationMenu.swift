@@ -945,7 +945,8 @@ struct TerminalNavigationMenu: View {
                 indicator: pane.agentState.map { .agent($0) },
                 hasChildren: true,
                 clampsText: true,
-                onConnect: { onClose(); topology.selectWindow(windowID); topology.selectPane(pane.id) },
+                // The pane's selection selects its window too, with the pane already active: the window never shows first.
+                onConnect: { onClose(); topology.selectPane(pane.id) },
                 onOpen: { level = .pane(windowID: windowID, paneID: pane.id) }
             )
         }
@@ -964,9 +965,9 @@ struct TerminalNavigationMenu: View {
         return TerminalNavigationTileGrid(tiles: tiles, menuWidth: width) { action in
             switch action {
             case .goTo:
-                onClose(); topology.selectWindow(windowID); topology.selectPane(paneID)
+                onClose(); topology.selectPane(paneID)
             case .zoom, .unzoom:
-                onClose(); topology.selectWindow(windowID); topology.selectPane(paneID); topology.zoomPane(paneID, action == .zoom)
+                onClose(); topology.selectPane(paneID); topology.zoomPane(paneID, action == .zoom)
             case .rename:
                 guard let field = pane?.renameField else { return }
                 renameText = field.name

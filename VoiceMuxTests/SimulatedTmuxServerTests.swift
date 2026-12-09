@@ -223,10 +223,15 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertTrue(tmux.answer("select-layout -t @9 tiled").hasPrefix("%begin"), "no window, no change")
     }
 
-    func testSelectingAPaneInAnotherWindowShowsThatWindow() {
+    /// As tmux 3.8 does: select-pane makes the pane its window's active pane, and shows no other window, so a
+    /// client can pick a window's pane before it selects the window.
+    func testSelectingAPaneInAnotherWindowKeepsTheWindowShown() {
         var tmux = server()
         XCTAssertTrue(tmux.answer("select-window -t @1").hasPrefix("%session-window-changed $42 @1\n"))
-        XCTAssertTrue(tmux.answer("select-pane -t %1").hasPrefix("%session-window-changed $42 @0\n%window-pane-changed @0 %1\n"))
+        let selected = tmux.answer("select-pane -t %1")
+        XCTAssertTrue(selected.hasPrefix("%window-pane-changed @0 %1\n"), selected)
+        XCTAssertFalse(selected.contains("%session-window-changed"), selected)
+        XCTAssertEqual(tmux.activeWindow, 1)
     }
 
     func testZoomingShowsOnlyThePaneAndSelectingWithZKeepsIt() {

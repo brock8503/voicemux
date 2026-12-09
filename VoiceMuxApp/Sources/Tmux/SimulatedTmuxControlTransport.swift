@@ -1160,7 +1160,8 @@ struct SimulatedTmuxServer: Sendable {
         activePanes[windows[index].id] = pane
         if !keepingZoom { windows[index].zoomed = false }
         let window = windows[index]
-        var notifications = select(window.id) + "%window-pane-changed @\(window.id) %\(pane)\n"
+        // As tmux does: the pane becomes its window's active pane, and no other window shows.
+        var notifications = "%window-pane-changed @\(window.id) %\(pane)\n"
         if wasZoomed, changed || !keepingZoom { notifications += layoutChange(window) }
         return notifications
     }

@@ -623,6 +623,26 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         }
     }
 
+    /// A Go to on the hidden pane of another, zoomed window shows that pane and no other: the window's active pane
+    /// before it never shows on the way. The app selected the window first and its pane after, so tmux showed the
+    /// window with its old active pane, under its own hold, a round trip before the chosen one.
+    @MainActor
+    func testAGoToAnotherWindowsHiddenPaneNeverShowsItsActivePane() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":[0]},{"id":1,"index":1,"name":"window-1","panes":[1,2]}]"#
+        launchSeededSimulatorTerminal()
+        hideKeyboard()
+        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        RunLoop.current.run(until: Date().addingTimeInterval(4))
+
+        let mark = try eventMark()
+        goToPane(at: 1, in: "window-1")
+        RunLoop.current.run(until: Date().addingTimeInterval(4))
+        let shown = try readEvents(since: mark).filter { $0.name == "pane.switched" }.compactMap { $0["to"] }
+        XCTAssertEqual(shown, ["2"], "the Go to showed panes \(shown) on its way to pane 2")
+    }
+
     /// A switch to the hidden pane of a zoomed window, whose program draws its rows as wide as the pane and draws them
     /// again 800 ms after tmux gives it a new width, as pi did on a phone. The hidden pane keeps its split
     /// width, and the switch makes tmux widen it just before it shows: it used to show its rows at the split width,
@@ -1062,9 +1082,9 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
 
     /// Goes to the window's pane at `index` (in the menu's order) through the navigation menu.
     @MainActor
-    private func goToPane(at index: Int) {
+    private func goToPane(at index: Int, in windowName: String = "window-0") {
         app.buttons["terminal.navigation"].tap()
-        let window = app.buttons["terminal.navigation.window.window-0"]
+        let window = app.buttons["terminal.navigation.window.\(windowName)"]
         XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
         window.tap()
         let pane = app.buttons.matching(NSPredicate(

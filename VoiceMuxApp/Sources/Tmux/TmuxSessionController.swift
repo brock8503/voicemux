@@ -2705,7 +2705,9 @@ final class TmuxSessionController: @unchecked Sendable {
         guard let preferredPaneID,
               preferredPaneID != activePaneID
         else { return [selectWindow] }
-        return [selectWindow, selectPaneCommand(preferredPaneID)]
+        // The pane first: tmux makes it its window's active pane without showing the window, so the window shows
+        // with it. The other way, tmux shows the window's old active pane first, a round trip before the chosen one.
+        return [selectPaneCommand(preferredPaneID), selectWindow]
     }
 
     /// Keeps the window's zoom if it has one, on the selected pane, and
