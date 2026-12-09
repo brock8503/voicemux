@@ -41,18 +41,19 @@ final class TerminalNavigationGridTests: XCTestCase {
 
     // MARK: The menu's width and the pane grid
 
-    func testMenuWidthClampsBetween280And420() {
+    func testMenuWidthClampsBetween280And340() {
         XCTAssertEqual(TerminalNavigationMenu.width(available: 320), 288, "the smallest phone keeps 16 pt a side")
-        XCTAssertEqual(TerminalNavigationMenu.width(available: 390), 358)
+        XCTAssertEqual(TerminalNavigationMenu.width(available: 360), 328)
+        XCTAssertEqual(TerminalNavigationMenu.width(available: 390), 340, "a bigger phone stops at the cap")
         XCTAssertEqual(TerminalNavigationMenu.width(available: 200), 280)
-        XCTAssertEqual(TerminalNavigationMenu.width(available: 932), 420, "landscape stops at the cap")
+        XCTAssertEqual(TerminalNavigationMenu.width(available: 932), 340, "landscape stops at the cap")
     }
 
     func testScreenWidthsGiveTheirTilesARow() {
         let rows = [320, 375, 390, 430, 932].map {
             TerminalNavigationGrids.columns(menuWidth: TerminalNavigationMenu.width(available: CGFloat($0)))
         }
-        XCTAssertEqual(rows, [3, 4, 4, 4, 5], "320 -> 288, 375 -> 343, 390 -> 358, 430 -> 398, 932 -> 420")
+        XCTAssertEqual(rows, [3, 4, 4, 4, 4], "320 -> 288, 375 -> 340, 390 -> 340, 430 -> 340, 932 -> 340")
     }
 
     /// VoiceOver names what a tile acts on; the tile shows only the verb.

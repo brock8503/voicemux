@@ -70,8 +70,8 @@ struct TerminalNavigationTile: Identifiable, Equatable {
 
 /// The contents and the column math of the menu's action grids.
 enum TerminalNavigationGrids {
-    /// How many tiles a row of a menu `menuWidth` wide takes: 3 on the smallest phone, 4 on a phone held upright,
-    /// 5 in landscape at the menu's 420 point cap.
+    /// How many tiles a row of a menu `menuWidth` wide takes: 3 on the smallest phone, 4 on every other phone, at
+    /// the menu's 340 point cap.
     static func columns(menuWidth: CGFloat) -> Int {
         let tile = TerminalNavigationTile.self
         return max(1, Int((menuWidth - 2 * tile.inset + tile.spacing) / (tile.size + tile.spacing)))

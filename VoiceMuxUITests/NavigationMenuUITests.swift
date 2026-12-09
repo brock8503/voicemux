@@ -1012,7 +1012,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
 
         let screen = app.windows.firstMatch.frame.width
         let menu = app.descendants(matching: .any)["terminal.navigation.menu"].frame
-        XCTAssertEqual(menu.width, min(420, max(280, screen - 32)), accuracy: 1, "menu \(menu) on a \(screen) pt screen")
+        XCTAssertEqual(menu.width, min(340, max(280, screen - 32)), accuracy: 1, "menu \(menu) on a \(screen) pt screen")
         if screen >= 375, screen < 500 {
             for tile in tiles[1...3] {
                 XCTAssertEqual(tile.frame.minY, tiles[0].frame.minY, accuracy: 1, "\(tile.identifier) left the first row")

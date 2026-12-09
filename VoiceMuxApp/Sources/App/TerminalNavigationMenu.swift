@@ -419,7 +419,7 @@ struct TerminalNavigationMenu: View {
     let onClose: () -> Void
     /// The most height the menu may take, so it never reaches the toolbar, which the keyboard pushes up.
     var maxHeight: CGFloat = .infinity
-    /// The width the menu is shown in: it takes that less 16 points a side, between 280 and 420 points.
+    /// The width the menu is shown in: it takes that less 16 points a side, between 280 and 340 points.
     var availableWidth: CGFloat
     /// Whether the level it opens on starts at its top rather than at the current row: as the navigation
     /// button opens it. Every level the user moves to after starts at the current row.
@@ -483,9 +483,10 @@ struct TerminalNavigationMenu: View {
     }
 
     /// The menu's width in `available` points: 16 points clear of each side, at least 280 points (three tiles of a
-    /// grid a row) and at most 420 (five).
+    /// grid a row) and at most 340 (four), the share of a big phone's screen the menu took before it grew with the
+    /// screen, which the user preferred.
     static func width(available: CGFloat) -> CGFloat {
-        min(420, max(280, available - 32))
+        min(340, max(280, available - 32))
     }
 
     private var width: CGFloat { Self.width(available: availableWidth) }
