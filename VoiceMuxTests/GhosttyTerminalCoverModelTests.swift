@@ -100,4 +100,22 @@ final class GhosttyTerminalCoverModelTests: XCTestCase {
         XCTAssertEqual(model(keyboard: 209, chrome: toolbar, home: 21, toolbar: toolbar).coverHeight, 188)
         XCTAssertEqual(model(keyboard: 209, chrome: 98, home: 21, toolbar: toolbar).coverHeight, 234)
     }
+
+    /// With the keyboard down the position bar runs in the home indicator's inset, below the toolbar, 21 points up
+    /// from the screen's foot; with none, 4 points up.
+    func testThePositionBarRunsAtTheScreensFootWithTheKeyboardDown() {
+        let toolbarOnly = model(chrome: portraitToolbar, dock: dock)
+        XCTAssertEqual(toolbarOnly.positionBarBottom, toolbarOnly.terminalBottomInset - 21)
+        XCTAssertGreaterThan(toolbarOnly.positionBarBottom, toolbarOnly.terminalBottomInset - portraitHomeIndicator)
+        let noHomeIndicator = model(chrome: portraitToolbar, home: 0, dock: dock)
+        XCTAssertEqual(noHomeIndicator.positionBarBottom, noHomeIndicator.terminalBottomInset - 4)
+    }
+
+    /// With the keyboard up, the terminal's or the composer's, the position bar runs along the keyboard's top
+    /// edge, below the chrome riding on it.
+    func testThePositionBarRunsAlongTheKeyboardsTopEdge() {
+        let typing = model(keyboard: 336, chrome: 120, dock: dock)
+        XCTAssertEqual(typing.positionBarBottom, typing.terminalBottomInset - 336)
+        XCTAssertLessThan(typing.positionBarBottom, 0, "the bar runs below the terminal's bottom edge, behind the keyboard")
+    }
 }

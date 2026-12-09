@@ -56,6 +56,28 @@ struct GhosttyTerminalCoverModel: Equatable {
         max(0, max(softwareKeyboardOverlapHeight, homeIndicatorHeight) + bottomChromeHeight - terminalBottomInset)
     }
 
+    /// Where a wide terminal's position bar runs, in points from the terminal's bottom edge down to the bar's
+    /// bottom edge (negative is above it), at the screen's foot like iOS's own scroll indicators, never over the
+    /// terminal's rows: along the keyboard's top edge while one is up, the bottom of what the screen shows, under
+    /// the composer or the toolbar; else in the home indicator's inset, under the toolbar and over the home
+    /// indicator's own bar, or just off the screen's bottom edge where there is no home indicator.
+    var positionBarBottom: CGFloat {
+        if softwareKeyboardOverlapHeight > 0 {
+            return terminalBottomInset - softwareKeyboardOverlapHeight - Self.positionBarKeyboardGap
+        }
+        return terminalBottomInset - Self.positionBarFootMargin(homeIndicatorHeight: homeIndicatorHeight)
+    }
+
+    /// The gap between the position bar and the keyboard's top edge: none, as the toolbar's keys stand 2 points
+    /// above it with the keyboard up, the bar's height.
+    static let positionBarKeyboardGap: CGFloat = 0
+
+    /// The position bar's bottom edge above the screen's: over the home indicator's own bar, which stands about 8
+    /// points up and 5 tall, by the same again; 4 points where there is no home indicator.
+    static func positionBarFootMargin(homeIndicatorHeight: CGFloat) -> CGFloat {
+        homeIndicatorHeight > 0 ? max(4, homeIndicatorHeight - 13) : 4
+    }
+
     /// What covers the terminal for a full-screen program's rows (`TmuxScreenModel.noteBottomCover`): the cover
     /// less the agent's bar's clear top margin when the bar rides on the chrome's top, as it does with the keyboard
     /// up. A program's rows end `toolbarTopPadding` below the chrome's top edge (`TmuxClientSizePolicy.altRows`); the

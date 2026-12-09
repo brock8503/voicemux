@@ -401,6 +401,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                                 }
                             ),
                             coverHeight: paneCover,
+                            positionBarBottom: terminalCover.positionBarBottom,
                             widthFactor: presentation.terminalWidthFactor,
                             horizontalPan: horizontalPan
                         )
@@ -554,6 +555,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                                     terminalTheme: presentation.terminalTheme,
                                     onTap: handleKeptTerminalTap,
                                     coverHeight: paneCover,
+                                    positionBarBottom: terminalCover.positionBarBottom,
                                     widthFactor: presentation.terminalWidthFactor,
                                     horizontalPan: horizontalPan
                                 )

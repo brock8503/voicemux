@@ -37,6 +37,9 @@ struct GhosttyCompositeViewportView: View {
     /// How far the keyboard and the composer cover this screen's terminal above its bottom edge, for the panes'
     /// slide (`GhosttyTerminalCoverModel.paneCover`).
     var coverHeight: CGFloat = 0
+    /// Where the wide terminal's position bar runs below the terminal's bottom edge
+    /// (`GhosttyTerminalCoverModel.positionBarBottom`).
+    var positionBarBottom: CGFloat = 0
     /// The terminal width setting's factor: how many screens wide the panes may lay out before they are fitted.
     var widthFactor: CGFloat = 1
     /// The screen's pan of a terminal wider than the screen; nil leaves the viewport a pan of its own, at rest.
@@ -61,6 +64,7 @@ struct GhosttyCompositeViewportView: View {
             submitMouseScroll: submitMouseScroll,
             selectionSource: selectionSource,
             coverHeight: coverHeight,
+            positionBarBottom: positionBarBottom,
             widthFactor: widthFactor,
             horizontalPan: horizontalPan
         )
@@ -75,8 +79,9 @@ struct GhosttyKeptTerminalView: View {
     let terminal: GhosttyKeptTerminal
     let terminalTheme: TerminalTheme
     let onTap: (_ shouldShowKeyboard: Bool) -> Void
-    /// The screen's cover, as for its own viewport (`GhosttyCompositeViewportView.coverHeight`).
+    /// The screen's cover and position bar, as for its own viewport (`GhosttyCompositeViewportView.coverHeight`).
     var coverHeight: CGFloat = 0
+    var positionBarBottom: CGFloat = 0
     /// The screen's width factor and pan, as for its own viewport, so the kept panes sit where the live ones did.
     var widthFactor: CGFloat = 1
     var horizontalPan: GhosttyTerminalHorizontalPan? = nil
@@ -97,6 +102,7 @@ struct GhosttyKeptTerminalView: View {
             submitMouseScroll: nil,
             selectionSource: nil,
             coverHeight: coverHeight,
+            positionBarBottom: positionBarBottom,
             widthFactor: widthFactor,
             horizontalPan: horizontalPan,
             reclaimsSurfaces: true
@@ -126,6 +132,7 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
     let submitMouseScroll: ((UUID, GhosttySurfaceMouseScrollEvent) -> GhosttyMouseInputSubmissionOutcome)?
     let selectionSource: GhosttyTerminalSelectionSource?
     let coverHeight: CGFloat
+    let positionBarBottom: CGFloat
     let widthFactor: CGFloat
     let horizontalPan: GhosttyTerminalHorizontalPan?
     /// Takes back pane views another viewport removes while handing them over, as the kept terminal's panes
@@ -165,6 +172,7 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
             selectionSource: selectionSource
         )
         view.coverHeight = coverHeight
+        view.positionBarBottom = positionBarBottom
     }
 
     static func dismantleUIView(
@@ -186,6 +194,13 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     /// This screen's cover over its terminal (`GhosttyCompositeViewportView.coverHeight`). The panes slide as soon
     /// as it changes, in the same update as the screen takes the keyboard's end frame, rather than at the next
     /// layout pass; their frames don't change with it.
+    /// Where the position bar runs below the bounds' bottom edge (`GhosttyCompositeViewportView.positionBarBottom`).
+    var positionBarBottom: CGFloat = 0 {
+        didSet {
+            guard positionBarBottom != oldValue else { return }
+            placePanIndicator()
+        }
+    }
     var coverHeight: CGFloat = 0 {
         didSet {
             guard coverHeight != oldValue else { return }
@@ -588,16 +603,16 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         }
         guard horizontalPan.offset != indicatedPanOffset else { return }
         indicatedPanOffset = horizontalPan.offset
-        panIndicator.show(shown: horizontalPan.shownFraction(viewWidth: bounds.width), widthFactor: widthFactor)
+        panIndicator.show(shown: horizontalPan.shownFraction(viewWidth: bounds.width))
     }
 
-    /// The bar sits just above the cover, inset like the toolbars, and rises and falls with it.
+    /// The bar runs at the screen's foot, below the bounds (`positionBarBottom`), inset like the toolbars.
     private func placePanIndicator() {
         let inset: CGFloat = 16
         let height = GhosttyHorizontalPanIndicatorView.height
         panIndicator.frame = CGRect(
             x: bounds.minX + inset,
-            y: bounds.maxY - coverHeight - 12 - height,
+            y: bounds.maxY + positionBarBottom - height,
             width: max(0, bounds.width - 2 * inset),
             height: height
         )

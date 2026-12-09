@@ -275,28 +275,45 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertEqual(after.offset, before.offset, accuracy: 1, "the reconnect moved the pan from \(before) to \(after)")
     }
 
-    /// Panning shows the position bar, and it fades away once the window rests.
+    /// Panning shows the position bar at the screen's foot, in the home indicator's inset below the toolbar and
+    /// never over the terminal's rows, and it fades away once the window rests.
     @MainActor
-    func testThePositionBarShowsWhilePanningThenFades() throws {
+    func testThePositionBarShowsAtTheScreensFootWhilePanningThenFades() throws {
         launch(widthPercent: 150)
         _ = try waitForPan { $0.maxOffset > 0 }
-        let bar = element("terminal.pan.indicator")
+        let bar = try XCTUnwrap(panUntilThePositionBarShows(), "the position bar didn't show while panning")
+        attachScreenshot("position-bar")
 
-        // The bar stays for under a second after the pan changes, and a lookup under load can take that long,
-        // so the drags alternate until one is followed by a sighting of the bar.
-        var seen = false
-        for attempt in 0..<6 where !seen {
-            let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
-            let dx: CGFloat = attempt.isMultiple(of: 2) ? -100 : 100
-            start.press(
-                forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: 0)),
-                withVelocity: .slow, thenHoldForDuration: 0
-            )
-            seen = bar.exists
-            if seen { attachScreenshot("position-bar") }
-        }
-        XCTAssertTrue(seen, "the position bar didn't show while panning")
-        XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "the position bar didn't fade away")
+        let window = app.windows.firstMatch.frame
+        let toolbar = element("terminal.toolbar-key.0").frame
+        XCTAssertLessThanOrEqual(bar.maxY, window.maxY, "the bar runs off the screen: \(bar)")
+        XCTAssertGreaterThanOrEqual(bar.minY, window.maxY - 34, "the bar isn't at the screen's foot: \(bar) in \(window)")
+        XCTAssertGreaterThanOrEqual(bar.minY, toolbar.maxY - 0.5, "the bar runs over the toolbar: \(bar), toolbar \(toolbar)")
+        XCTAssertTrue(
+            element("terminal.pan.indicator").waitForNonExistence(timeout: 5), "the position bar didn't fade away"
+        )
+    }
+
+    /// With the keyboard up the screen's foot is the keyboard: the bar runs along its top edge, under the toolbar.
+    @MainActor
+    func testWithTheKeyboardUpThePositionBarRunsAlongTheKeyboardsTop() throws {
+        launch(widthPercent: 150)
+        _ = try waitForPan { $0.maxOffset > 0 }
+        showKeyboard()
+        continuePastKeyboardTutorial()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let bar = try XCTUnwrap(panUntilThePositionBarShows(), "the position bar didn't show while panning")
+        attachScreenshot("position-bar-keyboard-up")
+
+        let keyboard = app.keyboards.firstMatch.frame
+        let toolbar = element("terminal.toolbar-key.0").frame
+        // The keyboard element's top is 17 points under the keyboard's own top on iOS 26 in portrait
+        // (`ComposerLayoutChecker.keyboardFrameOffset`).
+        XCTAssertLessThanOrEqual(bar.maxY, keyboard.minY + 0.5, "the bar runs over the keyboard: \(bar), \(keyboard)")
+        XCTAssertGreaterThanOrEqual(
+            bar.maxY, keyboard.minY - 17 - 2, "the bar isn't on the keyboard's top edge: \(bar), \(keyboard)"
+        )
+        XCTAssertGreaterThanOrEqual(bar.minY, toolbar.maxY - 0.5, "the bar runs over the toolbar: \(bar), toolbar \(toolbar)")
     }
 
     /// Settings' slider widens the terminal that is open: at its far end the label reads 200% and twice the
@@ -446,6 +463,24 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
             cursorX = try readCursorX()
         }
         return (pan, cursorX)
+    }
+
+    /// Drags sideways until the position bar is seen, and returns its frame then; nil if it never shows. The bar
+    /// stays for under a second after the pan changes, and a lookup under load can take that long, so the drags
+    /// alternate until one is followed by a sighting of the bar.
+    @MainActor
+    private func panUntilThePositionBarShows() -> CGRect? {
+        let bar = element("terminal.pan.indicator")
+        for attempt in 0..<6 {
+            let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            let dx: CGFloat = attempt.isMultiple(of: 2) ? -100 : 100
+            start.press(
+                forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: 0)),
+                withVelocity: .slow, thenHoldForDuration: 0
+            )
+            if bar.exists { return bar.frame }
+        }
+        return nil
     }
 
     private func element(_ identifier: String) -> XCUIElement {

@@ -17,9 +17,4 @@ final class GhosttyHorizontalPanIndicatorTests: XCTestCase {
         )
         XCTAssertEqual(thumb, CGRect(x: 120, y: 5, width: 100, height: 3))
     }
-
-    func testTheLabelIsTheWidthAsAWholePercent() {
-        XCTAssertEqual(GhosttyHorizontalPanIndicatorView.label(widthFactor: 1.5), "150%")
-        XCTAssertEqual(GhosttyHorizontalPanIndicatorView.label(widthFactor: 1.2349), "123%")
-    }
 }

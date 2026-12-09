@@ -1,17 +1,15 @@
 import UIKit
 
-/// The thin bar over a wide terminal's bottom edge that shows where the window is panned to while it moves: a
-/// track the width of the screen, a thumb over the part the window shows, and the terminal width setting at the
-/// right end. It never takes touches.
+/// The thin bar at the screen's foot that shows where a wide terminal's window is panned to while it moves, as
+/// iOS's own scroll indicators do: a track the width of the screen and a thumb over the part the window shows.
+/// It never takes touches.
 final class GhosttyHorizontalPanIndicatorView: UIView {
     /// How long the bar stays after the pan last changed.
     static let fadeDelay: TimeInterval = 0.8
     /// How long the bar takes to fade away once it is due.
     static let fadeDuration: TimeInterval = 0.3
-    static let trackHeight: CGFloat = 3
-    static let labelHeight: CGFloat = 14
-    static let labelGap: CGFloat = 4
-    static var height: CGFloat { labelHeight + labelGap + trackHeight }
+    static let trackHeight: CGFloat = 2
+    static var height: CGFloat { trackHeight }
 
     /// The thumb over the part of the track, from 0 to 1, the window shows.
     static func thumbFrame(track: CGRect, shown: ClosedRange<CGFloat>) -> CGRect {
@@ -23,14 +21,8 @@ final class GhosttyHorizontalPanIndicatorView: UIView {
         )
     }
 
-    /// The terminal width setting as a whole percent, such as "150%".
-    static func label(widthFactor: CGFloat) -> String {
-        "\(Int((widthFactor * 100).rounded()))%"
-    }
-
     private let trackLayer = CALayer()
     private let thumbLayer = CALayer()
-    private let label = UILabel()
     private var shown: ClosedRange<CGFloat> = 0...1
     private var fadeWork: DispatchWorkItem?
 
@@ -41,9 +33,6 @@ final class GhosttyHorizontalPanIndicatorView: UIView {
         alpha = 0
         layer.addSublayer(trackLayer)
         layer.addSublayer(thumbLayer)
-        label.font = VoiceMuxFont.uiFixed(11)
-        label.textAlignment = .right
-        addSubview(label)
         trackLayer.cornerRadius = Self.trackHeight / 2
         thumbLayer.cornerRadius = Self.trackHeight / 2
         updateColors()
@@ -55,10 +44,9 @@ final class GhosttyHorizontalPanIndicatorView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// Shows the bar at full opacity for this part of the window and this width, and fades it after the delay.
-    func show(shown: ClosedRange<CGFloat>, widthFactor: CGFloat) {
+    /// Shows the bar at full opacity for this part of the window, and fades it after the delay.
+    func show(shown: ClosedRange<CGFloat>) {
         self.shown = shown
-        label.text = Self.label(widthFactor: widthFactor)
         setNeedsLayout()
         layoutIfNeeded()
         fadeWork?.cancel()
@@ -96,7 +84,6 @@ final class GhosttyHorizontalPanIndicatorView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let track = CGRect(x: 0, y: bounds.height - Self.trackHeight, width: bounds.width, height: Self.trackHeight)
-        label.frame = CGRect(x: 0, y: 0, width: bounds.width, height: Self.labelHeight)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         trackLayer.frame = track
@@ -111,7 +98,6 @@ final class GhosttyHorizontalPanIndicatorView: UIView {
         isAccessibilityElement = accessible
         accessibilityIdentifier = accessible ? "terminal.pan.indicator" : nil
         accessibilityLabel = accessible ? "Terminal position" : nil
-        accessibilityValue = accessible ? label.text : nil
 #endif
     }
 
@@ -119,6 +105,5 @@ final class GhosttyHorizontalPanIndicatorView: UIView {
     private func updateColors() {
         trackLayer.backgroundColor = ComposerKeyboardColors.hairline.resolvedColor(with: traitCollection).cgColor
         thumbLayer.backgroundColor = ComposerKeyboardColors.ink.withAlphaComponent(0.6).resolvedColor(with: traitCollection).cgColor
-        label.textColor = ComposerKeyboardColors.ink.withAlphaComponent(0.6)
     }
 }
