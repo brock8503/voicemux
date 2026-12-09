@@ -1242,6 +1242,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         }
     }
 
+    /// Whether a drag off both rails scrolls this pane's history while the window pans sideways: over a terminal
+    /// wider than the screen (`GhosttySurfacePanGesture.axis(forTranslation:currentAxis:allowsDiagonal:)`).
+    var allowsDiagonalScroll = false
+
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer === physicsScrollView.panGestureRecognizer else { return true }
         guard surface?.scrollRoute != .viewport else { return false }
@@ -1249,7 +1253,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         let pan = physicsScrollView.panGestureRecognizer
         return GhosttySurfacePanGesture.routeForwardingScrollShouldBegin(
             forVelocity: pan.velocity(in: self),
-            translation: pan.translation(in: self)
+            translation: pan.translation(in: self),
+            allowsDiagonal: allowsDiagonalScroll
         )
     }
 

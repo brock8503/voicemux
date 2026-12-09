@@ -804,10 +804,12 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             linesView.frame = CGRect(origin: fitted.origin, size: fitted.canvasSize)
             linesView.update(lines: projection.paneLines, layout: fitted, inks: inks)
             placeOutline(layout: fitted, color: inks.focus)
+            let allowsDiagonalScroll = GhosttySurfacePanGesture.horizontalDragPans(widthFactor: widthFactor)
             for pane in projection.panes {
                 guard let visibleFrame = pane.visibleFrame,
                       let container = containersBySurfaceID[pane.id]
                 else { continue }
+                container.allowsDiagonalScroll = allowsDiagonalScroll
                 // The agent's highlight outlines panes with this same `frame(for:)`
                 // (`AgentHighlightViewportAnchors`); keep the two on one layout.
                 var targetFrame = layout.frame(for: visibleFrame)
@@ -1443,17 +1445,20 @@ private final class GhosttyCompositeViewportContainerView: UIView,
 
         let translation = recognizer.translation(in: self)
         let wasLocked = activePanAxis != nil
+        let pans = GhosttySurfacePanGesture.horizontalDragPans(widthFactor: widthFactor)
         activePanAxis = GhosttySurfacePanGesture.axis(
             forTranslation: translation,
-            currentAxis: activePanAxis
+            currentAxis: activePanAxis,
+            allowsDiagonal: pans
         )
-        guard activePanAxis == .horizontal else { return }
-        if GhosttySurfacePanGesture.horizontalDragPans(widthFactor: widthFactor) {
+        guard activePanAxis == .horizontal || activePanAxis == .both else { return }
+        if pans {
             // A wide window pans by the finger's movement since the last change, one to one and past an end by a
-            // rubber band, and the drag never scrolls the pane's history once it is sideways. It takes one finger
-            // (`maximumNumberOfTouches`), and never begins during a pinch.
+            // rubber band. It takes one finger (`maximumNumberOfTouches`), and never begins during a pinch. On the
+            // sideways rail the drag never scrolls the pane's history; off both rails the pane's own scroll takes
+            // the drag's rise and fall meanwhile, with its own momentum, as a map pans.
             if !wasLocked {
-                container.cancelVerticalScrollForHorizontalPan()
+                if activePanAxis == .horizontal { container.cancelVerticalScrollForHorizontalPan() }
                 horizontalPan.beginDrag(viewWidth: bounds.width)
             }
             horizontalPan.drag(by: translation.x, at: CACurrentMediaTime())

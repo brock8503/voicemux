@@ -197,9 +197,68 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertEqual(pan.offset, 0, "the window panned at 100%: \(pan)")
     }
 
-    /// A drag that starts down the history and drifts sideways scrolls the history and doesn't pan.
+    /// Over 100% a diagonal drag moves the terminal both ways at once, as a map pans: it pans the window sideways
+    /// and scrolls the pane's history, and never switches windows though there is another to go to.
     @MainActor
-    func testADiagonalDragInTheHistoryDoesNotPan() throws {
+    func testADiagonalDragPansAndScrollsTheHistoryTogether() throws {
+        launch(widthPercent: 150, windows: 2, scrollback: 300)
+        let title = app.buttons["terminal.navigation.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        _ = try waitForPan { $0.maxOffset > 0 }
+        let before = try scrollIntoHistory()
+
+        let frame = terminal.frame
+        let from = CGPoint(x: frame.minX + frame.width * 0.7, y: frame.minY + frame.height * 0.3)
+        try TouchPath.play(from: from, [
+            .move(to: CGPoint(x: from.x - 150, y: from.y + 150), over: 0.8), .hold(0.4),
+        ])
+        let pan = try waitForRestingPan()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let after = try readScrollPosition()
+        attachScreenshot("diagonal-drag")
+        XCTAssertGreaterThan(pan.offset, 50, "the diagonal drag didn't pan: \(pan)")
+        XCTAssertGreaterThan(rowsAboveTheBottom(after), rowsAboveTheBottom(before), "the diagonal drag didn't scroll the history: \(before) to \(after)")
+        XCTAssertTrue(title.label.hasSuffix("window-0"), "the diagonal drag switched windows: \(title.label)")
+    }
+
+    /// A diagonal flick glides on both ways after the finger lifts, each way with its own momentum: the same
+    /// diagonal drag held at its end moves the window and the history about as far as the finger, and flicked moves
+    /// both much further; the window rests within its width.
+    @MainActor
+    func testADiagonalFlickGlidesOnBothAxes() throws {
+        launch(widthPercent: 200, scrollback: 300)
+        let range = try waitForPan { $0.maxOffset > 0 }
+        _ = try scrollIntoHistory()
+        let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.25))
+        /// How far the drag moved the window and the history, once both rest.
+        func moved(_ velocity: XCUIGestureVelocity, hold: TimeInterval) throws -> (pan: CGFloat, rows: Int) {
+            let pan = try waitForRestingPan(), rows = rowsAboveTheBottom(try readScrollPosition())
+            start.press(
+                forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -100, dy: 100)),
+                withVelocity: velocity, thenHoldForDuration: hold
+            )
+            let rested = try waitForRestingPan()
+            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+            return (rested.offset - pan.offset, rowsAboveTheBottom(try readScrollPosition()) - rows)
+        }
+
+        let held = try moved(.slow, hold: 0.5)
+        XCTAssertGreaterThan(held.pan, 50, "the held diagonal drag didn't pan: \(held)")
+        XCTAssertGreaterThan(held.rows, 0, "the held diagonal drag didn't scroll the history: \(held)")
+        let flicked = try moved(.fast, hold: 0)
+        let rested = try readPan()
+        attachScreenshot("diagonal-flick")
+        XCTAssertGreaterThan(flicked.pan, held.pan * 1.5, "the window didn't glide on: held \(held), flicked \(flicked)")
+        XCTAssertGreaterThan(
+            Double(flicked.rows), Double(held.rows) * 1.5, "the history didn't scroll on: held \(held), flicked \(flicked)"
+        )
+        XCTAssertLessThanOrEqual(rested.offset, range.maxOffset, "the window rested past its right end: \(rested)")
+    }
+
+    /// A drag down the history that drifts a little sideways keeps to the vertical rail: it scrolls the history
+    /// and doesn't pan.
+    @MainActor
+    func testANearlyVerticalDragInTheHistoryDoesNotPan() throws {
         launch(widthPercent: 200, scrollback: 300)
         _ = try waitForPan { $0.maxOffset > 0 }
         let before = try scrollIntoHistory()
@@ -214,7 +273,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
         let after = try readScrollPosition()
         let pan = try readPan()
-        attachScreenshot("diagonal-drag-in-the-history")
+        attachScreenshot("nearly-vertical-drag-in-the-history")
         XCTAssertNotEqual(after, before, "the mostly vertical drag didn't scroll the history")
         XCTAssertEqual(pan.offset, 0, "the mostly vertical drag panned: \(pan)")
     }
@@ -702,6 +761,11 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
     }
 
     private var terminal: XCUIElement { app.otherElements["terminal.screen"].firstMatch }
+
+    /// The rows above the bottom in a `terminal.scroll.position` value: how far up the history the pane is.
+    private func rowsAboveTheBottom(_ position: String) -> Int {
+        position.split(separator: "/").first.flatMap { Int($0) } ?? 0
+    }
 
     /// `terminal.scroll.position`: where the pane is scrolled, "<rows above the bottom>/<rows>|<top row>".
     @MainActor
