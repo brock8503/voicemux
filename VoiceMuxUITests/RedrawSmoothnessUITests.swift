@@ -623,6 +623,31 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         }
     }
 
+    /// A first switch to the hidden pane of a zoomed window whose shell is at its prompt: tmux widens the pane for the
+    /// switch, and a shell doesn't reprint for that, so no hold over the pane waits for a reprint. Each ends within
+    /// 150 ms; the switch's hold waited a second for a reprint that never came, on a phone.
+    @MainActor
+    func testASwitchToAShellsHiddenPaneEndsItsHoldsQuickly() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
+        launch(redraw: "", panes: [0, 1])
+        let mark = try eventMark()
+        goToPane(at: 1)
+        _ = try waitForEvent("redraw.settled", since: mark, where: { $0["pane"] == "1" }, timeout: 10)
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        let events = try readEvents(since: mark)
+        XCTAssertTrue(
+            events.contains { $0.name == "pane.resized" && $0["pane"] == "1" }, "tmux didn't widen the pane for the switch"
+        )
+        let holds = events.filter { $0.name == "redraw.settled" && $0["pane"] == "1" }
+        for hold in holds {
+            let duration = Int(hold["duration_ms"] ?? "") ?? .max
+            XCTAssertLessThan(
+                duration, 150,
+                "a \(hold["cause"] ?? "?") hold over the pane ended \(hold["ended"] ?? "?") after \(duration) ms"
+            )
+        }
+    }
+
     /// A Go to on the hidden pane of another, zoomed window shows that pane and no other: the window's active pane
     /// before it never shows on the way. The app selected the window first and its pane after, so tmux showed the
     /// window with its old active pane, under its own hold, a round trip before the chosen one.

@@ -260,6 +260,17 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertTrue(tmux.answer("list-windows -F '#{window_id} #{window_zoomed_flag} '").contains("@1 0 \n"))
     }
 
+    /// A pane runs the program its redraws model, as tmux names it, so the app tells a shell from a program that
+    /// reprints: pi for rulers, Claude Code for Ink, a shell otherwise; a pane given its own program runs that.
+    func testAPaneRunsTheProgramItsRedrawsModel() {
+        XCTAssertEqual(server().paneCommand(of: 0), "zsh")
+        XCTAssertEqual(redrawingServer("rulers=800").paneCommand(of: 1), "pi")
+        XCTAssertEqual(redrawingServer("ink_live=12").paneCommand(of: 0), "claude")
+        var given = redrawingServer("ink_live=12")
+        given.paneCommands = [4: "vim"]
+        XCTAssertEqual(given.paneCommand(of: 4), "vim")
+    }
+
     // MARK: Redraws
 
     /// A server that follows the client's size, with each pane's `lines` lines printed.

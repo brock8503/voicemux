@@ -174,9 +174,24 @@ final class GhosttyManagedSurface {
     private var redrawSettleTimer: DispatchWorkItem?
     /// The hold's next terminal change is the pane taking tmux's new size (`beginRedrawSettleForTmuxSize`).
     private var awaitsResizeChange = false
+    /// That change is the pane taking tmux's size for a switch to a pane whose program won't reprint: the switch's
+    /// hold ends soon after it (`GhosttyRedrawSettle.noteSwitchSize`).
+    private var resizeChangeEndsSwitch = false
     /// When tmux last gave the pane a new size while it wasn't on screen, and its program hasn't been heard from
     /// since (`noteTmuxSizeOffScreen`): a switch to the pane right after waits for its reprint.
     private var offScreenResizeAt: ContinuousClock.Instant?
+    /// When a switch to the pane began its hold before tmux's size for the switch reached the pane: the next size,
+    /// within `burstCap`, is that one (a zoomed window's hidden pane widened), which a slow link brings after the
+    /// switch's hold has ended (`beginRedrawSettleForTmuxSize`).
+    private var switchedAt: ContinuousClock.Instant?
+    /// Whether a switch to the pane waits for its program's reprint at the size tmux gives it for the switch.
+    private(set) var switchReprint = GhosttySwitchReprintPolicy()
+    /// The pane's foreground program, as tmux names it: a shell's switches don't wait for a reprint, and a new
+    /// program forgets whether the old one reprinted (`GhosttySwitchReprintPolicy`).
+    var foregroundProgram: String? {
+        get { switchReprint.program }
+        set { switchReprint.noteProgram(newValue) }
+    }
     /// For Instruments: each redraw hold, from its frame taken to its release, next to Ghostty's frame signposts.
     private static let signposter = OSSignposter(subsystem: "io.github.brock8503.voicemux", category: .pointsOfInterest)
     private var redrawHoldSignpost: OSSignpostIntervalState?
@@ -393,6 +408,10 @@ final class GhosttyManagedSurface {
             // The pane's own resize isn't the reprint (`beginRedrawSettleForTmuxSize`).
             if awaitsResizeChange {
                 awaitsResizeChange = false
+                if resizeChangeEndsSwitch {
+                    resizeChangeEndsSwitch = false
+                    redrawSettle.noteSwitchSize(at: .now)
+                }
             } else {
                 redrawSettle.noteOutput(at: .now)
             }
@@ -476,13 +495,17 @@ final class GhosttyManagedSurface {
         frame: () -> CGImage?
     ) {
         guard isSceneActive else { return }
-        let awaitsReprint = cause == .paneSwitch && offScreenResizeAt.map {
-            now - $0 < GhosttyRedrawSettle.switchOutputWait
-        } == true
-        if cause == .paneSwitch { offScreenResizeAt = nil }
+        let resizedForSwitch = offScreenResizeAt.map { now - $0 < GhosttyRedrawSettle.switchOutputWait } == true
+        let awaitsReprint = cause == .paneSwitch && resizedForSwitch
+            && switchReprint.awaitsReprint(isOnAlternateScreen: isOnAlternateScreen)
+        if cause == .paneSwitch {
+            offScreenResizeAt = nil
+            switchedAt = resizedForSwitch ? nil : now
+        }
         if !redrawSettle.isHolding {
             guard let frame = frame() else { return }
             awaitsResizeChange = false
+            resizeChangeEndsSwitch = false
             redrawSettleFrame = frame
             // The tall grid's travel and rest place the held frame: they stay until it goes (`thawGridScroll`).
             gridScroll.freeze()
@@ -494,6 +517,12 @@ final class GhosttyManagedSurface {
         redrawSettle.begin(
             cause, at: now, isSceneActive: isSceneActive, awaitsLayout: awaitsLayout, awaitsReprint: awaitsReprint
         )
+        // The pane's terminal takes the size tmux gave it off screen next, unless it already has: the switch's hold
+        // over a pane that won't reprint ends soon after.
+        if cause == .paneSwitch, resizedForSwitch, !awaitsReprint, redrawSettle.holdCause == .paneSwitch {
+            awaitsResizeChange = true
+            resizeChangeEndsSwitch = true
+        }
         scheduleRedrawSettle()
     }
 
@@ -546,9 +575,23 @@ final class GhosttyManagedSurface {
     /// The terminal takes the size on the controller's queue, which reports it as a change of the pane after the
     /// topology that brought the size here. That change is the pane's own resize, not the program's reprint, so
     /// the next change a hold here sees isn't counted as output.
+    ///
+    /// The size a switch brought, to a pane whose program won't reprint for it, holds nothing more: Ghostty rewraps
+    /// the rows itself, and a hold would only wait for a reprint that never comes.
     func beginRedrawSettleForTmuxSize(isSceneActive: Bool = true, frame: () -> CGImage?) {
         guard isSceneActive else { return }
-        if redrawSettle.isHolding, redrawSettle.rearm(at: .now) {
+        let now = ContinuousClock.now
+        let isSwitchSize = switchedAt.map { now - $0 < GhosttyRedrawSettle.burstCap } == true
+        switchedAt = nil
+        let switchAwaitsReprint = switchReprint.awaitsReprint(isOnAlternateScreen: isOnAlternateScreen)
+        if isSwitchSize, !switchAwaitsReprint, !redrawSettle.isHolding || redrawSettle.holdCause == .paneSwitch {
+            if redrawSettle.holdCause == .paneSwitch {
+                awaitsResizeChange = true
+                resizeChangeEndsSwitch = true
+            }
+            return
+        }
+        if redrawSettle.isHolding, redrawSettle.rearm(at: now, switchAwaitsReprint: switchAwaitsReprint) {
             awaitsResizeChange = true
             scheduleRedrawSettle()
             return
@@ -621,12 +664,14 @@ final class GhosttyManagedSurface {
             releaseHeldAnchor(reason: summary.ending.rawValue)
         }
         awaitsResizeChange = false
+        resizeChangeEndsSwitch = false
         redrawSettleTimer?.cancel()
         redrawSettleTimer = nil
         redrawSettleEndsWithCut = summary.cutsAway
         redrawSettleFrame = nil
         onRedrawSettleChange?()
         thawGridScroll()
+        switchReprint.noteHoldEnded(summary)
         onRedrawSettled?(summary)
         endRedrawHoldSignpost("ended=\(summary.ending.rawValue) outputs=\(summary.outputs)")
     }

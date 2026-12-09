@@ -50,6 +50,9 @@ struct GhosttyRedrawSettle {
         case synced
         /// The hold reached `cap` still awaiting tmux's layout at the size the app sent (`begin(awaitsLayout:)`).
         case awaitingLayout = "awaiting_layout"
+        /// A switch's hold over a pane whose program won't reprint ended once the pane took tmux's size for the
+        /// switch (`noteSwitchSize`): Ghostty rewrapped its rows, and nothing more is coming.
+        case sized
     }
 
     struct Summary: Equatable {
@@ -62,6 +65,10 @@ struct GhosttyRedrawSettle {
         var firstOutput: Duration? = nil
         /// When the hold began, which a later resize during it doesn't move.
         let start: ContinuousClock.Instant
+        /// Whether the hold waited for the program's reprint at a size tmux gave the pane: a `resize` hold, or a
+        /// `paneSwitch` hold over a pane tmux resized for the switch. Its ending tells whether the program reprints
+        /// for a resize (`GhosttySwitchReprintPolicy.noteHoldEnded`).
+        var awaitedResizeReprint = false
 
         /// Whether the frame is cut away rather than crossfaded: a held place's search set the position under it, or
         /// input ended a search's hold, where the frame may show another position than the live terminal (a look's
@@ -123,6 +130,9 @@ struct GhosttyRedrawSettle {
     private var placeBy: ContinuousClock.Instant?
     /// When the program's synchronized update ended with the reprint: the hold ends `placeDelay` after it.
     private var syncedAt: ContinuousClock.Instant?
+    /// When a switch's hold that doesn't wait for the reprint saw the pane take tmux's size for the switch: the hold
+    /// ends `placeDelay` after it, once the renderer has drawn the rows at that size (`noteSwitchSize`).
+    private var sizedAt: ContinuousClock.Instant?
     /// Whether the reprint's clear has reached the hold: a `clear` hold starts with it, and a `resize` hold gets it
     /// from the clear the program's reprint begins with (`noteClear`). Until then the program draws at the old size
     /// (a spinner, say, before tmux's size arrives or while the program waits to reprint), and its updates' ends
@@ -180,7 +190,8 @@ struct GhosttyRedrawSettle {
         guard waitsForReprint else {
             if let placeBy { return placedAt.map { $0 + Self.placeDelay } ?? placeBy }
             if let placedAt { return min(placedAt + Self.placeDelay, start + Self.shortCap) }
-            return min(lastActivity + Self.quietWindow, start + Self.shortCap)
+            let quiet = min(lastActivity + Self.quietWindow, start + Self.shortCap)
+            return sizedAt.map { min(quiet, $0 + Self.placeDelay) } ?? quiet
         }
         if awaitsLayout {
             let layoutBy = (layoutAwaitedSince ?? capsFrom) + Self.layoutWait
@@ -246,6 +257,7 @@ struct GhosttyRedrawSettle {
         firstOutput = nil
         placedAt = nil
         placeBy = nil
+        sizedAt = nil
         if cause == .paneSwitch, awaitsReprint { awaitSwitchReprint() }
         return true
     }
@@ -263,11 +275,15 @@ struct GhosttyRedrawSettle {
     /// no output seen, and waits `firstOutputWait` from now for the reprint, which the program starts only once it
     /// has the size. Output before it (a frame of the old screen, or the pane's own resize) isn't the reprint. The
     /// hold keeps its start, so its caps still count from there. A `paneSwitch` hold that didn't wait for the reprint
-    /// does from now: the size is the arriving pane's, come after the switch. False, and nothing changes, for an
-    /// `anchorSearch` hold or when none is held.
+    /// does from now: the size is the arriving pane's, come after the switch, unless `switchAwaitsReprint` is false
+    /// (the pane's program won't reprint for it, `GhosttySwitchReprintPolicy`). False, and nothing changes, for an
+    /// `anchorSearch` hold, a `paneSwitch` hold that doesn't wait for the reprint, or when none is held.
     @discardableResult
-    mutating func rearm(at now: ContinuousClock.Instant) -> Bool {
-        if start != nil, cause == .paneSwitch, !awaitsSwitchReprint { awaitSwitchReprint() }
+    mutating func rearm(at now: ContinuousClock.Instant, switchAwaitsReprint: Bool = true) -> Bool {
+        if start != nil, cause == .paneSwitch, !awaitsSwitchReprint {
+            guard switchAwaitsReprint else { return false }
+            awaitSwitchReprint()
+        }
         guard start != nil, waitsForReprint else { return false }
         lastActivity = now
         outputs = 0
@@ -367,6 +383,16 @@ struct GhosttyRedrawSettle {
         lastActivity = now
     }
 
+    /// The pane took tmux's size for the switch, during a switch's hold that doesn't wait for the pane's reprint (its
+    /// program won't reprint, `GhosttySwitchReprintPolicy`): the hold ends `placeDelay` from now, once the rows
+    /// Ghostty rewrapped at the size are drawn, whatever output follows. False when no such hold is up.
+    @discardableResult
+    mutating func noteSwitchSize(at now: ContinuousClock.Instant) -> Bool {
+        guard start != nil, cause == .paneSwitch, !awaitsSwitchReprint else { return false }
+        sizedAt = now
+        return true
+    }
+
     /// The pane's program sent output after the switch to it: the reprint a switch's hold waits for begins, and the
     /// pane's changes count from here. Nothing changes for any other hold, which counts the change that brings it.
     mutating func noteProgramOutput(at now: ContinuousClock.Instant) {
@@ -389,7 +415,10 @@ struct GhosttyRedrawSettle {
     mutating func expire(at now: ContinuousClock.Instant) -> Summary? {
         guard let start, let capsFrom, let deadline, now >= deadline else { return nil }
         if placedAt != nil { return end(.placed, at: now) }
-        guard waitsForReprint else { return end(now >= start + Self.shortCap ? .cap : .quiet, at: now) }
+        guard waitsForReprint else {
+            if let sizedAt, now >= sizedAt + Self.placeDelay { return end(.sized, at: now) }
+            return end(now >= start + Self.shortCap ? .cap : .quiet, at: now)
+        }
         if capsMoved, let freezeLimit, now >= freezeLimit { return end(.cap, at: now) }
         if awaitsLayout { return end(.awaitingLayout, at: now) }
         if now >= capsFrom + Self.burstCap { return end(.cap, at: now) }
@@ -403,7 +432,7 @@ struct GhosttyRedrawSettle {
         guard let start else { return nil }
         let summary = Summary(
             cause: cause, ending: ending, duration: now - start, outputs: outputs, firstOutput: firstOutput,
-            start: start
+            start: start, awaitedResizeReprint: cause == .resize || awaitsSwitchReprint
         )
         self.start = nil
         capsFrom = nil
@@ -413,6 +442,7 @@ struct GhosttyRedrawSettle {
         placedAt = nil
         placeBy = nil
         syncedAt = nil
+        sizedAt = nil
         sawClear = false
         awaitsLayout = false
         layoutAwaitedSince = nil
@@ -512,3 +542,45 @@ struct GhosttyRedrawPositionProbe {
     }
 }
 #endif
+
+/// Whether a pane's program reprints its screen when tmux gives the pane a new size, so a switch to the pane waits
+/// for that reprint (`GhosttyRedrawSettle.awaitsSwitchReprint`). A full-screen program redraws for the size; a shell
+/// at its prompt, or any program on the primary screen that only prints lines, doesn't, and Ghostty rewraps the
+/// pane's rows itself, so the switch shows the pane as soon as the size reaches it. Waiting for a reprint that never
+/// comes held a shell pane for a second (`switchOutputWait`) on a phone.
+///
+/// A pane on its alternate screen waits. Otherwise a shell (`AgentApprovalPolicy.isShell`) doesn't; any other
+/// program waits unless a hold over an earlier size saw it not reprint, and the pane forgets what it saw when its
+/// program changes. pi and Claude Code (Ink) reprint on the primary screen, so they wait from their first switch.
+struct GhosttySwitchReprintPolicy: Equatable {
+    /// The pane's foreground program, as tmux names it (`#{pane_current_command}`); nil until known.
+    private(set) var program: String?
+    /// Whether the program reprinted for the last size a hold waited over; nil until a hold saw one.
+    private(set) var reprints: Bool?
+
+    /// The pane's program is `name`: a new one forgets whether the old one reprinted.
+    mutating func noteProgram(_ name: String?) {
+        guard name != program else { return }
+        program = name
+        reprints = nil
+    }
+
+    /// A hold over the pane ended: one that waited for a reprint at tmux's new size tells whether the program
+    /// reprints. Output tells that it does; the wait running out with none, that it doesn't. A hold the user's
+    /// input or the app leaving the foreground ended tells nothing.
+    mutating func noteHoldEnded(_ summary: GhosttyRedrawSettle.Summary) {
+        guard summary.awaitedResizeReprint else { return }
+        if summary.firstOutput != nil {
+            reprints = true
+        } else if summary.ending == .noOutput {
+            reprints = false
+        }
+    }
+
+    /// Whether a switch to the pane waits for its program to reprint at the size tmux gave it for the switch.
+    func awaitsReprint(isOnAlternateScreen: Bool) -> Bool {
+        if isOnAlternateScreen { return true }
+        if AgentApprovalPolicy.isShell(program) { return false }
+        return reprints ?? true
+    }
+}

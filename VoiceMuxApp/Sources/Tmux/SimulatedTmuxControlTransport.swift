@@ -712,11 +712,12 @@ struct SimulatedTmuxServer: Sendable {
     /// capture of a pane reads its rows at that width, as tmux keeps them.
     var rulerWidths: [UInt64: Int]?
     /// What runs in each pane, by pane id, for one not at its shell's prompt (`VOICEMUX_UI_TEST_TMUX_PANE_COMMANDS`,
-    /// a JSON object such as `{"4":"vim"}`); any other pane runs zsh.
+    /// a JSON object such as `{"4":"vim"}`); any other pane runs the program its redraws model (`Redraw.program`),
+    /// else zsh.
     var paneCommands: [UInt64: String] = [:]
 
     func paneCommand(of pane: UInt64) -> String {
-        paneCommands[pane] ?? "zsh"
+        paneCommands[pane] ?? redraw.program ?? "zsh"
     }
 
     /// Each pane's `@agent_active`, by pane id, for one running a coding agent (`VOICEMUX_UI_TEST_TMUX_AGENT_STATES`,
@@ -1458,6 +1459,14 @@ extension SimulatedTmuxServer {
         /// `=`), as a TUI does, and draws them again this long after tmux gives the pane a new width. A zoomed window's
         /// hidden pane keeps its split width, so a switch to it shows its rows at that width until it draws again.
         var rulerDelay: Duration?
+
+        /// The program tmux names for a pane whose redraws model one that reprints on the primary screen: pi for
+        /// `rulers`, Claude Code for `ink_live`. Every pane's, as the busy pane is whichever is active.
+        var program: String? {
+            if rulerDelay != nil { return "pi" }
+            if inkRows != nil { return "claude" }
+            return nil
+        }
         /// `pause_every=<s>`: tmux pauses the busy pane this often, as a slow link makes it (`pause-after`): `%pause`,
         /// then nothing from the pane until the client recaptures it.
         var pauseEvery: Duration?

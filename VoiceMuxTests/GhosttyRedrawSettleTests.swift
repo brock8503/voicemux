@@ -26,7 +26,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         let summary = settle.expire(at: at(210))
         XCTAssertEqual(summary, .init(
             cause: .resize, ending: .quiet, duration: .milliseconds(210), outputs: 2, firstOutput: .milliseconds(40),
-            start: at(0)
+            start: at(0), awaitedResizeReprint: true
         ))
         XCTAssertFalse(settle.isHolding)
         XCTAssertNil(settle.deadline)
@@ -148,7 +148,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         let summary = settle.endForInactiveScene(at: at(40))
         XCTAssertEqual(summary, .init(
             cause: .resize, ending: .inactive, duration: .milliseconds(40), outputs: 1, firstOutput: .milliseconds(30),
-            start: at(0)
+            start: at(0), awaitedResizeReprint: true
         ))
         XCTAssertFalse(settle.isHolding)
         XCTAssertNil(settle.endForInactiveScene(at: at(50)), "nothing held, nothing to end")
@@ -322,7 +322,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
             XCTAssertNil(settle.expire(at: at(599)), "quiet doesn't count before any output")
             XCTAssertEqual(settle.expire(at: at(600)), .init(
                 cause: cause, ending: .noOutput, duration: .milliseconds(600), outputs: 0, firstOutput: nil,
-                start: at(0)
+                start: at(0), awaitedResizeReprint: cause == .resize
             ))
             XCTAssertEqual(GhosttyRedrawSettle.Ending.noOutput.rawValue, "no_output")
         }
@@ -400,7 +400,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertNil(settle.expire(at: at(220)))
         XCTAssertEqual(settle.expire(at: at(320)), .init(
             cause: .resize, ending: .quiet, duration: .milliseconds(320), outputs: 1, firstOutput: .milliseconds(100),
-            start: at(0)
+            start: at(0), awaitedResizeReprint: true
         ))
     }
 
@@ -435,7 +435,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
             XCTAssertEqual(settle.deadline, at(310))
             XCTAssertEqual(settle.expire(at: at(310)), .init(
                 cause: cause, ending: .quiet, duration: .milliseconds(310), outputs: 1,
-                firstOutput: .milliseconds(190), start: at(0)
+                firstOutput: .milliseconds(190), start: at(0), awaitedResizeReprint: cause == .resize
             ))
         }
     }
@@ -449,7 +449,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertNil(settle.expire(at: at(639)))
         XCTAssertEqual(settle.expire(at: at(640)), .init(
             cause: .resize, ending: .noOutput, duration: .milliseconds(640), outputs: 0, firstOutput: nil,
-            start: at(0)
+            start: at(0), awaitedResizeReprint: true
         ))
     }
 
@@ -511,7 +511,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertNil(settle.expire(at: at(960)))
         XCTAssertEqual(settle.expire(at: at(970)), .init(
             cause: .paneSwitch, ending: .quiet, duration: .milliseconds(970), outputs: 2,
-            firstOutput: .milliseconds(800), start: at(0)
+            firstOutput: .milliseconds(800), start: at(0), awaitedResizeReprint: true
         ))
     }
 
@@ -537,6 +537,51 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertEqual(settle.deadline, at(50) + GhosttyRedrawSettle.switchOutputWait)
         settle.noteProgramOutput(at: at(400))
         XCTAssertEqual(settle.expire(at: at(520))?.ending, .quiet)
+    }
+
+    /// tmux's size for the switch reaching a pane whose program won't reprint for it: the switch's hold doesn't wait
+    /// for a reprint, and ends after its quiet window as before.
+    func testTmuxSizeDuringASwitchHoldOverAPaneThatWontReprintKeepsItShort() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0))
+        XCTAssertFalse(settle.rearm(at: at(50), switchAwaitsReprint: false))
+        XCTAssertEqual(settle.deadline, at(120))
+        let summary = settle.expire(at: at(120))
+        XCTAssertEqual(summary?.ending, .quiet)
+        XCTAssertEqual(summary?.awaitedResizeReprint, false)
+    }
+
+    /// A switch's hold over a pane that won't reprint ends `placeDelay` after the pane took tmux's size for the
+    /// switch, before its quiet window, whatever output follows; a hold waiting for the reprint ignores the size.
+    func testASwitchHoldOverAPaneThatWontReprintEndsSoonAfterItsSize() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0))
+        settle.noteOutput(at: at(60))
+        XCTAssertTrue(settle.noteSwitchSize(at: at(60)))
+        settle.noteOutput(at: at(90))
+        XCTAssertEqual(settle.deadline, at(110))
+        XCTAssertNil(settle.expire(at: at(109)))
+        XCTAssertEqual(settle.expire(at: at(110))?.ending, .sized)
+
+        var waiting = GhosttyRedrawSettle()
+        waiting.begin(.paneSwitch, at: at(0), awaitsReprint: true)
+        XCTAssertFalse(waiting.noteSwitchSize(at: at(60)))
+        var idle = GhosttyRedrawSettle()
+        XCTAssertFalse(idle.noteSwitchSize(at: at(0)))
+    }
+
+    /// A hold says whether it waited for a reprint at a size tmux gave the pane: a resize's does, and a switch's
+    /// over a pane tmux resized for it; a plain switch's and a clear's don't.
+    func testAHoldSaysWhetherItAwaitedAResizesReprint() {
+        func ended(_ cause: GhosttyRedrawSettle.Cause, awaitsReprint: Bool = false) -> Bool? {
+            var settle = GhosttyRedrawSettle()
+            settle.begin(cause, at: at(0), awaitsReprint: awaitsReprint)
+            return settle.noteInput(at: at(10))?.awaitedResizeReprint
+        }
+        XCTAssertEqual(ended(.resize), true)
+        XCTAssertEqual(ended(.paneSwitch, awaitsReprint: true), true)
+        XCTAssertEqual(ended(.paneSwitch), false)
+        XCTAssertEqual(ended(.clear), false)
     }
 
     /// Ink draws its reprint in a synchronized update: the switch's hold ends with it, not at quiet, which its spinner
@@ -609,7 +654,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertEqual(settle.deadline, at(2770))
         XCTAssertEqual(settle.expire(at: at(2770)), .init(
             cause: .resize, ending: .quiet, duration: .milliseconds(2770), outputs: 3,
-            firstOutput: .milliseconds(150), start: at(0)
+            firstOutput: .milliseconds(150), start: at(0), awaitedResizeReprint: true
         ))
     }
 
@@ -644,7 +689,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertNil(settle.expire(at: at(2499)))
         XCTAssertEqual(settle.expire(at: at(2500)), .init(
             cause: .resize, ending: .cap, duration: .milliseconds(2500), outputs: 90, firstOutput: .milliseconds(100),
-            start: at(0)
+            start: at(0), awaitedResizeReprint: true
         ))
     }
 
@@ -768,7 +813,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
             XCTAssertNil(settle.expire(at: at(1569)), "\(cause)")
             XCTAssertEqual(settle.expire(at: at(1570)), .init(
                 cause: cause, ending: .synced, duration: .milliseconds(1570), outputs: 34,
-                firstOutput: .milliseconds(20), start: at(0)
+                firstOutput: .milliseconds(20), start: at(0), awaitedResizeReprint: cause == .resize
             ), "\(cause)")
         }
     }
@@ -863,5 +908,79 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         settle.noteSynchronizedUpdateEnded(at: at(2990))
         XCTAssertEqual(settle.deadline, at(0) + GhosttyRedrawSettle.burstCap)
         XCTAssertEqual(settle.expire(at: at(3000))?.ending, .cap)
+    }
+}
+
+/// Whether a switch to a pane waits for its program to reprint at the size tmux gave it for the switch.
+@MainActor
+final class GhosttySwitchReprintPolicyTests: XCTestCase {
+    private let start = ContinuousClock.now
+
+    private func summary(
+        _ ending: GhosttyRedrawSettle.Ending, firstOutput: Duration? = nil, awaited: Bool = true
+    ) -> GhosttyRedrawSettle.Summary {
+        .init(
+            cause: .resize, ending: ending, duration: .milliseconds(600), outputs: firstOutput == nil ? 0 : 1,
+            firstOutput: firstOutput, start: start, awaitedResizeReprint: awaited
+        )
+    }
+
+    /// A shell at its prompt doesn't reprint for a size, from its first switch on, whatever its name's form.
+    func testAShellNeverWaits() {
+        for name in ["zsh", "-bash", "/bin/sh", "fish", "dash", "ksh", "tcsh", "nu"] {
+            var policy = GhosttySwitchReprintPolicy()
+            policy.noteProgram(name)
+            XCTAssertFalse(policy.awaitsReprint(isOnAlternateScreen: false), name)
+        }
+    }
+
+    /// A pane on its alternate screen runs a full-screen program, which redraws for a size, whatever tmux last named.
+    func testAPaneOnItsAlternateScreenWaits() {
+        var policy = GhosttySwitchReprintPolicy()
+        policy.noteProgram("zsh")
+        XCTAssertTrue(policy.awaitsReprint(isOnAlternateScreen: true))
+    }
+
+    /// Any other program, or one not yet known, waits until a hold sees it not reprint.
+    func testAnUnknownProgramWaits() {
+        XCTAssertTrue(GhosttySwitchReprintPolicy().awaitsReprint(isOnAlternateScreen: false))
+        var policy = GhosttySwitchReprintPolicy()
+        policy.noteProgram("pi")
+        XCTAssertTrue(policy.awaitsReprint(isOnAlternateScreen: false))
+    }
+
+    /// A program a resize's hold saw not reprint doesn't hold the next switch; one that reprints still does.
+    func testAProgramLearnsWhetherItReprints() {
+        var policy = GhosttySwitchReprintPolicy()
+        policy.noteProgram("tail")
+        policy.noteHoldEnded(summary(.noOutput))
+        XCTAssertEqual(policy.reprints, false)
+        XCTAssertFalse(policy.awaitsReprint(isOnAlternateScreen: false))
+        policy.noteHoldEnded(summary(.quiet, firstOutput: .milliseconds(300)))
+        XCTAssertEqual(policy.reprints, true)
+        XCTAssertTrue(policy.awaitsReprint(isOnAlternateScreen: false))
+    }
+
+    /// A hold that didn't wait for a reprint, or that input or the app leaving ended, teaches nothing.
+    func testOnlyAHoldThatWaitedForAReprintTeaches() {
+        var policy = GhosttySwitchReprintPolicy()
+        policy.noteProgram("pi")
+        policy.noteHoldEnded(summary(.quiet, awaited: false))
+        policy.noteHoldEnded(summary(.input))
+        policy.noteHoldEnded(summary(.inactive))
+        XCTAssertNil(policy.reprints)
+        XCTAssertTrue(policy.awaitsReprint(isOnAlternateScreen: false))
+    }
+
+    /// A new program in the pane forgets what the old one did; the same name again keeps it.
+    func testANewProgramForgetsWhetherTheOldOneReprinted() {
+        var policy = GhosttySwitchReprintPolicy()
+        policy.noteProgram("tail")
+        policy.noteHoldEnded(summary(.noOutput))
+        policy.noteProgram("tail")
+        XCTAssertEqual(policy.reprints, false)
+        policy.noteProgram("pi")
+        XCTAssertNil(policy.reprints)
+        XCTAssertTrue(policy.awaitsReprint(isOnAlternateScreen: false))
     }
 }

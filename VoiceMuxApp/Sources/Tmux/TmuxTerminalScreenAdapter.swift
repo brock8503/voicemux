@@ -22,7 +22,12 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     /// the pane's toolbar profile.
     /// Each pane's window and pane number in tmux, as the menu shows them.
     @Published private(set) var paneIndexes: [TmuxPaneID: TmuxPaneIndex] = [:]
-    @Published private(set) var paneApps: [TmuxPaneID: String] = [:]
+    @Published private(set) var paneApps: [TmuxPaneID: String] = [:] {
+        // Each surface knows its pane's program: a shell's switches don't wait for a reprint.
+        didSet {
+            for (paneID, managed) in managedSurfacesByPaneID { managed.foregroundProgram = paneApps[paneID] }
+        }
+    }
     /// How many `join-pane`s tmux has refused, for the menu's pending Move.
     @Published private(set) var paneMoveFailures = 0
     /// The server's `@voicemux-app-format`, set from its tmux config; the caller refreshes the titles after.
@@ -348,6 +353,7 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
             else { continue }
             let managed = makeManagedSurface(for: paneSurface)
             managed.isOnAlternateScreen = alternatePaneIDs.contains(paneID)
+            managed.foregroundProgram = paneApps[paneID]
             managedSurfacesByPaneID[paneID] = managed
         }
         let serverFocusedPaneID = topology.windows
