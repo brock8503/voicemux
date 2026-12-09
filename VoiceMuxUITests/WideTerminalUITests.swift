@@ -255,10 +255,10 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertLessThanOrEqual(rested.offset, range.maxOffset, "the window rested past its right end: \(rested)")
     }
 
-    /// A drag down the history that drifts a little sideways keeps to the vertical rail: it scrolls the history
-    /// and doesn't pan.
+    /// Over 100% a drag has no rails: one down the history that drifts a little sideways scrolls the history and
+    /// pans the window by its drift.
     @MainActor
-    func testANearlyVerticalDragInTheHistoryDoesNotPan() throws {
+    func testANearlyVerticalDragInTheHistoryPansByItsDrift() throws {
         launch(widthPercent: 200, scrollback: 300)
         _ = try waitForPan { $0.maxOffset > 0 }
         let before = try scrollIntoHistory()
@@ -266,21 +266,24 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
         start.press(
             forDuration: 0.05,
-            thenDragTo: start.withOffset(CGVector(dx: -20, dy: 200)),
+            thenDragTo: start.withOffset(CGVector(dx: -40, dy: 200)),
             withVelocity: .slow,
             thenHoldForDuration: 0.3
         )
-        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        let pan = try waitForRestingPan()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
         let after = try readScrollPosition()
-        let pan = try readPan()
         attachScreenshot("nearly-vertical-drag-in-the-history")
-        XCTAssertNotEqual(after, before, "the mostly vertical drag didn't scroll the history")
-        XCTAssertEqual(pan.offset, 0, "the mostly vertical drag panned: \(pan)")
+        XCTAssertGreaterThan(
+            rowsAboveTheBottom(after), rowsAboveTheBottom(before), "the mostly vertical drag didn't scroll the history: \(before) to \(after)"
+        )
+        XCTAssertGreaterThan(pan.offset, 10, "the mostly vertical drag didn't pan by its drift: \(pan)")
     }
 
-    /// A drag that starts sideways and drifts down pans and leaves the history where it was.
+    /// Over 100% a drag has no rails: one sideways across the history that drifts down pans the window and scrolls
+    /// the history by its drift.
     @MainActor
-    func testASidewaysDragDoesNotScrollTheHistory() throws {
+    func testASidewaysDragScrollsTheHistoryByItsDrift() throws {
         launch(widthPercent: 200, scrollback: 300)
         _ = try waitForPan { $0.maxOffset > 0 }
         let before = try scrollIntoHistory()
@@ -288,16 +291,18 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.4))
         start.press(
             forDuration: 0.05,
-            thenDragTo: start.withOffset(CGVector(dx: -200, dy: 20)),
+            thenDragTo: start.withOffset(CGVector(dx: -200, dy: 50)),
             withVelocity: .slow,
             thenHoldForDuration: 0.3
         )
-        let pan = try waitForPan { $0.offset > 0 }
-        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        let pan = try waitForRestingPan()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
         let after = try readScrollPosition()
         attachScreenshot("sideways-drag-in-the-history")
-        XCTAssertGreaterThan(pan.offset, 0, "the mostly sideways drag didn't pan: \(pan)")
-        XCTAssertEqual(after, before, "the mostly sideways drag scrolled the history")
+        XCTAssertGreaterThan(pan.offset, 100, "the mostly sideways drag didn't pan: \(pan)")
+        XCTAssertGreaterThan(
+            rowsAboveTheBottom(after), rowsAboveTheBottom(before), "the mostly sideways drag didn't scroll the history: \(before) to \(after)"
+        )
     }
 
     /// At 200%, typing a line past the screen's right edge pans the window just enough to keep the cursor in view.

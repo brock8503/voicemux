@@ -1454,11 +1454,9 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         guard activePanAxis == .horizontal || activePanAxis == .both else { return }
         if pans {
             // A wide window pans by the finger's movement since the last change, one to one and past an end by a
-            // rubber band. It takes one finger (`maximumNumberOfTouches`), and never begins during a pinch. On the
-            // sideways rail the drag never scrolls the pane's history; off both rails the pane's own scroll takes
-            // the drag's rise and fall meanwhile, with its own momentum, as a map pans.
+            // rubber band. It takes one finger (`maximumNumberOfTouches`), and never begins during a pinch. The
+            // pane's own scroll takes the drag's rise and fall meanwhile, with its own momentum, as a map pans.
             if !wasLocked {
-                if activePanAxis == .horizontal { container.cancelVerticalScrollForHorizontalPan() }
                 horizontalPan.beginDrag(viewWidth: bounds.width)
             }
             horizontalPan.drag(by: translation.x, at: CACurrentMediaTime())
@@ -1744,9 +1742,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         }
         guard gestureRecognizer === panRecognizer else { return true }
         if pinchRecognizer.state == .began || pinchRecognizer.state == .changed { return false }
-        if GhosttySurfacePanGesture.horizontalDragPans(widthFactor: widthFactor) {
-            return GhosttySurfacePanGesture.sidewaysPanShouldBegin(forVelocity: panRecognizer.velocity(in: self))
-        }
+        // A wide window pans wherever the finger goes, so any drag begins its pan, a plainly vertical one too.
+        if GhosttySurfacePanGesture.horizontalDragPans(widthFactor: widthFactor) { return true }
         return projection.canNavigateWindows && GhosttySurfacePanGesture.surfaceContainerPanShouldBegin(
             topLevelCount: projection.windowCount,
             velocity: panRecognizer.velocity(in: self)

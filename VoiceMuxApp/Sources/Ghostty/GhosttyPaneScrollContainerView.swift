@@ -1233,18 +1233,16 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         finishUserViewportScroll()
     }
 
-    /// Ends this drag's scroll of the history, where it is, as a drag over a wide window locks sideways to pan.
-    /// Turning the pans off and on cancels them, or drops a touch they are yet to take, without moving the content.
-    func cancelVerticalScrollForHorizontalPan() {
-        for pan in [scrollView.panGestureRecognizer, physicsScrollView.panGestureRecognizer] {
-            pan.isEnabled = false
-            pan.isEnabled = true
+    /// Whether every drag scrolls this pane's history while the window pans sideways: over a terminal wider than
+    /// the screen (`GhosttySurfacePanGesture.axis(forTranslation:currentAxis:allowsDiagonal:)`). The scroll views'
+    /// directional lock is off then, so a mostly sideways drag still scrolls by its rise and fall.
+    var allowsDiagonalScroll = false {
+        didSet {
+            guard allowsDiagonalScroll != oldValue else { return }
+            scrollView.isDirectionalLockEnabled = !allowsDiagonalScroll
+            physicsScrollView.isDirectionalLockEnabled = !allowsDiagonalScroll
         }
     }
-
-    /// Whether a drag off both rails scrolls this pane's history while the window pans sideways: over a terminal
-    /// wider than the screen (`GhosttySurfacePanGesture.axis(forTranslation:currentAxis:allowsDiagonal:)`).
-    var allowsDiagonalScroll = false
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer === physicsScrollView.panGestureRecognizer else { return true }
