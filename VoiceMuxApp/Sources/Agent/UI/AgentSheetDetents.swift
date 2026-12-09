@@ -23,13 +23,27 @@ enum AgentSheetDetents {
     /// How far a drag pulls the typing drawer down from its highest before the keyboard goes, in points.
     static let typingDragSlack: CGFloat = 24
 
-    /// Whether a drag has pulled the drawer's top to `top`, below `typingTop`, the highest it has stood while its
-    /// composer had the keyboard, far enough that the keyboard should go. iOS 26 drops the keyboard itself as the
-    /// sheet is dragged; iOS 18 keeps it, and with the drawer's height its only detent, a release under it closes
-    /// the drawer. With the keyboard gone the drag settles at the drawer's height, as on iOS 26.
-    static func dropsKeyboard(top: CGFloat, typingTop: CGFloat?) -> Bool {
-        guard let typingTop else { return false }
-        return top > typingTop + typingDragSlack
+    /// The highest the drawer's top has stood while its composer had the keyboard, and the size of the screen it
+    /// stood in.
+    struct TypingTop: Equatable {
+        var top: CGFloat
+        var screen: CGSize
+    }
+
+    /// The drawer's top moving to `top` on a screen of `screen`, from `typingTop`: the highest it has now stood, and
+    /// whether a drag has pulled it far enough below that for the keyboard to go. iOS 26 drops the keyboard itself
+    /// as the sheet is dragged; iOS 18 keeps it, and with the drawer's height its only detent, a release under it
+    /// closes the drawer. With the keyboard gone the drag settles at the drawer's height, as on iOS 26. Turning
+    /// the phone moves the top with no drag, so a top on a screen of another size is where the drawer stands from
+    /// then on.
+    static func follow(
+        top: CGFloat, screen: CGSize, typingTop: TypingTop?
+    ) -> (typingTop: TypingTop?, dropsKeyboard: Bool) {
+        guard let typingTop, typingTop.screen == screen, top >= typingTop.top else {
+            return (TypingTop(top: top, screen: screen), false)
+        }
+        if top > typingTop.top + typingDragSlack { return (nil, true) }
+        return (typingTop, false)
     }
 
     /// Whether the typing drawer is held through a drag that drops its keyboard: before iOS 26. iOS 26 drops the

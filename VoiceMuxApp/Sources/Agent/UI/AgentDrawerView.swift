@@ -382,7 +382,7 @@ struct AgentSheetPresenter: ViewModifier {
                 .presentationDetents(detents, selection: $detent)
                 .onChange(of: detent) { _, detent in reach(detent) }
                 .onChange(of: isComposerFocused) {
-                    typingTop = isComposerFocused ? edge.top : nil
+                    typingTop = isComposerFocused ? Self.typingTop(edge.top) : nil
                     followPresentation()
                 }
                 // The keyboard changing its height (the swipe-typing card going, a prediction row) moves the sheet
@@ -392,7 +392,7 @@ struct AgentSheetPresenter: ViewModifier {
                 }
                 .onReceive(Self.keyboard(UIResponder.keyboardDidChangeFrameNotification)) { _ in
                     isKeyboardMoving = false
-                    typingTop = isComposerFocused ? edge.top : nil
+                    typingTop = isComposerFocused ? Self.typingTop(edge.top) : nil
                     waitForTypingDragRest()
                 }
                 .interactiveDismissDisabled(
@@ -439,7 +439,7 @@ struct AgentSheetPresenter: ViewModifier {
     }
 
     /// The highest the sheet's top has stood while the composer has had the keyboard; nil without it.
-    @State private var typingTop: CGFloat?
+    @State private var typingTop: AgentSheetDetents.TypingTop?
     /// A drag that dropped the keyboard hasn't come to rest: the sheet doesn't close from it. The next drag can.
     @State private var isTypingDragSettling = false
     /// Ends `isTypingDragSettling` once the sheet has stood still for `AgentSheetDetents.typingDragRest`.
@@ -449,6 +449,11 @@ struct AgentSheetPresenter: ViewModifier {
 
     private static func keyboard(_ name: Notification.Name) -> NotificationCenter.Publisher {
         NotificationCenter.default.publisher(for: name)
+    }
+
+    /// The sheet's top on the screen as it is turned now.
+    private static func typingTop(_ top: CGFloat?) -> AgentSheetDetents.TypingTop? {
+        top.map { AgentSheetDetents.TypingTop(top: $0, screen: UIScreen.main.bounds.size) }
     }
 
     /// Ends the hold of a drag that dropped the keyboard once the sheet has stood still, with the keyboard done
@@ -464,16 +469,15 @@ struct AgentSheetPresenter: ViewModifier {
         }
     }
 
-    /// Drops the composer's keyboard once a drag pulls the typing drawer down (`AgentSheetDetents.dropsKeyboard`),
-    /// where iOS doesn't itself (`AgentSheetDetents.holdsTypingDrawer`).
+    /// Drops the composer's keyboard once a drag pulls the typing drawer down (`AgentSheetDetents.follow`), where
+    /// iOS doesn't itself (`AgentSheetDetents.holdsTypingDrawer`).
     private func followTypingDrag(_ top: CGFloat) {
         guard AgentSheetDetents.holdsTypingDrawer else { return }
         waitForTypingDragRest()
         guard isComposerFocused, !isKeyboardMoving else { return }
-        if top < (typingTop ?? .infinity) {
-            typingTop = top
-        } else if AgentSheetDetents.dropsKeyboard(top: top, typingTop: typingTop) {
-            typingTop = nil
+        let followed = AgentSheetDetents.follow(top: top, screen: UIScreen.main.bounds.size, typingTop: typingTop)
+        typingTop = followed.typingTop
+        if followed.dropsKeyboard {
             isTypingDragSettling = true
             waitForTypingDragRest()
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
