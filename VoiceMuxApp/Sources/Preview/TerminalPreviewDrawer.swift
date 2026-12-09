@@ -96,6 +96,8 @@ extension View {
     ) -> some View {
         presentationDetents([.medium, .large], selection: detent)
             .presentationDragIndicator(.visible)
+            // A page that scrolls scrolls, at half height too, rather than growing the drawer first.
+            .presentationContentInteraction(.scrolls)
             .presentationBackgroundInteraction(.enabled(upThrough: .medium))
             .presentationBackground {
                 theme.drawerSurface

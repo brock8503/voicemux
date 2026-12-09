@@ -1272,7 +1272,10 @@ private func uiTestingStubPreviewClient() -> TerminalPreviewClient {
             let url = directory.appendingPathComponent(name.isEmpty ? "Preview" : name)
             // An indented line too long for the phone, so its wrapped rows show where they continue.
             let wrapped = "    \"note\": \"an indented line long enough to wrap on a phone, its rows continuing under its text\""
-            try Data("stand-in for \(remotePath)\n{\n\(wrapped)\n}\n".utf8).write(to: url)
+            // A test that needs a page long enough to scroll asks for that many more lines.
+            let extraLines = Int(VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_PREVIEW_STUB_LINES"] ?? "") ?? 0
+            let more = (0..<max(0, extraLines)).map { String(format: "stand-in line %03d\n", $0 + 1) }.joined()
+            try Data("stand-in for \(remotePath)\n{\n\(wrapped)\n}\n\(more)".utf8).write(to: url)
             return TerminalPreviewFileResource(url: url, directoryURL: directory)
         },
         openStaticHTML: { _ in throw TerminalPreviewFileError.unsupported },

@@ -4063,6 +4063,42 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(waitForElementToDisappear(title, timeout: 5), "the title row didn't close the drawer")
     }
 
+    /// A drag inside a preview long enough to scroll scrolls it, and the drawer keeps its height: up moves the page
+    /// on, down takes it back to its top and, once there, stops rather than pulling the drawer down.
+    @MainActor
+    func testADragInsideALongPreviewScrollsThePageNotTheDrawer() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_PREVIEW_STUB_LINES"] = "120"
+        let terminal = try launchWithAWrappedPath(wrapsItself: false)
+        terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
+        let title = elementWithIdentifier("terminal.preview.title")
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "no preview opened")
+        let content = elementWithIdentifier("terminal.preview.content")
+        let firstLine = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'stand-in line 001'")).firstMatch
+        XCTAssertTrue(firstLine.waitForExistence(timeout: 5), "the long preview didn't load")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let top = title.frame.minY
+        let firstLineTop = firstLine.frame.minY
+        XCTAssertTrue(content.frame.contains(CGPoint(x: firstLine.frame.midX, y: firstLine.frame.midY)))
+
+        let middle = content.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -250)))
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        XCTAssertEqual(title.frame.minY, top, accuracy: 2, "a drag up inside the page moved the drawer")
+        XCTAssertLessThan(firstLine.frame.minY, firstLineTop - 100, "a drag up inside the page didn't scroll it")
+        attach(app.screenshot(), named: "scrolled-on")
+
+        // Back to the top and on past it in one drag, then again from the top.
+        let upper = content.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        for drag in 0..<2 {
+            upper.press(forDuration: 0.05, thenDragTo: upper.withOffset(CGVector(dx: 0, dy: 450)))
+            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+            XCTAssertTrue(title.exists, "drag \(drag) down inside the page closed the drawer")
+            XCTAssertEqual(title.frame.minY, top, accuracy: 2, "drag \(drag) down inside the page moved the drawer")
+            XCTAssertEqual(firstLine.frame.minY, firstLineTop, accuracy: 2, "drag \(drag) didn't leave the page at its top")
+        }
+        attach(app.screenshot(), named: "back-at-the-top")
+    }
+
     /// A path that wraps across rows opens whole, whichever row a tap lands on: wrapped by the terminal
     /// (the rows carry its wrap flag) or broken into rows by the program itself, as Ink does.
     @MainActor
