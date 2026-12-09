@@ -63,6 +63,29 @@ final class ErrorStatesUITests: VoiceMuxUITestCase {
         }
     }
 
+    /// A pane whose first frame comes later than the renderer's 2 s deadline, as on a slow or busy device, fails as
+    /// a disconnection: the repair panel says "Something went wrong with this session." though the session is
+    /// attached, and the log says it was the first frame's deadline. This is the launch failure busy simulators see.
+    func testAFirstFrameLaterThanItsDeadlineShowsTheDisconnectedPanel() throws {
+        app.launchEnvironment = Self.seededServerEnvironment
+        app.launchEnvironment["VOICEMUX_UI_TEST_INPUT_READY"] = "1"
+        app.launchEnvironment["VOICEMUX_UI_TEST_FIRST_FRAME_DELAY_MS"] = "4000"
+        app.launch()
+        let session = app.descendants(matching: .any)["library.session.resume"].firstMatch
+        XCTAssertTrue(session.waitForExistence(timeout: 5))
+        session.tap()
+
+        let failed = app.staticTexts.matching(identifier: "terminal.status.failed")
+        XCTAssertTrue(failed.firstMatch.waitForExistence(timeout: 10), "no repair panel")
+        let shown = failed.allElementsBoundByIndex.map { $0.label }
+        XCTAssertTrue(shown.contains("Something went wrong with this session."), "the panel said \(shown)")
+        let events = app.descendants(matching: .any)["terminal.log.events"].firstMatch
+        XCTAssertTrue(events.waitForExistence(timeout: 5), "no log events probe")
+        let failure = try XCTUnwrap((events.value as? String)?.split(separator: "\n").first { $0.contains("pane.presentationFailed") })
+        XCTAssertTrue(failure.contains("cause=first_frame_timeout"), String(failure))
+        XCTAssertTrue(failure.contains("published=false"), String(failure))
+    }
+
     private func launchSeeded(failure: String, theme: String) {
         app.terminate()
         app.launchEnvironment = Self.seededServerEnvironment

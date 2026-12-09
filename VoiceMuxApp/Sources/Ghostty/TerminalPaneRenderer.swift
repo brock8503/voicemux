@@ -74,6 +74,13 @@ final class TerminalPaneRenderer {
     #if DEBUG
     var suppressFirstPublicationForTesting = false
     var suppressReplacementPublicationForTesting = false
+    /// Holds back the pane's first frame this long after it came, as a slow device would
+    /// (`VOICEMUX_UI_TEST_FIRST_FRAME_DELAY_MS`).
+    var firstFrameDelayForTesting = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_FIRST_FRAME_DELAY_MS"]
+        .flatMap(Int.init).map { Duration.milliseconds($0) }
+    /// When the frame the delay holds back first came.
+    private var firstFrameHeldSince: ContinuousClock.Instant?
+    private var firstFrameDelayCheck: Task<Void, Never>?
     #endif
     private var rendererIsAvailable = true
     private var hasPublishedFrame = false
@@ -82,6 +89,8 @@ final class TerminalPaneRenderer {
     private var presentationFailure: TerminalDisconnectReason?
     private var firstFrameObservation: NSKeyValueObservation?
     private var firstFrameDeadline: Task<Void, Never>?
+    /// When the pane started waiting for its first frame, for the log of a pane that fails to show.
+    private var awaitingFrameSince: ContinuousClock.Instant?
     var onPresentationChange: (() -> Void)?
 
     /// Ready once a frame at the pane's size is in its view: in a window, or drawn off screen for the view to
@@ -108,7 +117,7 @@ final class TerminalPaneRenderer {
         firstFrameObservation = nil
         hasPublishedFrame = false
         guard let layer = GhosttyIOSurfaceFrame.rendererLayer(in: view.layer) else {
-            failPresentation(message: "Terminal renderer has no presentation layer. Reconnect to try again.")
+            failPresentation(.noPresentationLayer, message: "Terminal renderer has no presentation layer. Reconnect to try again.")
             return
         }
         let reference = LayerReference(layer)
@@ -137,6 +146,21 @@ final class TerminalPaneRenderer {
               dimensions.width == Int(canonicalViewportMetrics.pixelWidth),
               dimensions.height == Int(canonicalViewportMetrics.pixelHeight)
         else { return }
+        #if DEBUG
+        if let delay = firstFrameDelayForTesting {
+            let shownAt = firstFrameHeldSince ?? .now
+            firstFrameHeldSince = shownAt
+            if ContinuousClock.now < shownAt + delay {
+                firstFrameDelayCheck?.cancel()
+                firstFrameDelayCheck = Task { @MainActor [weak self, weak layer] in
+                    try? await Task.sleep(until: shownAt + delay)
+                    guard !Task.isCancelled, let self, let layer else { return }
+                    self.recordFirstFrameIfPublished(on: layer)
+                }
+                return
+            }
+        }
+        #endif
         hasPublishedFrame = true
         firstFrameObservation = nil
         managedSurface?.finishRendererReplacement(isAvailable: true)
@@ -159,20 +183,48 @@ final class TerminalPaneRenderer {
         if !isAwaitingFrame {
             firstFrameDeadline?.cancel()
             firstFrameDeadline = nil
+            awaitingFrameSince = nil
         } else if firstFrameDeadline == nil {
+            awaitingFrameSince = .now
             firstFrameDeadline = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: Self.framePublicationTimeout)
                 guard !Task.isCancelled, let self else { return }
                 self.firstFrameDeadline = nil
                 guard self.isAwaitingFrame else { return }
-                self.failPresentation(message: "Terminal did not publish its first frame. Reconnect to try again.")
+                self.failPresentation(.firstFrameTimeout, message: "Terminal did not publish its first frame. Reconnect to try again.")
             }
         }
         onPresentationChange?()
     }
 
-    func failPresentation(message: String) {
+    /// Why a pane failed to show, for the log; the message the user sees says it in words.
+    enum PresentationFailureCause: String {
+        case firstFrameTimeout = "first_frame_timeout"
+        case noPresentationLayer = "no_presentation_layer"
+        case replacementNotCreated = "replacement_not_created"
+        case replacementNotRegistered = "replacement_not_registered"
+        case replacementConfiguration = "replacement_configuration"
+        case replacementViewport = "replacement_viewport"
+        case notRecovered = "not_recovered"
+        case rendererUnavailable = "renderer_unavailable"
+        case configuration
+        case failedWhileRegistering = "failed_while_registering"
+    }
+
+    func failPresentation(_ cause: PresentationFailureCause, message: String, error: (any Error)? = nil) {
         guard !isClosing, presentationFailure == nil else { return }
+        let shown = GhosttyIOSurfaceFrame.rendererLayer(in: view.layer).flatMap { GhosttyIOSurfaceFrame.dimensions(in: $0) }
+        // Sizes and timings only: whether a frame came at all, and at what size against the one waited for.
+        VoiceMuxLog.error(.terminal, "pane.presentationFailed", [
+            "pane": diagnosticName,
+            "cause": cause.rawValue,
+            "waited_ms": awaitingFrameSince.map { "\(Int((ContinuousClock.now - $0) / .milliseconds(1)))" } ?? "none",
+            "published": hasPublishedFrame,
+            "layer_frame": shown.map { "\($0.width)x\($0.height)" } ?? "none",
+            "expected": "\(canonicalViewportMetrics.pixelWidth)x\(canonicalViewportMetrics.pixelHeight)",
+            "attached": view.window != nil,
+        ], error: error)
+        awaitingFrameSince = nil
         presentationFailure = TerminalDisconnectReason(kind: .runtime, message: message)
         rendererIsAvailable = false
         rendererFailureReported = true
@@ -565,7 +617,10 @@ final class TerminalPaneRenderer {
             let result = ghostty_terminal_surface_new(app, terminal.handle, &config, &replacement)
             guard result == GHOSTTY_TERMINAL_SURFACE_RESULT_OK, let replacement else {
                 lifecycle = .active
-                failPresentation(message: "Terminal renderer could not recover. Reconnect to try again.")
+                failPresentation(
+                    .replacementNotCreated, message: "Terminal renderer could not recover. Reconnect to try again.",
+                    error: CreateError.surfaceCreationFailed(result)
+                )
                 return
             }
             view.alignGhosttyRendererSublayers()
@@ -578,6 +633,7 @@ final class TerminalPaneRenderer {
             rendererFailureReported = false
             fence.registerRenderer(replacement) { [self] result in
                 guard case .success = result else {
+                    let failure: (any Error)? = if case .failure(let error) = result { error } else { nil }
                     relay.renderer = nil
                     wrapper.invalidate()
                     ghostty_terminal_surface_free(replacement)
@@ -586,7 +642,10 @@ final class TerminalPaneRenderer {
                         finishCloseIfRendererless()
                     } else {
                         lifecycle = .active
-                        failPresentation(message: "Terminal renderer could not recover. Reconnect to try again.")
+                        failPresentation(
+                            .replacementNotRegistered, message: "Terminal renderer could not recover. Reconnect to try again.",
+                            error: failure
+                        )
                     }
                     return
                 }
@@ -605,11 +664,11 @@ final class TerminalPaneRenderer {
                 guard presentationFailure == nil else { return }
                 rendererIsAvailable = true
                 guard applyTerminalConfiguration(theme: currentTheme) else {
-                    failPresentation(message: "Terminal renderer could not apply its configuration. Reconnect to try again.")
+                    failPresentation(.replacementConfiguration, message: "Terminal renderer could not apply its configuration. Reconnect to try again.")
                     return
                 }
                 guard applyDisplayMetrics(canonicalViewportMetrics) else {
-                    failPresentation(message: "Terminal renderer could not apply its viewport. Reconnect to try again.")
+                    failPresentation(.replacementViewport, message: "Terminal renderer could not apply its viewport. Reconnect to try again.")
                     return
                 }
                 observeFirstFrame()
@@ -718,7 +777,7 @@ final class TerminalPaneRenderer {
     private func rendererDidFail() {
         guard !isClosing, !rendererFailureReported, presentationFailure == nil else { return }
         if replacementCompletion != nil {
-            failPresentation(message: "Terminal renderer could not recover. Reconnect to try again.")
+            failPresentation(.notRecovered, message: "Terminal renderer could not recover. Reconnect to try again.")
             return
         }
         guard lifecycle == .active else { return }

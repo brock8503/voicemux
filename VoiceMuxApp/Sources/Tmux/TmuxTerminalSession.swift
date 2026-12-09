@@ -77,8 +77,9 @@ final class TmuxTerminalSession: ObservableObject {
         presentationRevision &+= 1
     }
 
-    private func failPresentation(_ paneID: TmuxPaneID, message: String) {
+    private func failPresentation(_ paneID: TmuxPaneID, _ cause: String, message: String, error: (any Error)? = nil) {
         guard !isShutDown, topology?.panes.contains(where: { $0.id == paneID }) == true else { return }
+        VoiceMuxLog.error(.terminal, "pane.presentationFailed", ["pane": "pane=\(paneID)", "cause": cause], error: error)
         presentationFailures[paneID] = TerminalDisconnectReason(kind: .runtime, message: message)
         presentationDidChange()
     }
@@ -443,13 +444,13 @@ final class TmuxTerminalSession: ObservableObject {
         guard !isShutDown else { return }
         if case .failed = presentation(for: paneID) { return }
         guard let surface = surfacesByPaneID[paneID] else {
-            failPresentation(paneID, message: "Terminal pane could not be initialized. Reconnect to try again.")
+            failPresentation(paneID, "pane_not_initialized", message: "Terminal pane could not be initialized. Reconnect to try again.")
             return
         }
         guard let topology,
               let metrics = presentationMetrics(for: paneID, in: topology)
         else {
-            surface.renderer.failPresentation(message: "Terminal renderer is unavailable. Reconnect to try again.")
+            surface.renderer.failPresentation(.rendererUnavailable, message: "Terminal renderer is unavailable. Reconnect to try again.")
             return
         }
         surface.renderer.replaceRenderer(
@@ -480,7 +481,7 @@ final class TmuxTerminalSession: ObservableObject {
     ) {
         guard !isShutDown else { return }
         guard let failedSurface else {
-            failPresentation(paneID, message: "Terminal pane could not be initialized. Reconnect to try again.")
+            failPresentation(paneID, "pane_not_initialized", message: "Terminal pane could not be initialized. Reconnect to try again.")
             return
         }
         guard let surface = surfacesByPaneID[paneID],
@@ -580,7 +581,10 @@ final class TmuxTerminalSession: ObservableObject {
             pendingTerminalsByPaneID.removeValue(forKey: paneID)
             switch result {
             case .failure(let error):
-                failPresentation(paneID, message: "Terminal renderer could not be created. Reconnect to try again.")
+                failPresentation(
+                    paneID, "renderer_not_created", message: "Terminal renderer could not be created. Reconnect to try again.",
+                    error: error
+                )
                 GhosttyRuntimeTrace.diagnostics(
                     "tmuxPane.createFailed pane=\(paneID) error=\(String(describing: error))"
                 )
@@ -627,7 +631,7 @@ final class TmuxTerminalSession: ObservableObject {
                 // Registration crosses the writer queue. Geometry and settings
                 // may have changed while this renderer was being admitted.
                 if let failure = presentationFailures.removeValue(forKey: paneID) {
-                    surface.renderer.failPresentation(message: failure.message)
+                    surface.renderer.failPresentation(.failedWhileRegistering, message: failure.message)
                 } else {
                     applyCurrentPresentationConfiguration(to: surface)
                 }
@@ -644,12 +648,12 @@ final class TmuxTerminalSession: ObservableObject {
               let geometry = presentationGeometry(for: surface.paneID, in: topology),
               surface.renderer.applyTerminalConfiguration(theme: paneViewTheme())
         else {
-            surface.renderer.failPresentation(message: failure)
+            surface.renderer.failPresentation(.configuration, message: failure)
             return
         }
         surface.renderer.noteTmuxSize(columns: geometry.tmuxColumns, rows: geometry.tmuxRows)
         guard surface.renderer.updateDisplay(metrics: geometry.metrics) else {
-            surface.renderer.failPresentation(message: failure)
+            surface.renderer.failPresentation(.configuration, message: failure)
             return
         }
         logSize(of: surface, geometry: geometry)
@@ -1034,7 +1038,9 @@ final class TmuxTerminalSession: ObservableObject {
         guard !isShutDown else { return }
         for surface in surfacesByPaneID.values where !surface.renderer.isClosing {
             if !surface.renderer.applyTerminalConfiguration(theme: theme) {
-                surface.renderer.failPresentation(message: "Terminal renderer could not apply its current configuration. Reconnect to try again.")
+                surface.renderer.failPresentation(
+                    .configuration, message: "Terminal renderer could not apply its current configuration. Reconnect to try again."
+                )
             }
         }
     }
