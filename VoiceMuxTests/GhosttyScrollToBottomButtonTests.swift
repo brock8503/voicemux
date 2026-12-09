@@ -82,8 +82,8 @@ final class GhosttyScrollToBottomButtonTests: XCTestCase {
     }
 }
 
-/// The scroll to bottom button's count of new lines: rows output added below the view while it is off the followed
-/// bottom, never the user's own scrolling.
+/// The count of new lines below a scrolled-up pane (shown nowhere; UI tests read it): rows output added below the view
+/// while it is off the followed bottom, never the user's own scrolling.
 final class GhosttyNewRowsBelowTests: XCTestCase {
     func testOnlyOutputCountsAsNewRows() {
         var rows = GhosttyNewRowsBelow()
@@ -138,12 +138,5 @@ final class GhosttyNewRowsBelowTests: XCTestCase {
         rows.update(newestRow: GhosttyNewRowsBelow.newestRow(maxRow: 306, travelRows: 14), rows: 90,
                     showsFollowedBottom: false)
         XCTAssertEqual(rows.count, 10)
-    }
-
-    func testTheButtonSaysHowManyLinesCame() {
-        XCTAssertNil(GhosttyNewRowsBelow.label(0))
-        XCTAssertEqual(GhosttyNewRowsBelow.label(8), "8 new")
-        XCTAssertEqual(GhosttyNewRowsBelow.label(99), "99 new")
-        XCTAssertEqual(GhosttyNewRowsBelow.label(100), "99+ new")
     }
 }

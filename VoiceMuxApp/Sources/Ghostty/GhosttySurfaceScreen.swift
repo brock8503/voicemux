@@ -493,6 +493,17 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                                 .frame(width: 1, height: 1, alignment: .topLeading)
                                 .allowsHitTesting(false)
                         }
+                        if GhosttyScrollToBottomTracker.countsNewRows {
+                            // For UI tests: the rows output added below the focused pane's view while it is
+                            // scrolled up, which nothing on screen shows.
+                            Color.clear
+                                .accessibilityElement()
+                                .accessibilityLabel("Terminal new rows below")
+                                .accessibilityValue("\(scrollToBottomTracker.newRowsBelow)")
+                                .accessibilityIdentifier("terminal.scroll.newRows")
+                                .frame(width: 1, height: 1, alignment: .topLeading)
+                                .allowsHitTesting(false)
+                        }
                         if GhosttyScrollToBottomTracker.describesPosition, isHoldingInput,
                            reconnectCarryover.hasFrozenFrame {
                             // For UI tests: the last screen is still kept over the reconnected terminal.
@@ -724,9 +735,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             // Over the top of the bottom chrome, not the terminal's bottom edge, so the button rides up with the
             // keyboard and with a taller compose bar.
             .overlay(alignment: .bottom) {
-                GhosttyScrollToBottomButtonView(
-                    isVisible: isScrollToBottomButtonVisible, newRows: scrollToBottomTracker.newRowsBelow
-                ) {
+                GhosttyScrollToBottomButtonView(isVisible: isScrollToBottomButtonVisible) {
                     scrollToBottomTracker.scrollToBottom()
                 }
                 .padding(.bottom, 8)

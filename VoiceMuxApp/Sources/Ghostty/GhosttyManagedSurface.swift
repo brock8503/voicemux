@@ -848,12 +848,13 @@ final class GhosttyManagedSurface {
         return rows
     }
 
-    /// Rows output added below the view since it left the followed bottom, for the scroll to bottom button's count.
+    /// Rows output added below the view since it left the followed bottom (`GhosttyNewRowsBelow`). The user sees no
+    /// count; UI tests read it (`terminal.scroll.newRows`).
     var newRowsBelow: UInt64 { newRows.count }
     private var newRows = GhosttyNewRowsBelow()
 
     /// Takes the pane's newest row and whether its view shows the followed bottom (`GhosttyNewRowsBelow.update`), as
-    /// the pane's scroll container lays it out; the scroll to bottom button hears of a new count.
+    /// the pane's scroll container lays it out.
     func noteNewRowsBelow(showsFollowedBottom: Bool) {
         guard scrollRoute == .viewport else {
             newRows = GhosttyNewRowsBelow()
@@ -862,7 +863,15 @@ final class GhosttyManagedSurface {
         let newest = GhosttyNewRowsBelow.newestRow(maxRow: scrollState.maxRow, travelRows: gridScroll.travelRows)
         guard newRows.update(newestRow: newest, rows: scrollState.len, showsFollowedBottom: showsFollowedBottom)
         else { return }
-        onScrollPositionChange?()
+        noteNewRowsBelowChangedForTesting()
+    }
+
+    /// Only UI tests that read the count (VOICEMUX_UI_TEST_NEW_ROWS) hear of a new one: nothing on screen
+    /// shows it, so output while scrolled up wakes nothing else.
+    private func noteNewRowsBelowChangedForTesting() {
+        #if DEBUG
+        if GhosttyScrollToBottomTracker.countsNewRows { onScrollPositionChange?() }
+        #endif
     }
 
     /// Whether the user's scroll rests in the slide's room (`GhosttyPaneGridScroll.slideRestRows`), for the scroll to
@@ -1512,7 +1521,7 @@ final class GhosttyManagedSurface {
         if newRows.reset(newestRow: GhosttyNewRowsBelow.newestRow(
             maxRow: scrollState.maxRow, travelRows: gridScroll.travelRows
         ), rows: scrollState.len) {
-            onScrollPositionChange?()
+            noteNewRowsBelowChangedForTesting()
         }
     }
 

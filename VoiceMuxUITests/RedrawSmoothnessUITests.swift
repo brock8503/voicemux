@@ -2105,23 +2105,30 @@ extension RedrawSmoothnessUITests {
         try assertOutputDuringADragWaitsBelowTheFinger(keyboard: false)
     }
 
-    /// Scrolled up while lines come, the scroll to bottom button says how many came ("8 new"), not how far up the
-    /// view is. Tapping it goes to the bottom, and the count goes; a toolbar key, as typing does, goes there too.
+    /// Scrolled up while lines come, the scroll to bottom button is the arrow alone: it says no count, on screen or to
+    /// VoiceOver. The count of lines that came (not how far up the view is) goes on for tests. Tapping the button goes
+    /// to the bottom, and the count goes; a toolbar key, as typing does, goes there too.
     @MainActor
-    func testTheScrollToBottomButtonCountsTheNewLines() throws {
+    func testTheScrollToBottomButtonShowsNoCountOfTheNewLines() throws {
         app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "0"
+        app.launchEnvironment["VOICEMUX_UI_TEST_NEW_ROWS"] = "1"
         launch(redraw: "appends=8", scrollback: 400)
         try scrollUpIntoHistory(atLeast: 40, maxSwipes: 5)
         let button = app.buttons["terminal.scrollToBottom"]
         XCTAssertTrue(button.waitForExistence(timeout: 3), "scrolling up didn't show the button")
-        let first = newLines(button)
+        let first = newLines()
         RunLoop.current.run(until: Date().addingTimeInterval(2))
-        let second = newLines(button)
-        attachScreenshot("counted")
+        let second = newLines()
+        attachScreenshot("scrolled up")
         // About 16 lines in 2 s; the rows above the bottom are 40 or more.
         XCTAssertGreaterThanOrEqual(second - first, 8, "the count didn't follow the output: \(first) then \(second)")
         XCTAssertLessThan(second - first, 30, "the count isn't the lines that came: \(first) then \(second)")
-        XCTAssertTrue(button.label.contains("new lines"), "the button doesn't say it: \(button.label)")
+        XCTAssertEqual(button.label, "Scroll to bottom", "the button says more than the arrow does")
+        let value = (button.value as? String) ?? ""
+        XCTAssertEqual(value, "", "the button carries a value: \(value)")
+        let counts = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] ' new'"))
+        let shown = counts.allElementsBoundByIndex.map(\.label)
+        XCTAssertEqual(shown, [], "a count of new lines is on screen")
 
         button.tap()
         XCTAssertTrue(button.waitForNonExistence(timeout: 3), "the button didn't take the pane to the bottom")
@@ -2130,16 +2137,18 @@ extension RedrawSmoothnessUITests {
 
         try scrollUpIntoHistory(atLeast: 40, maxSwipes: 5)
         XCTAssertTrue(button.waitForExistence(timeout: 3), "scrolling up again didn't show the button")
-        let again = newLines(button)
+        let again = newLines()
         XCTAssertLessThan(again, second, "the count didn't start again from the bottom: \(again)")
         app.buttons["terminal.toolbar-key.0"].tap()
         XCTAssertTrue(button.waitForNonExistence(timeout: 3), "a toolbar key didn't take the pane to the bottom")
     }
 
-    /// The new lines the scroll to bottom button counts, from its accessibility value.
+    /// The new lines below the scrolled-up pane, from the hidden test element (`terminal.scroll.newRows`, with
+    /// VOICEMUX_UI_TEST_NEW_ROWS).
     @MainActor
-    private func newLines(_ button: XCUIElement) -> Int {
-        (button.value as? String).flatMap { Int($0) } ?? 0
+    private func newLines() -> Int {
+        let element = app.descendants(matching: .any)["terminal.scroll.newRows"].firstMatch
+        return (element.value as? String).flatMap { Int($0) } ?? 0
     }
 
     /// The number of the line at the window's top: Ghostty's viewport's top line and the rows the surface is moved up
@@ -2173,6 +2182,7 @@ extension RedrawSmoothnessUITests {
     /// holds it there for 3 s while 8 lines a second come.
     @MainActor
     private func assertOutputDuringADragWaitsBelowTheFinger(keyboard: Bool) throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_NEW_ROWS"] = "1"
         launch(redraw: "appends=8", scrollback: 400)
         if keyboard { showKeyboard() }
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
@@ -2208,7 +2218,7 @@ extension RedrawSmoothnessUITests {
         let later = windowTopLine(laterRows, laterDocument, cell: cell)
         XCTAssertEqual(later, rested, "the output moved the view after the finger lifted: \(rows) \(document) then "
                        + "\(laterRows) \(laterDocument)")
-        XCTAssertGreaterThanOrEqual(newLines(button), 20, "the button doesn't count the lines: \(button.label)")
+        XCTAssertGreaterThanOrEqual(newLines(), 20, "the lines that came below aren't counted")
     }
 
     /// tmux holds the window at its own size (83x44 on the simulated server) and takes the client's tall size late,
