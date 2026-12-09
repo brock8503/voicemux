@@ -956,6 +956,8 @@ final class VoiceMuxRootModel: ObservableObject {
     private var activeSetupAction: SetupAction?
     private var editServerTrustSnapshot: EditServerTrustSnapshot?
     private var sessionRefreshes: [SavedServer.ID: SessionRefresh] = [:]
+    /// A refresh waiting out a burst of tmux saying the server's sessions changed (`tmuxSessionsChanged`).
+    private var sessionsChangedRefreshes: [SavedServer.ID: Task<Void, Never>] = [:]
     // Keep the user's order across library reloads, including reads started before a move.
 
     /// `makeNetworkPathObserver` gets what to run when the path changes and is usable; by default the device's.
@@ -2027,6 +2029,23 @@ final class VoiceMuxRootModel: ObservableObject {
             )
         }
         sessionRefreshes[serverID] = SessionRefresh(id: refreshID, task: task)
+    }
+
+    /// How long tmux's word that the server's sessions changed waits for more of it, so a burst (a script making
+    /// several sessions) lists them once.
+    static let sessionsChangedSettle: Duration = .milliseconds(300)
+
+    /// tmux said a session on `serverID` was made or killed, by anyone: its sessions are listed again once a burst
+    /// has passed, so the menu and Home show the change while they're open.
+    func tmuxSessionsChanged(serverID: SavedServer.ID) {
+        sessionsChangedRefreshes[serverID]?.cancel()
+        sessionsChangedRefreshes[serverID] = Task { [weak self] in
+            try? await Task.sleep(for: Self.sessionsChangedSettle)
+            guard !Task.isCancelled, let self else { return }
+            self.sessionsChangedRefreshes[serverID] = nil
+            VoiceMuxLog.debug(.app, "sessions.changedRefresh")
+            self.refreshSessions(for: serverID)
+        }
     }
 
     func refreshSessionsAndWait(for serverID: SavedServer.ID) async {
@@ -3429,6 +3448,7 @@ final class VoiceMuxRootModel: ObservableObject {
             screen.onTmuxOptions = { [weak self] options in
                 self?.receiveTmuxOptions(options, serverID: serverID)
             }
+            screen.onSessionsChanged = { [weak self] in self?.tmuxSessionsChanged(serverID: serverID) }
             // From the start, not once the screen is drawn: a refusal that comes first would be lost.
             screen.onShellHistoryHookSupport = { [weak self] supported in
                 self?.setShellHistoryHookSupport(supported, serverID: serverID)

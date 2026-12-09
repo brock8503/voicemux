@@ -16,6 +16,29 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertTrue(agentID.exists, "Settings from a terminal has no Agent section")
     }
 
+    /// A session another client makes after the attach shows among the server's sessions while the menu is on them:
+    /// tmux says the sessions changed, and the app lists them again.
+    func testASessionMadeElsewhereShowsInTheOpenSessionsLevel() {
+        let late = "made-elsewhere"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LATE_SESSION"] = late
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LATE_SESSION_AFTER"] = "12"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
+        launchSeededSimulatorTerminal()
+        app.buttons["terminal.navigation"].tap()
+        let back = app.buttons["terminal.navigation.back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 3))
+        back.tap()
+        let newSession = app.buttons["terminal.navigation.new-session"]
+        XCTAssertTrue(newSession.waitForExistence(timeout: 3), "not on the sessions")
+        let row = app.buttons["terminal.navigation.session.\(late)"]
+        XCTAssertFalse(row.exists, "listed before it was made")
+        attach(app.screenshot(), name: "sessions-before")
+
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "the session made elsewhere didn't show")
+        XCTAssertTrue(newSession.exists, "the menu left the sessions")
+        attach(app.screenshot(), name: "sessions-after")
+    }
+
     func testTheTitleAndTheButtonOpenTheMenuOnItsWindows() {
         launchSeededSimulatorTerminal()
         let title = app.buttons["terminal.navigation.title"]

@@ -20,6 +20,8 @@ final class TmuxTerminalSession: ObservableObject {
     private(set) var controller: TmuxSessionController!
     /// A tmux subscription's new value, by name: the config monitor's push in place of its poll.
     var onSubscriptionChanged: ((String, String) -> Void)?
+    /// tmux said a session on the server was made or killed.
+    var onSessionsChanged: (() -> Void)?
     /// Enter went to a pane.
     var onEnterSent: ((TmuxPaneID) -> Void)?
     /// A pane's scroll route changed: it may have gone to or left its alternate screen.
@@ -183,6 +185,9 @@ final class TmuxTerminalSession: ObservableObject {
             },
             onEnterSent: { paneID in
                 MainActor.assumeIsolated { relay.target?.onEnterSent?(paneID) }
+            },
+            onSessionsChanged: {
+                MainActor.assumeIsolated { relay.target?.onSessionsChanged?() }
             }
         ), zoomOwner: zoomOwner, kittyImageSource: kittyImageSource, kittyImageKeeping: kittyImageKeeping)
         self.controller = controller

@@ -138,6 +138,20 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertEqual(tmux.activeWindow, 2)
     }
 
+    /// As tmux 3.8 tells a control client of another session: a new one's window, unlinked from this client's
+    /// session, before the sessions changed; a killed one's window going after it. The UI tests' listing follows.
+    func testAnotherSessionMadeOrKilledSaysTheSessionsChanged() {
+        var tmux = server()
+        let name = "made-\(UUID().uuidString.prefix(8))"
+        let made = tmux.answer("new-session -d -s '\(name)'")
+        XCTAssertTrue(made.hasPrefix("%unlinked-window-add @901\n%sessions-changed\n%begin"), made)
+        XCTAssertEqual(SimulatedSessionChanges.shared.applied(to: ["first"]), ["first", name])
+
+        let killed = tmux.answer("kill-session -t '=\(name)'")
+        XCTAssertTrue(killed.hasPrefix("%sessions-changed\n%unlinked-window-close @901\n%begin"), killed)
+        XCTAssertEqual(SimulatedSessionChanges.shared.applied(to: ["first"]), ["first"])
+    }
+
     func testKillingAPaneRelaysTheWindowOrClosesIt() {
         var tmux = server()
         XCTAssertTrue(tmux.answer("kill-pane -t %1").hasPrefix("%layout-change @0 b7dd,83x44,0,0,0 b7dd,83x44,0,0,0 *\n"))

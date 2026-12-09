@@ -860,8 +860,10 @@ struct VoiceMuxAppDependencies: Sendable {
                     try await credentialStore.deleteCredential(identityID: target.sshAuth.identityID)
                 }
                 return uiTestingTmuxListing(
-                    sessionNames: (DebugConnectionProfileSeeder.seededSessionName().map { [$0] } ?? [])
-                        + uiTestingExtraTmuxSessionNames()
+                    sessionNames: SimulatedSessionChanges.shared.applied(
+                        to: (DebugConnectionProfileSeeder.seededSessionName().map { [$0] } ?? [])
+                            + uiTestingExtraTmuxSessionNames()
+                    )
                 )
             },
             sshAccessVerifier: { target, _, sshRootService in

@@ -94,6 +94,16 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
                 self.drop()
             }
         }
+        if connection.number == 1, let late = server.lateSession {
+            Task {
+                try? await Task.sleep(for: late.after)
+                guard !self.finished else { return }
+                SimulatedSessionChanges.shared.make(late.name)
+                // As tmux 3.8 tells a control client of a session made elsewhere: its new window, unlinked from this
+                // client's session, then that the sessions changed.
+                self.yield("%unlinked-window-add @\(Self.lateSessionWindowID)\n%sessions-changed\n")
+            }
+        }
         if connection.number == 1, let abortAfter = server.abortAfter {
             Task {
                 try? await Task.sleep(for: abortAfter)
@@ -317,6 +327,8 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
 
     /// What the simulated tmux server has done across this process's connections to it.
     private static let history = ConnectionHistory()
+    /// The late session's window, numbered past any a test describes.
+    private static let lateSessionWindowID = 900
 
     private final class ConnectionHistory: @unchecked Sendable {
         private let lock = NSLock()
@@ -482,6 +494,23 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     }
 }
 
+/// The sessions made and killed on the simulated server after the attach (`SimulatedTmuxServer.lateSession`,
+/// `new-session` and `kill-session`), which the UI tests' session listing applies to the ones it was given.
+final class SimulatedSessionChanges: @unchecked Sendable {
+    static let shared = SimulatedSessionChanges()
+    private let lock = NSLock()
+    private var made: [String] = []
+    private var killed: Set<String> = []
+
+    func make(_ name: String) { lock.withLock { made.append(name); killed.remove(name) } }
+    func kill(_ name: String) { lock.withLock { _ = killed.insert(name) } }
+
+    /// `names` and the sessions made since, less those killed.
+    func applied(to names: [String]) -> [String] {
+        lock.withLock { (names + made.filter { !names.contains($0) }).filter { !killed.contains($0) } }
+    }
+}
+
 /// Commands the simulated server's shells ran after the attach (`SimulatedTmuxServer.historyBump`), which the UI
 /// tests' history reader lists after the ones it was given.
 final class SimulatedShellHistoryLog: @unchecked Sendable {
@@ -554,6 +583,9 @@ struct SimulatedTmuxServer: Sendable {
     var abortAfter: Duration?
     /// Lines each pane prints while that connection is down, which a reconnect finds below the rest.
     var linesPrintedWhileAway = 0
+    /// A session another client makes this long after the first attach (`VOICEMUX_UI_TEST_TMUX_LATE_SESSION`, its
+    /// name, and `VOICEMUX_UI_TEST_TMUX_LATE_SESSION_AFTER`, in seconds): tmux tells every client its sessions changed.
+    var lateSession: (name: String, after: Duration)?
     /// After a reconnect, panes are paused and recaptured and redraw their last lines.
     var disturbsAfterReconnect = false
     /// After a reconnect, the panes' history comes late: until the disturbances' recapture, a history capture
@@ -633,6 +665,8 @@ struct SimulatedTmuxServer: Sendable {
 
     /// The server's pid and session (`$42`, as `greeting` names it).
     static let identity = TmuxServerIdentity(serverPID: 4242, sessionID: 42, sessionCreated: 1_765_000_000)
+    /// The window of a session `new-session -d` makes, which this client is told of only as unlinked.
+    static let madeSessionWindowID = 901
 
     /// A 4 by 4 PNG, which `uploadsPicture` sends.
     static let picturePNG = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEUlEQVR4nGP477AAjhiI4wAAELEd8eb41x8AAAAASUVORK5CYII="
@@ -764,6 +798,10 @@ struct SimulatedTmuxServer: Sendable {
         dropAfter = environment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"].flatMap(Double.init).map { .seconds($0) }
         abortAfter = environment["VOICEMUX_UI_TEST_TMUX_ABORT_AFTER"].flatMap(Double.init).map { .seconds($0) }
         linesPrintedWhileAway = environment["VOICEMUX_UI_TEST_TMUX_PRINT_DURING_DROP"].flatMap(Int.init) ?? 0
+        if let name = environment["VOICEMUX_UI_TEST_TMUX_LATE_SESSION"], !name.isEmpty {
+            let after = environment["VOICEMUX_UI_TEST_TMUX_LATE_SESSION_AFTER"].flatMap(Double.init) ?? 3
+            lateSession = (name, .seconds(after))
+        }
         disturbsAfterReconnect = environment["VOICEMUX_UI_TEST_TMUX_DISTURB_AFTER_RECONNECT"] == "1"
         historyComesLate = environment["VOICEMUX_UI_TEST_TMUX_LATE_HISTORY"] == "1"
         reconnectColumns = environment["VOICEMUX_UI_TEST_TMUX_RECONNECT_WIDTH"].flatMap(Int.init)
@@ -910,8 +948,13 @@ struct SimulatedTmuxServer: Sendable {
             if let name = name(in: command) { otherClientNames.removeAll { $0 == name } }
             return ("", "")
         case "kill-session":
-            // A simulated session goes on; tmux answers all the same.
-            return ("", "")
+            // The attached session goes on, simulated; tmux answers all the same. Another session goes, and tmux 3.8
+            // says the sessions changed before the killed session's window goes.
+            guard let name = name(in: command).map({ $0.hasPrefix("=") ? String($0.dropFirst()) : $0 }),
+                  name != sessionName
+            else { return ("", "") }
+            SimulatedSessionChanges.shared.kill(name)
+            return ("%sessions-changed\n%unlinked-window-close @\(Self.madeSessionWindowID)\n", "")
         case "display-message" where command.contains("#{session_created}"):
             store.countIdentityQuery()
             let identity = Self.identity
@@ -996,6 +1039,12 @@ struct SimulatedTmuxServer: Sendable {
             return (target(words, "%").map { killPane($0) } ?? "", "")
         case "kill-window":
             return (target(words, "@").map { killWindow($0) } ?? "", "")
+        case "new-session" where words.contains("-d"):
+            // Another session, which this client doesn't attach to: tmux 3.8 tells it of the session's window,
+            // unlinked from its own session, then that the sessions changed.
+            guard let name = name(in: command) else { return ("", "") }
+            SimulatedSessionChanges.shared.make(name)
+            return ("%unlinked-window-add @\(Self.madeSessionWindowID)\n%sessions-changed\n", "")
         case "join-pane":
             guard let pane = source(words, "%"), let beside = target(words, "%") else { return ("", "") }
             return (joinPane(pane, beside: beside), "")

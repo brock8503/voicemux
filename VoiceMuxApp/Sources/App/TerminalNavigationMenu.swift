@@ -597,6 +597,10 @@ struct TerminalNavigationMenu: View {
                 try? await Task.sleep(for: Self.moveGiveUpDelay)
                 if !Task.isCancelled { isPendingMoveExpired = true }
             }
+            // A server's sessions are listed afresh whenever they're shown, from its row or back from its windows.
+            .task(id: level) {
+                if case .sessions(let serverID) = level { context.refreshSessions(serverID) }
+            }
             // Leaving the target window's panes first gives up on showing the moved pane.
             .onChange(of: level) { _, newLevel in
                 if let pending = pendingMove, newLevel != .panes(windowID: pending.targetWindowID) { pendingMove = nil }
@@ -841,7 +845,7 @@ struct TerminalNavigationMenu: View {
                 hasChildren: true,
                 highlightsCurrent: false,
                 onConnect: { onClose(); context.connectServer(server.id) },
-                onOpen: { context.refreshSessions(server.id); level = .sessions(server.id) }
+                onOpen: { level = .sessions(server.id) }
             )
         }
         TerminalNavigationCenteredRow(identifier: "terminal.navigation.add-server", label: "Add Server") {

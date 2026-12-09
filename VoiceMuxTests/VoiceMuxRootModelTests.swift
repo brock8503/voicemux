@@ -341,6 +341,39 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(retryCount, 2)
     }
 
+    /// tmux saying the server's sessions changed (a session made or killed by anyone) lists them again: once for a
+    /// burst, after it settles.
+    func testABurstOfSessionsChangedListsTheSessionsOnceAfterItSettles() async throws {
+        let pair = makePasswordBackedServer()
+        let discoverer = RecordingTmuxSessionDiscoverer(results: [.success(["main"]), .success(["main", "other"])])
+        let harness = makeRootModelHarness(
+            servers: [pair.server],
+            identities: [pair.identity],
+            tmuxSessionDiscoverer: { target, _, _ in
+                try await discoverer.discover(target)
+            }
+        )
+        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
+        await harness.model.load()
+        let listed = await waitUntil {
+            harness.model.sessionDiscovery(for: pair.server.id).tmux.sessionNames == ["main"]
+                && !harness.model.sessionDiscovery(for: pair.server.id).isLoading
+        }
+        XCTAssertTrue(listed)
+
+        for _ in 0..<5 { harness.model.tmuxSessionsChanged(serverID: pair.server.id) }
+        let countDuringBurst = await discoverer.targets().count
+        XCTAssertEqual(countDuringBurst, 1, "listed before the burst settled")
+
+        let relisted = await waitUntil {
+            harness.model.sessionDiscovery(for: pair.server.id).tmux.sessionNames == ["main", "other"]
+        }
+        XCTAssertTrue(relisted, "the new session wasn't listed")
+        try await Task.sleep(for: VoiceMuxRootModel.sessionsChangedSettle * 3)
+        let countAfter = await discoverer.targets().count
+        XCTAssertEqual(countAfter, 2, "a burst listed the sessions more than once")
+    }
+
     /// A session renamed from the menu reattaches by its new name: its saved workspace and the open session's target
     /// both take it.
     func testRecordRenamedSessionSavesTheNewNameToItsWorkspace() async throws {

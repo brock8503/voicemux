@@ -266,6 +266,8 @@ final class TmuxSessionController: @unchecked Sendable {
         var onSubscriptionChanged: @Sendable (String, String) -> Void = { _, _ in }
         /// Input with a carriage return, Enter, went to a pane: its shell may have run a command.
         var onEnterSent: @Sendable (TmuxPaneID) -> Void = { _ in }
+        /// tmux said a session on the server was made or killed, by anyone (`%sessions-changed`).
+        var onSessionsChanged: @Sendable () -> Void = {}
     }
 
     /// Pointer values cross actor boundaries only as opaque native identities.
@@ -376,6 +378,8 @@ final class TmuxSessionController: @unchecked Sendable {
     private var kittyUploadScanner = TmuxKittyUploadScanner()
     /// Finds the windows tmux closes, which GhosttyKit's client keeps until it lists them again.
     private var windowCloseScanner = TmuxWindowCloseScanner()
+    /// Finds tmux saying the server's sessions changed, which GhosttyKit's client leaves alone.
+    private var sessionsChangedScanner = TmuxSessionsChangedScanner()
     /// Closed windows whose `%window-add`, which has the client list the windows again, waits for a line's start
     /// outside a reply.
     private var pendingWindowRelists: [TmuxWindowID] = []
@@ -837,6 +841,9 @@ final class TmuxSessionController: @unchecked Sendable {
                 callbacks.onKittyUploads(kittyEvents)
             }
             pendingWindowRelists += windowCloseScanner.scan(data)
+            if sessionsChangedScanner.scan(data) > 0 {
+                DispatchQueue.main.async { self.callbacks.onSessionsChanged() }
+            }
             lineFraming.scan(data)
             var result = data.withUnsafeBytes { bytes in
                 ghostty_tmux_client_feed(

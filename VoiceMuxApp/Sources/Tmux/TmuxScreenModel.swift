@@ -69,6 +69,8 @@ final class TmuxScreenModel: ObservableObject {
     /// shell history reads it again.
     var onShellHistoryBump: ((TmuxPaneID, String) -> Void)?
     var onEnterSent: ((TmuxPaneID) -> Void)?
+    /// tmux said a session on the server was made or killed, by anyone.
+    var onSessionsChanged: (() -> Void)?
     /// The focused pane's app changed, when tmux reports the panes' apps (a server whose config names a profile):
     /// the shell history asks again whether it runs a shell.
     var onShellHistoryPaneAppChange: ((TmuxPaneID) -> Void)?
@@ -288,6 +290,7 @@ final class TmuxScreenModel: ObservableObject {
             self?.shellHistoryMonitor.subscriptionChanged(name: TmuxShellHistoryMonitor.subscriptionName, value: value)
         }
         session.onEnterSent = { [weak self] pane in self?.onEnterSent?(pane) }
+        session.onSessionsChanged = { [weak self] in self?.onSessionsChanged?() }
         session.onSubscriptionChanged = { [weak self] name, value in
             self?.subscriptionRouter.route(name: name, value: value)
         }
