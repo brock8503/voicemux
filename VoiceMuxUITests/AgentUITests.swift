@@ -506,6 +506,45 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(app.buttons["agent.dock"].exists)
     }
 
+    /// The session switcher's New Session button fills the bar at the sheet's foot and opens the new session form,
+    /// and Back comes to the switcher with the button ready again. Its style differs before iOS 26 (bordered, not
+    /// glass: `TerminalSelectionSheetActionButton`), so the iOS 18 runs check it too.
+    func testTheSessionSwitchersNewSessionButtonFillsItsBarAndOpensTheForm() {
+        launchWithAgentScript("live-on-start")
+        app.buttons["agent.debug.show-sessions"].tap()
+        let switcher = app.descendants(matching: .any)["terminal.sessions.sheet"].firstMatch
+        XCTAssertTrue(switcher.waitForExistence(timeout: 5), "the session switcher didn't come up")
+
+        let newSession = app.buttons["terminal.sessions.new"]
+        XCTAssertTrue(newSession.waitForExistence(timeout: 3))
+        XCTAssertTrue(newSession.isHittable, "New Session is covered")
+        XCTAssertTrue(newSession.isEnabled, "New Session is off with a saved server")
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "session-switcher-new-session"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        // A bar across the sheet's foot, as tall as its 44 pt bar (`TerminalSelectionSheetLayout`); the glass and the
+        // bordered style each draw a little inside it, so the checks allow for either.
+        let button = newSession.frame
+        XCTAssertTrue((40...48).contains(button.height), "New Session doesn't fill its bar's height: \(button)")
+        XCTAssertGreaterThan(button.width, switcher.frame.width * 0.8, "New Session doesn't span the sheet: \(button)")
+        XCTAssertEqual(
+            button.midX, switcher.frame.midX, accuracy: 2, "New Session is off the sheet's middle: \(button)"
+        )
+
+        newSession.tap()
+        XCTAssertTrue(app.textFields["connection.session"].waitForExistence(timeout: 3), "the form didn't open")
+        let back = app.navigationBars["New Session"].buttons["Sessions"]
+        XCTAssertTrue(back.waitForExistence(timeout: 3))
+        back.tap()
+        XCTAssertTrue(switcher.waitForExistence(timeout: 3))
+        XCTAssertTrue(newSession.waitForExistence(timeout: 3))
+        XCTAssertTrue(newSession.isHittable, "New Session is covered after Back")
+
+        app.buttons["terminal.sessions.close"].tap()
+        XCTAssertTrue(switcher.waitForNonExistence(timeout: 5))
+    }
+
     /// The shell's own presentations wait for the drawer too: a tool that needs the server's sign-in fixed
     /// brings the drawer down to the dock, then the setup sheet up.
     func testConnectionSetupDocksTheDrawerFirst() {
