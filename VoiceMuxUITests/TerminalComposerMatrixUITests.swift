@@ -240,7 +240,12 @@ extension VoiceMuxAppUITests {
         mark = layoutMark()
         openTerminalComposer()
         focusComposer(.terminal)
-        check("composer_up_own_cursor", mark, composerOpen: true, keyboardUp: true, allowedViewportMoves: nil)
+        // The pane runs Claude Code (the simulated server names the program its ink redraws model), not a shell, so
+        // the composer's row lists no shell history key.
+        check(
+            "composer_up_own_cursor", mark, composerOpen: true, keyboardUp: true, allowedViewportMoves: nil,
+            requiresHistoryKey: false
+        )
     }
 
     // MARK: Helpers
@@ -251,7 +256,7 @@ extension VoiceMuxAppUITests {
     /// The checker after a step with the pane at its bottom.
     private func check(
         _ step: String, _ mark: LayoutMark, composerOpen: Bool, keyboardUp: Bool, allowedViewportMoves: Int? = 0,
-        forbidsTmuxResize: Bool = true, known: [LayoutInvariant: String] = [:],
+        forbidsTmuxResize: Bool = true, requiresHistoryKey: Bool = true, known: [LayoutInvariant: String] = [:],
         tolerated: [LayoutInvariant: String] = [:],
         file: StaticString = #filePath, line: UInt = #line
     ) {
@@ -260,7 +265,7 @@ extension VoiceMuxAppUITests {
             expect: LayoutExpectations(
                 composerOpen: composerOpen, keyboardUp: keyboardUp, terminalAtBottom: true,
                 allowedViewportMoves: allowedViewportMoves, forbidsTmuxResize: forbidsTmuxResize,
-                knownFailures: known, toleratedFailures: tolerated
+                requiresHistoryKey: requiresHistoryKey, knownFailures: known, toleratedFailures: tolerated
             ),
             file: file, line: line
         )
