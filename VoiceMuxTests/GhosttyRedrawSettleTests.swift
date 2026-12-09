@@ -570,6 +570,19 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertFalse(idle.noteSwitchSize(at: at(0)))
     }
 
+    /// A switch's frame is the pane left, not the one arriving: it gives way in two frames at 60 Hz, not in a
+    /// crossfade of the two panes. Any other hold's frame is the same pane's, and fades out as before.
+    func testASwitchsFrameGivesWayInTwoFrames() throws {
+        func fade(_ cause: GhosttyRedrawSettle.Cause) -> TimeInterval? {
+            var settle = GhosttyRedrawSettle()
+            settle.begin(cause, at: at(0))
+            return settle.noteInput(at: at(10))?.releaseFade
+        }
+        XCTAssertLessThanOrEqual(try XCTUnwrap(fade(.paneSwitch)), 2.0 / 60)
+        XCTAssertEqual(fade(.resize), 0.12)
+        XCTAssertEqual(fade(.clear), 0.12)
+    }
+
     /// A hold says whether it waited for a reprint at a size tmux gave the pane: a resize's does, and a switch's
     /// over a pane tmux resized for it; a plain switch's and a clear's don't.
     func testAHoldSaysWhetherItAwaitedAResizesReprint() {

@@ -1319,7 +1319,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             }
             guard !redrawSettleImageView.isHidden, redrawSettleImageView.alpha == 1 else { return }
             UIView.animate(
-                withDuration: Self.redrawSettleCrossfade,
+                withDuration: surface?.redrawSettleReleaseFade ?? GhosttyRedrawSettle.releaseFade,
                 delay: 0,
                 options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]
             ) {
@@ -1336,8 +1336,6 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         redrawSettleImageView.alpha = 1
         redrawSettleImageView.isHidden = false
     }
-
-    static let redrawSettleCrossfade: TimeInterval = 0.12
 
     private func synchronizeRendererRecovery() {
         // A recovered renderer publishes on a new layer.

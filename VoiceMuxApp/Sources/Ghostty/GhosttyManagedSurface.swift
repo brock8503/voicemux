@@ -165,6 +165,8 @@ final class GhosttyManagedSurface {
     /// a held place's search placed the viewport, or input ended a search's hold, and a crossfade would show two
     /// positions over each other.
     private(set) var redrawSettleEndsWithCut = false
+    /// How long the frame of the hold that just ended fades out (`GhosttyRedrawSettle.Summary.releaseFade`).
+    private(set) var redrawSettleReleaseFade = GhosttyRedrawSettle.releaseFade
     /// A hold ended, for its log.
     var onRedrawSettled: ((GhosttyRedrawSettle.Summary) -> Void)?
     /// The scroll route changed (`GhosttySurfaceScrollRoute`): the pane went to or left its alternate screen, or
@@ -668,6 +670,7 @@ final class GhosttyManagedSurface {
         redrawSettleTimer?.cancel()
         redrawSettleTimer = nil
         redrawSettleEndsWithCut = summary.cutsAway
+        redrawSettleReleaseFade = summary.releaseFade
         redrawSettleFrame = nil
         onRedrawSettleChange?()
         thawGridScroll()

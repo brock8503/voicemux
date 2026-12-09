@@ -74,7 +74,19 @@ struct GhosttyRedrawSettle {
         /// input ended a search's hold, where the frame may show another position than the live terminal (a look's
         /// frame, the place before a move, a cleared place still to be put back), and a crossfade would show both.
         var cutsAway: Bool { ending == .placed || (cause == .anchorSearch && ending == .input) }
+
+        /// How long the frame takes to fade out to the live terminal when it isn't cut away. A switch's frame is
+        /// the pane left, not the arriving one: a crossfade would only show the two panes over each other, and adds
+        /// to the switch's lag, so it gives way in two frames.
+        var releaseFade: TimeInterval {
+            cause == .paneSwitch ? GhosttyRedrawSettle.switchReleaseFade : GhosttyRedrawSettle.releaseFade
+        }
     }
+
+    /// How long a held frame fades out to the live terminal.
+    static let releaseFade: TimeInterval = 0.12
+    /// How long a switch's frame takes to give way to the arriving pane: two frames at 60 Hz.
+    static let switchReleaseFade: TimeInterval = 2.0 / 60
 
     static let quietWindow: Duration = .milliseconds(120)
     /// How long an armed hold waits for its first output, counted from its start or its last resize.
