@@ -62,16 +62,6 @@ final class TerminalNavigationGridTests: XCTestCase {
         XCTAssertEqual(tiles.map(\.title), ["Go to", "Zoom", "Rename", "Move", "Close"])
     }
 
-    /// The grid header stops growing at headline's largest size short of the accessibility sizes.
-    func testGridHeaderStopsGrowingBeforeTheAccessibilitySizes() {
-        func headline(_ category: UIContentSizeCategory) -> CGFloat {
-            UIFont.preferredFont(forTextStyle: .headline, compatibleWith: UITraitCollection(preferredContentSizeCategory: category)).pointSize
-        }
-        XCTAssertEqual(TerminalNavigationMenu.maxGridHeaderPointSize, headline(.extraExtraExtraLarge))
-        XCTAssertEqual(TerminalNavigationMenu.gridHeaderPointSize(headline(.accessibilityExtraExtraExtraLarge)), headline(.extraExtraExtraLarge))
-        XCTAssertEqual(TerminalNavigationMenu.gridHeaderPointSize(headline(.large)), headline(.large))
-    }
-
     func testTilesFlowThreeFourFiveAcross() {
         XCTAssertEqual(TerminalNavigationGrids.columns(menuWidth: 280), 3)
         XCTAssertEqual(TerminalNavigationGrids.columns(menuWidth: 288), 3)
@@ -232,36 +222,30 @@ final class TerminalNavigationGridTests: XCTestCase {
         }
     }
 
-    /// At the largest size a tile's label is drawn, every title fits the tile in two lines without breaking a word,
-    /// before the 0.7 minimum scale is needed.
-    func testEveryTileLabelFitsTwoLinesAtCaption2() {
-        XCTAssertEqual(TerminalNavigationTile.maxLines, 2)
+    /// At every size a tile's label is drawn, every title fits one line of the narrowest tile, shrinking no further
+    /// than the label's minimum scale, so none truncates.
+    func testEveryTileLabelFitsOneLineOfTheNarrowestTile() {
         let largest = UIFont.preferredFont(
             forTextStyle: .caption2, compatibleWith: UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
         ).pointSize
         XCTAssertEqual(TerminalNavigationTile.labelPointSize(largest), TerminalNavigationTile.maxLabelPointSize)
         let font = VoiceMuxFont.uiFixed(TerminalNavigationTile.maxLabelPointSize, weight: .medium)
-        let width = TerminalNavigationTile.labelWidth
+        let room = TerminalNavigationTile.narrowestLabelWidth / TerminalNavigationTile.labelMinimumScale
         for tile in Self.everyTile {
-            for word in tile.title.split(separator: " ") {
-                let wordWidth = (String(word) as NSString).size(withAttributes: [.font: font]).width
-                XCTAssertLessThanOrEqual(wordWidth, width, "\(tile.title): \(word) breaks")
-            }
-            let height = (tile.title as NSString).boundingRect(
-                with: CGSize(width: width, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin], attributes: [.font: font], context: nil
-            ).height
-            XCTAssertLessThanOrEqual((height / font.lineHeight).rounded(), CGFloat(TerminalNavigationTile.maxLines), tile.title)
+            let width = (tile.title as NSString).size(withAttributes: [.font: font]).width
+            XCTAssertLessThanOrEqual(width, room, tile.title)
         }
     }
 
-    /// Every label takes two lines' height, so the icons line up; at the largest label size the icon, the gap and
-    /// the two lines still fit the tile.
-    func testTwoLinesOfTheLargestLabelFitUnderTheIcon() {
-        let small = TerminalNavigationTile.labelHeight(pointSize: 11)
-        XCTAssertGreaterThan(small, VoiceMuxFont.uiFixed(11, weight: .medium).lineHeight * 1.5, "not two lines tall")
-        let largest = TerminalNavigationTile.labelHeight(pointSize: TerminalNavigationTile.maxLabelPointSize)
-        XCTAssertLessThanOrEqual(24 + 2 + largest, TerminalNavigationTile.size)
+    /// The icon takes the top three quarters of a tile and one line of the label the bottom quarter, at every label
+    /// size; the smallest are the tile's minimum height.
+    func testOneLineOfTheLabelFitsATilesBottomQuarter() {
+        for pointSize: CGFloat in [11, 14, TerminalNavigationTile.maxLabelPointSize] {
+            let height = TerminalNavigationTile.height(labelPointSize: pointSize)
+            XCTAssertGreaterThanOrEqual(height * 0.25, VoiceMuxFont.uiFixed(pointSize, weight: .medium).lineHeight, "\(pointSize)")
+            XCTAssertGreaterThanOrEqual(height * 0.75, 24, "the icon's room at \(pointSize)")
+        }
+        XCTAssertEqual(TerminalNavigationTile.height(labelPointSize: 11), TerminalNavigationTile.minimumHeight)
     }
 
     private static var everyTile: [TerminalNavigationTile] {

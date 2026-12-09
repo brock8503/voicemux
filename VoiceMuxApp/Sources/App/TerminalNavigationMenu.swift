@@ -429,7 +429,6 @@ struct TerminalNavigationMenu: View {
     var onTextInputChange: (Bool) -> Void = { _ in }
 
     @State private var hasMovedLevel = false
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var rename: RenameRequest?
     @State private var renameText = ""
@@ -490,21 +489,6 @@ struct TerminalNavigationMenu: View {
     }
 
     private var width: CGFloat { Self.width(available: availableWidth) }
-
-    /// The grid header's title grows with the text size up to headline's largest size short of the accessibility
-    /// sizes; past it the title would crowd the tiles under the header's fixed height.
-    static let maxGridHeaderPointSize: CGFloat = 23
-
-    /// The grid header's size for headline at `size`: the text size's, up to `maxGridHeaderPointSize`.
-    static func gridHeaderPointSize(_ size: CGFloat) -> CGFloat {
-        min(size, maxGridHeaderPointSize)
-    }
-
-    private var gridHeaderFont: Font {
-        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
-        let size = VoiceMuxFont.uiFont(.headline, weight: .semibold, compatibleWith: traits).pointSize
-        return VoiceMuxFont.fixed(Self.gridHeaderPointSize(size), weight: .semibold)
-    }
 
     static let rowHeight: CGFloat = 58
     static let iconColumn: CGFloat = 48
@@ -715,22 +699,18 @@ struct TerminalNavigationMenu: View {
     @ViewBuilder
     private var headerTitle: some View {
         if let grid = gridHeader {
-            HStack(spacing: 0) {
-                if let index = grid.index {
-                    Text("\(index): ")
-                        .foregroundStyle(.secondary)
-                        .opacity(0.7)
-                        .monospacedDigit()
-                }
-                Text(grid.title)
-            }
-            .font(gridHeaderFont)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(grid.index.map { "\($0): \(grid.title)" } ?? grid.title)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("terminal.navigation.menu.header")
+            // The list's title style: its caption, in capitals, in the secondary ink.
+            Text(grid.index.map { "\($0): \(grid.title)" } ?? grid.title)
+                .font(VoiceMuxFont.font(.caption, weight: .semibold))
+                .textCase(.uppercase)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(grid.index.map { "\($0): \(grid.title)" } ?? grid.title)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("terminal.navigation.menu.header")
         } else {
             Text(levelTitle)
                 .font(VoiceMuxFont.font(.caption, weight: .semibold))

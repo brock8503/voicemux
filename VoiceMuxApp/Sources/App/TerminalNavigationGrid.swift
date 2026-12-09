@@ -9,7 +9,7 @@ enum TerminalNavigationAction: Hashable {
     case preset(TmuxSessionController.LayoutPreset)
 }
 
-/// One tile of an action grid: a large icon over a short label, 72 points square.
+/// One tile of an action grid: a large icon over a short label, a cell of the grid's table.
 struct TerminalNavigationTile: Identifiable, Equatable {
     let action: TerminalNavigationAction
     let title: String
@@ -36,22 +36,30 @@ struct TerminalNavigationTile: Identifiable, Equatable {
 
     var id: String { identifier }
 
+    /// How many tiles a row takes: as many 72 point squares, 8 apart and 12 in from the menu's edges, as fit.
     static let size: CGFloat = 72
     static let spacing: CGFloat = 8
-    /// The grid's inset from the menu's edges.
     static let inset: CGFloat = 12
-    static let maxLines = 2
-    /// The label's inset from the tile's sides, and the width it wraps in.
+    /// The label's inset from the tile's sides.
     static let labelInset: CGFloat = 4
-    static var labelWidth: CGFloat { size - 2 * labelInset }
-    /// The label grows with the text size up to this, the size at which the longest word still fits on one line of
-    /// a 72 point tile; past it the label would break words or spill out of the tile.
-    static let maxLabelPointSize: CGFloat = 17
+    /// The label shrinks to this much of its size before it truncates.
+    static let labelMinimumScale: CGFloat = 0.7
+    /// The label grows with the text size up to this, the size at which the longest title still fits one line of
+    /// the narrowest tile within `labelMinimumScale`.
+    static let maxLabelPointSize: CGFloat = 15
+    /// A tile's height at the smallest label sizes.
+    static let minimumHeight: CGFloat = 80
 
-    /// The height of `maxLines` lines of the label's font at `pointSize`, which every tile's label takes so the
-    /// icons above share a line.
-    static func labelHeight(pointSize: CGFloat) -> CGFloat {
-        (VoiceMuxFont.uiFixed(pointSize, weight: .medium).lineHeight * CGFloat(maxLines)).rounded(.up)
+    /// A tile's height for a label at `pointSize`: the icon takes the top three quarters, and one line of the label
+    /// the bottom quarter.
+    static func height(labelPointSize pointSize: CGFloat) -> CGFloat {
+        max(minimumHeight, (VoiceMuxFont.uiFixed(pointSize, weight: .medium).lineHeight * 4).rounded(.up))
+    }
+
+    /// The width a label has in the narrowest tile: a row of the smallest menu's columns, less the label's insets.
+    static var narrowestLabelWidth: CGFloat {
+        let menu = TerminalNavigationMenu.width(available: 0)
+        return menu / CGFloat(TerminalNavigationGrids.columns(menuWidth: menu)) - 2 * labelInset
     }
 
     /// The label's size for caption2 at `size`: the text size's, up to `maxLabelPointSize`.
@@ -62,8 +70,8 @@ struct TerminalNavigationTile: Identifiable, Equatable {
 
 /// The contents and the column math of the menu's action grids.
 enum TerminalNavigationGrids {
-    /// How many 72 point tiles fit a row of a menu `menuWidth` wide: 3 on the smallest phone, 4 on a phone held
-    /// upright, 5 in landscape at the menu's 420 point cap.
+    /// How many tiles a row of a menu `menuWidth` wide takes: 3 on the smallest phone, 4 on a phone held upright,
+    /// 5 in landscape at the menu's 420 point cap.
     static func columns(menuWidth: CGFloat) -> Int {
         let tile = TerminalNavigationTile.self
         return max(1, Int((menuWidth - 2 * tile.inset + tile.spacing) / (tile.size + tile.spacing)))
@@ -186,8 +194,8 @@ extension TerminalNavigationGrids {
     }
 }
 
-/// An action grid: as many tiles a row as the menu's width fits, the grid centred and a short last row left-aligned
-/// under it.
+/// An action grid, drawn as a table: as many tiles a row as the menu's width fits, each row the menu's full width,
+/// with the list's hairline between tiles across and down and under the title; a short last row keeps the columns.
 struct TerminalNavigationTileGrid: View {
     let tiles: [TerminalNavigationTile]
     let menuWidth: CGFloat
@@ -195,19 +203,38 @@ struct TerminalNavigationTileGrid: View {
 
     var body: some View {
         let count = min(TerminalNavigationGrids.columns(menuWidth: menuWidth), max(tiles.count, 1))
-        let columns = Array(
-            repeating: GridItem(.fixed(TerminalNavigationTile.size), spacing: TerminalNavigationTile.spacing),
-            count: count
-        )
-        LazyVGrid(columns: columns, alignment: .leading, spacing: TerminalNavigationTile.spacing) {
-            ForEach(tiles) { tile in
-                TerminalNavigationTileView(tile: tile) { perform(tile.action) }
+        let rows = stride(from: 0, to: tiles.count, by: count).map { Array(tiles[$0..<min($0 + count, tiles.count)]) }
+        VStack(spacing: 0) {
+            TerminalNavigationGridLine(axis: .horizontal)
+            ForEach(rows.indices, id: \.self) { row in
+                if row > 0 { TerminalNavigationGridLine(axis: .horizontal) }
+                HStack(spacing: 0) {
+                    ForEach(Array(rows[row].enumerated()), id: \.element.id) { column, tile in
+                        if column > 0 { TerminalNavigationGridLine(axis: .vertical) }
+                        TerminalNavigationTileView(tile: tile) { perform(tile.action) }
+                    }
+                    if rows[row].count < count {
+                        TerminalNavigationGridLine(axis: .vertical)
+                        ForEach(rows[row].count..<count, id: \.self) { _ in
+                            Color.clear.frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .frame(width: CGFloat(count) * TerminalNavigationTile.size + CGFloat(count - 1) * TerminalNavigationTile.spacing)
-        .frame(maxWidth: .infinity)
-        .padding(.top, 4)
-        .padding(.bottom, TerminalNavigationTile.inset)
+    }
+}
+
+/// The list's row separator, across or down.
+private struct TerminalNavigationGridLine: View {
+    enum Axis { case horizontal, vertical }
+    let axis: Axis
+
+    var body: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.08))
+            .frame(width: axis == .vertical ? 0.5 : nil, height: axis == .horizontal ? 0.5 : nil)
     }
 }
 
@@ -223,9 +250,8 @@ private struct TerminalNavigationTileView: View {
         return TerminalNavigationTile.labelPointSize(VoiceMuxFont.uiFont(.caption2, compatibleWith: traits).pointSize)
     }
 
-    /// The label's height: `maxLines` lines of its font.
-    private var labelHeight: CGFloat {
-        TerminalNavigationTile.labelHeight(pointSize: labelSize)
+    private var tileHeight: CGFloat {
+        TerminalNavigationTile.height(labelPointSize: labelSize)
     }
 
     /// The accent, red for a destructive tile; a tile that can't act wears the theme's placeholder ink, as an empty
@@ -237,23 +263,24 @@ private struct TerminalNavigationTileView: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 2) {
+            // The icon centred in the top three quarters, the label in the bottom quarter.
+            VStack(spacing: 0) {
                 Image(systemName: tile.systemImage)
                     .font(.system(size: 22, weight: .semibold))
-                    .frame(height: 24)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: tileHeight * 0.75)
                 Text(tile.title)
                     .font(VoiceMuxFont.fixed(labelSize, weight: .medium))
-                    .lineLimit(TerminalNavigationTile.maxLines)
-                    .minimumScaleFactor(0.7)
-                    .multilineTextAlignment(.center)
-                    // Two lines tall whatever the title, from the top, so a one-line title's icon sits level with a
-                    // two-line title's ("Detach Others").
-                    .frame(width: TerminalNavigationTile.labelWidth, height: labelHeight, alignment: .top)
+                    .lineLimit(1)
+                    .minimumScaleFactor(TerminalNavigationTile.labelMinimumScale)
+                    .padding(.horizontal, TerminalNavigationTile.labelInset)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: tileHeight * 0.25, alignment: .top)
             }
             .foregroundStyle(ink)
-            .frame(width: TerminalNavigationTile.size, height: TerminalNavigationTile.size)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .frame(maxWidth: .infinity)
+            .frame(height: tileHeight)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!tile.isEnabled)
