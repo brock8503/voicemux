@@ -1368,6 +1368,12 @@ private struct TerminalNavigationRow: View {
 
     private var accent: Color { theme.map(VoiceMuxAccent.color(for:)) ?? VoiceMuxAccent.fill }
 
+    /// The detail's ink. On the highlighted row it's a little stronger than the secondary ink, which reads at
+    /// 4.4:1 on Latte's highlight; 62% of the primary ink gives 5.5:1 there and over 5:1 in the dark themes.
+    private var detailStyle: AnyShapeStyle {
+        isCurrent && highlightsCurrent ? AnyShapeStyle(Color.primary.opacity(0.62)) : AnyShapeStyle(.secondary)
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             Button(action: onConnect) {
@@ -1413,7 +1419,7 @@ private struct TerminalNavigationRow: View {
                         HStack(spacing: 6) {
                             Text(detail)
                                 .font(VoiceMuxFont.font(.footnote))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(detailStyle)
                             TerminalNavigationAgentDotsView(dots: agentDots)
                         }
                         .lineLimit(1)
@@ -1421,7 +1427,7 @@ private struct TerminalNavigationRow: View {
                     } else if let detail {
                         Text(detail)
                             .font(VoiceMuxFont.font(.footnote))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(detailStyle)
                             .lineLimit(1)
                             // A long path keeps its start and its last folder.
                             .truncationMode(.middle)
