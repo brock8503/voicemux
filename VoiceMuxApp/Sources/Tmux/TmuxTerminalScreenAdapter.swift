@@ -576,24 +576,6 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         bottomCoverHandler?(points)
     }
 
-    func makePanePreviewSession(leafIDs: [UUID]) -> GhosttyPanePreviewSession {
-        GhosttyPanePreviewSession(
-            leafIDs: leafIDs,
-            client: GhosttyPanePreviewSession.PreviewClient(
-                capture: { [weak self] leafID, budget in
-                    guard let self,
-                          let session = self.session,
-                          let paneID = self.identities.paneID(for: leafID)
-                    else { return nil }
-                    return await session.capturePickerPreview(paneID: paneID, budget: budget)
-                },
-                cancelCapture: { [weak self] _ in
-                    self?.session?.cancelPickerPreview()
-                }
-            )
-        )
-    }
-
     // MARK: Input routing
 
     private func preflightFocusedInput() -> FocusedTerminalInputSubmissionResult? {
@@ -1242,32 +1224,8 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         )
     }
 
-    func windowSheetPresentationProjection() -> GhosttyWindowSheetPresentationProjection? {
-        guard let projection = GhosttyTerminalPresentationProjector.windowSheetPresentationProjection(
-            snapshot: topologySnapshot
-        ) else { return nil }
-        return GhosttyWindowSheetPresentationProjection(
-            previewLeafIDs: capturablePreviewLeafIDs(projection.previewLeafIDs)
-        )
-    }
-
-    func selectedPaneSheetPresentationProjection() -> GhosttyPaneSheetPresentationProjection? {
-        GhosttyTerminalPresentationProjector.selectedPaneSheetPresentationProjection(
-            snapshot: topologySnapshot
-        )
-    }
-
     func paneCount(topLevelID: UUID) -> Int {
         GhosttyTerminalPresentationProjector.paneCount(
-            topLevelID: topLevelID,
-            snapshot: topologySnapshot
-        )
-    }
-
-    func paneSelectionSheetTopologyProjection(
-        topLevelID: UUID?
-    ) -> GhosttyPaneSelectionSheetTopologyProjection {
-        GhosttyTerminalPresentationProjector.paneSelectionSheetTopologyProjection(
             topLevelID: topLevelID,
             snapshot: topologySnapshot
         )

@@ -920,31 +920,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
         XCTAssertNotEqual(projection.viewport.focusedSurfaceID, paneID)
     }
 
-    func testPaneSheetDismissesWhenItsWindowIsNoLongerSelected() {
-        let firstWindowID = UUID()
-        let secondWindowID = UUID()
-        let snapshot = GhosttyRuntimeSurfaceTopologySnapshot(
-            topLevels: [
-                GhosttyTopLevelSurface(id: firstWindowID, leafIDs: []),
-                GhosttyTopLevelSurface(id: secondWindowID, leafIDs: []),
-            ],
-            selectedTopLevelID: secondWindowID
-        )
-
-        XCTAssertTrue(
-            GhosttyTerminalPresentationProjector.paneSelectionSheetTopologyProjection(
-                topLevelID: firstWindowID,
-                snapshot: snapshot
-            ).shouldDismissPaneSheet
-        )
-        XCTAssertFalse(
-            GhosttyTerminalPresentationProjector.paneSelectionSheetTopologyProjection(
-                topLevelID: secondWindowID,
-                snapshot: snapshot
-            ).shouldDismissPaneSheet
-        )
-    }
-
     func testWindowSelectionProjectionRemovesControlScalarsOnceAndPreservesUnicode() throws {
         let windowID = UUID()
         let paneID = UUID()
@@ -1009,26 +984,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
             projection.previewLeafIDs,
             [selectedPaneID, firstPaneID, thirdPaneID]
         )
-    }
-
-    /// A tile that goes while its question is up, as when another client closes it, takes the question with it,
-    /// so nothing is left to agree to; a question about a tile still listed stays.
-    func testATileThatGoesTakesItsRemovalQuestionWithIt() {
-        let lastTab = GhosttyCloseConfirmation(title: "Close Workspace?", message: "“web” will close.", action: "Close Workspace")
-        let id = UUID()
-        let other = UUID()
-        let tab = GhosttyWindowSelectionSheetRenderProjection.Window(
-            id: id, displayName: "build", displayIndex: 1, totalCount: 1, paneCount: 1, isSelected: false,
-            focusedPreviewPaneID: nil, closeConfirmation: lastTab
-        )
-        var removal = GhosttyTileRemoval<GhosttyWindowSelectionSheetRenderProjection.Window>()
-
-        XCTAssertNil(removal.remove(tab.id, among: [tab]), "The workspace's only tab closed without asking.")
-        removal.keep(among: [id, other])
-        XCTAssertEqual(removal.asked?.id, id, "A question about a tab still listed went.")
-
-        removal.keep(among: [other])
-        XCTAssertNil(removal.asked, "A question about a tab no longer listed stayed.")
     }
 
     func testTerminalReadyTraceFieldsPreserveExistingKeysAndAddRawReadinessFacts() throws {

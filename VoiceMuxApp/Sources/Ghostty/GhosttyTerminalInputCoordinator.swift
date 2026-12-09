@@ -318,7 +318,6 @@ struct GhosttyPendingTopologyInputRefocus: Equatable {
 struct GhosttyTopologyActionInputRefocusCoordinator: Equatable {
     enum Effect: Equatable {
         case requestRefocus
-        case dismissSelectionSheet
         case cancelRefocus(ownsKeyboardTransition: Bool)
         case completeRefocus
     }
@@ -363,9 +362,7 @@ struct GhosttyTopologyActionInputRefocusCoordinator: Equatable {
             pendingRefocus.cancel()
             return .cancelRefocus(ownsKeyboardTransition: ownsKeyboardTransition)
         }
-
-        guard actionEffect.dismissesSelectionSheetOnQueued else { return nil }
-        return .dismissSelectionSheet
+        return nil
     }
 
     mutating func consumeActiveLeafChange(to activeLeafID: UUID?) -> Effect? {

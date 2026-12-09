@@ -842,10 +842,6 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
             first.previewLeafIDs.isEmpty,
             "topology cards must not submit captures before their local surfaces exist"
         )
-        XCTAssertTrue(
-            try XCTUnwrap(adapter.windowSheetPresentationProjection()).previewLeafIDs.isEmpty,
-            "initial presentation must not submit captures before local surfaces exist"
-        )
 
         let oneWindow = TmuxSessionController.TopologySnapshot(
             sessionName: "fresh-test",
@@ -1303,7 +1299,7 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         XCTAssertTrue(sent.contains("split-window -v -t %21"), "\(sent)")
         XCTAssertFalse(sent.contains { $0.contains("split-window") && $0.contains("%10") }, "split the pane on screen: \(sent)")
         XCTAssertFalse(adapter.splitTopLevel(UUID(), direction: GHOSTTY_SPLIT_DIRECTION_RIGHT).isHandled, "a window it doesn't know")
-        XCTAssertEqual(adapter.splitTopLevelInteractionEffect(build), .refocusAndDismissOnQueued)
+        XCTAssertEqual(adapter.splitTopLevelInteractionEffect(build), .refocusOnly)
         XCTAssertEqual(adapter.splitTopLevelInteractionEffect(UUID()), .none, "a window it doesn't know")
 
         adapter.invalidate()

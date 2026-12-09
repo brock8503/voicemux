@@ -471,11 +471,11 @@ final class GhosttyTerminalInputCoordinatorTests: XCTestCase {
         XCTAssertTrue(coordinator.isActive)
     }
 
-    func testTopologyRefocusCoordinatorQueuedDismissEffectKeepsPendingRefocus() {
+    func testTopologyRefocusCoordinatorQueuedActionKeepsPendingRefocus() {
         var coordinator = GhosttyTopologyActionInputRefocusCoordinator()
         XCTAssertEqual(
             coordinator.prepare(
-                actionEffect: .refocusAndDismissOnQueued,
+                actionEffect: .refocusOnly,
                 activeLeafID: UUID(),
                 keyboardMode: .system
             ),
@@ -483,11 +483,11 @@ final class GhosttyTerminalInputCoordinatorTests: XCTestCase {
         )
 
         let effect = coordinator.complete(
-            actionEffect: .refocusAndDismissOnQueued,
+            actionEffect: .refocusOnly,
             outcome: .queued
         )
 
-        XCTAssertEqual(effect, .dismissSelectionSheet)
+        XCTAssertNil(effect)
         XCTAssertTrue(coordinator.isActive)
     }
 
@@ -496,7 +496,7 @@ final class GhosttyTerminalInputCoordinatorTests: XCTestCase {
         var events: [String] = []
 
         let outcome = coordinator.perform(
-            actionEffect: .refocusAndDismissOnQueued,
+            actionEffect: .refocusOnly,
             activeLeafID: UUID(),
             keyboardMode: .system,
             apply: { effect in
@@ -504,9 +504,6 @@ final class GhosttyTerminalInputCoordinatorTests: XCTestCase {
                 case .requestRefocus:
                     events.append("requestRefocus")
                     return .refocusKeyboardTransitionStarted
-                case .dismissSelectionSheet:
-                    events.append("dismissSelectionSheet")
-                    return .none
                 case .cancelRefocus, .completeRefocus:
                     events.append("unexpected")
                     return .none
@@ -519,7 +516,7 @@ final class GhosttyTerminalInputCoordinatorTests: XCTestCase {
         )
 
         XCTAssertEqual(outcome, .queued)
-        XCTAssertEqual(events, ["requestRefocus", "action", "dismissSelectionSheet"])
+        XCTAssertEqual(events, ["requestRefocus", "action"])
         XCTAssertTrue(coordinator.isActive)
     }
 
@@ -580,26 +577,6 @@ final class GhosttyTerminalInputCoordinatorTests: XCTestCase {
         )
 
         XCTAssertNil(effect)
-        XCTAssertFalse(coordinator.isActive)
-    }
-
-    func testTopologyRefocusCoordinatorQueuedDismissesSheetEvenWhenPrepareWasIgnored() {
-        var coordinator = GhosttyTopologyActionInputRefocusCoordinator()
-
-        XCTAssertNil(
-            coordinator.prepare(
-                actionEffect: .refocusAndDismissOnQueued,
-                activeLeafID: UUID(),
-                keyboardMode: .hidden
-            )
-        )
-
-        let effect = coordinator.complete(
-            actionEffect: .refocusAndDismissOnQueued,
-            outcome: .queued
-        )
-
-        XCTAssertEqual(effect, .dismissSelectionSheet)
         XCTAssertFalse(coordinator.isActive)
     }
 

@@ -5,70 +5,17 @@ enum TerminalSelectionSheetPalette {
     static let row = Color(uiColor: .secondarySystemFill)
     static let stroke = Color.primary.opacity(0.12)
     static let controlFill = Color(uiColor: .secondarySystemFill)
-    static let controlPressedFill = Color.primary.opacity(0.08)
-    static let controlGroupGlassTint = Color.primary.opacity(0.035)
     static let primary = Color.primary.opacity(0.92)
     static let secondary = Color.secondary
     static let tertiary = Color.secondary.opacity(0.56)
-    @MainActor static var selectedStroke: Color { VoiceMuxAccent.selectedStroke }
 }
 
-/// Selector-sheet layout below the system navigation bar. The sheet's height
-/// detent is the measured navigation bar height plus this fixed chrome plus
-/// the content's bounded height.
+/// A selection sheet's layout: its content's side padding and the action bar at its foot.
 enum TerminalSelectionSheetLayout {
     static let horizontalContentPadding: CGFloat = 16
-
-    /// Standard iPhone sheet detents place root content eight points below
-    /// the native navigation bar. Custom-height detents don't inherit that
-    /// inset, so fitted selectors supply the same boundary explicitly.
-    static let navigationToContextSpacing: CGFloat = 8
-    static let contextHeight: CGFloat = 16
-    /// The window sheet's group picker, in place of the context line.
-    static let contextToContentSpacing: CGFloat = 12
     static let contentToActionsSpacing: CGFloat = 16
     static let actionBarHeight: CGFloat = 44
     static let actionsBottomPadding: CGFloat = 8
-
-    @MainActor
-    static func nativeNavigationBarHeight(width: CGFloat) -> CGFloat {
-        UINavigationBar().sizeThatFits(
-            CGSize(width: width, height: .greatestFiniteMagnitude)
-        ).height
-    }
-
-    static func fixedChromeHeight(
-        navigationBarHeight: CGFloat,
-        headerHeight: CGFloat = contextHeight
-    ) -> CGFloat {
-        max(0, navigationBarHeight)
-            + navigationToContextSpacing + headerHeight + contextToContentSpacing
-            + contentToActionsSpacing + actionBarHeight + actionsBottomPadding
-    }
-
-    static func maximumContentHeight(
-        availableHeight: CGFloat,
-        navigationBarHeight: CGFloat,
-        headerHeight: CGFloat = contextHeight
-    ) -> CGFloat {
-        guard availableHeight.isFinite else { return 0 }
-        return max(
-            0,
-            availableHeight - fixedChromeHeight(
-                navigationBarHeight: navigationBarHeight,
-                headerHeight: headerHeight
-            )
-        )
-    }
-
-    static func sheetHeight(
-        contentHeight: CGFloat,
-        navigationBarHeight: CGFloat,
-        headerHeight: CGFloat = contextHeight
-    ) -> CGFloat {
-        fixedChromeHeight(navigationBarHeight: navigationBarHeight, headerHeight: headerHeight)
-            + max(0, contentHeight)
-    }
 
     static func contentWidth(availableWidth: CGFloat) -> CGFloat {
         guard availableWidth.isFinite else { return 1 }
@@ -78,88 +25,6 @@ enum TerminalSelectionSheetLayout {
 
 // Existing non-selector sheets keep their established palette name and styling.
 typealias GhosttySheetPalette = TerminalSelectionSheetPalette
-
-struct TerminalSelectionSheetContextLabel: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(VoiceMuxFont.font(.caption, weight: .semibold))
-            .foregroundStyle(TerminalSelectionSheetPalette.secondary)
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: TerminalSelectionSheetLayout.contextHeight)
-    }
-}
-
-/// Shared selector anatomy below a native navigation bar: a header, the context line unless a sheet
-/// has its own, then the content and the actions.
-struct TerminalSelectionSheetContent<Header: View, Content: View, Actions: View>: View {
-    let header: Header
-    let content: Content
-    let actions: Actions
-
-    init(
-        @ViewBuilder header: () -> Header,
-        @ViewBuilder content: () -> Content,
-        @ViewBuilder actions: () -> Actions
-    ) {
-        self.header = header()
-        self.content = content()
-        self.actions = actions()
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: TerminalSelectionSheetLayout.contextToContentSpacing) {
-                header
-                    .padding(
-                        .horizontal,
-                        TerminalSelectionSheetLayout.horizontalContentPadding
-                    )
-
-                // Content that scrolls takes the height its sheet has; other content has its own.
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-
-            actions
-                .padding(
-                    .horizontal,
-                    TerminalSelectionSheetLayout.horizontalContentPadding
-                )
-                .frame(maxWidth: .infinity)
-                .frame(height: TerminalSelectionSheetLayout.actionBarHeight)
-                .padding(.top, TerminalSelectionSheetLayout.contentToActionsSpacing)
-                .padding(.bottom, TerminalSelectionSheetLayout.actionsBottomPadding)
-        }
-        .padding(.top, TerminalSelectionSheetLayout.navigationToContextSpacing)
-        // The sheet's real navigation bar, which iOS 26 draws taller than a bare `UINavigationBar`; the
-        // sheet's fitted height is reckoned from it.
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { height in
-            onNavigationBarHeight?(height)
-        }
-    }
-
-    @Environment(\.terminalSelectionSheetNavigationBarHeight) private var onNavigationBarHeight
-}
-
-extension EnvironmentValues {
-    /// Told the height of the navigation bar a selection sheet is shown under.
-    @Entry var terminalSelectionSheetNavigationBarHeight: ((CGFloat) -> Void)?
-}
-
-extension TerminalSelectionSheetContent where Header == TerminalSelectionSheetContextLabel {
-    init(
-        context: String,
-        @ViewBuilder content: () -> Content,
-        @ViewBuilder actions: () -> Actions
-    ) {
-        self.init(header: { TerminalSelectionSheetContextLabel(text: context) }, content: content, actions: actions)
-    }
-}
 
 struct TerminalSelectionSheetActionButton: View {
     let title: String
@@ -189,88 +54,6 @@ struct TerminalSelectionSheetActionButton: View {
             button
                 .buttonStyle(.bordered)
                 .controlSize(.regular)
-        }
-    }
-}
-
-/// Fades a scroll view's content out at an edge it continues past, so a cut row reads as more to
-/// scroll to rather than as an edge.
-private struct TerminalSelectionSheetScrollFades: ViewModifier {
-    private struct Edges: Equatable {
-        var top = false
-        var bottom = false
-    }
-
-    private static let length: CGFloat = 20
-
-    @State private var continues = Edges()
-
-    func body(content: Content) -> some View {
-        content
-            .onScrollGeometryChange(for: Edges.self) { geometry in
-                Edges(
-                    top: geometry.contentOffset.y + geometry.contentInsets.top > 1,
-                    bottom: geometry.contentOffset.y + geometry.containerSize.height
-                        - geometry.contentInsets.bottom < geometry.contentSize.height - 1
-                )
-            } action: { _, edges in
-                continues = edges
-            }
-            .mask {
-                VStack(spacing: 0) {
-                    LinearGradient(
-                        colors: [continues.top ? .clear : .black, .black],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: Self.length)
-                    Color.black
-                    LinearGradient(
-                        colors: [.black, continues.bottom ? .clear : .black],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: Self.length)
-                }
-            }
-            .animation(.easeOut(duration: 0.15), value: continues)
-    }
-}
-
-extension View {
-    func terminalSelectionSheetScrollFades() -> some View {
-        modifier(TerminalSelectionSheetScrollFades())
-    }
-
-    @ViewBuilder
-    func terminalSelectionSheetControlGroupSurface() -> some View {
-        let shape = Capsule()
-
-        if #available(iOS 26.0, *) {
-            self
-                .clipShape(shape)
-                .glassEffect(
-                    .regular
-                        .tint(TerminalSelectionSheetPalette.controlGroupGlassTint)
-                        .interactive(),
-                    in: shape
-                )
-                .overlay {
-                    shape.strokeBorder(
-                        TerminalSelectionSheetPalette.stroke,
-                        lineWidth: 0.75
-                    )
-                }
-        } else {
-            self
-                .background(TerminalSelectionSheetPalette.controlFill, in: shape)
-                .clipShape(shape)
-                .overlay {
-                    shape.strokeBorder(
-                        TerminalSelectionSheetPalette.stroke,
-                        lineWidth: 1
-                    )
-                }
         }
     }
 }

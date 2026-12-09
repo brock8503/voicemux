@@ -284,21 +284,5 @@ final class TerminalNavigationGridTests: XCTestCase {
         XCTAssertFalse(TerminalRenameField.accepts("two\nlines"))
         XCTAssertFalse(TerminalRenameField.accepts("bell\u{07}"))
     }
-
-    /// The selection sheets' rename alert, which a long press opens, takes what the menu's does: Save stays off for
-    /// a name tmux wouldn't take, and what it saves is trimmed.
-    func testTheSheetsRenameAlertTakesWhatTheMenusDoes() {
-        var saved: [String] = []
-        let prompt = TerminalRenamePrompt(title: "Rename Pane", placeholder: "Pane name") { saved.append($0) }
-        XCTAssertFalse(prompt.canSave(""))
-        XCTAssertFalse(prompt.canSave("   "))
-        XCTAssertFalse(prompt.canSave("two\nlines"))
-        XCTAssertTrue(prompt.canSave("  logs  "))
-
-        prompt.commit("two\nlines")
-        prompt.commit("")
-        prompt.commit("  logs  ")
-        XCTAssertEqual(saved, ["logs"])
-    }
 }
 

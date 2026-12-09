@@ -503,7 +503,6 @@ final class GhosttyKeyboardVisibilityProjectionTests: XCTestCase {
             keyboardMode: .hidden,
             isDismissSystemKeyboardRequested: true,
             isInputAvailable: false,
-            isSelectionSheetPresented: true,
             isAwaitingSystemKeyboardPresentation: true,
             isSceneActive: false
         )
@@ -518,7 +517,6 @@ final class GhosttyKeyboardVisibilityProjectionTests: XCTestCase {
             keyboardMode: .system,
             isDismissSystemKeyboardRequested: false,
             isInputAvailable: true,
-            isSelectionSheetPresented: false,
             isAwaitingSystemKeyboardPresentation: false,
             isSceneActive: true
         )
@@ -533,7 +531,6 @@ final class GhosttyKeyboardVisibilityProjectionTests: XCTestCase {
             keyboardMode: .hidden,
             isDismissSystemKeyboardRequested: true,
             isInputAvailable: true,
-            isSelectionSheetPresented: false,
             isAwaitingSystemKeyboardPresentation: false,
             isSceneActive: true
         )
@@ -548,7 +545,6 @@ final class GhosttyKeyboardVisibilityProjectionTests: XCTestCase {
             keyboardMode: .hidden,
             isDismissSystemKeyboardRequested: true,
             isInputAvailable: true,
-            isSelectionSheetPresented: false,
             isAwaitingSystemKeyboardPresentation: false,
             isSceneActive: true
         )
@@ -563,7 +559,6 @@ final class GhosttyKeyboardVisibilityProjectionTests: XCTestCase {
             keyboardMode: .system,
             isDismissSystemKeyboardRequested: false,
             isInputAvailable: false,
-            isSelectionSheetPresented: false,
             isAwaitingSystemKeyboardPresentation: false,
             isSceneActive: true
         )
@@ -578,7 +573,6 @@ final class GhosttyKeyboardVisibilityProjectionTests: XCTestCase {
             keyboardMode: .system,
             isDismissSystemKeyboardRequested: false,
             isInputAvailable: true,
-            isSelectionSheetPresented: false,
             isAwaitingSystemKeyboardPresentation: false,
             isSceneActive: true
         )
@@ -593,7 +587,6 @@ final class GhosttyKeyboardVisibilityProjectionTests: XCTestCase {
             keyboardMode: .system,
             isDismissSystemKeyboardRequested: false,
             isInputAvailable: true,
-            isSelectionSheetPresented: false,
             isTransientInputOwnerPresented: true,
             isAwaitingSystemKeyboardPresentation: false,
             isSceneActive: true

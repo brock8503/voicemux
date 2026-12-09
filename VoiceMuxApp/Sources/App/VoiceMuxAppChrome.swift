@@ -157,7 +157,6 @@ enum VoiceMuxAccent {
     static var onFill: Color { Color(uiColor: uiOnFill) }
 
     static var selectedFill: Color { fill.opacity(0.18) }
-    static var selectedStroke: Color { fill.opacity(0.76) }
 
     static var uiFill: UIColor { uiColor(for: theme) }
     static var uiOnFill: UIColor { theme.accentInkUIColor }

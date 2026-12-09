@@ -345,17 +345,9 @@ protocol GhosttyTerminalSelectionModeling: ObservableObject {
     /// selection, pinch and resize handles. tmux only.
     var supportsPaneOverview: Bool { get }
 
-    /// The window sheet's previews of `leafIDs`.
-    func makePanePreviewSession(leafIDs: [UUID]) -> GhosttyPanePreviewSession
-
     // MARK: Selection sheets
 
-    func windowSheetPresentationProjection() -> GhosttyWindowSheetPresentationProjection?
-    func selectedPaneSheetPresentationProjection() -> GhosttyPaneSheetPresentationProjection?
     func paneCount(topLevelID: UUID) -> Int
-    func paneSelectionSheetTopologyProjection(
-        topLevelID: UUID?
-    ) -> GhosttyPaneSelectionSheetTopologyProjection
     func windowSelectionSheetRenderProjection() -> GhosttyWindowSelectionSheetRenderProjection
     func paneSelectionSheetRenderProjection(
         topLevelID: UUID

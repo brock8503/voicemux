@@ -319,7 +319,6 @@ struct GhosttyKeyboardViewportCompletionProjection: Equatable {
         keyboardMode: GhosttyKeyboardChromeMode,
         isDismissSystemKeyboardRequested: Bool,
         isInputAvailable: Bool,
-        isSelectionSheetPresented: Bool,
         isTransientInputOwnerPresented: Bool = false,
         isAwaitingSystemKeyboardPresentation: Bool,
         isSceneActive: Bool
@@ -338,7 +337,6 @@ struct GhosttyKeyboardViewportCompletionProjection: Equatable {
                     keyboardMode: keyboardMode,
                     isDismissSystemKeyboardRequested: isDismissSystemKeyboardRequested,
                     isInputAvailable: isInputAvailable,
-                    isSelectionSheetPresented: isSelectionSheetPresented,
                     isTransientInputOwnerPresented: isTransientInputOwnerPresented,
                     isAwaitingSystemKeyboardPresentation: isAwaitingSystemKeyboardPresentation,
                     isSceneActive: isSceneActive
@@ -386,7 +384,6 @@ enum GhosttyKeyboardViewportTransitionPolicy {
         keyboardMode: GhosttyKeyboardChromeMode,
         isDismissSystemKeyboardRequested: Bool,
         isInputAvailable: Bool,
-        isSelectionSheetPresented: Bool,
         isTransientInputOwnerPresented: Bool = false,
         isAwaitingSystemKeyboardPresentation: Bool,
         isSceneActive: Bool
@@ -394,7 +391,6 @@ enum GhosttyKeyboardViewportTransitionPolicy {
         keyboardMode == .system
             && !isDismissSystemKeyboardRequested
             && isInputAvailable
-            && !isSelectionSheetPresented
             && !isTransientInputOwnerPresented
             && !isAwaitingSystemKeyboardPresentation
             && isSceneActive

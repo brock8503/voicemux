@@ -749,33 +749,10 @@ struct GhosttyTerminalViewportPresentationProjection: Equatable {
 enum GhosttyTopologyActionInteractionEffect: Equatable, Sendable {
     case none
     case refocusOnly
-    case refocusAndDismissOnQueued
 
     var requestsInputRefocus: Bool {
-        switch self {
-        case .none:
-            false
-        case .refocusOnly, .refocusAndDismissOnQueued:
-            true
-        }
+        self == .refocusOnly
     }
-
-    var dismissesSelectionSheetOnQueued: Bool {
-        self == .refocusAndDismissOnQueued
-    }
-}
-
-struct GhosttyWindowSheetPresentationProjection: Equatable, Sendable {
-    let previewLeafIDs: [UUID]
-}
-
-struct GhosttyPaneSheetPresentationProjection: Equatable, Sendable {
-    let topLevelID: UUID
-}
-
-struct GhosttyPaneSelectionSheetTopologyProjection: Equatable, Sendable {
-    let topLevelID: UUID?
-    let shouldDismissPaneSheet: Bool
 }
 
 /// A rename field supplied by the backend: its current name and automatic-name placeholder.
@@ -1017,11 +994,11 @@ enum GhosttyTerminalPresentationProjector {
     }
 
     static func createTopLevelInteractionEffect() -> GhosttyTopologyActionInteractionEffect {
-        .refocusAndDismissOnQueued
+        .refocusOnly
     }
 
     static func splitFocusedPaneInteractionEffect() -> GhosttyTopologyActionInteractionEffect {
-        .refocusAndDismissOnQueued
+        .refocusOnly
     }
 
     /// The menu's Split on a window: it selects that window and splits it, so the terminal takes the keyboard back
@@ -1030,7 +1007,7 @@ enum GhosttyTerminalPresentationProjector {
         _ id: UUID,
         snapshot: GhosttyRuntimeSurfaceTopologySnapshot
     ) -> GhosttyTopologyActionInteractionEffect {
-        snapshot.topLevels.contains(where: { $0.id == id }) ? .refocusAndDismissOnQueued : .none
+        snapshot.topLevels.contains(where: { $0.id == id }) ? .refocusOnly : .none
     }
 
     static func closeTopLevelInteractionEffect(
@@ -1041,7 +1018,7 @@ enum GhosttyTerminalPresentationProjector {
             return .none
         }
 
-        return snapshot.topLevels.count <= 1 ? .refocusAndDismissOnQueued : .none
+        return snapshot.topLevels.count <= 1 ? .refocusOnly : .none
     }
 
     static func closePaneInteractionEffect(
@@ -1059,47 +1036,11 @@ enum GhosttyTerminalPresentationProjector {
         return topLevel.leafIDs.count == 1 ? .refocusOnly : .none
     }
 
-    static func windowSheetPresentationProjection(
-        snapshot: GhosttyRuntimeSurfaceTopologySnapshot
-    ) -> GhosttyWindowSheetPresentationProjection? {
-        guard !snapshot.topLevels.isEmpty else { return nil }
-
-        return GhosttyWindowSheetPresentationProjection(
-            previewLeafIDs: prioritizedWindowPreviewLeafIDs(snapshot: snapshot)
-        )
-    }
-
-    static func selectedPaneSheetPresentationProjection(
-        snapshot: GhosttyRuntimeSurfaceTopologySnapshot
-    ) -> GhosttyPaneSheetPresentationProjection? {
-        guard let topLevel = snapshot.selectedTopLevel else { return nil }
-
-        return GhosttyPaneSheetPresentationProjection(topLevelID: topLevel.id)
-    }
-
     static func paneCount(
         topLevelID: UUID,
         snapshot: GhosttyRuntimeSurfaceTopologySnapshot
     ) -> Int {
         snapshot.topLevels.first(where: { $0.id == topLevelID })?.leafIDs.count ?? 0
-    }
-
-    static func paneSelectionSheetTopologyProjection(
-        topLevelID: UUID?,
-        snapshot: GhosttyRuntimeSurfaceTopologySnapshot
-    ) -> GhosttyPaneSelectionSheetTopologyProjection {
-        guard let topLevelID else {
-            return GhosttyPaneSelectionSheetTopologyProjection(
-                topLevelID: nil,
-                shouldDismissPaneSheet: false
-            )
-        }
-
-        let topLevelIsSelected = snapshot.selectedTopLevelID == topLevelID
-        return GhosttyPaneSelectionSheetTopologyProjection(
-            topLevelID: topLevelID,
-            shouldDismissPaneSheet: !topLevelIsSelected
-        )
     }
 
     static func windowSelectionSheetRenderProjection(
