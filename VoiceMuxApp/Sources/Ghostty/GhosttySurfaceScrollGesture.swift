@@ -5,6 +5,8 @@ struct GhosttySurfacePanGesture {
     enum Axis: Equatable {
         case horizontal
         case vertical
+        /// Both at once, as a map pans: a drag off both rails over a terminal wider than the screen.
+        case both
     }
 
     enum WindowNavigationDirection: Equatable {
@@ -33,6 +35,9 @@ struct GhosttySurfacePanGesture {
     }
 
     private static let dominantAxisTolerance: CGFloat = 1.5
+    /// How far a drag may run along an axis for every point across it and still keep to that axis's rail, where a
+    /// drag may go both ways: within 20 degrees of the axis, as a scroll view's directional lock.
+    static let railRatio: CGFloat = 1 / tan(20 * .pi / 180)
     private static let activationThreshold: CGFloat = 6
     private static let windowNavigationTranslationThreshold: CGFloat = 56
     private static let windowNavigationVelocityThreshold: CGFloat = 480
@@ -64,20 +69,28 @@ struct GhosttySurfacePanGesture {
         dominantAxis(forVelocity: velocity) == .vertical
     }
 
+    /// Whether a scroll of the pane's history begins. With `allowsDiagonal`, a drag that goes both ways scrolls
+    /// it too, while the window pans sideways; only a drag on the sideways rail doesn't.
     static func routeForwardingScrollShouldBegin(
         forVelocity velocity: CGPoint,
-        translation: CGPoint
+        translation: CGPoint,
+        allowsDiagonal: Bool = false
     ) -> Bool {
-        if let translationAxis = axis(forTranslation: translation) {
-            return translationAxis == .vertical
+        if let translationAxis = axis(forTranslation: translation, allowsDiagonal: allowsDiagonal) {
+            return translationAxis != .horizontal
         }
-
-        return verticalScrollShouldBegin(forVelocity: velocity)
+        guard allowsDiagonal else { return verticalScrollShouldBegin(forVelocity: velocity) }
+        guard max(abs(velocity.x), abs(velocity.y)) >= activationThreshold else { return false }
+        return abs(velocity.x) < abs(velocity.y) * railRatio
     }
 
+    /// The axis a drag moves along, once it has moved far enough to tell: kept until the finger lifts
+    /// (`currentAxis`). Without `allowsDiagonal` a drag waits until one axis plainly leads; with it, a drag within
+    /// 20 degrees of an axis keeps to that axis's rail (`railRatio`) and any other goes both ways.
     static func axis(
         forTranslation translation: CGPoint,
-        currentAxis: Axis? = nil
+        currentAxis: Axis? = nil,
+        allowsDiagonal: Bool = false
     ) -> Axis? {
         if let currentAxis {
             return currentAxis
@@ -88,6 +101,12 @@ struct GhosttySurfacePanGesture {
 
         guard absX >= activationThreshold || absY >= activationThreshold else {
             return nil
+        }
+
+        if allowsDiagonal {
+            if absY >= absX * railRatio { return .vertical }
+            if absX >= absY * railRatio { return .horizontal }
+            return .both
         }
 
         if absY >= absX * dominantAxisTolerance {
