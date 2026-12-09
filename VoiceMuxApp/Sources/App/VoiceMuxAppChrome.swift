@@ -104,12 +104,17 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Dresses native chrome in `theme`: its colours, its light or dark appearance, and its accent as the tint, so a
-    /// text field's caret is the theme's and not the system's blue.
+    /// Dresses native chrome in `theme`: its colours, its light or dark appearance, and its accent as a field's caret,
+    /// not the system's blue. The caret is set on UIKit's fields rather than as a SwiftUI tint, which iOS 26 also lays
+    /// on every glass bar button (Home's Settings and Add, a server's Edit) that it draws in the bar's own ink. Before
+    /// iOS 26 the accent is the tint as well (`VoiceMuxLegacyBarTint`).
     func voicemuxAppTheme(_ theme: TerminalTheme) -> some View {
         VoiceMuxAccent.theme = theme
-        return environment(\.voicemuxAppTheme, theme)
-            .tint(VoiceMuxAccent.color(for: theme))
+        let caret = VoiceMuxAccent.uiColor(for: theme)
+        UITextField.appearance().tintColor = caret
+        UITextView.appearance().tintColor = caret
+        return modifier(VoiceMuxLegacyBarTint())
+            .environment(\.voicemuxAppTheme, theme)
             .preferredColorScheme(theme.isLight ? .light : .dark)
     }
 }

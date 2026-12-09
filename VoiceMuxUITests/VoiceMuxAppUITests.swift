@@ -611,38 +611,103 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
-    /// Home's bar buttons are the theme's accent (iOS 18) or the bar's white (iOS 26), never the system's blue.
-    func testHomesBarButtonsAreNotTheSystemsBlue() throws {
-        launchSimulatorApp()
-        for id in ["library.settings", "library.add-server"] {
-            let button = app.buttons[id].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 5))
-            let ink = try XCTUnwrap(brightestInk(button.screenshot().image), "\(id) has no ink")
-            // The system's blue is (0, 136, 255) in the dark; Dracula's accent (189, 147, 249).
-            XCTAssertGreaterThan(ink.red, 0.45, "\(id) is drawn in \(ink)")
+    /// The bar buttons (Home's, a server's, New Server's), icons and text alike, are the theme's accent on iOS 18,
+    /// never the system's blue. On iOS 26 they are the glass bar's own ink, white in a dark theme and near black in a
+    /// light one, with no accent fill (the user's call of 2026-12-08), and no tint the app sets recolours them:
+    /// 1c192855's tint for the fields' caret turned them Dracula's purple.
+    func testBarButtonsKeepTheBarsInkInEveryTheme() throws {
+        // Each theme's accent, `paletteHex(4)`: Dracula's purple and Latte's blue.
+        let themes: [(name: String, isLight: Bool, accent: [Int])] = [
+            ("dracula", false, [0xBD, 0x93, 0xF9]),
+            ("voicemuxLight", true, [0x1E, 0x66, 0xF5]),
+        ]
+        for theme in themes {
+            app.launchEnvironment["VOICEMUX_UI_TEST_THEME"] = theme.name
+            app.launchEnvironment.merge(Self.seededServerEnvironment, uniquingKeysWith: { _, new in new })
+            launchSimulatorApp()
+            for id in ["library.settings", "library.add-server"] {
+                try assertBarInk(app.buttons[id].firstMatch, theme: theme)
+            }
+            let server = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
+            XCTAssertTrue(server.waitForExistence(timeout: 5))
+            server.tap()
+            for id in ["library.server.edit", "library.server.new-session.toolbar"] {
+                try assertBarInk(app.buttons[id].firstMatch, theme: theme)
+            }
+            app.navigationBars.buttons.firstMatch.tap()
+            let add = app.buttons["library.add-server"].firstMatch
+            XCTAssertTrue(add.waitForExistence(timeout: 5))
+            add.tap()
+            try assertBarInk(app.buttons["connection.cancel"].firstMatch, theme: theme)
+            fillConnectionForm()
+            let save = app.buttons["connection.save"].firstMatch
+            XCTAssertTrue(save.isEnabled, "Add isn't enabled on a filled form")
+            try assertBarInk(save, theme: theme)
+            app.terminate()
         }
     }
 
-    /// The most saturated-or-bright pixel of `image`: the glyph's ink, over a dark bar.
-    private func brightestInk(_ image: UIImage) -> (red: CGFloat, green: CGFloat, blue: CGFloat)? {
-        guard let cg = image.cgImage else { return nil }
-        let width = cg.width, height = cg.height
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        guard let context = CGContext(
-            data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return nil }
-        context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
-        var best: (red: CGFloat, green: CGFloat, blue: CGFloat)?
-        var bestBrightness = 0
-        for offset in stride(from: 0, to: pixels.count, by: 4) {
-            let brightness = max(Int(pixels[offset]), Int(pixels[offset + 1]), Int(pixels[offset + 2]))
-            if brightness > bestBrightness {
-                bestBrightness = brightness
-                best = (CGFloat(pixels[offset]) / 255, CGFloat(pixels[offset + 1]) / 255, CGFloat(pixels[offset + 2]) / 255)
+    /// `button`'s glyph is the glass bar's ink on iOS 26 and `theme`'s accent before it.
+    private func assertBarInk(
+        _ button: XCUIElement,
+        theme: (name: String, isLight: Bool, accent: [Int]),
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let id = button.identifier
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "no \(id)", file: file, line: line)
+        // The bar's buttons settle a moment after they appear: glass, then the glyph.
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        let shot = button.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = "\(theme.name)-\(id)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let pixels = try XCTUnwrap(ScreenshotPixels(shot.image, region: CGRect(origin: .zero, size: shot.image.size)))
+        let ink = try XCTUnwrap(pixels.ink(), "\(id) has no ink in \(theme.name)", file: file, line: line)
+        if #available(iOS 26.0, *) {
+            // Dracula's purple is 102 apart from channel to channel, Latte's blue 215; the bar's ink a few at most.
+            XCTAssertLessThan(ink.max()! - ink.min()!, 40, "\(id) is tinted \(ink) in \(theme.name)", file: file, line: line)
+            if theme.isLight {
+                XCTAssertLessThan(ink.max()!, 100, "\(id) isn't dark ink in \(theme.name): \(ink)", file: file, line: line)
+            } else {
+                XCTAssertGreaterThan(ink.min()!, 200, "\(id) isn't white in \(theme.name): \(ink)", file: file, line: line)
             }
+        } else {
+            // The system's blue is (0, 136, 255) in the dark: far from Dracula's purple, too near Latte's blue to tell.
+            let apart = zip(ink, theme.accent).map { abs($0 - $1) }.max()!
+            XCTAssertLessThan(apart, 40, "\(id) is \(ink), not the accent, in \(theme.name)", file: file, line: line)
         }
-        return bestBrightness > 120 ? best : nil
+    }
+
+    /// A field's caret is the theme's accent, not the system's blue (0, 136, 255): Dracula's purple and Mocha's blue
+    /// (Latte's blue is too near the system's to tell apart in a screenshot).
+    func testAFieldsCaretIsTheThemesAccent() throws {
+        for theme in [("dracula", [0xBD, 0x93, 0xF9]), ("voicemuxDark", [0x89, 0xB4, 0xFA])] {
+            app.launchEnvironment["VOICEMUX_UI_TEST_THEME"] = theme.0
+            launchSimulatorApp()
+            openConnectionSetup()
+            let name = app.textFields["connection.name"]
+            name.tap()
+            name.typeText("x")
+            // The caret blinks: look for it in shots a tenth of a second apart, over two blinks.
+            var caret: [Int]?
+            var last: XCUIScreenshot?
+            for _ in 0..<24 where caret == nil {
+                let shot = app.screenshot()
+                last = shot
+                caret = ScreenshotPixels(shot.image, region: name.frame)?.ink(near: theme.1)
+                if caret == nil { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+            }
+            if let last {
+                let attachment = XCTAttachment(screenshot: last)
+                attachment.name = "\(theme.0)-caret"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
+            XCTAssertNotNil(caret, "no caret in \(theme.0)'s accent in the Name field")
+            app.terminate()
+        }
     }
 
     func testToolbarKeysUpdateRetainedSimulatorTerminalAndFirstSlotOpensShortcuts() {

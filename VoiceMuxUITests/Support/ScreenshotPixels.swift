@@ -44,15 +44,7 @@ struct ScreenshotPixels {
     /// some channel: near 0 for a flat fill, more where text or pictures are drawn on it.
     func contentShare(tolerance: Int = 40) -> Double {
         let count = width * height
-        guard count > 0 else { return 0 }
-        // The most common colour, in buckets of 8 a channel so one background's dithering counts as one colour.
-        var buckets: [UInt32: Int] = [:]
-        for offset in stride(from: 0, to: bytes.count, by: 4) {
-            let key = UInt32(bytes[offset] >> 3) << 16 | UInt32(bytes[offset + 1] >> 3) << 8 | UInt32(bytes[offset + 2] >> 3)
-            buckets[key, default: 0] += 1
-        }
-        guard let background = buckets.max(by: { $0.value < $1.value })?.key else { return 0 }
-        let reference = [(background >> 16) & 0x1f, (background >> 8) & 0x1f, background & 0x1f].map { Int($0) * 8 + 4 }
+        guard count > 0, let reference = background else { return 0 }
         var differing = 0
         for offset in stride(from: 0, to: bytes.count, by: 4) {
             for channel in 0..<3 where abs(Int(bytes[offset + channel]) - reference[channel]) > tolerance {
@@ -61,5 +53,43 @@ struct ScreenshotPixels {
             }
         }
         return Double(differing) / Double(count)
+    }
+
+    /// The pixel that differs most from the region's most common colour, as red, green and blue from 0 to 255: the
+    /// core of a glyph drawn on a flat surface. Nil when nothing differs by more than `tolerance` in some channel.
+    func ink(tolerance: Int = 60) -> [Int]? {
+        guard let reference = background else { return nil }
+        var farthest: [Int]?
+        var distance = tolerance
+        for offset in stride(from: 0, to: bytes.count, by: 4) {
+            let pixel = [Int(bytes[offset]), Int(bytes[offset + 1]), Int(bytes[offset + 2])]
+            let difference = (0..<3).map { abs(pixel[$0] - reference[$0]) }.max() ?? 0
+            if difference > distance {
+                distance = difference
+                farthest = pixel
+            }
+        }
+        return farthest
+    }
+
+    /// A pixel within `tolerance` of `colour` in every channel, red, green and blue from 0 to 255; nil when none is.
+    func ink(near colour: [Int], tolerance: Int = 30) -> [Int]? {
+        for offset in stride(from: 0, to: bytes.count, by: 4) {
+            let pixel = [Int(bytes[offset]), Int(bytes[offset + 1]), Int(bytes[offset + 2])]
+            if (0..<3).allSatisfy({ abs(pixel[$0] - colour[$0]) <= tolerance }) { return pixel }
+        }
+        return nil
+    }
+
+    /// The most common colour, red, green and blue from 0 to 255, counted in buckets of 8 a channel so one
+    /// background's dithering counts as one colour.
+    private var background: [Int]? {
+        var buckets: [UInt32: Int] = [:]
+        for offset in stride(from: 0, to: bytes.count, by: 4) {
+            let key = UInt32(bytes[offset] >> 3) << 16 | UInt32(bytes[offset + 1] >> 3) << 8 | UInt32(bytes[offset + 2] >> 3)
+            buckets[key, default: 0] += 1
+        }
+        guard let common = buckets.max(by: { $0.value < $1.value })?.key else { return nil }
+        return [(common >> 16) & 0x1f, (common >> 8) & 0x1f, common & 0x1f].map { Int($0) * 8 + 4 }
     }
 }

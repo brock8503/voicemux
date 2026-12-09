@@ -4285,7 +4285,7 @@ struct ConnectionSetupView: View {
                         Text(primaryActionTitle)
                     }
                 }
-                .prominentConfirmationStyle()
+                .formConfirmationStyle()
                 .disabled(!canSubmit || isActionInProgress)
                 .accessibilityIdentifier("connection.save")
             }
@@ -5525,15 +5525,12 @@ private struct FailureView: View {
 }
 
 private extension View {
-    /// The form's key action uses the prominent style iOS 26 gives confirmation buttons.
+    /// The form's key action: on iOS 26 the bar's plain glass in its own ink, as every bar button there is (the user's
+    /// call of 2026-12-08, no accent fill); before it, the accent in semibold.
     @ViewBuilder
-    func prominentConfirmationStyle() -> some View {
-        // The accent fill with its ink, as on Home's primary actions; without the tint the
-        // prominent glass took a dark fill that hid its label.
+    func formConfirmationStyle() -> some View {
         if #available(iOS 26.0, *) {
-            buttonStyle(.glassProminent)
-                .tint(VoiceMuxAccent.fill)
-                .foregroundStyle(VoiceMuxAccent.onFill)
+            self
         } else {
             fontWeight(.semibold)
                 .tint(VoiceMuxAccent.fill)
