@@ -362,7 +362,7 @@ if [[ -n "$private_key" ]]; then
 else
   ssh_askpass_secret="$password"
   ssh_auth_args=(
-    -o PreferredAuthentications=password,keyboard-interactive
+    -o "PreferredAuthentications=password,keyboard-interactive"
   )
 fi
 
@@ -1061,7 +1061,7 @@ if [[ -n "$simulator_arch" ]]; then
   )
 fi
 if [[ "$configuration" == "Release" ]]; then
-  build_args+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) VOICEMUX_LIVE_UI_TESTING')
+  build_args+=("SWIFT_ACTIVE_COMPILATION_CONDITIONS=\$(inherited) VOICEMUX_LIVE_UI_TESTING")
 fi
 
 set +e
@@ -1135,7 +1135,7 @@ xcodebuild test-without-building "${test_destination_args[@]}" \
   -collect-test-diagnostics never \
   -resultBundlePath "$result_bundle" 2>&1 |
   tee "$log" |
-  {
+  (
     status=0
     running_test=""
     while IFS= read -r line; do
@@ -1152,7 +1152,7 @@ xcodebuild test-without-building "${test_destination_args[@]}" \
       fi
     done
     exit "$status"
-  }
+  )
 pipeline_status=("${PIPESTATUS[@]}")
 set -e
 stop_harness_marker_refresh
@@ -1185,4 +1185,6 @@ printf 'live UI test build log: %s\n' "$build_log"
 printf 'live UI test log: %s\n' "$log"
 grep -E "^Test Case '.*' (passed|failed|skipped)" "$log" | sed 's/^/live UI test result: /' || true
 printf 'live UI test status: xcodebuild %s, tmux expectations and cleanup %s\n' "$xcode_status" "$tmux_status"
-exit "$overall_status"
+# The run's status is its last command's, which set -e ends on. A top-level exit
+# here would read to shellcheck as if the EXIT traps above could never run.
+(exit "$overall_status")
