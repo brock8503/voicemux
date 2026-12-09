@@ -1341,6 +1341,7 @@ private struct TerminalNavigationSidewaysPan: UIGestureRecognizerRepresentable {
 
 /// A row with two targets: the leading icon goes there now, the title opens the level under it.
 private struct TerminalNavigationRow: View {
+    @Environment(\.voicemuxAppTheme) private var theme
     let identifier: String
     let title: String
     /// tmux's number for the row, padded to its list's column ("\u{2007}9:"); nil draws no column.
@@ -1364,6 +1365,8 @@ private struct TerminalNavigationRow: View {
     let onOpen: () -> Void
     /// Opens the row's action grid, as its Edit button does: VoiceOver's way to it, since it can't swipe a row.
     var onEdit: (() -> Void)? = nil
+
+    private var accent: Color { theme.map(VoiceMuxAccent.color(for:)) ?? VoiceMuxAccent.fill }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -1452,7 +1455,8 @@ private struct TerminalNavigationRow: View {
         // The session, window and pane the user is on, square to the menu's edges: a bare color takes the
         // container's shape, and the menu's backing and glass make that its rounded card.
         .background {
-            if isCurrent && highlightsCurrent { Rectangle().fill(Color.accentColor.opacity(0.14)) }
+            // The theme's accent: the system accent colour is iOS blue whatever the theme.
+            if isCurrent && highlightsCurrent { Rectangle().fill(accent.opacity(0.14)) }
         }
         .background { if isCurrent { Color.clear.id(Self.currentAnchor) } }
         .disabled(!isEnabled)
