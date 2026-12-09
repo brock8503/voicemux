@@ -13,6 +13,13 @@ Options:
   --configuration Debug|Release
                                Build configuration (default Debug)
   --derived-data-path <path>   xcodebuild derived data path
+  --known-hosts <file>         OpenSSH known_hosts file holding the host's key
+                               (default: ssh's own, ~/.ssh/known_hosts)
+  --simulator-arch <arch>      Build for the generic simulator with only <arch>,
+                               then run the built tests on --destination, e.g.
+                               x86_64 on an Intel Mac, whose simulators the
+                               scheme doesn't offer as destinations. Needs
+                               --derived-data-path
   --only-testing <test-id>     Test to run, e.g. VoiceMuxUITests/VoiceMuxUITests/testLiveSSHTmuxActionCycleWhenConfigured
   --dry-run-cleanup <file>     Print the sessions a manifest would remove, then exit
   -h, --help                   Show this help
@@ -50,6 +57,8 @@ config="/tmp/voicemux-live-ssh.json"
 destination="platform=iOS Simulator,name=iPhone 17,OS=latest"
 configuration="Debug"
 derived_data_path=""
+known_hosts=""
+simulator_arch=""
 declare -a only_testing=()
 dry_run_manifest=""
 
@@ -80,6 +89,16 @@ while [[ $# -gt 0 ]]; do
     --derived-data-path)
       derived_data_path="${2:-}"
       [[ -n "$derived_data_path" ]] || { usage; exit 2; }
+      shift 2
+      ;;
+    --known-hosts)
+      known_hosts="${2:-}"
+      [[ -n "$known_hosts" ]] || { usage; exit 2; }
+      shift 2
+      ;;
+    --simulator-arch)
+      simulator_arch="${2:-}"
+      [[ "$simulator_arch" =~ ^[A-Za-z0-9_]+$ ]] || { usage; exit 2; }
       shift 2
       ;;
     --only-testing)
@@ -168,6 +187,14 @@ if [[ ! -f "$config" ]]; then
   printf 'Missing %s; cannot run live SSH UI tests.\n' "$config" >&2
   exit 2
 fi
+if [[ -n "$known_hosts" && ! -f "$known_hosts" ]]; then
+  printf 'Missing known_hosts file %s.\n' "$known_hosts" >&2
+  exit 2
+fi
+if [[ -n "$simulator_arch" && -z "$derived_data_path" ]]; then
+  echo "--simulator-arch needs --derived-data-path, where the built tests' xctestrun is found." >&2
+  exit 2
+fi
 
 # Every tool the harness runs locally. The remote ones are checked once SSH
 # details are known.
@@ -221,8 +248,18 @@ known_host_lookup="$host"
 if [[ "$port" != "22" ]]; then
   known_host_lookup="[$host]:$port"
 fi
+# With --known-hosts, the host key is looked up there and ssh trusts only it.
+declare -a known_hosts_lookup_args=()
+declare -a ssh_known_hosts_args=()
+if [[ -n "$known_hosts" ]]; then
+  known_hosts_lookup_args=(-f "$known_hosts")
+  ssh_known_hosts_args=(-o "UserKnownHostsFile=$known_hosts" -o StrictHostKeyChecking=yes)
+fi
 # ssh-keygen fails when there is no entry; the checks below report that.
-known_host_line="$(ssh-keygen -F "$known_host_lookup" 2>/dev/null | awk '!/^#/ { print; exit }' || true)"
+known_host_line="$(
+  ssh-keygen -F "$known_host_lookup" ${known_hosts_lookup_args[@]+"${known_hosts_lookup_args[@]}"} 2>/dev/null |
+    awk '!/^#/ { print; exit }' || true
+)"
 if [[ -z "$known_host_line" ]]; then
   printf 'No trusted OpenSSH host key found for %s; refusing automated VoiceMux trust.\n' "$known_host_lookup" >&2
   exit 2
@@ -261,6 +298,8 @@ result_bundle="$log_dir/live-ui-cleanup-${stamp}.xcresult"
 cleanup_done=0
 marker_refresh_pid=""
 ssh_agent_pid=""
+# This run's copy of the built xctestrun, with --simulator-arch.
+xctestrun_copy=""
 
 stop_harness_marker_refresh() {
   if [[ -n "$marker_refresh_pid" ]]; then
@@ -277,6 +316,9 @@ cleanup_local_files() {
     ssh_agent_pid=""
   fi
   rm -rf "$run_dir"
+  if [[ -n "$xctestrun_copy" ]]; then
+    rm -f "$xctestrun_copy"
+  fi
 }
 
 finish_before_remote_cleanup() {
@@ -687,6 +729,7 @@ remote() {
       -o BatchMode=no \
       -o NumberOfPasswordPrompts=1 \
       -o ConnectTimeout=10 \
+      ${ssh_known_hosts_args[@]+"${ssh_known_hosts_args[@]}"} \
       "${ssh_auth_args[@]}" \
       "$username@$host" \
       "$remote_tmux_env" sh -s -- "$@" < <(remote_script)
@@ -1004,6 +1047,19 @@ if [[ -n "$derived_data_path" ]]; then
 fi
 
 declare -a build_args=(build-for-testing "${common_args[@]}")
+if [[ -n "$simulator_arch" ]]; then
+  build_args=(
+    build-for-testing
+    -project VoiceMux.xcodeproj
+    -scheme VoiceMuxUIOnly
+    -configuration "$configuration"
+    -destination "generic/platform=iOS Simulator"
+    -derivedDataPath "$derived_data_path"
+    ARCHS="$simulator_arch"
+    EXCLUDED_ARCHS=
+    ONLY_ACTIVE_ARCH=NO
+  )
+fi
 if [[ "$configuration" == "Release" ]]; then
   build_args+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) VOICEMUX_LIVE_UI_TESTING')
 fi
@@ -1025,6 +1081,28 @@ for i in "${!assigned_sessions[@]}"; do
     prepare_fixture "${assigned_fixtures[$i]}" "${assigned_sessions[$i]}"
   fi
 done
+
+# A generic build runs from its xctestrun, which doesn't take TEST_RUNNER_
+# variables from the environment: this run's copy carries the run directory.
+declare -a test_destination_args=("${common_args[@]}")
+if [[ -n "$simulator_arch" ]]; then
+  built_xctestrun=""
+  for candidate in "$derived_data_path"/Build/Products/VoiceMuxUIOnly_*.xctestrun; do
+    [[ -e "$candidate" ]] || continue
+    if [[ -z "$built_xctestrun" || "$candidate" -nt "$built_xctestrun" ]]; then
+      built_xctestrun="$candidate"
+    fi
+  done
+  if [[ -z "$built_xctestrun" ]]; then
+    printf 'No VoiceMuxUIOnly xctestrun in %s/Build/Products.\n' "$derived_data_path" >&2
+    exit 1
+  fi
+  # Beside the built products, which its paths are relative to.
+  xctestrun_copy="$derived_data_path/Build/Products/live-ui-${run_dir##*.}.xctestrun"
+  cp "$built_xctestrun" "$xctestrun_copy"
+  plutil -replace VoiceMuxUITests.EnvironmentVariables.VOICEMUX_LIVE_RUN_DIR -string "$run_dir" "$xctestrun_copy"
+  test_destination_args=(-xctestrun "$xctestrun_copy" -destination "$destination")
+fi
 
 declare -a test_args=()
 for target in "${only_testing[@]}"; do
@@ -1051,7 +1129,7 @@ set +e
 # Serially, on the destination itself: the harness cleans up after each test as
 # xcodebuild reports it, and parallel clones report only when they all finish.
 TEST_RUNNER_VOICEMUX_LIVE_RUN_DIR="$run_dir" \
-xcodebuild test-without-building "${common_args[@]}" \
+xcodebuild test-without-building "${test_destination_args[@]}" \
   "${test_args[@]}" \
   -parallel-testing-enabled NO \
   -collect-test-diagnostics never \

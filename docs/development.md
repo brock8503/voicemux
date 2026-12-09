@@ -138,4 +138,9 @@ scripts/voicemux_live_ui_test_with_cleanup.sh \
 ```
 
 `--config` defaults to `/tmp/voicemux-live-ssh.json`; `--help` lists every option
-and the config's fields.
+and the config's fields. `--known-hosts <file>` trusts the host's key from that
+file instead of `~/.ssh/known_hosts`, for a throwaway test sshd. On an Intel Mac,
+whose simulators the scheme doesn't offer as destinations, add
+`--simulator-arch x86_64 --derived-data-path <path>` and a simulator id in
+`--destination`: the tests are built for the generic simulator and run from
+their xctestrun.
