@@ -630,6 +630,26 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         XCTAssertFalse(frozen.pin(liftRows: 11))
     }
 
+    /// From a drag's start to its rest no pin comes: the drag moves the viewport itself. The start drops a pin, and
+    /// the rest lets a rest within the headroom pin again.
+    func testADragHoldsOffAPinUntilItsRest() {
+        var grid = GhosttyPaneGridScroll()
+        grid.take(targetRows: 33)
+        grid.rest(atRows: 10, targetRows: 33)
+        XCTAssertTrue(grid.pin(liftRows: 11))
+        XCTAssertTrue(grid.holdPin())
+        XCTAssertNil(grid.pinLiftRows)
+        XCTAssertTrue(grid.isPinHeld)
+        XCTAssertFalse(grid.holdPin(), "a second hold changed something")
+        grid.historyGrew(byRows: 2)
+        XCTAssertEqual(grid.restRows, 8)
+        XCTAssertFalse(grid.wantsPin, "a rest in the headroom wanted a pin under the finger")
+        XCTAssertTrue(grid.releasePin())
+        XCTAssertFalse(grid.releasePin(), "a second release changed something")
+        XCTAssertTrue(grid.wantsPin)
+        XCTAssertTrue(grid.pin(liftRows: 9))
+    }
+
     /// Pinned ahead of a rest, the window's top is the lift below the viewport's top row: the offset and a kept place
     /// count from there.
     func testAPinnedPlaceIsTheLiftBelowTheViewportsTopRow() {

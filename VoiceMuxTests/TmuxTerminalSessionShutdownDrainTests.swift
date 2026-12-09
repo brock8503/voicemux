@@ -667,6 +667,38 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// A scroll that comes to rest within the headroom of the grid's top pins there and then, before output can push
+    /// the rest past the top in one burst; not while the drag holds the pin off.
+    func testARestWithinTheHeadroomPinsTheViewportAtTheRest() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 200)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        surface.terminalDidChange()
+        let frame = surface.scrollState
+        XCTAssertFalse(surface.rendererShowedFrame(scroll: frame))
+        surface.updateGridScroll { grid in
+            grid.take(targetRows: 20)
+            grid.holdPin()
+            return grid.userRest(atRows: 4, targetRows: 20)
+        }
+        surface.pinAtGridRest()
+        XCTAssertNil(surface.gridScroll.pinLiftRows, "a pin came while the drag held it off")
+        XCTAssertEqual(surface.scrollState.offset, frame.maxRow)
+
+        surface.updateGridScroll { $0.releasePin() }
+        surface.pinAtGridRest()
+        XCTAssertEqual(surface.scrollState.offset, frame.maxRow - 1, "the viewport didn't go up ahead of the rest")
+        XCTAssertEqual(surface.gridScroll.pinLiftRows, 5)
+        XCTAssertTrue(surface.gridScroll.pinAwaitsFrame)
+        XCTAssertEqual(surface.rowsAboveFollowedBottom, 16, "the place moved as the viewport went up")
+        XCTAssertTrue(surface.rendererShowedFrame(scroll: surface.scrollState))
+        XCTAssertNil(surface.gridScroll.restRows)
+        XCTAssertEqual(surface.rowsAboveFollowedBottom, 16)
+        await fixture.session.shutdown()
+    }
+
     /// The scroll probe reads a frame's rows by their numbers in the screen (`readScreenRowsForTesting`): at the
     /// viewport's own scroll state they are the viewport's rows, and a frame drawn rows earlier reads the rows it drew.
     func testRowsReadByNumberAreTheRowsAFrameAtThatScrollStateDrew() async throws {

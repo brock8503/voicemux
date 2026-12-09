@@ -1586,6 +1586,14 @@ final class GhosttyManagedSurface {
         ])
     }
 
+    /// The user's scroll came to rest (`GhosttyPaneGridScroll.userRest`): a rest within the headroom of the grid's
+    /// top row pins now, counted from the frame on screen, rather than once output pushed it there, when one burst
+    /// can take it past the top before a pin.
+    func pinAtGridRest() {
+        guard let frame = shownFrameScroll else { return }
+        pinAheadOfGridTop(frame: frame)
+    }
+
     /// The scroll state of the last frame on screen that carried one. Once one has, only frames move a rest in the
     /// grid for rows pushed into the history.
     private var shownFrameScroll: GhosttySurfaceScrollState?

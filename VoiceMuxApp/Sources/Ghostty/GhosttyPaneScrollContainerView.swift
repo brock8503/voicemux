@@ -449,8 +449,29 @@ struct GhosttyPaneGridScroll: Equatable {
     /// A rest in the grid within `pinHeadroomRows` of its top row, with no pin yet: the viewport should go up ahead
     /// of it.
     var wantsPin: Bool {
-        guard let rest = restRows, pinLiftRows == nil, !isFrozen else { return false }
+        guard let rest = restRows, pinLiftRows == nil, !isFrozen, !isPinHeld else { return false }
         return rest < pinHeadroomRows
+    }
+
+    /// The user's scroll is under way, from the drag's start to its rest (`holdPin`): no pin moves the viewport under
+    /// it, as the scroll moves the viewport itself.
+    private(set) var isPinHeld = false
+
+    /// The user's drag begins: the place leaves its pin, and none comes until the scroll rests. True when it changed.
+    @discardableResult
+    mutating func holdPin() -> Bool {
+        let unpinned = unpin()
+        guard !isPinHeld else { return unpinned }
+        isPinHeld = true
+        return true
+    }
+
+    /// The user's scroll came to rest: a rest within the headroom may pin again. True when it changed.
+    @discardableResult
+    mutating func releasePin() -> Bool {
+        guard isPinHeld else { return false }
+        isPinHeld = false
+        return true
     }
 
     /// Rows the scroll rests above the followed bottom while Ghostty's viewport is at its own bottom.
@@ -1265,8 +1286,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         cancelSlideAnimation()
         surface?.releaseHeldAnchor()
         isUserViewportScrolling = true
-        // The drag moves Ghostty's viewport itself, placing the frames drawn before it where they belong.
-        surface?.updateGridScroll { $0.unpin() }
+        // The drag moves Ghostty's viewport itself, placing the frames drawn before it where they belong; no pin
+        // moves it under the finger until the scroll rests.
+        surface?.updateGridScroll { $0.holdPin() }
         endViewportScrollSignpost()
         viewportScrollSignpost = Self.signposter.beginInterval("Viewport scroll")
     }
@@ -2019,6 +2041,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
     private func resetViewportScrollInteractionState() {
         isUserViewportScrolling = false
+        surface?.updateGridScroll { $0.releasePin() }
         endViewportScrollSignpost()
         lastSentViewportScrollPosition = nil
     }
@@ -2052,6 +2075,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         isUserViewportScrolling = false
         endViewportScrollSignpost()
         noteGridRest()
+        surface?.updateGridScroll { $0.releasePin() }
+        // A rest that starts within the headroom of the grid's top pins now, before output can push it past.
+        surface?.pinAtGridRest()
         noteSlideRest()
         synchronizeFromSurface()
         // Where the scroll rests is the place a full clear of the pane puts back.
