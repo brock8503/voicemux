@@ -233,9 +233,11 @@ jobs:
     # !cancelled(): when the first test round passes, the later rounds are skipped, and a plain condition would
     # skip this job too.
     if: ${{ !cancelled() && inputs.ship && needs.land.result == 'success' }}
-    # The TestFlight job pushes the testflight/<build_number> tag that records the build's notes.
+    # The TestFlight job pushes the testflight/<build_number> tag that records the build's notes, and reads its
+    # archive back from the run's artifacts.
     permissions:
       contents: write
+      actions: read
     uses: ./.github/workflows/testflight.yml
     secrets: inherit
     with:

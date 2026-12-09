@@ -3,41 +3,69 @@ name: TestFlight
 # Archives a Release build, signs it with Apple's cloud-managed certificates through the App Store
 # Connect API key, and uploads it to TestFlight. Run it from the Actions tab, or autopilot calls it with the SHA
 # it landed.
+#
+# Two jobs, so the archive can start before a commit is cleared to ship. `archive` builds the unsigned archive
+# with no environment and no secrets, and keeps it as an artifact for a day. `upload` writes the feedback relay
+# settings into the archived app, then signs, uploads and tags it. With the defaults one run does both. To
+# archive early, run with upload off; to ship that archive later, run with its run id as archive_run_id and the
+# commit it was built from as ref.
 on:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: The commit to build, or to ship when archive_run_id is set. Empty is the run's commit.
+        type: string
+        required: false
+        default: ""
+      upload:
+        description: Upload to TestFlight. Off archives only.
+        type: boolean
+        required: false
+        default: true
+      archive_run_id:
+        description: Skip archiving and ship this run's archive. It must have been built from ref.
+        type: string
+        required: false
+        default: ""
   workflow_call:
     inputs:
       ref:
-        description: The commit to build.
+        description: The commit to build, or to ship when archive_run_id is set.
         type: string
         required: true
+      upload:
+        description: Upload to TestFlight. False archives only.
+        type: boolean
+        required: false
+        default: true
+      archive_run_id:
+        description: Skip archiving and ship this run's archive. It must have been built from ref.
+        type: string
+        required: false
+        default: ""
     outputs:
       build_number:
         description: The build number uploaded.
         value: ${{ jobs.upload.outputs.build_number }}
 
 permissions:
-  # Write, to push the testflight/<build_number> tag that records each build's notes.
-  contents: write
-
-concurrency:
-  group: testflight
-  cancel-in-progress: false
+  contents: read
 
 env:
   XCODE_DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+  ARCHIVE_ARTIFACT: testflight-archive
 
 jobs:
-  upload:
-    name: Archive and upload
+  # No environment and no secrets: the repository is public, so anyone can download this artifact. Nothing
+  # secret may go into the archive here; the relay settings are written in by the upload job.
+  archive:
+    name: Archive
+    if: ${{ inputs.archive_run_id == '' }}
     runs-on: macos-26
     timeout-minutes: 60
-    environment: autopilot
-    outputs:
-      build_number: ${{ steps.build-number.outputs.build_number }}
+    permissions:
+      contents: read
     env:
-      ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
       DEVELOPMENT_TEAM: ${{ vars.DEVELOPMENT_TEAM }}
       BUNDLE_ID: ${{ vars.BUNDLE_ID }}
     steps:
@@ -113,27 +141,6 @@ jobs:
         shell: bash
         run: xcodegen generate
 
-      # Into the generated Info.plist, where the app reads them. Never printed; only whether each is set. Both
-      # empty is fine (the report sheet stays off), but one without the other would ship a build that cannot send.
-      - name: Write feedback relay settings
-        env:
-          FEEDBACK_RELAY_URL: ${{ secrets.FEEDBACK_RELAY_URL }}
-          FEEDBACK_RELAY_KEY: ${{ secrets.FEEDBACK_RELAY_KEY }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -n "${FEEDBACK_RELAY_URL:-}" ]]; then url_state=set; else url_state="not set"; fi
-          if [[ -n "${FEEDBACK_RELAY_KEY:-}" ]]; then key_state=set; else key_state="not set"; fi
-          echo "FEEDBACK_RELAY_URL: ${url_state}"
-          echo "FEEDBACK_RELAY_KEY: ${key_state}"
-          if [[ "${url_state}" != "${key_state}" ]]; then
-            [[ "${url_state}" == set ]] || echo "FEEDBACK_RELAY_URL is missing while FEEDBACK_RELAY_KEY is set" >&2
-            [[ "${key_state}" == set ]] || echo "FEEDBACK_RELAY_KEY is missing while FEEDBACK_RELAY_URL is set" >&2
-            exit 1
-          fi
-          plutil -replace VoiceMuxFeedbackRelayURL -string "${FEEDBACK_RELAY_URL:-}" VoiceMuxApp/Info.plist
-          plutil -replace VoiceMuxFeedbackRelayKey -string "${FEEDBACK_RELAY_KEY:-}" VoiceMuxApp/Info.plist
-
       - name: Archive
         shell: bash
         run: |
@@ -155,6 +162,125 @@ jobs:
       - name: Check Release has no debug hooks
         shell: bash
         run: scripts/check_release_has_no_debug_hooks.sh "${RUNNER_TEMP}/VoiceMux.xcarchive/Products/Applications/VoiceMux.app"
+
+      # The archive goes in a tar, which keeps the executable bits and links that an artifact alone drops. The
+      # manifest says which commit and build number it is, and carries the notes for the tag.
+      - name: Pack the archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="${RUNNER_TEMP}/testflight-bundle"
+          mkdir -p "${bundle}"
+          tar -C "${RUNNER_TEMP}" -cf "${bundle}/VoiceMux.xcarchive.tar" VoiceMux.xcarchive
+          git rev-parse HEAD > "${bundle}/sha"
+          printf '%s\n' "${{ steps.build-number.outputs.build_number }}" > "${bundle}/build_number"
+          /bin/cp -f "${RUNNER_TEMP}/testflight-notes.txt" "${bundle}/testflight-notes.txt"
+
+      - name: Keep the archive
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: ${{ env.ARCHIVE_ARTIFACT }}
+          path: ${{ runner.temp }}/testflight-bundle
+          retention-days: 1
+          if-no-files-found: error
+
+  upload:
+    name: Upload
+    needs: archive
+    # !cancelled(): when archive_run_id is set, the archive job is skipped, and a plain condition would skip this
+    # job too.
+    if: >-
+      ${{ !cancelled() && inputs.upload &&
+      (needs.archive.result == 'success' || (inputs.archive_run_id != '' && needs.archive.result == 'skipped')) }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    environment: autopilot
+    # Here rather than on the workflow, so early archives never wait on an upload or queue one out.
+    concurrency:
+      group: testflight
+      cancel-in-progress: false
+    permissions:
+      # Write, to push the testflight/<build_number> tag that records each build's notes.
+      contents: write
+      # Read, to download an archive kept by another run.
+      actions: read
+    outputs:
+      build_number: ${{ steps.manifest.outputs.build_number }}
+    env:
+      ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
+      DEVELOPMENT_TEAM: ${{ vars.DEVELOPMENT_TEAM }}
+    steps:
+      # Only the commit to ship, to check the archive against and to tag.
+      - name: Check out VoiceMux
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Download the archive
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: ${{ env.ARCHIVE_ARTIFACT }}
+          path: ${{ runner.temp }}/testflight-bundle
+          run-id: ${{ inputs.archive_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      # Ships only the commit it was asked to: an archive from another run must have been built from ref.
+      - name: Check the archive is the commit to ship
+        id: manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="${RUNNER_TEMP}/testflight-bundle"
+          archived_sha="$(< "${bundle}/sha")"
+          build_number="$(< "${bundle}/build_number")"
+          expected_sha="$(git rev-parse HEAD)"
+          [[ "${archived_sha}" =~ ^[0-9a-f]{40}$ ]] || { echo "the archive's manifest has no commit SHA" >&2; exit 1; }
+          [[ "${build_number}" =~ ^[0-9]+$ ]] || { echo "the archive's manifest has no build number" >&2; exit 1; }
+          if [[ "${archived_sha}" != "${expected_sha}" ]]; then
+            echo "the archive was built from ${archived_sha}, not ${expected_sha}" >&2
+            exit 1
+          fi
+          echo "Shipping build ${build_number} of ${archived_sha}"
+          tar -C "${RUNNER_TEMP}" -xf "${bundle}/VoiceMux.xcarchive.tar"
+          printf 'sha=%s\n' "${archived_sha}" >> "${GITHUB_OUTPUT}"
+          printf 'build_number=%s\n' "${build_number}" >> "${GITHUB_OUTPUT}"
+
+      - name: Select Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo xcode-select --switch "${XCODE_DEVELOPER_DIR}"
+          xcodebuild -version
+
+      # Into the archived app's Info.plist, where the app reads them. The archive is unsigned, so editing its
+      # bundle breaks no signature; the export step signs it afterwards. Never printed; only whether each is set.
+      # Both empty is fine (the report sheet stays off), but one without the other would ship a build that cannot
+      # send.
+      - name: Write feedback relay settings
+        env:
+          FEEDBACK_RELAY_URL: ${{ secrets.FEEDBACK_RELAY_URL }}
+          FEEDBACK_RELAY_KEY: ${{ secrets.FEEDBACK_RELAY_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${FEEDBACK_RELAY_URL:-}" ]]; then url_state="set"; else url_state="not set"; fi
+          if [[ -n "${FEEDBACK_RELAY_KEY:-}" ]]; then key_state="set"; else key_state="not set"; fi
+          echo "FEEDBACK_RELAY_URL: ${url_state}"
+          echo "FEEDBACK_RELAY_KEY: ${key_state}"
+          if [[ "${url_state}" != "${key_state}" ]]; then
+            [[ "${url_state}" == set ]] || echo "FEEDBACK_RELAY_URL is missing while FEEDBACK_RELAY_KEY is set" >&2
+            [[ "${key_state}" == set ]] || echo "FEEDBACK_RELAY_KEY is missing while FEEDBACK_RELAY_URL is set" >&2
+            exit 1
+          fi
+          app="${RUNNER_TEMP}/VoiceMux.xcarchive/Products/Applications/VoiceMux.app"
+          if [[ -e "${app}/_CodeSignature" ]]; then
+            echo "the archived app is signed; editing its Info.plist would break the signature" >&2
+            exit 1
+          fi
+          plutil -replace VoiceMuxFeedbackRelayURL -string "${FEEDBACK_RELAY_URL:-}" "${app}/Info.plist"
+          plutil -replace VoiceMuxFeedbackRelayKey -string "${FEEDBACK_RELAY_KEY:-}" "${app}/Info.plist"
 
       # Only now, so nothing the archive ran had the key on disk.
       - name: Write API key
@@ -201,9 +327,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          build_number="${{ steps.build-number.outputs.build_number }}"
+          build_number="${{ steps.manifest.outputs.build_number }}"
           tag="testflight/${build_number}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "${tag}" -F "${RUNNER_TEMP}/testflight-notes.txt" HEAD
+          git tag -a "${tag}" -F "${RUNNER_TEMP}/testflight-bundle/testflight-notes.txt" "${{ steps.manifest.outputs.sha }}"
           git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/${tag}"
