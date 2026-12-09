@@ -69,12 +69,15 @@ final class ComposerSuggestionBar: UIInputView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// Takes the size for the screen's height, as the phone turns.
-    func fitToScreen() {
-        let size = Self.size(for: traitCollection)
+    /// Takes the size for the screen's height, as the phone turns: its own traits once on a screen, before that the
+    /// traits of the view it is about to stand over. The frame goes with the constraint: iOS sizes the keyboard, and
+    /// SwiftUI's inset, from the frame the row has as it becomes the accessory.
+    func fitToScreen(_ traits: UITraitCollection? = nil) {
+        let size = Self.size(for: traits ?? traitCollection)
         guard size != self.size else { return }
         self.size = size
         heightConstraint?.constant = size.height
+        frame.size.height = size.height
         invalidateIntrinsicContentSize()
         setNeedsLayout()
     }

@@ -1442,6 +1442,8 @@ final class GhosttyComposerUITextView: UITextView {
         bar.matchKeyboard(keyboardAppearance, style: traitCollection.userInterfaceStyle)
         bar.show(choices.guesses, for: choices.misspelling.word, identifier: identifier, onPick: onPick)
         guard inputAccessoryView !== bar else { return }
+        // Sized for this screen before iOS measures it as the accessory: off a screen, the bar's own traits aren't.
+        bar.fitToScreen(traitCollection)
         inputAccessoryView = bar
         reloadInputViews()
     }

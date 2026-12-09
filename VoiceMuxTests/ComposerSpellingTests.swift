@@ -231,6 +231,38 @@ final class ComposerSpellingTests: XCTestCase {
         XCTAssertEqual(bar.constraints.first { $0.firstAttribute == .height }?.constant, ComposerSuggestionBar.height)
     }
 
+    /// iOS sizes the keyboard, and SwiftUI's inset with it, from the accessory's frame as it becomes the accessory:
+    /// the row has its size for the composer's screen by then, not the standing size it is made with and takes only
+    /// once on a screen. Made on a phone on its side, a 58 pt frame left the composer 17 pt above the 39 pt row.
+    func testTheRowHasItsScreensSizeAsItBecomesTheAccessory() {
+        for (sizeClass, expected) in [(UIUserInterfaceSizeClass.compact, ComposerSuggestionBar.compact),
+                                      (.regular, ComposerSuggestionBar.regular)] {
+            let textView = GhosttyComposerUITextView()
+            textView.traitOverrides.verticalSizeClass = sizeClass
+            textView.updateTraitsIfNeeded()
+            let choices = ComposerSpellingModel.Choices(
+                misspelling: ComposerMisspelling(range: NSRange(location: 0, length: 3), word: "teh"),
+                guesses: ["the", "ten"]
+            )
+            textView.showSuggestions(choices, identifier: "bar") { _ in }
+            let bar = try? XCTUnwrap(textView.inputAccessoryView as? ComposerSuggestionBar)
+            XCTAssertEqual(bar?.frame.height, expected.height, "\(sizeClass.rawValue)")
+            XCTAssertEqual(bar?.constraints.first { $0.firstAttribute == .height }?.constant, expected.height)
+        }
+    }
+
+    /// Turning with the row up: the frame follows the constraint both ways, so iOS measures the row it shows.
+    func testTurningWithTheRowUpResizesItsFrame() {
+        let bar = ComposerSuggestionBar(identifier: "bar")
+        bar.traitOverrides.verticalSizeClass = .compact
+        bar.updateTraitsIfNeeded()
+        bar.fitToScreen()
+        XCTAssertEqual(bar.frame.height, ComposerSuggestionBar.compact.height)
+        bar.traitOverrides.verticalSizeClass = .regular
+        bar.updateTraitsIfNeeded()
+        XCTAssertEqual(bar.frame.height, ComposerSuggestionBar.regular.height)
+    }
+
     /// The composer stands on SwiftUI's keyboard inset; where the inset leaves the row out, it still rises by what
     /// the row reaches above the inset, and never more than the row is tall.
     @MainActor

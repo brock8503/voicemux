@@ -1420,6 +1420,46 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             on: bar.frame.minY, below: "the spelling row", checksTop: false,
             slack: Self.landscapeKeyboardInsetShortfall
         )
+        // And on it, not above: made here, the row took its slim height only after iOS measured it for the keyboard's
+        // inset, which left the composer 17 pt above it.
+        let bounds = app.otherElements["terminal.composer.bounds"]
+        XCTAssertEqual(
+            bounds.frame.maxY, bar.frame.minY, accuracy: Self.landscapeKeyboardInsetShortfall,
+            "the composer floats above the row: composer=\(bounds.frame) row=\(bar.frame)"
+        )
+    }
+
+    /// The row up in portrait, then turned to landscape and back: the composer sits on the row each way. The
+    /// composer rises by the keyboard's inset, which iOS takes from the row's frame as it becomes the accessory, so
+    /// a row that kept its standing height on its side left the composer 17 pt above it.
+    func testTheComposerSitsOnTheSpellingRowThroughATurn() {
+        launchPortraitWithTheKeyboardUp()
+        let field = openComposerAndType("teh several")
+        let flagged = app.descendants(matching: .any)["terminal.composer.spelling.flagged"]
+        XCTAssertTrue(flagged.waitForValue("teh", timeout: 3), "underlined \(flagged.value ?? "")")
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+            .withOffset(CGVector(dx: 4 + Self.composerCharacterWidth * 1.5, dy: 13)).tap()
+        let firstGuess = app.buttons["terminal.composer.spelling.guess.0"]
+        XCTAssertTrue(firstGuess.waitForExistence(timeout: 3), "tapping the word offered nothing")
+        let bar = app.descendants(matching: .any)["terminal.composer.spelling"].firstMatch
+        let bounds = app.otherElements["terminal.composer.bounds"]
+
+        func assertSitsOnTheRow(_ step: String) {
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            XCTAssertTrue(bar.exists, "\(step): no spelling row")
+            attachScreenshot(named: "spelling-row-turn-\(step)")
+            XCTAssertEqual(
+                bounds.frame.maxY, bar.frame.minY, accuracy: 3,
+                "\(step): the composer doesn't sit on the row: composer=\(bounds.frame) row=\(bar.frame) "
+                    + "keyboard=\(app.keyboards.firstMatch.frame)"
+            )
+        }
+
+        assertSitsOnTheRow("portrait")
+        turn(to: .landscapeLeft)
+        assertSitsOnTheRow("landscape")
+        turn(to: .portrait)
+        assertSitsOnTheRow("portrait-again")
     }
 
     /// In landscape SwiftUI's keyboard safe area is 4 pt shorter than the keyboard's frame (160 pt of a 164 pt
@@ -1454,15 +1494,18 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     }
 
     /// Turns the phone with the keyboard up and waits for the keyboard and the layout to settle.
-    private func turnToLandscape() {
-        XCUIDevice.shared.orientation = .landscapeLeft
+    private func turnToLandscape() { turn(to: .landscapeLeft) }
+
+    private func turn(to orientation: UIDeviceOrientation) {
+        XCUIDevice.shared.orientation = orientation
         let window = app.windows.firstMatch
+        let wide = orientation.isLandscape
         let deadline = Date().addingTimeInterval(5)
-        while window.frame.width <= window.frame.height, Date() < deadline {
+        while (window.frame.width > window.frame.height) != wide, Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         }
-        XCTAssertGreaterThan(
-            window.frame.width, window.frame.height,
+        XCTAssertEqual(
+            window.frame.width > window.frame.height, wide,
             "the app didn't turn: window=\(window.frame) app=\(app.frame) keyboard=\(app.keyboards.firstMatch.frame) "
                 + "orientation=\(XCUIDevice.shared.orientation.rawValue)"
         )

@@ -209,15 +209,7 @@ extension VoiceMuxAppUITests {
             firstGuess.waitForExistence(timeout: 3),
             "tapping teh showed no spelling row in landscape: field \(field.frame) \(field.value ?? "")"
         )
-        // NEW (iOS 26.3, on 598d3602's slim landscape row), in about half the runs: the app still lifts the composer
-        // by the 58 pt portrait row, so its keyboard edge is 180 and the composer's bottom 182, while the 39 pt
-        // row's top is 199: a 17 pt gap under the composer. In the other runs the composer sits on the row. (Gate
-        // #8, the composer short of the row on iOS 18.6, was fixed by that commit.)
-        let gap = "NEW: landscape: the composer sometimes stands 17 pt above the slim spelling row"
-        check(
-            "spelling_row_landscape", mark, composerOpen: true, keyboardUp: true, known: [.cursorVisible: orb],
-            tolerated: [.composerSitsOnKeyboard: gap, .keyboardReferenceAgrees: gap]
-        )
+        check("spelling_row_landscape", mark, composerOpen: true, keyboardUp: true, known: [.cursorVisible: orb])
 
         mark = layoutMark()
         field.typeText("x")
