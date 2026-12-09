@@ -7,6 +7,32 @@ import XCTest
 
 @MainActor
 final class GhosttyKitRuntimeTests: XCTestCase {
+    /// The longest a test here may run. Most take a second; the slowest waits for two frames, 10 s each at most.
+    private static let hangLimit: TimeInterval = 120
+
+    private var hangWatchdog: DispatchWorkItem?
+
+    /// These tests make GhosttyKit's synchronous calls on the main thread, where no expectation's timeout can fire,
+    /// and the runs don't turn XCTest's own time limits on: a call that never returns would stall the whole suite.
+    /// Past `hangLimit` the watchdog ends the test process instead, so the test fails as crashed, its crash report
+    /// shows the main thread's stack, and the runner restarts for the tests after it.
+    override func setUp() {
+        super.setUp()
+        let test = name
+        let limit = Self.hangLimit
+        let watchdog = DispatchWorkItem {
+            fatalError("\(test) still running after \(Int(limit)) s: a GhosttyKit call blocked the main thread")
+        }
+        hangWatchdog = watchdog
+        DispatchQueue.global().asyncAfter(deadline: .now() + limit, execute: watchdog)
+    }
+
+    override func tearDown() {
+        hangWatchdog?.cancel()
+        hangWatchdog = nil
+        super.tearDown()
+    }
+
     func testReleaseBuildModePolicyAcceptsReleaseFastGhosttyKit() {
         XCTAssertNil(
             GhosttyKitBuildModePolicy.releaseValidationFailure(
