@@ -1,4 +1,5 @@
 import CoreGraphics
+import UIKit
 
 /// Turns a pinch's scale into at most one zoom toggle per gesture: in once the
 /// fingers spread past the threshold, out once they close past it.
@@ -41,5 +42,30 @@ struct GhosttyPinchZoomGesture {
 
     mutating func reset() {
         toggled = false
+    }
+
+    /// What a pinch does on the terminal.
+    enum Action: Equatable {
+        /// A wide window's sideways glide stops: two fingers never pan and pinch at once.
+        case stopGlide
+        /// Zoom the window's selected pane in (true) or show every pane (false).
+        case zoom(Bool)
+    }
+
+    /// What the pinch reaching `state` at `scale` does, on a window shown `isZoomed`. It is the same at every
+    /// terminal width: wider than the screen a pinch zooms the pane as it does at the screen's width, and its start
+    /// stops the sideways glide.
+    mutating func action(for state: UIGestureRecognizer.State, scale: CGFloat, isZoomed: Bool) -> Action? {
+        switch state {
+        case .began:
+            return .stopGlide
+        case .changed:
+            return zoomChange(scale: scale, isZoomed: isZoomed).map(Action.zoom)
+        case .ended, .cancelled, .failed:
+            reset()
+            return nil
+        default:
+            return nil
+        }
     }
 }

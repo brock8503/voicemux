@@ -51,4 +51,19 @@ final class GhosttyPinchZoomGestureTests: XCTestCase {
         gesture.observeZoomChange()
         XCTAssertEqual(gesture.zoomChange(scale: 1.3, isZoomed: false), true)
     }
+
+    /// A pinch's start stops a wide window's sideways glide, and past the threshold it zooms the pane, in or out:
+    /// the same at every terminal width, as the rule takes none.
+    func testAPinchStopsTheGlideThenZoomsThePane() {
+        var gesture = GhosttyPinchZoomGesture()
+        XCTAssertEqual(gesture.action(for: .began, scale: 1, isZoomed: false), .stopGlide)
+        XCTAssertNil(gesture.action(for: .changed, scale: 1.1, isZoomed: false))
+        XCTAssertEqual(gesture.action(for: .changed, scale: 1.3, isZoomed: false), .zoom(true))
+        XCTAssertNil(gesture.action(for: .changed, scale: 1.6, isZoomed: false))
+        XCTAssertNil(gesture.action(for: .ended, scale: 1.6, isZoomed: true))
+
+        XCTAssertEqual(gesture.action(for: .began, scale: 1, isZoomed: true), .stopGlide)
+        XCTAssertEqual(gesture.action(for: .changed, scale: 0.7, isZoomed: true), .zoom(false))
+        XCTAssertNil(gesture.action(for: .cancelled, scale: 0.7, isZoomed: true))
+    }
 }

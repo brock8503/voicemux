@@ -1467,19 +1467,14 @@ private final class GhosttyCompositeViewportContainerView: UIView,
 
     @objc
     private func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
-        switch recognizer.state {
-        case .began:
-            // A wide window gliding sideways stops for the pinch: two fingers never pan and pinch at once.
+        switch pinchZoomGesture.action(
+            for: recognizer.state, scale: recognizer.scale, isZoomed: projection.isServerZoomed
+        ) {
+        case .stopGlide:
             horizontalPan.catchMomentum()
-        case .changed:
-            guard let zoomIn = pinchZoomGesture.zoomChange(
-                scale: recognizer.scale,
-                isZoomed: projection.isServerZoomed
-            ) else { return }
+        case let .zoom(zoomIn):
             onPinchZoom?(zoomIn)
-        case .ended, .cancelled, .failed:
-            pinchZoomGesture.reset()
-        default:
+        case nil:
             break
         }
     }
