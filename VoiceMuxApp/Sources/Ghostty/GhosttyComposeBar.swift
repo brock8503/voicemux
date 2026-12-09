@@ -1781,7 +1781,7 @@ private struct GhosttyComposerAttachmentProgress: View {
     var body: some View {
         HStack(spacing: 8) {
             ProgressView(value: progressFraction)
-                .tint(.blue)
+                .tint(VoiceMuxAccent.fill)
 
             Text(progressLabel)
                 .font(VoiceMuxFont.caption2).monospacedDigit()
