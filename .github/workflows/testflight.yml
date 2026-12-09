@@ -56,10 +56,42 @@ env:
   ARCHIVE_ARTIFACT: testflight-archive
 
 jobs:
+  # The commit as a full SHA. Checkout takes only a branch, a tag or a full SHA, and the archive is checked
+  # against this, so a short SHA or a branch name given as ref resolves here once for both jobs.
+  resolve:
+    name: Resolve ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - name: Check out VoiceMux
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Resolve ref
+        id: resolve
+        env:
+          REF: ${{ inputs.ref || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse --verify --quiet "${REF}^{commit}" || git rev-parse --verify --quiet "origin/${REF}^{commit}")" || {
+            echo "ref ${REF} is not a commit, branch or tag in this repository" >&2
+            exit 1
+          }
+          echo "Building ${REF} as ${sha}"
+          printf 'sha=%s\n' "${sha}" >> "${GITHUB_OUTPUT}"
+
   # No environment and no secrets: the repository is public, so anyone can download this artifact. Nothing
   # secret may go into the archive here; the relay settings are written in by the upload job.
   archive:
     name: Archive
+    needs: resolve
     if: ${{ inputs.archive_run_id == '' }}
     runs-on: macos-26
     timeout-minutes: 60
@@ -72,7 +104,7 @@ jobs:
       - name: Check out VoiceMux
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           persist-credentials: false
           # The whole history and its testflight/* tags, for the changelog.
           fetch-depth: 0
@@ -186,11 +218,11 @@ jobs:
 
   upload:
     name: Upload
-    needs: archive
+    needs: [resolve, archive]
     # !cancelled(): when archive_run_id is set, the archive job is skipped, and a plain condition would skip this
     # job too.
     if: >-
-      ${{ !cancelled() && inputs.upload &&
+      ${{ !cancelled() && inputs.upload && needs.resolve.result == 'success' &&
       (needs.archive.result == 'success' || (inputs.archive_run_id != '' && needs.archive.result == 'skipped')) }}
     runs-on: macos-26
     timeout-minutes: 60
@@ -215,7 +247,7 @@ jobs:
       - name: Check out VoiceMux
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           persist-credentials: false
 
       - name: Download the archive
