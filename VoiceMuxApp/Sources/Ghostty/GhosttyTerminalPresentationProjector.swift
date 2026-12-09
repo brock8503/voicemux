@@ -616,7 +616,7 @@ struct GhosttyCompositeViewportLayout: Equatable {
     /// (`TerminalTopOverscan.gridShift`). `widthFactor` is how many viewport widths the canvas may fill before it
     /// is scaled down (the terminal width setting); below 1 it counts as 1. `panOffset` moves the canvas left by
     /// that many points, to show the part of a wide window past the screen; it isn't clamped here, the pan model
-    /// keeps it within `maxPanOffset`. A negative or non-finite pan counts as 0.
+    /// keeps it within `maxPanOffset` but for a rubber band past either end. A non-finite pan counts as 0.
     init?(
         bounds: CGRect,
         grid: GhosttyTerminalGridSize,
@@ -645,7 +645,7 @@ struct GhosttyCompositeViewportLayout: Equatable {
         // keyboard moved.
         let unsnappedOriginX = max((bounds.width - canvasSize.width) / 2, 0)
         let shift = gridShift.isFinite ? max(0, gridShift) : 0
-        let pan = panOffset.isFinite ? max(0, panOffset) : 0
+        let pan = panOffset.isFinite ? panOffset : 0
         let originX = ((unsnappedOriginX - pan) * scale).rounded() / scale
         origin = CGPoint(x: originX, y: (shift * scale).rounded() / scale)
         // The width the canvas is fitted to: the chosen width, a multiple of the viewport's.

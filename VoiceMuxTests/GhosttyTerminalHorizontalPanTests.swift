@@ -146,6 +146,103 @@ final class GhosttyTerminalHorizontalPanTests: XCTestCase {
         pan.setRange(maxOffset: 300)
         XCTAssertTrue(changed.fired)
     }
+
+    /// A drag moves the window with the finger one to one, and past an end by the rubber band, less than the
+    /// finger; lifted there, the window springs back to the end.
+    func testADragPastAnEndRubberBandsAndSpringsBack() {
+        let pan = GhosttyTerminalHorizontalPan()
+        pan.setRange(maxOffset: 400)
+        pan.beginDrag(viewWidth: 390)
+        pan.drag(by: -100, at: 9.9)
+        XCTAssertEqual(pan.offset, 100)
+        pan.drag(by: 160, at: 9.95)
+        XCTAssertLessThan(pan.offset, 0)
+        XCTAssertGreaterThan(pan.offset, -60)
+        XCTAssertEqual(pan.offset, -GhosttyHorizontalPanMomentum.rubberBand(60, dimension: 390), accuracy: 0.001)
+
+        pan.endDrag(velocity: 0, at: 10)
+        XCTAssertTrue(pan.isMoving)
+        pan.advance(to: 10.1)
+        XCTAssertLessThan(pan.offset, 0)
+        XCTAssertGreaterThan(pan.offset, -GhosttyHorizontalPanMomentum.rubberBand(60, dimension: 390))
+        pan.advance(to: 13)
+        XCTAssertFalse(pan.isMoving)
+        XCTAssertEqual(pan.offset, 0)
+    }
+
+    /// A flick glides the window on after the finger lifts and rests within the range; a touch stops it where it
+    /// is.
+    func testAFlickGlidesOnAndATouchStopsIt() {
+        let pan = GhosttyTerminalHorizontalPan()
+        pan.setRange(maxOffset: 1200)
+        pan.beginDrag(viewWidth: 390)
+        pan.drag(by: -50, at: 0)
+        pan.endDrag(velocity: -1500, at: 0.01)
+        pan.advance(to: 0.2)
+        let gliding = pan.offset
+        XCTAssertGreaterThan(gliding, 50 + 100)
+        pan.catchMomentum()
+        XCTAssertFalse(pan.isMoving)
+        pan.advance(to: 1)
+        XCTAssertEqual(pan.offset, gliding)
+
+        pan.beginDrag(viewWidth: 390)
+        pan.drag(by: -1, at: 2)
+        pan.endDrag(velocity: -1500, at: 2)
+        pan.advance(to: 7)
+        XCTAssertFalse(pan.isMoving)
+        XCTAssertGreaterThan(pan.offset, gliding)
+        XCTAssertLessThanOrEqual(pan.offset, 1200)
+    }
+
+    /// Typing that follows the cursor, a reset, or a new range stops a glide.
+    func testTheCursorAResetOrANewRangeStopsAGlide() {
+        let pan = GhosttyTerminalHorizontalPan()
+        pan.setRange(maxOffset: 1200)
+        pan.beginDrag(viewWidth: 390)
+        pan.drag(by: -1, at: 0)
+        pan.endDrag(velocity: -1500, at: 0)
+        XCTAssertTrue(pan.isMoving)
+        pan.show(cursorMinX: 10, cursorMaxX: 19, viewWidth: 390)
+        XCTAssertFalse(pan.isMoving)
+
+        pan.beginDrag(viewWidth: 390)
+        pan.drag(by: -1, at: 0)
+        pan.endDrag(velocity: -1500, at: 0)
+        pan.reset()
+        XCTAssertFalse(pan.isMoving)
+        XCTAssertEqual(pan.offset, 0)
+
+        pan.beginDrag(viewWidth: 390)
+        pan.drag(by: -1, at: 0)
+        pan.endDrag(velocity: -1500, at: 0)
+        pan.advance(to: 0.3)
+        pan.setRange(maxOffset: 100)
+        XCTAssertFalse(pan.isMoving)
+        XCTAssertLessThanOrEqual(pan.offset, 100)
+    }
+
+    /// A finger held still before it lifts throws nothing, though the pan's velocity still has its last movement:
+    /// the window stays where the finger left it.
+    func testAFingerHeldStillBeforeLiftingThrowsNothing() {
+        let pan = GhosttyTerminalHorizontalPan()
+        pan.setRange(maxOffset: 1200)
+        pan.beginDrag(viewWidth: 390)
+        pan.drag(by: -100, at: 1)
+        pan.endDrag(velocity: -1500, at: 1 + GhosttyTerminalHorizontalPan.stillLift)
+        XCTAssertFalse(pan.isMoving)
+        XCTAssertEqual(pan.offset, 100)
+    }
+
+    /// Lifting a finger with no drag under way leaves the window be.
+    func testEndingWithoutADragDoesNothing() {
+        let pan = GhosttyTerminalHorizontalPan()
+        pan.setRange(maxOffset: 400)
+        pan.pan(by: -100)
+        pan.endDrag(velocity: -2000, at: 0)
+        XCTAssertFalse(pan.isMoving)
+        XCTAssertEqual(pan.offset, 100)
+    }
 }
 
 private final class ObservedChange: @unchecked Sendable {

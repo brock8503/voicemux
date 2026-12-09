@@ -188,11 +188,25 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
             XCTAssertEqual(old?.origin, new?.origin)
         }
         let below = GhosttyCompositeViewportLayout(
-            bounds: bounds, grid: .init(columns: 40, rows: 40), cellMetrics: metrics, widthFactor: 0.5, panOffset: -9
+            bounds: bounds, grid: .init(columns: 40, rows: 40), cellMetrics: metrics, widthFactor: 0.5, panOffset: .nan
         )
         XCTAssertEqual(below, GhosttyCompositeViewportLayout(
             bounds: bounds, grid: .init(columns: 40, rows: 40), cellMetrics: metrics
         ))
+    }
+
+    /// A pan below 0, the rubber band past the window's left end, shows the canvas that far right of its place.
+    func testAPanPastTheLeftEndMovesTheCanvasRight() throws {
+        let bounds = CGRect(x: 0, y: 0, width: 400, height: 800)
+        let metrics = GhosttyTerminalCellDisplayMetrics(pixelWidth: 8, pixelHeight: 16, contentScale: 2)
+        let grid = GhosttyTerminalGridSize(columns: 100, rows: 40)
+        let still = try XCTUnwrap(GhosttyCompositeViewportLayout(
+            bounds: bounds, grid: grid, cellMetrics: metrics, widthFactor: 2, panOffset: 0
+        ))
+        let past = try XCTUnwrap(GhosttyCompositeViewportLayout(
+            bounds: bounds, grid: grid, cellMetrics: metrics, widthFactor: 2, panOffset: -24
+        ))
+        XCTAssertEqual(past.origin.x, still.origin.x + 24)
     }
 
     /// A grid that fits isn't scaled.

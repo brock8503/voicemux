@@ -275,6 +275,36 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertEqual(after.offset, before.offset, accuracy: 1, "the reconnect moved the pan from \(before) to \(after)")
     }
 
+    /// A flick pans on after the finger lifts, as a scroll does: the same 100-point drag pans about that far held at
+    /// its end, and much further flicked, and the window comes to rest within its width.
+    @MainActor
+    func testAFlickKeepsPanningAfterTheFingerLiftsAndRestsWithinTheWindow() throws {
+        launch(widthPercent: 200)
+        let range = try waitForPan { $0.maxOffset > 0 }
+        let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4))
+
+        start.press(
+            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -100, dy: 0)),
+            withVelocity: .slow, thenHoldForDuration: 0.5
+        )
+        let held = try waitForRestingPan()
+        XCTAssertEqual(held.offset, 100, accuracy: 20, "a held drag didn't pan with the finger: \(held)")
+
+        start.press(
+            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -100, dy: 0)),
+            withVelocity: .fast, thenHoldForDuration: 0
+        )
+        let lifted = try readPan()
+        let rested = try waitForRestingPan()
+        attachScreenshot("after-a-flick")
+        XCTAssertGreaterThan(
+            rested.offset - held.offset, 100 * 1.5, "the flick didn't glide on after the finger lifted: \(held) to \(rested)"
+        )
+        XCTAssertGreaterThanOrEqual(rested.offset, lifted.offset, "the flick went back after the finger lifted")
+        XCTAssertGreaterThanOrEqual(rested.offset, 0, "the window rested past its left end: \(rested)")
+        XCTAssertLessThanOrEqual(rested.offset, range.maxOffset, "the window rested past its right end: \(rested)")
+    }
+
     /// Panning shows the position bar at the screen's foot, in the home indicator's inset below the toolbar and
     /// never over the terminal's rows, and it fades away once the window rests.
     @MainActor
@@ -542,6 +572,20 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertTrue(probe.waitForExistence(timeout: 5), "no pan probe")
         let text = try XCTUnwrap(probe.value as? String, "the pan probe has no value")
         return try XCTUnwrap(Pan(text), "the pan probe's value isn't <offset>/<maxOffset>: \(text)")
+    }
+
+    /// Reads the pan until two reads half a second apart agree, the window at rest.
+    @MainActor
+    private func waitForRestingPan(timeout: TimeInterval = 10) throws -> Pan {
+        let deadline = Date().addingTimeInterval(timeout)
+        var previous = try readPan()
+        while Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            let next = try readPan()
+            if next.offset == previous.offset { return next }
+            previous = next
+        }
+        return previous
     }
 
     /// Reads the pan until `matches` holds, or returns the last read once `timeout` passes (the caller's

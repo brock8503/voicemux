@@ -1411,6 +1411,13 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             resetActivePanState()
         }
         defer { resetActivePanStateIfEnded(phase) }
+        if phase == .ended || phase == .cancelled, horizontalPan.isDragging {
+            // Lifted, a sideways drag of a wide window glides on as a scroll view does, or springs back from past
+            // an end; a cancelled one only springs back.
+            let velocity = phase == .ended ? recognizer.velocity(in: self).x : 0
+            horizontalPan.endDrag(velocity: velocity, at: CACurrentMediaTime())
+            return
+        }
 
         guard let (_, _, container) = visibleSurface(at: recognizer.location(in: self))
         else { return }
@@ -1427,10 +1434,14 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         )
         guard activePanAxis == .horizontal else { return }
         if GhosttySurfacePanGesture.horizontalDragPans(widthFactor: widthFactor) {
-            // A wide window pans by the finger's movement since the last change, and the drag never scrolls the
-            // pane's history once it is sideways.
-            if !wasLocked { container.cancelVerticalScrollForHorizontalPan() }
-            horizontalPan.pan(by: translation.x)
+            // A wide window pans by the finger's movement since the last change, one to one and past an end by a
+            // rubber band, and the drag never scrolls the pane's history once it is sideways. It takes one finger
+            // (`maximumNumberOfTouches`), and never begins during a pinch.
+            if !wasLocked {
+                container.cancelVerticalScrollForHorizontalPan()
+                horizontalPan.beginDrag(viewWidth: bounds.width)
+            }
+            horizontalPan.drag(by: translation.x, at: CACurrentMediaTime())
             recognizer.setTranslation(.zero, in: self)
         } else {
             routeHorizontalNavigation(
@@ -1457,6 +1468,9 @@ private final class GhosttyCompositeViewportContainerView: UIView,
     @objc
     private func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
         switch recognizer.state {
+        case .began:
+            // A wide window gliding sideways stops for the pinch: two fingers never pan and pinch at once.
+            horizontalPan.catchMomentum()
         case .changed:
             guard let zoomIn = pinchZoomGesture.zoomChange(
                 scale: recognizer.scale,
@@ -1693,7 +1707,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         _ gestureRecognizer: UIGestureRecognizer,
         shouldReceive touch: UITouch
     ) -> Bool {
-        _ = gestureRecognizer
+        // A touch stops a wide window gliding sideways, as a scroll view's content stops under a finger.
+        if gestureRecognizer === panRecognizer { horizontalPan.catchMomentum() }
         guard let touchedView = touch.view else { return true }
         // A touch on a resize handle is the handle's own drag, not a tap, swipe or selection.
         return !touchedView.isDescendant(of: resizeHandlesView)
