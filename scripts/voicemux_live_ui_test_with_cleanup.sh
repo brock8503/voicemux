@@ -591,10 +591,13 @@ PREVIEW_JS
     kill "$(cat "$live_server_pid_path")" 2>/dev/null || true
     rm -f -- "$live_server_pid_path"
   fi
+  # It ignores the hangup the session's end sends, as nohup would; macOS's nohup
+  # instead refuses to run with no console to detach from ("can't detach from
+  # console") and the server never starts.
   (
     cd "$fixture_dir"
-    nohup python3 -m http.server "$live_server_port" --bind 127.0.0.1 \
-      >/dev/null 2>&1 &
+    (trap '' HUP; exec python3 -m http.server "$live_server_port" --bind 127.0.0.1) \
+      </dev/null >/dev/null 2>&1 &
     echo $! >"$live_server_pid_path"
   )
   cat >"$css_path" <<'PREVIEW_CSS'

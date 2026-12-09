@@ -4694,7 +4694,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             }
 
             relativeFileCoordinate.press(forDuration: 0.70)
-            let scenarioPreview = waitForSelectionMenuItem("Preview", timeout: 5)
+            // A held address's menu calls its preview Open; a path's, Preview.
+            let scenarioPreview = waitForSelectionMenuItem(
+                scenario.token.contains("://") ? "Open" : "Preview", timeout: 5
+            )
             scenarioPreview.tap()
 
             let scenarioContent = elementWithIdentifier("terminal.preview.content")
