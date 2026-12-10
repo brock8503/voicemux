@@ -4029,7 +4029,7 @@ private struct DeviceInputItemAddView: View {
 }
 
 /// Every key the toolbar can hold; choosing one adds it to the end and goes back.
-private struct TerminalToolbarKeyAddView: View {
+struct TerminalToolbarKeyAddView: View {
     let add: (TerminalToolbarKey) -> Void
     @Environment(\.dismiss) private var dismiss
 
