@@ -114,6 +114,76 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
         XCTAssertTrue(settingsForm.waitForExistence(timeout: 5))
     }
 
+    // Step 1, Connect a server.
+
+    func testServerStep() throws {
+        try captureBeforeAnySession("server-connect", environment: ["VOICEMUX_UI_TEST_SETUP_START": "server"]) {
+            self.waitFor("setup.page.server.connect")
+        }
+        try captureBeforeAnySession("server-checked", environment: ["VOICEMUX_UI_TEST_SETUP_START": "server"]) {
+            self.connectTheServerStep()
+        }
+        let missing = ["VOICEMUX_UI_TEST_SETUP_START": "server", "VOICEMUX_UI_TEST_TMUX_MISSING": "1"]
+        try captureBeforeAnySession("server-tmux-missing", environment: missing) {
+            self.connectTheServerStep()
+        }
+    }
+
+    /// The focused Server wizard's three pages, from Settings over a session: opened in portrait, then turned.
+    func testFocusedServerPages() throws {
+        for theme in [Theme.dracula, .latte] {
+            app.terminate()
+            app.launchEnvironment = [:]
+            switch theme {
+            case .latte: app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = #"{"@voicemux-theme":"latte"}"#
+            default: app.launchEnvironment["VOICEMUX_UI_TEST_THEME"] = theme.rawValue
+            }
+            XCUIDevice.shared.orientation = .portrait
+            launchSeededSimulatorTerminal()
+            openSettingsOverTheTerminal()
+            let row = app.descendants(matching: .any)["settings.setup.server"].firstMatch
+            scrollToSetUpVoice(row)
+            row.tap()
+            waitFor("setup.page.server.where")
+            typeServer()
+            try shootBothWays("server-where-\(theme.rawValue)")
+            app.buttons["setup.primary"].tap()
+            waitFor("setup.page.server.key")
+            try shootBothWays("server-key-\(theme.rawValue)")
+            app.buttons["setup.primary"].tap()
+            waitFor("setup.page.server.check")
+            app.buttons["setup.primary"].tap()
+            waitFor("setup.server.check.connected")
+            try shootBothWays("server-check-\(theme.rawValue)")
+        }
+    }
+
+    private func typeServer() {
+        for (identifier, text) in [("setup.server.host", "mac-mini.local"), ("setup.server.user", "kyle")] {
+            let field = app.textFields[identifier]
+            XCTAssertTrue(field.waitForExistence(timeout: 5), "no \(identifier)")
+            field.tap()
+            field.typeText(text)
+        }
+    }
+
+    private func connectTheServerStep() {
+        waitFor("setup.page.server.connect")
+        typeServer()
+        app.buttons["setup.primary"].tap()
+        waitFor("setup.server.check.tmux")
+    }
+
+    /// The screen as it is, in portrait and then landscape, named `<name>-<orientation>.png`, back in portrait after.
+    private func shootBothWays(_ name: String) throws {
+        for (orientation, label) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape")] {
+            XCUIDevice.shared.orientation = orientation
+            _ = app.descendants(matching: .any)["setup.never"].waitForExistence(timeout: 1)
+            try XCUIScreen.main.screenshot().pngRepresentation.write(to: directory.appendingPathComponent("\(name)-\(label).png"))
+        }
+        XCUIDevice.shared.orientation = .portrait
+    }
+
     /// A screen shown before any session: Dracula and VoiceMux Light, each in portrait and landscape.
     func captureBeforeAnySession(
         _ screen: String, environment: [String: String], show: @escaping () -> Void
