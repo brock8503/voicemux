@@ -1518,7 +1518,7 @@ extension TerminalNavigationRow {
 }
 
 /// A window's agent dots: the pane rows' indicator, 8 pt and 4 pt apart, then "+N" for any past the cap.
-private struct TerminalNavigationAgentDotsView: View {
+struct TerminalNavigationAgentDotsView: View {
     let dots: TerminalNavigationAgentDots
 
     var body: some View {

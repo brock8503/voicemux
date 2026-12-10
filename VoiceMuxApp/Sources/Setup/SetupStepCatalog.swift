@@ -9,7 +9,7 @@ enum SetupStepCatalog {
         case .voice:
             VoiceSetupStep(context: context)
         case .tour:
-            PlaceholderSetupStep(id: .tour, title: "Tour", settingsRowTitle: "Take the tour…")
+            TourSetupStep(context: context)
         case .appearance:
             AppearanceSetupStep(context: context)
         case .terminal:

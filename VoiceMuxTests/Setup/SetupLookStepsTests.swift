@@ -129,6 +129,43 @@ final class SetupLookStepsTests: XCTestCase {
     func testCatalogMakesTheKeyboardStep() {
         XCTAssertTrue(SetupStepCatalog.makeStep(.keyboard, context: makeContext()) is KeyboardSetupStep)
     }
+
+    func testTourHasFiveCardsInOrderWithTheirCopy() {
+        XCTAssertEqual(TourCard.allCases.map(\.name), ["composer", "voice", "previews", "history", "agent dots"])
+        XCTAssertEqual(TourCard.allCases.map(\.title), ["The composer", "Voice", "Previews", "History", "Agent dots"])
+        XCTAssertEqual(
+            TourCard.composer.body,
+            "Write with the full iOS keyboard, spelling and dictation, then send to the pane. Empty sends Enter."
+        )
+        XCTAssertEqual(
+            TourCard.agentDots.body,
+            "Each window in the menu shows a dot per agent: working, idle, or needing you."
+        )
+    }
+
+    func testTourStepTitleAndPage() {
+        let step = TourSetupStep(context: makeContext())
+        XCTAssertEqual(step.id, .tour)
+        XCTAssertEqual(step.title, "Tour")
+        XCTAssertTrue(step.canSkip)
+        XCTAssertNil(step.settingsBadge)
+        XCTAssertEqual(step.pageCount(in: .full), 1)
+        XCTAssertEqual(step.pageCount(in: .focused), 1)
+        let page = pages(step, .full)[0]
+        XCTAssertEqual(page.identifier, "setup.page.tour.cards")
+        XCTAssertEqual(page.primary.title, "Next")
+        XCTAssertEqual(step.doneSummary(), "Tour")
+    }
+
+    func testTheAgentDotsCardCyclesTheFirstAgent() {
+        XCTAssertEqual(TourCard.nextAgentState(.working), .idle)
+        XCTAssertEqual(TourCard.nextAgentState(.idle), .needsAttention)
+        XCTAssertEqual(TourCard.nextAgentState(.needsAttention), .working)
+    }
+
+    func testCatalogMakesTheTourStep() {
+        XCTAssertTrue(SetupStepCatalog.makeStep(.tour, context: makeContext()) is TourSetupStep)
+    }
 }
 
 private actor NoShortcutsRepository: ShortcutRepository {

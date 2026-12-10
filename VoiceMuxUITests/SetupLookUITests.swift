@@ -120,4 +120,22 @@ final class SetupLookUITests: VoiceMuxUITestCase {
         primary.tap()
         XCTAssertTrue(wizard.waitForNonExistence(timeout: 5), "Done didn't close the wizard")
     }
+    func testTourCardsSwipeAndTheComposerCardSends() {
+        launch("VOICEMUX_UI_TEST_SETUP_START", "tour")
+        assertHeader("Setup · 3 of 6")
+        let pager = element("setup.tour.pager")
+        XCTAssertTrue(pager.waitForExistence(timeout: 3))
+        XCTAssertEqual(pager.value as? String, "1 of 5")
+
+        element("setup.tour.composer.send").tap()
+        XCTAssertTrue(app.staticTexts["[main 3f2a1c9] fix login"].waitForExistence(timeout: 3), "the composer card didn't send")
+
+        element("setup.tour.card.composer").swipeLeft()
+        XCTAssertTrue(pager.waitForValue("2 of 5", timeout: 3), "pager read \(String(describing: pager.value))")
+        element("setup.tour.name.agentDots").tap()
+        XCTAssertTrue(pager.waitForValue("5 of 5", timeout: 3), "pager read \(String(describing: pager.value))")
+
+        primary.tap()
+        assertHeader("Setup · 4 of 6")
+    }
 }
