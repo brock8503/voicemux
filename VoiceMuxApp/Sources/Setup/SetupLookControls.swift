@@ -125,6 +125,11 @@ enum SetupLookRules {
         return "\(settings.theme.displayName), \(size)"
     }
 
+    /// Said on the key pages when the server's tmux config sets its own toolbar.
+    static func toolbarNote(tmuxSetsToolbar: Bool) -> String? {
+        tmuxSetsToolbar ? "This server's tmux config sets its own toolbar; these keys are for other servers." : nil
+    }
+
     /// The line saying a pick wins over what the server's tmux sets, for theme and font size; nil when tmux sets
     /// neither.
     static func overrideNote(for key: TerminalSettingKey, tmuxSets: Set<TerminalSettingKey>) -> String? {
@@ -199,6 +204,27 @@ enum SetupLookEdits {
         let toggled = SetupLookRules.togglingComposer(key, in: base)
         guard toggled != base else { return }
         writer.setupSetDeviceOnly("composerRow") { $0.composerBase = toggled }
+    }
+
+    /// Off, the pinched size goes too, as Settings does.
+    static func setPinchResizesText(_ isOn: Bool, writer: some SetupSettingsWriting) {
+        writer.setupSetDeviceOnly("pinch") { settings in
+            settings.pinchResizesText = isOn
+            if !isOn { settings.pinchedFontSize = nil }
+        }
+    }
+
+    static func setKeepsScreenOn(_ isOn: Bool, writer: some SetupSettingsWriting) {
+        writer.setupSetDeviceOnly("screen") { $0.keepsScreenOn = isOn }
+    }
+
+    static func setUsesTallTerminal(_ isOn: Bool, writer: some SetupSettingsWriting) {
+        writer.setupSetDeviceOnly("screen") { $0.usesTallTerminal = isOn }
+    }
+
+    static func setTerminalWidthPercent(_ percent: Int, writer: some SetupSettingsWriting) {
+        guard percent != writer.setupShownSettings.terminalWidthPercent else { return }
+        writer.setupSetDeviceOnly("screen") { $0.terminalWidthPercent = percent }
     }
 
     static func setHistoryLimit(_ limit: Int, writer: some SetupSettingsWriting) {
@@ -451,5 +477,76 @@ struct SetupSettingsNote: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(RoundedRectangle(cornerRadius: 12).fill(VoiceMuxAppPalette.separator))
+    }
+}
+
+/// A small-caps label over a control: "THEME", "FONT SIZE · 13 PT".
+struct SetupSectionLabel: View {
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .font(VoiceMuxFont.font(.footnote, weight: .semibold))
+            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A look or keys page: its title, an optional subtitle, then `content` drawn from the settings on screen, redrawn as
+/// they change. The previews in it list this iPhone's shortcuts.
+struct SetupLookPage<Content: View>: View {
+    @ObservedObject var model: VoiceMuxRootModel
+    @ObservedObject var shortcutStore: ShortcutStore
+    let title: String
+    var subtitle: String?
+    @ViewBuilder let content: (TerminalSettings) -> Content
+
+    init(
+        context: SetupContext,
+        title: String,
+        subtitle: String? = nil,
+        @ViewBuilder content: @escaping (TerminalSettings) -> Content
+    ) {
+        model = context.model
+        shortcutStore = context.shortcutStore
+        self.title = title
+        self.subtitle = subtitle
+        self.content = content
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title)
+                .font(VoiceMuxFont.font(.title2, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+            if let subtitle {
+                Text(subtitle)
+                    .font(VoiceMuxFont.body)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            content(model.setupShownSettings)
+        }
+        .environment(\.setupPreviewShortcuts, shortcutStore.snapshot.shortcuts)
+    }
+}
+
+/// A footnote under a control, such as the tmux toolbar note.
+struct SetupFootnote: View {
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .font(VoiceMuxFont.footnote)
+            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

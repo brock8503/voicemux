@@ -11,9 +11,9 @@ enum SetupStepCatalog {
         case .tour:
             PlaceholderSetupStep(id: .tour, title: "Tour", settingsRowTitle: "Take the tour…")
         case .appearance:
-            PlaceholderSetupStep(id: .appearance, title: "Look", settingsRowTitle: "Tune the look…")
+            AppearanceSetupStep(context: context)
         case .terminal:
-            PlaceholderSetupStep(id: .terminal, title: "Terminal", settingsRowTitle: "Tune the look…")
+            TerminalLookSetupStep(context: context)
         case .keyboard:
             PlaceholderSetupStep(id: .keyboard, title: "Keyboard & Toolbar", settingsRowTitle: "Choose your keys…")
         case .tmuxPlugin:
