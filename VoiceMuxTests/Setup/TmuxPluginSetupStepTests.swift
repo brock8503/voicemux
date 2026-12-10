@@ -230,6 +230,28 @@ final class TmuxPluginSetupStepTests: XCTestCase {
         XCTAssertEqual(remote.detects, 2)
     }
 
+    /// While the install runs, the wizard can't skip, go back or close under it; a check in flight is dropped
+    /// when the run moves on.
+    func testTheWizardWaitsForAnInstallAndDropsACheck() async throws {
+        let remote = StubRemote(Self.probe())
+        remote.holdsInstall = true
+        let (step, _, _) = try await makeStep(remote: remote)
+        XCTAssertFalse(step.isBusy)
+        await step.check()
+        step.startInstall()
+        while remote.installGate == nil { await Task.yield() }
+        XCTAssertTrue(step.isBusy)
+        remote.installGate?.resume()
+        await step.waitForWork()
+        XCTAssertFalse(step.isBusy)
+
+        step.startCheck()
+        XCTAssertFalse(step.isBusy, "a check holds the wizard")
+        step.stepConcluded(.skipped)
+        await step.waitForWork()
+        XCTAssertEqual(step.phase, .checking, "a dropped check reported")
+    }
+
     /// A new check forgets what the last one found, so a failed check shows no other server's status or change.
     func testACheckForgetsTheLastServersFindings() async throws {
         let remote = StubRemote(Self.probe())

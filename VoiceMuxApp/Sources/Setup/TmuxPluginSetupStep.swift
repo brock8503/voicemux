@@ -25,7 +25,7 @@ enum TmuxPluginFailure: Equatable, Sendable {
 /// Setup's step 5, and the focused tmux wizard: checks a saved server for TPM and the VoiceMux tmux plugin, shows
 /// the exact change to its tmux config, and after the user confirms, backs the config up, writes the change and
 /// installs the plugin. A successful install turns on the server's tmux config.
-@Observable @MainActor final class TmuxPluginSetupStep: SetupStep {
+@Observable @MainActor final class TmuxPluginSetupStep: SetupStep, SetupStepBusy, SetupStepEnding {
     enum Phase: Equatable {
         case noServer
         case checking
@@ -108,6 +108,18 @@ enum TmuxPluginFailure: Equatable, Sendable {
     func doneSummary() -> String { title }
 
     // MARK: Work
+
+    /// The wizard waits while the install runs: the script may be writing the config.
+    var isBusy: Bool { phase == .installing }
+
+    /// The run moved on: a check in flight no longer matters. An install holds the run, so none is running.
+    func stepConcluded(_ outcome: SetupOutcome) {
+        work?.cancel()
+    }
+
+    func wizardClosed() {
+        work?.cancel()
+    }
 
     /// The server can change except while an install runs on it: switching would cut its connection while the
     /// script may still write the config.
