@@ -9,7 +9,8 @@
 #     Backs the config up to <config>.voicemux-backup-<time>, writes the new text through any symlink, then
 #     installs the plugin: TPM's install_plugins, or a clone of <cloneURL>. When that can't fetch the plugin
 #     (exit 4 for the clone, 5 for TPM), the original text is put back and the backup kept. Then it sources
-#     the config and prints `loaded=` and `backup=`.
+#     the config and prints `loaded=` and `backup=`. A new text the same as the config is neither backed up
+#     nor written, and a plugin already there isn't fetched again.
 #
 # tmux is the server's own when the app sets tmux_program ahead of the script (its Edit Server path); the app also
 # extends PATH with the folders package managers install to, as it does to run tmux.
@@ -113,7 +114,9 @@ detect() {
 
 # Puts the config back as it was before install wrote it, then exits with $1; exits 7 instead when it can't.
 restore_and_exit() {
-	if [ -n "$backup" ]; then
+	if [ "$wrote" = 0 ]; then
+		:
+	elif [ -n "$backup" ]; then
 		cat "$backup" >"$config" 2>/dev/null || exit 7
 	else
 		rm -f "$config" || exit 7
@@ -137,13 +140,18 @@ install() {
 	[ "$(config_sum)" = "$expected_sum" ] || exit 3
 
 	backup=
-	if [ "$location" != none ]; then
-		backup=$config.voicemux-backup-$(date +%Y%m%d%H%M%S)
-		cp -p "$config" "$backup" || exit 6
-	fi
-	mkdir -p "$(dirname "$config")" || exit 6
-	if ! cat "$new_text" >"$config"; then
-		restore_and_exit 6
+	wrote=0
+	# Nothing to add (the line is there already): the config stays as it is, unbacked-up.
+	if [ "$location" = none ] || ! cmp -s "$new_text" "$config"; then
+		if [ "$location" != none ]; then
+			backup=$config.voicemux-backup-$(date +%Y%m%d%H%M%S)
+			cp -p "$config" "$backup" || exit 6
+		fi
+		mkdir -p "$(dirname "$config")" || exit 6
+		wrote=1
+		if ! cat "$new_text" >"$config"; then
+			restore_and_exit 6
+		fi
 	fi
 
 	# A plugin that can't be fetched must never stop to ask for a password.
@@ -159,7 +167,7 @@ install() {
 				git clone --depth 1 "$clone_url" "$plugin_dir" </dev/null >/dev/null 2>&1
 			[ -e "$entry" ] || restore_and_exit 4
 		fi
-	else
+	elif [ ! -e "$entry" ]; then
 		# install_plugins fails when any plugin in the config fails, so only ours decides.
 		"$plugins/tpm/bin/install_plugins" </dev/null >/dev/null 2>&1
 		[ -e "$entry" ] || restore_and_exit 5

@@ -289,6 +289,36 @@ test_the_servers_tmux_program_is_used() {
   [ "$(field loaded <<< "${out}")" = "1" ] || fail "loaded read the wrong tmux"
 }
 
+test_a_no_op_install_doesnt_touch_the_config() {
+  new_home
+  mkdir -p "${test_home}/.tmux/plugins/tmux-voicemux-plugin"
+  touch "${test_home}/.tmux/plugins/tmux-voicemux-plugin/voicemux.tmux"
+  printf 'run-shell x\n' > "${test_home}/.tmux.conf"
+  touch -t 200001010000 "${test_home}/.tmux.conf"
+  touch -t 200001010001 "${test_home}.mark"
+  local out
+  out="$(printf 'run-shell x\n' | run_script install "$(sum_of "${test_home}/.tmux.conf")" direct "${clone_url}")" ||
+    fail "exit $?"
+  [ -z "$(field backup <<< "${out}")" ] || fail "reported a backup"
+  [ -z "$(find "${test_home}" -maxdepth 1 -name '.tmux.conf.voicemux-backup-*')" ] || fail "backed up"
+  [ "${test_home}/.tmux.conf" -nt "${test_home}.mark" ] && fail "config rewritten"
+  ! grep -q '^git ' "${log}" || fail "cloned"
+  grep -q 'source-file' "${log}" || fail "didn't source the config"
+}
+
+test_a_failed_fetch_after_no_write_leaves_the_config() {
+  new_home
+  add_tpm "${test_home}/.tmux/plugins"
+  printf "set -g @plugin 'brock8503/tmux-voicemux-plugin'\nrun '~/.tmux/plugins/tpm/tpm'\n" > "${test_home}/.tmux.conf"
+  cp "${test_home}/.tmux.conf" "${test_home}.before"
+  local status=0
+  FAKE_TPM_FAIL=1 run_script install "$(sum_of "${test_home}/.tmux.conf")" tpm "${clone_url}" \
+    < "${test_home}.before" > /dev/null || status=$?
+  [ "${status}" = 5 ] || fail "exit ${status}"
+  cmp -s "${test_home}.before" "${test_home}/.tmux.conf" || fail "config changed or removed"
+  [ -z "$(find "${test_home}" -maxdepth 1 -name '.tmux.conf.voicemux-backup-*')" ] || fail "backed up"
+}
+
 test_a_bad_mode_exits_2() {
   new_home
   local status=0
