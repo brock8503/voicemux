@@ -41,9 +41,17 @@ struct ServerSetupCheck: Equatable {
 
 /// `tmux -V` output: "tmux 3.5a" is version "3.5a".
 enum TmuxVersion {
-    /// `executable -V`, the path single-quoted for the server's shell.
+    /// `executable -V`, the path single-quoted for the server's shell. A leading `~/` becomes `"$HOME"/`, since a
+    /// quoted tilde doesn't expand.
     static func command(executable: String) -> String {
-        "'" + executable.replacingOccurrences(of: "'", with: "'\\''") + "' -V"
+        if executable.hasPrefix("~/") {
+            return "\"$HOME\"/" + quoted(String(executable.dropFirst(2))) + " -V"
+        }
+        return quoted(executable) + " -V"
+    }
+
+    private static func quoted(_ path: String) -> String {
+        "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     static func parse(_ output: String) -> String? {

@@ -45,4 +45,12 @@ final class ServerSetupCheckTests: XCTestCase {
         XCTAssertEqual(TmuxVersion.command(executable: "/usr/bin/tmux"), "'/usr/bin/tmux' -V")
         XCTAssertEqual(TmuxVersion.command(executable: "/it's/tmux"), "'/it'\\''s/tmux' -V")
     }
+
+    /// A path from the home folder expands there; only the leading `~/` does, and the rest stays quoted.
+    func testATildePathExpandsToTheHomeFolder() {
+        XCTAssertEqual(TmuxVersion.command(executable: "~/bin/tmux"), "\"$HOME\"/'bin/tmux' -V")
+        XCTAssertEqual(TmuxVersion.command(executable: "~/it's/tmux"), "\"$HOME\"/'it'\\''s/tmux' -V")
+        XCTAssertEqual(TmuxVersion.command(executable: "/opt/~/tmux"), "'/opt/~/tmux' -V")
+        XCTAssertEqual(TmuxVersion.command(executable: "~other/tmux"), "'~other/tmux' -V")
+    }
 }
