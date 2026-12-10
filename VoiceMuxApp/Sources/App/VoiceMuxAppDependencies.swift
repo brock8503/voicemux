@@ -96,8 +96,16 @@ struct VoiceMuxAppDependencies: Sendable {
         _ credentialStore: any SSHCredentialStore
     ) async throws -> Bool
     private let shellHistoryReader: ShellHistoryReader
+    private let tmuxVersionReader: TmuxVersionReader
 
     /// Reads a shell's history file on a server.
+    /// The version `executable -V` reports on the target's server, or nil when it says nothing VoiceMux reads.
+    typealias TmuxVersionReader = @Sendable (
+        _ target: SessionTarget,
+        _ trustedHostStore: TrustedHostStore,
+        _ sshRootService: VoiceMuxSSHRootService,
+        _ executable: String
+    ) async throws -> String?
     typealias ShellHistoryReader = @Sendable (
         _ target: SessionTarget,
         _ trustedHostStore: TrustedHostStore,
@@ -158,6 +166,7 @@ struct VoiceMuxAppDependencies: Sendable {
             _ credentialStore: any SSHCredentialStore
         ) async throws -> Bool = VoiceMuxAppDependencies.liveDebugConnectionSeeder,
         shellHistoryReader: @escaping ShellHistoryReader = VoiceMuxAppDependencies.liveShellHistoryReader,
+        tmuxVersionReader: @escaping TmuxVersionReader = VoiceMuxAppDependencies.liveTmuxVersionReader,
         tmuxConfigCache: any TmuxConfigCacheStore = InMemoryTmuxConfigCacheStore(),
         defaultZoomMultipaneWindows: Bool = false,
         agentCredentialStore: any AgentCredentialStore,
@@ -205,6 +214,7 @@ struct VoiceMuxAppDependencies: Sendable {
         self.sshAccessVerifier = sshAccessVerifier
         self.debugConnectionSeeder = debugConnectionSeeder
         self.shellHistoryReader = shellHistoryReader
+        self.tmuxVersionReader = tmuxVersionReader
         self.tmuxConfigCache = tmuxConfigCache
         self.defaultZoomMultipaneWindows = defaultZoomMultipaneWindows
         self.agentCredentialStore = agentCredentialStore
@@ -374,6 +384,11 @@ struct VoiceMuxAppDependencies: Sendable {
     /// The last `limit` commands of `shell`'s history on the target's server, newest first.
     func readShellHistory(for target: SessionTarget, shell: ShellHistoryShell, limit: Int) async throws -> ShellHistory {
         try await shellHistoryReader(target, trustedHostStore, sshRootService, shell, limit)
+    }
+
+    /// The tmux version `executable -V` reports on the target's server.
+    func readTmuxVersion(for target: SessionTarget, executable: String) async throws -> String? {
+        try await tmuxVersionReader(target, trustedHostStore, sshRootService, executable)
     }
 
     func closeIdleSSHConnections(forServerID serverID: SavedServer.ID) {
@@ -604,6 +619,25 @@ struct VoiceMuxAppDependencies: Sendable {
             sshRootService: sshRootService
         ) { claimedRoot, _, trace in
             try await ShellHistory.read(shell: shell, limit: limit, using: claimedRoot, trace: trace)
+        }
+    }
+
+    private static func liveTmuxVersionReader(
+        target: SessionTarget,
+        trustedHostStore: TrustedHostStore,
+        sshRootService: VoiceMuxSSHRootService,
+        executable: String
+    ) async throws -> String? {
+        try await withClaimedSSHRoot(
+            for: target,
+            trustedHostStore: trustedHostStore,
+            sshRootService: sshRootService
+        ) { claimedRoot, _, trace in
+            let result = try await VoiceMuxSSHExecSession.run(
+                using: claimedRoot, command: TmuxVersion.command(executable: executable), stdin: nil, trace: trace
+            )
+            guard result.exitStatus == 0 else { return nil }
+            return TmuxVersion.parse(String(decoding: result.stdout, as: UTF8.self))
         }
     }
 
@@ -875,6 +909,10 @@ struct VoiceMuxAppDependencies: Sendable {
                 }
             },
             shellHistoryReader: uiTestingShellHistoryReader(),
+            // The simulated server's tmux, unless a test took it away.
+            tmuxVersionReader: { _, _, _, _ in
+                VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_TMUX_MISSING"] == "1" ? nil : "3.5a"
+            },
             tmuxConfigCache: InMemoryTmuxConfigCacheStore(),
             defaultZoomMultipaneWindows: defaultZoomMultipaneWindows,
             agentCredentialStore: scriptedAgent?.store ?? InMemoryAgentCredentialStore(),
