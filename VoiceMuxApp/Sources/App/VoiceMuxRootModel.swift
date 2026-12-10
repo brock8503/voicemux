@@ -3306,8 +3306,6 @@ final class VoiceMuxRootModel: ObservableObject {
         )
     }
 
-    /// Lists both backends' sessions over the server's SSH connection, each applied as it arrives, so a
-    /// slow or missing backend doesn't hold back the other.
     /// The tmux version on a saved server, from where its last discovery found tmux; nil when that isn't known or
     /// `-V` says nothing VoiceMux reads. A failure is logged, never the version or the path.
     func tmuxVersion(for serverID: SavedServer.ID) async -> String? {
@@ -3326,6 +3324,8 @@ final class VoiceMuxRootModel: ObservableObject {
         }
     }
 
+    /// Lists both backends' sessions over the server's SSH connection, each applied as it arrives, so a
+    /// slow or missing backend doesn't hold back the other.
     private func performSessionRefresh(
         for server: SavedServer,
         refreshID: UUID

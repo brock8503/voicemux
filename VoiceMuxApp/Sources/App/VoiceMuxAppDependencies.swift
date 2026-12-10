@@ -108,7 +108,6 @@ struct VoiceMuxAppDependencies: Sendable {
         _ stdin: Data?
     ) async throws -> VoiceMuxSSHExecResult
 
-    /// Reads a shell's history file on a server.
     /// The version `executable -V` reports on the target's server, or nil when it says nothing VoiceMux reads.
     typealias TmuxVersionReader = @Sendable (
         _ target: SessionTarget,
@@ -116,6 +115,8 @@ struct VoiceMuxAppDependencies: Sendable {
         _ sshRootService: VoiceMuxSSHRootService,
         _ executable: String
     ) async throws -> String?
+
+    /// Reads a shell's history file on a server.
     typealias ShellHistoryReader = @Sendable (
         _ target: SessionTarget,
         _ trustedHostStore: TrustedHostStore,
