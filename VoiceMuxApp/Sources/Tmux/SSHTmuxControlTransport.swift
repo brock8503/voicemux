@@ -482,7 +482,7 @@ actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenes
             return try await claim(prepared)
         } catch {
             guard wasFinished, !isClosed, !Task.isCancelled, !(error is CancellationError) else { throw error }
-            prepared.trace.event("preparedRoot.replaced", fields: ["error": String(describing: error)])
+            prepared.trace.event("preparedRoot.replaced", fields: ["error": VoiceMuxLogger.errorLabel(error)])
             let current = await makePreparedRoot()
             guard !isClosed else {
                 await current.cancelAndCleanup()

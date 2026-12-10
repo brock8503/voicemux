@@ -185,7 +185,9 @@ final class VoiceMuxLogger: @unchecked Sendable {
         return "\"" + text.replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
-    /// An error as domain, code, type and description, then each underlying error the same way.
+    /// An error as domain, code, type and, for an enum, its case, then each underlying error the same way. Never its
+    /// description: an SSH, NIO or URLSession error's can name a host, an address, a URL or a user, and the app's
+    /// own can quote a tmux command or a path.
     static func errorFields(_ error: any Error) -> [(String, String)] {
         var fields: [(String, String)] = []
         var current: (any Error)? = error
@@ -196,12 +198,27 @@ final class VoiceMuxLogger: @unchecked Sendable {
             fields.append(("\(prefix)_domain", ns.domain))
             fields.append(("\(prefix)_code", "\(ns.code)"))
             fields.append(("\(prefix)_type", "\(type(of: error))"))
-            fields.append(("\(prefix)_description", ns.localizedDescription))
+            if let name = caseName(error) { fields.append(("\(prefix)_case", name)) }
             current = ns.userInfo[NSUnderlyingErrorKey] as? any Error
                 ?? (ns.userInfo[NSMultipleUnderlyingErrorsKey] as? [any Error])?.first
             depth += 1
         }
         return fields
+    }
+
+    /// An error as its type and, for an enum, its case (`SSHTmuxControlTransportError.closed`), for a trace line
+    /// that records what failed without the error's description.
+    static func errorLabel(_ error: any Error) -> String {
+        "\(type(of: error))" + (caseName(error).map { ".\($0)" } ?? "")
+    }
+
+    /// An enum error's case name, without what the case carries; nil for anything else, or for a name that isn't a
+    /// plain identifier, as a custom description might be.
+    private static func caseName(_ error: any Error) -> String? {
+        let mirror = Mirror(reflecting: error)
+        guard mirror.displayStyle == .enum else { return nil }
+        let name = mirror.children.first?.label ?? "\(error)"
+        return name.range(of: "^[A-Za-z_][A-Za-z0-9_]{0,63}$", options: .regularExpression) == nil ? nil : name
     }
 
     static func timestamp(_ date: Date) -> String {

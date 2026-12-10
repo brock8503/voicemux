@@ -521,7 +521,7 @@ struct VoiceMuxTransportStartupTrace: Sendable {
                 error: error
             )
             var failureFields = stageFields(fields, stageStart: stageStart, finishedAt: failedAt)
-            failureFields["error"] = String(describing: error)
+            failureFields["error"] = VoiceMuxLogger.errorLabel(error)
             event("\(name).failed", fields: failureFields, at: failedAt)
             throw error
         }

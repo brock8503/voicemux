@@ -1,4 +1,5 @@
 @testable import VoiceMux
+import NIOCore
 import XCTest
 
 final class VoiceMuxLogTests: XCTestCase {
@@ -90,6 +91,58 @@ final class VoiceMuxLogTests: XCTestCase {
         let text = written(store)
         XCTAssertTrue(text.contains("error_domain=com.apple.coreaudio.avfaudio error_code=561017449"), text)
         XCTAssertTrue(text.contains("underlying1_domain=NSOSStatusErrorDomain underlying1_code=-50"), text)
+    }
+
+    /// A connect error names the host it couldn't reach, and the app's error around it says so too; the log keeps
+    /// what failed, never where.
+    func testAConnectErrorLogsNoHost() {
+        let (logger, store) = makeLogger()
+        let cause = SocketAddressError.unknown(host: "build-box.tail1234.ts.net", port: 22)
+        let error = NSError(domain: "VoiceMux.SSH", code: 7, userInfo: [
+            NSLocalizedDescriptionKey: "Couldn't reach kyle@build-box.tail1234.ts.net (100.64.1.2:22).",
+            NSUnderlyingErrorKey: cause,
+        ])
+        logger.log(.error, .ssh, "server.verifyFailed", ["server": "Build"], error: error)
+        logger.log(.error, .ssh, "discovery.failed", ["server": "Build"], error: cause)
+
+        let text = written(store)
+        for secret in ["build-box", "tail1234", "100.64.1.2", "kyle"] {
+            XCTAssertFalse(text.contains(secret), "\(secret) in \(text)")
+        }
+        XCTAssertTrue(text.contains("error_domain=VoiceMux.SSH error_code=7 error_type=NSError"), text)
+        XCTAssertTrue(text.contains("underlying1_type=SocketAddressError underlying1_case=unknown"), text)
+        XCTAssertTrue(text.contains("error_type=SocketAddressError error_case=unknown"), text)
+    }
+
+    /// URLSession names the server in some of its errors, as a certificate it doesn't trust; the log doesn't.
+    func testAURLErrorLogsNoURL() {
+        let (logger, store) = makeLogger()
+        let error = URLError(.serverCertificateUntrusted, userInfo: [
+            NSLocalizedDescriptionKey: "The certificate for this server is invalid. You might be connecting to a "
+                + "server that is pretending to be \u{201C}build-box.example\u{201D}.",
+            NSURLErrorFailingURLStringErrorKey: "https://build-box.example:8443/Users/kyle/notes.md",
+        ])
+        logger.log(.error, .terminal, "preview.loadFailed", ["kind": "localhost"], error: error)
+
+        let text = written(store)
+        for secret in ["build-box", "8443", "kyle", "notes.md", "https"] {
+            XCTAssertFalse(text.contains(secret), "\(secret) in \(text)")
+        }
+        XCTAssertTrue(text.contains("error_domain=NSURLErrorDomain error_code=-1202"), text)
+    }
+
+    /// An error of the app's own that quotes what tmux was asked logs only which case it was.
+    func testAnErrorWithAPayloadLogsItsCaseNotItsText() {
+        let (logger, store) = makeLogger()
+        logger.log(.error, .tmux, "command.failed", [:], error: LoggedCommandError.refused("send-keys -t %3 secret words"))
+        logger.log(.error, .tmux, "command.failed", [:], error: LoggedCommandError.closed)
+
+        let text = written(store)
+        XCTAssertFalse(text.contains("secret"), text)
+        XCTAssertFalse(text.contains("send-keys"), text)
+        XCTAssertTrue(text.contains("error_type=LoggedCommandError error_case=refused"), text)
+        XCTAssertTrue(text.contains("error_type=LoggedCommandError error_case=closed"), text)
+        XCTAssertEqual(VoiceMuxLogger.errorLabel(LoggedCommandError.refused("send-keys secret")), "LoggedCommandError.refused")
     }
 
     func testTheRingKeepsTheNewestFilesUpToItsCap() {
@@ -256,5 +309,17 @@ final class VoiceMuxLogTests: XCTestCase {
         let off = VoiceMuxLogTestTap(isEnabled: false)
         off.record("clientSize.sent", [])
         XCTAssertEqual(off.text, "")
+    }
+}
+
+private enum LoggedCommandError: LocalizedError {
+    case refused(String)
+    case closed
+
+    var errorDescription: String? {
+        switch self {
+        case .refused(let command): "tmux refused \(command)."
+        case .closed: "The connection closed."
+        }
     }
 }

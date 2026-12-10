@@ -115,8 +115,7 @@ final class TerminalPreviewSession: ObservableObject {
                 self?.homeDirectoryAsk = nil
             } catch {
                 self?.homeDirectoryAsk = nil
-                // The error's type and code alone: its description can carry the server's reply, a path.
-                logger.log(.error, .terminal, "preview.homeDirectoryFailed", pairs: Self.errorFields(error))
+                logger.log(.error, .terminal, "preview.homeDirectoryFailed", pairs: [], error: error)
             }
         }
         return ask
@@ -232,7 +231,8 @@ final class TerminalPreviewSession: ObservableObject {
                 .error,
                 .terminal,
                 "preview.loadFailed",
-                pairs: [("kind", Self.kind(of: candidate))] + Self.errorFields(error)
+                pairs: [("kind", Self.kind(of: candidate))],
+                error: error
             )
             state = .failed(candidate, TerminalPreviewFailureMessage.text(for: error))
         }
@@ -245,11 +245,6 @@ final class TerminalPreviewSession: ObservableObject {
         case .localhost: "localhost"
         case .web: "web"
         }
-    }
-
-    /// An error's type and code, which name no path, address or file content, as its description can.
-    private nonisolated static func errorFields(_ error: any Error) -> [(String, String)] {
-        [("error_type", "\(type(of: error))"), ("error_code", "\((error as NSError).code)")]
     }
 
     private var readyResource: TerminalPreviewResource? {

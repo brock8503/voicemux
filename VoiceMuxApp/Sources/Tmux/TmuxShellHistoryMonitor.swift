@@ -32,7 +32,7 @@ final class TmuxShellHistoryMonitor {
     init(
         run: @escaping @MainActor (String) async throws -> String,
         logRefusal: @escaping (any Error) -> Void = { error in
-            VoiceMuxLog.info(.tmux, "shellHistory.subscriptionRefused", ["error": String(describing: error)])
+            VoiceMuxLog.log(.info, .tmux, "shellHistory.subscriptionRefused", pairs: [], error: error)
         },
         logFailure: @escaping (any Error) -> Void = { error in
             VoiceMuxLog.error(.tmux, "shellHistory.subscribeFailed", error: error)

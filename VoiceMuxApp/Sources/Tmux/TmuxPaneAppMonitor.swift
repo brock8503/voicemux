@@ -85,7 +85,7 @@ final class TmuxPaneAppMonitor {
             VoiceMuxLog.error(.tmux, "paneApps.commandFailed", error: error)
         },
         logRefusal: @escaping (any Error) -> Void = { error in
-            VoiceMuxLog.info(.tmux, "paneApps.subscriptionRefused", ["fallback": "poll", "error": String(describing: error)])
+            VoiceMuxLog.log(.info, .tmux, "paneApps.subscriptionRefused", pairs: [("fallback", "poll")], error: error)
         },
         logSubscribeFailure: @escaping (any Error) -> Void = { error in
             VoiceMuxLog.error(.tmux, "paneApps.subscribeFailed", error: error)
