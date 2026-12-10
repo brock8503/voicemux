@@ -26,7 +26,8 @@ struct SetupDonePage: View {
     @MainActor static func page(run: SetupRun, onOpenServer: @escaping (SavedServer.ID) -> Void) -> SetupPage {
         let server = run.steps.first { $0.id == .server } as? SetupServerProviding
         let primary: SetupButton
-        if run.outcome(for: .server) == .done, let id = server?.connectedServerID, let name = server?.connectedServerName {
+        // Connected in this run: a server step done in an earlier launch has nothing to open.
+        if run.outcomes[.server] == .done, let id = server?.connectedServerID, let name = server?.connectedServerName {
             primary = SetupButton(title: "Open \(name)") {
                 run.close()
                 onOpenServer(id)
