@@ -21,22 +21,61 @@ struct GhosttyComposerProgressiveTranscript {
 
 /// The steps of a SpeechAnalyzer dictation start, in order, reported to the controller as they go. The controller's
 /// start deadline begins at `.starting`, so that comes only once the analyzer is running: starting it loads the
-/// speech model, which on a cold launch can take longer than the deadline, and counts as preparing. The deadline
-/// then covers only the microphone.
+/// speech model, which on a cold launch can take longer than the deadline, and counts as preparing. The microphone
+/// starts alongside the model rather than after it, its audio held for the analyzer, and stops again, its audio
+/// dropped, if the analyzer doesn't start. The deadline then covers what is left of the microphone's start.
 enum GhosttySpeechAnalyzerStartSequence {
     /// `prepare` returns nil and `startAnalysis` false when the start is no longer wanted; it stops there.
-    static func run<Prepared>(
+    static func run<Prepared, Capture>(
         isolation: isolated (any Actor)? = #isolation,
         report: (GhosttyComposerDictationBackendEvent) -> Void,
         prepare: () async throws -> Prepared?,
+        beginCapture: (Prepared) throws -> Capture,
         startAnalysis: (Prepared) async throws -> Bool,
-        startCapture: (Prepared) async throws -> Void
+        awaitCapture: (Capture) async throws -> Void,
+        cancelCapture: (Capture) async -> Void
     ) async throws {
         report(.preparing)
         guard let prepared = try await prepare() else { return }
-        guard try await startAnalysis(prepared) else { return }
+        let capture = try beginCapture(prepared)
+        let isAnalyzing: Bool
+        do {
+            isAnalyzing = try await startAnalysis(prepared)
+        } catch {
+            await cancelCapture(capture)
+            throw error
+        }
+        guard isAnalyzing else {
+            await cancelCapture(capture)
+            return
+        }
         report(.starting)
-        try await startCapture(prepared)
+        try await awaitCapture(capture)
+    }
+}
+
+/// Listening begins once the analyzer is running and the microphone has delivered audio, whichever comes last.
+struct GhosttySpeechAnalyzerListeningGate {
+    private var isAnalyzerRunning = false
+    private var hasAudio = false
+    private var isOpen = false
+
+    /// Whether listening begins now.
+    mutating func analyzerRunning() -> Bool {
+        isAnalyzerRunning = true
+        return opens()
+    }
+
+    /// Whether listening begins now.
+    mutating func heardAudio() -> Bool {
+        hasAudio = true
+        return opens()
+    }
+
+    private mutating func opens() -> Bool {
+        guard isAnalyzerRunning, hasAudio, !isOpen else { return false }
+        isOpen = true
+        return true
     }
 }
 
@@ -155,8 +194,11 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
             let analyzer: SpeechAnalyzer
             let transcriber: SpeechTranscriber
             var phase = RunPhase.starting
+            var listening = GhosttySpeechAnalyzerListeningGate()
             var transcript = GhosttyComposerProgressiveTranscript()
             var captureSession: GhosttyComposerAudioCaptureSession?
+            /// The capture's converted buffers, held until the analyzer starts reading them.
+            var inputSequence: AsyncStream<AnalyzerInput>?
             /// Where the capture's converted buffers go into the analyzer.
             var inputContinuation: AsyncStream<AnalyzerInput>.Continuation?
             var resultsTask: Task<Void, Never>?
@@ -175,6 +217,12 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                 self.analyzer = analyzer
                 self.transcriber = transcriber
             }
+        }
+
+        /// A start's microphone, starting alongside its analyzer.
+        private struct PendingCapture {
+            let run: Run
+            let start: Task<Void, Error>
         }
 
         private var activeRun: Run?
@@ -229,7 +277,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                         }
                         return prepared
                     },
-                    startAnalysis: { prepared in
+                    beginCapture: { prepared in
                         let (inputSequence, inputContinuation) = AsyncStream.makeStream(
                             of: AnalyzerInput.self
                         )
@@ -240,22 +288,11 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                             analyzer: prepared.analyzer,
                             transcriber: prepared.transcriber
                         )
+                        run.inputSequence = inputSequence
                         run.inputContinuation = inputContinuation
                         activeRun = run
-
                         run.resultsTask = makeResultsTask(for: run)
-                        // Loads the speech model: on a cold launch, the slow step.
-                        traceStartup("analyzer.start.begin", id: id, requestedAt: requestedAt)
-                        try await prepared.analyzer.start(inputSequence: inputSequence)
-                        traceStartup("analyzer.analysisStarted", id: id, requestedAt: requestedAt)
-                        guard activeRun === run, isDesired() else {
-                            await cancelActiveRun()
-                            return false
-                        }
-                        return true
-                    },
-                    startCapture: { prepared in
-                        guard let run = activeRun, let inputContinuation = run.inputContinuation else { return }
+
                         traceStartup("capture.begin", id: id, requestedAt: requestedAt)
                         let captureSession = GhosttyComposerAudioCaptureSession()
                         run.captureSession = captureSession
@@ -264,12 +301,14 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                                 await self?.publishAudioLevel(level, runID: id)
                             }
                         }
-                        do {
-                            try captureSession.start(
+                        let analyzerFormat = prepared.analyzerFormat
+                        // Off this actor, so the model loads while the audio session and engine start.
+                        return PendingCapture(run: run, start: Task {
+                            _ = try await captureSession.begin(
                                 makeConsumer: { recordingFormat in
                                     try GhosttySpeechAnalyzerAudioProcessor(
                                         inputFormat: recordingFormat,
-                                        analyzerFormat: prepared.analyzerFormat,
+                                        analyzerFormat: analyzerFormat,
                                         continuation: inputContinuation,
                                         onLevel: audioLevelHandler
                                     )
@@ -288,14 +327,40 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                                     }
                                 }
                             )
+                        })
+                    },
+                    startAnalysis: { prepared in
+                        guard let run = activeRun, let inputSequence = run.inputSequence else { return false }
+                        // Loads the speech model: on a cold launch, the slow step.
+                        traceStartup("analyzer.start.begin", id: id, requestedAt: requestedAt)
+                        try await prepared.analyzer.start(inputSequence: inputSequence)
+                        traceStartup("analyzer.analysisStarted", id: id, requestedAt: requestedAt)
+                        return activeRun === run && isDesired()
+                    },
+                    awaitCapture: { capture in
+                        let run = capture.run
+                        guard activeRun === run else { return }
+                        if run.listening.analyzerRunning() { startListening(run, requestedAt: requestedAt) }
+                        do {
+                            try await capture.start.value
                         } catch {
-                            inputContinuation.finish()
+                            run.inputContinuation?.finish()
                             throw error
                         }
                         traceStartup("capture.started", id: id, requestedAt: requestedAt)
                         guard activeRun === run, isDesired() else {
                             await cancelActiveRun()
                             return
+                        }
+                    },
+                    cancelCapture: { capture in
+                        // Stops the microphone, or keeps it from starting, and drops the audio it held; only this
+                        // start's, as a newer start may have taken over while the model loaded.
+                        if activeRun === capture.run {
+                            await cancelActiveRun()
+                        } else {
+                            capture.run.captureSession?.cancel()
+                            capture.run.inputContinuation?.finish()
                         }
                     }
                 )
@@ -353,7 +418,6 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                   run.phase == .starting else {
                 return
             }
-            run.phase = .recording
             VoiceMuxLog.info(.dictation, "start.step", [
                 "backend": "analyzer", "step": "audio.firstBuffer", "id": runID,
                 "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: requestedAt),
@@ -362,6 +426,13 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                 "composer.dictation.startup event=analyzer.firstForwardedAudioBuffer id=\(runID) "
                     + "elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: requestedAt))"
             )
+            if run.listening.heardAudio() { startListening(run, requestedAt: requestedAt) }
+        }
+
+        /// Once the analyzer is running and audio has come in.
+        private func startListening(_ run: Run, requestedAt: UInt64) {
+            run.phase = .recording
+            traceStartup("listening", id: run.id, requestedAt: requestedAt)
             run.handler(.started)
         }
 
@@ -428,9 +499,10 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
         }
 
         private func audioProcessingFailed(runID: UInt64, loss: GhosttyComposerCaptureLoss?) async {
+            // While starting too: the microphone now runs while the model loads.
             guard let run = activeRun,
                   run.id == runID,
-                  run.phase == .recording else {
+                  run.phase == .starting || run.phase == .recording else {
                 return
             }
             if let loss {

@@ -209,65 +209,92 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
         onFailure: @escaping FailureHandler
     ) throws -> Consumer {
         try queue.sync {
+            try startOnQueue(makeConsumer: makeConsumer, onStarted: onStarted, onFailure: onFailure)
+        }
+    }
+
+    /// `start` without holding up the caller while the audio session and engine start. A `cancel` that comes
+    /// first keeps it from starting at all.
+    func begin<Consumer: GhosttyComposerAudioCaptureConsumer>(
+        makeConsumer: @escaping @Sendable (AVAudioFormat) throws -> Consumer,
+        onStarted: @escaping VoidHandler,
+        onFailure: @escaping FailureHandler
+    ) async throws -> Consumer {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.async { [self] in
+                continuation.resume(with: Result {
+                    try startOnQueue(makeConsumer: makeConsumer, onStarted: onStarted, onFailure: onFailure)
+                })
+            }
+        }
+    }
+
+    private func startOnQueue<Consumer: GhosttyComposerAudioCaptureConsumer>(
+        makeConsumer: @escaping @Sendable (AVAudioFormat) throws -> Consumer,
+        onStarted: @escaping VoidHandler,
+        onFailure: @escaping FailureHandler
+    ) throws -> Consumer {
+        lock.lock()
+        guard state == .idle else {
+            lock.unlock()
+            throw CancellationError()
+        }
+        self.onStarted = onStarted
+        self.onFailure = onFailure
+        lock.unlock()
+
+        let startedAt = GhosttyRuntimeTrace.nowNanos()
+        var step = "audioSession.configure"
+        do {
+            try configureAudioSession()
+            step = "audioSession.activate"
+            try AVAudioSession.sharedInstance().setActive(true)
+            isAudioSessionActive = true
+            let session = AVAudioSession.sharedInstance()
+            VoiceMuxLog.info(.dictation, "capture.step", [
+                "step": "audioSession.activated",
+                "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt),
+                "input": session.currentRoute.inputs.first?.portType.rawValue ?? "none",
+                "other_audio": session.isOtherAudioPlaying,
+            ])
+            step = "engine.input"
+
+            let engine = AVAudioEngine()
+            let inputNode = engine.inputNode
+            let format = inputNode.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0 else {
+                throw GhosttyComposerDictationError.unavailableAudioInput
+            }
+            let consumer = try makeConsumer(format)
             lock.lock()
-            precondition(state == .idle)
-            self.onStarted = onStarted
-            self.onFailure = onFailure
+            self.consumer = consumer
+            state = .capturing
             lock.unlock()
 
-            let startedAt = GhosttyRuntimeTrace.nowNanos()
-            var step = "audioSession.configure"
-            do {
-                try configureAudioSession()
-                step = "audioSession.activate"
-                try AVAudioSession.sharedInstance().setActive(true)
-                isAudioSessionActive = true
-                let session = AVAudioSession.sharedInstance()
-                VoiceMuxLog.info(.dictation, "capture.step", [
-                    "step": "audioSession.activated",
-                    "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt),
-                    "input": session.currentRoute.inputs.first?.portType.rawValue ?? "none",
-                    "other_audio": session.isOtherAudioPlaying,
-                ])
-                step = "engine.input"
-
-                let engine = AVAudioEngine()
-                let inputNode = engine.inputNode
-                let format = inputNode.outputFormat(forBus: 0)
-                guard format.sampleRate > 0, format.channelCount > 0 else {
-                    throw GhosttyComposerDictationError.unavailableAudioInput
-                }
-                let consumer = try makeConsumer(format)
-                lock.lock()
-                self.consumer = consumer
-                state = .capturing
-                lock.unlock()
-
-                self.engine = engine
-                installNotifications(for: engine)
-                inputNode.installTap(
-                    onBus: 0,
-                    bufferSize: AVAudioFrameCount(format.sampleRate * 0.1),
-                    format: format
-                ) { [weak self] buffer, time in
-                    self?.accept(buffer, at: time)
-                }
-                engine.prepare()
-                step = "engine.start"
-                try engine.start()
-                VoiceMuxLog.info(.dictation, "capture.step", [
-                    "step": "engine.started",
-                    "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt),
-                    "sample_rate": format.sampleRate, "channels": format.channelCount,
-                ])
-                return consumer
-            } catch {
-                VoiceMuxLog.error(.dictation, "capture.startFailed", [
-                    "step": step, "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt),
-                ], error: error)
-                cancelOnQueue()
-                throw error
+            self.engine = engine
+            installNotifications(for: engine)
+            inputNode.installTap(
+                onBus: 0,
+                bufferSize: AVAudioFrameCount(format.sampleRate * 0.1),
+                format: format
+            ) { [weak self] buffer, time in
+                self?.accept(buffer, at: time)
             }
+            engine.prepare()
+            step = "engine.start"
+            try engine.start()
+            VoiceMuxLog.info(.dictation, "capture.step", [
+                "step": "engine.started",
+                "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt),
+                "sample_rate": format.sampleRate, "channels": format.channelCount,
+            ])
+            return consumer
+        } catch {
+            VoiceMuxLog.error(.dictation, "capture.startFailed", [
+                "step": step, "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt),
+            ], error: error)
+            cancelOnQueue()
+            throw error
         }
     }
 
@@ -492,6 +519,8 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
     private func cancelOnQueue() {
         lock.lock()
         guard state != .idle, state != .stopped else {
+            // Cancelled before it started: it never will.
+            state = .stopped
             let consumer = consumer
             lock.unlock()
             consumer?.cancel()
