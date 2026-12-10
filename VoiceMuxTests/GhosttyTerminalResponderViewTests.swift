@@ -815,9 +815,9 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
         XCTAssertNotNil(position, "tokenizer requires non-nil position for offset 0")
     }
 
-    /// Sideways travel for two arrows from the space bar: the hold's two steps for the first and one for the second,
-    /// and a hair, as a point less the start isn't exact.
-    private static let twoArrows = 3 * GhosttyKeyboardCursorTrackpad.Metrics.columnTravel + 0.01
+    /// Sideways travel for two arrows from the space bar: the hold's step and a half for the first and one for the
+    /// second, and a hair, as a point less the start isn't exact.
+    private static let twoArrows = 2.5 * GhosttyKeyboardCursorTrackpad.Metrics.columnTravel + 0.01
 
     @MainActor
     func testFloatingCursorSendsOneArrowPerStepOfTravel() {

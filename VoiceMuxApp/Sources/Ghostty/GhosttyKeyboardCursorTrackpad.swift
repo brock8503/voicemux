@@ -7,10 +7,10 @@ import UIKit
 /// Turns a held thumb's travel into arrow keys by following it. Travel is measured along one axis from where the
 /// current run began: the hold, or the last place the thumb turned back. One arrow goes per step of travel, up to
 /// `Metrics.arrowsPerRun`; travelling further or holding still sends nothing more, so the count is always the
-/// distance and nothing repeats. The hold's first arrow takes `Metrics.firstArrowSteps` steps, so a hold that only
-/// shifts a little sends nothing; the arrows after it come a step apart. Turning back starts a new run from the turn,
-/// whose first arrow takes a whole step more: a thumb resting by a step's edge, wobbling less than a step, sends
-/// nothing either way. Points are in window coordinates.
+/// distance and nothing repeats. The hold's first arrow takes `Metrics.firstArrowSteps`, a step and a half, so a hold
+/// that only shifts a little sends nothing; the arrows after it come a step apart. Turning back starts a new run from
+/// the turn, whose first arrow takes a whole step more: a thumb resting by a step's edge, wobbling less than a step,
+/// sends nothing either way. Points are in window coordinates.
 struct GhosttyKeyboardCursorTrackpad {
     enum Direction: Equatable, CaseIterable {
         case left
@@ -20,12 +20,14 @@ struct GhosttyKeyboardCursorTrackpad {
     }
 
     enum Metrics {
-        /// Thumb travel per arrow: two rows going up or down, two columns going sideways. One row and one column
-        /// (16 and 7.8) made a single arrow too hard to send on its own.
+        /// Thumb travel per arrow, the same every way: two rows going up or down. One row and one column (16 and
+        /// 7.8) made a single arrow too hard to send on its own, and two columns (15.6) made sideways steps feel
+        /// shorter than vertical ones.
         static let rowTravel: CGFloat = 32
-        static let columnTravel: CGFloat = 15.6
-        /// Steps of travel the hold's first arrow takes. Turns, switches of axis and re-grips step once.
-        static let firstArrowSteps = 2
+        static let columnTravel: CGFloat = 32
+        /// Steps of travel the hold's first arrow takes: 48 points. Two (64) was too long a drag. Turns, switches of
+        /// axis and re-grips step once.
+        static let firstArrowSteps: CGFloat = 1.5
         /// The most arrows one run sends: four rows or four columns.
         static let arrowsPerRun = 4
         /// Travel from the hold before the axis is chosen.
@@ -55,8 +57,9 @@ struct GhosttyKeyboardCursorTrackpad {
         var peak: CGFloat = 0
         /// Arrows the run has sent.
         var sent = 0
-        /// Steps of travel the run takes before its first arrow, beyond the one every arrow takes.
-        var lead = 0
+        /// Steps of travel the run takes before its first arrow, beyond the one every arrow takes; a fraction for the
+        /// hold's first arrow.
+        var lead: CGFloat = 0
     }
 
     private let origin: CGPoint
@@ -152,7 +155,8 @@ struct GhosttyKeyboardCursorTrackpad {
         let heading = run.sign > 0 ? forward : backward
         let travel = max(0, (position - run.anchor) * run.sign)
         direction = heading
-        let target = min(Metrics.arrowsPerRun, max(0, Int(travel / travelPerArrow) - run.lead))
+        let steps = (travel / travelPerArrow - run.lead).rounded(.down)
+        let target = min(Metrics.arrowsPerRun, max(0, Int(steps)))
         let arrows = max(0, target - run.sent)
         run.sent += arrows
         if arrows > 0 { awaitsFirstArrow = false }
