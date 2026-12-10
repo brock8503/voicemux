@@ -1,0 +1,166 @@
+import SwiftUI
+@testable import VoiceMux
+import XCTest
+
+/// A step with `pages` pages in either mode, for driving a run.
+@MainActor final class FakeSetupStep: SetupStep {
+    let id: SetupStepID
+    let title: String
+    let pages: Int
+    let canSkip: Bool
+    var settingsRowTitle: String { "Set up \(title)…" }
+    var settingsBadge: String? { nil }
+
+    init(_ id: SetupStepID, title: String? = nil, pages: Int = 1, canSkip: Bool = true) {
+        self.id = id
+        self.title = title ?? id.rawValue
+        self.pages = pages
+        self.canSkip = canSkip
+    }
+
+    func pageCount(in mode: SetupMode) -> Int { pages }
+
+    func page(at index: Int, in mode: SetupMode, actions: SetupPageActions) -> SetupPage {
+        SetupPage(identifier: "p", content: AnyView(EmptyView()), primary: SetupButton(title: "Next") {})
+    }
+
+    func doneSummary() -> String { title }
+}
+
+@MainActor
+final class SetupRunTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var store: SetupProgressStore!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        defaults = UserDefaults(suiteName: "SetupRunTests")
+        defaults.removePersistentDomain(forName: "SetupRunTests")
+        store = SetupProgressStore(defaults: defaults)
+    }
+
+    private func fullSteps(pages: [Int] = [1, 1, 1, 1, 1]) -> [any SetupStep] {
+        zip(SetupStepID.fullOrder, pages).map { FakeSetupStep($0, pages: $1) }
+    }
+
+    func testFullRunHeaderCountsStepsOfSix() {
+        let run = SetupRun(kind: .firstLaunch, steps: fullSteps(), progress: store)
+        run.start()
+        XCTAssertEqual(run.headerTitle, "Setup · 1 of 6")
+        XCTAssertEqual(run.progressDashes.filled, 1)
+        XCTAssertEqual(run.progressDashes.total, 6)
+
+        for _ in 0..<4 { run.finishStep() }
+        XCTAssertEqual(run.headerTitle, "Setup · 5 of 6")
+
+        run.finishStep()
+        XCTAssertEqual(run.position, .done)
+        XCTAssertEqual(run.headerTitle, "Setup · 6 of 6")
+        XCTAssertEqual(run.progressDashes.filled, 6)
+    }
+
+    func testWelcomeHasNoHeaderOrSkip() {
+        let run = SetupRun(kind: .firstLaunch, steps: fullSteps(), progress: store)
+        XCTAssertEqual(run.position, .welcome)
+        XCTAssertNil(run.headerTitle)
+        XCTAssertFalse(run.showsSkip)
+        XCTAssertEqual(run.leadingControl, .none)
+    }
+
+    func testSkipRecordsSkippedAndJumpsToTheNextStep() {
+        let run = SetupRun(kind: .firstLaunch, steps: fullSteps(pages: [3, 1, 1, 1, 1]), progress: store)
+        run.start()
+        run.next()
+        XCTAssertEqual(run.position, .step(index: 0, page: 1))
+        XCTAssertTrue(run.showsSkip)
+
+        run.skipStep()
+        XCTAssertEqual(run.outcomes[.server], .skipped)
+        XCTAssertEqual(run.position, .step(index: 1, page: 0))
+        XCTAssertEqual(store.outcome(.server), .skipped)
+    }
+
+    func testAStepThatCantBeSkippedHidesSkip() {
+        let run = SetupRun(kind: .again, steps: [FakeSetupStep(.server, canSkip: false)], progress: store)
+        XCTAssertFalse(run.showsSkip)
+    }
+
+    func testBackCrossesStepsAndStopsAtTheStart() {
+        let first = SetupRun(kind: .firstLaunch, steps: fullSteps(pages: [2, 1, 1, 1, 1]), progress: store)
+        first.start()
+        XCTAssertEqual(first.leadingControl, .back)
+        first.next()
+        first.next()
+        XCTAssertEqual(first.position, .step(index: 1, page: 0))
+        first.back()
+        XCTAssertEqual(first.position, .step(index: 0, page: 1))
+        first.back()
+        XCTAssertEqual(first.position, .step(index: 0, page: 0))
+        first.back()
+        XCTAssertEqual(first.position, .welcome)
+
+        let again = SetupRun(kind: .again, steps: fullSteps(), progress: store, startingAt: .server)
+        XCTAssertEqual(again.position, .step(index: 0, page: 0))
+        XCTAssertEqual(again.leadingControl, .close)
+        again.finishStep()
+        XCTAssertEqual(again.leadingControl, .back)
+    }
+
+    func testFocusedRunShowsTheStepsOwnCountAndClosesAfterItsLastPage() {
+        let run = SetupRun(
+            kind: .focused(.voice), steps: [FakeSetupStep(.voice, title: "Voice", pages: 3)], progress: store
+        )
+        XCTAssertEqual(run.headerTitle, "Voice · 1 of 3")
+        XCTAssertEqual(run.progressDashes.total, 3)
+        XCTAssertEqual(run.leadingControl, .close)
+        run.next()
+        XCTAssertEqual(run.headerTitle, "Voice · 2 of 3")
+        XCTAssertEqual(run.leadingControl, .back)
+        run.next()
+        run.next()
+        XCTAssertTrue(run.isClosed)
+        XCTAssertEqual(run.outcomes[.voice], .done)
+        XCTAssertNotEqual(run.position, .done)
+    }
+
+    func testSetUpMyselfFinishesTheFirstRunAndCloses() {
+        let run = SetupRun(kind: .firstLaunch, steps: fullSteps(), progress: store)
+        run.setUpMyself()
+        XCTAssertTrue(run.isClosed)
+        XCTAssertTrue(store.isFirstRunFinished)
+    }
+
+    func testReachingDoneFinishesTheFirstRun() {
+        let run = SetupRun(kind: .firstLaunch, steps: fullSteps(), progress: store)
+        run.start()
+        for _ in 0..<4 { run.finishStep() }
+        XCTAssertFalse(store.isFirstRunFinished)
+        run.skipStep()
+        XCTAssertEqual(run.position, .done)
+        XCTAssertTrue(store.isFirstRunFinished)
+        XCTAssertEqual(run.outcomes[.tmuxPlugin], .skipped)
+        XCTAssertFalse(run.isClosed)
+        run.close()
+        XCTAssertTrue(run.isClosed)
+    }
+
+    func testAFullRunCanStartPartWay() {
+        let run = SetupRun(kind: .firstLaunch, steps: fullSteps(), progress: store, startingAt: .tour)
+        XCTAssertEqual(run.position, .step(index: 2, page: 0))
+        XCTAssertEqual(run.headerTitle, "Setup · 3 of 6")
+    }
+
+    func testPageActionsDriveTheRun() {
+        let run = SetupRun(kind: .again, steps: fullSteps(pages: [2, 1, 1, 1, 1]), progress: store, startingAt: .server)
+        let actions = run.actions()
+        actions.next()
+        XCTAssertEqual(run.position, .step(index: 0, page: 1))
+        actions.next()
+        XCTAssertEqual(run.position, .step(index: 1, page: 0))
+        XCTAssertEqual(run.outcomes[.server], .done)
+        actions.skipStep()
+        XCTAssertEqual(run.outcomes[.voice], .skipped)
+        actions.finishStep()
+        XCTAssertEqual(run.outcomes[.tour], .done)
+    }
+}
