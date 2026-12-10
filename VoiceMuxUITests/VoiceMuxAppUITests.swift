@@ -3817,6 +3817,82 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
+    /// Zoomed switches on a real tmux, whose recapture now goes out with the switch: to a pane with long history and
+    /// lines that wrap, to a pane on its alternate screen, and back. After each switch the pane's top rows (the rows
+    /// probe, which `VOICEMUX_TRACE_COMPOSER_PERF` turns on) are tmux's: for the history pane, consecutive rows of its
+    /// lines as wrapped at one width; for the alternate screen, its first rows.
+    func testLiveZoomedSwitchesShowHistoryWrappedLinesAndTheAlternateScreenWhenConfigured() throws {
+        let sessionName = try generatedLiveLatencySessionName("zoomed-switch")
+        defer {
+            cleanupGeneratedLiveLatencySessionIfPossible(sessionName)
+        }
+        app.launchEnvironment["VOICEMUX_TRACE_COMPOSER_PERF"] = "1"
+        try launchLiveSSHAppIfConfigured(traceRuntime: true, sessionNameOverride: sessionName)
+        openFirstSavedSession()
+        waitForLiveTerminalReady(timeout: 90)
+
+        // Panes 2 and 3 of this window: 300 numbered lines, every seventh long enough to wrap, then the alternate
+        // screen with five numbered rows, few enough to fit the split's half height without scrolling (the alternate
+        // screen keeps no history). Each waits after printing, so tmux keeps what it drew.
+        let history = #"awk 'BEGIN{for(i=1;i<=300;i++){s=sprintf(\"L%04d\",i);if(i%7==0)for(j=0;j<12;j++)s=s\" wide-line-\"i;print s};print \"HIST_DONE\"}';exec sleep 100000"#
+        let alternate = #"printf '\033[?1049h\033[HALT_TOP\r\n';i=1;while [ \$i -le 5 ];do printf 'A%02d\r\n' \$i;i=\$((i+1));done;exec sleep 100000"#
+        sendTerminalCommand(#"h=$(tmux split-window -d -h -P -F '#{pane_id}' ""# + history + #"")"#)
+        sendTerminalCommand(#"tmux split-window -d -v -t "$h" ""# + alternate + #"""#)
+        sendTerminalCommand(#"[ "$(tmux display -p '#{window_zoomed_flag}')" = 1 ] || tmux resize-pane -Z"#)
+        hideKeyboardIfPresent()
+
+        var lines = (1...300).map { number -> String in
+            let label = String(format: "L%04d", number)
+            guard number % 7 == 0 else { return label }
+            return label + String(repeating: " wide-line-\(number)", count: 12)
+        }
+        lines.append("HIST_DONE")
+        func wrapped(at width: Int) -> [String] {
+            lines.flatMap { line -> [String] in
+                let characters = Array(line)
+                return stride(from: 0, to: characters.count, by: width).map {
+                    String(characters[$0..<min($0 + width, characters.count)])
+                }
+            }
+        }
+        let wrappings = (20...200).map(wrapped(at:))
+        func topRows() -> [String] {
+            let value = app.descendants(matching: .any)["terminal.pane.rows"].firstMatch.value as? String ?? ""
+            return Array(value.split(separator: "\n", omittingEmptySubsequences: false).dropFirst().map(String.init))
+        }
+        func showsHistory(_ rows: [String]) -> Bool {
+            guard rows.count == 3, rows.allSatisfy({ !$0.isEmpty }) else { return false }
+            return wrappings.contains { all in
+                all.indices.dropLast(2).contains { all[$0] == rows[0] && all[$0 + 1] == rows[1] && all[$0 + 2] == rows[2] }
+            }
+        }
+        func waitForRows(_ description: String, _ matches: ([String]) -> Bool) {
+            let deadline = Date().addingTimeInterval(15)
+            var rows = topRows()
+            while !matches(rows), Date() < deadline {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+                rows = topRows()
+            }
+            XCTAssertTrue(matches(rows), "\(description): the pane's top rows were \(rows)")
+        }
+
+        openMenuOnPanes()
+        XCTAssertTrue(waitForMenuRows("pane", count: 3, timeout: 20), "the window doesn't have its three panes")
+        goToMenuRow("pane", at: 1)
+        waitForRows("the history pane", showsHistory)
+        attachScreenshot(named: "zoomed-switch-history")
+
+        openMenuOnPanes()
+        goToMenuRow("pane", at: 2)
+        waitForRows("the alternate screen") { $0 == ["ALT_TOP", "A01", "A02"] }
+        attachScreenshot(named: "zoomed-switch-alternate")
+
+        openMenuOnPanes()
+        goToMenuRow("pane", at: 1)
+        waitForRows("the history pane again", showsHistory)
+        recordLiveTmuxPaneCaptureExpectation(sessionName: sessionName, paneIndex: 2, marker: "HIST_DONE")
+    }
+
     func testLiveSSHBackgroundForegroundRetainsTerminalWhenConfigured() throws {
         let sessionName = try generatedLiveLatencySessionName("foreground")
         defer {
