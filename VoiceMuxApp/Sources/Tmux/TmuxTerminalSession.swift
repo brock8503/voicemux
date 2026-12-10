@@ -113,6 +113,7 @@ final class TmuxTerminalSession: ObservableObject {
     private var synchronizedUpdateEndedAt: [TmuxPaneID: ContinuousClock.Instant] = [:]
     private(set) var bottomOverscanObserver: NSObjectProtocol?
     private(set) var topOverscanObserver: NSObjectProtocol?
+    private var memoryWarningObserver: NSObjectProtocol?
     private var closesDrainedContinuation: CheckedContinuation<Void, Never>?
     /// What waits for the screen to fit (`whenFitted`), each called once it does.
     private var fitWaiters: [() -> Void] = []
@@ -203,6 +204,13 @@ final class TmuxTerminalSession: ObservableObject {
         ) { _ in
             MainActor.assumeIsolated { relay.target?.reconcileSurfaceDisplayMetrics() }
         }
+        // The frames hidden full-screen panes keep for a switch back are a screen's pixels each: memory runs short,
+        // they go.
+        memoryWarningObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { relay.target?.dropKeptFrames() }
+        }
     }
 
     // MARK: Connection
@@ -283,11 +291,12 @@ final class TmuxTerminalSession: ObservableObject {
         guard !isShutDown else { return }
         isShutDown = true
         fitWaiters = []
-        for observer in [bottomOverscanObserver, topOverscanObserver].compactMap({ $0 }) {
+        for observer in [bottomOverscanObserver, topOverscanObserver, memoryWarningObserver].compactMap({ $0 }) {
             NotificationCenter.default.removeObserver(observer)
         }
         bottomOverscanObserver = nil
         topOverscanObserver = nil
+        memoryWarningObserver = nil
         livePaneIDs.removeAll()
         pendingTerminalsByPaneID.removeAll()
 
@@ -629,6 +638,7 @@ final class TmuxTerminalSession: ObservableObject {
                         "first_output_ms": summary.firstOutput.map { "\(Int($0 / .milliseconds(1)))" } ?? "none",
                         "from_send_ms": fromSend.map { "\($0)" } ?? "none",
                         "from_sync_end_ms": fromSyncEnd.map { "\($0)" } ?? "none",
+                        "frame": summary.heldFrame.rawValue,
                     ])
                     self?.notifyFitWaitersIfFitted()
                 }
@@ -662,6 +672,10 @@ final class TmuxTerminalSession: ObservableObject {
             return
         }
         logSize(of: surface, geometry: geometry)
+    }
+
+    private func dropKeptFrames() {
+        for surface in surfacesByPaneID.values { surface.renderer.managedSurface?.dropKeptFrames() }
     }
 
     private func reconcileSurfaceDisplayMetrics() {

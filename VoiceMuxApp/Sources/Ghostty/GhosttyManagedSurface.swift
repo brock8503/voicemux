@@ -79,6 +79,8 @@ final class GhosttyManagedSurface {
     var isOnAlternateScreen = false {
         didSet {
             guard isOnAlternateScreen != oldValue else { return }
+            // The program's screen kept for a switch back is gone with it.
+            if !isOnAlternateScreen { alternateFrameAsHidden = nil }
             if isOnAlternateScreen {
                 // The place the user read in the history, if any: leaving puts it back.
                 placeBeforeAlternateScreen = scrolledAnchor
@@ -159,6 +161,8 @@ final class GhosttyManagedSurface {
     var onRendererRecoveryChange: (() -> Void)?
     /// The pane's last good frame, held over its terminal while a full redraw settles (`GhosttyRedrawSettle`).
     private(set) var redrawSettleFrame: CGImage?
+    /// Whose frame `redrawSettleFrame` is, for the hold's log.
+    private var redrawSettleHeldFrame = GhosttyRedrawSettle.HeldFrame.current
     /// The held frame was taken or let go.
     var onRedrawSettleChange: (() -> Void)?
     /// Whether the held frame last let go is cut away rather than crossfaded (`GhosttyRedrawSettle.Summary.cutsAway`):
@@ -188,7 +192,9 @@ final class GhosttyManagedSurface {
     private var switchedAt: ContinuousClock.Instant?
     /// tmux's size for the pane, in cells, as its terminal has it (`TerminalPaneRenderer.noteTmuxSize`); nil until
     /// tmux gave one.
-    var tmuxCells: (columns: UInt32, rows: UInt32)?
+    var tmuxCells: (columns: UInt32, rows: UInt32)? {
+        didSet { keepAlternateFrameBeforeResize(from: oldValue) }
+    }
 
     /// Whether a switch that shows the pane at `frame` holds the pane left's frame over it: unless the pane already
     /// has that size, tmux resizes it for the switch, and its rows show at the old size until the resize, and its
@@ -350,7 +356,10 @@ final class GhosttyManagedSurface {
     func setVisible(_ visible: Bool) {
         guard visible != isVisible else { return }
         isVisible = visible
-        if visible { frameAsHidden = nil }
+        if visible {
+            frameAsHidden = nil
+            alternateFrameAsHidden = nil
+        }
         _ = controlSurface.setVisible(visible)
     }
 
@@ -360,11 +369,57 @@ final class GhosttyManagedSurface {
     private var frameAsHidden: CGImage?
     private static let frameAsHiddenLifetime: TimeInterval = 1
 
+    /// The frame a pane on its alternate screen showed as it hid, and its size in cells then: its full-screen
+    /// program's own screen, which a switch back to the pane holds while the program reprints, rather than the
+    /// leaving pane's (`keptFrame(toShowAt:)`). Kept until the pane shows again or leaves its alternate screen, or
+    /// a memory warning (`dropKeptFrames`).
+    private var alternateFrameAsHidden: (image: CGImage, columns: UInt32, rows: UInt32)?
+
+    /// The frame the pane kept as it hid on its alternate screen, when it was drawn at the size a switch shows the
+    /// pane at, `frame`: nil otherwise, so a held frame is never stretched.
+    func keptFrame(toShowAt frame: GhosttyTerminalGridRect) -> CGImage? {
+        guard let kept = alternateFrameAsHidden, isOnAlternateScreen,
+              kept.columns == frame.columns, kept.rows == frame.rows
+        else { return nil }
+        return kept.image
+    }
+
+    /// Lets go of the frames kept for a switch back to the pane, as memory runs short.
+    func dropKeptFrames() {
+        alternateFrameAsHidden = nil
+        alternateFrameBeforeResize = nil
+    }
+
+    /// The frame a shown pane on its alternate screen had at its size before tmux's last resize, and when: tmux
+    /// gives the pane a switch leaves its split size before the switch hides it, and its terminal takes that size
+    /// right after (`TmuxTerminalSession.applyCurrentPresentationConfiguration`), so the frame the pane shows as it
+    /// hides may already be drawn at the split size. The one before the resize is the pane's screen at the size a
+    /// switch back shows it at.
+    private var alternateFrameBeforeResize: (image: CGImage, columns: UInt32, rows: UInt32, at: ContinuousClock.Instant)?
+
+    private func keepAlternateFrameBeforeResize(from previous: (columns: UInt32, rows: UInt32)?) {
+        guard isVisible, isOnAlternateScreen, let previous, let tmuxCells,
+              previous.columns != tmuxCells.columns || previous.rows != tmuxCells.rows,
+              let image = readLayerFrame(logsFailure: false)
+        else { return }
+        alternateFrameBeforeResize = (image, previous.columns, previous.rows, .now)
+    }
+
     /// The pane is about to be hidden: keeps the frame it shows now, while its swap chain is still its own.
     func keepFrameAsItHides() {
         guard isVisible else { return }
         frameAsHidden = readLayerFrame(logsFailure: false)
         guard let kept = frameAsHidden else { return }
+        // In tmux's cells, as a switch compares them (`switchHolds`): the frame from before a resize the switch
+        // that hides the pane just brought, if any, else the one it shows.
+        if isOnAlternateScreen {
+            if let before = alternateFrameBeforeResize, .now - before.at < .seconds(1) {
+                alternateFrameAsHidden = (before.image, before.columns, before.rows)
+            } else if let tmuxCells {
+                alternateFrameAsHidden = (kept, tmuxCells.columns, tmuxCells.rows)
+            }
+        }
+        alternateFrameBeforeResize = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.frameAsHiddenLifetime) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.frameAsHidden === kept else { return }
@@ -534,6 +589,7 @@ final class GhosttyManagedSurface {
         isSceneActive: Bool = true,
         at now: ContinuousClock.Instant = .now,
         awaitsLayout: Bool = false,
+        heldFrame: GhosttyRedrawSettle.HeldFrame = .current,
         frame: () -> CGImage?
     ) {
         guard isSceneActive else { return }
@@ -549,6 +605,7 @@ final class GhosttyManagedSurface {
             awaitsResizeChange = false
             resizeChangeEndsSwitch = false
             redrawSettleFrame = frame
+            redrawSettleHeldFrame = heldFrame
             // The tall grid's travel and rest place the held frame: they stay until it goes (`thawGridScroll`).
             gridScroll.freeze()
             onRedrawSettleChange?()
@@ -715,7 +772,7 @@ final class GhosttyManagedSurface {
         onRedrawSettleChange?()
         thawGridScroll()
         switchReprint.noteHoldEnded(summary)
-        onRedrawSettled?(summary)
+        onRedrawSettled?(summary.showing(redrawSettleHeldFrame))
         endRedrawHoldSignpost("ended=\(summary.ending.rawValue) outputs=\(summary.outputs)")
     }
 
@@ -1322,7 +1379,7 @@ final class GhosttyManagedSurface {
     /// does, and the frame is cut away only once the place is set (`finishClearedPlace`). So only the place, held
     /// and then put back, reaches the screen; never the bottom, a look of the search, or part of the reprint.
     private func placeAfterClear(_ place: ClearedPlace, after summary: GhosttyRedrawSettle.Summary) {
-        onRedrawSettled?(summary)
+        onRedrawSettled?(summary.showing(redrawSettleHeldFrame))
         awaitsResizeChange = false
         // Each hold gets its own interval, with its own ending; the frame stays over both.
         endRedrawHoldSignpost("ended=\(summary.ending.rawValue) outputs=\(summary.outputs)")

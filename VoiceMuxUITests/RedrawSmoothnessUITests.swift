@@ -550,7 +550,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// `split` (a zoomed window's two panes) or `windows` (two one-pane windows); `VOICEMUX_MEAS_VIA` is `menu` or
     /// `swipe`; `VOICEMUX_MEAS_NETWORK`, `_COUNT` and `_REDRAW` set the simulated link, the switches and the panes'
     /// programs. Each switch prints a `SWITCHMEAS` line: the tap, when the arriving pane first showed, and the holds
-    /// the app logged for it (`redraw.settled`).
+    /// the app logged for it (`redraw.settled`), each with whose frame it showed.
     @MainActor
     func testMeasureSwitchTimes() throws {
         let env = ProcessInfo.processInfo.environment
@@ -610,7 +610,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             let lastHeld = samples.last(where: \.isHeld)?.at
             let firstNew = samples.first { !$0.isHeld && $0.top != beforeTop }?.at
             let settled = events.filter { $0.name == "redraw.settled" }.map {
-                "\($0["cause"] ?? "?")/\($0["ended"] ?? "?")/\($0["duration_ms"] ?? "?")/first=\($0["first_output_ms"] ?? "?")/send=\($0["from_send_ms"] ?? "?")"
+                "\($0["cause"] ?? "?")/\($0["ended"] ?? "?")/\($0["duration_ms"] ?? "?")/first=\($0["first_output_ms"] ?? "?")/send=\($0["from_send_ms"] ?? "?")/frame=\($0["frame"] ?? "?")"
             }.joined(separator: ",")
             let fit = events.filter { $0.name.hasPrefix("fit.") }.map { "\($0.name):\($0["reason"] ?? "")" }.joined(separator: ",")
             print(
@@ -680,6 +680,27 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
                 "a \(hold["cause"] ?? "?") hold over the pane ended \(hold["ended"] ?? "?") after \(duration) ms"
             )
         }
+    }
+
+    /// A switch back to the hidden pane of a zoomed window whose program runs full screen, on its alternate screen:
+    /// the switch's hold shows that pane's own screen as it hid, its program's, while the program reprints at the
+    /// width tmux gives it back, not the pane left's. The hold showed the other pane's screen (or, more than a second
+    /// after the pane hid, nothing of its own was kept).
+    @MainActor
+    func testASwitchBackToAFullScreenPaneHoldsItsOwnScreen() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
+        launch(redraw: "alt=editor", panes: [0, 1])
+        goToPane(at: 1)
+        // Past the second a hidden pane's frame is kept for any switch.
+        RunLoop.current.run(until: Date().addingTimeInterval(2.5))
+        let mark = try eventMark()
+        goToPane(at: 0)
+        _ = try waitForEvent(
+            "redraw.settled", since: mark, where: { $0["pane"] == "0" && $0["cause"] == "pane_switch" }, timeout: 10
+        )
+        let holds = try readEvents(since: mark).filter { $0.name == "redraw.settled" && $0["cause"] == "pane_switch" }
+        XCTAssertEqual(holds.map { $0["frame"] ?? "none" }, ["kept"], "the switch held another screen: \(holds)")
+        XCTAssertEqual(currentPaneIndex(), 0, "the switch didn't make pane 0 current")
     }
 
     /// A Go to on the hidden pane of another, zoomed window shows that pane and no other: the window's active pane

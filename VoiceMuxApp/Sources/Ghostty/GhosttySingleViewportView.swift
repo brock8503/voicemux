@@ -655,14 +655,20 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         }
         // One pane taking another's place (a switch in a zoomed window) holds the old pane's frame over the new
         // one until its output is quiet: tmux resizes it to the window right after, and it redraws for that. A pane
-        // already at the size it shows at (a window of one pane) isn't resized, and shows at once.
+        // already at the size it shows at (a window of one pane) isn't resized, and shows at once. A full-screen
+        // program's pane holds its own screen as it hid, when that was at the size it shows at, instead: the
+        // program's, not the other pane's, while it reprints.
         let arrivingSurfaces = desiredIDs.filter { containersBySurfaceID[$0] == nil }
             .compactMap { surfaceLookup.managedSurface(for: $0) }
         if retiredSurfaceIDs.count == 1, arrivingSurfaces.count == 1, let arriving = arrivingSurfaces.first,
            let leaving = containersBySurfaceID[retiredSurfaceIDs[0]]?.attachedSurface,
            let frame = projection.panes.first(where: { $0.id == arriving.id })?.visibleFrame,
            arriving.switchHolds(toShowAt: frame) {
-            arriving.beginRedrawSettle(.paneSwitch) { leaving.currentFrame() }
+            if let kept = arriving.keptFrame(toShowAt: frame) {
+                arriving.beginRedrawSettle(.paneSwitch, heldFrame: .kept) { kept }
+            } else {
+                arriving.beginRedrawSettle(.paneSwitch, heldFrame: .leaving) { leaving.currentFrame() }
+            }
         }
         for surfaceID in retiredSurfaceIDs {
             guard let container = containersBySurfaceID.removeValue(forKey: surfaceID)

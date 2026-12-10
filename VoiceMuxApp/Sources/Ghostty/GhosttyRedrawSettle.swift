@@ -55,6 +55,13 @@ struct GhosttyRedrawSettle {
         case sized
     }
 
+    /// Whose frame a hold shows: the pane's own as it was (`current`), the leaving pane's over a switch to this one
+    /// (`leaving`), or, over a switch to a full-screen program's pane, the frame that pane showed as it hid
+    /// (`kept`).
+    enum HeldFrame: String, Equatable {
+        case current, leaving, kept
+    }
+
     struct Summary: Equatable {
         let cause: Cause
         let ending: Ending
@@ -69,6 +76,15 @@ struct GhosttyRedrawSettle {
         /// `paneSwitch` hold over a pane tmux resized for the switch. Its ending tells whether the program reprints
         /// for a resize (`GhosttySwitchReprintPolicy.noteHoldEnded`).
         var awaitedResizeReprint = false
+        /// Whose frame the hold showed.
+        var heldFrame = HeldFrame.current
+
+        /// The summary of a hold that showed `heldFrame`.
+        func showing(_ heldFrame: HeldFrame) -> Summary {
+            var summary = self
+            summary.heldFrame = heldFrame
+            return summary
+        }
 
         /// Whether the frame is cut away rather than crossfaded: a held place's search set the position under it, or
         /// input ended a search's hold, where the frame may show another position than the live terminal (a look's

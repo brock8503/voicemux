@@ -931,6 +931,61 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// A pane on its alternate screen keeps the frame it showed as it hid past the second a hidden pane's frame is
+    /// kept, for a switch back to it to hold its own program's screen; only at the size it hid at, so a held frame
+    /// is never stretched. Showing the pane, its program leaving the alternate screen, or a memory warning drops it:
+    /// the warning is the only bound on the frames hidden panes keep.
+    func testAHiddenFullScreenPaneKeepsItsFrameForASwitchBackAtItsSize() async throws {
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        try await fillScrollback(fixture, lines: 50)
+        try await Task.sleep(for: .milliseconds(100))
+        let managed = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        let size = managed.controlSurface.currentSize()
+        let columns = UInt32(size.columns), rows = UInt32(size.rows)
+        managed.tmuxCells = (columns, rows)
+        let atItsSize = GhosttyTerminalGridRect(x: 0, y: 0, columns: columns, rows: rows)
+        func hide() async throws {
+            fixture.surface.renderer.setPresented(false)
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        func show() async throws {
+            fixture.surface.renderer.setPresented(true)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+
+        managed.isOnAlternateScreen = true
+        try await hide()
+        try await Task.sleep(for: .milliseconds(1100))
+        let kept = try XCTUnwrap(managed.keptFrame(toShowAt: atItsSize), "the full-screen pane kept no frame past a second")
+        XCTAssertEqual(kept.width, managed.currentFrame()?.width, "the kept frame isn't the pane's")
+        XCTAssertNil(
+            managed.keptFrame(toShowAt: GhosttyTerminalGridRect(x: 0, y: 0, columns: columns + 10, rows: rows)),
+            "a frame kept at another size would be stretched"
+        )
+        NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+        XCTAssertNil(managed.keptFrame(toShowAt: atItsSize), "a memory warning left the kept frame")
+
+        try await show()
+        try await hide()
+        XCTAssertNotNil(managed.keptFrame(toShowAt: atItsSize), "the pane hid again without keeping its frame")
+        managed.isOnAlternateScreen = false
+        XCTAssertNil(managed.keptFrame(toShowAt: atItsSize), "the program left its screen, and its frame stayed")
+
+        managed.isOnAlternateScreen = true
+        try await show()
+        try await hide()
+        try await show()
+        XCTAssertNil(managed.keptFrame(toShowAt: atItsSize), "the shown pane still keeps the frame it hid with")
+
+        managed.isOnAlternateScreen = false
+        try await hide()
+        XCTAssertNil(managed.keptFrame(toShowAt: atItsSize), "a pane on its primary screen kept a frame for a switch")
+
+        await fixture.session.shutdown()
+    }
+
     /// A zoomed window's hidden pane keeps its split width, and a switch to it makes tmux resize it just before it
     /// shows; its program redraws for the size only later (pi 800 ms on a phone). The switch's hold keeps the leaving
     /// pane's frame up until the pane's program redraws: its first output after the switch, which the controller finds,
