@@ -204,6 +204,13 @@ final class GhosttyManagedSurface {
         return tmuxCells.columns != frame.columns || tmuxCells.rows != frame.rows
     }
 
+    /// Whether a switch that shows the pane at `frame` waits for tmux to widen it: a zoomed window's hidden pane keeps
+    /// its split width until tmux's answer to the switch, and a program that wraps its own rows (Ink) draws them again
+    /// only once it has the width.
+    func switchWidens(toShowAt frame: GhosttyTerminalGridRect) -> Bool {
+        tmuxCells.map { $0.columns < frame.columns } ?? false
+    }
+
     /// Whether a switch to the pane waits for its program's reprint at the size tmux gives it for the switch.
     private(set) var switchReprint = GhosttySwitchReprintPolicy()
     /// The pane's foreground program, as tmux names it: a shell's switches don't wait for a reprint, and a new
@@ -583,18 +590,21 @@ final class GhosttyManagedSurface {
     /// the frame held and waits for quiet again; `frame` is read only when a hold starts. `now` is when the
     /// resize happened, so a hold started for a client size sent counts from that send.
     /// A `paneSwitch` hold over a pane tmux resized off screen just before waits for its reprint
-    /// (`noteTmuxSizeOffScreen`).
+    /// (`noteTmuxSizeOffScreen`), and so does one over a pane tmux `widens` for the switch but hasn't yet: the app
+    /// shows the pane at once, and over a slow link tmux's size for it comes a round trip later, its reprint after.
     func beginRedrawSettle(
         _ cause: GhosttyRedrawSettle.Cause,
         isSceneActive: Bool = true,
         at now: ContinuousClock.Instant = .now,
         awaitsLayout: Bool = false,
         heldFrame: GhosttyRedrawSettle.HeldFrame = .current,
+        widens: Bool = false,
         frame: () -> CGImage?
     ) {
         guard isSceneActive else { return }
         let resizedForSwitch = offScreenResizeAt.map { now - $0 < GhosttyRedrawSettle.switchOutputWait } == true
-        let awaitsReprint = cause == .paneSwitch && resizedForSwitch
+        let awaitsSize = cause == .paneSwitch && widens && !resizedForSwitch
+        let awaitsReprint = cause == .paneSwitch && (resizedForSwitch || awaitsSize)
             && switchReprint.awaitsReprint(isOnAlternateScreen: isOnAlternateScreen)
         if cause == .paneSwitch {
             offScreenResizeAt = nil
@@ -614,7 +624,8 @@ final class GhosttyManagedSurface {
             )
         }
         redrawSettle.begin(
-            cause, at: now, isSceneActive: isSceneActive, awaitsLayout: awaitsLayout, awaitsReprint: awaitsReprint
+            cause, at: now, isSceneActive: isSceneActive, awaitsLayout: awaitsLayout, awaitsReprint: awaitsReprint,
+            awaitsSize: awaitsSize
         )
         // The pane's terminal takes the size tmux gave it off screen next, unless it already has: the switch's hold
         // over a pane that won't reprint ends soon after.

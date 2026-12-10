@@ -15,7 +15,9 @@ import Foundation
 /// does: a zoomed window's hidden pane keeps its split width, and its program redraws its rows for the window's only
 /// once it has the size, so until then the pane shows them wrapped at the split width. It waits `switchOutputWait`
 /// for the program's first output, which the owner reports (`noteProgramOutput`): the pane's other changes then are
-/// its recapture, not the reprint.
+/// its recapture, not the reprint. The app shows a pane as soon as it is chosen, and over a slow link tmux's size for it
+/// comes a round trip later: a switch's hold over a pane tmux is yet to widen waits for that size, and for the reprint
+/// after it (`begin(awaitsSize:)`).
 ///
 /// A program that draws its reprint inside a synchronized update (DEC mode 2026), as Ink does, has drawn all of it
 /// when the update ends: a hold that waits for the reprint ends soon after (`noteSynchronizedUpdateEnded`), so
@@ -78,7 +80,7 @@ struct GhosttyRedrawSettle {
         let start: ContinuousClock.Instant
         /// Whether the hold waited for the program's reprint at a size tmux gave the pane: a `resize` hold, or a
         /// `paneSwitch` hold over a pane tmux resized for the switch. Its ending tells whether the program reprints
-        /// for a resize (`GhosttySwitchReprintPolicy.noteHoldEnded`).
+        /// for a resize (`GhosttySwitchReprintPolicy.noteHoldEnded`). A switch's hold whose size never came didn't.
         var awaitedResizeReprint = false
         /// Whose frame the hold showed.
         var heldFrame = HeldFrame.current
@@ -199,6 +201,8 @@ struct GhosttyRedrawSettle {
     /// The pane's changes aren't counted until its program's first output (`noteProgramOutput`): a switch's
     /// recapture of the pane isn't its reprint.
     private var awaitsProgramOutput = false
+    /// A switch's hold waits for tmux's size for the arriving pane, which a `rearm` brings, before the reprint.
+    private var awaitsSwitchSize = false
 
     var isHolding: Bool { start != nil }
 
@@ -293,11 +297,12 @@ struct GhosttyRedrawSettle {
     /// Nothing holds while the app isn't active: nobody sees the redraw, and a suspended app couldn't end the hold
     /// at its cap. A resize waits for its reprint's clear (`noteClear`); a clear is one. A resize from a client size
     /// the app sent `awaitsLayout`: the hold, new or already up, also waits for tmux's layout at that size (`rearm`).
-    /// A new `paneSwitch` hold `awaitsReprint` when tmux resized the arriving pane for the switch.
+    /// A new `paneSwitch` hold `awaitsReprint` when tmux resized the arriving pane for the switch, or `awaitsSize` too
+    /// when tmux is yet to: the size then comes with a `rearm`, and the hold waits for the reprint from there.
     @discardableResult
     mutating func begin(
         _ cause: Cause, at now: ContinuousClock.Instant, isSceneActive: Bool = true, awaitsLayout: Bool = false,
-        awaitsReprint: Bool = false
+        awaitsReprint: Bool = false, awaitsSize: Bool = false
     ) -> Bool {
         guard isSceneActive else { return false }
         lastActivity = now
@@ -323,7 +328,10 @@ struct GhosttyRedrawSettle {
         placedAt = nil
         placeBy = nil
         sizedAt = nil
-        if cause == .paneSwitch, awaitsReprint { awaitSwitchReprint() }
+        if cause == .paneSwitch, awaitsReprint {
+            awaitSwitchReprint()
+            awaitsSwitchSize = awaitsSize
+        }
         return true
     }
 
@@ -352,6 +360,7 @@ struct GhosttyRedrawSettle {
             awaitSwitchReprint()
         }
         guard start != nil, waitsForReprint else { return false }
+        awaitsSwitchSize = false
         lastActivity = now
         outputs = 0
         recentOutputs = []
@@ -527,7 +536,7 @@ struct GhosttyRedrawSettle {
         guard let start else { return nil }
         let summary = Summary(
             cause: cause, ending: ending, duration: now - start, outputs: outputs, firstOutput: firstOutput,
-            start: start, awaitedResizeReprint: cause == .resize || awaitsSwitchReprint
+            start: start, awaitedResizeReprint: cause == .resize || (awaitsSwitchReprint && !awaitsSwitchSize)
         )
         self.start = nil
         capsFrom = nil
@@ -545,6 +554,7 @@ struct GhosttyRedrawSettle {
         layoutAwaitedSince = nil
         awaitsSwitchReprint = false
         awaitsProgramOutput = false
+        awaitsSwitchSize = false
         return summary
     }
 }

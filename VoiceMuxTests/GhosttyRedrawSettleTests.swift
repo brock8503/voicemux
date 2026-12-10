@@ -638,6 +638,42 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertEqual(settle.expire(at: at(520))?.ending, .quiet)
     }
 
+    /// The app shows a zoomed window's hidden pane as soon as it is chosen; over a slow link (a phone's VPN) tmux's
+    /// answer, the pane's new width, comes a round trip later, and Ink's reprint at it after that. A hold that counted
+    /// quiet from its start ended before either, showing the rows Ink had wrapped at the split width. A hold that
+    /// awaits the size doesn't end on quiet: it waits for the size, then for output after it, capped as before.
+    func testASwitchHoldAwaitingItsSizeWaitsForTheSizeThenTheReprint() {
+        var settle = GhosttyRedrawSettle()
+        XCTAssertTrue(settle.begin(.paneSwitch, at: at(0), awaitsReprint: true, awaitsSize: true))
+        XCTAssertNil(settle.expire(at: at(120)), "quiet from its start doesn't end it")
+        XCTAssertNil(settle.expire(at: at(500)))
+
+        XCTAssertTrue(settle.rearm(at: at(550)), "tmux's size for the pane")
+        XCTAssertEqual(settle.deadline, at(550) + GhosttyRedrawSettle.switchOutputWait)
+        settle.noteProgramOutput(at: at(600))
+        settle.noteClear()
+        XCTAssertTrue(settle.noteSynchronizedUpdateEnded(at: at(610)))
+        XCTAssertEqual(settle.expire(at: at(660)), .init(
+            cause: .paneSwitch, ending: .synced, duration: .milliseconds(660), outputs: 1,
+            firstOutput: .milliseconds(600), start: at(0), awaitedResizeReprint: true
+        ))
+    }
+
+    /// A size that never comes (the pane isn't resized after all, or the link is slower still) ends the hold after
+    /// `switchOutputWait`, as a reprint that never comes does, and says nothing of whether the program reprints.
+    func testASwitchHoldWhoseSizeNeverComesEndsAfterTheWaitAndTeachesNothing() throws {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0), awaitsReprint: true, awaitsSize: true)
+        XCTAssertNil(settle.expire(at: at(999)))
+        let summary = settle.expire(at: at(1000))
+        XCTAssertEqual(summary?.ending, .noOutput)
+        XCTAssertEqual(summary?.awaitedResizeReprint, false)
+        var policy = GhosttySwitchReprintPolicy()
+        policy.noteProgram("claude")
+        policy.noteHoldEnded(try XCTUnwrap(summary))
+        XCTAssertNil(policy.reprints)
+    }
+
     /// tmux's size for the switch reaching a pane whose program won't reprint for it: the switch's hold doesn't wait
     /// for a reprint, and ends after its quiet window as before.
     func testTmuxSizeDuringASwitchHoldOverAPaneThatWontReprintKeepsItShort() {

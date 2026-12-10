@@ -664,10 +664,11 @@ private final class GhosttyCompositeViewportContainerView: UIView,
            let leaving = containersBySurfaceID[retiredSurfaceIDs[0]]?.attachedSurface,
            let frame = projection.panes.first(where: { $0.id == arriving.id })?.visibleFrame,
            arriving.switchHolds(toShowAt: frame) {
+            let widens = arriving.switchWidens(toShowAt: frame)
             if let kept = arriving.keptFrame(toShowAt: frame) {
-                arriving.beginRedrawSettle(.paneSwitch, heldFrame: .kept) { kept }
+                arriving.beginRedrawSettle(.paneSwitch, heldFrame: .kept, widens: widens) { kept }
             } else {
-                arriving.beginRedrawSettle(.paneSwitch, heldFrame: .leaving) { leaving.currentFrame() }
+                arriving.beginRedrawSettle(.paneSwitch, heldFrame: .leaving, widens: widens) { leaving.currentFrame() }
             }
         }
         for surfaceID in retiredSurfaceIDs {

@@ -146,7 +146,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     /// switch to the alternate screen, and the wider second client.
     private func scheduleTimedRedraws() {
         let redraw = server.redraw
-        if redraw.rulerDelay != nil {
+        if redraw.widthRedrawDelay != nil {
             Task {
                 // Once the client has a terminal for each pane, as the scrollback's output waits for.
                 try? await Task.sleep(for: .seconds(2))
@@ -283,10 +283,10 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         }
     }
 
-    /// Each pane tmux gave a new width draws its rulers again at it, `Redraw.rulerDelay` later, as a TUI does once it
-    /// has the size; a pane whose width changes again first draws only at the last.
+    /// Each pane tmux gave a new width draws its rulers (or Ink's box) again at it, `Redraw.widthRedrawDelay` later, as
+    /// a TUI does once it has the size; a pane whose width changes again first draws only at the last.
     private func redrawRulersForNewWidths() {
-        guard let delay = server.redraw.rulerDelay, var targets = rulerTargets else { return }
+        guard let delay = server.redraw.widthRedrawDelay, var targets = rulerTargets else { return }
         for (pane, width) in server.paneWidths where targets[pane] != width {
             targets[pane] = width
             Task {
@@ -1147,11 +1147,12 @@ struct SimulatedTmuxServer: Sendable {
     }
 
     /// The ruler program's screen as it last drew it, at the width it drew at, above the row its cursor waits on; it
-    /// has no history, nor an alternate screen saved or output pending.
+    /// has no history, nor an alternate screen saved or output pending. Ink's box (`Redraw.inkBoxDelay`) likewise.
     private func rulerCapture(_ words: [String]) -> String {
         guard !words.contains("-E"), !words.contains("-a"), !words.contains("-P"),
               let pane = target(words, "%"), let width = rulerWidths?[pane]
         else { return "" }
+        if redraw.inkBoxDelay != nil { return inkScreen(width: width).map { $0 + "\n" }.joined() }
         return String(repeating: String(repeating: "=", count: width) + "\n", count: rows - 1) + "\n"
     }
 
@@ -1361,11 +1362,29 @@ struct SimulatedTmuxServer: Sendable {
     }
 
     /// `pane`'s ruler program drawing its screen at `width` (`Redraw.rulerDelay`): home and clear, then a row of `=` as
-    /// wide as the pane on every row but the last, where the cursor waits.
+    /// wide as the pane on every row but the last, where the cursor waits. Claude Code's (`Redraw.inkBoxDelay`) clears
+    /// the screen and history and draws its box, inside a synchronized update.
     func rulerScreen(of pane: UInt64, width: Int) -> String {
+        if redraw.inkBoxDelay != nil {
+            let screen = inkScreen(width: width).joined(separator: "\\015\\012")
+            return "%output %\(pane) " + Self.beginSynchronizedUpdate + Self.fullClear + screen
+                + Self.endSynchronizedUpdate + "\n"
+        }
         let row = String(repeating: "=", count: width)
         let screen = Array(repeating: row, count: rows - 1).joined(separator: "\\015\\012")
         return "%output %\(pane) \\033[H\\033[2J" + screen + "\\015\\012\n"
+    }
+
+    /// Claude Code's screen as Ink draws it at `width`: its reply's text wrapped at the width, each row full, then its
+    /// input box as wide. Ink breaks the rows itself, so a pane shown wider than the width it drew at has them end
+    /// short of its right edge, which the terminal can't join up.
+    func inkScreen(width: Int) -> [String] {
+        let width = max(width, 4)
+        let words = Array(String(repeating: "Ink wraps this reply at the width it has. ", count: rows * width / 40 + 1))
+        let text = (0..<max(rows - 4, 1)).map { row in String(words[row * width..<(row + 1) * width]) }
+        let border = String(repeating: "─", count: width - 2)
+        let prompt = "│ > " + String(repeating: " ", count: max(width - 5, 0)) + "│"
+        return text + ["╭" + border + "╮", prompt, "╰" + border + "╯"]
     }
 
     /// The widths of `count` panes side by side, less the column tmux draws between each two; the last takes
@@ -1547,12 +1566,19 @@ extension SimulatedTmuxServer {
         /// `=`), as a TUI does, and draws them again this long after tmux gives the pane a new width. A zoomed window's
         /// hidden pane keeps its split width, so a switch to it shows its rows at that width until it draws again.
         var rulerDelay: Duration?
+        /// `ink_box=<ms>`: every pane runs Claude Code (Ink) on its primary screen, which draws its input box as wide as
+        /// the pane and, this long after tmux gives the pane a new width, clears the screen and history and draws it
+        /// again inside a synchronized update. Like `rulers`, a zoomed window's hidden pane shows its box at the split
+        /// width until it draws again.
+        var inkBoxDelay: Duration?
+        /// The delay before a pane's program draws again at a new width (`rulers` or `ink_box`), nil for neither.
+        var widthRedrawDelay: Duration? { rulerDelay ?? inkBoxDelay }
 
         /// The program tmux names for a pane whose redraws model one that reprints on the primary screen: pi for
-        /// `rulers`, Claude Code for `ink_live`. Every pane's, as the busy pane is whichever is active.
+        /// `rulers`, Claude Code for `ink_live` and `ink_box`. Every pane's, as the busy pane is whichever is active.
         var program: String? {
             if rulerDelay != nil { return "pi" }
-            if inkRows != nil { return "claude" }
+            if inkRows != nil || inkBoxDelay != nil { return "claude" }
             return nil
         }
         /// `pause_every=<s>`: tmux pauses the busy pane this often, as a slow link makes it (`pause-after`): `%pause`,
@@ -1611,6 +1637,7 @@ extension SimulatedTmuxServer {
                 case "sync": syncFrames = true
                 case "pause_every": pauseEvery = value.map { .seconds($0) }
                 case "rulers": rulerDelay = value.map { .milliseconds($0) }
+                case "ink_box": inkBoxDelay = value.map { .milliseconds($0) }
                 default: break
                 }
             }
