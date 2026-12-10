@@ -4953,7 +4953,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         try TouchPath.play(from: first, [
             .hold(0.6), .move(to: CGPoint(x: first.x, y: first.y + 4 * Self.rowTravel), over: 0.3),
         ])
-        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        // Well inside the half-second re-grip window, with the synthesized touch's own start-up.
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         try TouchPath.play(from: second, [
             .move(to: CGPoint(x: second.x, y: second.y + 2.25 * Self.rowTravel), over: 0.3),
         ])

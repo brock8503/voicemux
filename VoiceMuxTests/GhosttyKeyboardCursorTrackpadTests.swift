@@ -270,15 +270,17 @@ final class GhosttyKeyboardCursorTrackpadTests: XCTestCase {
         driver.update(owner: owner, at: point(down: 5.5 * Metrics.rowTravel), now: 1)
 
         XCTAssertEqual(driver.end(owner: owner, now: 2), .steered)
-        XCTAssertEqual(driver.feedback.state.fadeOut, GhosttyKeyboardCursorTrackpadDriver.regripWindow)
-        XCTAssertTrue(driver.canRegrip(owner: owner, at: 2.9))
-        XCTAssertFalse(driver.canRegrip(owner: owner, at: 3.01))
-        XCTAssertFalse(driver.canRegrip(owner: NSObject(), at: 2.5))
+        // Half a second: quick swipes carry on, and one after a pause starts afresh. The stick fades over it.
+        XCTAssertEqual(GhosttyKeyboardCursorTrackpadDriver.regripWindow, 0.5)
+        XCTAssertEqual(driver.feedback.state.fadeOut, 0.5)
+        XCTAssertTrue(driver.canRegrip(owner: owner, at: 2.4))
+        XCTAssertFalse(driver.canRegrip(owner: owner, at: 2.6))
+        XCTAssertFalse(driver.canRegrip(owner: NSObject(), at: 2.3))
 
         let regrip = CGPoint(x: 120, y: 200)
-        driver.regrip(owner: owner, at: regrip, now: 2.5)
+        driver.regrip(owner: owner, at: regrip, now: 2.4)
         // A re-grip's first arrow takes a step, not the hold's step and a half.
-        driver.update(owner: owner, at: CGPoint(x: 120, y: 200 + Metrics.rowTravel + 0.01), now: 2.6)
+        driver.update(owner: owner, at: CGPoint(x: 120, y: 200 + Metrics.rowTravel + 0.01), now: 2.45)
 
         XCTAssertEqual(recorder.keys.count, 5)
         XCTAssertEqual(driver.feedback.state.anchor, .thumb(hold))

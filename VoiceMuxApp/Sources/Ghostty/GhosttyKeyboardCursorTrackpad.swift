@@ -220,7 +220,8 @@ final class GhosttyKeyboardCursorTrackpadDriver {
     }
 
     /// After a terminal drag that sent arrows is let go, a new touch within this long carries on without the hold.
-    static let regripWindow: TimeInterval = 1
+    /// Half a second keeps quick back-to-back swipes going; at a second, a swipe after slowly letting up sent more.
+    static let regripWindow: TimeInterval = 0.5
     private static let arrowHapticSpacing: TimeInterval = 0.03
 
     let feedback = GhosttyKeyboardCursorTrackpadFeedback()
