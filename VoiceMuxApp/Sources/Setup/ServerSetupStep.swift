@@ -204,6 +204,15 @@ import SwiftUI
         installResult = completion.success
     }
 
+    /// Skipped or passed: an unsaved server's setup goes at once, since an open one keeps voice and Add Server off.
+    /// A saved server stays, for Done.
+    func stepConcluded(_ outcome: SetupOutcome) {
+        guard ownsSetup, !isSaved else { return }
+        model.cancelSetup()
+        setupSessionID = nil
+        installRequest = nil
+    }
+
     /// Cancels an unsaved server, then starts afresh: Settings keeps one step for its row, for each focused run.
     func wizardClosed() {
         if ownsSetup, !isSaved { model.cancelSetup() }

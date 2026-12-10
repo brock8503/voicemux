@@ -172,6 +172,7 @@ import Observation
         let id = steps[index].id
         outcomes[id] = outcome
         progress.record(outcome, for: id)
+        (steps[index] as? SetupStepEnding)?.stepConcluded(outcome)
         VoiceMuxLog.info(.settings, "setup.step", ["step": id.rawValue, "outcome": outcome.rawValue])
         // A first run carried on from an earlier launch passes steps that already have an outcome.
         let next = steps.indices.dropFirst(index + 1).first { later in

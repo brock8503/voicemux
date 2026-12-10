@@ -88,6 +88,17 @@ final class ServerSetupStepTests: XCTestCase {
         XCTAssertTrue(model.isConnectionSetupInWizard)
     }
 
+    /// Skipped, or passed with Continue, the step lets go of its setup at once: voice and Add Server need it gone.
+    func testLeavingTheStepCancelsAnUnsavedSetupAtOnce() {
+        let (step, model) = makeStep()
+        step.begin()
+        step.stepConcluded(.skipped)
+        XCTAssertNil(model.connectionSetup)
+        XCTAssertFalse(model.isConnectionSetupInWizard)
+        step.begin()
+        XCTAssertNotNil(model.connectionSetup, "going back to the step didn't begin again")
+    }
+
     func testDoneSummaryNamesTheServer() {
         XCTAssertEqual(ServerSetupStep.summary(name: "mac-mini", host: "mac-mini.local"), "mac-mini over SSH")
         XCTAssertEqual(ServerSetupStep.summary(name: " ", host: "mac-mini.local"), "mac-mini.local over SSH")

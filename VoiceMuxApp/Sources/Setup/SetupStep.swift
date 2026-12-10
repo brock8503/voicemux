@@ -57,8 +57,11 @@ enum SetupOutcome: String, Codable, Sendable {
     var isBusy: Bool { get }
 }
 
-/// A step with work to undo when the wizard closes, such as a server it began adding and didn't save.
+/// A step with work to undo when the run moves past it or the wizard closes, such as a server it began adding and
+/// didn't save.
 @MainActor protocol SetupStepEnding {
+    /// The run moved past the step, skipped or done.
+    func stepConcluded(_ outcome: SetupOutcome)
     func wizardClosed()
 }
 

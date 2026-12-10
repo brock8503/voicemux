@@ -50,6 +50,27 @@ import XCTest
     func doneSummary() -> String { title }
 }
 
+@MainActor final class EndingFakeSetupStep: SetupStep, SetupStepEnding {
+    let id: SetupStepID
+    private(set) var concluded: [SetupOutcome] = []
+    let title = "Ending"
+    let settingsRowTitle = "Set up…"
+    var settingsBadge: String? { nil }
+    let canSkip = true
+
+    init(_ id: SetupStepID) { self.id = id }
+
+    func pageCount(in mode: SetupMode) -> Int { 1 }
+
+    func page(at index: Int, in mode: SetupMode, actions: SetupPageActions) -> SetupPage {
+        SetupPage(identifier: "p", content: AnyView(EmptyView()), primary: SetupButton(title: "Next") {})
+    }
+
+    func doneSummary() -> String { title }
+    func stepConcluded(_ outcome: SetupOutcome) { concluded.append(outcome) }
+    func wizardClosed() {}
+}
+
 @MainActor
 final class SetupRunTests: XCTestCase {
     private var defaults: UserDefaults!
@@ -204,6 +225,18 @@ final class SetupRunTests: XCTestCase {
         busy.isBusy = false
         run.close()
         XCTAssertTrue(run.isClosed)
+    }
+
+    /// A step hears as soon as the run moves past it, skipped or finished, not only when the wizard closes.
+    func testAConcludedStepHearsItAtOnce() {
+        let first = EndingFakeSetupStep(.server)
+        let second = EndingFakeSetupStep(.voice)
+        let run = SetupRun(kind: .again, steps: [first, second], progress: store, startingAt: .server)
+        run.skipStep()
+        XCTAssertEqual(first.concluded, [.skipped])
+        XCTAssertEqual(second.concluded, [])
+        run.finishStep()
+        XCTAssertEqual(second.concluded, [.done])
     }
 
     func testPageActionsDriveTheRun() {
