@@ -243,7 +243,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
 
         settings.tap()
         XCTAssertTrue(menu.waitForNonExistence(timeout: 3))
-        XCTAssertTrue(app.descendants(matching: .any)["settings.theme"].firstMatch.waitForExistence(timeout: 5), "Settings didn't open")
+        XCTAssertTrue(settingsForm.waitForExistence(timeout: 5), "Settings didn't open")
         attach(app.screenshot(), name: "settings-over-terminal")
         let done = app.buttons["terminal.settings.done"]
         XCTAssertTrue(done.exists)

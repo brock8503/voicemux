@@ -2674,6 +2674,8 @@ private struct TerminalSettingsView: View {
     @State private var exportedLogs: ExportedLogs?
     @State private var logExportFailed = false
     @State private var lastExportSummary = ""
+    /// A wizard started from here: Settings presents its own, so it shows over Settings' sheet too.
+    @State private var setupRun: SetupRun?
 
     private struct ExportedLogs: Identifiable {
         let url: URL
@@ -2841,11 +2843,33 @@ private struct TerminalSettingsView: View {
         }
     }
 
+    private var setupContext: SetupContext {
+        SetupContext(model: model, shortcutStore: shortcutStore, environment: VoiceMuxProcessEnvironment.current)
+    }
+
+    private func setupGroupRow(_ focus: SetupFocus) -> some View {
+        SetupGroupRow(focus: focus, step: SetupStepCatalog.makeStep(focus.stepID, context: setupContext)) {
+            setupRun = SetupStepCatalog.focusedRun(focus, context: setupContext)
+        }
+    }
+
     private var form: some View {
         Form {
+            Section {
+                SetupRunAgainRow { setupRun = SetupStepCatalog.againRun(context: setupContext) }
+            }
+            .homeListRowSurface()
+
+            Section(voiceMuxHeader: "Server") {
+                setupGroupRow(.server)
+            }
+            .homeListRowSurface()
+
             tmuxConfigSection
 
             Section {
+                setupGroupRow(.terminal)
+
                 VoiceMuxMenuPicker(
                     title: "Typeface",
                     selection: typefaceBinding,
@@ -3042,6 +3066,8 @@ private struct TerminalSettingsView: View {
             .homeListRowSurface()
 
             Section {
+                setupGroupRow(.keyboard)
+
                 NavigationLink {
                     TerminalInputSurfaceSettingsView(
                         settings: inputSurfaceSettingsBinding,
@@ -3151,7 +3177,12 @@ private struct TerminalSettingsView: View {
                 .homeListRowSurface()
             }
 
-            AgentSettingsSection(typesFreely: agentTypesFreelyBinding)
+            Section(voiceMuxHeader: "tmux") {
+                setupGroupRow(.tmux)
+            }
+            .homeListRowSurface()
+
+            AgentSettingsSection(typesFreely: agentTypesFreelyBinding, leadingRow: AnyView(setupGroupRow(.voice)))
                 .id(AgentSettingsSection.scrollAnchor)
 
             #if DEBUG
@@ -3261,6 +3292,9 @@ private struct TerminalSettingsView: View {
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("settings.form")
+        // On the form, like the share sheet below, and here rather than in the shell, so it shows over Settings'
+        // own sheet too.
+        .setupWizard($setupRun, context: setupContext, onOpenServer: { _ in setupRun = nil })
         // On the form, not a row: content inside a list can be torn down, and its sheet with it.
         .sheet(item: $exportedLogs) { logs in
             VoiceMuxShareSheet(url: logs.url)

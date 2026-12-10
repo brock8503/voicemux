@@ -1980,6 +1980,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         wait(for: [incremented], timeout: 3)
 
         let themeButton = app.descendants(matching: .any)["settings.theme"]
+        // Below the setup rows at the top of Settings.
+        XCTAssertTrue(scrollSettings { isTappableInSettings(app.buttons["Latte"]) }, "the theme picker isn't on screen")
         XCTAssertTrue(themeButton.waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["Mocha"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["Latte"].waitForExistence(timeout: 2))

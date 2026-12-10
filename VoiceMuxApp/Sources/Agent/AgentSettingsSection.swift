@@ -28,6 +28,8 @@ struct AgentSettingsSection: View {
     @Environment(\.agentSettingsActions) private var actions
     /// Settings' "Let the agent type freely", saved with the terminal settings; nil leaves the switch out.
     var typesFreely: Binding<Bool>?
+    /// Settings' "Set up voice…", first in the section.
+    var leadingRow: AnyView?
 
     static let typeFreelyTitle = "Let the agent type freely"
     static let typeFreelyHelp =
@@ -53,6 +55,7 @@ struct AgentSettingsSection: View {
     var body: some View {
         if let actions {
             Section {
+                if let leadingRow { leadingRow }
                 labeled("Agent ID", field: .agentID) {
                     TextField("Agent ID", text: edited($agentID), prompt: VoiceMuxAppPalette.placeholderText("Agent ID"))
                         .focused($focusedField, equals: .agentID)
