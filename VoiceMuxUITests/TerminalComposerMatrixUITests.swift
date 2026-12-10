@@ -205,11 +205,8 @@ extension VoiceMuxAppUITests {
             firstGuess.waitForExistence(timeout: 3),
             "tapping teh showed no spelling row in landscape: field \(field.frame) \(field.value ?? "")"
         )
-        // NEW (iOS 26.3): with the spelling row up in landscape the composer's top (87) is 3 pt under the title
-        // bar's foot (84), the pane's visible top, which the slide never lifts the cursor's row above: no row fits.
-        // The agent's bar folds away over the keyboard in landscape, so it is not what covers the row.
-        let noRoom = "NEW: landscape: the spelling row leaves no room for a row under the title bar"
-        check("spelling_row_landscape", mark, composerOpen: true, keyboardUp: true, known: [.cursorVisible: noRoom])
+        // With the spelling row up in landscape no row fits under the title bar, so the pane slides up under it.
+        check("spelling_row_landscape", mark, composerOpen: true, keyboardUp: true)
 
         mark = layoutMark()
         field.typeText("x")

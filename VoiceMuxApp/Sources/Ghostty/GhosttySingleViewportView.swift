@@ -756,8 +756,13 @@ private final class GhosttyCompositeViewportContainerView: UIView,
             paneFrame: frame, terminalTop: bounds.minY, terminalBottom: bounds.maxY, cover: coverHeight
         )
         let scale = container.transform.a > 0 ? container.transform.a : 1
+        let hiddenTop = GhosttyPaneScrollGeometry.slideHiddenTop(
+            hiddenTop: cover.hiddenTop, visibleHeight: cover.visibleHeight, cover: cover.cover,
+            cellHeight: (projection.cellMetrics?.pointHeight ?? 0) * scale,
+            isLandscape: window.map { $0.bounds.width > $0.bounds.height } ?? false
+        )
         container.updateCover(
-            height: cover.cover / scale, visibleHeight: cover.visibleHeight / scale, hiddenTop: cover.hiddenTop / scale,
+            height: cover.cover / scale, visibleHeight: cover.visibleHeight / scale, hiddenTop: hiddenTop / scale,
             changedAt: coverChangedAt
         )
     }
