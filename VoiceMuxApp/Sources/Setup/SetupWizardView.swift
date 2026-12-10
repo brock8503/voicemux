@@ -65,6 +65,7 @@ struct SetupWizardView: View {
         }
         .padding(.horizontal, 20)
         .frame(minHeight: 44)
+        .disabled(run.isBusy)
     }
 
     private var currentPage: SetupPage {

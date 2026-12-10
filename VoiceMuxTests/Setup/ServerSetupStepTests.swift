@@ -59,6 +59,35 @@ final class ServerSetupStepTests: XCTestCase {
         XCTAssertFalse(model.isConnectionSetupInWizard)
     }
 
+    /// Saved, the server is still being checked: Continue waits, busy, until the check rows are in.
+    func testContinueWaitsForTheCheck() {
+        XCTAssertEqual(ServerSetupStep.primary(isSaved: false, isChecked: false, isConnecting: false), .connect(busy: false))
+        XCTAssertEqual(ServerSetupStep.primary(isSaved: false, isChecked: false, isConnecting: true), .connect(busy: true))
+        XCTAssertEqual(ServerSetupStep.primary(isSaved: true, isChecked: false, isConnecting: false), .continue(busy: true))
+        XCTAssertEqual(ServerSetupStep.primary(isSaved: true, isChecked: true, isConnecting: false), .continue(busy: false))
+    }
+
+    func testAKeyProblemClearsOnceTheFieldsChange() {
+        let (step, _) = makeStep()
+        step.begin()
+        step.requestInstall()
+        XCTAssertNotNil(step.keyProblem)
+        step.update { $0.host = "mac-mini.local" }
+        XCTAssertNil(step.keyProblem)
+    }
+
+    /// Settings keeps one step for its Server row: each focused run starts afresh.
+    func testClosingTheWizardResetsTheStepForTheNextRun() {
+        let (step, model) = makeStep()
+        step.begin()
+        step.requestInstall()
+        step.wizardClosed()
+        XCTAssertNil(step.keyProblem)
+        step.begin()
+        XCTAssertNotNil(model.connectionSetup)
+        XCTAssertTrue(model.isConnectionSetupInWizard)
+    }
+
     func testDoneSummaryNamesTheServer() {
         XCTAssertEqual(ServerSetupStep.summary(name: "mac-mini", host: "mac-mini.local"), "mac-mini over SSH")
         XCTAssertEqual(ServerSetupStep.summary(name: " ", host: "mac-mini.local"), "mac-mini.local over SSH")

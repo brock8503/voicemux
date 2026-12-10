@@ -52,6 +52,11 @@ enum SetupOutcome: String, Codable, Sendable {
     func doneSummary() -> String
 }
 
+/// A step that can be busy (saving, checking): while it is, the wizard doesn't close, go back or skip under it.
+@MainActor protocol SetupStepBusy {
+    var isBusy: Bool { get }
+}
+
 /// A step with work to undo when the wizard closes, such as a server it began adding and didn't save.
 @MainActor protocol SetupStepEnding {
     func wizardClosed()

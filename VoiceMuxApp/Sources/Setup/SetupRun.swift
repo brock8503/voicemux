@@ -96,6 +96,11 @@ import Observation
         outcomes[id] ?? progress.outcome(id)
     }
 
+    /// The step on screen is working; Back, Skip and Close wait for it.
+    var isBusy: Bool {
+        (currentStep as? SetupStepBusy)?.isBusy ?? false
+    }
+
     /// The step on screen, if a step is.
     var currentStep: (any SetupStep)? {
         guard case .step(let index, _) = position else { return nil }
@@ -120,7 +125,7 @@ import Observation
     }
 
     func back() {
-        guard case .step(let index, let page) = position else { return }
+        guard !isBusy, case .step(let index, let page) = position else { return }
         if page > 0 {
             move(to: .step(index: index, page: page - 1))
         } else if index > 0 {
@@ -135,6 +140,7 @@ import Observation
     }
 
     func skipStep() {
+        guard !isBusy else { return }
         conclude(.skipped)
     }
 
@@ -145,7 +151,7 @@ import Observation
     }
 
     func close() {
-        guard !isClosed else { return }
+        guard !isClosed, !isBusy else { return }
         isClosed = true
         for step in steps {
             (step as? SetupStepEnding)?.wizardClosed()

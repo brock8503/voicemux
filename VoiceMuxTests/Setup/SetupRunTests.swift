@@ -27,6 +27,29 @@ import XCTest
     func doneSummary() -> String { title }
 }
 
+@MainActor final class BusyFakeSetupStep: SetupStep, SetupStepBusy {
+    let id: SetupStepID
+    let pages: Int
+    var isBusy = false
+    let title = "Busy"
+    let settingsRowTitle = "Set up…"
+    var settingsBadge: String? { nil }
+    let canSkip = true
+
+    init(_ id: SetupStepID, pages: Int) {
+        self.id = id
+        self.pages = pages
+    }
+
+    func pageCount(in mode: SetupMode) -> Int { pages }
+
+    func page(at index: Int, in mode: SetupMode, actions: SetupPageActions) -> SetupPage {
+        SetupPage(identifier: "p", content: AnyView(EmptyView()), primary: SetupButton(title: "Next") {})
+    }
+
+    func doneSummary() -> String { title }
+}
+
 @MainActor
 final class SetupRunTests: XCTestCase {
     private var defaults: UserDefaults!
@@ -164,6 +187,23 @@ final class SetupRunTests: XCTestCase {
         let run = SetupRun(kind: .firstLaunch, steps: fullSteps(), progress: store, startingAt: .server)
         run.finishStep()
         XCTAssertEqual(run.position, .step(index: 2, page: 0))
+    }
+
+    /// While a step works (saving a server, say), the wizard can't close or move on under it.
+    func testABusyStepKeepsTheWizardFromClosingOrMovingOn() {
+        let busy = BusyFakeSetupStep(.server, pages: 2)
+        let run = SetupRun(kind: .again, steps: [busy] + Array(fullSteps().dropFirst()), progress: store, startingAt: .server)
+        run.next()
+        busy.isBusy = true
+        XCTAssertTrue(run.isBusy)
+        run.skipStep()
+        run.back()
+        run.close()
+        XCTAssertEqual(run.position, .step(index: 0, page: 1))
+        XCTAssertFalse(run.isClosed)
+        busy.isBusy = false
+        run.close()
+        XCTAssertTrue(run.isClosed)
     }
 
     func testPageActionsDriveTheRun() {

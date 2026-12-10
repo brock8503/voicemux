@@ -4,7 +4,7 @@ import SwiftUI
 /// Setup's step 1: a server over SSH. It drives the root model's own new-server setup, so validation, the key's
 /// storage and host-key trust are Add Server's, then checks the sign-in and looks for tmux. One page in the full
 /// wizard; three (where, key, check) as Settings' focused Server wizard.
-@Observable @MainActor final class ServerSetupStep: SetupStep, SetupServerProviding, SetupStepEnding {
+@Observable @MainActor final class ServerSetupStep: SetupStep, SetupServerProviding, SetupStepEnding, SetupStepBusy {
     let id = SetupStepID.server
     let title = "Server"
     let settingsRowTitle = "Set up a server…"
@@ -58,6 +58,19 @@ import SwiftUI
 
     var isSaved: Bool { connectedServerID != nil }
 
+    /// Saving, or checking what was saved.
+    var isBusy: Bool { isConnecting || (isSaved && check == nil) }
+
+    enum Primary: Equatable {
+        case connect(busy: Bool)
+        case `continue`(busy: Bool)
+    }
+
+    /// Connect until the server is saved; then Continue, busy until the check is in.
+    static func primary(isSaved: Bool, isChecked: Bool, isConnecting: Bool) -> Primary {
+        isSaved ? .continue(busy: !isChecked) : .connect(busy: isConnecting)
+    }
+
     var issue: Issue? {
         guard ownsSetup, let setup = model.connectionSetup else { return nil }
         return Self.issue(for: setup)
@@ -91,6 +104,7 @@ import SwiftUI
 
     func update(_ mutation: (inout TmuxConnectionDraft) -> Void) {
         guard ownsSetup else { return }
+        keyProblem = nil
         model.updateDraft(mutation)
     }
 
@@ -177,6 +191,7 @@ import SwiftUI
         guard ownsSetup, let setupSessionID else { return }
         do {
             let target = try model.publicKeyInstallTarget(for: draft)
+            keyProblem = nil
             installRequest = InstallRequest(draft: draft, target: target, setupSessionID: setupSessionID)
         } catch {
             keyProblem = "Fill in the host and user first."
@@ -189,10 +204,18 @@ import SwiftUI
         installResult = completion.success
     }
 
+    /// Cancels an unsaved server, then starts afresh: Settings keeps one step for its row, for each focused run.
     func wizardClosed() {
-        guard ownsSetup, !isSaved else { return }
-        model.cancelSetup()
+        if ownsSetup, !isSaved { model.cancelSetup() }
         setupSessionID = nil
+        isBlockedByAnotherSetup = false
+        check = nil
+        connectedServerID = nil
+        connectedServerName = nil
+        savedDraft = nil
+        keyProblem = nil
+        installRequest = nil
+        installResult = nil
     }
 
     // MARK: Pages
@@ -210,10 +233,11 @@ import SwiftUI
         case .key:
             primary = SetupButton(title: "Next", isEnabled: !isBlockedByAnotherSetup) { actions.next() }
         case .all, .check:
-            if isSaved {
-                primary = SetupButton(title: "Continue") { actions.finishStep() }
-            } else {
-                primary = SetupButton(title: "Connect", isEnabled: canConnect, isBusy: isConnecting) { [self] in
+            switch Self.primary(isSaved: isSaved, isChecked: check != nil, isConnecting: isConnecting) {
+            case .continue(let busy):
+                primary = SetupButton(title: "Continue", isBusy: busy) { actions.finishStep() }
+            case .connect(let busy):
+                primary = SetupButton(title: "Connect", isEnabled: canConnect, isBusy: busy) { [self] in
                     Task { await connect() }
                 }
             }
