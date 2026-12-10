@@ -390,6 +390,11 @@ struct SessionDiscoveryState: Equatable {
     }
 }
 
+/// A server id that isn't in the library, as when it was deleted meanwhile.
+enum SavedServerLookupError: Error, Equatable {
+    case notFound
+}
+
 /// Why a server's sessions couldn't be listed, for a reason that isn't tmux's or the host key's.
 enum ServerCheckFailure: Equatable, Sendable {
     /// Nothing answered at the server's address.
@@ -3021,6 +3026,17 @@ final class VoiceMuxRootModel: ObservableObject {
                 "workspaceID": workspace.id.uuidString,
             ]
         )
+    }
+
+    /// Runs `command` on a saved server over SSH with its saved credentials, as discovery connects, sending
+    /// `stdin`. The command and its output are the caller's to keep out of the logs.
+    func runSSHCommand(
+        onServer id: SavedServer.ID, command: String, stdin: Data?
+    ) async throws -> VoiceMuxSSHExecResult {
+        guard let server = library.server(id: id) else { throw SavedServerLookupError.notFound }
+        let sshAuth = try await resolveSSHAuth(for: server)
+        let target = target(server: server, workspace: SavedWorkspace(serverID: server.id, sessionName: ""), sshAuth: sshAuth)
+        return try await dependencies.runSSHCommand(for: target, command: command, stdin: stdin)
     }
 
     private func resolveSSHAuth(for server: SavedServer) async throws -> ResolvedSSHAuth {

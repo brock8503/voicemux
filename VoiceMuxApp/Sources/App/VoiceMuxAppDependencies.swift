@@ -97,6 +97,16 @@ struct VoiceMuxAppDependencies: Sendable {
     ) async throws -> Bool
     private let shellHistoryReader: ShellHistoryReader
     private let tmuxVersionReader: TmuxVersionReader
+    private let sshCommandRunner: SSHCommandRunner
+
+    /// Runs one command on a server, with `stdin`, and returns its exit status and output.
+    typealias SSHCommandRunner = @Sendable (
+        _ target: SessionTarget,
+        _ trustedHostStore: TrustedHostStore,
+        _ sshRootService: VoiceMuxSSHRootService,
+        _ command: String,
+        _ stdin: Data?
+    ) async throws -> VoiceMuxSSHExecResult
 
     /// Reads a shell's history file on a server.
     /// The version `executable -V` reports on the target's server, or nil when it says nothing VoiceMux reads.
@@ -167,6 +177,7 @@ struct VoiceMuxAppDependencies: Sendable {
         ) async throws -> Bool = VoiceMuxAppDependencies.liveDebugConnectionSeeder,
         shellHistoryReader: @escaping ShellHistoryReader = VoiceMuxAppDependencies.liveShellHistoryReader,
         tmuxVersionReader: @escaping TmuxVersionReader = VoiceMuxAppDependencies.liveTmuxVersionReader,
+        sshCommandRunner: @escaping SSHCommandRunner = VoiceMuxAppDependencies.liveSSHCommandRunner,
         tmuxConfigCache: any TmuxConfigCacheStore = InMemoryTmuxConfigCacheStore(),
         defaultZoomMultipaneWindows: Bool = false,
         agentCredentialStore: any AgentCredentialStore,
@@ -215,6 +226,7 @@ struct VoiceMuxAppDependencies: Sendable {
         self.debugConnectionSeeder = debugConnectionSeeder
         self.shellHistoryReader = shellHistoryReader
         self.tmuxVersionReader = tmuxVersionReader
+        self.sshCommandRunner = sshCommandRunner
         self.tmuxConfigCache = tmuxConfigCache
         self.defaultZoomMultipaneWindows = defaultZoomMultipaneWindows
         self.agentCredentialStore = agentCredentialStore
@@ -394,6 +406,11 @@ struct VoiceMuxAppDependencies: Sendable {
     /// The tmux version `executable -V` reports on the target's server.
     func readTmuxVersion(for target: SessionTarget, executable: String) async throws -> String? {
         try await tmuxVersionReader(target, trustedHostStore, sshRootService, executable)
+    }
+
+    /// Runs `command` on the target's server over SSH, sending `stdin`.
+    func runSSHCommand(for target: SessionTarget, command: String, stdin: Data?) async throws -> VoiceMuxSSHExecResult {
+        try await sshCommandRunner(target, trustedHostStore, sshRootService, command, stdin)
     }
 
     func closeIdleSSHConnections(forServerID serverID: SavedServer.ID) {
@@ -608,6 +625,22 @@ struct VoiceMuxAppDependencies: Sendable {
             guard result.exitStatus == 0 else {
                 throw SSHAccessVerificationError.commandFailed(status: result.exitStatus)
             }
+        }
+    }
+
+    private static func liveSSHCommandRunner(
+        target: SessionTarget,
+        trustedHostStore: TrustedHostStore,
+        sshRootService: VoiceMuxSSHRootService,
+        command: String,
+        stdin: Data?
+    ) async throws -> VoiceMuxSSHExecResult {
+        try await withClaimedSSHRoot(
+            for: target,
+            trustedHostStore: trustedHostStore,
+            sshRootService: sshRootService
+        ) { claimedRoot, _, trace in
+            try await VoiceMuxSSHExecSession.run(using: claimedRoot, command: command, stdin: stdin, trace: trace)
         }
     }
 
@@ -924,6 +957,8 @@ struct VoiceMuxAppDependencies: Sendable {
             tmuxVersionReader: { _, _, _, _ in
                 VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_TMUX_MISSING"] == "1" ? nil : "3.5a"
             },
+            // UI tests reach no real server; setup's tmux plugin step uses its own fake.
+            sshCommandRunner: { _, _, _, _, _ in throw SSHAccessVerificationError.commandFailed(status: 127) },
             tmuxConfigCache: InMemoryTmuxConfigCacheStore(),
             defaultZoomMultipaneWindows: defaultZoomMultipaneWindows,
             agentCredentialStore: scriptedAgent?.store ?? InMemoryAgentCredentialStore(),
