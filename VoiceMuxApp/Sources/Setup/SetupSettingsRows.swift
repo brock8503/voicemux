@@ -32,14 +32,16 @@ struct SetupRunAgainRow: View {
 /// The top of a Settings group: its focused wizard, with the step's badge ("not set up", "installed").
 struct SetupGroupRow: View {
     let focus: SetupFocus
-    let title: String
-    let badge: String?
+    let step: any SetupStep
     let onOpen: () -> Void
+
+    /// Read as the row draws, so it follows the step's state.
+    var title: String { step.settingsRowTitle }
+    var badge: String? { step.settingsBadge }
 
     init(focus: SetupFocus, step: any SetupStep, onOpen: @escaping () -> Void) {
         self.focus = focus
-        title = step.settingsRowTitle
-        badge = step.settingsBadge
+        self.step = step
         self.onOpen = onOpen
     }
 

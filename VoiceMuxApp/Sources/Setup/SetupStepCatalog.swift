@@ -26,9 +26,11 @@ enum SetupStepCatalog {
         SetupStepID.fullOrder.map { makeStep($0, context: context) }
     }
 
-    /// The run a group's Settings row starts.
-    @MainActor static func focusedRun(_ focus: SetupFocus, context: SetupContext) -> SetupRun {
-        SetupRun(kind: .focused(focus), steps: [makeStep(focus.stepID, context: context)], progress: .current)
+    /// The run a group's Settings row starts, with the step the row shows, or a new one.
+    @MainActor static func focusedRun(
+        _ focus: SetupFocus, step: (any SetupStep)? = nil, context: SetupContext
+    ) -> SetupRun {
+        SetupRun(kind: .focused(focus), steps: [step ?? makeStep(focus.stepID, context: context)], progress: .current)
     }
 
     /// The run Settings' "Run setup again" starts: the full wizard from step 1, without Welcome.

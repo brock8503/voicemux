@@ -2677,6 +2677,8 @@ private struct TerminalSettingsView: View {
     @State private var lastExportSummary = ""
     /// A wizard started from here: Settings presents its own, so it shows over Settings' sheet too.
     @State private var setupRun: SetupRun?
+    /// Each group's focused-setup step, made as Settings first shows.
+    @State private var setupSteps: [SetupFocus: any SetupStep] = [:]
 
     private struct ExportedLogs: Identifiable {
         let url: URL
@@ -2848,9 +2850,13 @@ private struct TerminalSettingsView: View {
         SetupContext(model: model, shortcutStore: shortcutStore, environment: VoiceMuxProcessEnvironment.current)
     }
 
+    /// A group's row, once its step is made: made once per Settings, not on every redraw.
+    @ViewBuilder
     private func setupGroupRow(_ focus: SetupFocus) -> some View {
-        SetupGroupRow(focus: focus, step: SetupStepCatalog.makeStep(focus.stepID, context: setupContext)) {
-            setupRun = SetupStepCatalog.focusedRun(focus, context: setupContext)
+        if let step = setupSteps[focus] {
+            SetupGroupRow(focus: focus, step: step) {
+                setupRun = SetupStepCatalog.focusedRun(focus, step: step, context: setupContext)
+            }
         }
     }
 
@@ -3297,6 +3303,12 @@ private struct TerminalSettingsView: View {
         // On the form, like the share sheet below, and here rather than in the shell, so it shows over Settings'
         // own sheet too.
         .setupWizard($setupRun, context: setupContext, onOpenServer: { _ in setupRun = nil })
+        .onAppear {
+            guard setupSteps.isEmpty else { return }
+            for focus in SetupFocus.allCases {
+                setupSteps[focus] = SetupStepCatalog.makeStep(focus.stepID, context: setupContext)
+            }
+        }
         // On the form, not a row: content inside a list can be torn down, and its sheet with it.
         .sheet(item: $exportedLogs) { logs in
             VoiceMuxShareSheet(url: logs.url)
