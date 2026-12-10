@@ -81,6 +81,9 @@ struct SetupPage {
     var primary: SetupButton
     /// The link under the primary button ("Skip voice", "Not now"), or nil.
     var secondary: SetupButton?
+    /// The content scrolls itself, a Form: the shell lays it full-bleed under the bar, without its own scroll view
+    /// and margins. The buttons stay pinned under it either way.
+    var scrollsItself = false
 }
 
 /// What a page can ask of the shell.

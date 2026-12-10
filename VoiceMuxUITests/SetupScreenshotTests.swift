@@ -351,6 +351,18 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
         }
     }
 
+    /// The header at the largest text: the full wizard's "Setup · 4 of 6" and a focused wizard's long step name.
+    func testHeaderAtTheLargestText() throws {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        defer { app.launchArguments.removeAll() }
+        try capture("header-largest-text", theme: .dracula, environment: ["VOICEMUX_UI_TEST_SETUP_START": "appearance"]) {
+            self.waitFor("setup.page.appearance.look")
+        }
+        try capture("header-focused-largest-text", theme: .dracula, environment: ["VOICEMUX_UI_TEST_SETUP_FOCUSED": "keyboard"]) {
+            self.waitFor("setup.page.keyboard.keys")
+        }
+    }
+
     /// Walks a focused wizard's pages, writing each.
     private func captureFocusedPages(_ focus: String, _ screens: [(name: String, page: String)]) throws {
         for (index, screen) in screens.enumerated() {

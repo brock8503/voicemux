@@ -91,8 +91,10 @@ final class SetupRunTests: XCTestCase {
         let run = SetupRun(kind: .firstLaunch, steps: fullSteps(), progress: store)
         run.start()
         XCTAssertEqual(run.headerTitle, "Setup · 1 of 6")
-        XCTAssertEqual(run.progressDashes.filled, 1)
-        XCTAssertEqual(run.progressDashes.total, 6)
+        XCTAssertEqual(run.navigationTitle, "Setup")
+        XCTAssertEqual(run.stepCount, "1 of 6")
+        XCTAssertEqual(run.progressDots?.count, 6)
+        XCTAssertEqual(run.progressDots?.current, 0)
 
         for _ in 0..<4 { run.finishStep() }
         XCTAssertEqual(run.headerTitle, "Setup · 5 of 6")
@@ -100,13 +102,15 @@ final class SetupRunTests: XCTestCase {
         run.finishStep()
         XCTAssertEqual(run.position, .done)
         XCTAssertEqual(run.headerTitle, "Setup · 6 of 6")
-        XCTAssertEqual(run.progressDashes.filled, 6)
+        XCTAssertEqual(run.stepCount, "6 of 6")
+        XCTAssertEqual(run.progressDots?.current, 5)
     }
 
     func testWelcomeHasNoHeaderOrSkip() {
         let run = SetupRun(kind: .firstLaunch, steps: fullSteps(), progress: store)
         XCTAssertEqual(run.position, .welcome)
         XCTAssertNil(run.headerTitle)
+        XCTAssertNil(run.navigationTitle, "Welcome shows a bar")
         XCTAssertFalse(run.showsSkip)
         XCTAssertEqual(run.leadingControl, .none)
     }
@@ -155,7 +159,9 @@ final class SetupRunTests: XCTestCase {
             kind: .focused(.voice), steps: [FakeSetupStep(.voice, title: "Voice", pages: 3)], progress: store
         )
         XCTAssertEqual(run.headerTitle, "Voice · 1 of 3")
-        XCTAssertEqual(run.progressDashes.total, 3)
+        XCTAssertEqual(run.navigationTitle, "Voice")
+        XCTAssertEqual(run.stepCount, "1 of 3")
+        XCTAssertEqual(run.progressDots?.count, 3)
         XCTAssertEqual(run.leadingControl, .close)
         run.next()
         XCTAssertEqual(run.headerTitle, "Voice · 2 of 3")

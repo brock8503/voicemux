@@ -1,71 +1,100 @@
 import SwiftUI
 
-/// The wizard: the header (Back or Close, "Setup · N of 6", the dashes, Skip), the page, and the primary button and
-/// secondary link pinned under it. Welcome and Done are its own pages; every other page comes from a step.
+/// The wizard: a navigation bar (Back or Close, the title with the key toolbar's page dots under it, Skip), the page, and the primary
+/// button and secondary link pinned under it. Welcome, which has no bar, and Done are its own pages; every other page
+/// comes from a step. The stack lets a page push, as Settings' rows do.
 struct SetupWizardView: View {
     let run: SetupRun
     let context: SetupContext
     let onOpenServer: (SavedServer.ID) -> Void
 
     var body: some View {
-        let page = currentPage
-        VStack(spacing: 0) {
-            if run.headerTitle != nil {
-                header
-            }
+        NavigationStack {
+            let page = currentPage
+            content(of: page)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    SetupButtons(primary: page.primary, secondary: page.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(VoiceMuxAppPalette.background, ignoresSafeAreaEdges: .all)
+                .navigationTitle(run.navigationTitle ?? "")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { barItems }
+                .toolbar(run.navigationTitle == nil ? .hidden : .visible, for: .navigationBar)
+        }
+        .tint(VoiceMuxAccent.fill)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("setup.wizard")
+    }
+
+    @ViewBuilder
+    private func content(of page: SetupPage) -> some View {
+        if page.scrollsItself {
+            page.content
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier(page.identifier)
+        } else {
             ScrollView {
                 page.content
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 24)
-                    .padding(.top, run.headerTitle == nil ? 48 : 20)
+                    .padding(.top, run.navigationTitle == nil ? 48 : 20)
                     .padding(.bottom, 24)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier(page.identifier)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            SetupButtons(primary: page.primary, secondary: page.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(VoiceMuxAppPalette.background, ignoresSafeAreaEdges: .all)
-        .tint(VoiceMuxAccent.fill)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("setup.wizard")
     }
 
-    private var header: some View {
-        HStack(spacing: 12) {
-            switch run.leadingControl {
-            case .back:
+    @ToolbarContentBuilder
+    private var barItems: some ToolbarContent {
+        switch run.leadingControl {
+        case .back:
+            ToolbarItem(placement: .topBarLeading) {
                 Button(action: run.back) {
                     Image(systemName: "chevron.backward")
-                        .font(.system(.body, weight: .semibold))
-                        .frame(minWidth: 28, minHeight: 44)
                 }
                 .accessibilityLabel("Back")
                 .accessibilityIdentifier("setup.back")
-            case .close:
-                Button("Close", action: run.close)
-                    .accessibilityIdentifier("setup.close")
-            case .none:
-                EmptyView()
+                .disabled(run.isBusy)
             }
-            Text(run.headerTitle ?? "")
-                .font(VoiceMuxFont.font(.subheadline))
-                .foregroundStyle(.secondary)
+        case .close:
+            ToolbarItem(placement: .cancellationAction) {
+                Button(action: run.close) {
+                    Image(systemName: "xmark")
+                }
+                .accessibilityLabel("Close")
+                .accessibilityIdentifier("setup.close")
+                .disabled(run.isBusy)
+            }
+        case .none:
+            ToolbarItem(placement: .topBarLeading) { EmptyView() }
+        }
+        if let title = run.navigationTitle, let dots = run.progressDots {
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 5) {
+                    Text(title)
+                        .font(VoiceMuxFont.headline)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    VoiceMuxPageDots(count: dots.count, current: dots.current)
+                }
+                // Capped where the system's own bar titles stop growing, so the bar keeps its height.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(run.headerTitle ?? title)
+                .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("setup.header")
-            SetupProgressDashes(filled: run.progressDashes.filled, total: run.progressDashes.total)
-                .frame(maxWidth: .infinity)
-            if run.showsSkip {
-                Button("Skip", action: run.skipStep)
-                    .font(VoiceMuxFont.font(.subheadline))
-                    .accessibilityIdentifier("setup.skip")
             }
         }
-        .padding(.horizontal, 20)
-        .frame(minHeight: 44)
-        .disabled(run.isBusy)
+        if run.showsSkip {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Skip", action: run.skipStep)
+                    .accessibilityIdentifier("setup.skip")
+                    .disabled(run.isBusy)
+            }
+        }
     }
 
     private var currentPage: SetupPage {
@@ -82,26 +111,6 @@ struct SetupWizardView: View {
         case .done:
             SetupDonePage.page(run: run, onOpenServer: onOpenServer)
         }
-    }
-}
-
-/// One dash per numbered position, those reached in the accent.
-private struct SetupProgressDashes: View {
-    let filled: Int
-    let total: Int
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(0..<total, id: \.self) { index in
-                Capsule()
-                    .fill(index < filled ? AnyShapeStyle(VoiceMuxAccent.fill) : AnyShapeStyle(VoiceMuxAppPalette.separator))
-                    .frame(width: 16, height: 4)
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Progress")
-        .accessibilityValue("\(filled) of \(total)")
-        .accessibilityIdentifier("setup.progress")
     }
 }
 

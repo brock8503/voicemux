@@ -54,15 +54,26 @@ import Observation
     /// The full wizard numbers its steps and then Done: 6 with five steps.
     private var fullTotal: Int { steps.count + 1 }
 
-    /// "Setup · 2 of 6", "Voice · 2 of 3"; nil on Welcome.
-    var headerTitle: String? {
-        guard let dashes = numbered else { return nil }
-        let name = isFocused ? steps.first?.title ?? "Setup" : "Setup"
-        return "\(name) · \(dashes.filled) of \(dashes.total)"
+    /// The bar's title: "Setup", or a focused wizard's step name; nil on Welcome, which has no bar.
+    var navigationTitle: String? {
+        guard numbered != nil else { return nil }
+        return isFocused ? steps.first?.title ?? "Setup" : "Setup"
     }
 
-    var progressDashes: (filled: Int, total: Int) {
-        numbered ?? (0, isFocused ? pageCount(of: 0) : fullTotal)
+    /// "2 of 6": what the bar's dots show, for VoiceOver; nil on Welcome.
+    var stepCount: String? {
+        numbered.map { "\($0.filled) of \($0.total)" }
+    }
+
+    /// The bar's dots: one per numbered position, the current one lit; nil on Welcome.
+    var progressDots: (count: Int, current: Int)? {
+        numbered.map { ($0.total, $0.filled - 1) }
+    }
+
+    /// "Setup · 2 of 6", "Voice · 2 of 3": the title and the count together; nil on Welcome.
+    var headerTitle: String? {
+        guard let navigationTitle, let stepCount else { return nil }
+        return "\(navigationTitle) · \(stepCount)"
     }
 
     private var numbered: (filled: Int, total: Int)? {
