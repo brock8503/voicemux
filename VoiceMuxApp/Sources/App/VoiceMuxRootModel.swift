@@ -993,7 +993,8 @@ final class VoiceMuxRootModel: ObservableObject {
             },
             sshConnectionPrewarmer: { target in
                 await dependencies.prewarmSSHConnection(for: target)
-            }
+            },
+            logger: logger
         )
         self.terminalScreenModelFactory = terminalScreenModelFactory ?? Self.makeDefaultTerminalScreenModel
         let agentSource = AgentSessionSource()

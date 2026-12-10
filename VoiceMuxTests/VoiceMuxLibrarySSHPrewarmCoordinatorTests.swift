@@ -109,6 +109,36 @@ final class VoiceMuxLibrarySSHPrewarmCoordinatorTests: XCTestCase {
         )
     }
 
+    /// A prewarm that fails logs the server by its id: never its display name (often its host) or its host.
+    func testAFailedPrewarmLogsTheServerByItsIDNotItsName() async {
+        let server = makePrewarmCoordinatorServer(displayName: "build-box.tail1234")
+        let workspace = makePrewarmCoordinatorWorkspace(serverID: server.id, sessionName: "base")
+        let snapshot = ConnectionLibrarySnapshot(servers: [server], workspaces: [workspace])
+        let log = TestLogSink()
+        let coordinator = VoiceMuxLibrarySSHPrewarmCoordinator(
+            limit: 3,
+            authResolver: { _, _ in throw URLError(.cannotConnectToHost) },
+            sshConnectionPrewarmer: { _ in },
+            logger: log.logger
+        )
+
+        coordinator.schedule(
+            snapshot: snapshot,
+            activeServerIDs: [],
+            terminalSettings: { _ in .default },
+            currentContext: { nil },
+            onEligibleTarget: { _ in }
+        )
+
+        let didFail = await waitForLibraryPrewarm { !log.lines("library.prewarmFailed").isEmpty }
+        XCTAssertTrue(didFail, "\(log.lines)")
+        let line = log.lines("library.prewarmFailed").joined(separator: "\n")
+        XCTAssertTrue(line.contains(" server_id=\(server.id.uuidString)"), line)
+        for secret in ["build-box", server.host] {
+            XCTAssertFalse(line.contains(secret), "\(secret) in \(line)")
+        }
+    }
+
     func testScheduleWithNoCandidatesCancelsExistingTask() async {
         let server = makePrewarmCoordinatorServer(displayName: "Build")
         let workspace = makePrewarmCoordinatorWorkspace(serverID: server.id, sessionName: "base")

@@ -23,17 +23,20 @@ final class VoiceMuxLibrarySSHPrewarmCoordinator {
     private let limit: Int
     private let authResolver: AuthResolver
     private let sshConnectionPrewarmer: SSHConnectionPrewarmer
+    private let logger: VoiceMuxLogger
     private var task: Task<Void, Never>?
     private var generation: UInt64 = 0
 
     init(
         limit: Int,
         authResolver: @escaping AuthResolver,
-        sshConnectionPrewarmer: @escaping SSHConnectionPrewarmer
+        sshConnectionPrewarmer: @escaping SSHConnectionPrewarmer,
+        logger: VoiceMuxLogger = .shared
     ) {
         self.limit = limit
         self.authResolver = authResolver
         self.sshConnectionPrewarmer = sshConnectionPrewarmer
+        self.logger = logger
     }
 
     deinit {
@@ -61,6 +64,7 @@ final class VoiceMuxLibrarySSHPrewarmCoordinator {
         let capturedGeneration = generation
         let authResolver = authResolver
         let sshConnectionPrewarmer = sshConnectionPrewarmer
+        let logger = logger
         task = Task.detached(priority: .utility) { [weak self] in
             GhosttyRuntimeTrace.latency("library.prewarm scheduled count=\(candidates.count)")
             for candidate in candidates {
@@ -99,7 +103,10 @@ final class VoiceMuxLibrarySSHPrewarmCoordinator {
                 } catch is CancellationError {
                     return
                 } catch {
-                    VoiceMuxLog.warning(.ssh, "library.prewarmFailed", ["server": candidate.server.displayName], error: error)
+                    logger.log(
+                        .warning, .ssh, "library.prewarmFailed",
+                        ["server_id": candidate.server.id.uuidString], error: error
+                    )
                 }
             }
         }
