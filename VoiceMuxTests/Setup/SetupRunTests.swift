@@ -150,6 +150,22 @@ final class SetupRunTests: XCTestCase {
         XCTAssertEqual(run.headerTitle, "Setup · 3 of 6")
     }
 
+    func testAFirstRunMarksItselfStarted() {
+        XCTAssertFalse(store.isFirstRunStarted)
+        _ = SetupRun(kind: .again, steps: fullSteps(), progress: store, startingAt: .server)
+        XCTAssertFalse(store.isFirstRunStarted)
+        _ = SetupRun(kind: .firstLaunch, steps: fullSteps(), progress: store)
+        XCTAssertTrue(store.isFirstRunStarted)
+    }
+
+    /// A resumed first run doesn't stop at a step that already has an outcome, from a focused run in between.
+    func testAResumedFirstRunPassesStepsAlreadyConcluded() {
+        store.record(.done, for: .voice)
+        let run = SetupRun(kind: .firstLaunch, steps: fullSteps(), progress: store, startingAt: .server)
+        run.finishStep()
+        XCTAssertEqual(run.position, .step(index: 2, page: 0))
+    }
+
     func testPageActionsDriveTheRun() {
         let run = SetupRun(kind: .again, steps: fullSteps(pages: [2, 1, 1, 1, 1]), progress: store, startingAt: .server)
         let actions = run.actions()

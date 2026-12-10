@@ -772,7 +772,8 @@ private struct VoiceMuxWorkspaceShell: View {
         SetupPriorUse.markLaunched(defaults: .standard)
         let start = SetupLaunchPolicy.start(
             environment: environment, isFirstRunFinished: progress.isFirstRunFinished,
-            hasServers: !model.library.servers.isEmpty, hasPriorUse: hasPriorUse, outcomes: progress.outcomes
+            isFirstRunStarted: progress.isFirstRunStarted, hasServers: !model.library.servers.isEmpty,
+            hasPriorUse: hasPriorUse, outcomes: progress.outcomes
         )
         switch start {
         case .welcome:

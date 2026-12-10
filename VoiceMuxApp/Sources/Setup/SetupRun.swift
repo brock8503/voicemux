@@ -41,6 +41,7 @@ import Observation
         } else {
             position = .step(index: startingAt.flatMap { id in steps.firstIndex { $0.id == id } } ?? 0, page: 0)
         }
+        if kind == .firstLaunch { progress.isFirstRunStarted = true }
         VoiceMuxLog.info(.ui, "setup.shown", ["kind": Self.label(kind), "at": positionLabel])
     }
 
@@ -163,10 +164,14 @@ import Observation
         outcomes[id] = outcome
         progress.record(outcome, for: id)
         VoiceMuxLog.info(.settings, "setup.step", ["step": id.rawValue, "outcome": outcome.rawValue])
+        // A first run carried on from an earlier launch passes steps that already have an outcome.
+        let next = steps.indices.dropFirst(index + 1).first { later in
+            kind != .firstLaunch || progress.outcome(steps[later].id) == nil
+        }
         if isFocused {
             close()
-        } else if index + 1 < steps.count {
-            move(to: .step(index: index + 1, page: 0))
+        } else if let next {
+            move(to: .step(index: next, page: 0))
         } else {
             progress.isFirstRunFinished = true
             move(to: .done)

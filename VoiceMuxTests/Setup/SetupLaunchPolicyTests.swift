@@ -6,12 +6,13 @@ final class SetupLaunchPolicyTests: XCTestCase {
     private func start(
         environment: [String: String] = [:],
         finished: Bool = false,
+        started: Bool = false,
         hasServers: Bool = false,
         hasPriorUse: Bool = false,
         outcomes: [SetupStepID: SetupOutcome] = [:]
     ) -> SetupLaunchPolicy.Start? {
         SetupLaunchPolicy.start(
-            environment: environment, isFirstRunFinished: finished, hasServers: hasServers,
+            environment: environment, isFirstRunFinished: finished, isFirstRunStarted: started, hasServers: hasServers,
             hasPriorUse: hasPriorUse, outcomes: outcomes
         )
     }
@@ -30,6 +31,14 @@ final class SetupLaunchPolicyTests: XCTestCase {
 
     func testResumesAtTheFirstStepWithoutAnOutcome() {
         XCTAssertEqual(start(hasPriorUse: true, outcomes: [.server: .done, .voice: .skipped]), .step(.tour))
+    }
+
+    /// Killed on Welcome, or in step 1 after it saved a server: launching again carries on with the first run, whatever
+    /// this launch's own marker or the new server says.
+    func testAFirstRunCutShortBeforeAnyOutcomeResumes() {
+        XCTAssertEqual(start(started: true, hasPriorUse: true), .welcome)
+        XCTAssertEqual(start(started: true, hasServers: true, hasPriorUse: true), .welcome)
+        XCTAssertEqual(start(started: true, hasServers: true, outcomes: [.server: .done]), .step(.voice))
     }
 
     func testAFirstRunWithEveryOutcomeShowsNothing() {
@@ -93,14 +102,17 @@ final class SetupLaunchPolicyTests: XCTestCase {
         }
 
         XCTAssertFalse(detect())
-        for name in ["terminal-settings.json", "servers.json", "ssh-identities.json", "shortcuts.json",
-                     "trusted-hosts.json"] {
+        for name in ["terminal-settings.json", "servers.json", "ssh-identities.json", "trusted-hosts.json"] {
             let file = root.appendingPathComponent(name)
             try Data("{}".utf8).write(to: file)
             XCTAssertTrue(detect(), name)
             try fileManager.removeItem(at: file)
         }
         XCTAssertFalse(detect())
+
+        // Every launch writes the starter shortcuts, a fresh install's first too.
+        try Data("{}".utf8).write(to: root.appendingPathComponent("shortcuts.json"))
+        XCTAssertFalse(detect(), "shortcuts.json counted as use")
 
         try fileManager.createDirectory(at: history.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("[]".utf8).write(to: history)

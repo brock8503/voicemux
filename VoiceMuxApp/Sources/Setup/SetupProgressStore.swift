@@ -3,6 +3,7 @@ import Foundation
 /// What setup has done, kept across launches: whether the first run is over, and each step's last outcome.
 @MainActor final class SetupProgressStore {
     static let firstRunFinishedKey = "setup.firstRun.finished"
+    static let firstRunStartedKey = "setup.firstRun.started"
     static let uiTestingSuiteName = "io.github.brock8503.voicemux.uitesting.setup"
 
     private let defaults: UserDefaults
@@ -14,6 +15,12 @@ import Foundation
     var isFirstRunFinished: Bool {
         get { defaults.bool(forKey: Self.firstRunFinishedKey) }
         set { defaults.set(newValue, forKey: Self.firstRunFinishedKey) }
+    }
+
+    /// Set once the first run shows, so a launch after it was cut short carries on with it.
+    var isFirstRunStarted: Bool {
+        get { defaults.bool(forKey: Self.firstRunStartedKey) }
+        set { defaults.set(newValue, forKey: Self.firstRunStartedKey) }
     }
 
     func outcome(_ id: SetupStepID) -> SetupOutcome? {
