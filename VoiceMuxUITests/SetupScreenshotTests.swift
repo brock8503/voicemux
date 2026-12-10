@@ -300,6 +300,87 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
         return confirm
     }
 
+    // MARK: Tour, Make it yours, Terminal, Keyboard & Toolbar
+
+    private func swipePageUp(times: Int = 1) {
+        for _ in 0..<times {
+            app.scrollViews.firstMatch.swipeUp(velocity: .slow)
+        }
+    }
+
+    func testTour() throws {
+        let environment = ["VOICEMUX_UI_TEST_SETUP_START": "tour"]
+        try captureBeforeAnySession("tour-composer", environment: environment) {
+            self.waitFor("setup.page.tour.cards")
+        }
+        try captureBeforeAnySession("tour-agent-dots", environment: environment) {
+            self.waitFor("setup.page.tour.cards")
+            self.app.buttons["setup.tour.name.agentDots"].tap()
+        }
+    }
+
+    func testMakeItYours() throws {
+        let environment = ["VOICEMUX_UI_TEST_SETUP_START": "appearance"]
+        try captureBeforeAnySession("look", environment: environment) {
+            self.waitFor("setup.page.appearance.look")
+        }
+        try captureBeforeAnySession("look-bottom", environment: environment) {
+            self.waitFor("setup.page.appearance.look")
+            self.swipePageUp(times: 3)
+        }
+        try capture("look-latte-chosen", theme: .dracula, environment: environment) {
+            self.waitFor("setup.page.appearance.look")
+            self.swipePageUp()
+            self.app.descendants(matching: .any)["setup.theme.voicemuxLight"].firstMatch.tap()
+            self.swipePageUp(times: 2)
+            self.app.scrollViews.firstMatch.swipeDown(velocity: .slow)
+        }
+    }
+
+    func testMakeItYoursAtTheLargestText() throws {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        defer { app.launchArguments.removeAll() }
+        let environment = ["VOICEMUX_UI_TEST_SETUP_START": "appearance"]
+        try capture("look-largest-text", theme: .dracula, environment: environment) {
+            self.waitFor("setup.page.appearance.look")
+            self.swipePageUp(times: 2)
+        }
+        try capture("look-largest-text-bottom", theme: .dracula, environment: environment) {
+            self.waitFor("setup.page.appearance.look")
+            self.swipePageUp(times: 6)
+        }
+    }
+
+    /// Walks a focused wizard's pages, writing each.
+    private func captureFocusedPages(_ focus: String, _ screens: [(name: String, page: String)]) throws {
+        for (index, screen) in screens.enumerated() {
+            try captureBeforeAnySession(screen.name, environment: ["VOICEMUX_UI_TEST_SETUP_FOCUSED": focus]) {
+                self.waitFor(screens[0].page)
+                // Each tap waits for the page it brings, or a tap during the slide is lost.
+                for earlier in screens.prefix(index + 1).dropFirst() {
+                    self.app.buttons["setup.primary"].tap()
+                    self.waitFor(earlier.page)
+                }
+            }
+        }
+    }
+
+    func testTerminalWizard() throws {
+        try captureFocusedPages("terminal", [
+            ("terminal-theme", "setup.page.terminal.theme"),
+            ("terminal-text", "setup.page.terminal.text"),
+            ("terminal-screen", "setup.page.terminal.screen"),
+        ])
+    }
+
+    func testKeyboardWizard() throws {
+        try captureFocusedPages("keyboard", [
+            ("keyboard-keys", "setup.page.keyboard.keys"),
+            ("keyboard-composer", "setup.page.keyboard.composer"),
+            ("keyboard-menus", "setup.page.keyboard.menus"),
+        ])
+    }
+
     private func waitForPrimary(_ label: String) {
         let primary = app.buttons["setup.primary"]
         let deadline = Date().addingTimeInterval(5)
