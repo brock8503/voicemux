@@ -1,0 +1,96 @@
+import SwiftUI
+
+/// The theme's mini terminal: a small Ghostty surface drawing sample output in `settings`' theme and font size,
+/// redrawn as they change. Settings' Theme section and the setup wizard's live preview show it.
+struct TerminalMiniPreview: View {
+    @StateObject private var renderer = TerminalThemePreviewRenderer()
+    @Environment(\.displayScale) private var displayScale
+
+    let settings: TerminalSettings
+    /// "Preview" and the theme's name above it, as Settings shows it.
+    var showsCaption = true
+
+    private let previewHeight: CGFloat = 132
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if showsCaption {
+                caption
+            }
+
+            GeometryReader { proxy in
+                let pointSize = CGSize(
+                    width: max(proxy.size.width, 1),
+                    height: previewHeight
+                )
+
+                TerminalThemePreviewSurface(
+                    state: renderer.state,
+                    settings: settings
+                )
+                .task(id: renderTaskID(pointSize: pointSize)) {
+                    renderer.render(
+                        settings: settings,
+                        pointSize: pointSize,
+                        scale: displayScale
+                    )
+                }
+            }
+            .frame(height: previewHeight)
+        }
+    }
+
+    private var caption: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Preview")
+                .font(VoiceMuxFont.headline)
+
+            Spacer()
+
+            Text(settings.theme.displayName)
+                .font(VoiceMuxFont.subheadline)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+        }
+    }
+
+    private func renderTaskID(pointSize: CGSize) -> String {
+        [
+            settings.theme.id,
+            settings.fontSize.map { String($0) } ?? "default",
+            String(Int(pointSize.width.rounded(.down))),
+            String(Int(pointSize.height.rounded(.down))),
+            String(Int(displayScale.rounded(.toNearestOrAwayFromZero))),
+        ].joined(separator: ":")
+    }
+}
+
+private struct TerminalThemePreviewSurface: View {
+    let state: TerminalThemePreviewRenderer.State
+    let settings: TerminalSettings
+
+    var body: some View {
+        ZStack {
+            Color(uiColor: settings.theme.terminalBackgroundUIColor)
+
+            switch state {
+            case .idle:
+                ProgressView()
+                    .controlSize(.small)
+
+            case .ready(let content):
+                TerminalThemePreviewContentView(content: content)
+                    .id(ObjectIdentifier(content))
+
+            case .failed:
+                Label("Preview unavailable", systemImage: "exclamationmark.triangle")
+                    .font(VoiceMuxFont.caption)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(.primary.opacity(0.12), lineWidth: 1)
+        }
+    }
+}
