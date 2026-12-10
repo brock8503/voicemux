@@ -2201,6 +2201,50 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attachScreenshot(named: "toolbar-touch-targets")
     }
 
+    /// The keys' glass is only as wide as its keys, at the leading edge, in portrait and
+    /// landscape: the keys' widths, the gaps between them and the group's padding (compact keys are 40 points with
+    /// 1-point gaps and 3 points of padding, regular ones 44, 2 and 5).
+    func testToolbarKeyGroupHugsItsKeysAtTheLeadingEdge() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = "{}"
+        launchSeededSimulatorTerminal()
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+            XCUIDevice.shared.orientation = orientation
+            let group = app.otherElements["terminal.toolbar-key-group"]
+            XCTAssertTrue(group.waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            let keys = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'terminal.toolbar-key.'"))
+                .allElementsBoundByIndex
+            XCTAssertEqual(keys.count, 5, "the default keys")
+            // A middle key takes touches over its width and half of each gap: 41 compact, 46 regular.
+            let isCompact = keys[1].frame.width < 43.5
+            let (keyWidth, spacing, padding): (CGFloat, CGFloat, CGFloat) = isCompact ? (40, 1, 3) : (44, 2, 5)
+            let expected = keyWidth * 5 + spacing * 4 + padding * 2
+            XCTAssertEqual(group.frame.width, expected, accuracy: 1, "\(orientation.rawValue): the keys' glass doesn't hug them")
+            // At the leading edge: on screen, and well left of where a centred group would start.
+            let screen = app.windows.firstMatch.frame
+            XCTAssertGreaterThanOrEqual(group.frame.minX, screen.minX, "\(orientation.rawValue): the keys run off the screen")
+            XCTAssertLessThan(
+                group.frame.minX, screen.midX - expected / 2 - 40, "\(orientation.rawValue): the keys aren't at the leading edge"
+            )
+            attachScreenshot(named: "toolbar-key-group-\(orientation.rawValue)")
+        }
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    /// Keys too many for one page still take the room up to the composer and keyboard buttons, and page.
+    func testToolbarKeyGroupStretchesWhenItsKeysPage() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TOOLBAR_KEYS"] = Self.twoPagesOfToolbarKeys
+        launchSeededSimulatorTerminal()
+        let group = app.otherElements["terminal.toolbar-key-group"]
+        XCTAssertTrue(group.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.scrollViews["terminal.toolbar-keys"].waitForExistence(timeout: 5), "the keys don't page")
+        let composer = app.buttons["terminal.composer.toggle"].firstMatch
+        // The row's gap (6 or 10 points), less what the composer button's touch area reaches into it.
+        let gap = composer.frame.minX - group.frame.maxX
+        XCTAssertGreaterThanOrEqual(gap, -0.5, "the keys run under the composer button")
+        XCTAssertLessThanOrEqual(gap, 12, "the keys' glass stops \(gap) points short of the composer button")
+    }
+
     /// The first time the keys have a second page they glide toward it and back, or stay still under Reduce Motion
     /// (VOICEMUX_EXPECT_REDUCE_MOTION=1, with Reduce Motion set on the simulator beforehand).
     func testToolbarFirstTimeGlide() {

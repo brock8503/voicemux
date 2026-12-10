@@ -99,6 +99,18 @@ final class GhosttyPhoneChromeLayoutTests: XCTestCase {
     }
 
     /// A key draws its label, tmux's when tmux relabels it, and keeps its name for VoiceOver; an alias is its label.
+    /// The key group hugs its keys: their widths, the gaps between them and its padding either side.
+    func testKeyGroupIsOnlyAsWideAsItsKeys() {
+        let compact = GhosttyKeyboardChromeSizing.keyGroupNaturalWidth(
+            itemWidths: Array(repeating: 40, count: 5), spacing: 1, padding: 3
+        )
+        XCTAssertEqual(compact, 210)
+        let regular = GhosttyKeyboardChromeSizing.keyGroupNaturalWidth(itemWidths: [44, 128, 44], spacing: 2, padding: 5)
+        XCTAssertEqual(regular, 230)
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.keyGroupNaturalWidth(itemWidths: [44], spacing: 2, padding: 5), 54)
+        XCTAssertEqual(GhosttyKeyboardChromeSizing.keyGroupNaturalWidth(itemWidths: [], spacing: 2, padding: 5), 10)
+    }
+
     func testToolbarItemTitlesAndAccessibilityLabels() {
         let relabelled = item(.key(.escape), label: "⎋")
         XCTAssertEqual(relabelled.label, "⎋")

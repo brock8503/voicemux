@@ -111,6 +111,12 @@ enum GhosttyKeyboardChromeSizing {
         return pages
     }
 
+    /// The key group's width with nothing to spare: its items, the gaps between them and its padding either side.
+    /// The group is this wide when it fits; narrower, it takes the room it has and its keys page.
+    static func keyGroupNaturalWidth(itemWidths: [CGFloat], spacing: CGFloat, padding: CGFloat) -> CGFloat {
+        itemWidths.reduce(0, +) + spacing * CGFloat(max(0, itemWidths.count - 1)) + padding * 2
+    }
+
     /// The most characters of a text label a toolbar item grows to show; a longer one is cut short.
     static let toolbarLabelMaxCharacters = 16
     /// The gap between a menu's label and its chevron.
@@ -398,13 +404,15 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         standardSelectorRow
     }
 
-    /// The keys fill what the orb, composer and keyboard buttons leave; the navigation is in the top row.
+    /// The keys at the leading edge, only as wide as they are, and the orb, composer and keyboard buttons at the
+    /// trailing one; keys too many to fit fill the room between and page. The navigation is in the top row.
     private var standardSelectorRow: some View {
         HStack(spacing: isCompact ? 6 : 10) {
             terminalKeyControls
+            Spacer(minLength: 0)
             inputControls
         }
-        .frame(maxWidth: .infinity, alignment: .center)
+        .frame(maxWidth: .infinity)
     }
 
     private var composerSelectorRow: some View {
@@ -419,15 +427,17 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         if pages.count == 1 {
             controlGroup(horizontalPadding: 0) {
                 keyPage(pages[0])
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: keyGroupNaturalWidth)
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { updateKeyAreaWidth($0) }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("terminal.toolbar-key-group")
         } else {
             // The dots are part of the group's content, under the keys in its bottom padding: drawn outside the
             // glass, the glass container leaves them out.
             controlGroup(horizontalPadding: 0) {
                 pagedKeys(pages)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: keyGroupNaturalWidth)
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { updateKeyAreaWidth($0) }
                     // While a key on the page on show is armed the dots step aside, so its disc has the room.
                     .overlay(alignment: .bottom) {
@@ -439,6 +449,8 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
                             .animation(.easeOut(duration: 0.15), value: armedModifiers)
                     }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("terminal.toolbar-key-group")
             .task(id: isReadyForGlide) {
                 guard Self.playsFirstTimeGlide, isReadyForGlide, !pagesGlideShown else { return }
                 // A moment after the terminal settles in front, so the glide is seen rather than lost in the change.
@@ -480,15 +492,26 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         keyAreaWidth = width
     }
 
-    /// The toolbar's items in their order, regrouped into as many as the group's width holds: keys at their fixed
-    /// width, text labels as wide as they need.
-    private var displayedKeyPages: [DisplayedKeyPage] {
+    /// Each toolbar item's width: keys at their fixed width, text labels as wide as they need.
+    private var toolbarItemWidths: [CGFloat] {
         let keyWidth = toolbarKeyWidth
         let font = VoiceMuxFont.uiFixed(GhosttyKeyboardChromeSizing.keyLabelFontSize, weight: .semibold)
         let measure: (String) -> CGFloat = { ($0 as NSString).size(withAttributes: [.font: font]).width }
-        let widths = toolbarItems.map {
+        return toolbarItems.map {
             GhosttyKeyboardChromeSizing.toolbarItemWidth($0, keyWidth: keyWidth, measure: measure)
         }
+    }
+
+    /// The key group's widest: as wide as its keys when they fit, so the glass hugs them; narrower, they page.
+    private var keyGroupNaturalWidth: CGFloat {
+        GhosttyKeyboardChromeSizing.keyGroupNaturalWidth(
+            itemWidths: toolbarItemWidths, spacing: keySpacing, padding: groupPadding
+        )
+    }
+
+    /// The toolbar's items in their order, regrouped into as many as the group's width holds.
+    private var displayedKeyPages: [DisplayedKeyPage] {
+        let widths = toolbarItemWidths
         let width = keyAreaWidth > 0 ? keyAreaWidth - groupPadding * 2 : 0
         return GhosttyKeyboardChromeSizing.toolbarPages(itemWidths: widths, width: width, spacing: keySpacing)
             .map { range in
