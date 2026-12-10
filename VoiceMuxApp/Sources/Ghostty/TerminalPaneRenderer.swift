@@ -167,8 +167,9 @@ final class TerminalPaneRenderer {
               !hasPublishedFrame, isPreparing || (presented && sceneActive && view.window != nil),
               appliedDisplayMetrics == canonicalViewportMetrics,
               let dimensions = GhosttyIOSurfaceFrame.dimensions(in: layer),
-              dimensions.width == Int(canonicalViewportMetrics.pixelWidth),
-              dimensions.height == Int(canonicalViewportMetrics.pixelHeight)
+              let match = Self.firstFrameMatch(
+                  width: dimensions.width, height: dimensions.height, expected: canonicalViewportMetrics
+              )
         else { return }
         #if DEBUG
         if let delay = firstFrameDelayForTesting {
@@ -185,6 +186,14 @@ final class TerminalPaneRenderer {
             }
         }
         #endif
+        if match == .withinAPixel {
+            // A frame a pixel off is one the renderer floored from a fractional size in points: shown rather than
+            // left blank, and logged, as no layout should produce one.
+            VoiceMuxLog.info(.terminal, "pane.firstFrameNearSize", [
+                "pane": diagnosticName, "layer_frame": "\(dimensions.width)x\(dimensions.height)",
+                "expected": expectedFrameSize,
+            ])
+        }
         hasPublishedFrame = true
         firstFrameObservation = nil
         managedSurface?.finishRendererReplacement(isAvailable: true)
@@ -193,6 +202,23 @@ final class TerminalPaneRenderer {
         )
         updatePresentationReadiness()
         finishReplacement(.replaced)
+    }
+
+    enum FirstFrameMatch: Equatable {
+        case exact
+        case withinAPixel
+    }
+
+    /// Whether a published frame `width` by `height` pixels is the surface's first, at `expected`'s size: exactly,
+    /// or a pixel short or over on either side, which only rounding a fractional size in points gives (a row or a
+    /// column is many pixels). Nil for any other size, as a frame drawn for an earlier size is.
+    nonisolated static func firstFrameMatch(
+        width: Int, height: Int, expected: GhosttySurfaceDisplayMetrics
+    ) -> FirstFrameMatch? {
+        let dw = abs(width - Int(expected.pixelWidth))
+        let dh = abs(height - Int(expected.pixelHeight))
+        if dw == 0, dh == 0 { return .exact }
+        return dw <= 1 && dh <= 1 ? .withinAPixel : nil
     }
 
     /// Both initial presentation and renderer recovery wait only while this pane can be shown, or draws its
