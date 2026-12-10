@@ -931,6 +931,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// rests that far past its content (a bottom inset of the same height), so scrolling up first brings the slid
     /// rows back down, and scrolled up into history the surface is where the user put it.
     private var slide = GhosttyPaneSlide()
+    /// Set while `synchronizeSlide` lays the pane out at a slide it chose: the layout keeps that slide rather than
+    /// taking the frame's again.
+    private var isPlacingSlide = false
     /// With the tall screen (`TmuxClientSizePolicy`), the pane runs past the screen's bottom edge and the scroll view
     /// shows only the part above it, this high (`GhosttyPaneScrollGeometry.scrollWindowHeight`); nil when it shows
     /// the whole pane, as at today's size.
@@ -1112,9 +1115,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         coverVisibleHeight = visibleHeight
         coverHiddenTop = hiddenTop
         guard !isActiveViewportScrollInteraction else { return }
+        let previousSlide = slide
         let traveled = updateGridTravel()
         guard updateSlide() || traveled else { return }
-        synchronizeSlide()
+        synchronizeSlide(from: previousSlide)
     }
 
     /// The surface the container shows, if any.
@@ -1568,7 +1572,15 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             return
         }
 
-        updateSlide()
+        if !isPlacingSlide {
+            // A slide this change brings while the keyboard moves goes with the keyboard, from the rows' places at
+            // the slide before it, as one a frame or the cover brings does.
+            let previousSlide = slide
+            if updateSlide(), GhosttyKeyboardFrameTracker.shared.runningAnimation(at: CACurrentMediaTime()) != nil {
+                synchronizeSlide(from: previousSlide)
+                return
+            }
+        }
         withProgrammaticScrollSynchronization {
             synchronizeContentSize(contentSize)
             if scrollView.contentInset.bottom != slide.offset {
@@ -1918,13 +1930,22 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         // moves with the frame. Any other thread hops.
         rendererFrameObservation = layer.observe(\.contents, options: []) { _, _ in
             if Thread.isMainThread {
-                MainActor.assumeIsolated { owner.container?.rendererDidPublishFrame() }
+                MainActor.assumeIsolated { owner.container?.deliverPublishedFrame() }
             } else {
                 DispatchQueue.main.async {
-                    MainActor.assumeIsolated { owner.container?.rendererDidPublishFrame() }
+                    MainActor.assumeIsolated { owner.container?.deliverPublishedFrame() }
                 }
             }
         }
+    }
+
+    /// Hands a published frame to `rendererDidPublishFrame`, at once. A test replaces it to hold a frame until after
+    /// a change the frame shows has synchronized the pane, an order a frame whose contents reach main after its rows
+    /// gives them.
+    var publishedFrameHop: (_ frame: @escaping () -> Void) -> Void = { $0() }
+
+    private func deliverPublishedFrame() {
+        publishedFrameHop { [weak self] in self?.rendererDidPublishFrame() }
     }
 
     /// A new frame is on screen. Most frames leave its rows as they were, and change nothing here.
@@ -1958,22 +1979,33 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         guard data != lastFrameRowsData else { return }
         lastFrameRowsData = data
         guard !isActiveViewportScrollInteraction else { return }
+        let previousSlide = slide
         let traveled = updateGridTravel()
         guard updateSlide() || traveled else { return }
-        synchronizeSlide()
+        synchronizeSlide(from: previousSlide)
     }
 
     /// Shows a new slide. While the keyboard is still moving, the pane moves with it: the scroll view's offset, the
     /// surface and the pictures that stand in for it go to their new places on the keyboard's curve, for what is left
     /// of its move, rather than jumping there. Everything else is set at once, as is all of it when the keyboard isn't
-    /// moving.
-    private func synchronizeSlide() {
+    /// moving. The move starts from the places the frame on screen has at the `previous` slide: a frame that brought
+    /// rows output added is laid out for them first, so its rows start where the last frame showed theirs, rather
+    /// than at the last frame's places with the new rows in them (a step of those rows at the slide's start).
+    private func synchronizeSlide(from previous: GhosttyPaneSlide) {
+        let wasPlacingSlide = isPlacingSlide
+        isPlacingSlide = true
+        defer { isPlacingSlide = wasPlacingSlide }
+        let now = CACurrentMediaTime()
+        let move = GhosttyKeyboardFrameTracker.shared.runningAnimation(at: now)
+        if move != nil, previous != slide {
+            let next = slide
+            slide = previous
+            UIView.performWithoutAnimation { synchronizeFromSurface() }
+            slide = next
+        }
         let before = SlidePlaces(of: self)
         UIView.performWithoutAnimation { synchronizeFromSurface() }
-        let now = CACurrentMediaTime()
-        guard let move = GhosttyKeyboardFrameTracker.shared.runningAnimation(at: now),
-              let timing = GhosttySlideTiming(keyboard: move, now: now)
-        else { return }
+        guard let move, let timing = GhosttySlideTiming(keyboard: move, now: now) else { return }
         let after = SlidePlaces(of: self)
         guard after != before else { return }
         withProgrammaticScrollSynchronization {

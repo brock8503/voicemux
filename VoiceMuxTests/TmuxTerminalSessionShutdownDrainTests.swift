@@ -1589,6 +1589,123 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// Output that brings a new slide while the keyboard moves slides the pane with the keyboard from where the rows
+    /// are with the old slide: at the bottom of the history the output grew. Here the pane synchronizes with the
+    /// frame that shows the output already on the renderer's layer, before the frame itself comes (held, as a frame
+    /// whose contents reach main after its rows is): that synchronization brings the slide, and must move it with
+    /// the keyboard rather than set it in one step.
+    func testASlideASyncBringsAheadOfItsFrameMovesFromTheNewRowsAtTheOldSlide() async throws {
+        let result = try await slideWithOutput(holdingFrames: true)
+        XCTAssertEqual(result.moves.count, 1, "the slide moves with the keyboard: \(result.moves)")
+        XCTAssertEqual(
+            result.distance, Int(result.slide.rounded()),
+            "from the history's new bottom, by the slide alone: \(result.moves)"
+        )
+    }
+
+    /// The same with the frame bringing the slide, the order a frame whose rows and contents come in one step gives.
+    func testASlideAFrameBringsMovesFromTheNewRowsAtTheOldSlide() async throws {
+        let result = try await slideWithOutput(holdingFrames: false)
+        XCTAssertEqual(result.moves.count, 1, "the slide moves with the keyboard: \(result.moves)")
+        XCTAssertEqual(
+            result.distance, Int(result.slide.rounded()),
+            "from the history's new bottom, by the slide alone: \(result.moves)"
+        )
+    }
+
+    /// A pane with a few lines under a cover that leaves 12 rows in view, then, while the keyboard moves, output that
+    /// pushes rows into the history and the cursor under the cover. Gives the `pane.slideAnimated` lines logged, the
+    /// first one's distance and the slide the pane ends at. `holdingFrames` holds the frames from the pane until it
+    /// has synchronized with the one showing the output on the renderer's layer.
+    private func slideWithOutput(
+        holdingFrames: Bool
+    ) async throws -> (moves: [Substring], distance: Int?, slide: CGFloat) {
+        let settings = VoiceMuxLogSettings.shared
+        let wasDetailed = settings.isDetailed
+        settings.setDetailed(true)
+        defer { settings.setDetailed(wasDetailed) }
+        let fixture = try await makeNativeFixture()
+        defer { fixture.window.isHidden = true }
+        fixture.session.handleStateForTesting(.ready)
+        let surface = try XCTUnwrap(fixture.surface.renderer.managedSurface)
+        let container = GhosttyPaneScrollContainerView(frame: fixture.surface.renderer.view.bounds)
+        fixture.window.addSubview(container)
+        container.update(
+            surface: surface,
+            displayScale: CGFloat(fixture.metrics.contentScale),
+            submitRouteForwardedMouseScroll: nil,
+            submitRouteForwardedMousePosition: nil
+        )
+        container.layoutIfNeeded()
+        let scrollView = try XCTUnwrap(
+            container.subviews.first { type(of: $0) == UIScrollView.self } as? UIScrollView
+        )
+        let cellHeight = CGFloat(surface.controlSurface.currentSize().cell_height_px)
+            / CGFloat(fixture.metrics.contentScale)
+        XCTAssertGreaterThan(cellHeight, 0)
+
+        let few = (1...4).map { "%output %0 line \($0)\\015\\012\n" }.joined()
+        fixture.session.controller.pump(Data(few.utf8))
+        for _ in 0..<3 { await drain(fixture.session.controller) }
+        let height = container.bounds.height
+        container.updateCover(
+            height: height - 12 * cellHeight, visibleHeight: height, hiddenTop: 0, changedAt: CACurrentMediaTime()
+        )
+        container.layoutIfNeeded()
+        XCTAssertEqual(surface.scrollState.maxRow, 0)
+        XCTAssertEqual(scrollView.contentOffset.y, 0, "no slide yet")
+
+        let held = HeldFrames()
+        if holdingFrames { container.publishedFrameHop = { held.frames.append($0) } }
+        let keyboard = CGRect(x: 0, y: 300, width: container.bounds.width, height: 300)
+        NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: [
+            UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: keyboard),
+            UIResponder.keyboardAnimationDurationUserInfoKey: NSNumber(value: 5),
+            UIResponder.keyboardAnimationCurveUserInfoKey: NSNumber(value: 7),
+        ])
+        defer {
+            // Ends the move for the tests after this one.
+            NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: [
+                UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: keyboard.offsetBy(dx: 0, dy: 300)),
+            ])
+        }
+        let store = VoiceMuxLogger.shared.store
+        store.clear()
+        let more = (5...64).map { "%output %0 line \($0)\\015\\012\n" }.joined()
+        fixture.session.controller.pump(Data(more.utf8))
+        for _ in 0..<3 { await drain(fixture.session.controller) }
+        if holdingFrames {
+            // The frame showing the output is on the renderer's layer, held from the pane, which then synchronizes.
+            let layer = try XCTUnwrap(GhosttyIOSurfaceFrame.rendererLayer(in: surface.view.layer))
+            try await waitUntil {
+                let data = layer.value(forKey: GhosttyFrameRows.layerKey) as? Data
+                return !held.frames.isEmpty
+                    && (data.flatMap { try? GhosttyFrameRows($0) }?.scroll?.maxRow ?? 0) == surface.scrollState.maxRow
+                    && surface.scrollState.maxRow > 0
+            }
+            container.setNeedsLayout()
+            container.layoutIfNeeded()
+            container.publishedFrameHop = { $0() }
+            let frames = held.frames
+            held.frames.removeAll()
+            for frame in frames { frame() }
+        }
+        try await waitUntil { scrollView.contentOffset.y > scrollView.contentSize.height - scrollView.bounds.height }
+
+        let bottom = scrollView.contentSize.height - scrollView.bounds.height
+        XCTAssertGreaterThan(surface.scrollState.maxRow, 0, "the output pushed rows into the history")
+        XCTAssertEqual(bottom, CGFloat(surface.scrollState.maxRow) * cellHeight, accuracy: 0.5)
+        store.flush()
+        let moves = store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
+            .split(separator: "\n").filter { $0.contains(" pane.slideAnimated ") }
+        let distance = moves.first?.split(separator: " ").first { $0.hasPrefix("distance=") }
+            .flatMap { Int($0.dropFirst("distance=".count)) }
+        let slide = scrollView.contentOffset.y - bottom
+        container.removeFromSuperview()
+        await fixture.session.shutdown()
+        return (moves, distance, slide)
+    }
+
     /// Under a finger resting at the bottom, the lines under it stay while output comes (the user's choice): Ghostty's
     /// viewport, which follows new output by itself, goes back to the row the finger held. The finger's next move goes
     /// on from that row, with no step of the picture by the lines that came (the scroll soak's jitter under a drag).
@@ -2517,4 +2634,10 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
             phase: phase
         )
     }
+}
+
+/// Frames held from a pane, in the order they came.
+@MainActor
+private final class HeldFrames {
+    var frames: [() -> Void] = []
 }
