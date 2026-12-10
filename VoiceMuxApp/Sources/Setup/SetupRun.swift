@@ -90,6 +90,11 @@ import Observation
         }
     }
 
+    /// A step's outcome in this run, or else from an earlier one, as Done lists it.
+    func outcome(for id: SetupStepID) -> SetupOutcome? {
+        outcomes[id] ?? progress.outcome(id)
+    }
+
     /// The step on screen, if a step is.
     var currentStep: (any SetupStep)? {
         guard case .step(let index, _) = position else { return nil }

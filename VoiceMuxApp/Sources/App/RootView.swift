@@ -190,12 +190,18 @@ private struct VoiceMuxWorkspaceShell: View {
     @State private var isConfirmingSetupDiscard = false
     @State private var setupDiscardQuestion = SetupDiscardQuestion()
     @State private var lastConnectionSetup = LastConnectionSetup()
+    /// The first-run wizard, on a first launch.
+    @State private var setupRun: SetupRun?
+    @State private var hasCheckedFirstRun = false
 
     var body: some View {
         ZStack {
             activeTerminalLayer
             routeLayer
         }
+        // Inside the app theme, which the wizard takes.
+        .setupWizard($setupRun, context: setupContext, onOpenServer: { presentedServerID = $0 })
+        .task { presentFirstRunIfNeeded() }
         .agentSettingsEnvironment(agentSettingsActions, developer: agentDeveloperActions)
         .voicemuxAppTheme(shownTerminalTheme)
         .onChange(of: shownTerminalTheme, initial: true) { _, theme in
@@ -747,6 +753,42 @@ private struct VoiceMuxWorkspaceShell: View {
 
     /// The terminal on screen sets the window's theme. Terminals stay alive
     /// behind Home, which wears the library's theme: this device's, else the built-in one.
+    private var setupContext: SetupContext {
+        SetupContext(model: model, shortcutStore: shortcutStore, environment: VoiceMuxProcessEnvironment.current)
+    }
+
+    /// Once per launch, with the library loaded: the first-run wizard for someone new, or where a cut-short first
+    /// run left off. Someone with servers, or who used the app before setup existed, isn't shown it.
+    private func presentFirstRunIfNeeded() {
+        guard !hasCheckedFirstRun else { return }
+        hasCheckedFirstRun = true
+        let environment = VoiceMuxProcessEnvironment.current
+        let progress = SetupProgressStore.current
+        let hasPriorUse = SetupPriorUse.detect(
+            storageRoot: (try? ApplicationStorage.voicemuxRoot()) ?? FileManager.default.temporaryDirectory,
+            composerHistoryFile: ComposerHistoryStore.defaultDirectory.appendingPathComponent("history.json"),
+            defaults: .standard
+        )
+        SetupPriorUse.markLaunched(defaults: .standard)
+        let start = SetupLaunchPolicy.start(
+            environment: environment, isFirstRunFinished: progress.isFirstRunFinished,
+            hasServers: !model.library.servers.isEmpty, hasPriorUse: hasPriorUse, outcomes: progress.outcomes
+        )
+        switch start {
+        case .welcome:
+            setupRun = SetupRun(kind: .firstLaunch, steps: SetupStepCatalog.fullSteps(context: setupContext), progress: progress)
+        case .step(let id):
+            setupRun = SetupRun(
+                kind: .firstLaunch, steps: SetupStepCatalog.fullSteps(context: setupContext), progress: progress,
+                startingAt: id
+            )
+        case .focused(let focus):
+            setupRun = SetupStepCatalog.focusedRun(focus, context: setupContext)
+        case nil:
+            if !progress.isFirstRunFinished { progress.isFirstRunFinished = true }
+        }
+    }
+
     private var shownTerminalTheme: TerminalTheme {
         guard let selectedTerminalID,
               let entry = model.activeTerminalScreenEntries.first(where: { $0.id == selectedTerminalID })
@@ -2351,22 +2393,11 @@ private struct LibraryEmptyAddServerButton: View {
         }
         .fontWeight(.semibold)
         .controlSize(.large)
-        .libraryEmptyPrimaryAction()
+        .voicemuxPrimaryAction()
         .accessibilityIdentifier("library.empty.add-server")
     }
 }
 
-private extension View {
-    @ViewBuilder
-    func libraryEmptyPrimaryAction() -> some View {
-        self
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            // The accent fill with its text color, as every other primary action; untinted it took the system blue.
-            .tint(VoiceMuxAccent.fill)
-            .foregroundStyle(VoiceMuxAccent.onFill)
-    }
-}
 
 /// The chevron at the trailing end of a row a tap opens, drawn as a list's `NavigationLink` draws its own, so a
 /// Button row and a link row side by side look alike.

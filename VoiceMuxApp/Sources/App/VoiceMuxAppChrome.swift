@@ -459,3 +459,15 @@ extension VoiceMuxUnavailableView where Actions == EmptyView {
         )
     }
 }
+
+extension View {
+    /// A primary action: the accent capsule, as Home's Add Server and the setup wizard's buttons.
+    func voicemuxPrimaryAction() -> some View {
+        self
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            // The accent fill with its text color, as every other primary action; untinted it took the system blue.
+            .tint(VoiceMuxAccent.fill)
+            .foregroundStyle(VoiceMuxAccent.onFill)
+    }
+}

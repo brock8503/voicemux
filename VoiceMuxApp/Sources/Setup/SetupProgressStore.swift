@@ -29,6 +29,9 @@ import Foundation
         Dictionary(uniqueKeysWithValues: SetupStepID.fullOrder.compactMap { id in outcome(id).map { (id, $0) } })
     }
 
+    /// This launch's store, made once: every wizard the app shows records into it.
+    static let current = forLaunch(environment: VoiceMuxProcessEnvironment.current)
+
     /// The store this launch uses. UI tests get their own suite, emptied at each launch and then given the outcomes
     /// `VOICEMUX_UI_TEST_SETUP_OUTCOMES` lists ("server=done,voice=skipped"), so no test inherits another's.
     static func forLaunch(environment: [String: String]) -> SetupProgressStore {
