@@ -10,16 +10,19 @@
 #     installs the plugin: TPM's install_plugins, or a clone of <cloneURL>. When that can't fetch the plugin
 #     (exit 4 for the clone, 5 for TPM), the original text is put back and the backup kept. Then it sources
 #     the config and prints `loaded=` and `backup=`. A new text the same as the config is neither backed up
-#     nor written, and a plugin already there isn't fetched again.
+#     nor written, and a plugin already there isn't fetched again. git never asks for credentials, and a
+#     fetch still running after fetch_limit seconds is stopped and counts as failed.
 #
 # tmux is the server's own when the app sets tmux_program ahead of the script (its Edit Server path); the app also
-# extends PATH with the folders package managers install to, as it does to run tmux.
+# extends PATH with the folders package managers install to, as it does to run tmux. fetch_limit (seconds) may
+# be set the same way.
 #
 # Exit codes: 2 bad arguments, 3 the config changed, 4 the clone failed, 5 TPM's install failed, 6 the config
 # couldn't be backed up or written, 7 the config couldn't be put back after 4, 5 or 6 (the backup is kept).
 set -u
 
 max_text_bytes=262144
+fetch_limit=${fetch_limit:-90}
 # How a path under $HOME is printed.
 home_mark='~'
 
@@ -112,6 +115,32 @@ detect() {
 	fi
 }
 
+# Stops process $1 and everything it started, children first so nothing is orphaned to run on.
+stop_tree() {
+	for child in $(pgrep -P "$1" 2>/dev/null); do
+		stop_tree "$child"
+	done
+	kill "$1" 2>/dev/null
+}
+
+# Runs a command with no input or output, stopping it after fetch_limit seconds. Returns its status, or 124
+# when it was stopped.
+fetch() {
+	"$@" </dev/null >/dev/null 2>&1 &
+	job=$!
+	waited=0
+	while kill -0 "$job" 2>/dev/null; do
+		if [ "$waited" -ge "$fetch_limit" ]; then
+			stop_tree "$job"
+			wait "$job" 2>/dev/null
+			return 124
+		fi
+		sleep 1
+		waited=$((waited + 1))
+	done
+	wait "$job"
+}
+
 # Puts the config back as it was before install wrote it, then exits with $1; exits 7 instead when it can't.
 restore_and_exit() {
 	if [ "$wrote" = 0 ]; then
@@ -154,22 +183,26 @@ install() {
 		fi
 	fi
 
-	# A plugin that can't be fetched must never stop to ask for a password.
+	# A plugin that can't be fetched (the repository missing, or private) must never stop to ask for a password:
+	# no terminal prompt, an askpass that answers nothing, and no credential helper, which could open a dialog.
 	GIT_TERMINAL_PROMPT=0
-	export GIT_TERMINAL_PROMPT
+	GIT_ASKPASS=true
+	GIT_CONFIG_COUNT=1
+	GIT_CONFIG_KEY_0=credential.helper
+	GIT_CONFIG_VALUE_0=
+	export GIT_TERMINAL_PROMPT GIT_ASKPASS GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
 	# The plugin is there when its entry point is; a directory alone may be a clone that stopped partway.
 	plugin_dir=$plugins/tmux-voicemux-plugin
 	entry=$plugin_dir/voicemux.tmux
 	if [ "$method" = direct ]; then
 		if [ ! -e "$entry" ]; then
 			# git won't clone into a directory that exists, so a partial one is a failure to report.
-			[ ! -e "$plugin_dir" ] && mkdir -p "$plugins" &&
-				git clone --depth 1 "$clone_url" "$plugin_dir" </dev/null >/dev/null 2>&1
+			[ ! -e "$plugin_dir" ] && mkdir -p "$plugins" && fetch git clone --depth 1 "$clone_url" "$plugin_dir"
 			[ -e "$entry" ] || restore_and_exit 4
 		fi
 	elif [ ! -e "$entry" ]; then
 		# install_plugins fails when any plugin in the config fails, so only ours decides.
-		"$plugins/tpm/bin/install_plugins" </dev/null >/dev/null 2>&1
+		fetch "$plugins/tpm/bin/install_plugins"
 		[ -e "$entry" ] || restore_and_exit 5
 	fi
 

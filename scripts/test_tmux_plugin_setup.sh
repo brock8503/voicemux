@@ -22,8 +22,9 @@ fail() {
 
 # A fresh HOME with fake tools on PATH. The fakes log their arguments to $log.
 # tmux: show-environment prints TMUX_PLUGIN_MANAGER_PATH when $FAKE_TPM_PATH is set; show-options prints 1 once
-# source-file has run; source-file touches the marker. git: clone fails when $FAKE_GIT_FAIL is set, else makes
-# the target with a voicemux.tmux in it.
+# source-file has run; source-file touches the marker. git: clone fails when $FAKE_GIT_FAIL is set, hangs when
+# $FAKE_GIT_HANG is set (logging its sleep's pid), asks for credentials like an https clone of a missing GitHub
+# repo when $FAKE_GIT_PROMPT is set, else makes the target with a voicemux.tmux in it.
 new_home() {
   test_home="${test_root}/${current_test}"
   bin="${test_home}.bin"
@@ -44,7 +45,20 @@ EOF
 #!/bin/sh
 printf 'git %s\n' "$*" >> "$FAKE_LOG"
 [ -n "${FAKE_GIT_LOCK:-}" ] && chmod 444 "$FAKE_GIT_LOCK"
+printf 'gitenv %s %s %s=%s\n' "${GIT_TERMINAL_PROMPT:-}" "${GIT_ASKPASS:-}" "${GIT_CONFIG_KEY_0:-}" \
+  "${GIT_CONFIG_VALUE_0-unset}" >> "$FAKE_LOG"
 [ -n "${FAKE_GIT_FAIL:-}" ] && exit 128
+if [ -n "${FAKE_GIT_HANG:-}" ]; then
+  sleep 30 &
+  printf 'sleeper %s\n' "$!" >> "$FAKE_LOG"
+  wait
+  exit 0
+fi
+if [ -n "${FAKE_GIT_PROMPT:-}" ]; then
+  # A terminal prompt, or no askpass, would wait for an answer that never comes.
+  if [ "${GIT_TERMINAL_PROMPT:-1}" != 0 ] || [ -z "${GIT_ASKPASS:-}" ]; then sleep 30; exit 0; fi
+  [ -n "$("$GIT_ASKPASS" "Username for 'https://github.com': ")" ] || exit 128
+fi
 for target; do :; done
 mkdir -p "$target" && touch "$target/voicemux.tmux"
 EOF
@@ -60,6 +74,11 @@ add_tpm() {
 #!/bin/sh
 printf 'install_plugins\n' >> "\$FAKE_LOG"
 [ -n "\${FAKE_TPM_FAIL:-}" ] && exit 1
+if [ -n "\${FAKE_TPM_HANG:-}" ]; then
+  sleep 30 &
+  printf 'sleeper %s\n' "\$!" >> "\$FAKE_LOG"
+  wait
+fi
 mkdir -p "${plugins}/tmux-voicemux-plugin" && touch "${plugins}/tmux-voicemux-plugin/voicemux.tmux"
 [ -n "\${FAKE_TPM_OTHER_FAIL:-}" ] && exit 1
 exit 0
@@ -287,6 +306,50 @@ test_the_servers_tmux_program_is_used() {
     fail "exit $?"
   grep -q "^tmux source-file ${test_home}/.tmux.conf\$" "${log}" || fail "source-file didn't use the path"
   [ "$(field loaded <<< "${out}")" = "1" ] || fail "loaded read the wrong tmux"
+}
+
+# Every process the fake left sleeping has been stopped.
+assert_no_sleepers() {
+  local pid
+  while read -r pid; do
+    ! kill -0 "${pid}" 2>/dev/null || { kill "${pid}"; fail "left ${pid} running"; }
+  done < <(sed -n 's/^sleeper //p' "${log}")
+}
+
+test_a_hanging_clone_is_stopped_and_the_config_restored() {
+  new_home
+  printf 'old\n' > "${test_home}/.tmux.conf"
+  local status=0 start=${SECONDS}
+  printf 'new\n' | FAKE_GIT_HANG=1 fetch_limit=2 run_script install "$(sum_of "${test_home}/.tmux.conf")" direct \
+    "${clone_url}" > /dev/null || status=$?
+  [ "${status}" = 4 ] || fail "exit ${status}"
+  [ $((SECONDS - start)) -lt 10 ] || fail "took $((SECONDS - start)) s"
+  [ "$(cat "${test_home}/.tmux.conf")" = old ] || fail "config not restored"
+  assert_no_sleepers
+}
+
+test_a_hanging_tpm_install_is_stopped_and_the_config_restored() {
+  new_home
+  add_tpm "${test_home}/.tmux/plugins"
+  printf "run '~/.tmux/plugins/tpm/tpm'\n" > "${test_home}/.tmux.conf"
+  cp "${test_home}/.tmux.conf" "${test_home}.before"
+  local status=0 start=${SECONDS}
+  printf 'new\n' | FAKE_TPM_HANG=1 fetch_limit=2 run_script install "$(sum_of "${test_home}/.tmux.conf")" tpm \
+    "${clone_url}" > /dev/null || status=$?
+  [ "${status}" = 5 ] || fail "exit ${status}"
+  [ $((SECONDS - start)) -lt 10 ] || fail "took $((SECONDS - start)) s"
+  cmp -s "${test_home}.before" "${test_home}/.tmux.conf" || fail "config not restored"
+  assert_no_sleepers
+}
+
+test_git_never_asks_for_credentials() {
+  new_home
+  local status=0 start=${SECONDS}
+  printf 'new\n' | FAKE_GIT_PROMPT=1 run_script install "0 0" direct "${clone_url}" > /dev/null || status=$?
+  [ "${status}" = 4 ] || fail "exit ${status}"
+  [ $((SECONDS - start)) -lt 10 ] || fail "waited for an answer: $((SECONDS - start)) s"
+  grep -q '^gitenv 0 true credential.helper=$' "${log}" || fail "git env: $(grep gitenv "${log}")"
+  [ ! -e "${test_home}/.tmux.conf" ] || fail "config left behind"
 }
 
 test_a_no_op_install_doesnt_touch_the_config() {
