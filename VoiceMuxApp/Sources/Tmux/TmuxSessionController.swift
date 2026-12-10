@@ -2567,11 +2567,7 @@ final class TmuxSessionController: @unchecked Sendable {
             if claimedViewport, drainOutbound { _ = self.drainOutbound() }
             return
         }
-        submitCommandOnWriter(
-            command: Self.selectPaneCommand(paneID),
-            request: .selectPane,
-            drainOutbound: drainOutbound
-        )
+        submitPaneSelectionOnWriter(paneID, in: window, request: .selectPane, drainOutbound: drainOutbound)
     }
 
     private func enqueueWindowSelection(
@@ -2597,11 +2593,7 @@ final class TmuxSessionController: @unchecked Sendable {
                 if claimedViewport, drainOutbound { _ = self.drainOutbound() }
                 return
             }
-            submitCommandOnWriter(
-                command: Self.selectPaneCommand(paneID),
-                request: .selectWindow,
-                drainOutbound: drainOutbound
-            )
+            submitPaneSelectionOnWriter(paneID, in: window, request: .selectWindow, drainOutbound: drainOutbound)
             return
         }
 
@@ -2733,6 +2725,30 @@ final class TmuxSessionController: @unchecked Sendable {
         // The pane first: tmux makes it its window's active pane without showing the window, so the window shows
         // with it. The other way, tmux shows the window's old active pane first, a round trip before the chosen one.
         return [selectPaneCommand(preferredPaneID), selectWindow]
+    }
+
+    /// Selects another pane of `window`, the active one. In a zoomed window tmux widens the pane to the window, which
+    /// the tmux client can't follow: it recaptured the pane once the layout came, a round trip after the switch, and
+    /// drew the program's reprint (Ink's, for the new width) only after that capture. The recapture goes in the same
+    /// write as the switch instead, so tmux captures the pane right after switching, the replies come with the layout,
+    /// and the reprint draws as it arrives. When the client can't recapture the pane yet (a resize or the pane's own
+    /// recapture in flight), the switch goes alone and the client recaptures the pane after the layout, as before.
+    private func submitPaneSelectionOnWriter(
+        _ paneID: TmuxPaneID,
+        in window: WindowInfo,
+        request: Request,
+        drainOutbound: Bool
+    ) {
+        guard admitCommandOnWriter(command: Self.selectPaneCommand(paneID), request: request) else { return }
+        if window.zoomed, let client {
+            let result = ghostty_tmux_client_refresh_pane(client, paneID.rawValue)
+            if result != GHOSTTY_TMUX_RESULT_OK {
+                VoiceMuxLog.info(.tmux, "pane.switchRecaptureDeferred", [
+                    "pane": paneID.rawValue, "result": String(describing: result),
+                ])
+            }
+        }
+        if drainOutbound { _ = self.drainOutbound() }
     }
 
     /// Keeps the window's zoom if it has one, on the selected pane, and

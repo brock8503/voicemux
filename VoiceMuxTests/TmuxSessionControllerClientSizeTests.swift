@@ -154,24 +154,20 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         harness.controller.requestSelectPane(paneID: 1)
         harness.controller.requestSelectPane(paneID: 2)
         await drain(harness.controller)
-        assertCommandWrite(
-            harness.recorder.takeStrings(),
-            command: "select-pane -Z -t %1"
-        )
+        XCTAssertEqual(harness.recorder.takeStrings(), [Self.zoomedSwitch(1)])
 
         harness.controller.pump(Data(
             ("%window-pane-changed @0 %1\n"
-                + responseBlock(commandNumber: &nextCommandNumber)).utf8
+                + responseBlock(commandNumber: &nextCommandNumber)
+                + responseBlocks(count: Self.paneRecaptureMembers, commandNumber: &nextCommandNumber)).utf8
         ))
         await drain(harness.controller)
-        assertCommandWrite(
-            harness.recorder.takeStrings(),
-            command: "select-pane -Z -t %2"
-        )
+        XCTAssertEqual(harness.recorder.takeStrings(), [Self.zoomedSwitch(2)])
 
         harness.controller.pump(Data(
             ("%window-pane-changed @0 %2\n"
-                + responseBlock(commandNumber: &nextCommandNumber)).utf8
+                + responseBlock(commandNumber: &nextCommandNumber)
+                + responseBlocks(count: Self.paneRecaptureMembers, commandNumber: &nextCommandNumber)).utf8
         ))
         await drain(harness.controller)
         XCTAssertTrue(harness.recorder.takeStrings().isEmpty)
@@ -179,20 +175,15 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         harness.controller.requestSelectPane(paneID: 1)
         harness.controller.requestSelectPane(paneID: 2)
         await drain(harness.controller)
-        assertCommandWrite(
-            harness.recorder.takeStrings(),
-            command: "select-pane -Z -t %1"
-        )
+        XCTAssertEqual(harness.recorder.takeStrings(), [Self.zoomedSwitch(1)])
 
         harness.controller.pump(Data(
             ("%window-pane-changed @0 %1\n"
-                + responseBlock(commandNumber: &nextCommandNumber)).utf8
+                + responseBlock(commandNumber: &nextCommandNumber)
+                + responseBlocks(count: Self.paneRecaptureMembers, commandNumber: &nextCommandNumber)).utf8
         ))
         await drain(harness.controller)
-        assertCommandWrite(
-            harness.recorder.takeStrings(),
-            command: "select-pane -Z -t %2"
-        )
+        XCTAssertEqual(harness.recorder.takeStrings(), [Self.zoomedSwitch(2)])
     }
 
     func testPaneNavigationWaitsWhenCommandEndsBeforeTopology() async throws {
@@ -205,13 +196,11 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         harness.controller.requestSelectPane(paneID: 1)
         harness.controller.requestSelectPane(paneID: 0)
         await drain(harness.controller)
-        assertCommandWrite(
-            harness.recorder.takeStrings(),
-            command: "select-pane -Z -t %1"
-        )
+        XCTAssertEqual(harness.recorder.takeStrings(), [Self.zoomedSwitch(1)])
 
         harness.controller.pump(Data(
-            responseBlock(commandNumber: &nextCommandNumber).utf8
+            (responseBlock(commandNumber: &nextCommandNumber)
+                + responseBlocks(count: Self.paneRecaptureMembers, commandNumber: &nextCommandNumber)).utf8
         ))
         await drain(harness.controller)
         XCTAssertTrue(
@@ -223,14 +212,12 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
             "%window-pane-changed @0 %1\n".utf8
         ))
         await drain(harness.controller)
-        assertCommandWrite(
-            harness.recorder.takeStrings(),
-            command: "select-pane -Z -t %0"
-        )
+        XCTAssertEqual(harness.recorder.takeStrings(), [Self.zoomedSwitch(0)])
 
         harness.controller.pump(Data(
             ("%window-pane-changed @0 %0\n"
-                + responseBlock(commandNumber: &nextCommandNumber)).utf8
+                + responseBlock(commandNumber: &nextCommandNumber)
+                + responseBlocks(count: Self.paneRecaptureMembers, commandNumber: &nextCommandNumber)).utf8
         ))
         await drain(harness.controller)
         XCTAssertTrue(harness.recorder.takeStrings().isEmpty)
@@ -245,10 +232,7 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
 
         harness.controller.requestSelectPane(paneID: 1)
         await drain(harness.controller)
-        assertCommandWrite(
-            harness.recorder.takeStrings(),
-            command: "select-pane -Z -t %1"
-        )
+        XCTAssertEqual(harness.recorder.takeStrings(), [Self.zoomedSwitch(1)])
 
         harness.controller.pump(Data("%window-pane-changed @0 %1\n".utf8))
         await drain(harness.controller)
@@ -260,13 +244,11 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         )
 
         harness.controller.pump(Data(
-            responseBlock(commandNumber: &nextCommandNumber).utf8
+            (responseBlock(commandNumber: &nextCommandNumber)
+                + responseBlocks(count: Self.paneRecaptureMembers, commandNumber: &nextCommandNumber)).utf8
         ))
         await drain(harness.controller)
-        assertCommandWrite(
-            harness.recorder.takeStrings(),
-            command: "select-pane -Z -t %2"
-        )
+        XCTAssertEqual(harness.recorder.takeStrings(), [Self.zoomedSwitch(2)])
     }
 
     func testPaneNavigationWaitsWhenSubmittedAfterCompletionBeforeTopology() async throws {
@@ -278,13 +260,11 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
 
         harness.controller.requestSelectPane(paneID: 1)
         await drain(harness.controller)
-        assertCommandWrite(
-            harness.recorder.takeStrings(),
-            command: "select-pane -Z -t %1"
-        )
+        XCTAssertEqual(harness.recorder.takeStrings(), [Self.zoomedSwitch(1)])
 
         harness.controller.pump(Data(
-            responseBlock(commandNumber: &nextCommandNumber).utf8
+            (responseBlock(commandNumber: &nextCommandNumber)
+                + responseBlocks(count: Self.paneRecaptureMembers, commandNumber: &nextCommandNumber)).utf8
         ))
         await drain(harness.controller)
         harness.controller.requestSelectPane(paneID: 2)
@@ -298,10 +278,7 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
             "%window-pane-changed @0 %1\n".utf8
         ))
         await drain(harness.controller)
-        assertCommandWrite(
-            harness.recorder.takeStrings(),
-            command: "select-pane -Z -t %2"
-        )
+        XCTAssertEqual(harness.recorder.takeStrings(), [Self.zoomedSwitch(2)])
     }
 
     func testPaneNavigationReevaluatesImmediatelyAfterCommandError() async throws {
@@ -314,19 +291,14 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         harness.controller.requestSelectPane(paneID: 1)
         harness.controller.requestSelectPane(paneID: 2)
         await drain(harness.controller)
-        assertCommandWrite(
-            harness.recorder.takeStrings(),
-            command: "select-pane -Z -t %1"
-        )
+        XCTAssertEqual(harness.recorder.takeStrings(), [Self.zoomedSwitch(1)])
 
         harness.controller.pump(Data(
-            errorBlock(commandNumber: &nextCommandNumber, body: "can't find pane: %1").utf8
+            (errorBlock(commandNumber: &nextCommandNumber, body: "can't find pane: %1")
+                + responseBlocks(count: Self.paneRecaptureMembers, commandNumber: &nextCommandNumber)).utf8
         ))
         await drain(harness.controller)
-        assertCommandWrite(
-            harness.recorder.takeStrings(),
-            command: "select-pane -Z -t %2"
-        )
+        XCTAssertEqual(harness.recorder.takeStrings(), [Self.zoomedSwitch(2)])
     }
 
     func testFailedSelectionRetriesTheLatestTarget() async throws {
@@ -339,13 +311,11 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         harness.controller.requestSelectPane(paneID: 1)
         harness.controller.requestSelectPane(paneID: 1)
         await drain(harness.controller)
-        assertCommandWrite(
-            harness.recorder.takeStrings(),
-            command: "select-pane -Z -t %1"
-        )
+        XCTAssertEqual(harness.recorder.takeStrings(), [Self.zoomedSwitch(1)])
 
         harness.controller.pump(Data(
-            errorBlock(commandNumber: &nextCommandNumber, body: "can't find pane: %1").utf8
+            (errorBlock(commandNumber: &nextCommandNumber, body: "can't find pane: %1")
+                + responseBlocks(count: Self.paneRecaptureMembers, commandNumber: &nextCommandNumber)).utf8
         ))
         await drain(harness.controller)
         XCTAssertEqual(
@@ -356,7 +326,8 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
 
         harness.controller.pump(Data(
             ("%window-pane-changed @0 %1\n"
-                + responseBlock(commandNumber: &nextCommandNumber)).utf8
+                + responseBlock(commandNumber: &nextCommandNumber)
+                + responseBlocks(count: Self.paneRecaptureMembers, commandNumber: &nextCommandNumber)).utf8
         ))
         await drain(harness.controller)
         XCTAssertTrue(harness.recorder.takeStrings().isEmpty)
@@ -578,6 +549,68 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         XCTAssertEqual(harness.recorder.takeStrings(), [Self.paneRecapture(2)])
     }
 
+    /// A switch to another pane of a zoomed window widens it to the window, which the tmux client can't follow, so it
+    /// recaptured the pane once the layout arrived, a round trip after the switch, and replayed the program's reprint
+    /// after the capture. The recapture now goes in the same write as the switch: tmux captures the pane right after
+    /// switching, its replies come with the layout, and it isn't captured again once the layout arrives. (The pane
+    /// left, narrowed to its cell, is recaptured by the client as before.)
+    func testZoomedPaneSwitchAsksForTheArrivingPanesRecaptureInTheSameWrite() async throws {
+        let harness = try await readyController(
+            listWindowsBody: Self.threePaneZoomedWindow,
+            expectedPaneCount: 3
+        )
+        var nextCommandNumber = harness.nextCommandNumber
+
+        harness.controller.requestSelectPane(paneID: 1)
+        await drain(harness.controller)
+        XCTAssertEqual(harness.recorder.takeStrings(), ["select-pane -Z -t %1\n" + Self.paneRecapture(1)])
+
+        let layout = "85ff,83x44,0,0{27x44,0,0,0,27x44,28,0,1,27x44,56,0,2}"
+        harness.controller.pump(Data(
+            ("%window-pane-changed @0 %1\n"
+                + responseBlock(commandNumber: &nextCommandNumber)
+                + "%layout-change @0 \(layout) b7de,83x44,0,0,1 *Z\n"
+                + responseBlocks(count: 5, commandNumber: &nextCommandNumber)).utf8
+        ))
+        await drain(harness.controller)
+        XCTAssertEqual(harness.recorder.takeStrings(), [Self.paneRecapture(0)], "the layout brought a second recapture")
+    }
+
+    /// A switch the tmux client can't recapture with yet, here with a client resize in flight, goes out alone, and the
+    /// pane is recaptured as before once the resize and the layout have come.
+    func testZoomedPaneSwitchDuringAResizeFallsBackToTheRecaptureAfterTheLayout() async throws {
+        let harness = try await readyController(
+            listWindowsBody: Self.threePaneZoomedWindow,
+            expectedPaneCount: 3
+        )
+        var nextCommandNumber = harness.nextCommandNumber
+        harness.controller.setClientSize(cols: 83, rows: 40)
+        await drain(harness.controller)
+        let resize = harness.recorder.takeStrings().joined()
+        XCTAssertTrue(resize.contains("refresh-client -C 83x40"), resize)
+        let resizeMembers = resize.components(separatedBy: " ; ").count
+
+        harness.controller.requestSelectPane(paneID: 1)
+        await drain(harness.controller)
+        let switched = harness.recorder.takeStrings().joined()
+        XCTAssertTrue(switched.hasSuffix("select-pane -Z -t %1\n"), switched)
+        XCTAssertFalse(switched.contains("capture-pane"), switched)
+        let switchCommands = switched.split(separator: "\n").count
+
+        let layout = "617d,83x40,0,0{27x40,0,0,0,27x40,28,0,1,27x40,56,0,2}"
+        harness.controller.pump(Data(
+            (responseBlocks(count: resizeMembers, commandNumber: &nextCommandNumber)
+                + "%window-pane-changed @0 %1\n"
+                + responseBlocks(count: switchCommands, commandNumber: &nextCommandNumber)
+                + "%layout-change @0 \(layout) a7de,83x40,0,0,1 *Z\n").utf8
+        ))
+        await drain(harness.controller)
+        XCTAssertTrue(
+            harness.recorder.takeStrings().joined().contains(Self.paneRecapture(1)),
+            "the pane switched to wasn't recaptured after the layout"
+        )
+    }
+
     func testWindowNavigationCoalescesRollbackToLatestWindow() async throws {
         let harness = try await readyController(
             listWindowsBody: Self.twoSinglePaneWindows,
@@ -635,7 +668,7 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         XCTAssertEqual(lifecycle.terminalPaneIDs, initialTerminalPaneIDs)
     }
 
-    func testTopBottomRoundTripUsesOnlySelectionCommands() async throws {
+    func testTopBottomRoundTripSendsOnlyTheSwitchesAndTheirRecaptures() async throws {
         let harness = try await readyController(
             listWindowsBody: Self.twoPaneSameColumnZoomedWindow,
             expectedPaneCount: 2
@@ -645,23 +678,18 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         harness.controller.requestSelectPane(paneID: 1)
         await drain(harness.controller)
 
-        assertCommandWrite(
-            harness.recorder.takeStrings(),
-            command: "select-pane -Z -t %1"
-        )
+        XCTAssertEqual(harness.recorder.takeStrings(), [Self.zoomedSwitch(1)])
 
         harness.controller.pump(Data(
             ("%window-pane-changed @0 %1\n"
-                + responseBlock(commandNumber: &nextCommandNumber)).utf8
+                + responseBlock(commandNumber: &nextCommandNumber)
+                + responseBlocks(count: Self.paneRecaptureMembers, commandNumber: &nextCommandNumber)).utf8
         ))
         await drain(harness.controller)
 
         harness.controller.requestSelectPane(paneID: 0)
         await drain(harness.controller)
-        assertCommandWrite(
-            harness.recorder.takeStrings(),
-            command: "select-pane -Z -t %0"
-        )
+        XCTAssertEqual(harness.recorder.takeStrings(), [Self.zoomedSwitch(0)])
     }
 
     func testClientSizePublishesOnlyDistinctViewportChanges() async throws {

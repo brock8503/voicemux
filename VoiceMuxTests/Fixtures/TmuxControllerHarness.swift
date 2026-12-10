@@ -178,6 +178,14 @@ class TmuxControllerTestCase: XCTestCase {
             + " ; capture-pane -p -P -C -t %\(paneID)\n"
     }
 
+    /// A switch to another pane of a zoomed window: the select, and the arriving pane's recapture in the same write,
+    /// which tmux answers with the select's reply and then the recapture's `paneRecaptureMembers`.
+    static func zoomedSwitch(_ paneID: Int) -> String {
+        "select-pane -Z -t %\(paneID)\n" + paneRecapture(paneID)
+    }
+
+    static let paneRecaptureMembers = 5
+
     /// Empty replies for each command of `count` command groups' members.
     func responseBlocks(count: Int, commandNumber: inout Int) -> String {
         var blocks = ""
