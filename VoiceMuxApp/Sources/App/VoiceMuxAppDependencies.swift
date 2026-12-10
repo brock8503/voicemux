@@ -267,6 +267,11 @@ struct VoiceMuxAppDependencies: Sendable {
             let environment = VoiceMuxProcessEnvironment.current
             if let live = LiveAgentConfiguration.credentialStore(environment: environment) {
                 agentCredentialStore = live
+            } else if environment["VOICEMUX_UI_TESTING"] == "1",
+                      environment["VOICEMUX_UI_TEST_AGENT_STORE"] == "memory" {
+                // A UI test that saves an agent, as the Voice setup step does, keeps it out of the keychain, where
+                // later tests would find it.
+                agentCredentialStore = InMemoryAgentCredentialStore()
             } else {
 #if DEBUG
                 agentCredentialStore = DevAgentSeededCredentialStore.wrap(KeychainAgentCredentialStore(), environment: environment)

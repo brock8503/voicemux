@@ -7,7 +7,7 @@ enum SetupStepCatalog {
         case .server:
             ServerSetupStep(context: context)
         case .voice:
-            PlaceholderSetupStep(id: .voice, title: "Voice", settingsRowTitle: "Set up voice…")
+            VoiceSetupStep(context: context)
         case .tour:
             PlaceholderSetupStep(id: .tour, title: "Tour", settingsRowTitle: "Take the tour…")
         case .appearance:

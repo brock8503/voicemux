@@ -30,6 +30,9 @@ struct AgentSettingsSection: View {
     var typesFreely: Binding<Bool>?
     /// Settings' "Set up voice…", first in the section.
     var leadingRow: AnyView?
+    /// The saved configuration. The fields follow it when it changes, as when the Voice setup wizard saves an
+    /// Agent ID while Settings sits under it; a Save from fields loaded before would otherwise put the old one back.
+    var storedConfiguration: AgentConfiguration?
 
     static let typeFreelyTitle = "Let the agent type freely"
     static let typeFreelyHelp =
@@ -163,15 +166,22 @@ struct AgentSettingsSection: View {
             .task {
                 guard !hasLoaded else { return }
                 hasLoaded = true
-                if let configuration = actions.configuration() {
-                    agentID = configuration.agentID
-                    tokenEndpoint = configuration.tokenEndpoint?.absoluteString ?? ""
-                    voiceEnabled = configuration.voiceEnabled
-                    hostServerName = configuration.hostServerName ?? ""
-                }
+                if let configuration = actions.configuration() { load(configuration) }
                 hasStoredSecret = await actions.hasStoredSecret()
             }
+            .onChange(of: storedConfiguration) { _, stored in
+                guard hasLoaded, let stored else { return }
+                load(stored)
+                Task { hasStoredSecret = await actions.hasStoredSecret() }
+            }
         }
+    }
+
+    private func load(_ configuration: AgentConfiguration) {
+        agentID = configuration.agentID
+        tokenEndpoint = configuration.tokenEndpoint?.absoluteString ?? ""
+        voiceEnabled = configuration.voiceEnabled
+        hostServerName = configuration.hostServerName ?? ""
     }
 
     /// A field with its name above it, so the field keeps its meaning once filled in.

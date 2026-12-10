@@ -55,7 +55,7 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
 
     func testFocusedHeaderInDracula() throws {
         try capture("focused-header", theme: .dracula, environment: ["VOICEMUX_UI_TEST_SETUP_FOCUSED": "voice"]) {
-            self.waitFor("setup.page.voice.placeholder")
+            self.waitFor("setup.page.voice.agent")
         }
     }
 
@@ -84,12 +84,152 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
         let voice = app.descendants(matching: .any)["settings.setup.voice"].firstMatch
         scrollToSetUpVoice(voice)
         voice.tap()
-        waitFor("setup.page.voice.placeholder")
+        waitFor("setup.page.voice.agent")
         for (orientation, name) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape")] {
             XCUIDevice.shared.orientation = orientation
             _ = app.descendants(matching: .any)["setup.never"].waitForExistence(timeout: 1)
             let file = directory.appendingPathComponent("focused-header-latte-\(name).png")
             try XCUIScreen.main.screenshot().pngRepresentation.write(to: file)
+        }
+    }
+
+    // MARK: Voice
+
+    private static let voiceAgentID = "agent_01jxshot4k2f"
+
+    private func voiceEnvironment(_ extra: [String: String]) -> [String: String] {
+        ["VOICEMUX_UI_TEST_AGENT_STORE": "memory"].merging(extra) { $1 }
+    }
+
+    /// Leaves for the home screen and comes back, as from ElevenLabs, so the clipboard fake fills the ID.
+    private func leaveAndReturn() {
+        XCUIDevice.shared.press(.home)
+        _ = app.wait(for: .runningBackgroundSuspended, timeout: 5)
+        app.activate()
+        _ = app.wait(for: .runningForeground, timeout: 5)
+    }
+
+    func testVoiceChecklist() throws {
+        try captureBeforeAnySession("voice-checklist", environment: voiceEnvironment([
+            "VOICEMUX_UI_TEST_SETUP_START": "voice",
+        ])) {
+            self.waitFor("setup.page.voice.checklist")
+        }
+    }
+
+    /// All five rows checked: the ID from the clipboard, the tools synced and the agent heard.
+    func testVoiceChecklistDone() throws {
+        let environment = voiceEnvironment([
+            "VOICEMUX_UI_TEST_SETUP_START": "voice", "VOICEMUX_UI_TEST_SETUP_VOICE_CLIPBOARD": Self.voiceAgentID,
+            "VOICEMUX_UI_TEST_SETUP_VOICE_SYNC": "ok", "VOICEMUX_UI_TEST_SETUP_VOICE_CALL": "ok",
+        ])
+        try captureBeforeAnySession("voice-checklist-done", environment: environment) {
+            self.waitFor("setup.page.voice.checklist")
+            self.leaveAndReturn()
+            self.typeVoiceKey()
+            self.tapVoice("setup.voice.sync")
+            self.tapVoice("setup.voice.applySync")
+            self.waitFor("setup.voice.syncResult")
+            self.tapVoice("setup.voice.call")
+            XCTAssertTrue(self.app.descendants(matching: .any)["setup.voice.callStatus"].firstMatch
+                .waitForLabel(containing: "Heard", timeout: 5))
+            self.tapVoice("setup.voice.hangUp")
+            self.app.scrollViews.firstMatch.swipeDown()
+        }
+    }
+
+    /// The plan before Apply.
+    func testVoiceSyncPlan() throws {
+        let environment = voiceEnvironment([
+            "VOICEMUX_UI_TEST_SETUP_START": "voice", "VOICEMUX_UI_TEST_SETUP_VOICE_CLIPBOARD": Self.voiceAgentID,
+            "VOICEMUX_UI_TEST_SETUP_VOICE_SYNC": "ok",
+        ])
+        try captureBeforeAnySession("voice-sync-plan", environment: environment) {
+            self.waitFor("setup.page.voice.checklist")
+            self.leaveAndReturn()
+            self.typeVoiceKey()
+            self.tapVoice("setup.voice.sync")
+            self.waitFor("setup.voice.applySync")
+            self.app.scrollViews.firstMatch.swipeUp(velocity: .slow)
+        }
+    }
+
+    func testVoiceSyncFailed() throws {
+        let environment = voiceEnvironment([
+            "VOICEMUX_UI_TEST_SETUP_START": "voice", "VOICEMUX_UI_TEST_SETUP_VOICE_CLIPBOARD": Self.voiceAgentID,
+            "VOICEMUX_UI_TEST_SETUP_VOICE_SYNC": "failed",
+        ])
+        try captureBeforeAnySession("voice-sync-failed", environment: environment) {
+            self.waitFor("setup.page.voice.checklist")
+            self.leaveAndReturn()
+            self.typeVoiceKey()
+            self.tapVoice("setup.voice.sync")
+            self.waitFor("setup.voice.syncResult")
+        }
+    }
+
+    func testVoiceFocusedPages() throws {
+        let environment = voiceEnvironment([
+            "VOICEMUX_UI_TEST_SETUP_FOCUSED": "voice", "VOICEMUX_UI_TEST_SETUP_VOICE_CLIPBOARD": Self.voiceAgentID,
+        ])
+        try captureBeforeAnySession("voice-focused-1", environment: environment) {
+            self.waitFor("setup.page.voice.agent")
+        }
+        try captureBeforeAnySession("voice-focused-2-found", environment: environment) {
+            self.waitFor("setup.page.voice.agent")
+            self.app.buttons["setup.primary"].tap()
+            self.waitFor("setup.page.voice.agentID")
+            self.leaveAndReturn()
+            self.waitFor("setup.voice.agentID.found")
+        }
+        try captureBeforeAnySession("voice-focused-3", environment: environment) {
+            self.showFocusedVoiceToolsPage()
+        }
+    }
+
+    private func showFocusedVoiceToolsPage() {
+        waitFor("setup.page.voice.agent")
+        app.buttons["setup.primary"].tap()
+        waitFor("setup.page.voice.agentID")
+        leaveAndReturn()
+        waitFor("setup.voice.agentID.found")
+        app.buttons["setup.primary"].tap()
+        waitFor("setup.page.voice.tools")
+    }
+
+    private func typeVoiceKey() {
+        let field = app.secureTextFields["setup.voice.apiKey"]
+        revealVoice(field)
+        field.tap()
+        field.typeText("sk_shot_key")
+        dropVoiceKeyboard()
+    }
+
+    private func dropVoiceKeyboard() {
+        let keyboard = app.keyboards.firstMatch
+        guard keyboard.exists else { return }
+        let returnKey = keyboard.buttons.matching(NSPredicate(format: "label IN {'Return', 'return', 'Done', 'done'}"))
+            .firstMatch
+        if returnKey.exists { returnKey.tap() } else { app.typeText("\n") }
+        _ = keyboard.waitForNonExistence(timeout: 2)
+    }
+
+    private func tapVoice(_ identifier: String) {
+        let button = app.buttons[identifier]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "no \(identifier)")
+        revealVoice(button)
+        button.tap()
+    }
+
+    private func revealVoice(_ target: XCUIElement) {
+        dropVoiceKeyboard()
+        let page = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH 'setup.page.voice.'")
+        ).firstMatch
+        // The page scrolls under the pinned buttons, where a tap would land on Continue.
+        let buttonsTop = app.buttons["setup.primary"].frame.minY - 12
+        for _ in 0..<12 where !(target.exists && target.isHittable && target.frame.maxY <= buttonsTop) {
+            page.swipeUp(velocity: .slow)
         }
     }
 

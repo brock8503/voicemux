@@ -3190,7 +3190,11 @@ private struct TerminalSettingsView: View {
             }
             .homeListRowSurface()
 
-            AgentSettingsSection(typesFreely: agentTypesFreelyBinding, leadingRow: AnyView(setupGroupRow(.voice)))
+            AgentSettingsSection(
+                typesFreely: agentTypesFreelyBinding,
+                leadingRow: AnyView(setupGroupRow(.voice)),
+                storedConfiguration: model.agentConfiguration
+            )
                 .id(AgentSettingsSection.scrollAnchor)
 
             #if DEBUG
