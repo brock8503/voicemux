@@ -76,13 +76,14 @@ final class SetupWizardUITests: VoiceMuxUITestCase {
         XCTAssertTrue(scrollSettings { isTappableInSettings(voice) }, "no Set up voice row")
         XCTAssertTrue(voice.label.contains("Set up voice…"), "read \(voice.label)")
         voice.tap()
-        assertHeader("Voice · 1 of 1")
-        app.buttons["setup.primary"].tap()
+        // Whatever the Voice step's page count: the focused wizard's first page, which offers Close.
+        assertHeader("Voice · 1 of ")
+        app.buttons["setup.close"].tap()
         XCTAssertTrue(wizard.waitForNonExistence(timeout: 5), "the focused wizard stayed up")
         XCTAssertTrue(settingsForm.exists)
 
         let again = app.descendants(matching: .any)["settings.setup.run-again"].firstMatch
-        XCTAssertTrue(scrollSettings(back: true) { isTappableInSettings(again) }, "no Run setup again row")
+        XCTAssertTrue(scrollSettings(back: true) { isClearOfSettingsBar(again) }, "no Run setup again row")
         again.tap()
         assertHeader("Setup · 1 of 6")
         XCTAssertTrue(app.buttons["setup.close"].exists)

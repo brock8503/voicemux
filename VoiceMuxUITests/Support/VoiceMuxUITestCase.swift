@@ -26,7 +26,10 @@ class VoiceMuxUITestCase: XCTestCase {
     /// card in the keyboard's frame: it swallows keys and touches, and the app's tree has no keyboard for a check
     /// to find.
     func continuePastKeyboardTutorial() {
-        let continueButton = app.buttons["Continue"]
+        // The keyboard's own Continue, not the setup wizard's.
+        let continueButton = app.buttons.matching(
+            NSPredicate(format: "label == 'Continue' AND NOT (identifier BEGINSWITH 'setup.')")
+        ).firstMatch
         if continueButton.waitForExistence(timeout: 1) { continueButton.tap() }
     }
 
@@ -159,6 +162,14 @@ class VoiceMuxUITestCase: XCTestCase {
     /// Whether a tap on Settings' `row` reaches it: whole on screen, clear of the home indicator. Hittable isn't
     /// enough: a row counts as hittable while its middle is still under the screen's bottom edge, where the tap
     /// lands and does nothing.
+    /// `isTappableInSettings`, and below Settings' navigation bar: scrolled back to the top rows, a drag can stop with
+    /// a row under the bar, which takes the tap. (Dragging on past the top would pull Settings' sheet down.)
+    func isClearOfSettingsBar(_ row: XCUIElement) -> Bool {
+        guard isTappableInSettings(row) else { return false }
+        let bar = app.navigationBars["Settings"]
+        return !bar.exists || row.frame.minY >= bar.frame.maxY
+    }
+
     func isTappableInSettings(_ row: XCUIElement) -> Bool {
         row.exists && row.isHittable && row.frame.maxY <= app.windows.firstMatch.frame.maxY - 34
     }

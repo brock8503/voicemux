@@ -114,7 +114,7 @@ final class SetupServerUITests: VoiceMuxUITestCase {
         XCTAssertTrue(primary.waitForLabel(containing: "Continue", timeout: 3))
         primary.tap()
         XCTAssertTrue(element("setup.wizard").waitForNonExistence(timeout: 5))
-        XCTAssertTrue(scrollSettings(back: true) { isTappableInSettings(row) })
+        XCTAssertTrue(scrollSettings(back: true) { isClearOfSettingsBar(row) })
         XCTAssertEqual(row.value as? String ?? "", "", "the badge stayed after a server was added")
     }
 }
