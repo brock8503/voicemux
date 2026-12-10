@@ -186,6 +186,14 @@ final class GhosttyManagedSurface {
     /// When tmux last gave the pane a new size while it wasn't on screen, and its program hasn't been heard from
     /// since (`noteTmuxSizeOffScreen`): a switch to the pane right after waits for its reprint.
     private var offScreenResizeAt: ContinuousClock.Instant?
+    /// Whether a size tmux gave the pane off screen since then changed its width.
+    private var offScreenResizeChangedWidth = false
+    /// Whether the last size tmux gave the pane changed its width.
+    private var tmuxSizeChangedWidth = false
+    /// Whether the current hold is over a new width: the size it began over, or one that came during it. Only such a
+    /// hold tells whether the program reprints for a size, as Claude Code draws nothing for a new height alone
+    /// (`GhosttySwitchReprintPolicy.noteHoldEnded`).
+    private var redrawHoldChangedWidth = false
     /// When a switch to the pane began its hold before tmux's size for the switch reached the pane: the next size,
     /// within `burstCap`, is that one (a zoomed window's hidden pane widened), which a slow link brings after the
     /// switch's hold has ended (`beginRedrawSettleForTmuxSize`).
@@ -193,7 +201,10 @@ final class GhosttyManagedSurface {
     /// tmux's size for the pane, in cells, as its terminal has it (`TerminalPaneRenderer.noteTmuxSize`); nil until
     /// tmux gave one.
     var tmuxCells: (columns: UInt32, rows: UInt32)? {
-        didSet { keepAlternateFrameBeforeResize(from: oldValue) }
+        didSet {
+            tmuxSizeChangedWidth = oldValue != nil && oldValue?.columns != tmuxCells?.columns
+            keepAlternateFrameBeforeResize(from: oldValue)
+        }
     }
 
     /// Whether a switch that shows the pane at `frame` holds the pane left's frame over it: unless the pane already
@@ -606,12 +617,15 @@ final class GhosttyManagedSurface {
         let awaitsSize = cause == .paneSwitch && widens && !resizedForSwitch
         let awaitsReprint = cause == .paneSwitch && (resizedForSwitch || awaitsSize)
             && switchReprint.awaitsReprint(isOnAlternateScreen: isOnAlternateScreen)
+        let changedWidth = resizedForSwitch && offScreenResizeChangedWidth
         if cause == .paneSwitch {
             offScreenResizeAt = nil
+            offScreenResizeChangedWidth = false
             switchedAt = resizedForSwitch ? nil : now
         }
         if !redrawSettle.isHolding {
             guard let frame = frame() else { return }
+            redrawHoldChangedWidth = cause == .paneSwitch && changedWidth
             awaitsResizeChange = false
             resizeChangeEndsSwitch = false
             redrawSettleFrame = frame
@@ -641,6 +655,7 @@ final class GhosttyManagedSurface {
     /// later, so a switch's hold over it soon after waits for that (`beginRedrawSettle`), unless the program's output
     /// came first.
     func noteTmuxSizeOffScreen(at now: ContinuousClock.Instant = .now) {
+        offScreenResizeChangedWidth = (offScreenResizeAt != nil && offScreenResizeChangedWidth) || tmuxSizeChangedWidth
         offScreenResizeAt = now
     }
 
@@ -717,12 +732,14 @@ final class GhosttyManagedSurface {
         }
         if redrawSettle.isHolding, redrawSettle.rearm(at: now, switchAwaitsReprint: switchAwaitsReprint) {
             awaitsResizeChange = true
+            if tmuxSizeChangedWidth { redrawHoldChangedWidth = true }
             scheduleRedrawSettle()
             return
         }
         let wasHolding = redrawSettle.isHolding
         beginRedrawSettle(.resize, isSceneActive: isSceneActive, frame: frame)
         if !wasHolding, redrawSettle.isHolding { awaitsResizeChange = true }
+        if redrawSettle.isHolding, tmuxSizeChangedWidth { redrawHoldChangedWidth = true }
     }
 
     /// The fork's render hold over the pane timed out, and what it kept back draws from now: a hold that waits for
@@ -796,7 +813,8 @@ final class GhosttyManagedSurface {
         redrawSettleFrame = nil
         onRedrawSettleChange?()
         thawGridScroll()
-        switchReprint.noteHoldEnded(summary)
+        switchReprint.noteHoldEnded(summary, changedWidth: redrawHoldChangedWidth)
+        redrawHoldChangedWidth = false
         onRedrawSettled?(summary.showing(redrawSettleHeldFrame))
         endRedrawHoldSignpost("ended=\(summary.ending.rawValue) outputs=\(summary.outputs)")
     }

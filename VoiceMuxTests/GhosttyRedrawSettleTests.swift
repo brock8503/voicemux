@@ -670,7 +670,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertEqual(summary?.awaitedResizeReprint, false)
         var policy = GhosttySwitchReprintPolicy()
         policy.noteProgram("claude")
-        policy.noteHoldEnded(try XCTUnwrap(summary))
+        policy.noteHoldEnded(try XCTUnwrap(summary), changedWidth: true)
         XCTAssertNil(policy.reprints)
     }
 
@@ -1101,21 +1101,33 @@ final class GhosttySwitchReprintPolicyTests: XCTestCase {
     func testAProgramLearnsWhetherItReprints() {
         var policy = GhosttySwitchReprintPolicy()
         policy.noteProgram("tail")
-        policy.noteHoldEnded(summary(.noOutput))
+        policy.noteHoldEnded(summary(.noOutput), changedWidth: true)
         XCTAssertEqual(policy.reprints, false)
         XCTAssertFalse(policy.awaitsReprint(isOnAlternateScreen: false))
-        policy.noteHoldEnded(summary(.quiet, firstOutput: .milliseconds(300)))
+        policy.noteHoldEnded(summary(.quiet, firstOutput: .milliseconds(300)), changedWidth: true)
         XCTAssertEqual(policy.reprints, true)
         XCTAssertTrue(policy.awaitsReprint(isOnAlternateScreen: false))
+    }
+
+    /// Claude Code (Ink) draws nothing for a new height alone: a resize's hold over one that saw no output doesn't
+    /// teach that the program won't reprint, or a switch, which widens the pane, would never wait for its reprint.
+    func testANewHeightAloneTeachesNothing() {
+        var policy = GhosttySwitchReprintPolicy()
+        policy.noteProgram("claude")
+        policy.noteHoldEnded(summary(.noOutput), changedWidth: false)
+        XCTAssertNil(policy.reprints)
+        XCTAssertTrue(policy.awaitsReprint(isOnAlternateScreen: false))
+        policy.noteHoldEnded(summary(.quiet, firstOutput: .milliseconds(30)), changedWidth: false)
+        XCTAssertEqual(policy.reprints, true, "output after a new height still tells it reprints")
     }
 
     /// A hold that didn't wait for a reprint, or that input or the app leaving ended, teaches nothing.
     func testOnlyAHoldThatWaitedForAReprintTeaches() {
         var policy = GhosttySwitchReprintPolicy()
         policy.noteProgram("pi")
-        policy.noteHoldEnded(summary(.quiet, awaited: false))
-        policy.noteHoldEnded(summary(.input))
-        policy.noteHoldEnded(summary(.inactive))
+        policy.noteHoldEnded(summary(.quiet, awaited: false), changedWidth: true)
+        policy.noteHoldEnded(summary(.input), changedWidth: true)
+        policy.noteHoldEnded(summary(.inactive), changedWidth: true)
         XCTAssertNil(policy.reprints)
         XCTAssertTrue(policy.awaitsReprint(isOnAlternateScreen: false))
     }
@@ -1124,7 +1136,7 @@ final class GhosttySwitchReprintPolicyTests: XCTestCase {
     func testANewProgramForgetsWhetherTheOldOneReprinted() {
         var policy = GhosttySwitchReprintPolicy()
         policy.noteProgram("tail")
-        policy.noteHoldEnded(summary(.noOutput))
+        policy.noteHoldEnded(summary(.noOutput), changedWidth: true)
         policy.noteProgram("tail")
         XCTAssertEqual(policy.reprints, false)
         policy.noteProgram("pi")

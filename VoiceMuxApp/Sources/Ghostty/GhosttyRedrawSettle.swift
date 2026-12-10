@@ -673,13 +673,14 @@ struct GhosttySwitchReprintPolicy: Equatable {
     }
 
     /// A hold over the pane ended: one that waited for a reprint at tmux's new size tells whether the program
-    /// reprints. Output tells that it does; the wait running out with none, that it doesn't. A hold the user's
-    /// input or the app leaving the foreground ended tells nothing.
-    mutating func noteHoldEnded(_ summary: GhosttyRedrawSettle.Summary) {
+    /// reprints. Output tells that it does; the wait running out with none, that it doesn't, but only over a size that
+    /// `changedWidth`: Claude Code (Ink) draws nothing for a new height alone, and a switch, which widens the pane, would
+    /// then never wait for its reprint. A hold the user's input or the app leaving the foreground ended tells nothing.
+    mutating func noteHoldEnded(_ summary: GhosttyRedrawSettle.Summary, changedWidth: Bool) {
         guard summary.awaitedResizeReprint else { return }
         if summary.firstOutput != nil {
             reprints = true
-        } else if summary.ending == .noOutput {
+        } else if summary.ending == .noOutput, changedWidth {
             reprints = false
         }
     }

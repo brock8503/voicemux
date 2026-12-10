@@ -792,11 +792,13 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertEqual(currentPaneIndex(), 1, "the switch didn't make pane 1 current")
     }
 
-    /// A switch to the hidden pane of a zoomed window running Claude Code, over a link 300 ms each way, as a phone's
-    /// over a VPN. The app shows the pane at once, but tmux's answer (the pane's new width) comes a round trip later,
-    /// and Ink draws its screen again for the width soon after that. The switch's hold ended on quiet before the width
-    /// came, showing the rows Ink wrapped at the split width, short of the right edge, for most of a second. Every
-    /// screen of the pane shown unheld after the switch has its rows as wide as the window, the first one included.
+    /// Switches to the hidden pane of a zoomed window running Claude Code, and back, over a link 300 ms each way, as a
+    /// phone's over a VPN. The app shows the pane at once, but tmux's answer (the pane's new width) comes a round trip
+    /// later, and Ink draws its screen again for the width soon after that. The switch's hold ended on quiet before the
+    /// width came, showing the rows Ink wrapped at the split width, short of the right edge, for most of a second.
+    /// The way back, the window's growing taller at the start (a new height, which Ink draws nothing for) had taught
+    /// the pane that its program never reprints, so its hold didn't wait at all. Every screen shown unheld after
+    /// either switch has its rows as wide as the window, the first one included.
     @MainActor
     func testASwitchToAHiddenInkPaneOverASlowLinkShowsItsRowsOnlyAtTheNewWidth() throws {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
@@ -807,21 +809,23 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         let width = rowWidth(before.rows.first)
         XCTAssertGreaterThan(width, 20, "the zoomed pane didn't draw its rows: \(before)")
 
-        goToPane(at: 1)
-        let switched = Date()
-        let samples = sampleScreens(for: 2.5)
-        attachScreenshot("after-switch")
-        let log = samples.map {
-            "\(Int($0.at.timeIntervalSince(switched) * 1000)) ms \($0.isHeld ? "held" : "shown") \(rowWidth($0.top))"
+        for index in [1, 0] {
+            goToPane(at: index)
+            let switched = Date()
+            let samples = sampleScreens(for: 2.5)
+            attachScreenshot("after-switch-to-\(index)")
+            let log = samples.map {
+                "\(Int($0.at.timeIntervalSince(switched) * 1000)) ms \($0.isHeld ? "held" : "shown") \(rowWidth($0.top))"
+            }
+            let attachment = XCTAttachment(string: log.joined(separator: "\n"))
+            attachment.name = "rows-after-switch-to-\(index)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            let shown = samples.filter { !$0.isHeld }.map { rowWidth($0.top) }
+            XCTAssertFalse(shown.isEmpty, "pane \(index) never showed unheld: \(log)")
+            XCTAssertEqual(shown.filter { $0 != width }, [], "pane \(index) showed rows not \(width) wide: \(log)")
+            XCTAssertEqual(currentPaneIndex(), index, "the switch didn't make pane \(index) current")
         }
-        let attachment = XCTAttachment(string: log.joined(separator: "\n"))
-        attachment.name = "rows-after-switch"
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        let shown = samples.filter { !$0.isHeld }.map { rowWidth($0.top) }
-        XCTAssertFalse(shown.isEmpty, "the pane never showed unheld: \(log)")
-        XCTAssertEqual(shown.filter { $0 != width }, [], "the pane showed rows not \(width) wide: \(log)")
-        XCTAssertEqual(currentPaneIndex(), 1, "the switch didn't make pane 1 current")
     }
 
     /// A reconnect while scrolled up, with a spinner redrawing 12 times a second: the restored place should hold
