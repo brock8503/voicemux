@@ -196,8 +196,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         let back = app.buttons["terminal.navigation.back"]
         while back.waitForExistence(timeout: 1) { back.tap() }
         app.buttons["terminal.navigation.settings"].tap()
-        let theme = app.descendants(matching: .any)["settings.theme"].firstMatch
-        XCTAssertTrue(theme.waitForExistence(timeout: 5), "Settings didn't open")
+        XCTAssertTrue(settingsForm.waitForExistence(timeout: 5), "Settings didn't open")
 
         let export = app.buttons["settings.export-logs"]
         scrollSettings { isTappableInSettings(export) }

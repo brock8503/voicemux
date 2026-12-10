@@ -62,7 +62,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSimulatorApp()
         app.buttons["library.settings"].tap()
         XCTAssertTrue(settingsForm.waitForExistence(timeout: 2))
-        XCTAssertTrue(app.switches["settings.use-default-font"].isHittable)
+        // Below the setup rows at the top of Settings.
+        let useDefault = app.switches["settings.use-default-font"]
+        XCTAssertTrue(scrollSettings { isTappableInSettings(useDefault) }, "Use default size isn't reachable")
+        XCTAssertTrue(useDefault.isHittable)
     }
 
     /// At the largest text size the theme is a menu, the app's own like Typeface's, read as its title and the
@@ -106,7 +109,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSimulatorApp()
         app.buttons["library.settings"].firstMatch.tap()
         let typeface = app.buttons["settings.typeface"]
-        XCTAssertTrue(typeface.waitForExistence(timeout: 3))
+        XCTAssertTrue(settingsForm.waitForExistence(timeout: 3))
+        XCTAssertTrue(scrollSettings { isTappableInSettings(typeface) }, "Typeface isn't reachable")
         XCTAssertEqual(typeface.label, "Typeface, JetBrains Mono (default)")
         typeface.tap()
         XCTAssertTrue(app.buttons["JetBrains Mono (default)"].waitForExistence(timeout: 2), "the menu didn't open")
@@ -7393,6 +7397,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     }
 
     private func tapFontDefaultToggle() {
+        let toggle = app.descendants(matching: .any)["settings.use-default-font"].firstMatch
+        // Below the setup rows at the top of Settings.
+        _ = scrollSettings { isTappableInSettings(toggle) }
         if app.switches["settings.use-default-font"].exists {
             app.switches["settings.use-default-font"].switches.firstMatch.tap()
             return

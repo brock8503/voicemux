@@ -146,7 +146,7 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         waitForSource("font", "Default, tmux: Not Installed Mono isn't on this iPhone")
 
         let typeface = app.buttons["settings.typeface"]
-        XCTAssertTrue(typeface.waitForExistence(timeout: 3))
+        XCTAssertTrue(revealInSettings(typeface), "Typeface isn't reachable")
         typeface.tap()
         let defaultFont = app.buttons["JetBrains Mono (default)"]
         XCTAssertTrue(defaultFont.waitForExistence(timeout: 3), "no default typeface in the menu")
